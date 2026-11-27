@@ -89,9 +89,9 @@ benchmark registry or model-training path.
   checks. Provenance is kept in the private store only.
 - [ ] **NM1 — Independent reference reproduction.** On one supported local model,
   reproduce the method's fixed compression and shared top-K routing with on-demand
-  reconstruction, against that method's published baseline. Reuse the
-  benchmark harnesses and the pinned fixed-candidate list from the 2026-11-26
-  benchmark item. Report retrieval error and decoder error separately, the exact
+  reconstruction, against that method's published baseline. When the 2026-11-26
+  benchmark item lands, reuse its harnesses and its pinned fixed-candidate list.
+  Report retrieval error and decoder error separately, the exact
   hardware, and raw rows that `benchmarks/repro_verify.py` can recompute. A
   reproduction that cannot be run by a third party from the repository and
   public inputs does not count.
@@ -102,19 +102,22 @@ benchmark registry or model-training path.
   and a safe fallback to ordinary recall on any error. A pure-Python reference path
   (the optional extra may add numeric and model-loading libraries; the default
   install keeps zero dependencies). Reuse `load_causal_lm` for model loading.
-  Nothing here may need a private package.
+  Model cold start, the fallback chain and the attestation of each recall leg
+  follow Group W (W.1 to W.3); NM adds no second rule for them. Nothing here may
+  need a private package.
 - [ ] **NM3 — Native state memory prototype.** Compressed state bank, one fixed
   route per turn, layer-specific reconstruction and a bounded active cache. Raw
   source blocks are kept, and the state is rebuilt from them. Any RAM/SSD store or
-  GPU-resident index enters only after the storage-bandwidth measurement and the
-  Group M7 tier-ablation gate that the "Prefix-stability as a recall property" item
-  already requires; promotion and decay reuse the tier work. Tests: corrupted state,
+  GPU-resident index enters only after the storage-bandwidth measurement that the
+  "Prefix-stability as a recall property" item asks for, and after the Group M7
+  tier-ablation gate; promotion and decay reuse the tier work. Tests: corrupted state,
   stale state, resource limits, namespace leaks, revocation.
 - [ ] **NM4 — Hybrid and adaptive research.** Compare external-only, native-only,
   hybrid (lexical, graph, vector and native) and plain retrieval on one matched
   model, dataset and machine. Cover compression and routing budgets, exact-source
-  fallback and abstention. Use the two recall A/B arms and the paired verdict from
-  the 2026-11-26 benchmark item. Count all memory, I/O, quality and failures.
+  fallback and abstention. When they land, use the two recall A/B arms of the
+  2026-11-26 benchmark item and the paired verdict of "A 'not worse' verdict for
+  paired benchmarks". Count all memory, I/O, quality and failures.
 - [ ] **NM5 — Reproducible acceptance.** One pinned protocol on LoCoMo,
   LongMemEval, MemBench and PersonaMem. Report retrieval and answer quality
   separately; cold and warm latency; GPU-resident size and total store size; RSS,
@@ -126,13 +129,15 @@ benchmark registry or model-training path.
 - [ ] **NM6 — Optional native kernels.** Only after NM1 correctness and matched
   conformance. Any compiled kernel or ternary representation enters through the
   Pure-MIND Core Port promotion rules (byte-identical to the Python reference,
-  performance cap, Python fallback). The public provider stays usable without it.
+  performance cap, Python fallback). A ternary representation also follows
+  "Forward-only training trial for the ternary 2B model" and "Training recipe for
+  the sub-2-bit mind-mem model". The public provider stays usable without it.
 
 NM does not replace or block the 4B retrain and its acceptance rule, any current
 release gate, text recompaction, retrieval accountability, or the Pure-MIND Core
 Port. No training, paid or not, and no default activation until a separate
 resource approval and acceptance evidence exist. Any trained component joins the
-2B model-selection track, not the 4B path. No superiority or release claim until
+ternary 2B and sub-2-bit training sections named under NM6, not the 4B path. No superiority or release claim until
 matched tests pass. Code, model, dataset and patent rights are reviewed separately.
 
 ### Correctness — found by the internal pre-release check on 5.0.4 (4 items, fixed 2026-10-08)
