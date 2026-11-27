@@ -53,6 +53,88 @@ Surfaced at the top so the actual remaining work is visible without
 scrolling 1500 lines of historical sections. Each item is followed
 by its full description below.
 
+### Group NM — Optional model-native memory research (2026-11-26, Proposed)
+
+Source: recent research on single-pass long-context model memory, which keeps a
+compressed per-turn state, picks the memory once per turn with one shared sparse
+route, and rebuilds per-layer attention state on demand. Research only. Nothing
+is built and no claim is made. Not to be confused with Group N (chunk boundary).
+
+MIND-Mem stays a public, standalone, local-first governed memory product.
+Default installs, retrieval, admission and evidence work with no GPU, no model
+weights, no proprietary software and no remote service. Native memory is an
+optional derived cache and provider. It is never a source of truth and never a
+way around review, ACLs, revocation or the existing served-set receipts. Every
+NM module sits behind a new optional extra and a default-off flag. With the flag
+off the extra is not imported and every existing result is byte-identical
+(same rule as the 2026-11-26 benchmark item below).
+
+NM reuses what exists. It adds no new codec, receipt format, recency rule,
+benchmark registry or model-training path.
+
+- [ ] **NM0 — Inventory, rights and baseline plan.** Written first, no code.
+  Resolve the overlap of the v4.0 "Long-context recall mode" entry with the wired
+  `context_budget` path (see the unimplemented-flag note in
+  `src/mind_mem/v4/flag_registry.py`); NM absorbs that open question. List what
+  already covers each NM part: the 4-Tier Memory Consolidation boxes and Group RA.0
+  (one tier axis), Group H text recompaction, Group J anticipation cache, the
+  "Quantized prefix cache" box and "A trained codebook for the compressed vector
+  index" (pick one vector codec, add none), Group RE and the served-set ledger
+  (evidence), the "Two more memory benchmarks and a fixed-candidate rerank test"
+  item (2026-11-26), "A 'not worse' verdict for paired benchmarks", "A plain-retrieval
+  baseline beside every memory number", Group L1 (utility per context token), and
+  the Pure-MIND Core Port. Unmerged branch work that covers a part is landed or
+  re-gated, not re-planned. Record the code, weight and dataset licences of the
+  upstream method and any model used, and review patent exposure, as separate
+  checks. Provenance is kept in the private store only.
+- [ ] **NM1 — Independent reference reproduction.** On one supported local model,
+  reproduce the method's fixed compression and shared top-K routing with on-demand
+  reconstruction, against that method's published baseline. Reuse the
+  benchmark harnesses and the pinned fixed-candidate list from the 2026-11-26
+  benchmark item. Report retrieval error and decoder error separately, the exact
+  hardware, and raw rows that `benchmarks/repro_verify.py` can recompute. A
+  reproduction that cannot be run by a third party from the repository and
+  public inputs does not count.
+- [ ] **NM2 — Standalone provider contract.** A default-off local backend behind
+  one provider interface: capability discovery, a bounded state manifest, binding
+  of each state to the revision of its source block, admission before fetch,
+  revocation and invalidation that remove the derived state, an integrity check,
+  and a safe fallback to ordinary recall on any error. A pure-Python reference path
+  (the optional extra may add numeric and model-loading libraries; the default
+  install keeps zero dependencies). Reuse `load_causal_lm` for model loading.
+  Nothing here may need a private package.
+- [ ] **NM3 — Native state memory prototype.** Compressed state bank, one fixed
+  route per turn, layer-specific reconstruction and a bounded active cache. Raw
+  source blocks are kept, and the state is rebuilt from them. Any RAM/SSD store or
+  GPU-resident index enters only after the storage-bandwidth measurement and the
+  Group M7 tier-ablation gate that the "Prefix-stability as a recall property" item
+  already requires; promotion and decay reuse the tier work. Tests: corrupted state,
+  stale state, resource limits, namespace leaks, revocation.
+- [ ] **NM4 — Hybrid and adaptive research.** Compare external-only, native-only,
+  hybrid (lexical, graph, vector and native) and plain retrieval on one matched
+  model, dataset and machine. Cover compression and routing budgets, exact-source
+  fallback and abstention. Use the two recall A/B arms and the paired verdict from
+  the 2026-11-26 benchmark item. Count all memory, I/O, quality and failures.
+- [ ] **NM5 — Reproducible acceptance.** One pinned protocol on LoCoMo,
+  LongMemEval, MemBench and PersonaMem. Report retrieval and answer quality
+  separately; cold and warm latency; GPU-resident size and total store size; RSS,
+  VRAM and disk; utility per context token (Group L1). No benchmark label reaches
+  the model; no leakage. Raw rows and an independent verification path are
+  committed. Evidence reuses the served-set receipt and Group RE. Scores that enter
+  evidence are fixed-point, ties break on the lower chunk id, and no cross-provider
+  bit-identity claim is made without proof.
+- [ ] **NM6 — Optional native kernels.** Only after NM1 correctness and matched
+  conformance. Any compiled kernel or ternary representation enters through the
+  Pure-MIND Core Port promotion rules (byte-identical to the Python reference,
+  performance cap, Python fallback). The public provider stays usable without it.
+
+NM does not replace or block the 4B retrain and its acceptance rule, any current
+release gate, text recompaction, retrieval accountability, or the Pure-MIND Core
+Port. No training, paid or not, and no default activation until a separate
+resource approval and acceptance evidence exist. Any trained component joins the
+2B model-selection track, not the 4B path. No superiority or release claim until
+matched tests pass. Code, model, dataset and patent rights are reviewed separately.
+
 ### Correctness — found by the internal pre-release check on 5.0.4 (4 items, fixed 2026-10-08)
 
 A throwaway-workspace check (three look-alike Tuesday calls, then a correction
