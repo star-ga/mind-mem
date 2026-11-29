@@ -7619,3 +7619,10 @@ after its paired verdict.
 Study opt-in hierarchical memory consolidation: versioned summaries retain source identifiers and explicit uncertainty, exact retrieval fallback, no silent replacement, stable ordering and replay. Test forgetting, temporal contradictions, deletion propagation and tenant isolation, using public synthetic fixtures; compare retrieval quality and storage cost with unmodified baseline.
 
 Based on recent research (verify claims, revision and artifact rights before reproduction). BACKLOG/NOT_RUN; existing priorities and owner gates unchanged. No implementation, training, deployment or spend authorized.
+
+
+## Deferred neural integrity and adaptation (2026-11-29)
+
+Research versioned, source-linked failure and diagnostic records, uncertainty, exact retrieval, deletion and replay; compare retrieval relevance on public synthetic fixtures. No automatic changes to executable or model parameters.
+
+BACKLOG/NOT_RUN; documentation only, existing gates unchanged. No implementation, training, spending or deployment authorized.
