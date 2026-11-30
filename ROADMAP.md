@@ -7759,3 +7759,12 @@ Status: BACKLOG / NOT_RUN — queued actionable work, not rejected or permanentl
 Owned work: Reuse memory_mesh.py seven sync scopes, explicit peer/conflict core (mDNS deferred), federation_connect.py config-only Postgres/Redis join, existing HTTP/Redis/prefetch paths. Add optional generic opaque versioned state references with scoped admission, per-peer identity/ACL, TTL, revocation/tombstones, deterministic conflict and exact-source fallback; default no raw cache persistence or cross-tenant sync. Recheck mesh_status, token expiry, transport acceptance and identity gaps. No second federation service, no private dependency, no inference mapper, no MIC/MAP reinterpretation as tensor wire format.
 
 Acceptance: pin source/model/fixture versions; independently check causal compatibility, permissions, failures and fallback as applicable; compare matched compute and actual end-to-end wire bytes/latency/quality, include all overhead and negatives. No production promotion without existing gates.
+
+## Formal verification research delta (2026-11-30)
+
+Status: BACKLOG / NOT_RUN. Existing priorities and acceptance gates prevail.
+
+Proposed generic research: versioned evidence records for formal verification corpora. Bind statement/artifact digests to source revision, locator, assumptions, verifier identity and scope; distinguish claim from independently checked evidence and invalidate on dependency changes. Test stale/forged receipts, access controls and replay; measure storage and lookup overhead. Retrieval is not proof.
+
+
+Local CLI execution: BACKLOG / NOT_RUN is actionable queued work, not a prohibition. On the next authorized implementation pass, inventory existing code, implement, run, test, debug, verify and commit eligible owned items in dependency order, including previous roadmap entries. Research requires actual investigations/experiments, not another plan. Record exact blockers and continue other eligible work. Explicit owner, security, budget, release and acceptance gates remain binding.
