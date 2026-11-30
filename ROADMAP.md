@@ -7751,3 +7751,11 @@ mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the
 ### Status
 
 Proposed. No code written.
+
+## Secure latent context and federation interoperability research (2026-11-30)
+
+Status: BACKLOG / NOT_RUN — queued actionable work, not rejected or permanently prohibited. During an authorized local CLI roadmap pass, select earliest eligible owned task, implement/test and update evidence/status; never refuse or skip solely because of BACKLOG/NOT_RUN. If blocked, name prerequisite, owner and unblock condition; do eligible preparation or next independent task. Preserve existing priorities, public/private boundaries and explicit owner gates. This docs commit launches no implementation, training, spend, deployment or OS work. Source: Swarm Telepathy, https://arxiv.org/abs/2610.15095 ; https://github.com/Ar-Kareem/SwaT . Verify primary version, licenses/model rights and attribution. Reported +40% relative accuracy and 4x speed are specific author experiments with compaction, not our measurements or network savings. Frozen base models still require a trained mapper. No duplicate subsystem, no unrun PASS.
+
+Owned work: Reuse memory_mesh.py seven sync scopes, explicit peer/conflict core (mDNS deferred), federation_connect.py config-only Postgres/Redis join, existing HTTP/Redis/prefetch paths. Add optional generic opaque versioned state references with scoped admission, per-peer identity/ACL, TTL, revocation/tombstones, deterministic conflict and exact-source fallback; default no raw cache persistence or cross-tenant sync. Recheck mesh_status, token expiry, transport acceptance and identity gaps. No second federation service, no private dependency, no inference mapper, no MIC/MAP reinterpretation as tensor wire format.
+
+Acceptance: pin source/model/fixture versions; independently check causal compatibility, permissions, failures and fallback as applicable; compare matched compute and actual end-to-end wire bytes/latency/quality, include all overhead and negatives. No production promotion without existing gates.
