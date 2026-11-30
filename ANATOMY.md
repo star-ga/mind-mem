@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1788 | **Est. tokens:** ~5,251,993
-**Generated:** 2026-11-27 02:06 UTC
+**Files:** 1788 | **Est. tokens:** ~5,251,991
+**Generated:** 2026-11-30 03:37 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 38 | ~52,351 |
+| `./` | 38 | ~52,346 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~16,417 |
 | `audits/` | 5 | ~24,039 |
@@ -45,7 +45,7 @@
 | `docs/benchmarks/head-20260907/` | 8 | ~7,240 |
 | `docs/benchmarks/memory-ab-420s-runs/` | 26 | ~84,421 |
 | `docs/decisions/` | 1 | ~3,174 |
-| `docs/design/` | 11 | ~18,786 |
+| `docs/design/` | 11 | ~18,789 |
 | `docs/evidence/5.0.2-f1/` | 12 | ~188,585 |
 | `docs/plans/` | 1 | ~6,134 |
 | `docs/security-baselines/` | 1 | ~18,974 |
@@ -136,7 +136,7 @@
 - `EVIDENCE.md` (~2303 tok, huge) — Evidence Matrix
 - `generate_mind7b_training.py` (~5567 tok, huge) — Generate training data for Mind7B — a purpose-trained 7B model for mind-mem.
 - `.gitattributes` (~252 tok, medium) — # Auto-detect text files and normalize line endings
-- `.gitignore` (~494 tok, medium) — *.pyc
+- `.gitignore` (~489 tok, medium) — *.pyc
 - `.gitleaks.toml` (~314 tok, medium) — title = "mind-mem gitleaks config"
 - `install-bootstrap.sh` (~1756 tok, huge) — mind-mem one-command bootstrap installer
 - `install.sh` (~6047 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
@@ -428,10 +428,10 @@
 ### `docs/design/`
 
 - `eval-set-ground-truth.md` (~1740 tok, huge) — Design: the ground-truth eval set — the shared blocker for L1 and M7
-- `m1-embedded-field-vocabulary.md` (~2143 tok, huge) — Design: M1 — the embedded field must speak the query's vocabulary
-- `m2-m3-namespace-retrieval-properties.md` (~2725 tok, huge) — Design: M2/M3 — namespace retrieval properties, asserted and tuned
+- `m1-embedded-field-vocabulary.md` (~2144 tok, huge) — Design: M1 — the embedded field must speak the query's vocabulary
+- `m2-m3-namespace-retrieval-properties.md` (~2726 tok, huge) — Design: M2/M3 — namespace retrieval properties, asserted and tuned
 - `m4-closed-set-slots-implementation.md` (~720 tok, large) — M4 closed-set slots: implemented candidate write contract
-- `m4-closed-set-slots.md` (~2250 tok, huge) — Design: M4 — closed-set slots, structural contradiction prevention
+- `m4-closed-set-slots.md` (~2251 tok, huge) — Design: M4 — closed-set slots, structural contradiction prevention
 - `m5-enforcement-in-code-audit.md` (~2245 tok, huge) — Design: M5 — enforcement in code, not in the prompt
 - `m6-negative-results.md` (~2171 tok, huge) — Design: M6 — negative results as a first-class recorded outcome
 - `ra4-entity-equivalence.md` (~737 tok, large) — RA.4 entity equivalence (published in 5.0.3)
