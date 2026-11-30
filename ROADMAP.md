@@ -7728,3 +7728,26 @@ Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spen
 Owned work: generic versioned representation records. Each record points to a model manifest that its owner holds. Governed admission, revocation, deletion and source fallback. This package stores no model manifest, no vector index and no neural checkpoint. Latent state is never a verified fact.
 
 Acceptance: pinned versions and fixtures, held-out controls where applicable, measured results and negative cases; no promotion without existing independent gates; record unsupported and blocked cases explicitly.
+
+## Package surface gate for supply-chain changes (recent prior art, 2026-11-29, Proposed)
+
+Status: BACKLOG / NOT_RUN. Documentation only. Existing gates are unchanged.
+
+mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the package does at install time or at run time without anyone seeing it in review. Add a test that fails when the shipped surface grows and the same change does not update an allow-list.
+
+### Deliverables
+
+- An allow-list file that names the declared surface: console scripts and entry points, MCP tool names, runtime dependencies, install hooks, network hosts that the code may contact and programs that the code may start.
+- A test that reads the built wheel and sdist and fails on any of these: a new entry point or MCP tool, a new dependency, an install hook, a new network host literal, a new subprocess target, `eval` or `exec` on input that is not a literal, or an encoded blob above a fixed size.
+- Vendored files pinned by SHA-256. A changed vendored file fails the test.
+- A SHA-256 checksum file attached to each release.
+
+### Acceptance gate
+
+- For each check class, a planted change makes the test fail, and removing it makes the test pass again. A check that was never seen to fail does not count.
+- The current `main` passes with the first allow-list.
+- The test runs offline and gives the same result on two hosts.
+
+### Status
+
+Proposed. No code written.
