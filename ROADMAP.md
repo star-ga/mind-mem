@@ -7634,10 +7634,10 @@ Own standalone governed durable memory, record admission, retrieval and replay. 
 
 Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. BACKLOG/NOT_RUN; existing gates and priorities unchanged.
 
-## Cross-model representation alignment research (2026-11-29)
+## Deferred study: versioned representation records (2026-11-29)
 
-Status: BACKLOG / NOT_RUN (actionable queued work, not rejected or permanently prohibited). On an authorized local CLI roadmap implementation pass, inventory current APIs and prerequisites, select earliest eligible owned task, implement/test and record evidence/status. Do not refuse or skip solely because of BACKLOG/NOT_RUN; do not seek redundant approval for ordinary eligible work. If blocked, record exact dependency, owner and unblock condition, perform eligible prep or next independent task. Preserve existing priorities, native maturity and owner gates; this documentation commit itself launches no execution, training, spend, deployment or OS work. Never claim unrun tests pass. Use existing contracts and owners; no duplicated subsystem. Research reference: https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key ; verify primary version, rights and exact claims. Factual retrieval transfer is not proof of universal reasoning transfer. Keep this public package standalone, with generic public fixtures and no private dependencies or references.
+Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
 
-Owned work: Generic versioned representation records, compatibility metadata, governed admission, revocation/deletion and source fallback; never treat latent state as verified fact or duplicate neural checkpoint stores; maintain public standalone operation.
+Owned work: generic versioned representation records. Each record points to a model manifest that its owner holds. Governed admission, revocation, deletion and source fallback. This package stores no model manifest, no vector index and no neural checkpoint. Latent state is never a verified fact.
 
 Acceptance: pinned versions and fixtures, held-out controls where applicable, measured results and negative cases; no promotion without existing independent gates; record unsupported and blocked cases explicitly.
