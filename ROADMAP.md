@@ -7759,3 +7759,9 @@ Status: BACKLOG / NOT_RUN — queued actionable work, not rejected or permanentl
 Owned work: Reuse memory_mesh.py seven sync scopes, explicit peer/conflict core (mDNS deferred), federation_connect.py config-only Postgres/Redis join, existing HTTP/Redis/prefetch paths. Add optional generic opaque versioned state references with scoped admission, per-peer identity/ACL, TTL, revocation/tombstones, deterministic conflict and exact-source fallback; default no raw cache persistence or cross-tenant sync. Recheck mesh_status, token expiry, transport acceptance and identity gaps. No second federation service, no private dependency, no inference mapper, no MIC/MAP reinterpretation as tensor wire format.
 
 Acceptance: pin source/model/fixture versions; independently check causal compatibility, permissions, failures and fallback as applicable; compare matched compute and actual end-to-end wire bytes/latency/quality, include all overhead and negatives. No production promotion without existing gates.
+
+## Quantitative research and reproducible simulation — backlog (2026-11-30)
+
+Generic research-memory capabilities only: versioned hypotheses, temporal evidence snapshots, failed experiments, contradictory findings, provenance, access controls and retention. Support chronological retrieval without future-data leakage, immutable trial histories and namespace isolation; test stale evidence and cross-project leakage. No private product names, financial strategies, datasets or commercial architecture in this public repository.
+
+PROPOSED / NOT_RUN. Existing architecture, governance, release and owner approval gates remain binding. No implementation, expenditure or live execution authorized.
