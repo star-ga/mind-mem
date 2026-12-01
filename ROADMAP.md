@@ -7789,3 +7789,5 @@ Acceptance: pinned fixtures, independent reference, matched budgets where applic
 Store only governed durable references to admitted context snapshots, candidate artifact hashes, validation receipts and explicit outcome/epistemic status through existing memory contracts. No transient neural state, hidden activations, RNG state or competing model memory. Test provenance, deterministic recall, deletion, tenant isolation, stale references and rejected proposals; flags-off recall unchanged.
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+## Native kernel library policy (2026-12-01): [docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md](docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md)
