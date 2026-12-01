@@ -2655,12 +2655,7 @@ def _cmd_gate_check(args: argparse.Namespace) -> int:
     from mind_mem.model_gate import gate_check
 
     extra = tuple(args.allow_publisher) if args.allow_publisher else None
-    decision = gate_check(
-        args.path,
-        trust_without_audit=args.trust_without_audit,
-        allow_extra_publishers=extra,
-        base_id=args.base_id,
-    )
+    decision = gate_check(args.path, trust_without_audit=args.trust_without_audit, allow_extra_publishers=extra, base_id=args.base_id)
     out = {
         "passed": decision.passed,
         "reason": decision.reason,
@@ -5649,11 +5644,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="HF_ORG_SLUG",
         help="Augment the provenance allowlist (repeatable).",
     )
-    g_check.add_argument(
-        "--base-id",
-        default=None,
-        help="Register an audited checkpoint as base BASE_ID; fine-tunes naming it in config.json base_model must keep its tensor shapes.",
-    )
+    g_check.add_argument("--base-id", default=None, help="Register this checkpoint as base BASE_ID (fine-tunes keep its shapes).")
     g_check.add_argument("--json", action="store_true")
     g_check.set_defaults(func=_cmd_gate_check)
 

@@ -251,7 +251,7 @@ class TestAuditModel:
         assert isinstance(report, AuditReport)
         assert report.passed
         assert report.file_count == 5  # config + gen_config + safetensors + tokenizer + tok_config
-        assert all(c.passed for c in report.checks)
+        assert all(c.passed for c in report.checks if c.checked)  # "not checked" is never a pass
 
     def test_multi_violation_checkpoint_fails(self, clean_ckpt: Path) -> None:
         # Inject every kind of violation we know about

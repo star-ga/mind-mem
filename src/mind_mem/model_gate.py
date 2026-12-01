@@ -53,7 +53,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import struct
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -177,31 +176,12 @@ def _summarise_audit(report: Any) -> dict[str, Any]:
     lists). The summary is enough to render an explanation in
     ``mm gate list`` without re-running the audit.
     """
-    failed = [c.name for c in report.checks if not c.passed]
+    failed = [c.name for c in report.checks if not c.passed and c.checked]
     return {
         "checks_failed": failed,
         "file_count": report.file_count,
         "total_bytes": report.total_bytes,
     }
-
-
-def _base_shape_finding(root: Path, reg: dict[str, dict[str, Any]]) -> tuple[str, str]:
-    """(finding, fingerprint). The finding is empty unless ``config.json`` names a
-    registered ``base_model`` whose shape fingerprint differs from this checkpoint's."""
-    from mind_mem.model_shapes import shape_fingerprint
-
-    try:
-        fingerprint = shape_fingerprint(root)
-        cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
-        base_model = cfg.get("base_model") if isinstance(cfg, dict) else None
-    except (OSError, ValueError, KeyError, struct.error):
-        return "", ""
-    if not fingerprint or not isinstance(base_model, str):
-        return "", fingerprint
-    for entry in reg.values():
-        if entry.get("base_id") == base_model and entry.get("shape_fingerprint") not in (None, fingerprint):
-            return f"shapes differ from registered base {base_model}", fingerprint
-    return "", fingerprint
 
 
 def gate_check(
@@ -275,9 +255,11 @@ def gate_check(
         entry and not entry.get("trust_without_audit") and entry.get("manifest_sha256") == current_sha and entry.get("audit_passed")
     ) and (base_id is None or (entry or {}).get("base_id") == base_id)
 
+    from mind_mem.model_shapes import base_shape_finding
+
     # A fine-tune keeps the shapes of its registered base. Fail closed; an
     # override passes but records the finding in the entry.
-    shape_finding, fingerprint = _base_shape_finding(root, reg)
+    shape_finding, fingerprint = base_shape_finding(root, reg)
     if shape_finding and not trust_without_audit:
         return GateDecision(
             passed=False,

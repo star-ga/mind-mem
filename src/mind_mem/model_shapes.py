@@ -111,13 +111,13 @@ def check_tensor_shapes(root: Path) -> CheckResult:
     cfg = _load_config(root)
     arch = cfg.get("model_type")
     if arch not in SHAPE_TABLE_ARCHS or any(not isinstance(cfg.get(k), int) for k in _REQUIRED_KEYS):
-        return CheckResult("tensor_shapes", True, "not checked: no shape table for this architecture", checked=False)
+        return CheckResult("tensor_shapes", False, "not checked: no shape table for this architecture", checked=False)
     try:
         tensors = collect_tensors(root)
     except (OSError, ValueError, KeyError, struct.error) as exc:
         return CheckResult("tensor_shapes", False, f"header unreadable ({exc})")
     if not tensors:
-        return CheckResult("tensor_shapes", True, "not checked: no safetensors tensors", checked=False)
+        return CheckResult("tensor_shapes", False, "not checked: no safetensors tensors", checked=False)
     problems = _shape_problems(tensors, cfg)
     detail = f"{len(tensors)} tensor shapes match config" if not problems else f"{len(problems)} shape mismatch(es)"
     return CheckResult("tensor_shapes", not problems, detail, problems[:20])
@@ -155,7 +155,7 @@ def check_norm_gains(root: Path) -> CheckResult:
     """Scan 1-D norm tensors for zero-gain runs and oversized gains."""
     arch = _load_config(root).get("model_type")
     if arch not in NORM_BOUNDS:
-        return CheckResult("norm_gains", True, "not checked: no norm bounds for this architecture", checked=False)
+        return CheckResult("norm_gains", False, "not checked: no norm bounds for this architecture", checked=False)
     offset, max_gain = NORM_BOUNDS[arch]
     findings: list[str] = []
     scanned = 0
@@ -173,6 +173,23 @@ def check_norm_gains(root: Path) -> CheckResult:
     except (OSError, ValueError, KeyError, struct.error) as exc:
         return CheckResult("norm_gains", False, f"norm tensors unreadable ({exc})")
     if not scanned:
-        return CheckResult("norm_gains", True, "not checked: no norm tensors", checked=False)
+        return CheckResult("norm_gains", False, "not checked: no norm tensors", checked=False)
     detail = f"{scanned} norm tensor(s) clean" if not findings else f"{len(findings)} suspicious norm pattern(s)"
     return CheckResult("norm_gains", not findings, detail, findings[:20])
+
+
+def base_shape_finding(root: Path, registry: dict[str, dict[str, Any]]) -> tuple[str, str]:
+    """(finding, fingerprint). The finding is empty unless ``config.json`` names a
+    registered ``base_model`` whose shape fingerprint differs from this checkpoint's."""
+    try:
+        fingerprint = shape_fingerprint(root)
+        cfg = _load_config(root)
+    except (OSError, ValueError, KeyError, struct.error):
+        return "", ""
+    base_model = cfg.get("base_model")
+    if not fingerprint or not isinstance(base_model, str):
+        return "", fingerprint
+    for entry in registry.values():
+        if entry.get("base_id") == base_model and entry.get("shape_fingerprint") not in (None, fingerprint):
+            return f"shapes differ from registered base {base_model}", fingerprint
+    return "", fingerprint

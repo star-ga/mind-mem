@@ -66,12 +66,20 @@ class CheckResult:
     passed: bool
     detail: str
     evidence: list[str] = field(default_factory=list)
-    #: False means the check had nothing to compare with: "not checked", never a pass.
+    #: False means the check had nothing to compare with: "not checked", never a pass
+    #: (``passed`` is False then). Reports carry the key only when it is False.
     checked: bool = True
 
 
 #: First release of P7519: a failure is reported but does not fail the audit.
 REPORT_ONLY_CHECKS = frozenset({"tensor_shapes", "norm_gains"})
+
+
+def _check_to_dict(check: CheckResult) -> dict[str, Any]:
+    row: dict[str, Any] = {"name": check.name, "passed": check.passed, "detail": check.detail, "evidence": check.evidence}
+    if not check.checked:
+        row["checked"] = False
+    return row
 
 
 @dataclass
@@ -92,10 +100,7 @@ class AuditReport:
             "passed": self.passed,
             "file_count": self.file_count,
             "total_bytes": self.total_bytes,
-            "checks": [
-                {"name": c.name, "passed": c.passed, "checked": c.checked, "detail": c.detail, "evidence": c.evidence}
-                for c in self.checks
-            ],
+            "checks": [_check_to_dict(c) for c in self.checks],
             "manifest": self.manifest,
         }
 
