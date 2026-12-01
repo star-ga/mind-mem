@@ -5442,11 +5442,12 @@ confidence-from-distribution-shape as *our inference* about their design. It is 
 inference — it is their documented mechanism, stated explicitly. The entry is on firmer
 ground than the session that proposed it believed.
 
-**Our side: MEASURED on a labelled fixture (40 present / 40 absent, FTS-indexed: separation AUC 0.92); real workspaces measure their own.** No one has measured the score distributions recall actually
-produces, so we do not know whether they separate cleanly enough for a threshold to mean
-anything. That measurement is the first implementation step, not a formality — if top-1
-and top-2 scores are routinely within noise of each other, the statistic is not
-informative and this entry should be closed as declined.
+**Our side: MEASURED on a labelled fixture (40 present / 40 absent, FTS-indexed: separation AUC 0.92); real workspaces measure their own.** On that fixture the top-1 and top-2 score
+statistic separates present from absent answers, so it carries signal and a threshold can
+mean something. The fixture is small and synthetic: a real workspace must run the same
+measurement on its own labelled set before it trusts a threshold. If on a real workspace
+the statistic does not separate the two groups, close this entry as declined for that
+workspace.
 
 **Falsification condition.** Run recall over a labelled set where the right answer is
 known to be absent. If the derived statistic does not separate those queries from ones
