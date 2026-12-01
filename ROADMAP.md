@@ -7776,3 +7776,11 @@ Status: BACKLOG / NOT_RUN — actionable queued work, not a refusal or permanent
 Owned work: Generic standalone governed engineering records: source-linked public hardware revision identifiers, provenance, versioned recall, revocation/deletion and exact-source fallback. Reuse existing record and federation contracts; no CAD parser, proprietary hardware details, mandatory external service or private dependency.
 
 Acceptance: pinned fixtures, exact revision and provenance, local reproducible checks, planted defects and negative cases where applicable; record unsupported/NOT_RUN explicitly. Simulation or ERC/DRC success is not electrical safety certification. No independent authority or promotion without existing gates.
+
+## Verified native computation and research quality (2026-11-30)
+
+Status: BACKLOG / NOT_RUN — actionable queued work. On an authorized local CLI roadmap pass, inspect HEAD, implement/test earliest eligible owned tasks, record evidence and commit; NOT_RUN alone never blocks work. Record exact prerequisites and continue eligible independent tasks. Existing priorities, rights, budget and owner gates prevail. No implementation or training launched by this documentation update.
+
+Owned work: Standalone governed research records, immutable artifact references, failed attempts and explicit epistemic status; use existing federation and deletion policies.
+
+Acceptance: pinned fixtures, independent reference, matched budgets where applicable, negative tests, explicit unsupported outcomes; preserve standalone interfaces and required license notices. No duplicate subsystem or promotion without existing gates.
