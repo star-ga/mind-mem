@@ -177,7 +177,7 @@ class TestRouteCensus:
         for route in app.routes:
             path = getattr(route, "path", None)
             methods = getattr(route, "methods", None)
-            if not isinstance(path, str) or not path.startswith("/v1/") or not methods:
+            if not isinstance(path, str) or not (path.startswith("/v1/") or path == "/.well-known/mind-mem") or not methods:
                 continue
             if not getattr(route, "include_in_schema", True):
                 continue

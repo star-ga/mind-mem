@@ -33,6 +33,8 @@ except ImportError as _err:  # pragma: no cover
 
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
+from mind_mem.api.response_sanitize import _strip_sensitive_fields
+from mind_mem.discovery import register_discovery_route
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
 from mind_mem.mcp.infra.http_auth import (
     _check_token,
@@ -854,22 +856,6 @@ def _set_workspace_env(workspace: str) -> None:
     os.environ["MIND_MEM_WORKSPACE"] = workspace
 
 
-_SENSITIVE_LOG_KEYS = frozenset({"log", "traceback", "stack_trace", "exception"})
-
-
-def _strip_sensitive_fields(data: Any) -> Any:
-    """Recursively remove internal log/traceback fields before returning to clients.
-
-    Prevents stack-trace-exposure (CodeQL py/stack-trace-exposure) by ensuring
-    that fields carrying server-side diagnostic text never reach the wire.
-    """
-    if isinstance(data, dict):
-        return {k: _strip_sensitive_fields(v) for k, v in data.items() if k not in _SENSITIVE_LOG_KEYS}
-    if isinstance(data, list):
-        return [_strip_sensitive_fields(item) for item in data]
-    return data
-
-
 def _parse_tool_json(raw: str) -> Any:
     """Parse JSON string returned by MCP tool functions.
 
@@ -1136,6 +1122,8 @@ def create_app(
             body["workspace"] = os.path.basename(os.path.abspath(ws)) if namespace_acl_configured(ws) else ws
             body["workspace_exists"] = os.path.isdir(ws)
         return JSONResponse(body)
+
+    register_discovery_route(application, rate_limit=_public_rate_limit, workspace_of=lambda: _active_workspace(workspace))
 
     @application.get(
         "/v1/metrics",
