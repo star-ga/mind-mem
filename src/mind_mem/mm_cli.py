@@ -2659,6 +2659,7 @@ def _cmd_gate_check(args: argparse.Namespace) -> int:
         args.path,
         trust_without_audit=args.trust_without_audit,
         allow_extra_publishers=extra,
+        base_id=args.base_id,
     )
     out = {
         "passed": decision.passed,
@@ -5647,6 +5648,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="HF_ORG_SLUG",
         help="Augment the provenance allowlist (repeatable).",
+    )
+    g_check.add_argument(
+        "--base-id",
+        default=None,
+        help="Register an audited checkpoint as base BASE_ID; fine-tunes naming it in config.json base_model must keep its tensor shapes.",
     )
     g_check.add_argument("--json", action="store_true")
     g_check.set_defaults(func=_cmd_gate_check)

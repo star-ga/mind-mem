@@ -66,6 +66,12 @@ class CheckResult:
     passed: bool
     detail: str
     evidence: list[str] = field(default_factory=list)
+    #: False means the check had nothing to compare with: "not checked", never a pass.
+    checked: bool = True
+
+
+#: First release of P7519: a failure is reported but does not fail the audit.
+REPORT_ONLY_CHECKS = frozenset({"tensor_shapes", "norm_gains"})
 
 
 @dataclass
@@ -78,7 +84,7 @@ class AuditReport:
 
     @property
     def passed(self) -> bool:
-        return all(c.passed for c in self.checks)
+        return all(c.passed for c in self.checks if c.name not in REPORT_ONLY_CHECKS)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -86,7 +92,10 @@ class AuditReport:
             "passed": self.passed,
             "file_count": self.file_count,
             "total_bytes": self.total_bytes,
-            "checks": [{"name": c.name, "passed": c.passed, "detail": c.detail, "evidence": c.evidence} for c in self.checks],
+            "checks": [
+                {"name": c.name, "passed": c.passed, "checked": c.checked, "detail": c.detail, "evidence": c.evidence}
+                for c in self.checks
+            ],
             "manifest": self.manifest,
         }
 
@@ -463,6 +472,10 @@ def audit_model(
     report.checks.append(check_pickle_safety(root))
     report.checks.append(check_tokenizer_injection(root))
     report.checks.append(check_safetensors_header(root))
+    from mind_mem.model_shapes import check_norm_gains, check_tensor_shapes
+
+    report.checks.append(check_tensor_shapes(root))
+    report.checks.append(check_norm_gains(root))
 
     # Provenance — translate ProvenanceFinding into our CheckResult shape
     # so it lands in the same report stream as the other six.
@@ -495,7 +508,7 @@ def format_report_text(report: AuditReport, *, color: bool = True) -> str:
     lines.append(f"  files: {report.file_count}   total bytes: {report.total_bytes:,}")
     lines.append("")
     for chk in report.checks:
-        tag = ok if chk.passed else bad
+        tag = "NOT CHECKED" if not chk.checked else (ok if chk.passed else bad)
         lines.append(f"  [{tag}] {chk.name:24s} {chk.detail}")
         if not chk.passed:
             for ev in chk.evidence[:10]:

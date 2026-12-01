@@ -53,6 +53,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import struct
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -69,6 +70,7 @@ REASON_AUDIT_FAILED_OVERRIDE = "audit_failed_override"
 REASON_DRIFT_OVERRIDE = "drift_override"
 REASON_NEVER_AUDITED_OVERRIDE = "never_audited_override"
 REASON_PATH_NOT_FOUND = "path_not_found"
+REASON_SHAPE_FINGERPRINT_MISMATCH = "shape_fingerprint_mismatch"
 
 DEFAULT_REGISTRY_FILENAME = "model_gate.json"
 
@@ -183,11 +185,31 @@ def _summarise_audit(report: Any) -> dict[str, Any]:
     }
 
 
+def _base_shape_finding(root: Path, reg: dict[str, dict[str, Any]]) -> tuple[str, str]:
+    """(finding, fingerprint). The finding is empty unless ``config.json`` names a
+    registered ``base_model`` whose shape fingerprint differs from this checkpoint's."""
+    from mind_mem.model_shapes import shape_fingerprint
+
+    try:
+        fingerprint = shape_fingerprint(root)
+        cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
+        base_model = cfg.get("base_model") if isinstance(cfg, dict) else None
+    except (OSError, ValueError, KeyError, struct.error):
+        return "", ""
+    if not fingerprint or not isinstance(base_model, str):
+        return "", fingerprint
+    for entry in reg.values():
+        if entry.get("base_id") == base_model and entry.get("shape_fingerprint") not in (None, fingerprint):
+            return f"shapes differ from registered base {base_model}", fingerprint
+    return "", fingerprint
+
+
 def gate_check(
     path: str | Path,
     *,
     trust_without_audit: bool = False,
     allow_extra_publishers: tuple[str, ...] | None = None,
+    base_id: str | None = None,
 ) -> GateDecision:
     """Decide whether mind-mem should consume a checkpoint at ``path``.
 
@@ -251,7 +273,19 @@ def gate_check(
     # it and re-audits.
     entry_is_audit_clean = bool(
         entry and not entry.get("trust_without_audit") and entry.get("manifest_sha256") == current_sha and entry.get("audit_passed")
-    )
+    ) and (base_id is None or (entry or {}).get("base_id") == base_id)
+
+    # A fine-tune keeps the shapes of its registered base. Fail closed; an
+    # override passes but records the finding in the entry.
+    shape_finding, fingerprint = _base_shape_finding(root, reg)
+    if shape_finding and not trust_without_audit:
+        return GateDecision(
+            passed=False,
+            reason=REASON_SHAPE_FINGERPRINT_MISMATCH,
+            path=str(root),
+            manifest_sha256=current_sha,
+            detail=shape_finding,
+        )
 
     if entry_is_audit_clean and entry is not None:  # second clause narrows for the type checker
         # Fast path — checkpoint is unchanged since the last clean
@@ -279,7 +313,10 @@ def gate_check(
             "audit_passed": passed,
             "audit_report_summary": summary,
             "trust_without_audit": False,
+            "shape_fingerprint": fingerprint,
         }
+        if base_id and passed:
+            new_entry["base_id"] = base_id
         reg[str(root)] = new_entry
         _save_registry(reg)
         if passed:
@@ -327,7 +364,10 @@ def gate_check(
         "audit_passed": audit_passed,
         "audit_report_summary": summary,
         "trust_without_audit": True,
+        "shape_fingerprint": fingerprint,
     }
+    if shape_finding:
+        reg[str(root)]["shape_finding"] = shape_finding
     _save_registry(reg)
     return GateDecision(
         passed=True,
