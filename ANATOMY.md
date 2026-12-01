@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1794 | **Est. tokens:** ~5,257,781
-**Generated:** 2026-12-01 08:13 UTC
+**Files:** 1794 | **Est. tokens:** ~5,258,236
+**Generated:** 2026-12-01 09:08 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 812 | ~2,376,456 |
+| `tests/` | 812 | ~2,376,911 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1333,7 +1333,7 @@
 - `test_alert_url_allowlist.py` (~1925 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_alignment_tar_extraction.py` (~1083 tok, large) — The docs-alignment authority unpacks a ``git archive`` tarball; prove it
 - `test_allow_decompose.py` (~311 tok, medium) — Tests for _allow_decompose recall parameter."""
-- `test_anatomy_atomic_write.py` (~713 tok, large) — The anatomy generator never leaves a cut-short ANATOMY.md.
+- `test_anatomy_atomic_write.py` (~1088 tok, large) — The anatomy generator never leaves a cut-short ANATOMY.md.
 - `test_answer_facts.py` (~2504 tok, huge) — Computed evidence facts: resolved event dates, deltas, neighbours and choice options.
 - `test_answer_quality_confidence.py` (~761 tok, large) — ``self_consistency`` confidence must be votes over samples REQUESTED.
 - `test_answer_quality.py` (~1288 tok, large) — Tests for the v3.3.0 answer-quality shims."""
@@ -1729,7 +1729,7 @@
 - `test_model_card_training_metrics.py` (~364 tok, medium) — Model cards must not replace missing run evidence with invented metrics."""
 - `test_model_gate.py` (~3410 tok, huge) — Tests for ``mind_mem.model_gate`` — load-gate registry."""
 - `test_model_provenance.py` (~2391 tok, huge) — Tests for ``mind_mem.model_provenance`` — base_model allowlist."""
-- `test_model_shapes.py` (~2127 tok, huge) — P7519: tensor shapes must match the declared config."""
+- `test_model_shapes.py` (~2153 tok, huge) — P7519: tensor shapes must match the declared config."""
 - `test_model_signing.py` (~2301 tok, huge) — Tests for ``mind_mem.model_signing`` — Ed25519 manifest signing."""
 - `test_mrs_wiring.py` (~6750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_multi_file_recall.py` (~329 tok, medium) — Tests for recall across multiple files."""
@@ -1810,7 +1810,7 @@
 - `test_read_surface_acl_residual.py` (~7740 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_tools.py` (~9408 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_admission.py` (~6897 tok, huge) — Every read surface, swept with a three-status canary.
-- `test_read_surface_classification.py` (~5336 tok, huge) — The registry-wide read-surface classification — the committed table.
+- `test_read_surface_classification.py` (~5390 tok, huge) — The registry-wide read-surface classification — the committed table.
 - `test_read_surface_host_paths.py` (~4308 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_paths.py` (~4260 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_resources.py` (~7373 tok, huge) — # Copyright 2026 STARGA, Inc.

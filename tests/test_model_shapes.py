@@ -56,7 +56,7 @@ def _tensors(hidden: int = 8) -> dict:
 
 def _ckpt(root: Path, tensors: dict | None = None, cfg: dict | None = None) -> Path:
     root.mkdir(parents=True)
-    (root / "config.json").write_text(json.dumps(cfg or CFG))
+    (root / "config.json").write_text(json.dumps(cfg or CFG), encoding="utf-8")
     _write_st(root / "model.safetensors", tensors or _tensors())
     return root
 
@@ -121,7 +121,7 @@ def _register_base(tmp_path) -> None:
     base = _ckpt(tmp_path / "base")
     decision = gate_check(base, base_id="acme/base")
     assert decision.passed
-    entry = json.loads((tmp_path / "reg.json").read_text())[str(base.resolve())]
+    entry = json.loads((tmp_path / "reg.json").read_text(encoding="utf-8"))[str(base.resolve())]
     assert entry["shape_fingerprint"] == shape_fingerprint(base)
 
 
@@ -144,15 +144,15 @@ def test_override_records_shape_finding(tmp_path, registry):
     _register_base(tmp_path)
     wide = _ckpt(tmp_path / "wide", _tensors(hidden=9), cfg={**CFG, "hidden_size": 9, "base_model": "acme/base"})
     assert gate_check(wide, trust_without_audit=True).passed
-    entry = json.loads((tmp_path / "reg.json").read_text())[str(wide.resolve())]
+    entry = json.loads((tmp_path / "reg.json").read_text(encoding="utf-8"))[str(wide.resolve())]
     assert entry["shape_finding"]
 
 
 def test_report_old_entries_unchanged_except_new_checks(tmp_path):
     root = tmp_path / "m"
     root.mkdir()
-    (root / "config.json").write_text(json.dumps({"model_type": "llama"}))
-    (root / "README.md").write_text("x")
+    (root / "config.json").write_text(json.dumps({"model_type": "llama"}), encoding="utf-8")
+    (root / "README.md").write_text("x", encoding="utf-8")
     rows = audit_model(root).to_dict()["checks"]
     old = [c for c in rows if c["name"] not in ("tensor_shapes", "norm_gains")]
     assert len(old) == 7
@@ -196,7 +196,7 @@ class _CountingHandle:
 def _multi_file(root: Path) -> int:
     """Two shards; returns the total header bytes (8 + JSON) of both."""
     root.mkdir(parents=True)
-    (root / "config.json").write_text(json.dumps(CFG))
+    (root / "config.json").write_text(json.dumps(CFG), encoding="utf-8")
     big = _tensors()
     big["model.layers.0.mlp.gate_proj.weight"] = _zeros([16, 8])
     shards = [{k: v for k, v in big.items() if "norm" not in k}, {k: v for k, v in big.items() if "norm" in k}]

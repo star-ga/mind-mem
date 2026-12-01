@@ -51,8 +51,15 @@ from tests._read_surface_tables import (
     CLASSIFICATION,
     CONTENT,
     NO_CONTENT,
+    PENDING_ID,
+    PERSONAS_SWEPT,
+    QUARANTINED_ID,
     TOOL_INVOCATIONS,
+    WS,
 )
+
+# Other test modules import these names from here; keep them exported.
+__all__ = ["ACTIVE_ID", "PENDING_ID", "PERSONAS_SWEPT", "QUARANTINED_ID", "WS"]
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT / "scripts") not in sys.path:
