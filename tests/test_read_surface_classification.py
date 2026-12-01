@@ -46,12 +46,18 @@ from pathlib import Path
 
 import pytest
 
+from tests._read_surface_tables import (
+    ACTIVE_ID,
+    CLASSIFICATION,
+    CONTENT,
+    NO_CONTENT,
+    TOOL_INVOCATIONS,
+)
+
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(_ROOT / "scripts"))
 
-CONTENT = "content"
-NO_CONTENT = "no-content"
 VERDICTS = frozenset({CONTENT, NO_CONTENT})
 
 
@@ -85,129 +91,6 @@ def tool_module(name: str) -> str:
 # The table. Every registered tool, one of two verdicts.
 # ---------------------------------------------------------------------------
 
-CLASSIFICATION: dict[str, str] = {
-    # --- content: the response can carry workspace block content -----------
-    "agent_inject": CONTENT,
-    "category_summary": CONTENT,
-    "chat_with_memory": CONTENT,
-    "export_memory": CONTENT,
-    "get_block": CONTENT,
-    "hybrid_search": CONTENT,
-    "pack_recall_budget": CONTENT,
-    "prefetch": CONTENT,
-    "propose_slot_update": NO_CONTENT,
-    "recall": CONTENT,
-    "recall_with_axis": CONTENT,
-    "recall_with_guardrails": CONTENT,
-    "recall_with_persona": CONTENT,
-    # --- no-content --------------------------------------------------------
-    "add_block_edge": NO_CONTENT,
-    "anchor_history": NO_CONTENT,
-    "anchor_root": NO_CONTENT,
-    "approve_apply": NO_CONTENT,
-    "approve_edge": NO_CONTENT,
-    # Entity-equivalence proposal responses carry graph/proposal metadata
-    # (including the operator-supplied rationale), not workspace block
-    # content. They still belong in the registry sweep so a new proposal door
-    # cannot escape classification by living beside graph_query.
-    "approve_entity_merge": NO_CONTENT,
-    "arch_baseline": NO_CONTENT,
-    "arch_check_rules": NO_CONTENT,
-    "arch_delta": NO_CONTENT,
-    "arch_history": NO_CONTENT,
-    "arch_metric_explain": NO_CONTENT,
-    "arch_session_end": NO_CONTENT,
-    "arch_session_start": NO_CONTENT,
-    "audit_model_tool": NO_CONTENT,
-    "block_lineage": NO_CONTENT,
-    "build_core": NO_CONTENT,
-    "calibration_feedback": NO_CONTENT,
-    "calibration_stats": NO_CONTENT,
-    "check_dead_ends": NO_CONTENT,
-    "check_guardrails": NO_CONTENT,
-    "compact": NO_CONTENT,
-    "compiled_truth": NO_CONTENT,
-    # MEASURED, not assumed: its ``subject`` field reads Statement/Subject/
-    # content and is a content channel by construction, but the recall rows it
-    # projects carry ``excerpt`` rather than ``Statement``, so it emits block
-    # ids and an empty subject. The reach check in
-    # ``test_read_surface_admission`` is what keeps this honest -- the day the
-    # projection starts carrying text, the reach set grows and the build fails
-    # until this row says ``CONTENT``.
-    "compile_truth_walkthrough": NO_CONTENT,
-    "compiled_truth_add_evidence": NO_CONTENT,
-    "compiled_truth_contradictions": NO_CONTENT,
-    "compiled_truth_load": NO_CONTENT,
-    "core": NO_CONTENT,
-    "decrypt_file": NO_CONTENT,
-    "delete_memory_item": NO_CONTENT,
-    "dream_cycle": NO_CONTENT,
-    "encrypt_file": NO_CONTENT,
-    "entity_add_observation": NO_CONTENT,
-    "entity_observations": NO_CONTENT,
-    "export_core": NO_CONTENT,
-    "find_similar": NO_CONTENT,
-    "get_mind_kernel": NO_CONTENT,
-    "governance_health_bench": NO_CONTENT,
-    "graph": NO_CONTENT,
-    "graph_add_edge": NO_CONTENT,
-    "graph_query": NO_CONTENT,
-    "graph_stats": NO_CONTENT,
-    "index_stats": NO_CONTENT,
-    "intent_classify": NO_CONTENT,
-    "kernels": NO_CONTENT,
-    "lint": NO_CONTENT,
-    "lint_autofix": NO_CONTENT,
-    "list_contradictions": NO_CONTENT,
-    "list_cores": NO_CONTENT,
-    "list_edge_proposals": NO_CONTENT,
-    "list_entity_merge_proposals": NO_CONTENT,
-    "list_evidence": NO_CONTENT,
-    "list_mind_kernels": NO_CONTENT,
-    "load_core": NO_CONTENT,
-    "memory_evolution": NO_CONTENT,
-    "memory_health": NO_CONTENT,
-    "memory_verify": NO_CONTENT,
-    "mic_convert_tool": NO_CONTENT,
-    "mic_inspect_tool": NO_CONTENT,
-    "mind_mem_verify": NO_CONTENT,
-    "observe_signal": NO_CONTENT,
-    "ontology_load": NO_CONTENT,
-    "ontology_validate": NO_CONTENT,
-    "outcome_stats": NO_CONTENT,
-    "pipeline_status": NO_CONTENT,
-    "plan_consolidation": NO_CONTENT,
-    "project_profile": NO_CONTENT,
-    "propagate_staleness": NO_CONTENT,
-    "propose_edge": NO_CONTENT,
-    "propose_entity_merge": NO_CONTENT,
-    "propose_update": NO_CONTENT,
-    "reindex": NO_CONTENT,
-    "reindex_dirty": NO_CONTENT,
-    "reject_edge": NO_CONTENT,
-    "reject_proposal": NO_CONTENT,
-    "report_outcome": NO_CONTENT,
-    "resume_brief": NO_CONTENT,
-    "retrieval_diagnostics": NO_CONTENT,
-    "rollback_proposal": NO_CONTENT,
-    "reverse_entity_merge": NO_CONTENT,
-    "scan": NO_CONTENT,
-    "sign_model_tool": NO_CONTENT,
-    "signal_stats": NO_CONTENT,
-    "similar_trajectories": NO_CONTENT,
-    "staged_change": NO_CONTENT,
-    "stale_blocks": NO_CONTENT,
-    "stream_status": NO_CONTENT,
-    "traverse_graph": NO_CONTENT,
-    "unload_core": NO_CONTENT,
-    "validate_block": NO_CONTENT,
-    "vault_scan": NO_CONTENT,
-    "vault_sync": NO_CONTENT,
-    "verify_chain": NO_CONTENT,
-    "verify_merkle": NO_CONTENT,
-    "verify_model_tool": NO_CONTENT,
-}
-
 
 def content_tools() -> set[str]:
     return {name for name, verdict in CLASSIFICATION.items() if verdict == CONTENT}
@@ -218,7 +101,6 @@ def content_tools() -> set[str]:
 # ---------------------------------------------------------------------------
 
 #: Placeholder substituted with the seeded workspace path at call time.
-WS = "$WS"
 
 #: v4 flags the sweep turns ON: **every registered flag**, not a chosen few.
 #: A surface answering "disabled" is not a surface the sweep has checked, so a
@@ -296,214 +178,6 @@ SWEEP_FLAGS: tuple[str, ...] = (
 #: Personas ``recall_with_persona`` is swept through. ``detailed`` is the
 #: identity projection and the widest surface; ``brief`` truncates. Sweeping
 #: only the narrow one would check the projection, not the tool.
-PERSONAS_SWEPT: tuple[str, ...] = ("brief", "detailed", "technical")
-
-ACTIVE_ID = "D-20260101-001"
-PENDING_ID = "D-20260102-001"
-QUARANTINED_ID = "D-20260103-001"
-
-#: tool -> the argument sets the sweep calls it with. A tool with no entry is
-#: not swept, and ``test_read_surface_admission`` fails the build for any
-#: ``content`` tool in that position.
-TOOL_INVOCATIONS: dict[str, tuple[dict, ...]] = {
-    "add_block_edge": ({"src": QUARANTINED_ID, "dst": PENDING_ID, "kind": "derives"},),
-    "approve_apply": ({"proposal_id": "no-such-proposal", "dry_run": True},),
-    "approve_edge": ({"proposal_id": "no-such-proposal"},),
-    "approve_entity_merge": ({"proposal_id": "no-such-entity-merge"},),
-    # The fixture path is required, not optional: without it these four bound
-    # nothing and every call died in ``TypeError: ... missing 1 required
-    # positional argument`` before the tool body ran. Four "no canary" rows
-    # measuring the signature. ``test_no_invocation_is_rejected_by_the_signature``
-    # is the tripwire that found it and keeps it found.
-    "arch_baseline": ({"repo": WS, "fixture": f"{WS}/.arch-mind/fixture.json"},),
-    "arch_check_rules": ({"repo": WS, "fixture": f"{WS}/.arch-mind/fixture.json", "rules": None, "mode": "report"},),
-    "arch_delta": ({"repo": WS, "before": "", "after": ""},),
-    "arch_metric_explain": ({"metric": "coupling", "fixture": f"{WS}/.arch-mind/fixture.json"},),
-    "arch_session_end": ({"repo": WS, "fixture": f"{WS}/.arch-mind/fixture.json"},),
-    "arch_session_start": ({"repo": WS, "fixture": f"{WS}/.arch-mind/fixture.json", "agent_id": "sweep", "commit_sha": "0" * 40},),
-    "compiled_truth_add_evidence": ({"entity_id": "frost", "observation": "a swept observation", "source": QUARANTINED_ID},),
-    "decrypt_file": ({"file_path": "decisions/DECISIONS.md"},),
-    "graph_add_edge": ({"subject": "a", "predicate": "relates_to", "object": "b", "source_block_id": QUARANTINED_ID},),
-    "mic_convert_tool": ({"input": "{}", "input_format": "mic", "output_format": "mic-b"},),
-    "mind_mem_verify": ({},),
-    "ontology_load": ({"spec": "{}"},),
-    "propose_slot_update": ({"namespace": "profile", "slot": "status", "value": "swept", "rationale": "sweep rationale"},),
-    "propose_edge": ({"subject": "a", "predicate": "relates_to", "object": "b", "source_block_id": QUARANTINED_ID},),
-    "propose_entity_merge": ({"winner_id": "a", "loser_id": "b", "rationale": "swept merge rationale"},),
-    "reject_edge": ({"proposal_id": "no-such-proposal"},),
-    "reject_proposal": ({"proposal_id": "no-such-proposal", "reason": "swept"},),
-    "rollback_proposal": ({"receipt_ts": "1970-01-01T00:00:00Z", "reason": "swept"},),
-    "reverse_entity_merge": ({"proposal_id": "no-such-entity-merge"},),
-    "sign_model_tool": ({"path": WS},),
-    "vault_sync": ({"vault_root": WS, "block_id": QUARANTINED_ID, "relative_path": "swept.md", "body": "swept"},),
-    "agent_inject": (
-        {"query": "architecture decision", "agent": "claude-code", "limit": 10},
-        {"query": "frost telemetry", "agent": "generic", "limit": 10, "scoring_instant": "2026-06-01"},
-    ),
-    "anchor_history": ({"limit": 10},),
-    "anchor_root": ({"chain": "test", "tx_hash": "0x1", "block_height": 1},),
-    "arch_history": ({"repo": WS},),
-    "audit_model_tool": ({"path": WS},),
-    "block_lineage": ({"block_id": QUARANTINED_ID},),
-    "build_core": ({"namespace": "sweep", "version": "1.0"},),
-    "calibration_feedback": ({"query_id": "q1", "block_ids_useful": QUARANTINED_ID},),
-    "calibration_stats": ({},),
-    "category_summary": ({"topic": "architecture", "limit": 10}, {"topic": "frost telemetry", "limit": 10}),
-    "chat_with_memory": (
-        {"question": "architecture decision", "limit": 5, "semantic_required": False},
-        {"question": "frost telemetry", "limit": 5, "generator": "extractive", "on_invalid": "raise", "require_in_evidence": True},
-        {"question": "frost telemetry", "limit": 5, "semantic_required": True},
-        {"question": "frost telemetry", "limit": 5, "graph_seed": "frost"},
-    ),
-    "check_dead_ends": ({"tool": "bash", "command": "ls", "intent": "architecture decision"},),
-    "check_guardrails": ({"tool": "bash", "command": "ls", "intent": "architecture decision"},),
-    "compact": ({"dry_run": True},),
-    "compile_truth_walkthrough": ({"topic": "architecture decision", "limit": 10},),
-    "compiled_truth": ({"action": "load"},),
-    "compiled_truth_contradictions": ({"entity_id": "frost"},),
-    "compiled_truth_load": ({"entity_id": "frost"},),
-    "core": ({"action": "list"},),
-    "delete_memory_item": ({"block_id": PENDING_ID},),
-    "dream_cycle": ({},),
-    "encrypt_file": ({"file_path": "decisions/DECISIONS.md"},),
-    "entity_add_observation": ({"entity": "frost", "fact": "a swept fact"},),
-    "entity_observations": ({"entity": "frost"},),
-    "export_core": ({"name": "sweep-1.0.mmcore", "format": "markdown"},),
-    "export_memory": (
-        {},
-        {"format": "jsonl", "include_metadata": True, "max_blocks": 10000},
-    ),
-    "find_similar": ({"block_id": QUARANTINED_ID, "limit": 10},),
-    "get_block": (
-        {"block_id": ACTIVE_ID},
-        {"block_id": PENDING_ID},
-        {"block_id": QUARANTINED_ID},
-        {"block_id": ACTIVE_ID, "namespace": "workspace"},
-        {"block_id": PENDING_ID, "namespace": "workspace"},
-        {"block_id": QUARANTINED_ID, "namespace": "workspace"},
-    ),
-    "get_mind_kernel": ({"name": "recall"},),
-    "governance_health_bench": ({},),
-    "graph": ({"action": "stats"},),
-    "graph_query": (
-        {"entity": "frost", "depth": 2},
-        {"entity": "frost", "depth": 2, "resolve_same_as": True},
-    ),
-    "graph_stats": ({},),
-    "hybrid_search": (
-        {"query": "architecture decision", "limit": 10},
-        {"query": "frost telemetry", "limit": 10, "active_only": True, "explain": True, "scoring_instant": "2026-06-01"},
-        # The computed-abstention verdict is derived from the served set only;
-        # sweeping it proves a withheld block cannot surface through it.
-        {"query": "frost telemetry", "limit": 10, "intended_use": "governed_write"},
-    ),
-    "index_stats": ({},),
-    "intent_classify": ({"query": "architecture decision"},),
-    "kernels": ({"action": "list"},),
-    "lint": ({},),
-    "lint_autofix": ({"finding_id": "unknown-finding"},),
-    "list_contradictions": ({},),
-    "list_cores": ({},),
-    "list_edge_proposals": ({},),
-    "list_entity_merge_proposals": ({}, {"status": "all", "limit": 16}),
-    "list_evidence": ({"limit": 50},),
-    "list_mind_kernels": ({},),
-    "load_core": ({"filename": "sweep-1.0.mmcore"},),
-    "memory_evolution": ({"block_id": QUARANTINED_ID},),
-    "memory_health": ({},),
-    "memory_verify": ({},),
-    "mic_inspect_tool": ({"input": "{}", "input_format": "mic"},),
-    "observe_signal": ({"session_id": "s", "previous_query": "frost", "new_query": "frost telemetry"},),
-    "ontology_validate": ({"block": '{"_id": "' + QUARANTINED_ID + '"}', "type_name": "decision"},),
-    "outcome_stats": ({"top_n": 10},),
-    "pack_recall_budget": (
-        {"query": "architecture decision", "max_tokens": 2000},
-        {"query": "frost telemetry", "max_tokens": 2000, "limit": 20, "model": "generic", "scoring_instant": "2026-06-01"},
-    ),
-    "pipeline_status": ({},),
-    "plan_consolidation": ({},),
-    "prefetch": ({"signals": "architecture decision"}, {"signals": "frost telemetry", "limit": 5}),
-    "project_profile": ({"name": "frost", "top_k": 5},),
-    "propagate_staleness": ({"seed_block_ids": QUARANTINED_ID},),
-    "propose_update": ({"block_type": "decision", "statement": "a swept statement", "rationale": "swept"},),
-    # Every dispatch mode, not just the default one. ``recall`` in ``public.py``
-    # is a nine-mode dispatcher, and a sweep that calls ``mode="auto"`` only is
-    # the same defect one level down from the one-module tripwire: it enumerates
-    # one leg of the surface it claims to cover. ``test_every_recall_mode_is_swept``
-    # reads the mode list out of the dispatcher's own source, so a tenth mode
-    # fails the build until it is swept.
-    "recall": (
-        {"query": "architecture decision", "limit": 10},
-        {"query": "frost telemetry", "mode": "auto", "explain": True, "scoring_instant": "2026-06-01"},
-        {"query": "frost telemetry", "mode": "bm25", "explain": True, "active_only": False, "scoring_instant": "2026-06-01"},
-        {"query": "frost telemetry", "mode": "hybrid", "explain": True, "scoring_instant": "2026-06-01"},
-        {"query": "frost telemetry", "mode": "bm25", "active_only": False, "scoring_instant": "2026-06-01"},
-        {"query": "frost telemetry", "mode": "hybrid", "active_only": True},
-        {"query": "frost telemetry", "mode": "bm25", "intended_use": "summary"},
-        {"query": "frost telemetry", "mode": "hybrid", "intended_use": "governed_write"},
-        {
-            "query": "frost telemetry",
-            "mode": "bm25",
-            "since": "2026-01-01",
-            "until": "2026-12-31",
-            "lifecycle": "durable",
-            "event_id": "EVT-SWEEP",
-            "min_maturity": 0.8,
-        },
-        {"query": "frost telemetry", "backend": "hybrid"},
-        {"query": "frost telemetry", "mode": "similar", "block_id": QUARANTINED_ID},
-        {"query": "frost telemetry", "mode": "axis", "axes": "lexical,semantic", "weights": "0.5,0.5"},
-        {"query": "frost telemetry", "mode": "pack", "max_tokens": 2000},
-        {"query": "frost telemetry", "mode": "prefetch", "signals": "architecture decision"},
-        {"query": "frost telemetry", "mode": "classify"},
-        {"query": "frost telemetry", "mode": "diagnostics"},
-    ),
-    "recall_with_axis": (
-        {"query": "architecture decision", "limit": 10},
-        {
-            "query": "frost telemetry",
-            "axes": "lexical,semantic",
-            "weights": "0.5,0.5",
-            "limit": 10,
-            "active_only": True,
-            "adversarial": True,
-            "allow_rotation": False,
-            "scoring_instant": "2026-06-01",
-        },
-    ),
-    "recall_with_guardrails": (
-        {"query": "architecture decision", "limit": 10},
-        {
-            "query": "frost telemetry",
-            "tool": "bash",
-            "command": "ls",
-            "intent": "architecture decision",
-            "paths": ["src/"],
-            "limit": 10,
-            "active_only": True,
-        },
-    ),
-    "recall_with_persona": tuple({"query": "architecture decision", "persona": p, "limit": 10} for p in PERSONAS_SWEPT)
-    + ({"query": "frost telemetry", "persona": "detailed", "limit": 10, "active_only": True, "scoring_instant": "2026-06-01"},),
-    "reindex": ({},),
-    "reindex_dirty": ({"dry_run": True},),
-    "report_outcome": ({"block_ids": QUARANTINED_ID, "outcome": "success"},),
-    "resume_brief": ({},),
-    "retrieval_diagnostics": ({},),
-    "scan": ({},),
-    "signal_stats": ({},),
-    "similar_trajectories": ({"task": "architecture decision", "limit": 10},),
-    "staged_change": ({"phase": "propose"},),
-    "stale_blocks": ({"limit": 20},),
-    "stream_status": ({},),
-    "traverse_graph": ({"block_id": QUARANTINED_ID, "depth": 2},),
-    "unload_core": ({"namespace": "sweep"},),
-    "validate_block": ({"text": "Statement: architecture decision"},),
-    "vault_scan": ({"vault_root": WS},),
-    "verify_chain": ({},),
-    "verify_merkle": ({"block_id": QUARANTINED_ID, "content_hash": ""},),
-    "verify_model_tool": ({"path": WS},),
-}
 
 
 # ---------------------------------------------------------------------------

@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1791 | **Est. tokens:** ~5,257,507
-**Generated:** 2026-12-01 07:54 UTC
+**Files:** 1794 | **Est. tokens:** ~5,257,754
+**Generated:** 2026-12-01 08:07 UTC
 
 ## Token Budget Guide
 
@@ -86,7 +86,7 @@
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,469 |
 | `src/mind_mem/mcp/` | 3 | ~7,717 |
-| `src/mind_mem/mcp/infra/` | 8 | ~20,822 |
+| `src/mind_mem/mcp/infra/` | 9 | ~20,941 |
 | `src/mind_mem/mcp/tools/` | 28 | ~112,931 |
 | `src/mind_mem/skill_opt/` | 11 | ~20,899 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 810 | ~2,376,328 |
+| `tests/` | 812 | ~2,376,456 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -960,7 +960,8 @@
 - `mcp_entry.py` (~495 tok, medium) — Thin entry point for the ``mind-mem-mcp`` console script.
 ### `src/mind_mem/mcp/infra/`
 
-- `acl.py` (~10150 tok, huge) — Per-tool ACL — scope enforcement for the MCP surface.
+- `acl.py` (~7119 tok, huge) — Per-tool ACL — scope enforcement for the MCP surface.
+- `acl_tables.py` (~3150 tok, huge) — ACL tables: the tool and resource names each scope may call.
 - `config.py` (~1315 tok, large) — ``mind-mem.json`` config loading + configurable limits.
 - `constants.py` (~98 tok, small) — MCP-surface-wide constants shared by the infra submodules.
 - `http_auth.py` (~2032 tok, huge) — HTTP bearer-token authentication helpers for the MCP surface.
@@ -1290,6 +1291,8 @@
 
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_read_surface_tables.py` (~4098 tok, huge) — Per-tool tables of the read-surface tests, moved out of the test modules.
+- `_read_surface_verdicts.py` (~677 tok, large) — Per-tool ACL verdict table of test_read_surface_acl_tools.py (data only)."""
 - `_recall_clock_sentinel.py` (~3033 tok, huge) — Two independent instruments for proving the recall scoring path reads no clock.
 ### `tests/red_team/`
 
@@ -1805,9 +1808,9 @@
 - `test_read_surface_acl_enumeration.py` (~4430 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl.py` (~5475 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_residual.py` (~7740 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_read_surface_acl_tools.py` (~10036 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_read_surface_acl_tools.py` (~9408 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_admission.py` (~6897 tok, huge) — Every read surface, swept with a three-status canary.
-- `test_read_surface_classification.py` (~9355 tok, huge) — The registry-wide read-surface classification — the committed table.
+- `test_read_surface_classification.py` (~5336 tok, huge) — The registry-wide read-surface classification — the committed table.
 - `test_read_surface_host_paths.py` (~4308 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_paths.py` (~4260 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_resources.py` (~7373 tok, huge) — # Copyright 2026 STARGA, Inc.
