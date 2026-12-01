@@ -5367,10 +5367,7 @@ nothing the existing signal does not already carry.
 
 ## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Built, default off)
 
-**Status: BUILT, default off (`recall.abstention.enabled`). `recall_abstention.py` derives the
-set-level statistic and three use-scaled bands; the recall doors return it as a first-class
-`abstention` field; `abstention_store.py` scores it in the calibration outcome loop
-(`mm abstention-eval` measures a workspace). Shipped thresholds are provisional.**
+**Status: BUILT, default off (`intended_use` per call or `recall.abstention.enabled`). Thresholds are provisional. Separation measured on the shipped labelled fixture (40 present / 40 absent): AUC 0.92 on the FTS-indexed path (`separates`), AUC 0.48 on the unindexed full-scan fallback (`no_signal`). A measurement on a real workspace is not run yet.**
 
 The standing operating rule for every agent that consumes this memory is: *recall first;
 if nothing comes back, say "no record found" — never guess.* That rule is enforced by
@@ -5442,9 +5439,10 @@ confidence-from-distribution-shape as *our inference* about their design. It is 
 inference — it is their documented mechanism, stated explicitly. The entry is on firmer
 ground than the session that proposed it believed.
 
-**Our side: MEASURED on a labelled fixture (40 present / 40 absent, FTS-indexed: separation AUC 0.92); real workspaces measure their own.** On that fixture the top-1 and top-2 score
-statistic separates present from absent answers, so it carries signal and a threshold can
-mean something. The fixture is small and synthetic: a real workspace must run the same
+**Our side: MEASURED on a labelled fixture (40 present / 40 absent); real workspaces measure their own.** On the FTS-indexed path the separation AUC is 0.92 (`separates`): the top-1 and top-2 score
+statistic separates present from absent answers there, so it carries signal and a threshold can
+mean something. On the unindexed full-scan fallback the AUC is 0.48 (`no_signal`): that path does
+not produce separable scores for these queries (docs/computed-abstention.md). The fixture is small and synthetic: a real workspace must run the same
 measurement on its own labelled set before it trusts a threshold. If on a real workspace
 the statistic does not separate the two groups, close this entry as declined for that
 workspace.
