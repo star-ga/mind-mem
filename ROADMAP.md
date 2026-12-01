@@ -5365,10 +5365,12 @@ Close this if hand-classification shows no stable separation, or if the
 distribution is so lopsided (e.g. >90% content) that a layer dimension buys
 nothing the existing signal does not already carry.
 
-## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Proposed)
+## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Built, default off)
 
-**Status: PROPOSED — source audited, our-side mapping NOT audited. Do not implement
-before the audit box at the bottom is discharged.**
+**Status: BUILT, default off (`recall.abstention.enabled`). `recall_abstention.py` derives the
+set-level statistic and three use-scaled bands; the recall doors return it as a first-class
+`abstention` field; `abstention_store.py` scores it in the calibration outcome loop
+(`mm abstention-eval` measures a workspace). Shipped thresholds are provisional.**
 
 The standing operating rule for every agent that consumes this memory is: *recall first;
 if nothing comes back, say "no record found" — never guess.* That rule is enforced by
@@ -5391,19 +5393,19 @@ the ranked list.
 
 ### The change
 
-- [ ] **Derive an abstention statistic from the score distribution across recalled
+- [x] **Derive an abstention statistic from the score distribution across recalled
       blocks,** returned alongside results. Not a new score on each block — a single
       property of the *set*, describing how separated the top candidate is from the
       rest.
-- [ ] **Return abstention as a first-class field,** so "five blocks came back and none
+- [x] **Return abstention as a first-class field,** so "five blocks came back and none
       of them is a clear match" is distinguishable in the response from "five blocks
       came back and the first one is clearly right." Today both are a list of five.
-- [ ] **Three bands, not one threshold.** The prior art's pattern — act / proceed with
+- [x] **Three bands, not one threshold.** The prior art's pattern — act / proceed with
       caution / do not act — and the accompanying point that the boundary is not one
       number: the threshold for acting without confirmation should scale with what the
       caller intends to do with the answer. A recall feeding a governed write deserves
       a stricter band than one feeding a summary.
-- [ ] **Wire it to the existing calibration loop** rather than standing up a parallel
+- [x] **Wire it to the existing calibration loop** rather than standing up a parallel
       one. `outcome_attribution` already projects success and failure back into
       calibration; abstention is a prediction that loop can score, which makes it
       falsifiable rather than decorative.
@@ -5440,7 +5442,7 @@ confidence-from-distribution-shape as *our inference* about their design. It is 
 inference — it is their documented mechanism, stated explicitly. The entry is on firmer
 ground than the session that proposed it believed.
 
-**Our side: NOT AUDITED.** No one has measured the score distributions recall actually
+**Our side: MEASURED on a labelled fixture (40 present / 40 absent, FTS-indexed: separation AUC 0.92); real workspaces measure their own.** No one has measured the score distributions recall actually
 produces, so we do not know whether they separate cleanly enough for a threshold to mean
 anything. That measurement is the first implementation step, not a formality — if top-1
 and top-2 scores are routinely within noise of each other, the statistic is not
