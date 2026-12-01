@@ -156,6 +156,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # shortcut: sibling import, tests load this file by path
+from roadmap_public_text import scan_public_text  # noqa: E402
+
 DEFAULT_TARGETS: tuple[str, ...] = ("ROADMAP.md",)
 
 # Phrases that mean "this capability does not exist yet". Observed verbatim in
@@ -350,6 +353,8 @@ def scan_lines(lines: list[str], path: str = "<memory>") -> list[Finding]:
         index = cursor
 
     findings.extend(scan_attribution(lines, path=path))
+    cited = {f.line for f in findings if f.rule == "prior-art-attribution"}  # one finding per cited line
+    findings.extend(Finding(path, n, rule, detail, text) for n, rule, detail, text in scan_public_text(lines, cited))  # rules A, B
     findings.sort(key=lambda f: (f.line, f.rule))
     return findings
 
