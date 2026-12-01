@@ -81,6 +81,20 @@ def _write(payload: dict[str, Any], out: str, repo: str) -> str:
     return path
 
 
+def _frozen_margins(args: argparse.Namespace) -> dict[str, str]:
+    """Read the margin file before any arm runs and record its hash."""
+    from .ab_margins import MarginError, load_margins, margin_for
+
+    if not (args.margins and args.benchmark):
+        raise SystemExit("--margins and --benchmark go together")
+    try:
+        margins = load_margins(args.margins)
+        margin_for(margins, args.benchmark)
+    except MarginError as error:
+        raise SystemExit(str(error)) from error
+    return {"benchmark": args.benchmark, "sha256": margins.sha256}
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run both arms over the selected tasks and write the artifact."""
     path, tasks = _load(args)
@@ -100,6 +114,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         },
         "run_label": args.label,
     }
+    if args.margins or args.benchmark:
+        meta["margins"] = _frozen_margins(args)
     workdir = args.workdir or tempfile.mkdtemp(prefix="mm_ab_")
     os.makedirs(workdir, exist_ok=True)
     payload = run_suite(args.repo, tasks, agent, workdir, _budget(args), args.python, meta, passthrough)
@@ -191,6 +207,12 @@ def _print_pooled(payload: dict[str, Any]) -> None:
     print(f"memory_ab_pooled_agent_inert: {len(payload['agent_inert_task_ids'])}")
     print(f"memory_ab_pooled_p_value: {summary['p_value']}")
     print(f"memory_ab_pooled_verdict: {summary['verdict']}")
+    row = payload.get("non_inferiority")
+    if row:
+        print(f"memory_ab_pooled_noninferiority_delta: {row['delta']}")
+        print(f"memory_ab_pooled_noninferiority_min_discordant: {row['min_discordant_for_noninferiority']}")
+        print(f"memory_ab_pooled_noninferiority_p_value: {row['p_value']}")
+        print(f"memory_ab_pooled_noninferiority_verdict: {row['verdict']}")
     print(f"memory_ab_pooled_digest: {payload['digest']}")
 
 
@@ -198,7 +220,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     """Pool stratum artifacts into the single paired number."""
     from .ab_report import build_report
 
-    payload = build_report(args.artifact)
+    payload = build_report(args.artifact, args.margins, args.benchmark)
     _print_pooled(payload)
     if args.out:
         print(f"memory_ab_pooled_artifact: {_write(payload, args.out, args.repo)}")
@@ -245,6 +267,8 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     run.add_argument("--workdir", default="", help="Scratch directory (default: a fresh temporary one).")
     run.add_argument("--out", default="benchmarks/memory_ab_results.json", help="Artifact path.")
+    run.add_argument("--margins", default=None, help="Frozen margin file, read before any arm; its hash goes in the artifact.")
+    run.add_argument("--benchmark", default=None, help="Entry in the margin file for this run (with --margins).")
     run.add_argument("--label", default="", help="Free-text label recorded in the artifact.")
     run.add_argument(
         "agent_argv",
@@ -258,6 +282,8 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     report = subs.add_parser("report", help="Pool run artifacts into one paired number.")
     report.add_argument("--repo", default=os.getcwd(), help="Repository the runs were made against (default: cwd).")
     report.add_argument("--artifact", action="append", default=[], required=True, help="A run artifact to pool. Repeatable.")
+    report.add_argument("--margins", default=None, help="Frozen margin file (benchmarks/margins.toml); adds the non-inferiority row.")
+    report.add_argument("--benchmark", default=None, help="Entry in the margin file for this benchmark (with --margins).")
     report.add_argument("--out", default="", help="Optional path for the pooled report.")
     report.set_defaults(func=cmd_report)
     return parser.parse_args(argv)

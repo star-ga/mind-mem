@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1797 | **Est. tokens:** ~5,260,577
-**Generated:** 2026-12-01 14:27 UTC
+**Files:** 1800 | **Est. tokens:** ~5,265,982
+**Generated:** 2026-12-01 19:47 UTC
 
 ## Token Budget Guide
 
@@ -26,7 +26,7 @@
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~16,417 |
 | `audits/` | 5 | ~24,039 |
-| `benchmarks/` | 73 | ~198,098 |
+| `benchmarks/` | 74 | ~198,181 |
 | `benchmarks/public_release/` | 9 | ~24,766 |
 | `benchmarks/repro/` | 1 | ~689 |
 | `benchmarks/repro/niah/` | 4 | ~2,557 |
@@ -82,7 +82,7 @@
 | `src/` | 1 | ~280 |
 | `src/mind_mem/` | 260 | ~1,151,758 |
 | `src/mind_mem/api/` | 6 | ~29,173 |
-| `src/mind_mem/bench/` | 17 | ~49,021 |
+| `src/mind_mem/bench/` | 18 | ~51,536 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,469 |
 | `src/mind_mem/mcp/` | 3 | ~7,717 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 813 | ~2,378,336 |
+| `tests/` | 814 | ~2,381,143 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -222,6 +222,7 @@
 - `longmemeval_hybrid4b.py` (~1823 tok, huge) — LongMemEval-S — mind-mem hybrid (BM25F+mxbai RRF) + 4b query expansion.
 - `longmemeval_real_harness.py` (~1656 tok, huge) — LongMemEval-S harness — real product pipeline (Phase A: own best honest number).
 - `make_public_integrity_workspace.py` (~1084 tok, large) — # Copyright 2026 STARGA, Inc.
+- `margins.toml` (~83 tok, small) — [repo_tasks]
 - `memory_ab_analysis.py` (~3471 tok, huge) — Reduce repeated memory-A/B runs to one paired number, plus the counter-metric.
 - `memory_ab_bench.py` (~342 tok, medium) — With-memory versus without-memory, on this repository's own history.
 - `memory_ab_placebo.py` (~1754 tok, huge) — The placebo arm: same shape, same length, same framing — wrong corpus.
@@ -809,12 +810,13 @@
 
 - `ab_agent.py` (~2139 tok, huge) — Agent adapters: the one component the harness does not own.
 - `ab_arms.py` (~3998 tok, huge) — The two arms, and the invariants that make "memory is the only variable" true.
-- `ab_cli.py` (~3334 tok, huge) — ``mind-mem-bench-ab`` -- run the with-memory versus without-memory comparison.
+- `ab_cli.py` (~3726 tok, huge) — ``mind-mem-bench-ab`` -- run the with-memory versus without-memory comparison.
 - `ab_grade.py` (~1294 tok, large) — Machine-checked grading. A task passes iff its named tests pass.
 - `ab_harness.py` (~3755 tok, huge) — Drive both arms over a task set and produce one number with its uncertainty.
-- `ab_report.py` (~2631 tok, huge) — Pool several A/B run artifacts into one delta, with its uncertainty.
+- `ab_margins.py` (~695 tok, large) — The frozen non-inferiority margin file.
+- `ab_report.py` (~3042 tok, huge) — Pool several A/B run artifacts into one delta, with its uncertainty.
 - `ab_seed.py` (~2496 tok, huge) — Seed the memory arm from material that existed BEFORE the task's commit.
-- `ab_stats.py` (~1524 tok, huge) — The delta, with its uncertainty attached.
+- `ab_stats.py` (~2541 tok, huge) — The delta, with its uncertainty attached.
 - `ab_task.py` (~1210 tok, large) — The unit of the with-memory versus without-memory comparison.
 - `eval_adapter.py` (~1250 tok, large) — Pluggable retrieval-eval adapter contract + pipeline self-assertion.
 - `eval_adapters.py` (~8229 tok, huge) — Concrete retrieval-eval adapters.
@@ -1310,6 +1312,7 @@
 - `_review_autoapprove_scan.py` (~1369 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_review_fixtures.py` (~2055 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_supersede_scenarios.py` (~1708 tok, huge) — Workspaces and recall legs shared by the supersede-chain and index-namespace tests.
+- `test_ab_noninferiority.py` (~2807 tok, huge) — A "not worse" verdict for paired benchmarks (ROADMAP: paired benchmarks, 2026-11-23).
 - `test_ab_report_unstated_comparability.py` (~1031 tok, large) — An unstated comparability field is not agreement.
 - `test_abstention_classifier.py` (~3963 tok, huge) — Tests for the adversarial abstention classifier."""
 - `test_abstention_doors.py` (~2735 tok, huge) — # Copyright 2026 STARGA, Inc.

@@ -7604,7 +7604,7 @@ llama, mistral and qwen2), item 2 (`CheckResult.checked`; "not checked" is never
 overridden) and item 4 (`norm_gains`). Item 5 (`--scan-weights`) and the fail-closed second release
 (item 6) are not built.
 
-## A "not worse" verdict for paired benchmarks (2026-11-23, Proposed)
+## A "not worse" verdict for paired benchmarks (2026-11-23, Built)
 
 `mind_mem.bench.ab_stats` should be able to prove that a change is not worse than the control by more
 than a stated margin. Today it can only show a difference. Checked on origin/main `732eb60b`.
@@ -7654,7 +7654,7 @@ the scorecards keep only the two-sided verdict with a plain note that `not_signi
 
 ### Status
 
-Proposed. Nothing built. Items 1 to 3 are local to `ab_stats.py` and need no architecture audit.
+Built (2026-11-30). `benchmarks/margins.toml` and `mind_mem/bench/ab_margins.py` (item 1), `summarise_noninferiority` and `smallest_noninferior_discordant` in `ab_stats.py` (items 2 and 3), and `--margins`/`--benchmark` on `mind-mem-bench-ab run` and `report` (item 4). Tests: `tests/test_ab_noninferiority.py`. The test is conditional on the discordant pairs and tested at the most favourable discordant share, so it is conservative. Without the flags every report is unchanged.
 
 ## Two more memory benchmarks and a fixed-candidate rerank test (2026-11-26, Proposed)
 
