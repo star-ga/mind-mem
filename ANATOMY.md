@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1790 | **Est. tokens:** ~5,256,678
-**Generated:** 2026-12-01 07:18 UTC
+**Files:** 1791 | **Est. tokens:** ~5,257,507
+**Generated:** 2026-12-01 07:54 UTC
 
 ## Token Budget Guide
 
@@ -64,7 +64,7 @@
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,634 |
 | `.roo/` | 1 | ~22 |
-| `scripts/` | 25 | ~83,907 |
+| `scripts/` | 25 | ~84,023 |
 | `sdk/go/` | 11 | ~9,920 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 809 | ~2,375,615 |
+| `tests/` | 810 | ~2,376,328 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -652,8 +652,8 @@
 ### `scripts/`
 
 - `alignment_authorities.py` (~9437 tok, huge) — Where each counted doc claim gets its TRUE value from.
-- `anatomy-hook.sh` (~237 tok, medium) — anatomy-hook.sh — Git pre-commit hook to refresh ANATOMY.md
-- `anatomy.sh` (~2278 tok, huge) — anatomy — Generate ANATOMY.md for any repo
+- `anatomy-hook.sh` (~296 tok, medium) — anatomy-hook.sh — Git pre-commit hook to refresh ANATOMY.md
+- `anatomy.sh` (~2335 tok, huge) — anatomy — Generate ANATOMY.md for any repo
 - `arch_gate.sh` (~400 tok, medium) — arch_gate.sh - architectural-governance gate (arch-mind). Re-scans the tree
 - `bandit_gate.py` (~3203 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `build_integrity_manifest.py` (~681 tok, large) — Bake ``_integrity_manifest.json`` into the package before wheel build.
@@ -1330,6 +1330,7 @@
 - `test_alert_url_allowlist.py` (~1925 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_alignment_tar_extraction.py` (~1083 tok, large) — The docs-alignment authority unpacks a ``git archive`` tarball; prove it
 - `test_allow_decompose.py` (~311 tok, medium) — Tests for _allow_decompose recall parameter."""
+- `test_anatomy_atomic_write.py` (~713 tok, large) — The anatomy generator never leaves a cut-short ANATOMY.md.
 - `test_answer_facts.py` (~2504 tok, huge) — Computed evidence facts: resolved event dates, deltas, neighbours and choice options.
 - `test_answer_quality_confidence.py` (~761 tok, large) — ``self_consistency`` confidence must be votes over samples REQUESTED.
 - `test_answer_quality.py` (~1288 tok, large) — Tests for the v3.3.0 answer-quality shims."""
