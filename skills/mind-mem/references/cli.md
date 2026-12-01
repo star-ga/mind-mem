@@ -1170,7 +1170,7 @@ Load-gate registry that tracks which local checkpoints have been audited. Three 
 Run gate_check on PATH. Audits the checkpoint if not seen before; re-audits on file drift; refuses to load a path that fails any check.
 
 ```text
-mm gate check <path> [--trust-without-audit] [--allow-publisher HF_ORG_SLUG] [--json]
+mm gate check <path> [--trust-without-audit] [--allow-publisher HF_ORG_SLUG] [--base-id BASE_ID] [--json]
 ```
 
 | Argument | Meaning |
@@ -1178,6 +1178,7 @@ mm gate check <path> [--trust-without-audit] [--allow-publisher HF_ORG_SLUG] [--
 | `<path>` | - |
 | `--trust-without-audit` | Force-load even if the audit fails (or hasn't been run). Recorded in the registry as an explicit override so the decision is auditable. |
 | `--allow-publisher` | Augment the provenance allowlist (repeatable). |
+| `--base-id` | Register this checkpoint as base BASE_ID (fine-tunes keep its shapes). |
 | `--json` | - |
 
 Example:

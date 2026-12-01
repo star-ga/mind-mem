@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1794 | **Est. tokens:** ~5,257,754
-**Generated:** 2026-12-01 08:10 UTC
+**Files:** 1794 | **Est. tokens:** ~5,257,781
+**Generated:** 2026-12-01 08:13 UTC
 
 ## Token Budget Guide
 
@@ -78,7 +78,7 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~19,499 |
+| `skills/mind-mem/references/` | 6 | ~19,526 |
 | `src/` | 1 | ~280 |
 | `src/mind_mem/` | 259 | ~1,151,089 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
@@ -759,7 +759,7 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~13867 tok, huge) — `mm` command reference
+- `cli.md` (~13894 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
