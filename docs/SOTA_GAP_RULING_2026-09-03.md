@@ -1,9 +1,9 @@
-# mind-mem SOTA gap ruling — architecture seat, 2026-09-03
+# mind-mem SOTA gap ruling, 2026-09-03
 
 Source: six parallel dimension audits at HEAD 2697baf, synthesised and re-verified
-against the tree by the architecture seat. 7/7 agents completed, 0 errors.
+against the tree. All seven review passes completed with no errors.
 
-PASS_WITH_NOTES
+Verification status: passed with notes. Section 0 lists what was re-checked and what was accepted without a re-run.
 
 # mind-mem SOTA GAP RULING — HEAD 2697baf
 
@@ -11,7 +11,7 @@ PASS_WITH_NOTES
 
 Every gap promoted below was re-checked against the tree with grep/sed at 2697baf, not taken from the surveys. Confirmed by direct read: rerank depth (`hybrid_recall.py:956,961`; MCP passes only `limit` at `mcp/tools/recall.py:655`), post-filter-after-slice (`_recall_core.py:650-657,1833,1913`), no query-side embedding prompt (zero hits in `recall_vector.py`), `rrf_fuse` never writes `score` (only assignment is `:1263`), hybrid dedup default ON vs scan default OFF (`hybrid_recall.py:993-994`, `_recall_core.py:1822-1823`), MCP recall signature has no filters (`:781-788`), `check_abstention` has no caller, `.mind-mem/` never created (not in `init_workspace.DIRS`, no makedirs; live dir absent), planner hardcodes `ACTIVE` and reads `COALESCE(importance,0.5)` while `should_mark` needs `<0.25` and the writer clamps to `[0.8,1.5]`, `recompact_cluster` has no product caller (usage_meter imports only `_block_body`), `_query_edges` filters `valid_until` only, no `UPDATE/DELETE edges`, `SupersededBy` has no writer (`apply_engine.py:1277-1281` flips Status only), `validity_gate._load_contradicted_party_ids` has no Status/Resolution filter, `compiled_truth.py` has zero admission calls, `propagate_lineage_staleness` called only from `mm_cli.py`, no A/B artifact and no `benchmarks/repro/` ever committed, REPORT.md ablation/bootstrap/permutation has no implementation anywhere, quality floors 0.20/0.30 vs observed 0.4565/0.6181, `benchmark.yml` is `workflow_dispatch`-only, `eval_scorer` emits mean latency only, `agent_bridge._normalise_block` strips only and `_codex`/`_gemini` frame content as instruction, `chain_of_note` has the data-marking preamble but is reachable only via `chat_memory`, six injection regexes with `advisory` default, ACL = 26 admin + 76 user = 102, no door passes `agent_id` (`apply_engine.py:2226`), `hook_installer` installs `mm status` only and `inject-on-start` exists only in a comment, `agent_inject` envelope has no attestation, `_BACKEND_RECALL["markdown"]="bm25"` and `_load_backend` returns the index only for `"sqlite"`, `is_stale` docstring says "avoids hashing" while the unchanged-file path reaches `_file_hash`, `get_block_weight` per-candidate at two hot sites while `get_block_weights` exists, `build_index` full-parses for `all_block_ids` before the incremental branch, no `*_ARCHIVE` exclusion in `corpus_registry`, `query_timeout` compares after completion, `docs/performance-tuning.md` names `rebuild_fts_index`/`build_vector_index`/`--older-than` (none exist) and "<500ms at 10K-50K", zero `ef_search`/`iterative_scan` hits, sharded PG absent from `_SUPPORTED_BACKENDS`, `validity_gate.enabled` and `provenance_class.enabled` both default False.
 
-Accepted on the audit's evidence without independent re-run: the survey's latency/scale measurements (12.2 s scan @50k etc.), the 0-hit date-filter demo, the four-value-flip contradiction demo, the "four block_meta stores" count (I confirmed two), and `traverse_graph -> CausalGraph`.
+Accepted on the audit's evidence without independent re-run: the survey's latency/scale measurements (12.2 s scan @50k etc.), the 0-hit date-filter demo, the four-value-flip contradiction demo, the "four block_meta stores" count (two were confirmed), and `traverse_graph -> CausalGraph`.
 
 ## 1. Ranked gap table (merged across dimensions; ranked by leverage)
 

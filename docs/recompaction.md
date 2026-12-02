@@ -2,7 +2,7 @@
 
 **Module:** `src/mind_mem/recompaction.py` (265 lines, 18 tests, 99% coverage)
 
-**Status:** The re-compression engine is **fully implemented and tested**, and the injected compressor now has concrete implementations (`compressors.py`: `EchoCompressor` control + `OllamaCompressor`) plus a fact-retention benchmark (`bench/recompaction_bench.py`) driven by an autoresearch harness against the real corpus. **What is NOT yet wired: a `mm recompact` CLI command that clusters and routes results through `propose_update`, and a before/after recall benchmark on the governed corpus.**
+**Status:** The re-compression engine is **fully implemented and tested**, and the injected compressor now has concrete implementations (`compressors.py`: `EchoCompressor` control + `OllamaCompressor`) plus a fact-retention benchmark (`bench/recompaction_bench.py`) driven by a research-loop harness against the real corpus. **What is NOT yet wired: a `mm recompact` CLI command that clusters and routes results through `propose_update`, and a before/after recall benchmark on the governed corpus.**
 
 ---
 
@@ -108,9 +108,8 @@ legitimately reachable). A fact-retention benchmark
 (`src/mind_mem/bench/recompaction_bench.py`,
 `--model <echo|ollama-tag> --clusters N --db <path>`) prints a
 machine-greppable `recompaction_score: <float>` where score =
-`fact_retention * convergence_rate`; an autoresearch harness
-(`config.mind-recompaction.yaml` + `program.mind-recompaction.md` +
-`run_mind_recompaction.sh`) drives it against the real ~1469-block corpus.
+`fact_retention * convergence_rate`; a research-loop harness
+drives it against the real ~1469-block corpus.
 
 **Empirical finding (live bench, 2026-07-10):** `mind-mem:4b` **converges** —
 reaches a fixed point in ~2 passes and changes text (not a no-op) — but is
@@ -129,7 +128,7 @@ A CLI verb that:
 **Scope:** Likely a new `dream_cycle_pass_6_recompaction.py` function, wired into the scheduler.
 
 ### (c) Before/After Recall Benchmark (Real Corpus)
-Run the LoCoMo benchmark on the governed corpus with and without recompacted clusters. Measure recall accuracy delta. **Do not take the prior-art numbers (reported 10-15pp gains on long-context math) on faith** — verify on our own corpus with our own model.
+Run the LoCoMo benchmark on the governed corpus with and without recompacted clusters. Measure recall accuracy delta. **Do not take externally reported gains (reported on long-context math) on faith** — verify on our own corpus with our own model.
 
 **Gate:** This result determines whether recompaction is worth the CPU cost at scale.
 
@@ -145,16 +144,16 @@ model (e.g. a frontier model) clears the floor without retraining.
 
 ---
 
-## Naestro Warning (Load-Bearing)
+## Append-only Vault Warning (Load-Bearing)
 
-**Do NOT port this to Naestro's memory vault as an in-place rewrite.**
+**Do NOT port this to an append-only evidence vault as an in-place rewrite.**
 
-Naestro's vault is **append-only with provenance chains**. Every decision (a memory write) is immutable once written and carries a chain of evidence linking it to prior decisions. Re-compressing a vault block **in place** would:
+An append-only evidence vault is **append-only with provenance chains**. Every decision (a memory write) is immutable once written and carries a chain of evidence linking it to prior decisions. Re-compressing a vault block **in place** would:
 
 1. Break the append-only guarantee
 2. Invalidate the evidence chain — a replayed decision would reference a different version of the block than the chain proves
 
-The correct port to Naestro is to **append a superseding block** with a back-pointer to the original cluster. This is a **materialized view**, not "sleep":
+The correct port to such a vault is to **append a superseding block** with a back-pointer to the original cluster. This is a **materialized view**, not "sleep":
 
 ```
 [original block 1]      → [new superseding block with source_ids]
@@ -184,7 +183,7 @@ recall benchmark runs against the governed corpus with a real compressor:
 
 - Do not assume any local model reaches a fixed point. A compressor that
   paraphrases never will, and `NonConvergenceError` is the diagnostic that says so.
-- Do not assume re-compression helps recall. Prior-art gains reported elsewhere
+- Do not assume re-compression helps recall. Gains reported elsewhere
   were measured on other corpora with other models and do not transfer on faith.
 
 The only bounded claim the code supports today: the loop is `O(cluster size)` in
@@ -219,4 +218,4 @@ All 43 tests pass; `recompaction.py` holds 99% code coverage.
 - **`src/mind_mem/recompaction.py`** — source code (268 lines, extensively documented)
 - **`src/mind_mem/compressors.py`** — `EchoCompressor` control + `OllamaCompressor`
 - **`src/mind_mem/bench/recompaction_bench.py`** — fact-retention benchmark (`recompaction_score:`)
-- **Naestro warning above** — append-only semantics incompatibility
+- **Append-only vault warning above** — append-only semantics incompatibility

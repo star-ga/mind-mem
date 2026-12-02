@@ -5,48 +5,48 @@
   "models_parsed": 4,
   "fleet": [
     {
-      "label": "grok-4-1-fast-reasoning",
-      "model_id": "grok-4-1-fast-reasoning",
+      "label": "reviewer-1",
+      "model_id": "reviewer-1",
       "status": "ok",
       "parsed_ok": true,
       "latency_ms": 33188.0,
       "retries": 0
     },
     {
-      "label": "mistral-large-latest",
-      "model_id": "mistral-large-latest",
+      "label": "reviewer-2",
+      "model_id": "reviewer-2",
       "status": "ok",
       "parsed_ok": true,
       "latency_ms": 6798.0,
       "retries": 0
     },
     {
-      "label": "deepseek-v4-pro",
-      "model_id": "deepseek-v4-pro",
+      "label": "reviewer-3",
+      "model_id": "reviewer-3",
       "status": "ok",
       "parsed_ok": true,
       "latency_ms": 69490.9,
       "retries": 0
     },
     {
-      "label": "gemini-3.1-pro-preview",
-      "model_id": "gemini-3.1-pro-preview",
+      "label": "reviewer-5",
+      "model_id": "reviewer-5",
       "status": "error",
       "parsed_ok": false,
       "latency_ms": 0,
       "retries": 0
     },
     {
-      "label": "sonar-pro",
-      "model_id": "sonar-pro",
+      "label": "reviewer-6",
+      "model_id": "reviewer-6",
       "status": "error",
       "parsed_ok": false,
       "latency_ms": 0,
       "retries": 0
     },
     {
-      "label": "nvidia-nemotron-ultra-253b",
-      "model_id": "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+      "label": "reviewer-7",
+      "model_id": "reviewer-7",
       "status": "error",
       "parsed_ok": false,
       "latency_ms": 0,
@@ -64,7 +64,7 @@
   "aggregates": {
     "ship_orders_per_model": [
       {
-        "model": "grok-4-1-fast-reasoning",
+        "model": "reviewer-1",
         "order": [
           "pattern_2",
           "pattern_3",
@@ -72,7 +72,7 @@
         ]
       },
       {
-        "model": "mistral-large-latest",
+        "model": "reviewer-2",
         "order": [
           "pattern_2",
           "pattern_1",
@@ -80,7 +80,7 @@
         ]
       },
       {
-        "model": "deepseek-v4-pro",
+        "model": "reviewer-3",
         "order": [
           "pattern_2",
           "pattern_3",
@@ -179,15 +179,15 @@
     },
     "scores_per_model": [
       {
-        "model": "grok-4-1-fast-reasoning",
+        "model": "reviewer-1",
         "score": 8.7
       },
       {
-        "model": "mistral-large-latest",
+        "model": "reviewer-2",
         "score": 8.5
       },
       {
-        "model": "deepseek-v4-pro",
+        "model": "reviewer-3",
         "score": 7.5
       },
       {
@@ -199,8 +199,8 @@
   },
   "per_model_responses": [
     {
-      "model_label": "grok-4-1-fast-reasoning",
-      "model_id": "grok-4-1-fast-reasoning",
+      "model_label": "reviewer-1",
+      "model_id": "reviewer-1",
       "status": "ok",
       "latency_ms": 33188.0,
       "retries": 0,
@@ -241,8 +241,8 @@
       }
     },
     {
-      "model_label": "mistral-large-latest",
-      "model_id": "mistral-large-latest",
+      "model_label": "reviewer-2",
+      "model_id": "reviewer-2",
       "status": "ok",
       "latency_ms": 6798.0,
       "retries": 0,
@@ -283,8 +283,8 @@
       }
     },
     {
-      "model_label": "deepseek-v4-pro",
-      "model_id": "deepseek-v4-pro",
+      "model_label": "reviewer-3",
+      "model_id": "reviewer-3",
       "status": "ok",
       "latency_ms": 69490.9,
       "retries": 0,
@@ -328,8 +328,8 @@
       }
     },
     {
-      "model_label": "gemini-3.1-pro-preview",
-      "model_id": "gemini-3.1-pro-preview",
+      "model_label": "reviewer-5",
+      "model_id": "reviewer-5",
       "status": "error",
       "latency_ms": 0,
       "retries": 0,
@@ -338,8 +338,8 @@
       "parsed": null
     },
     {
-      "model_label": "sonar-pro",
-      "model_id": "sonar-pro",
+      "model_label": "reviewer-6",
+      "model_id": "reviewer-6",
       "status": "error",
       "latency_ms": 0,
       "retries": 0,
@@ -348,8 +348,8 @@
       "parsed": null
     },
     {
-      "model_label": "nvidia-nemotron-ultra-253b",
-      "model_id": "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+      "model_label": "reviewer-7",
+      "model_id": "reviewer-7",
       "status": "error",
       "latency_ms": 0,
       "retries": 0,

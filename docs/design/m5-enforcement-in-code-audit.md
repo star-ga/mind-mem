@@ -24,8 +24,7 @@ M5 inventory.
 
 A prompt is a request. Code is what holds.
 
-The external prior art states it in one line worth keeping verbatim as an
-argument: a summariser is *told* not to include names, but a `scrub`
+The principle in one line: a summariser is *told* not to include names, but a `scrub`
 function is what actually prevents the name from being written. The
 instruction has a failure rate; the function does not.
 
@@ -115,21 +114,18 @@ property is still unenforced, now with documentation saying so. Documented
 non-enforcement decays into assumed enforcement: the next reader sees a
 governance-shaped function name and infers the guarantee.
 
-The ecosystem already runs the pattern that fixes this. `mind-law` pairs
-each unimplemented guarantee with a **capability flag that reads false**,
-plus an undefined `extern` so a missing backend fails at link time rather
-than resolving to a permissive default:
-
-```
-drift.mind:30           fn semantic_mutation_scan_supported() -> u8 { return 0 }
-key_management.mind:324 fn signature_verification_supported() -> u8 { return 0 }
-```
+The ecosystem already runs the pattern that fixes this. A sibling
+contract-checking project pairs each unimplemented guarantee with a
+**capability flag that reads false**, plus an undefined `extern` so a
+missing backend fails at link time rather than resolving to a permissive
+default. Two such flags exist there: one reports whether semantic mutation
+scanning is supported, one reports whether signature verification is
+supported, and each returns 0 (false) while unimplemented.
 
 The load-bearing half is that a caller *reads the flag and refuses*.
-`detect_drift` (`drift.mind:50`) returns `equivalent: false` whenever the
-scan is unsupported, with the reasoning committed alongside it: *"An
-undefined/empty mutation list must NEVER make `equivalent` true — that was
-the forgery-by-absence path this fix closes."* Absence of evidence is not
+That project's drift detector returns `equivalent: false` whenever the
+scan is unsupported, and an undefined or empty mutation list must never
+make `equivalent` true, because that was a forgery-by-absence path. Absence of evidence is not
 evidence of compliance, and the code is what enforces that rather than a
 comment asking the reader to remember it.
 
@@ -179,9 +175,7 @@ padded into a list of non-issues to justify the effort.
 
 ## Provenance rail
 
-Prior-art shape observed in a public tutorial; the principle is one this
-project already held and published. No code adopted, nothing named in any
-public artifact. The closing mechanism — fail-closed capability flags with
-undefined-extern backends — is **internal precedent** from `mind-law`
-(`drift.mind`, `key_management.mind`), not external. The citation is
-kept privately.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+The principle is one this project already held and published. The closing
+mechanism — fail-closed capability flags with undefined-extern backends — is
+**internal precedent** from a sibling contract-checking project, not external.

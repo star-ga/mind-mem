@@ -23,7 +23,7 @@ explanations and diagnosed **ordering, not candidate recall**.
 The ordering is produced in `sqlite_index.query_index`, not in
 `hybrid_recall.py`: `recall()` → `_load_backend == "sqlite"` → `query_index`.
 
-## Hypothesis under test (the architecture seat's, restated as its own claim)
+## Hypothesis under test (the maintainers', restated as its own claim)
 
 > The recency prior is doing the damage, because the two largest per-type
 > losses are `single-session-preference` and `temporal-reasoning` — the types
@@ -95,4 +95,4 @@ Each is the FULL 470-question eligible set, `turns=all`, `k=10`, config
 
 F5 is a measurement. **No product default moves here.** If a mask wins, that
 is a finding and needs its own paired gate as a 5.1 change, per the
-architecture seat's ruling.
+architecture review's ruling.

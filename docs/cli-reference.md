@@ -617,7 +617,7 @@ damaged chain, **3** on a refusal.
 ```
 mm chain recover                                    # census only, writes nothing
 mm chain recover --confirm --expect-sha256 "$REVIEWED_DIGEST" \
-  --actor nikolai --reason "3.8.3 genesis restarts"
+  --actor operator --reason "3.8.3 genesis restarts"
 ```
 
 Rehearse on a copy before running against a workspace — `--store` exists for

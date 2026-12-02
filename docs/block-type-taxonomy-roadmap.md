@@ -60,25 +60,24 @@ Forward triggers:
 
 - A deployment crosses ~1,000 blocks and recall starts surfacing stale
   ephemeral signals as top hits.
-- An agent role (proposer, architect — see Naestro R11 acceptance
-  criteria) starts emitting structured proposals that need a distinct
-  retrieval lane.
+- An agent role (proposer, analyst, coach, architect or curator — the
+  five roles of Naestro's role model) starts emitting structured proposals
+  that need a distinct retrieval path.
 - A buyer's audit requires distinguishing human-authored from
   agent-emitted knowledge in the evidence chain.
 
 ## Cross-references
 
-- Naestro ROADMAP R11 5-role acceptance criteria (proposer / analyst /
-  coach / architect / curator).
-- Naestro ROADMAP R25 Production-Trace Instrumentation (some R25
-  traces may promote into mind-mem as `generated` lifecycle blocks).
-- Source pattern: external multi-generation improvement harness
-  observed 2026-05-27 (see STARGA-internal autocontext review note).
+- Naestro's five-role acceptance criteria (proposer / analyst / coach /
+  architect / curator).
+- Naestro's production-trace instrumentation (some of its traces may
+  promote into mind-mem as `generated` lifecycle blocks).
+- Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 ## Out of scope
 
 - Cross-tenant retrieval differentiation — separate concern, owned by
-  Naestro Track D D1.
+  Naestro's multi-tenancy track.
 - Automatic ephemeral → durable promotion based on access patterns —
   too clever for v1; humans still curate via apply-engine.
 - Block-type renames or restructures — explicitly avoided to keep this

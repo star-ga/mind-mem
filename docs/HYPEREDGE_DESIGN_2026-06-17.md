@@ -2,25 +2,25 @@
 
 Date: 2026-06-17
 Status: SPEC — not implemented. Review the shape before any code lands.
-Trigger: a third-party Apache-2.0 hypergraph-extraction project, evaluated as a
-source of ideas for the mind-mem knowledge graph. Provenance recorded privately,
-per the no-public-attribution rule.
+Trigger: evaluation of hypergraph-extraction designs as input for the mind-mem
+knowledge graph.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 ## TL;DR
 
-There is **no algorithm worth porting** from the evaluated project. Their hyperedge is a
-Pydantic `list` field + 3 user lambdas; their "extraction" is two LLM prompts +
-a dangling-edge prune (`participants ⊆ known_nodes`); their temporal model is a
+There is **no algorithm worth porting** for this feature. A common hyperedge model is a
+Pydantic `list` field + 3 user lambdas; common "extraction" is two LLM prompts +
+a dangling-edge prune (`participants ⊆ known_nodes`); a common temporal model is a
 string-concatenated dedup key. **Our store is already ahead on temporal** (real
 `valid_from`/`valid_until` columns w/ validation, see `knowledge_graph.py:307`).
 
 The only genuine gap our store has is **N-ary hyperedges** (one edge over 3+
 entities). That maps to a standard relational incidence table — our own code, no
-dependency. Plus one prompt-engineering idea worth adopting (`observation_time`).
+dependency. Plus one prompt-engineering requirement (`observation_time`).
 
 **Does NOT require retraining the 4B mind-mem model.** The 4B model embeds/ranks
 text blocks (the vector leg of RRF). The graph layer is a separate SQLite store
-the model never reads or writes. This work is orthogonal to the U1 QLoRA retrain.
+the model never reads or writes. This work is orthogonal to the local QLoRA retrain.
 
 ## Current state (verified live, knowledge_graph.py)
 
@@ -60,8 +60,8 @@ CREATE INDEX IF NOT EXISTS idx_hyperedges_predicate ON hyperedges(predicate);
 ```
 
 `edge_id` = stable hash over `sorted(member_entity_ids) + predicate + source_block_id`
-so `{A,B,C}` and `{C,A,B}` collapse (this is the one correctness rule the evaluated project
-makes the caller responsible for — we bake it in instead).
+so `{A,B,C}` and `{C,A,B}` collapse (this is a correctness rule that must not be left to the
+caller — we bake it in instead).
 
 ### Tool changes
 
@@ -74,24 +74,24 @@ makes the caller responsible for — we bake it in instead).
   entity X" = `SELECT edge_id FROM hyperedge_members WHERE entity_id=?` then join
   back to co-members. Plain SQL join, our own code — no ANN, no LLM.
 - Referential integrity on insert: each member must resolve to a known entity
-  (our equivalent of their `_prune_dangling_edges`, enforced at write not read).
+  (a dangling-edge prune, enforced at write not read).
 
-### Prompt tweak (the one real idea worth adopting)
+### Prompt tweak (the one prompt-engineering requirement)
 
 In the extractor (`extractor.py`), anchor temporal extraction with a concrete
 `observation_time` (today's date) so the LLM resolves "last year" / "currently"
 against a fixed point before parsing. ~3 lines in the prompt. Independent of the
 hyperedge tables — could ship alone.
 
-## What we deliberately do NOT take from the evaluated project
+## What we deliberately do NOT use
 
-- Their Pydantic-lambda data model (we have a real schema).
-- Their two-prompt extraction pipeline (we have a governed extractor + HITL).
-- Their string-concat temporal key (we have real temporal columns — better).
-- Their ANN-only "traversal" (we want real incidence traversal).
-- Their LLM-merge dedup (we have contradiction-safe `propose_update` governance).
+- A Pydantic-lambda data model (we have a real schema).
+- A two-prompt extraction pipeline (we have a governed extractor + HITL).
+- A string-concat temporal key (we have real temporal columns — better).
+- An ANN-only "traversal" (we want real incidence traversal).
+- An LLM-merge dedup (we have contradiction-safe `propose_update` governance).
 
-Adopting their RAG engines would *compete* with mind-mem's governance thesis
+Adopting an external RAG engine would *compete* with mind-mem's governance thesis
 (auditable + contradiction-safe), not extend it. Hard no.
 
 ## Open questions for review

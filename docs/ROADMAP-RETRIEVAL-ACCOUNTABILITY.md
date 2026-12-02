@@ -47,14 +47,13 @@
 
 ## Origin
 
-Based on recent research (verify claims, revision and artifact rights before reproduction). Two external write-ups describe an agent-memory
-architecture built on four nodes — WRITER / DECAY / RENEWER / GRAVE — and a
-companion piece on "memory engineering" around large context windows. The
-marketing numbers in both (a \$11/mo layer vs a \$500K vector DB; 90,000
-stored facts of which 71,000 were never retrieved) are **unverified thread
-framing and must not be cited**. The mechanism is the substantive part, and
-a gap analysis against our tree shows we already have three of the four
-nodes — in most cases in a stronger form.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+The research describes an agent-memory architecture built on four nodes —
+WRITER / DECAY / RENEWER / GRAVE — and a "memory engineering" approach around
+large context windows. Its cost and usage-share figures are unverified and
+must not be cited. The mechanism is the substantive part, and a gap analysis
+against our tree shows we already have three of the four nodes — in most
+cases in a stronger form.
 
 What survives the analysis is **one missing subsystem and one real
 measurement bug**, plus a metric we cannot currently compute. That is what
@@ -62,10 +61,10 @@ this group covers.
 
 ## Gap analysis vs. shipping code
 
-| External node | mind-mem today | Verdict |
+| Reference node | mind-mem today | Verdict |
 |---|---|---|
 | WRITER — store a fact plus the reason it mattered | `extractor.py` + block schema with provenance/evidence fields | **Have it** |
-| DECAY — age memories down; silence deletes | `memory_tiers.py:313 run_decay_cycle` + `cognitive_forget.py` 4-stage mark → merge → archive → forget | **Have it, stronger** — ours is reversible with a grace window; theirs is one-way |
+| DECAY — age memories down; silence deletes | `memory_tiers.py:313 run_decay_cycle` + `cognitive_forget.py` 4-stage mark → merge → archive → forget | **Have it, stronger** — ours is reversible with a grace window; the reference design is one-way |
 | RENEWER — re-lift only what was actually used | `block_metadata.py:81 record_access`, called from `_recall_core.py:1793` | **Have it, but measuring the wrong thing** — see R.1 |
 | GRAVE — hold what died, and why nobody reached for it | nothing; `memory_tiers.py:381 _evict` is a bare `DELETE FROM block_tiers` | **Missing** — see R.2 |
 
@@ -73,9 +72,9 @@ Explicitly **not** adopted: "no embeddings." Our hybrid BM25 + vector + RRF
 retrieval is not the problem being described — unmeasured usage is — and
 dropping the vector leg would not address it.
 
-From the second article, the Skills / constraints-file / context-graph
-triad maps onto surfaces we already own (`~/.agents/skills-hub` +
-mind-nerve routing; `guardrails.py` / `guardrail_patterns.py`;
+The Skills / constraints-file / context-graph triad from the same research
+maps onto surfaces we already own (our skill-routing layer;
+`guardrails.py` / `guardrail_patterns.py`;
 `knowledge_graph.py` / `retrieval_graph.py` / `graph_recall.py`). No new
 work is proposed from it. The one transferable framing is that a
 constraints file is *memory of corrections* — which is what
@@ -125,8 +124,8 @@ Existing tier tests pass unchanged with the flag off.
 `DELETE FROM block_tiers WHERE id = ?` and returns. Nothing records that
 the block existed, what it claimed, how often it was pulled, or why it was
 never reached for. That discards the single most useful dataset the system
-produces — the external write-up's 71,000-of-90,000 figure is exactly this
-data, and we throw it away on every decay cycle.
+produces — the share of stored facts that were never retrieved is exactly
+this data, and we throw it away on every decay cycle.
 
 **Proposal.** A `block_tombstones` table written inside `_evict` before the
 delete, in the same transaction:
@@ -144,7 +143,7 @@ This buys two things we cannot do today:
 1. **Resurrection evidence** — if a forgotten fact turns out to have been
    needed, there is a record that it existed and why it was dropped.
 2. **An auditable death record.** This is where our version should be
-   better than the source: their GRAVE is a design choice; ours is an
+   better than the reference design: its GRAVE node is a design choice; ours is an
    evidence requirement, consistent with the rest of the governance story.
 
 Retention is bounded (configurable; tombstones are small and fixed-width,
@@ -166,8 +165,8 @@ Blocked on R.1 and R.2; trivial once both land.
   **waste ledger**: rows pulled and never used.
 - Corpus-wide share of blocks with `used_count = 0` — the "how much of what
   the agent knows has it never once used" number. We can compute this on
-  our own corpus once R.1 has run for a while; **do not quote the external
-  71/90 figure**, measure ours.
+  our own corpus once R.1 has run for a while; **do not quote any
+  external figure**, measure ours.
 
 Surface through the existing `retrieval_diagnostics` and `index_stats`
 tools rather than adding new ones.
@@ -176,7 +175,7 @@ tools rather than adding new ones.
 
 ### R.4 — Memory dashboard (visualization)
 
-A reference visualization exists (Kimi "Engineering Desk") showing tier
+A reference visualization shows tier
 shelves, a store graph, a write-path pipeline strip, retrieval-precision
 and eviction-rate charts, and a context wall. Roughly 70% of its panels are
 computable from mind-mem today:

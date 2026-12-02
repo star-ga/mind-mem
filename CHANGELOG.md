@@ -849,7 +849,7 @@ the test go red, restore.
 
 Commit `6a8854f`, whose message describes closing the governance enter and
 leave halves, ALSO contains a 622-line rewrite of the file-lock primitive
-(`mind_filelock.py` and its tests) that the message does not mention. Two lanes
+(`mind_filelock.py` and its tests) that the message does not mention. Two changes
 landed in the same window and the lock work was swept in. The code is correct
 and was verified byte-identical to what its author signed off, but a reader of
 that message would not know the concurrency primitive changed under it, so it
@@ -905,11 +905,11 @@ and the mutation proof in one), the adoption with it on. "No wedge on Windows"
 is still not written anywhere: a green Windows CI row is the measurement, and
 this entry is only the mechanism.
 
-### Fixed — CI red on the rows the workstation is not
+### Fixed — CI red on the rows the local machine is not
 
 * **The test-count authority was a property of the machine.** It ran
   `pytest --collect-only` with the CI selector, and collection drops any
-  module whose module-level `importorskip` misses its extra: the workstation
+  module whose module-level `importorskip` misses its extra: the local machine
   with every extra collected 11,726 on a commit the CI rows (which install
   `[test]` alone) collected 11,662 on, and `--fix` wrote the wrong number
   twice. The authority is now `scripts/alignment_authorities.static_test_count`
@@ -2564,7 +2564,7 @@ suite today: **3.12**.
   (`6127 passed`). No `mind-mem-4b` retraining — backend-only, adds no MCP tool.
   **Retrain note:** the current 4b (trained knowing ~84 tools) already lags the
   live 90-tool surface (typed-edge KG tools added in v4.3/v4.4); a **Qwen3.8-4B**
-  rebase + full retrain is scoped in the roadmap, **pending operator approval** —
+  rebase + full retrain is scoped in the roadmap, **pending approval** —
   it is *not* required by this release.
 
 ## v4.5.0 — hybrid-recall noise fix + OKF v0.2 interop + OpenClaw hook repair
@@ -2997,7 +2997,7 @@ green). Audit: `docs/postgres-parity-audit-2026-06-14.md`.
 
 Released 2026-06-05.
 
-Closes the security-audit findings from the same six-agent review behind
+Closes the security-audit findings from the same multi-reviewer audit behind
 v4.0.16. Real remediations, not suppressions. No public API changes; no
 model retraining.
 
@@ -3044,7 +3044,7 @@ model retraining.
 Released 2026-06-05.
 
 A correctness-hardening release closing a cluster of latent bugs surfaced
-by a six-agent audit (storage, recall, governance/concurrency, CLI/MCP,
+by a multi-reviewer audit (storage, recall, governance/concurrency, CLI/MCP,
 plus architecture + security reviews). Several only manifested with a live
 Postgres backend — which the test suite skips when `MIND_MEM_TEST_PG_DSN`
 is unset — so they had never executed in CI. No public API changes; no
@@ -3145,7 +3145,7 @@ and the 2026-04-28 security audit remainders.
 
 ### Added — MindLLM backend (`mindllm`) for OpenAI-compatible inference
 
-mind-mem now treats [STARGA MindLLM](https://github.com/star-ga/MindLLM)
+mind-mem now treats STARGA MindLLM
 as a first-class LLM backend alongside Ollama / vLLM / openai-compatible.
 MindLLM is STARGA's local, governed, **deterministic** inference server
 written in pure MIND, exposing OpenAI-compatible endpoints
@@ -4377,7 +4377,7 @@ subcommand without changing the user-facing surface.
 - `--dest` denied if resolved real-path falls under `/etc/`, `/usr/`,
   `/bin/`, `/sbin/`, `/lib/`, `/lib64/`, `/var/`, `/sys/`, `/proc/`,
   `/dev/`, `/root/`, `/boot/`. Allows `$HOME` symlinked to `/data`
-  (common on workstations).
+  (common on local machines).
 
 No user-visible behaviour change for the happy path.
 
@@ -6073,7 +6073,7 @@ writes land on `/data` instead of the home SSD.
   (`_sanitize_reason_for_markdown` preimage) and the concurrency
   contract (FileLock 5s, no-false-success).
 - **Postgres tablespace `data_ssd`** pointing to
-  `/data/postgres-mindmem`. The workspace config template
+  a dedicated data directory. The workspace config template
   (`mind-mem.json`) can now carry `recall.provider = "postgres"`
   with the tablespace name recorded for reproducibility.
 
@@ -6230,7 +6230,7 @@ post-release audit. No behavioural breaks for users already on 3.4.0.
 
 ### Audit provenance
 
-Pre-release: 2-agent audit (code-reviewer + security-reviewer).
+Pre-release: multi-reviewer audit (code review + security review).
 Post-release: an independent review caught the 4 issues above.
 
 ## 3.4.0 (2026-04-22)
@@ -6265,7 +6265,7 @@ are opt-in via ``--v34-features`` flag in the LoCoMo harness.
   tampered metadata from the returned copy so downstream consumers
   can't act on a fake anchor.
 
-### Security — fixes from 2-agent audit
+### Security — fixes from multi-reviewer audit
 
 Both CRITICAL + all HIGH findings from the pre-release security audit
 are resolved in this release:

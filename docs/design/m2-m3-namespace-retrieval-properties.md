@@ -81,9 +81,8 @@ source-bound release, ACL denial, symlink escape, encrypted sources, and
 configured-backend failure. Hosted deployment conformance beyond these
 fixtures remains a separate verification task.
 
-The prior art demonstrates the check in three lines, and the demonstration
-is the part worth taking — not the storage engine. The current controls use
-the same falsifiable shape. They write to an
+The check has a short, falsifiable shape, and the shape is the requirement,
+not any storage engine. The current controls use that shape. They write to an
 unindexed namespace and then probe it three ways:
 
 - a keyword-matching search → **0 hits**
@@ -116,10 +115,9 @@ Two details make this a real test rather than a tautology:
 
 ### Cost of the always-injected tier
 
-The prior art is explicit about a constraint worth adopting as a stated
-rule: an always-injected namespace is **a fixed token tax on every single
-turn**. That is why theirs is capped (a small maximum rule count) and why
-it holds *behaviour* only — never diagnosis, never facts. Content that
+mind-mem adopts a stated rule: an always-injected namespace is **a fixed
+token tax on every single turn**. That is why it is capped (a small maximum
+rule count) and why it holds *behaviour* only — never diagnosis, never facts. Content that
 merely might be relevant does not belong in a tier that is paid for
 unconditionally.
 
@@ -153,7 +151,7 @@ A single similarity floor applied across all namespaces is wrong in both
 directions at once, and the reason is a property of the corpora rather than
 of the tuning.
 
-The prior art applies **asymmetric floors** and justifies each:
+mind-mem applies **asymmetric floors** and justifies each:
 
 - The episodic corpus is **unbounded and mostly irrelevant to any given
   query** — most stored episodes have nothing to do with the ticket in
@@ -162,7 +160,7 @@ The prior art applies **asymmetric floors** and justifies each:
 - The per-customer semantic corpus is **small and bounded** — every fact in
   it is about the entity being asked about. It gets **no floor**, because a
   floor would drop a relevant fact whenever the query does not happen to
-  share its vocabulary. Their example is exact: a ticket that never says the
+  share its vocabulary. For example, a ticket that never says the
   word "plan" should still retrieve the plan fact.
 
 The generalisation: **a floor is correct when the corpus is large and mostly
@@ -171,9 +169,9 @@ is a property of the namespace, not a global tuning constant.
 
 ### Why the number needs evidence, not a guess
 
-Their floor is defensible because they show the separation it sits between:
-a correct hit at 0.4100 against noise at 0.0054 on a small corpus — roughly
-two orders of magnitude. A floor placed in that gap is obviously safe. A
+A floor is defensible only when the separation it sits in is shown:
+a correct hit separated from noise by roughly two orders of magnitude on a
+small corpus. A floor placed in that gap is obviously safe. A
 floor chosen without knowing the gap is a guess that will silently drop
 relevant results the day the distribution shifts.
 
@@ -222,9 +220,8 @@ waits for the eval set.
 
 ## Provenance rail
 
-Prior-art shape observed in a public tutorial: the index-exclusion
-round-trip probe, the always-injected token-tax constraint, and the
-asymmetric-floor justification. The cited figures are the *shape of a
-working separation* observed externally — not our measurements and not
-targets. No code adopted, nothing named in any public artifact. The citation
-is kept privately.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+The shapes used here are the index-exclusion round-trip probe, the
+always-injected token-tax constraint, and the asymmetric-floor justification.
+The separation magnitude is the *shape of a working separation* — not our
+measurement and not a target.

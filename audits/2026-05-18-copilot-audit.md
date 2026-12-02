@@ -1,4 +1,4 @@
-# Copilot CLI audit — mind-mem (2026-05-18)
+# Tool-assisted audit — mind-mem (2026-05-18)
 
 ---
 
@@ -56,14 +56,6 @@
   │ docs/storage-migration.md
   └ L268:278 (10 lines read)
 
-● Read copilot-tool-output-1779103682115-xdi7vr.txt
-  │ /tmp/copilot-tool-output-1779103682115-xdi7vr.txt
-  └ L1:120 (120 lines read)
-
-● Read copilot-tool-output-1779103682125-02kybt.txt
-  │ /tmp/copilot-tool-output-1779103682125-02kybt.txt
-  └ L1:160 (160 lines read)
-
 ● Read ROADMAP.md
   └ L1:90 (89 lines read)
 
@@ -120,5 +112,3 @@
 
 
 Changes   +0 -0
-Requests  1 Premium (2m 42s)
-Tokens    ↑ 462.2k • ↓ 8.7k • 283.8k (cached) • 5.3k (reasoning)

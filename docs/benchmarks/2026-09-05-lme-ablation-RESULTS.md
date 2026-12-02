@@ -19,7 +19,7 @@ can be recomputed without re-running anything.
 configurations of the ranking stack — including one that switches off
 *everything* — all remain significantly worse than the zero-dep BM25 floor on
 `recall_any@5` (p ≤ 0.0072) and MRR (p ≤ 0.0076). Three of the six modifiers
-move **exactly zero questions**. The architecture seat's recency hypothesis is
+move **exactly zero questions**. The maintainers' recency hypothesis is
 refuted with a measured mechanism, not merely unsupported. What *does* account
 for the gap sits one layer earlier, at ingest: the indexer mints a FACT
 sub-block per extracted card, so a 53-session haystack becomes a **373**-document
@@ -234,7 +234,7 @@ Read carefully:
 ## 7. What this does and does not license
 
 * **No product default moves on this.** F5 is a measurement; the architecture
-  seat ruled that any default move is a 5.1 change needing its own paired
+  review ruled that any default move is a 5.1 change needing its own paired
   gate. Nothing in this document is a change to shipped behaviour.
 * **The FACT layer is a capability, not a stray multiplier.** It powers
   small-to-big retrieval (`_aggregate_facts_to_parents`). "It costs ranking on

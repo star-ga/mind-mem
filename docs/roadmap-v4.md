@@ -630,11 +630,10 @@ of this transport (the first being mind-mem itself). The boundary is:
 - **mind-mem owns the transport** — vclock, conflict log,
   propose/approve resolution, HTTP endpoints. Stays generic; no
   rating/badge/reputation semantics ever move in here.
-- **naestro owns the rating *system*** — DRD-derived reputation
-  scoring, Bronze/Silver/Gold/Government badge tiers, Ed25519 signing,
-  Q16.16 deterministic aggregation, consent/governance, evidence-chained
-  collective evolution. It *consumes* this transport; it does not
-  absorb into it.
+- **naestro owns the rating *system*** — its reputation scoring, badge
+  tiers, signing, deterministic aggregation, consent/governance, and
+  evidence-chained collective evolution. It *consumes* this transport; it
+  does not absorb into it.
 
 Dependency arrow: **naestro federation → mind-mem v4 transport.**
 
@@ -714,17 +713,18 @@ capability, with the current gap disclosed rather than papered over.
 Consistent with the standing rule that a claim is kept exactly as strong
 as the evidence supports.
 
-**Eval-side corroboration of the determinism precondition (2026-06-03).** An
-external attribution-as-trace-scoring framework (Khan, Jun 2026) states the
-same determinism requirement from the *evaluation* side: a trace-level score is
-well-defined only against a deterministic substrate — "without bit-identical
-computation across runs, the attribution score is measuring partly noise, and
-consistency of attribution across similar cases stops being well-defined." This
-is the second independent outside writer (after the memory-layer corroboration)
-to require MIND's cross-substrate bit-identity as a precondition. Relevance to
+**Eval-side corroboration of the determinism precondition (2026-06-03).** Recent
+research on attribution-as-trace-scoring states the same determinism
+requirement from the *evaluation* side: a trace-level score is well-defined
+only against a deterministic substrate, because without bit-identical
+computation across runs the attribution score measures partly noise and its
+consistency across similar cases is not well-defined. This is the second
+independent corroboration (after the memory-layer one) of MIND's
+cross-substrate bit-identity as a precondition. Based on recent research
+(verify claims, revision and artifact rights before reproduction). Relevance to
 this transport: the federated rating payload naestro builds on top is exactly
 such a signed trace, so reproducibility is the precondition for the *rating
-itself* to be a real object rather than a sample. Recorded as `SIG-20260603-011`.
+itself* to be a real object rather than a sample.
 
 What this is NOT:
 

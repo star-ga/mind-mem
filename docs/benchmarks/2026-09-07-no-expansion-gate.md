@@ -62,8 +62,8 @@ limit: it can order candidates, it cannot price them.
 
 It authorises the **decision** to move the default; it is not itself that move.
 Flipping `expand_query` off by default changes shipped behaviour for every
-caller, so by the versioning rule it is a **minor**, not a patch, and it is the
-architecture seat's call rather than a benchmark's.
+caller, so by the versioning rule it is a **minor**, not a patch, and it is an
+architecture-review decision rather than a benchmark's.
 
 Scope, restated: one synthetic session-document corpus. Query expansion exists
 to help queries whose vocabulary does not match the corpus. LongMemEval-S

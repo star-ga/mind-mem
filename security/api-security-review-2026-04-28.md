@@ -2,7 +2,7 @@
 
 **Scope:** MCP API surface — tool input schemas, ACL scope logic, HTTP transport, DoS/amplification paths, error leakage, webhook SSRF, audit tampering via API.
 **Methodology:** OWASP API Security Top 10 (2023); ATT&CK mapping; static code review of the v3.2.0 decomposed module tree.
-**Prior art:** STRIDE threat model `threat-model-2026-04-28.md` (T-001 through T-011) reviewed; findings below are additive, non-duplicated.
+**Prior review:** STRIDE threat model `threat-model-2026-04-28.md` (T-001 through T-011) reviewed; findings below are additive, non-duplicated.
 
 **Verdict (as-is):** Not defensible even for single-user localhost at default config. Four independent Tier 1 paths exist.
 **Verdict (after all Tier 1 fixes — new + T-002/T-003/T-006):** Defensible for single-user stdio. HTTP transport stays risky until A-003 is addressed. All Tier 2 items are real but unexploitable without a compromised/malicious agent.

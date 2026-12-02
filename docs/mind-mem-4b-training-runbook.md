@@ -9,6 +9,9 @@ this document captures so the next retrain doesn't repeat them.
 If you change anything in this runbook, also bump
 `train/build_corpus.py` and `train/eval_harness.py` in the same commit.
 
+Paths: `MM_WEIGHTS_ROOT` is the directory that holds checkpoints and corpus
+output (default `./checkpoints`). Export it before running any block below.
+
 ---
 
 ## 0. Pre-flight — MANDATORY before spending any GPU money
@@ -24,8 +27,9 @@ script that runs offline:
 
 ```bash
 cd ~/mind-mem
+export MM_WEIGHTS_ROOT="${MM_WEIGHTS_ROOT:-./checkpoints}"   # weights directory used throughout this runbook
 python3 - <<'PY'
-import json, ast
+import json, ast, os
 src = open('train/eval_harness.py').read()
 tree = ast.parse(src)
 probes = {}
@@ -43,7 +47,7 @@ for node in tree.body:
                     pass
 
 entries = []
-with open('/data/checkpoints/mm-workspace/train-output/corpus.jsonl') as f:
+with open(os.path.join(os.environ['MM_WEIGHTS_ROOT'], 'mm-workspace/train-output/corpus.jsonl')) as f:
     for line in f:
         m = json.loads(line)
         u = next((x['content'] for x in m['messages'] if x['role']=='user'), '')
@@ -136,7 +140,7 @@ that re-introduces these is a regression):
 ### 1.4 Output
 
 ```bash
-export MM_CORPUS_OUT=/data/checkpoints/mm-workspace/train-output/corpus.jsonl
+export MM_CORPUS_OUT="$MM_WEIGHTS_ROOT/mm-workspace/train-output/corpus.jsonl"
 python3 train/build_corpus.py
 ```
 
@@ -179,7 +183,7 @@ Final loss: `~0.32`, mean_token_accuracy: `~0.94` at step 375.
 cd ~/mind-mem
 nohup python3 -u train/runpod_deploy.py --gpu-type "NVIDIA H200" \
     --skip-upload --keep-pod \
-    > /tmp/mm-runpod/deploy.log 2>&1 &
+    > deploy.log 2>&1 &
 ```
 
 `--skip-upload` defers HF push so we can eval locally first;
@@ -233,7 +237,7 @@ SSH_PORT=...
 SSH_HOST=...
 
 # 1. clear any partial local file
-rm -f /data/checkpoints/mm-workspace/mind-mem-4b-fullft/full-ft/*
+rm -f "$MM_WEIGHTS_ROOT"/mm-workspace/mind-mem-4b-fullft/full-ft/*
 
 # 2. split on the pod into 4 chunks
 ssh -i ~/.ssh/id_ed25519 -p $SSH_PORT root@$SSH_HOST "
@@ -246,12 +250,12 @@ ssh -i ~/.ssh/id_ed25519 -p $SSH_PORT root@$SSH_HOST "
 for i in 0 1 2 3; do
   /usr/bin/scp -i ~/.ssh/id_ed25519 -P $SSH_PORT \
       "root@$SSH_HOST:/workspace/train-output/full-ft/model.part.$i" \
-      /data/checkpoints/mm-workspace/mind-mem-4b-fullft/full-ft/model.part.$i &
+      "$MM_WEIGHTS_ROOT/mm-workspace/mind-mem-4b-fullft/full-ft/model.part.$i" &
 done
 wait
 
 # 4. reassemble + verify
-cd /data/checkpoints/mm-workspace/mind-mem-4b-fullft/full-ft
+cd "$MM_WEIGHTS_ROOT/mm-workspace/mind-mem-4b-fullft/full-ft"
 cat model.part.0 model.part.1 model.part.2 model.part.3 > model.safetensors
 rm -f model.part.*
 sha256sum model.safetensors  # must match pod hash
@@ -291,9 +295,9 @@ After local hash verify, before any HF push:
 
 ```bash
 cd ~/mind-mem
-export MM_FULLFT_DIR=/data/checkpoints/mm-workspace/mind-mem-4b-fullft/full-ft
+export MM_FULLFT_DIR="$MM_WEIGHTS_ROOT/mm-workspace/mind-mem-4b-fullft/full-ft"
 nohup python3 -u train/eval_harness.py \
-    > /tmp/mm-local/eval.log 2>&1 &
+    > eval.log 2>&1 &
 ```
 
 Eval runs locally on the RTX 3080 (~15 min: 30 s weights load + ~13 s
@@ -328,7 +332,7 @@ revisit thresholds.
 
 ```bash
 # 1. push weights to HF
-hf upload star-ga/mind-mem-4b /data/checkpoints/mm-workspace/mind-mem-4b-fullft/full-ft/ \
+hf upload star-ga/mind-mem-4b "$MM_WEIGHTS_ROOT/mm-workspace/mind-mem-4b-fullft/full-ft/" \
    --token "$HF_TOKEN" \
    --commit-message "v3.10.x fullft — N/N eval"
 
@@ -336,7 +340,7 @@ hf upload star-ga/mind-mem-4b /data/checkpoints/mm-workspace/mind-mem-4b-fullft/
 cd ~/llama.cpp && git pull   # if NotImplementedError on tokenizer
 cd ~/mind-mem
 python3 train/export_gguf.py
-# → /data/checkpoints/mm-workspace/train-output/mind-mem-4b-Q4_K_M.gguf (~2.5 GB)
+# → $MM_WEIGHTS_ROOT/mm-workspace/train-output/mind-mem-4b-Q4_K_M.gguf (~2.5 GB)
 
 # 3. import to Ollama
 ollama create mind-mem:4b -f train/Modelfile.v3.9.0
