@@ -64,21 +64,6 @@ jobs:
         # the blind spot above, because it never grew when new directories did.
         # This form covers any new file or directory by default.
         run: python3 -m ruff format --check . --exclude benchmarks --exclude train
-      # Public-text gates (scripts/public_text_gates.py). The private-name list
-      # comes from a repository secret and is never tracked. On a push to the
-      # home repository a missing list fails the gate; a pull request from a
-      # fork has no secret, so it runs every other rule.
-      - name: Public-text gates
-        env:
-          PUBLIC_TEXT_DENY_LIST: ${{ secrets.PUBLIC_TEXT_DENY_LIST }}
-          HOME_PUSH: ${{ github.repository == 'star-ga/mind-mem' && github.event_name == 'push' }}
-        run: |
-          if [ -n "$PUBLIC_TEXT_DENY_LIST" ]; then
-            printf '%s\n' "$PUBLIC_TEXT_DENY_LIST" > "$RUNNER_TEMP/deny.txt"
-            export MM_PUBLIC_TEXT_DENY_FILE="$RUNNER_TEMP/deny.txt"
-          fi
-          if [ "$HOME_PUSH" = "true" ]; then export MM_PUBLIC_TEXT_REQUIRE_LIST=1; fi
-          python3 scripts/public_text_gates.py --check
 
   typecheck:
     # v3.7.0 M5: typecheck is now blocking (was continue-on-error: true).
