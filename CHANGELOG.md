@@ -6,6 +6,7 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- feat: mind-mem://mesh_status MCP resource reporting peer configuration and federation conflict health, with sync state reading not_attached (default read-only, no peer contact)
 - W3C trace context in (REST, gRPC, MCP `_meta`) and out (audit headers), request id as span attribute `mindmem.request_id`, trace ids kept out of every hashed record; opt-in local exact-search replay of sampled recalls (`recall.replay_sample.enabled`, `mm recall-replay`), reported as the `replay` key of the retrieval diagnostics. Default off.
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and

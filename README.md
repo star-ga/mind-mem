@@ -1762,6 +1762,7 @@ MIND_MEM_WORKSPACE=/path/to/workspace MIND_MEM_TOKEN=$(openssl rand -hex 32) \
 | `mind-mem://health`          | Workspace health summary                      |
 | `mind-mem://recall/{query}`  | BM25 recall search results                    |
 | `mind-mem://ledger`          | Shared fact ledger (multi-agent)              |
+| `mind-mem://mesh_status`     | Peer configuration + federation conflict health (sync not attached) |
 
 ### Core tools (23 of 107; full list in [`docs/api-reference.md`](docs/api-reference.md))
 

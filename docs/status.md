@@ -37,7 +37,7 @@ Package is a flat `src/mind_mem/` — there is no `governance/` subpackage.
 | Tier decay (TTL + idle demotion) | `src/mind_mem/memory_tiers.py` (`TierPolicy`, `run_promotion_cycle`) | RA.0 collapsed three tier ladders to this one and deleted the other two. |
 | Delta-based snapshot rollback | `src/mind_mem/block_store.py` (`MANIFEST.json` write/read) | MANIFEST.json for O(manifest) restore. |
 
-### MCP server (108 tools, 8 resources)
+### MCP server (108 tools, 9 resources)
 
 | Component | Source | Notes |
 |---|---|---|

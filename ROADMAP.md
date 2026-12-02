@@ -1491,7 +1491,7 @@ _Rationale: when multiple agents work on the same project, isolated memories div
 - [x] **Conflict resolution** — last-write-wins for Tier 0-1, governance-gated merge for Tier 2-3
 - [x] **Namespace isolation** — shared vs private memory with per-scope access control
 - [x] **Sync audit log** — every sync event recorded with peer ID, scope, blocks transferred, conflicts resolved
-- [ ] **`mesh_status` MCP resource** — no such MCP resource is registered; connected-peer, sync-lag, and scope-health reporting remain open.
+- [~] **`mesh_status` MCP resource** — no such MCP resource is registered; connected-peer, sync-lag, and scope-health reporting remain open. Status: resource registered; reports configuration and federation conflict health; connected-peer and sync-lag read `not_attached` until a sync surface is attached.
 
 ### Model Reliability Score (MRS) Framework
 _Rationale: model endpoints + retrieval backends are infrastructure — they need SLO-style reliability scoring (latency/quality/drift), not anecdotal "feels slow" judgement._
