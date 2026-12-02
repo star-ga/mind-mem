@@ -54,6 +54,7 @@ from mind_mem.mcp.infra.acl import (
     staging_store_token,
 )
 from mind_mem.mcp.infra.workspace import use_workspace
+from tests._acl_user_scope_controls import WRITE_CONTROLS
 
 D1 = "D-20260101-001"
 D2 = "D-20260101-002"
@@ -172,6 +173,7 @@ def _probe_args(ext: str) -> dict[str, dict[str, Any]]:
         "pack_recall_budget": dict(query="frost"),
         "pipeline_status": {},
         "plan_consolidation": {},
+        "consolidate": {},
         "prefetch": dict(signals="frost"),
         "project_profile": {},
         "propagate_staleness": dict(seed_block_ids=D1),
@@ -193,31 +195,6 @@ def _probe_args(ext: str) -> dict[str, dict[str, Any]]:
         "verify_merkle": dict(block_id=D1, content_hash="00"),
         "verify_model_tool": dict(path=model),
     }
-
-
-#: Tools whose positive control (admin scope) must show a change. Every tool
-#: moved out of USER_TOOLS and every gated write mode is here.
-WRITE_CONTROLS = (
-    "add_block_edge",
-    "build_core",
-    "calibration_feedback",
-    "compiled_truth",
-    "compiled_truth_add_evidence",
-    "core",
-    "dream_cycle",
-    "export_core",
-    "governance_health_bench",
-    "graph",
-    "load_core",
-    "memory_evolution",
-    "ontology_load",
-    "reindex_dirty",
-    "report_outcome",
-    "sign_model_tool",
-    "stale_blocks",
-    "unload_core",
-    "vault_sync",
-)
 
 
 #: Staging tools whose write-shaped probe is a GATED mode: the positive
@@ -461,8 +438,8 @@ def _runner(template: str, registered: dict[str, Callable[..., Any]], monkeypatc
 
 
 def test_the_registered_surface_is_the_one_measured(registered: dict[str, Callable[..., Any]]) -> None:
-    """All 107 tools are classified, and every user tool has a probe."""
-    assert len(registered) == 107
+    """All 108 tools are classified, and every user tool has a probe."""
+    assert len(registered) == 108
     assert set(registered) == ADMIN_TOOLS | USER_TOOLS
     missing = sorted(USER_TOOLS - set(_probe_args("/x")))
     assert missing == [], f"user-scope tools with no write probe: {missing}"

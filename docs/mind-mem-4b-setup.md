@@ -2,7 +2,7 @@
 
 > **Tool-surface drift as of 5.0.1 — read this before trusting the model on
 > surfaces.** The shipped v4 weights were trained against an 83-tool surface.
-> The live server now exposes **107**, so the model does not know the newest
+> The live server now exposes **108**, so the model does not know the newest
 > tools at all.
 >
 > **Correction (2026-09-01): this note said 96 and the published model card on
@@ -277,7 +277,7 @@ Typical stack:
 ```
 ┌──────────────┐       ┌─────────────────┐       ┌──────────────────────┐
 │  Claude Code │──────▶│ mind-mem MCP    │──────▶│ SQLite + FTS + vec   │
-│ (or any CLI) │       │  (107 tools)     │       │   OR                 │
+│ (or any CLI) │       │  (108 tools)     │       │   OR                 │
 └──────────────┘       └────────┬────────┘       │ Postgres + pgvector  │
                                 │                │   + HNSW + GIN       │
                                 ▼                └──────────────────────┘

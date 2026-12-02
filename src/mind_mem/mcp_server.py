@@ -199,6 +199,9 @@ from mind_mem.mcp.tools.consolidation import (  # noqa: E402, F401
     project_profile,
     propagate_staleness,
 )
+from mind_mem.mcp.tools.consolidation_tier import (  # noqa: E402, F401
+    consolidate,
+)
 from mind_mem.mcp.tools.core import (  # noqa: E402, F401
     build_core,
     export_core,

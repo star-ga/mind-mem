@@ -1450,7 +1450,7 @@ MIND-Mem currently has append-only logs → manual promotion to MEMORY.md. This 
 - [ ] **Ebbinghaus strength decay** — not shipped: the current tier implementation uses TTL/max-idle demotion and eviction. A per-block `strength` field, exponential half-life, and access reset remain open.
 - [ ] **Auto-promotion triggers** — repeated dated observations produce consolidation candidates, but that candidate path is not wired to a governed automatic next-tier trigger. `memory_tiers.run_promotion_cycle` is a separate policy-driven direct API; proposal/approval semantics remain to be reconciled.
 - [ ] **Tier-aware retrieval** — the historical boosts were removed during the RA.0 tier-axis collapse; no tier currently changes recall ranking. Any future boost needs an explicit governed policy and end-to-end evidence, not just connecting the stores.
-- [ ] **Tier-filtered `consolidate` MCP tool** — the shipped API is `plan_consolidation` with dry-run planning; `consolidate` naming and `--tier` filtering remain open.
+- [x] **Tier-filtered `consolidate` MCP tool** — shipped as the `consolidate` tool (`tier`: `working`/`shared`/`long_term`/`verified`; untracked blocks count as `working`; empty = no filter, output byte-identical to the dry-run `plan_consolidation`). Read-only: never writes the tier store.
 
 ### Agent Hook Auto-Capture
 _Rationale: a memory system that requires explicit calls to capture is never used — silent observation through CLI hooks is the only path to comprehensive coverage._

@@ -81,9 +81,9 @@ Useful if you're writing a custom MCP config writer.
 
 ---
 
-## MCP Server (107 tools, 8 resources)
+## MCP Server (108 tools, 8 resources)
 
-The MCP server exposes 107 distinct tools via JSON-RPC. See [MCP Tool Examples](mcp-tool-examples.md) and [MCP Integration Guide](mcp-integration.md).
+The MCP server exposes 108 distinct tools via JSON-RPC. See [MCP Tool Examples](mcp-tool-examples.md) and [MCP Integration Guide](mcp-integration.md).
 
 ### Starting the Server
 
@@ -322,6 +322,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `pack_recall_budget` | user | `recall` | `query`, `[max_tokens]`, `[limit]`, `[scoring_instant]`, `[model]` | Run a recall, then pack the result list under a token budget. |
 | `pipeline_status` | user | `pipeline` | - | Return current pipeline hash + dirty-block summary. |
 | `plan_consolidation` | user | `consolidation` | `[importance_threshold]`, `[stale_days]`, `[archive_after_days]`, `[grace_days]`, `[maturity_gate]`, `[min_maturity]` | Dry-run the cognitive forgetting cycle. |
+| `consolidate` | user | `consolidation` | `[tier]`, `[importance_threshold]`, `[stale_days]`, `[archive_after_days]`, `[grace_days]` | Dry-run consolidation limited to one memory tier. |
 | `prefetch` | user | `recall` | `signals`, `[limit]` | Pre-assembles likely-needed context from recent conversation signals. |
 | `project_profile` | user | `consolidation` | `[name]`, `[top_k]` | Auto-generate a structured project intelligence profile. |
 | `propagate_staleness` | user | `consolidation` | `seed_block_ids`, `[max_hops]` | Diffuse staleness outward from seed blocks over the xref graph. |

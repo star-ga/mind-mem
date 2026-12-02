@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1800 | **Est. tokens:** ~5,265,982
-**Generated:** 2026-12-01 19:47 UTC
+**Files:** 1803 | **Est. tokens:** ~5,267,680
+**Generated:** 2026-12-02 00:34 UTC
 
 ## Token Budget Guide
 
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~824 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 98 | ~242,619 |
+| `docs/` | 98 | ~242,666 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,973 |
@@ -80,14 +80,14 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,526 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 260 | ~1,151,758 |
+| `src/mind_mem/` | 260 | ~1,151,780 |
 | `src/mind_mem/api/` | 6 | ~29,173 |
 | `src/mind_mem/bench/` | 18 | ~51,536 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,469 |
-| `src/mind_mem/mcp/` | 3 | ~7,717 |
-| `src/mind_mem/mcp/infra/` | 9 | ~20,941 |
-| `src/mind_mem/mcp/tools/` | 28 | ~112,931 |
+| `src/mind_mem/mcp/` | 3 | ~7,749 |
+| `src/mind_mem/mcp/infra/` | 9 | ~20,946 |
+| `src/mind_mem/mcp/tools/` | 29 | ~113,697 |
 | `src/mind_mem/skill_opt/` | 11 | ~20,899 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 2 | ~11,712 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 814 | ~2,381,143 |
+| `tests/` | 816 | ~2,381,969 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -321,7 +321,7 @@
 - `agent-comm.md` (~1275 tok, large) — Agent-to-agent messaging (`mm send` / `mm inbox`)
 - `AGENTIC-MEMORY-SOTA.md` (~1675 tok, huge) — mind-mem → SOTA Agentic Memory (v4.5.0+ design brief)
 - `agent-memory-protocol.md` (~700 tok, large) — Agent Memory Protocol — canonical system-prompt snippet
-- `api-reference.md` (~7760 tok, huge) — API Reference
+- `api-reference.md` (~7807 tok, huge) — API Reference
 - `append-only-audit-logs.md` (~1626 tok, huge) — Append-Only Audit Logs — Operator Runbook
 - `architecture.md` (~3506 tok, huge) — Architecture
 ### `docs/audit/`
@@ -965,7 +965,7 @@
 ### `src/mind_mem/mcp/infra/`
 
 - `acl.py` (~7119 tok, huge) — Per-tool ACL — scope enforcement for the MCP surface.
-- `acl_tables.py` (~3150 tok, huge) — ACL tables: the tool and resource names each scope may call.
+- `acl_tables.py` (~3155 tok, huge) — ACL tables: the tool and resource names each scope may call.
 - `config.py` (~1315 tok, large) — ``mind-mem.json`` config loading + configurable limits.
 - `constants.py` (~98 tok, small) — MCP-surface-wide constants shared by the infra submodules.
 - `http_auth.py` (~2032 tok, huge) — HTTP bearer-token authentication helpers for the MCP surface.
@@ -979,10 +979,10 @@
 - `resources.py` (~4287 tok, huge) — MCP ``@mcp.resource`` declarations.
 ### `src/mind_mem/`
 
-- `mcp_server.py` (~2381 tok, huge) — Mind-Mem MCP Server — public facade (v3.2.0 §1.2 PR-final shim).
+- `mcp_server.py` (~2403 tok, huge) — Mind-Mem MCP Server — public facade (v3.2.0 §1.2 PR-final shim).
 ### `src/mind_mem/mcp/`
 
-- `server.py` (~3215 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
+- `server.py` (~3247 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
 ### `src/mind_mem/mcp/tools/`
 
 - `agent.py` (~3264 tok, huge) — Agent-bridge + vault MCP tools.
@@ -992,6 +992,7 @@
 - `calibration.py` (~3174 tok, huge) — Calibration MCP tools — feedback (quality) + outcome attribution (utility).
 - `chat.py` (~1130 tok, large) — Chat surface — grounded question answering over the workspace.
 - `consolidation.py` (~8665 tok, huge) — Memory-consolidation MCP tools.
+- `consolidation_tier.py` (~766 tok, large) — Tier-filtered ``consolidate`` MCP tool (dry run).
 - `core.py` (~3203 tok, huge) — Context-core MCP tools — ``.mmcore`` bundle lifecycle.
 - `encryption.py` (~2670 tok, huge) — At-rest encryption MCP tools — ``encrypt_file`` / ``decrypt_file``.
 - `frames.py` (~2195 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1240,6 +1241,7 @@
 ### `tests/`
 
 - `_abstention_fixture.py` (~2135 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_acl_user_scope_controls.py` (~164 tok, small) — Positive-control tool names for tests/test_acl_user_scope_read_only.py (data only)."""
 - `conftest.py` (~4592 tok, huge) — Shared test fixtures.
 ### `tests/fixtures/`
 
@@ -1295,8 +1297,8 @@
 
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_read_surface_tables.py` (~4098 tok, huge) — Per-tool tables of the read-surface tests, moved out of the test modules.
-- `_read_surface_verdicts.py` (~677 tok, large) — Per-tool ACL verdict table of test_read_surface_acl_tools.py (data only)."""
+- `_read_surface_tables.py` (~4112 tok, huge) — Per-tool tables of the read-surface tests, moved out of the test modules.
+- `_read_surface_verdicts.py` (~684 tok, large) — Per-tool ACL verdict table of test_read_surface_acl_tools.py (data only)."""
 - `_recall_clock_sentinel.py` (~3033 tok, huge) — Two independent instruments for proving the recall scoring path reads no clock.
 ### `tests/red_team/`
 
@@ -1322,7 +1324,7 @@
 - `test_accountability_views.py` (~6320 tok, huge) — RA.2 — precision and waste as derived views, and the four refusals that shape them.
 - `test_acl_staging_readers.py` (~5914 tok, huge) — A user-scope staging write is allowed only while no reader serves it to others.
 - `test_acl_tool_coverage.py` (~2384 tok, huge) — ACL coverage invariant for the MCP tool surface.
-- `test_acl_user_scope_read_only.py` (~7449 tok, huge) — No USER-scope MCP tool may write, in any argument combination.
+- `test_acl_user_scope_read_only.py` (~7329 tok, huge) — No USER-scope MCP tool may write, in any argument combination.
 - `test_active_only_filter.py` (~312 tok, medium) — Tests for active_only recall filter."""
 - `test_adjacent_public_acl.py` (~3611 tok, huge) — ACL controls for public retrieval doors beside the ranked recall tool."""
 - `test_admissibility_unreadable_status.py` (~1104 tok, large) — An unreadable ``Status`` must be withheld on the stale-index path too.
@@ -1456,6 +1458,7 @@
 - `test_consolidation_maturity_gate.py` (~3750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_consolidation_namespace_acl.py` (~1860 tok, huge) — Consolidation previews must use the caller's canonical admitted corpus."""
 - `test_consolidation_supersede_window.py` (~773 tok, large) — plan_consolidation scans a bounded window of blocks (``ORDER BY id LIMIT``).
+- `test_consolidation_tier_filter.py` (~761 tok, large) — ``consolidate(tier=...)`` restricts the dry-run plan to one memory tier.
 - `test_constants.py` (~1221 tok, large) — Tests for recall constants module."""
 - `test_content_lifecycle.py` (~3227 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_content_source_provenance.py` (~5229 tok, huge) — Tests for content-provenance tagging (roadmap T-001).

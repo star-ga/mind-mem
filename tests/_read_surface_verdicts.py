@@ -51,6 +51,7 @@ ACL_TOOL_VERDICTS: dict[str, str] = {
     "pack_recall_budget": "scoped",
     "pipeline_status": "gated",
     "plan_consolidation": "scoped",
+    "consolidate": "scoped",
     "prefetch": "scoped",
     "project_profile": "scoped",
     "propagate_staleness": "scoped",

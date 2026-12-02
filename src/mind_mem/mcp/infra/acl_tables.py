@@ -166,6 +166,7 @@ USER_TOOLS = frozenset(
         "entity_observations",
         "list_cores",
         "plan_consolidation",
+        "consolidate",
         "pack_recall_budget",
         "ontology_validate",
         "stream_status",

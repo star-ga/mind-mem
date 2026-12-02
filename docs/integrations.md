@@ -105,7 +105,7 @@ file; *manual MCP* clients (22) have MCP but no per-user file, so
 instruction or hook file only.
 
 **What this means**: each client marked "auto MCP" above can call MIND-Mem's
-107 MCP tools (recall, propose_update, scan, hybrid_search,
+108 MCP tools (recall, propose_update, scan, hybrid_search,
 mic_convert_tool, mic_inspect_tool, etc.) the same way it calls any other
 MCP server; the others get instructions or hooks that route through the
 `mm` CLI.
