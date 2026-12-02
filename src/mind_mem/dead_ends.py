@@ -16,7 +16,7 @@ should be raised::
     WhyFailed: A co-carrier helper divides the matching by K, so the bound
         lands under the already-proven floor.
     Outcome: refuted
-    Evidence: docs/AGI3_FLOOR_METHOD_ARSENAL.md#assignment
+    Evidence: docs/lower_bound_method_notes.md#assignment
     TriggerTools: Bash
     TriggerIntents: prove_floor
     Status: active

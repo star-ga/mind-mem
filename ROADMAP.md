@@ -86,7 +86,7 @@ benchmark registry or model-training path.
   the Pure-MIND Core Port. Unmerged branch work that covers a part is landed or
   re-gated, not re-planned. Record the code, weight and dataset licences of the
   upstream method and any model used, and review patent exposure, as separate
-  checks. Provenance is kept in the private store only.
+  checks.
 - [ ] **NM1 — Independent reference reproduction.** On one supported local model,
   reproduce the method's fixed compression and shared top-K routing with on-demand
   reconstruction, against that method's published baseline. When the 2026-11-26
@@ -258,7 +258,7 @@ the original reproduction re-run against the fixed tree.
 - *(tracked below — see “Local visual viewer” in the status section; listed twice, counted once)*
 - [x] **Auto-generated hierarchical index** — `index.md` + `log.md` autogen
 - *(tracked below — see “Adversarial / poisoning defense” in the status section; listed twice, counted once)*
-- [x] **Ingest codepoint sanitization** — strip/normalize invisible-Unicode (zero-width, Unicode tag chars, bidi controls) on blocks + proposals *before* they reach the HITL gate or any model. Defensive takeaway from recent research on invisible-Unicode covert channels: payloads hidden in invisible Unicode pass a monitor whose tokenizer silently deletes them before its model sees them (reported 100% receiver recovery at 0% monitor detection). Provenance recorded privately, per the no-public-attribution rule. Cheap fix = NFC-normalize + reject/flag disallowed codepoint categories at ingest.
+- [x] **Ingest codepoint sanitization** — strip/normalize invisible-Unicode (zero-width, Unicode tag chars, bidi controls) on blocks + proposals *before* they reach the HITL gate or any model. Defensive takeaway from recent research on invisible-Unicode covert channels: payloads hidden in invisible Unicode pass a monitor whose tokenizer silently deletes them before its model sees them (reported 100% receiver recovery at 0% monitor detection). Based on recent research (verify claims, revision and artifact rights before reproduction). Cheap fix = NFC-normalize + reject/flag disallowed codepoint categories at ingest.
 - [x] **Memory reputation / trust scores** — shipped as the validity gate's FIFTH component, not a separate subsystem: `src/mind_mem/provenance_class.py` classifies a block `operator` > `agent-verified` > `agent-inferred` > `external-ingest` from the existing `ActorRole` / `ToolId` / `Source` fields, and `validity_gate.validity_components()` folds that weight into the composite `V`. No per-actor learned or anomaly scoring (determinism wedge). `trust_scores.apply_trust_scores` keeps the `actor_trust` field as a thin façade over that one component. Opt-in via `recall.validity_gate.provenance_class.enabled`; flag-off recall ordering is byte-identical. 48 tests.
 
 ### Group E — Compliance (5 items — 4 implemented, 1 partial)
@@ -527,12 +527,8 @@ The gap, confirmed by grep not guessed: `graph_add_edge` /
 `agent_bridge.py:281`, and `mcp/tools/core.py:62` — **never inside the
 `propose_update`/`approve_apply` write path**. The rich typed graph is
 populate-on-demand; nothing extracts entities/relations when a block is
-written. (Provenance of this framing: a repo the operator floated,
-`Memento-Teams/Memento`, turned out to be a CBR `(question,plan,reward)`
-case-bank with *no* graph model — nothing to port. The
-entity/relation/observation pattern lives in the unrelated
-`gannonh/memento-mcp`. We adopt the *pattern's* one real modeling idea
-below, no code, no attribution in public artifacts.)
+written. (Based on recent research (verify claims, revision and artifact rights before reproduction). A case-based `(question,plan,reward)` memory design that was checked has *no* graph model — nothing to port. We adopt the entity/relation/observation pattern's one real modeling idea
+below, no code.)
 
 - [ ] **Auto-extract edges on the write path (HITL-gated)** — wire
       lightweight entity/relation extraction (generalize the
@@ -653,8 +649,7 @@ ships as a versioned config, like any other governed change.
       reproducible-benchmark items in Group H; the matched-budget
       0.27 → 0.90 framing is the pitch slide.
 
-> Provenance (source id, authors, exact tables) recorded privately, per the no-public-attribution rule — public artifacts
-> say "recent scaling-law research" only.
+> Based on recent scaling-law research (verify claims, revision and artifact rights before reproduction).
 
 ### Group J — Client-side anticipation cache + tool-output offload (prior-art-informed, 2026-07-03)
 
@@ -726,8 +721,7 @@ dropped-line counts are logged.
       (Postgres+Redis DSN) without hand-editing config. We already own
       the shared-context substrate; this is the frictionless join.
 
-> Provenance (source repos, exact heuristics) recorded privately, per the no-public-attribution rule — public artifacts
-> say "recent agent-memory tooling" only.
+> Based on recent research on agent-memory tooling (verify claims, revision and artifact rights before reproduction).
 
 ### Group K — Graph-from-text construction + edge-grounded recall (prior-art-informed, 2026-07-24)
 
@@ -795,7 +789,7 @@ Group H recompaction).
       recompaction fixed-point + injected-compressor machinery; emits as
       a `propose_update`, never a direct write.
 
-> Provenance (source cookbook / working note + URL) recorded privately, per the no-public-attribution rule.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 #### K.0 — Graph population is the bottleneck, not graph capability (2026-07-27)
 
@@ -815,7 +809,7 @@ workspace, not read from docs):
   `part_of` (13), `authored_by` (11).
 - Multi-hop traversal **works**: `graph_query(entity="mind-mem", depth=3,
   direction="both")` returns real 2-hop paths
-  (`mind-mem → mind-kg → mindc`, `mind-mem → starga inc → mind-law`).
+  (`mind-mem → starga inc → mind-law`, and a second 2-hop path through a knowledge-graph entity to `mindc`).
 - `extraction.enabled: true`, backend `ollama`, model `mind-mem:4b`.
 
 The deeper finding (code audit, 2026-07-27): the graph was not merely
@@ -1270,11 +1264,10 @@ Release criteria:
 
 ---
 
-## v2.1.0 — Self-Improving Retrieval via OpenClaw-RL ✅ Released 2026-04-13 — all boxes checked in v2.8.0
+## v2.1.0 — Retrieval That Learns From User Interaction ✅ Released 2026-04-13 — all boxes checked in v2.8.0
 
 > **Basis:** recent research on training agent behaviour directly from natural-language
-> interaction. Provenance recorded privately, per the
-> no-public-attribution rule.
+> interaction (verify claims, revision and artifact rights before reproduction).
 >
 > Theme: MIND-Mem learns from every user interaction — corrections, re-queries, and rephrased searches become training signals that improve retrieval quality over time.
 
@@ -1306,7 +1299,7 @@ Release criteria:
 ## v2.2.0 — Knowledge Graph Layer ✅ Released 2026-04-13 — all boxes checked in v2.8.0
 
 > Theme: Relationships between facts are as retrievable as facts themselves.
-> Ref: TrustGraph Context Core architecture, André Lindenberg "Memento Nightmare" analysis (2026-03-28)
+> Basis: recent research and practice on context-core architectures (verify claims, revision and artifact rights before reproduction).
 
 ### Entity-Relationship Graph Store
 - [x] **Graph backend** — pluggable: SQLite-based adjacency table (default), Neo4j, FalkorDB (optional)
@@ -3025,8 +3018,8 @@ raw fusion rank.
   - **First step is a backtest, not a build.** This gap was named from an external
     prompt, not from a defect we hit. Replay past recall complaints and count how many
     would have been diagnosed faster with the split in place. Zero ⇒ close this bullet
-    with a dated note rather than building it. Cross-repo sibling: naestro **R61**
-    (same rule, the cockpit/doc-retrieval side).
+    with a dated note rather than building it. Cross-repo sibling: an item of the
+    orchestrator's roadmap (same rule, the cockpit/doc-retrieval side).
   - **Prior art — one-class learning on the success manifold (observed 2026-07-29).**
     A public paper attacks the *unsupervised* form of exactly this attribution problem:
     train only on **successful** trajectories, score each step of a failed run by its
@@ -3048,8 +3041,8 @@ raw fusion rank.
     one is ours and already shipped.** The bullet above was first written calling this
     a "second independent sighting" alongside the external distill→cascade note, which
     framed conformal as something we might build. That was wrong, and an ecosystem-wide
-    check found why: **`ar_spine/rsi/conformal.py` (216 lines) is working code in
-    the private research pipeline, not a plan.** It implements the split-conformal quantile as the gate
+    check found why: **a tested conformal implementation is already working code in
+    our own research tooling, not a plan.** It implements the split-conformal quantile as the gate
     (`conformal_threshold(calib, stratum, alpha)`, distil only when `score > tau`),
     **Mondrian stratification** (per-problem-class quantiles, not one global bound),
     cold-start abstention (`MIN_CALIB_PER_STRATUM = 20`, `MIN_BAD_PER_STRATUM = 5` —
@@ -3066,7 +3059,7 @@ raw fusion rank.
     If we reimplement, those three behaviours are the spec to match, and the golden-parity
     tests are the oracle. Do not re-solve them from scratch.
   - **Fork check (verified 2026-07-29).** `conformal.py` appears at eight live paths
-    across `ar-spine/`, `autoresearch/` and the private research pipeline. All eight are **byte-identical** (md5 `24034cf5eb89`), so the
+    across private research trees and the private research pipeline. All eight are **byte-identical** (md5 `24034cf5eb89`), so the
     "never fork across repos again" intent in its header is currently holding. Recorded
     because vendored-copy count is the kind of thing that silently stops being true;
     re-check before editing any copy.
@@ -3090,7 +3083,7 @@ raw fusion rank.
     observability-only reading of the same paper belongs to naestro's agent-trajectory
     lane, not here — mind-mem's interest is the one-class + conformal *pairing*.
   - **Provenance rail.** Prior-art shape observed in a public paper; no code, no
-    dependency, nothing named in any public artifact. Full citation is recorded privately per the no-public-attribution convention.
+    dependency. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 ## Divergent recall-path work on `autoresearch-recompact/jul10` (opened 2026-07-22)
 
@@ -3121,8 +3114,8 @@ branch's other ten commits (recompaction cleaning stages, fold attestations)
 still apply on top of the newer recall path.
 
 **Naming caveat.** The branch prefix `autoresearch-` refers to the *method* used
-to develop it (pre-registered, exp-numbered iterations), not to a home repo. The
-consolidated research tooling now lives in the private research pipeline; this branch's contents are
+to develop it (pre-registered, exp-numbered iterations), not to a home repo. This
+branch's contents are
 mind-mem product code and belong here. The prefix is misleading and cost one
 misread already — worth renaming if the branch survives.
 
@@ -3194,8 +3187,7 @@ avoid. If this is built, the description is a first-class input, not metadata.
 
 **Related but already ahead of the source:** the corroboration-weighted, integer-
 encoded confidence the same note lists as a "future direction" is already shipped
-in the private research pipeline (`independent_corroboration()` → saturating term →
-`confidence_milli`). Nothing to port; noted so the two are not confused.
+in our own research tooling (a saturating corroboration term that yields a fixed-point confidence). Nothing to port; noted so the two are not confused.
 
 **What we did NOT take.** The note's knowledge-graph layer — mind-mem is already a
 governed store with provenance chains, and a KG would duplicate it. And its
@@ -3263,8 +3255,7 @@ side: the benchmark the field runs is not the property we sell.
 - **Status:** Positioning note, 2026-07-30. No work item. Revisit if a governed-write
   competitor appears — that would be a real one, and none of these are.
 
-> Provenance (repo, author, metrics) recorded privately, per the
-> no-public-attribution rule.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 ## Verified vs. attested: naming the runtime half of trust (prior-art shape observed 2026-07-30)
 
@@ -3341,7 +3332,6 @@ a discipline we independently arrived at for edge provenance.
 > designing around without a word for it, and reports an ablation that bears directly
 > on how mind-mem is consumed. **Concept and benchmark design only — no code taken, no
 > numbers reproduced here.** The external figures are that work's claims, not ours.
-> Source not named in any public artifact; citation is recorded privately.
 
 **The failure mode.** In a long trajectory, a constraint that is present, visible, and
 still inside the context window stops influencing decisions. Not eviction, not
@@ -3638,7 +3628,7 @@ approval → authoritative graph.
       left switched off. The gate therefore needs two modes from the
       start: **`dry-run`** (evaluate, record the decision and what it
       *would* have refused, forward the write) and **`enforce`** (refuse)
-      — the same two names naestro R87 uses, deliberately, so a rule
+      — the same two names the orchestrator uses, deliberately, so a rule
       means the same thing in both stores. Both modes write the same
       decision row, distinguished by mode, so a `dry-run` trail is
       directly comparable to what enforcement would produce; that
@@ -3650,7 +3640,7 @@ approval → authoritative graph.
       **Fail-closed stays independent of mode**: `dry-run` governs what
       happens to the *write*, never what happens to a *broken rule* — an
       unparseable or absent shape still refuses. Cross-repo: this is the
-      mind-mem half of naestro **R87**.
+      mind-mem half of the matching orchestrator item.
       the gate above)** — this entry states custom predicates "must be
       declared in the workspace ontology before they are authoritative."
       That is **false today**: `Predicate.register()`
@@ -3708,9 +3698,7 @@ as it does in `enforce`.
   The reasoner is explicitly scoped *below* full OWL: unbounded entailment
   on a memory store is a latency and explainability hazard, not a feature.
 
-> Provenance (source + full analysis) recorded privately,
-> per the no-public-attribution rule — public artifacts say "recent
-> enterprise knowledge-graph practice" only.
+> Based on recent enterprise knowledge-graph practice (verify claims, revision and artifact rights before reproduction).
 
 ### Group L — Recall utility per context token + prescriptive blocks (prior-art-informed, 2026-08-06)
 
@@ -3845,7 +3833,7 @@ mislabelled eval set still produces confident numbers.
   The vector leg contributes nothing there and BM25 silently does all the work.
   Augmentation makes the spread WORSE (0.0021 → 0.0012) by adding still more
   shared text to records that were already near-identical. This is the shape
-  `mind-law/src/memory.mind` actually writes, so it is a live consumer, not a
+  the policy engine's memory module actually writes, so it is a live consumer, not a
   hypothetical.
 
   Both are pinned as tests, including the boilerplate case as a KNOWN
@@ -3878,11 +3866,11 @@ mislabelled eval set still produces confident numbers.
   a number attached — which is still strictly better than the current state of
   having no number at all.
   **A live consumer instance, worse than the Python one (added 2026-08-17).**
-  `mind-law/src/memory.mind` is the reference consumer of this store, and every
+  The policy engine's memory module is the reference consumer of this store, and every
   write it makes goes through `format!` into one flat string that is *both* the
-  stored record and the embedded text — `store_witness` (`memory.mind:65`) emits
+  stored record and the embedded text — `store_witness` emits
   `"WITNESS system={} time={} hash={} result=COMPLIANT invariants=9/9"`, and
-  `recall_witnesses` (`memory.mind:103`) queries it back with
+  `recall_witnesses` queries it back with
   `"512:witness system={}"`. Two properties make this the pathological case for
   a vector index: the embedded text is near-constant boilerplate differing only
   in an id and a hash, so inter-block cosine variance is close to zero and
@@ -3944,14 +3932,14 @@ mislabelled eval set still produces confident numbers.
   should be stated; what should **not** be copied is content-hash keying at
   demo width (32 bits is collision-prone as a durable identity scheme).
   **The precedent is internal and one layer up (re-sourced 2026-08-17).**
-  `mind-law/src/drift.mind` applies closed-set discipline to *meaning* rather
+  The policy engine's drift module applies closed-set discipline to *meaning* rather
   than to keys: `no_semantic_drift` enumerates the mutation classes that corrupt
   a contract — `"must not"`→`"should not"` (obligation weakened to suggestion),
   `"fail open"`→`"fail safe"` (default inverted), `"any human"`→`"authorized
   participants"` (scope narrowed) — and asserts against that fixed list. Same
   move as M4: enumerate the space so the violation is *structural* instead of
   detected. 121 enums across that repo's modules make it the house style, not a
-  one-off. So M4 should cite `drift.mind` as its precedent; the external tutorial
+  one-off. So M4 should cite the policy engine's drift module as its precedent; the external tutorial
   contributed the framing and none of the mechanism.
 
 - [~] **M5 — Enforcement-in-code audit, closing with capability flags
@@ -3969,15 +3957,15 @@ mislabelled eval set still produces confident numbers.
   **The close condition is a mechanism, not a document.** The original scope
   ended at "a ranked list with a code-enforced replacement for each", which
   leaves every finding in the same unenforced state it was found in. The
-  ecosystem already has the right pattern: `mind-law` ships **fail-closed
-  capability flags** — `drift.semantic_mutation_scan_supported() -> u8 { 0 }`
-  (`drift.mind:30`) and `key_management.signature_verification_supported() -> u8
-  { 0 }` (`key_management.mind:324`), each paired with an undefined `extern` so a
-  missing backend fails at link time rather than silently returning a passing
-  default. `detect_drift` reads its flag and returns `equivalent: false` when the
-  scan is unsupported, with the reasoning written into the source: *"An
-  undefined/empty mutation list must NEVER make `equivalent` true — that was the
-  forgery-by-absence path this fix closes."*
+  ecosystem already has the right pattern: the policy engine ships **fail-closed
+  capability flags** for its optional checks (its mutation scan and its signature
+  verification). Each flag reports "unsupported" by default and is paired with a
+  link-time dependency, so a missing backend fails at link time rather than
+  silently returning a passing default. Its drift check reads the flag and
+  reports "not equivalent" when the scan is unsupported, so an empty or undefined
+  mutation list can never make a result equivalent (forgery by absence). mind-mem
+  applies the same rule: a check whose backend is missing or unsupported reports
+  failure, never a passing default.
   This is the structural pattern used by the current gates. The summary/chat
   output gates and graph-context binding (`1bbf8e5f`) are implemented in the current candidate;
   semantic entailment remains **not established**, and the full inventory of
@@ -4007,13 +3995,13 @@ mislabelled eval set still produces confident numbers.
   `workflows`) — not a field on a tier we do not have. The taxonomy split is a
   separate finding, noted in the spec, and M6 must not be the change that
   silently picks a winner between the two lists.
-  The precedent is local and stronger than the external one: `autoresearch`'s
-  dead-end registry (`dead_ends.md`) is append-only with a deterministic key, a
+  The precedent is local and stronger than the external one: the research loop's
+  dead-end registry is append-only with a deterministic key, a
   closed outcome vocabulary, and a capped reward channel
-  (`ar_rsi_alginv.py:234`) — independent evidence the pattern is right rather
+  — independent evidence the pattern is right rather
   than borrowed novelty. It also has a **truncated junk row**, which is the
-  direct argument for validating entries on append. Cross-repo: see the matching
-  autoresearch ROADMAP entry.
+  direct argument for validating entries on append.
+  Cross-repo: the research loop's roadmap carries the matching item.
 
 - [ ] **M7 — Tier-ablation gate (blocked, sequenced last).** Measure what recall
   *loses* when one tier goes dark: a frozen config with one boolean per tier,
@@ -4044,15 +4032,16 @@ adopted, nothing named in any public artifact. Their stack (a graph runtime plus
 a vector-indexed SQLite store) is explicitly **not** being taken. After the
 2026-08-17 inspection pass, the external source contributes **no mechanism to
 any item in this group** — M4's closed-set discipline is sourced to
-`mind-law/src/drift.mind`, M5's fail-closed capability flags to `drift.mind` and
-`key_management.mind`, M6's negative-results registry to `autoresearch`'s
-`dead_ends.md`, and M1's worst instance is our own `mind-law/src/memory.mind`.
+the policy engine's drift module, M5's fail-closed capability flags to its drift and
+key-management modules, M6's negative-results registry to the research loop's
+dead-end registry, and M1's worst instance is the policy engine's own memory module.
 What the tutorial supplied was framing: the observation that these are
 *silent-failure* classes worth gating. Every mechanism below it is internal
 precedent, which is the stronger position — the patterns are already running
-here and were merely not yet applied to the store. Citation recorded privately.
-Cross-repo: `autoresearch` ROADMAP (M6's dead-end-registry symmetry, and the
-ablation pattern applied to loop components).
+here and were merely not yet applied to the store.
+Cross-repo: the research loop's roadmap carries the matching items (the
+dead-end-registry symmetry for M6, and the ablation pattern applied to loop
+components).
 
 - **Status:** M1, M4, and M6 have implementation evidence; M5 has implementation evidence for output screening and graph-context binding but remains partial because semantic entailment and complete remote/vector inventory are unverified. M2 and M3 remain partial. M7 is explicitly blocked and must not be started before the eval set exists.
 
@@ -4294,7 +4283,7 @@ boundaries, and chunk-level provenance retention — plus one transferable bug
 class. Every mechanism described above is either implemented here (`_score_boundary`
 and the opt-in N2 importer), already stronger here than in the external design
 (offset spans versus element retention), or sourced to this ecosystem's own
-evidence layer. Citation recorded privately.
+evidence layer.
 
 - **Status:** N1 and N2 have implementation evidence in the current candidate;
   N2 is scoped to the opt-in Markdown/agentmem importer and its existing-chain
@@ -4347,7 +4336,7 @@ silently degrades — recall path returns fewer blocks, digest still validates �
 exactly the failure class Group M exists to catch. The member must fail closed on
 a degraded read, not produce a well-formed hash over an incomplete projection.
 
-**Interaction with R88 (Naestro).** The digest must be computed over the store's
+**Interaction with the Naestro runtime.** The digest must be computed over the store's
 canonical record, never over a caller's account of what it recalled. Same rule,
 same reason: a governing layer that decides on the governed party's summary is
 theatre.
@@ -4441,7 +4430,7 @@ already implemented here in stronger form as the status-token dispatch contract,
 blind cross-family verifiers, and the byte-identity gates; only the wrongness
 ledger is genuinely absent. The "confidence as a spendable balance" framing was
 evaluated and **rejected** — it requires calibrated confidences, which LLM
-self-reports are not. Citation recorded privately.
+self-reports are not.
 
 ---
 
@@ -5043,7 +5032,7 @@ Two constraints this must respect:
 
 ### T4 — external corroboration (REFERENCE, do not vendor)
 
-Two 2026 papers independently name this exact plane. They are recorded here for vocabulary and evaluation shape, not as a dependency; provenance is recorded privately:
+Two 2026 papers independently name this exact plane. They are recorded here for vocabulary and evaluation shape, not as a dependency (based on recent research; verify claims, revision and artifact rights before reproduction):
 
 - **A 2026 forgetting benchmark** — thesis: production memory failures are forgetting failures, not recall failures, while existing memory benchmarks measure only recall. Decomposes forgetting into 5 primitive families and 10
   adversarial categories. At least four map onto live defects in our own note
@@ -5240,9 +5229,7 @@ joins the Pure-MIND Core Port behind Group U parity like every other scoring uni
 
 > Prior-art shape observed in a recent public recursive-self-improvement paper
 > (idea only; the source repo ships a PDF and no license — nothing vendored,
-> never named in a public artifact). Full technical plan and the measured
-> numbers live in the private research pipeline §12. This entry states only
-> the mind-mem leg.
+> no code taken). This entry states only the mind-mem part.
 
 ### The connection to `similar_trajectories`
 
@@ -5281,7 +5268,7 @@ blocks would be storing derived data we do not own the chain for.
 
 ### Precondition before any work
 
-The autoresearch §12 bench must run first and show the replay signal is real. If
+The research loop's replay bench must run first and show the replay signal is real. If
 alternative policies do not separate on recorded trees, there is no
 counterfactual worth remembering and this entry closes with a dated note.
 
@@ -5295,9 +5282,8 @@ block kind.
 ## Layer-attributed failure: giving outcome attribution a *where*, not just a *how badly* (2026-09-20, Proposed)
 
 > Prior-art shape observed in recent public research on gated self-evolving
-> agent systems (idea only — no code, no dependency). Never name the source in
-> a public artifact; provenance lives in mind-mem itself. Sibling entries:
-> the gate (owned outside this repository) and the private research pipeline.
+> agent systems (idea only — no code, no dependency; verify claims, revision and
+> artifact rights before reproduction). Sibling entry: the gate (owned outside this repository).
 
 ### AUDIT STATUS: the source's *code* backing for this idea is THIN — read this first
 
@@ -5459,10 +5445,9 @@ A resale router's integration page lists the clients it can be pointed at:
 vendor SDKs, application frameworks, and then a long tail of **agent CLIs**,
 chat front ends and note-taking tools, including two we run ourselves.
 
-(Roster **verified** against the live site 2026-09-20 at
-`cheaperinference.com/docs/integrations` — 17 clients, of which 13 are grouped
+(Roster **verified** against the live site 2026-09-20 — 17 clients, of which 13 are grouped
 as *harnesses*. OpenClaw and Hermes Agent are confirmed first-class entries.
-Full provenance note in naestro R103. Nothing below depends on the exact roster.)
+Nothing below depends on the exact roster.)
 
 That list is a market observation, not a roadmap item. What makes it one for
 mind-mem is the shape it exposes: **the number of distinct clients that can sit
@@ -5481,7 +5466,7 @@ That was correct when the clients were all ours and all local. It stops being
 obviously correct when:
 
 - a client reaches the model through a **resale router** — an extra party in
-  the path that is not the model vendor (see naestro R102);
+  the path that is not the model vendor (see the matching orchestrator item);
 - a client is a **third-party agent CLI** we did not write and do not gate;
 - the same corpus backs both a governed lane and a public/benchmark lane.
 
@@ -5519,7 +5504,7 @@ Authentication answers *who*. This needs *through what path* — a governed seat
 and a resold seat can be the **same model, same operator, same credentials**,
 and still differ in whether a third party sees the prompt. Path integrity is a
 property of the route, not of the caller's identity, so an auth token alone
-cannot express it. That is the same distinction naestro R102 draws in refusing
+cannot express it. That is the same distinction the orchestrator draws in refusing
 to treat a resold model seat as a substitute for a first-party approval seat.
 
 ### NOT AUDITED
@@ -5767,8 +5752,8 @@ skipped, with the matching block id attached so the skip is auditable.
 
 ### Status
 
-Proposed. Order: §1, then §2 and §3. Consumers are the naestro research desk
-and the chat adapter's link intake (naestro roadmap R110).
+Proposed. Order: §1, then §2 and §3. Consumers are the orchestrator's research desk
+and the chat adapter's link intake.
 
 ## Model training: tokenizer-independent metrics and attested vocabulary trimming (2026-10-03, Proposed)
 
@@ -5850,8 +5835,8 @@ after examples are offered, measured against drafts produced without them.
 
 ### Status
 
-Proposed. Consumer is the naestro morning approval queue (naestro roadmap
-R117), where both kinds of output arrive as items to approve.
+Proposed. Consumer is the orchestrator's morning approval queue,
+where both kinds of output arrive as items to approve.
 
 ## Recorded changes of mind, per-source intake, and a guide-first launch surface (2026-10-05, Proposed)
 
@@ -5938,7 +5923,7 @@ the fixed query set; in that case compaction is a correctness risk, not a cleanu
 
 ### Status
 
-Proposed. Companion to the Naestro runtime items in naestro ROADMAP R125.
+Proposed. Companion to the orchestrator's runtime items.
 
 ## Forward-only training trial for the ternary 2B model (2026-10-07, Proposed)
 
@@ -7705,25 +7690,25 @@ after its paired verdict.
 
 Study opt-in hierarchical memory consolidation: versioned summaries retain source identifiers and explicit uncertainty, exact retrieval fallback, no silent replacement, stable ordering and replay. Test forgetting, temporal contradictions, deletion propagation and tenant isolation, using public synthetic fixtures; compare retrieval quality and storage cost with unmodified baseline.
 
-Based on recent research (verify claims, revision and artifact rights before reproduction). BACKLOG/NOT_RUN; existing priorities and owner gates unchanged. No implementation, training, deployment or spend authorized.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Based on recent research (verify claims, revision and artifact rights before reproduction). Existing priorities and owner gates unchanged. No implementation, training, deployment or spend authorized.
 
 
 ## Deferred neural integrity and adaptation (2026-11-29)
 
 Research versioned, source-linked failure and diagnostic records, uncertainty, exact retrieval, deletion and replay; compare retrieval relevance on public synthetic fixtures. No automatic changes to executable or model parameters.
 
-BACKLOG/NOT_RUN; documentation only, existing gates unchanged. No implementation, training, spending or deployment authorized.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only, existing gates unchanged. No implementation, training, spending or deployment authorized.
 
 
 ## Research integration ownership — reuse before implementation (2026-11-29)
 
 Own standalone governed durable memory, record admission, retrieval and replay. Use existing record and receipt contracts; expose versioned references for external index adapters without requiring them. No checkpoint storage, model edits or dependency on private services.
 
-Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. BACKLOG/NOT_RUN; existing gates and priorities unchanged.
+Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Existing gates and priorities unchanged.
 
 ## Deferred study: versioned representation records (2026-11-29)
 
-Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
 
 Owned work: generic versioned representation records. Each record points to a model manifest that its owner holds. Governed admission, revocation, deletion and source fallback. This package stores no model manifest, no vector index and no neural checkpoint. Latent state is never a verified fact.
 
@@ -7731,7 +7716,7 @@ Acceptance: pinned versions and fixtures, held-out controls where applicable, me
 
 ## Package surface gate for supply-chain changes (recent prior art, 2026-11-29, Proposed)
 
-Status: BACKLOG / NOT_RUN. Documentation only. Existing gates are unchanged.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Documentation only. Existing gates are unchanged.
 
 mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the package does at install time or at run time without anyone seeing it in review. Add a test that fails when the shipped surface grows and the same change does not update an allow-list.
 
@@ -7754,7 +7739,7 @@ Proposed. No code written.
 
 ## Secure latent context and federation interoperability research (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify licenses and model rights before any use. Gains reported in that research come from its authors' own experiments with compaction; they are not our measurements and they are not network savings. A frozen base model still requires a trained mapper, and this package trains none. Public and private boundaries are preserved. No duplicate subsystem, no unrun PASS.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify licenses and model rights before any use. Gains reported in that research come from its authors' own experiments with compaction; they are not our measurements and they are not network savings. A frozen base model still requires a trained mapper, and this package trains none. Public and private boundaries are preserved. No duplicate subsystem, no unrun PASS.
 
 Owned work: Extends "Deferred study: versioned representation records". Reuse memory_mesh.py seven sync scopes, explicit peer/conflict core (mDNS deferred), federation_connect.py config-only Postgres/Redis join, existing HTTP/Redis/prefetch paths. Add optional generic opaque versioned state references with scoped admission, per-peer identity/ACL, TTL, revocation/tombstones, deterministic conflict and exact-source fallback; default off, and default no raw cache persistence or cross-tenant sync. With the feature off, recall results and the built prompt are byte-identical to the build without it. Latent state is never a verified fact: recall serves the exact source, never the opaque state. Recheck mesh_status, token expiry, transport acceptance and identity gaps against the open items that already track them ("`mesh_status` MCP resource", "Per-peer identity beyond bearer token"); open no second item for the same gap. No second federation service, no private dependency, no inference mapper, no MIC/MAP reinterpretation as tensor wire format.
 
@@ -7762,7 +7747,7 @@ Acceptance: pin source/model/fixture versions; independently check causal compat
 
 ## Formal verification research delta (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Explicit owner, security, budget, release and acceptance gates remain binding. Based on recent research (verify claims, revision and artifact rights before reproduction).
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Explicit owner, security, budget, release and acceptance gates remain binding. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 Proposed generic research: versioned evidence records for formal verification corpora. This extends "Offline research receipts" and "Research continuity for long-running scientific computation"; it adds no second receipt store and no new receipt format. Bind statement/artifact digests to source revision, locator, assumptions, verifier identity and scope; distinguish claim from independently checked evidence and invalidate on dependency changes. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it. Retrieval is not proof.
 
@@ -7770,7 +7755,7 @@ Acceptance: pinned public fixtures. Planted controls: a stale receipt, a forged 
 
 ## Hardware design intelligence and verification research (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. No procurement, fabrication, flashing or live actuation. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction). Optional local open-source design tool as a reference: verify its current capabilities, revision and license. Public/synthetic non-sensitive fixtures only for external services; no proprietary design, private repository, firmware or derived metadata egress. Treat external content/MCP output as untrusted data. No automatic OAuth. No writes to an external service. Reuse existing owners and interfaces; no new repository.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. No procurement, fabrication, flashing or live actuation. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction). Optional local open-source design tool as a reference: verify its current capabilities, revision and license. Public/synthetic non-sensitive fixtures only for external services; no proprietary design, private repository, firmware or derived metadata egress. Treat external content/MCP output as untrusted data. No automatic OAuth. No writes to an external service. Reuse existing owners and interfaces; no new repository.
 
 Owned work: Scope here is the record side only. Generic standalone governed engineering records: source-linked public hardware revision identifiers, provenance, versioned recall, revocation/deletion and exact-source fallback. This is a profile of the record contract in "Research integration ownership — reuse before implementation"; it adds no second store. Reuse existing record and federation contracts. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it. No CAD parser, proprietary hardware details, mandatory external service or private dependency.
 
@@ -7778,13 +7763,13 @@ Acceptance: pinned fixtures, exact revision and provenance, local reproducible c
 
 ## Verified native computation and research quality (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction).
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 Owned work: Scope here is the record side only; native computation work is not in this package. Standalone governed research records, immutable artifact references, failed attempts and explicit epistemic status; use existing federation and deletion policies. This extends "Research continuity for long-running scientific computation" and "Offline research receipts", and it is the general form of "Formal verification research delta"; it adds no second record store and no new receipt format. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it.
 
 Acceptance: pinned fixtures, independent reference, matched budgets where applicable, negative tests, explicit unsupported outcomes. Planted controls: an edit of a referenced artifact turns the reference check red, and a record with no epistemic status is refused. Preserve standalone interfaces and required license notices. No duplicate subsystem or promotion without existing gates.
 
-## PCG-MEM — 2026-12-01
+## Governed references to admitted context snapshots and candidate artifacts (2026-12-01, Proposed)
 
 Store only governed durable references to admitted context snapshots, candidate artifact hashes, validation receipts and explicit outcome/epistemic status through existing memory contracts. No transient neural state, hidden activations, RNG state or competing model memory. Test provenance, deterministic recall, deletion, tenant isolation, stale references and rejected proposals; flags-off recall unchanged.
 

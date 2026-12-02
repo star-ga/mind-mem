@@ -8,7 +8,9 @@ it does not link to outside sources.
 
 * **Rule A, agent-instruction text.** Wording that tells a development agent
   or a work session what to do (inspect, implement, run, commit, continue),
-  and internal process words (a seat ruling, queue wording).
+  and internal process words (a seat ruling, queue wording, the status code of
+  our private work queue). A public status line states the product state: for
+  example "Proposed; implementation and validation pending".
 * **Rule B, outside links and handles.** A link to an outside service or an
   outside paper host, and an author handle. (An arXiv or DOI id, a paper
   repository URL, a source-repository URL and an author credit are rule 3 of
@@ -28,6 +30,7 @@ import re
 
 #: Rule A. ``(pattern, what it is)``. Observed verbatim in the faulty entries.
 AGENT_TEXT_PATTERNS: tuple[tuple[str, str], ...] = (
+    (r"\bBACKLOG\s*/\s*NOT_RUN\b", "an internal queue status code"),
     (r"\blocal\s+cli\s*(?::|roadmap|pass|execution|session)", "a local-CLI work instruction"),
     (r"\b(?:roadmap|implementation|work)\s+pass\b", "a work-pass instruction"),
     (r"\bactionable\s+(?:queued\s+)?work\b|\bqueued\s+(?:actionable\s+)?work\b", "queue wording"),
@@ -52,9 +55,16 @@ AGENT_TEXT_PATTERNS: tuple[tuple[str, str], ...] = (
 #: Hosts that may be linked: our own, the package index and the local machine.
 ALLOWED_HOST = r"(?:(?:[a-z0-9-]+\.)*(?:pypi\.org|star\.ga|mindlang\.dev)|localhost|127\.0\.0\.1)"
 
+#: Our own public repositories (the organisation path only: another account on the same host stays a finding).
+OWN_REPO = r"github\.com/star-ga(?:[/?#]|$)"
+
 #: Rule B. ``(pattern, what it is)``.
 OUTSIDE_LINK_PATTERNS: tuple[tuple[str, str], ...] = (
-    (rf"https?://(?!{ALLOWED_HOST}(?:[/:?#]|$))[^\s)>\]\"'`]+", "a link to an outside service"),
+    (rf"https?://(?!{ALLOWED_HOST}(?:[/:?#]|$)|{OWN_REPO})[^\s)>\]\"'`]+", "a link to an outside service"),
+    (
+        rf"\b(?!{ALLOWED_HOST}\b|{OWN_REPO})[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|ai|dev|org|net|app|co)/[\w./-]+",
+        "an outside host written without a scheme",
+    ),
     (
         r"\b(?:ssrn\.com|biorxiv\.org|medrxiv\.org|paperswithcode\.com|alphaxiv\.org|huggingface\.co/papers|hf\.co/papers)\b",
         "an outside paper host",

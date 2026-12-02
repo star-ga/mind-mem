@@ -47,7 +47,7 @@
 
 ## Origin
 
-Two external write-ups (X/@0xWast3, Aug 2026) describe an agent-memory
+Based on recent research (verify claims, revision and artifact rights before reproduction). Two external write-ups describe an agent-memory
 architecture built on four nodes — WRITER / DECAY / RENEWER / GRAVE — and a
 companion piece on "memory engineering" around large context windows. The
 marketing numbers in both (a \$11/mo layer vs a \$500K vector DB; 90,000

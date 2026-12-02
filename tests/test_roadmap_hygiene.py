@@ -229,18 +229,16 @@ class TestTheRealRoadmapIsAttributionClean:
         assert shape in result.stdout
 
     def test_the_policy_sentence_that_the_rule_mechanises_survives(self) -> None:
-        """Rule 3 exists because this sentence was true and unenforced.
+        """Rule 3 exists because the attribution norm was true and unenforced.
 
         Erasing the norm is the one repair that would clear every rule-3
-        finding forever while making the file less honest, so both halves of
-        it are pinned: the rule as stated, and the wording it prescribes in
-        place of a citation. A bare ``"no-public-attribution" in text`` check
-        is too weak -- the phrase survives on wrapped continuation lines even
-        after the statement itself has been rewritten away.
+        finding forever while making the file less honest, so the wording that
+        replaces a citation is pinned: the house research sentence. The name
+        of our internal rule is not public text, so it must not appear.
         """
         text = _roadmap_text()
-        assert "per the no-public-attribution rule" in text
-        assert 'say "recent scaling-law research" only' in text
+        assert "Based on recent research (verify claims, revision and artifact rights before reproduction)." in text
+        assert "no-public-attribution" not in text
 
     def test_the_cli_reports_the_third_rule_in_its_clean_banner(self) -> None:
         result = _run("--check", str(ROADMAP))

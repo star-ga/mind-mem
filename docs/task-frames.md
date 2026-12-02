@@ -85,7 +85,7 @@ Approach: Additive per-object assignment lower bound for AGI3 floors.
 WhyFailed: A co-carrier helper divides the matching by K, so the bound lands
     under the already-proven floor and can never tighten it.
 Outcome: refuted
-Evidence: docs/AGI3_FLOOR_METHOD_ARSENAL.md#assignment
+Evidence: docs/lower_bound_method_notes.md#assignment
 TriggerTools: Bash
 TriggerIntents: prove_floor
 Status: active

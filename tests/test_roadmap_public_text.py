@@ -61,6 +61,14 @@ _AGENT_FAULTS: tuple[tuple[str, str], ...] = (
     ("This is not permanently prohibited work.", "process wording"),
 )
 
+#: The status code of the private work queue, in each form the roadmap carried it.
+_QUEUE_CODE_FAULTS: tuple[str, ...] = (
+    "Status: BACKLOG / NOT_RUN. Documentation only.",
+    "BACKLOG/NOT_RUN; documentation only, existing gates unchanged.",
+    "Inventory the APIs. BACKLOG/NOT_RUN; existing gates and priorities unchanged.",
+    "Based on recent research (verify claims, revision and artifact rights before reproduction). BACKLOG / NOT_RUN; gates unchanged.",
+)
+
 #: Outside links and handles, rule B.
 _LINK_FAULTS: tuple[tuple[str, str], ...] = (
     ("Optional research reference: https://boardrepo.com/ and local design tool.", "35dbd586 outside service link"),
@@ -80,6 +88,8 @@ _LEGIT: tuple[str, ...] = (
     "See https://mindlang.dev/docs and https://star.ga/research for the specification.",
     "Use the `@mcp.tool` decorator and `@dataclass(frozen=True)` for the handler.",
     "Run the local server at http://localhost:8080 and http://127.0.0.1:8080/health.",
+    "Read star.ga/research and pypi.org/project/mind-mem for the release.",
+    "Acceptance: planted defects and negative cases; record unsupported/NOT_RUN explicitly.",
     "Contact: user@example.org for the security policy.",
     "Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.",
     "Based on recent research (verify claims, revision and artifact rights before reproduction).",
@@ -92,6 +102,12 @@ def test_agent_text_is_a_finding(line: str, origin: str) -> None:
     assert "agent-instruction-text" in _rules(line), origin
 
 
+@pytest.mark.parametrize("line", _QUEUE_CODE_FAULTS)
+def test_internal_queue_status_code_is_a_finding(line: str) -> None:
+    rows = [f for f in gate.scan_lines([line]) if f.rule == "agent-instruction-text"]
+    assert len(rows) == 1 and "internal queue status code" in rows[0].detail, line
+
+
 @pytest.mark.parametrize(("line", "origin"), _LINK_FAULTS)
 def test_outside_link_or_handle_is_a_finding(line: str, origin: str) -> None:
     assert "outside-link-or-handle" in _rules(line), origin
@@ -102,6 +118,30 @@ def test_product_documentation_is_not_a_finding(line: str) -> None:
     assert _rules(line) == [], line
 
 
+#: Rule B alone: rule 3 of the gate reports a source-repository URL whoever owns it, on purpose.
+_OWN_ADDRESSES: tuple[str, ...] = (
+    "The Go SDK module path is github.com/star-ga/mind-mem/sdk/go.",
+    "Source: https://github.com/star-ga/mind-mem and https://pypi.org/project/mind-mem/.",
+)
+_THIRD_PARTY_ADDRESSES: tuple[str, ...] = (
+    "See https://github.com/some-author/their-repo for the method.",
+    "See github.com/some-author/their-repo for the method.",
+    "See github.com/star-ga-fork/mind-mem for the method.",
+    "See https://github.com/star-gazers/mind-mem for the method.",
+)
+
+
+@pytest.mark.parametrize("line", _OWN_ADDRESSES)
+def test_own_public_address_is_not_an_outside_link(line: str) -> None:
+    assert sys.modules["roadmap_public_text"].scan_public_text([line]) == [], line
+
+
+@pytest.mark.parametrize("line", _THIRD_PARTY_ADDRESSES)
+def test_third_party_address_stays_an_outside_link(line: str) -> None:
+    rows = sys.modules["roadmap_public_text"].scan_public_text([line])
+    assert [r[1] for r in rows] == ["outside-link-or-handle"], line
+
+
 def test_handle_inside_a_fence_is_not_a_finding() -> None:
     assert _rules("```\n@some-author wrote this\n```") == []
     assert _rules("```\n```\n@some-author wrote this") == ["outside-link-or-handle"]
@@ -110,6 +150,7 @@ def test_handle_inside_a_fence_is_not_a_finding() -> None:
 #: One fragment per pattern, caught by that pattern alone. A pattern with no
 #: entry here, or an entry that its pattern no longer catches, turns this red.
 _PATTERN_CONTROLS: dict[str, str] = {
+    "an internal queue status code": "Status: BACKLOG / NOT_RUN.",
     "a local-CLI work instruction": "Local CLI: run it.",
     "a work-pass instruction": "Handled in the next implementation pass.",
     "queue wording": "This is queued work.",
@@ -123,7 +164,8 @@ _PATTERN_CONTROLS: dict[str, str] = {
     "a note that tells a session not to refuse": "This is not a refusal.",
     "an internal process word": "The seat ruling is attached.",
     "a link to an outside service": "See https://boardrepo.com/ here.",
-    "an outside paper host": "See ssrn.com/abs/1 here.",
+    "an outside host written without a scheme": "See boardrepo.com/docs here.",
+    "an outside paper host": "The preprint is on ssrn.com today.",
 }
 
 
@@ -142,6 +184,7 @@ def test_current_roadmap_has_no_agent_text_or_outside_link() -> None:
     assert _rules(text) == []
     faulty = text + "\n\nStatus: BACKLOG / NOT_RUN, actionable queued work. Local CLI: inspect HEAD and commit.\n"
     assert _rules(faulty) == ["agent-instruction-text"]
+    assert _rules(text + "\n\nStatus: BACKLOG / NOT_RUN. Documentation only.\n") == ["agent-instruction-text"]
     assert _rules(text + "\nSee https://boardrepo.com/ for the idea.\n") == ["outside-link-or-handle"]
 
 

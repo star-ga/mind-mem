@@ -538,7 +538,6 @@ Direction:
 > live alongside the walkthrough/persona theme below.
 
 Prompted by a public always-on memory-agent reference architecture (MIT).
-Provenance recorded privately, per the no-public-attribution rule.
 That reference validates the category but lacks governance, hybrid search,
 multi-LLM backends, and MCP compatibility — features MIND-Mem already has.
 Three patterns from their design are worth adopting on top of MIND-Mem's
@@ -775,8 +774,7 @@ transport, no new auth, no new convention.
 ## v3.9.0 candidates — Hash-of-code invalidation + per-byte lineage
 
 Third v3.9.0 theme. Prompted by a public declarative incremental-indexing
-engine (Apache-2.0; provenance recorded privately, per the no-public-attribution
-rule). Its distinctive value is the
+engine (Apache-2.0). Its distinctive value is the
 `target = F(source)` declarative incremental model: re-run only
 the rows whose inputs *or transform code* changed, with byte-level
 provenance from target back to source. MIND-Mem already has incremental
@@ -837,7 +835,7 @@ traces back to an exact byte range, not just a file. Add:
   block → extractor pipeline (with code hash) → source span → file
   sha256. One call answers "where did this claim come from?"
 
-Direct fit for `mind-law/sealed_evidence` and `arch-mind` evidence
+Direct fit for the MIND-Law sealed-evidence and `arch-mind` evidence
 chains: every governed assertion has byte-level provenance.
 
 ### What we explicitly do NOT borrow
@@ -891,7 +889,7 @@ range, not just a file:
   block → extractor pipeline (with code hash) → source span → file
   sha256.
 
-Direct fit for `mind-law/sealed_evidence` and `arch-mind` evidence
+Direct fit for the MIND-Law sealed-evidence and `arch-mind` evidence
 chains. Estimated effort: 2-3 days.
 
 ### 2. Auto-stamp + dirty-block re-extraction (hash-of-code theme 1

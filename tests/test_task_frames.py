@@ -118,7 +118,7 @@ Approach: Additive per-object assignment lower bound for AGI3 floors.
 WhyFailed: A co-carrier helper divides the matching by K, so the bound
     lands under the already-proven floor and can never tighten it.
 Outcome: refuted
-Evidence: docs/AGI3_FLOOR_METHOD_ARSENAL.md#assignment
+Evidence: docs/lower_bound_method_notes.md#assignment
 TriggerTools: Bash
 TriggerIntents: prove_floor
 Status: active
@@ -359,7 +359,7 @@ class TestDeadEndBlock:
         assert dead_end.approach.startswith("Additive per-object assignment")
         assert "co-carrier helper" in dead_end.why_failed
         assert dead_end.outcome == "refuted"
-        assert dead_end.evidence == ("docs/AGI3_FLOOR_METHOD_ARSENAL.md#assignment",)
+        assert dead_end.evidence == ("docs/lower_bound_method_notes.md#assignment",)
 
     def test_outcome_vocabulary_is_closed(self) -> None:
         assert set(OUTCOME_RANK) == {"refuted", "regressed", "blocked", "inconclusive"}
