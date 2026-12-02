@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1791 | **Est. tokens:** ~5,249,232
-**Generated:** 2026-12-02 01:50 UTC
+**Files:** 1795 | **Est. tokens:** ~5,263,177
+**Generated:** 2026-12-02 01:52 UTC
 
 ## Token Budget Guide
 
@@ -22,10 +22,10 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 36 | ~45,857 |
+| `./` | 38 | ~51,290 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~16,417 |
-| `audits/` | 3 | ~15,187 |
+| `audits/` | 5 | ~23,699 |
 | `benchmarks/` | 73 | ~198,061 |
 | `benchmarks/public_release/` | 9 | ~24,766 |
 | `benchmarks/repro/` | 1 | ~689 |
@@ -122,6 +122,7 @@
 ### `./`
 
 - `AGENTS.md` (~30 tok, tiny) — mind-mem: agent instructions (auto-written)
+- `AUDIT_FINDINGS.md` (~991 tok, large) — Comprehensive Architectural Audit: MIND-Mem (Commit 30d8b71)
 - `conftest.py` (~1010 tok, large) — Shared pytest fixtures for mind-mem test suite."""
 - `conftest_trace.py` (~466 tok, medium) — Opt-in pytest plugin: find which test/product code leaks live sqlite3 handles.
 - `CONTRIBUTING.md` (~753 tok, large) — Contributing to MIND-Mem
@@ -145,6 +146,7 @@
 - `mindci.toml` (~198 tok, small) — [pipeline]
 - `mind-mem.example.json` (~203 tok, medium) — Keys: recall, prompts, categories, extraction, limits
 - `.pre-commit-config.yaml` (~366 tok, medium) — repos:
+- `PROJECT.md` (~4442 tok, huge) — MIND-Mem — Persistent AI Memory System
 - `pyproject.toml` (~3869 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
@@ -171,9 +173,11 @@
 - `scan_v3813.json` (~86 tok, small) — Keys: _fixture, acyclicity_q16, depth_q16, equality_q16, evidence_chain_density
 ### `audits/`
 
+- `2026-05-18-tool-assisted-audit.md` (~1236 tok, large) — Tool-assisted audit — mind-mem (2026-05-18)
 - `v3.11.0-integration-consensus-2026-05-08.json` (~4803 tok, huge) — Keys: audit_id, generated_at_utc, models_queried, models_parsed, fleet
 - `v3.11-v3.12-corpus-final-audit-2026-05-09.json` (~6643 tok, huge) — Keys: audit_id, commit, audited_at, models_run, models_succeeded
 - `v3.12-corpus-final-audit-2026-05-09.json` (~3741 tok, huge) — Keys: audit_id, generated_at_utc, models_queried, models_parsed, fleet
+- `v4.0.1-multi-source-2026-05-12.md` (~7276 tok, huge) — mind-mem v4.0.1 — Multi-Source Audit (cross-model review + arch-mind + specialist reviews)
 ### `benchmarks/`
 
 - `ablation_mask.py` (~3414 tok, huge) — # Copyright 2026 STARGA, Inc.

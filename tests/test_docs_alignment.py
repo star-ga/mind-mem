@@ -837,7 +837,7 @@ class TestTrainedClaimsAreReferredNotJudged:
     """``count_mcp_tools`` knows only the LIVE count, so a claim about the
     WEIGHTS is not its to answer.
 
-    CLAUDE.md's "Knows all 84 / tools" is wrapped, so widening the matcher made
+    PROJECT.md's "Knows all 84 / tools" is wrapped, so widening the matcher made
     it visible for the first time -- and answering it with 102 would be wrong
     in a new way, because the trained revision registers 83. It is skipped
     there and gated HERE, against the authority that can decide it.
@@ -849,7 +849,7 @@ class TestTrainedClaimsAreReferredNotJudged:
         assert _cmt_claims(self.TRAINED) == []
 
     def test_the_alignment_gate_judges_it_against_the_trained_count(self):
-        findings = cda.scan_text("CLAUDE.md", self.TRAINED.splitlines(), make_authorities())
+        findings = cda.scan_text("PROJECT.md", self.TRAINED.splitlines(), make_authorities())
         assert [(f.kind, f.claimed, f.actual) for f in findings] == [("tools", "84", "83")]
 
     def test_a_live_claim_in_the_same_file_is_still_the_live_gates(self):
@@ -2040,7 +2040,7 @@ class TestCompiledKernelClaim:
     """
 
     PHRASES = ("compiled from MIND source", "kernels compiled from MIND")
-    SURFACES = ("README.md", "CLAUDE.md", "ROADMAP.md")
+    SURFACES = ("README.md", "PROJECT.md", "ROADMAP.md")
 
     @staticmethod
     def _wheel_ships_a_compiled_kernel() -> bool:

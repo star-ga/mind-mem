@@ -35,7 +35,7 @@ PY="$(command -v python3.14 || command -v python3 || true)"
 [ -n "$PY" ] || exit 0
 "$PY" "$SCRIPT" --fix >/dev/null 2>&1 || exit 0
 
-for f in README.md CLAUDE.md docs/governance.md; do
+for f in README.md PROJECT.md docs/governance.md; do
   if [ -f "$f" ] && ! git diff --quiet -- "$f" 2>/dev/null; then
     git add "$f"
   fi

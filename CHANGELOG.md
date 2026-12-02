@@ -3838,7 +3838,7 @@ Released 2026-05-13.
 Synthesized audit pass over the v4.0.1 surface — 1 Critical / 12 High /
 18 Medium / 12 Low / 3 Info findings closed in a single drop. No
 breaking changes, no public API additions, no schema migrations. See
-`audits/v4.0.1-claude-2026-05-12.md` for the full finding-by-finding
+`audits/v4.0.1-multi-source-2026-05-12.md` for the full finding-by-finding
 ledger.
 
 ### Security (S-1..S-11)
@@ -6776,7 +6776,7 @@ prep.** All 16 matrix jobs (Linux/macOS/Windows × Python
   text and the env-var opt-out semantics. Skipped on Windows
   (validate.sh requires bash).
 - **`docs/v3.2.0-mcp-decomposition-plan.md`** — full migration
-  plan for §1.2 of `AUDIT_FINDINGS_FOR_CLAUDE.md`. mcp_server.py
+  plan for §1.2 of `AUDIT_FINDINGS.md`. mcp_server.py
   (4,604 LOC, 57 tools, 8 resources) decomposes into 14 tool
   modules + 8 resource modules + 6 infra modules. Per-PR
   migration order with backward-compat shim removed in v4.0.

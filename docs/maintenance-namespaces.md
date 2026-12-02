@@ -14,7 +14,7 @@ snapshots. A multi-stage apply that wrote a corpus block *and* touched
 roll the block back, and leave the dedup hash — so the next apply
 silently skipped re-writing the rolled-back block.
 
-§2.2 of `AUDIT_FINDINGS_FOR_CLAUDE.md` flagged this. v3.2.0 resolves
+§2.2 of `AUDIT_FINDINGS.md` flagged this. v3.2.0 resolves
 it by separating *behavioural state* (must survive round-trip with the
 corpus) from *append-only observability* (must survive rollback
 as-is, because rolling it back discards real signal).

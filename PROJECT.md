@@ -64,7 +64,7 @@ runtime API + CI matrix fully green across 12 OS×Python-version rows.
   concurrency files + slow `build_index` regression (refs #530)
   marked file-level `pytestmark = pytest.mark.stress`. CI run id +
   job count are recorded in CHANGELOG.md per release, not pinned here
-  (they go stale on every flake — see `feedback_ci_green_claim_discipline`).
+ .
 
 Builds on **v4.0.8** (released 2026-05-14) — closes 4 open issues. **#526** ACL
 `_get_request_scope` fail-closed: introspection exceptions return
@@ -107,7 +107,7 @@ class stress tests); marked Python 3.14 matrix rows as
 Builds on **v4.0.5** (released 2026-05-14) — Docs/badges aligned + release
 workflow idempotent. README badges + comparison table now match
 ground truth (`tests-5155+`, `clients-18`, `audit-cross-model`, v4.0.5's `84` MCP
-tools); CLAUDE.md drift cleared (`MCP Tools (81) → (84)`,
+tools); PROJECT.md drift cleared (`MCP Tools (81) → (84)`,
 `16 → 15` clients). `.github/workflows/release.yml` `pypa/gh-action-pypi-publish`
 step passes `skip-existing: true` so tag re-pushes and local-twine
 races stop turning the Release badge red. Same wheel surface as
@@ -200,7 +200,7 @@ src/mind_mem/           — Main package (src layout; flat modules, not
   block_versioning.py   — block version history
   circuit_breaker.py    — CircuitBreaker + @circuit_breaker (v4.0.0)
   feature_flags.py      — 52 flags + is_enabled/require_enabled
-tests/                  — pytest suite (13,340 test functions incl. 376 v4 unit
+tests/                  — pytest suite (13,358 test functions incl. 376 v4 unit
                           + 38 concurrency + 22 paraphrase probes)
 mind/                   — MIND scoring kernels (.mind)
 docs/                   — User + integration docs (35+ files)
@@ -267,7 +267,7 @@ name that no longer exists -- this list previously carried 11 ghosts
 
 ## Testing
 ```bash
-pytest                           # full suite (13,340 test functions)
+pytest                           # full suite (13,358 test functions)
 pytest tests/test_retrieval.py   # specific module
 pytest -x --tb=short             # stop on first failure
 python3 scripts/check_docs_alignment.py --print  # the test-function count (static; a run's count is machine-dependent)

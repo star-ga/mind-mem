@@ -288,7 +288,7 @@ jobs:
         run: python scripts/check_tool_surface.py --check 0
       # A doc naming a tool that does not exist is worse than an undocumented
       # tool: it sends a caller to a surface that will fail, and reads as
-      # authoritative. CLAUDE.md carried ELEVEN such ghosts.
+      # authoritative. PROJECT.md carried ELEVEN such ghosts.
       - name: Check no doc names a tool that does not exist
         run: python scripts/check_tool_surface.py --check-doc-names
       - name: Check documented tool count matches the code
@@ -296,7 +296,7 @@ jobs:
         # line; it cannot see the docs. On 2026-08-28 that gap had the README
         # badge reading 89 while the prose beside it read 95, with sixteen more
         # doc locations stale. This step scans every living surface (README,
-        # CLAUDE.md, docs/**) and fails on any tool-count claim or badge that
+        # PROJECT.md, docs/**) and fails on any tool-count claim or badge that
         # disagrees with the discovered count. Version- and date-stamped
         # records are exempt: a release note must keep the number that was
         # true for its release.
@@ -325,7 +325,7 @@ jobs:
       # badge -- or a YAML step -- to feed it the answer.
       - name: Check every counted doc claim against its authority
         # Badges, prose counts, table cells and wrapped claims across README,
-        # CLAUDE.md, docs/** and train/**. An authority that cannot be computed
+        # PROJECT.md, docs/** and train/**. An authority that cannot be computed
         # exits 2 -- a dead verifier is not a passing one.
         run: python scripts/check_docs_alignment.py
 
