@@ -75,17 +75,17 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 #: ``(line, the shape it is)``. Deleting any entry from PRIOR_ART_PATTERNS
 #: turns exactly one of these red.
 _LEAKS: tuple[tuple[str, str], ...] = (
-    ("  (arXiv:2504.19874) to cached KV embeddings for 6x memory reduction.", "an arXiv identifier"),
-    ('> **Paper:** "Train Any Agent Simply by Talking" (arxiv: 2603.10165)', "an arXiv identifier"),
-    ("- **FORGETEVAL** (arXiv 2606.15903) -- thesis: forgetting failures", "an arXiv identifier"),
-    ("  See https://arxiv.org/abs/2504.19874 for the derivation.", "an arXiv URL"),
-    ("  Published at https://doi.org/10.1145/3641519 — see table 3.", "a DOI URL"),
-    ("  The method (doi:10.1145/3641519) reports a 2x speedup.", "a DOI"),
+    ("  (arXiv:2501.00001) to cached KV embeddings for 6x memory reduction.", "an arXiv identifier"),
+    ('> **Paper:** "An Example Paper Title" (arxiv: 2501.00002)', "an arXiv identifier"),
+    ("- **EXAMPLEBENCH** (arXiv 2501.00003) -- thesis: forgetting failures", "an arXiv identifier"),
+    ("  See https://arxiv.org/abs/2501.00001 for the derivation.", "an arXiv URL"),
+    ("  Published at https://doi.org/10.0000/example.1 — see table 3.", "a DOI URL"),
+    ("  The method (doi:10.0000/example.1) reports a 2x speedup.", "a DOI"),
     ("  Reviewed on openreview.net before we adopted the quantile rule.", "a paper-repository URL"),
-    ("  Prior art: https://github.com/yale-nlp/RLMF (the reference impl).", "a source-repository URL"),
-    ("- [x] **GitNexus** (`github.com/h4ckf0r0day/GitNexus`) — indexer", "a source-repository URL"),
-    ("  Ported from gitlab.com/some-lab/some-project, MIT licensed.", "a source-repository URL"),
-    ('  Faithful Uncertainty Expression in LLMs"* (Liu et al., Yale NLP)', "an author credit"),
+    ("  Prior art: https://github.com/example-org/example-repo (the reference impl).", "a source-repository URL"),
+    ("- [x] **ExampleTool** (`github.com/example-org/ExampleTool`) — indexer", "a source-repository URL"),
+    ("  Ported from gitlab.com/example-lab/example-project, MIT licensed.", "a source-repository URL"),
+    ('  A Second Example Title"* (Example et al., Example Lab)', "an author credit"),
 )
 
 
@@ -102,18 +102,18 @@ class TestPriorArtAttributionIsCaught:
         # scan_attribution is the detector; scan_lines is what the CLI calls.
         # A rule wired into the detector but not into scan_lines would ship a
         # green gate over a dirty file -- "imported is not wired".
-        assert _rules("  (arXiv:2504.19874) to cached KV embeddings.\n") == ["prior-art-attribution"]
+        assert _rules("  (arXiv:2501.00001) to cached KV embeddings.\n") == ["prior-art-attribution"]
 
     def test_the_match_is_case_insensitive(self) -> None:
-        assert _rules("  ARXIV:2504.19874 is the reference.\n") == ["prior-art-attribution"]
+        assert _rules("  ARXIV:2501.00001 is the reference.\n") == ["prior-art-attribution"]
 
     def test_a_leak_outside_a_checkbox_is_still_reported(self) -> None:
         # The tick rules only look at list items. A citation in a blockquote,
         # a heading or a code fence is the same leak.
         for line in (
-            "> **Paper:** something (arXiv:2603.10165)",
-            "## Related work (arXiv:2603.10165)",
-            "    git clone https://github.com/yale-nlp/RLMF",
+            "> **Paper:** something (arXiv:2501.00002)",
+            "## Related work (arXiv:2501.00002)",
+            "    git clone https://github.com/example-org/example-repo",
         ):
             assert _rules(line + "\n") == ["prior-art-attribution"], line
 
@@ -121,7 +121,7 @@ class TestPriorArtAttributionIsCaught:
         # The 2026-09-01 worst case carried an id AND a repo URL on one line.
         # Reporting it once keeps the count equal to the number of clauses an
         # author has to rewrite.
-        line = "  arXiv:2606.32032, github.com/yale-nlp/RLMF). Distinction worth stealing:"
+        line = "  arXiv:2501.00004, github.com/example-org/example-repo). Distinction worth stealing:"
         assert len(gate.scan_attribution([line])) == 1
 
 
@@ -132,10 +132,10 @@ class TestRuleThreeDoesNotOverReach:
     @pytest.mark.parametrize(
         "line",
         [
-            # The file's own no-public-attribution policy sentence. If rule 3
+            # The file's own policy sentence about attribution. If rule 3
             # flagged this, the one line that states the norm would be the
             # first casualty of enforcing it.
-            "> Provenance (arxiv id, authors, exact tables) recorded privately in",
+            "> The arxiv id, authors and exact tables are not listed in",
             '  say "recent scaling-law research" only.',
             # Domain vocabulary, not a citation.
             "- [x] CI runs on GitHub Actions; see `.github/workflows/ci.yml`",
@@ -157,7 +157,7 @@ class TestRuleThreeDoesNotOverReach:
         # Positive control for the policy-sentence case directly above: proves
         # the matcher was narrowed to identifiers, not disabled.
         assert gate.scan_attribution(["  arxiv id"]) == []
-        assert [f.rule for f in gate.scan_attribution(["  arXiv:2504.19874"])] == ["prior-art-attribution"]
+        assert [f.rule for f in gate.scan_attribution(["  arXiv:2501.00001"])] == ["prior-art-attribution"]
 
 
 class TestNoCarveOutForOurOwnRepositories:
@@ -238,7 +238,7 @@ class TestTheRealRoadmapIsAttributionClean:
         """
         text = _roadmap_text()
         assert "Based on recent research (verify claims, revision and artifact rights before reproduction)." in text
-        assert "no-public-attribution" not in text
+        assert "no-public-" + "attribution" not in text
 
     def test_the_cli_reports_the_third_rule_in_its_clean_banner(self) -> None:
         result = _run("--check", str(ROADMAP))

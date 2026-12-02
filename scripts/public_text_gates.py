@@ -1,0 +1,208 @@
+# Copyright 2026 STARGA, Inc.
+"""Public-text gates G-1 to G-8 and G-12 over every tracked text file.
+
+This repository is PUBLIC. ``python3 scripts/public_text_gates.py --check``
+exits 1 when a tracked text file carries a fault class that was corrected by
+hand before (rules in ``public_text_rules.py``), and also checks:
+
+* **G-1, status form.** Each ROADMAP.md entry dated 2026-11-28 or later holds
+  a ``Status:`` and every ``Status:`` has the house form or a measured state.
+* **G-2, private names.** A list of private names is read from the file named
+  by ``MM_PUBLIC_TEXT_DENY_FILE`` (one name per line, never tracked). Every
+  separator form of a name is matched. ``--require-deny-list`` makes a missing
+  list an error (CI of the home repository sets it).
+* **G-3, dangling reference.** In ROADMAP.md, a path in backticks whose first
+  directory is a directory of this repository, but which no tracked file holds.
+* **G-8, file names.** A tracked file name that holds an assistant or tool name.
+* **G-12, tracked data.** A tracked ``.db``, ``.sqlite``, ``.so``, ``.log`` file
+  or a run ledger.
+
+``ALLOW`` pins a rule on a path pattern with a maximum hit count and a reason.
+A pin whose hits drop to 0 is stale and fails: pins only go down.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # shortcut: sibling import, tests load this file by path
+from public_text_allow import ALLOW, ALLOW_NAMES, ALLOW_TRACKED  # noqa: E402
+from public_text_rules import ASSISTANT_NAME, scan_lines  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCANNED_SUFFIXES = frozenset(
+    {".py", ".md", ".txt", ".toml", ".yml", ".yaml", ".rst", ".sh", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mind", ".cfg", ".json"}
+)
+SCANNED_NAMES = frozenset({".gitignore", ".gitattributes", ".cursorrules", ".gitleaks.toml"})
+#: Generated data and third-party fixtures: benchmark answers, importer fixtures, specs.
+SKIPPED_PREFIXES = ("benchmarks/", "tests/fixtures/", "sdk/spec/", "web/", "ANATOMY.md", "assets/")
+MAX_BYTES = 2_000_000
+
+STATUS_OK = re.compile(r"Status:\s*(?:Proposed; implementation and validation pending\.|Implemented|Landed|Shipped|Built)")
+_ENTRY = re.compile(r"^## .*\((?P<date>20\d\d-\d\d-\d\d)\b")
+_STATUS_ANY = re.compile(r"Status:")
+STATUS_FROM = "2026-11-28"
+_BACKTICK_PATH = re.compile(r"`((?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:py|md|mind|sh|toml|yml|yaml))`")
+TRACKED_DATA = re.compile(r"\.(?:db|sqlite|sqlite3|so|log)$|(?:^|/)\.?run-ledger[^/]*$")
+
+Finding = tuple[str, int, str, str, str]  # path, line, rule, what, text
+
+
+def tracked_files(root: Path = REPO_ROOT) -> list[str]:
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True, encoding="utf-8").stdout
+    return [p for p in out.split("\0") if p]
+
+
+def is_scanned(path: str) -> bool:
+    if path.startswith(SKIPPED_PREFIXES):
+        return False
+    name = path.rsplit("/", 1)[-1]
+    return name in SCANNED_NAMES or Path(path).suffix in SCANNED_SUFFIXES
+
+
+def deny_patterns(names: list[str]) -> list[tuple[str, re.Pattern[str]]]:
+    """One pattern per name: any separator (or none) between its parts, any case."""
+    out = []
+    for name in (n.strip() for n in names):
+        parts = [p for p in re.split(r"[-_ ./]+", name) if p]
+        if len(name) >= 3 and parts:
+            out.append(
+                (name, re.compile(r"(?<![A-Za-z0-9])" + r"[-_ ./]?".join(map(re.escape, parts)) + r"(?![A-Za-z0-9])", re.IGNORECASE))
+            )
+    return out
+
+
+def load_deny_list(path: str | None) -> list[str] | None:
+    if not path:
+        return None
+    try:
+        return [ln for ln in Path(path).read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+    except OSError:
+        return None
+
+
+def status_findings(path: str, lines: list[str]) -> list[Finding]:
+    if path != "ROADMAP.md":
+        return []
+    rows: list[Finding] = []
+    start = 0
+    for n, line in enumerate([*lines, "## (end)"]):
+        if not line.startswith("## ") or n == start:
+            continue
+        head = _late_entry(lines, start)
+        if head is not None:
+            body = "\n".join(lines[start:n])
+            if not _STATUS_ANY.search(body):
+                rows.append((path, start + 1, "status-missing", "an entry of 2026-11-28 or later without a Status", lines[start]))
+            for k in range(start, n):
+                for m in _STATUS_ANY.finditer(lines[k]):
+                    if not STATUS_OK.match(lines[k][m.start() :]):
+                        rows.append((path, k + 1, "status-form", "a Status that is not the house form or a measured state", lines[k]))
+        start = n
+    return rows
+
+
+def _late_entry(lines: list[str], start: int) -> str | None:
+    m = _ENTRY.match(lines[start]) if start < len(lines) else None
+    return m.group("date") if m and m.group("date") >= STATUS_FROM else None
+
+
+def dangling_findings(path: str, lines: list[str], files: frozenset[str]) -> list[Finding]:
+    if path != "ROADMAP.md":
+        return []
+    tops = {f.split("/", 1)[0] for f in files if "/" in f}
+    rows: list[Finding] = []
+    for n, line in enumerate(lines, 1):
+        for m in _BACKTICK_PATH.finditer(line):
+            ref = m.group(1)
+            if ref not in files and ref.split("/", 1)[0] in tops:
+                rows.append((path, n, "dangling-reference", f"a path that no tracked file holds ({ref})", line))
+    return rows
+
+
+def name_findings(files: list[str]) -> list[Finding]:
+    rows: list[Finding] = []
+    for p in files:
+        if ASSISTANT_NAME.search(p.rsplit("/", 1)[-1]):
+            rows.append((p, 0, "file-name-assistant", "a tracked file name that holds an assistant or tool name", p))
+        if TRACKED_DATA.search(p):
+            rows.append((p, 0, "tracked-data-file", "a tracked data, native or ledger file", p))
+    return rows
+
+
+def scan_text(path: str, text: str, files: frozenset[str], deny: list[tuple[str, re.Pattern[str]]] = ()) -> list[Finding]:
+    lines = text.splitlines()
+    rows: list[Finding] = [(path, n, rid, what, line) for n, rid, what, line in scan_lines(path, lines)]
+    rows += status_findings(path, lines) + dangling_findings(path, lines, files)
+    for name, pat in deny:
+        rows += [(path, n, "private-name", "a name from the private list", line) for n, line in enumerate(lines, 1) if pat.search(line)]
+    return rows
+
+
+def apply_allow(rows: list[Finding]) -> tuple[list[Finding], list[str]]:
+    """Return ``(findings left, problems with the pins)``."""
+    tables = (("text", ALLOW), ("name", ALLOW_NAMES), ("tracked", ALLOW_TRACKED))
+    kept, used = list(rows), {}
+    for _, table in tables:
+        for (glob, rid), (limit, reason) in table.items():
+            assert reason.strip(), f"pin {glob} {rid} has no reason"
+            hit = [r for r in rows if r[2] == rid and fnmatch.fnmatchcase(r[0], glob)]
+            used[(glob, rid)] = len(hit)
+            if len(hit) <= limit:
+                kept = [r for r in kept if r not in hit]
+    problems = [
+        f"stale pin {glob} {rid}: {n} hit(s) -- remove it"
+        for table in (ALLOW, ALLOW_NAMES, ALLOW_TRACKED)
+        for (glob, rid) in table
+        if (n := used.get((glob, rid), 0)) == 0
+    ]
+    return kept, problems
+
+
+def run(
+    root: Path = REPO_ROOT, deny_file: str | None = None, require_list: bool = False, pins: bool = True
+) -> tuple[list[Finding], list[str]]:
+    files = tracked_files(root)
+    fileset = frozenset(files)
+    names = load_deny_list(deny_file)
+    problems: list[str] = []
+    if names is None and require_list:
+        problems.append("the private-name list is missing (set MM_PUBLIC_TEXT_DENY_FILE); the gate fails closed")
+    deny = deny_patterns(names or [])
+    rows = name_findings(files)
+    for p in files:
+        full = root / p
+        if not is_scanned(p) or not full.is_file() or full.stat().st_size > MAX_BYTES:
+            continue
+        try:
+            text = full.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rows += scan_text(p, text, fileset, deny)
+    kept, pin_problems = apply_allow(rows) if pins else (rows, [])
+    return kept, problems + pin_problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--check", action="store_true", help="exit 1 on a finding")
+    ap.add_argument("--deny-file", default=os.environ.get("MM_PUBLIC_TEXT_DENY_FILE"))
+    ap.add_argument("--require-deny-list", action="store_true", default=os.environ.get("MM_PUBLIC_TEXT_REQUIRE_LIST") == "1")
+    args = ap.parse_args(argv)
+    rows, problems = run(REPO_ROOT, args.deny_file, args.require_deny_list)
+    for path, line, rid, what, text in rows:
+        print(f"{path}:{line}: [{rid}] {what} -- {text.strip()[:100]}")
+    for p in problems:
+        print(f"gate: {p}")
+    print(f"public-text gates: {len(rows)} finding(s), {len(problems)} problem(s)")
+    return 1 if args.check and (rows or problems) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

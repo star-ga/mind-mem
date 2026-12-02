@@ -107,23 +107,19 @@ THE THREE RULES
 3. **Prior-art attribution.** Any line carrying an arXiv identifier, a
    paper/preprint/DOI URL, a host-qualified source-repository URL, or an
    ``et al.`` author credit. This repository is PUBLIC and the house rule is
-   that adopted external prior art is never credited in a public artifact --
-   provenance lives in the private notes, and the public text says "recent
-   research".
+   that an adopted idea is never credited by name in a public artifact; the
+   public text says "recent research".
 
-   The file itself stated that rule (``"Provenance (arxiv id, authors, exact
-   tables) recorded privately ... public artifacts say 'recent scaling-law
-   research' only"``) and then broke it in four places: three arXiv ids, two
+   The file itself stated that rule and then broke it in four places: three arXiv ids, two
    paper titles with authors and venue, and two third-party repository URLs.
    A stated norm nothing checks is a norm that drifts, which is why this rule
    is mechanical.
 
    Two scoping decisions, both deliberate:
 
-   * The arXiv matcher requires an actual identifier (``arXiv:2504.19874``),
-     never the bare word, so the policy sentence quoted above -- the one line
-     in the file that *should* say "arxiv" -- is not flagged by the rule it
-     describes.
+   * The arXiv matcher requires an actual identifier (``arXiv:2501.00001``),
+     never the bare word, so a sentence that states this policy and says
+     "arxiv" is not flagged by the rule it describes.
    * There is NO carve-out for our own organisation's repositories. A
      ``github.com/<owner>/<repo>`` URL is reported whoever owns it, because a
      host-qualified URL cannot be distinguished from a citation by shape, and
@@ -199,7 +195,7 @@ _MARKER_RE = re.compile("|".join(re.escape(m) for m in NOT_SHIPPED_MARKERS), re.
 #: host-qualified URL, an author credit -- never on a bare topic word, so the
 #: file can still discuss arXiv, GitHub or a paper's subject in prose.
 PRIOR_ART_PATTERNS: tuple[tuple[str, str], ...] = (
-    # "arXiv:2504.19874" / "arxiv: 2606.32032" / "arXiv 2606.15903" -- an
+    # "arXiv:2501.00001" / "arxiv: 2501.00004" / "arXiv 2501.00003" -- an
     # identifier, not the word. The colon is optional: three space-separated
     # ids sat in this file from 2026-09-16 because the first form required it.
     (r"arxiv\s*:?\s*\d{4}\.\d{4,5}", "an arXiv identifier"),
@@ -211,7 +207,7 @@ PRIOR_ART_PATTERNS: tuple[tuple[str, str], ...] = (
         r"|papers\.nips\.cc|proceedings\.mlr\.press|dl\.acm\.org)\b",
         "a paper-repository URL",
     ),
-    # A host-qualified repo URL, scheme optional -- "github.com/owner/repo"
+    # A host-qualified repo URL, scheme optional -- "github.com/example-org/example-repo"
     # is a citation whether or not somebody typed the https://.
     (
         r"(?:https?://)?(?:www\.)?(?:github|gitlab|bitbucket)\.com"

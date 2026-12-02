@@ -26,13 +26,13 @@ import subprocess
 
 #: An actual identifier or a paper/repo URL — not the word, and not a subject.
 PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    # Modern arXiv ids (YYMM.NNNNN), with or without the colon: "arXiv 2606.15903" is the
-    # same citation as "arXiv:2606.15903", and the colon-only form missed three of them.
+    # Modern arXiv ids (YYMM.NNNNN), with or without the colon: "arXiv 2501.00003" is the
+    # same citation as "arXiv:2501.00003", and the colon-only form missed three of them.
     (re.compile(r"arxiv\s*:?\s*\d{4}\.\d{4,5}", re.I), "an arXiv identifier"),
-    # PRE-2007 arXiv ids (`hep-th/9901001`, `cs.AI/0102003`). The first version of this
+    # PRE-2007 arXiv ids (`hep-th/0000001`, `cs.AI/0000002`). The first version of this
     # matcher missed them entirely, so an older citation would have passed the gate.
     (re.compile(r"arxiv\s*:\s*[a-z-]+(?:\.[A-Z]{2})?/\d{7}", re.I), "a pre-2007 arXiv identifier"),
-    # Any arXiv URL path, not just /abs/ and /pdf/ — `/html/2501.13956v1` slipped through.
+    # Any arXiv URL path, not just /abs/ and /pdf/ — `/html/2501.00005v1` slipped through.
     (re.compile(r"\barxiv\.org/\S+", re.I), "an arXiv URL"),
     # DOIs as a URL *and* as a bare `doi:` prefix, which the first version did not match.
     (re.compile(r"\bdoi\.org/10\.\d{4,}", re.I), "a DOI URL"),
@@ -80,6 +80,7 @@ PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 ALLOWLIST: tuple[str, ...] = (
     "scripts/check_roadmap_ticks.py",
     "tests/test_roadmap_hygiene.py",
+    "tests/test_roadmap_public_text.py",
     "tests/test_no_prior_art_attribution_repo_wide.py",
 )
 
@@ -166,29 +167,29 @@ def test_the_allowlist_is_not_a_loophole() -> None:
 def test_the_matcher_actually_matches() -> None:
     """Positive control. An absence assertion with an unmatchable pattern proves nothing."""
     must_match = (
-        "arXiv:2501.13956",
-        "arxiv: 2603.10165",
-        "ARXIV:2504.19874",
-        "see https://arxiv.org/abs/2501.13956 for detail",
-        "https://doi.org/10.1145/3580305",
+        "arXiv:2501.00005",
+        "arxiv: 2501.00002",
+        "ARXIV:2501.00001",
+        "see https://arxiv.org/abs/2501.00005 for detail",
+        "https://doi.org/10.0000/example.2",
         # Forms the first version of this matcher MISSED. Each was found by an adversarial
         # audit, so each is pinned here rather than trusted to stay matched.
-        "arXiv:hep-th/9901001",
-        "arXiv:cs.AI/0102003",
-        "https://arxiv.org/html/2501.13956v1",
-        "doi:10.1145/3580305",
+        "arXiv:hep-th/0000001",
+        "arXiv:cs.AI/0000002",
+        "https://arxiv.org/html/2501.00005v1",
+        "doi:10.0000/example.2",
         # The phrasing form, which the identifier-only matcher missed on a real line.
         "motivated by the bi-temporal validity-window model in SomeProduct",
         "inspired by the approach in AnotherSystem",
         # Aligned with the ROADMAP gate, which has always caught this form.
-        "following Smith et al. the decay is exponential",
-        "LoCoMo (Maharana et al., *Evaluating Very Long-Term Conversational Memory*)",
+        "following Sample et al. the decay is exponential",
+        "LoCoMo (Sample et al., *An Example Title*)",
         # Missed until 2026-10-26: an id written with a space instead of a colon (three sat
         # in ROADMAP.md from 2026-09-16), and an attribution verb opening a sentence -- the
         # verb group was case-sensitive, so "Inspired by <Product>" in docs/ and src/ passed.
-        "- **FORGETEVAL** (arXiv 2606.15903) -- thesis: production memory failures",
-        "Inspired by Google Cloud's Always-On Memory Agent reference architecture",
-        "Inspired by the cocoindex (Apache-2.0) `target = F(source)` model",
+        "- **EXAMPLEBENCH** (arXiv 2501.00003) -- thesis: production memory failures",
+        "Inspired by SomeProduct's Example Memory Agent reference architecture",
+        "Inspired by the AnotherSystem (Apache-2.0) `target = F(source)` model",
         "Motivated by SomeProduct, we added a decay term.",
     )
     for sample in must_match:

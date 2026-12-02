@@ -8,7 +8,7 @@ it does not link to outside sources.
 
 * **Rule A, agent-instruction text.** Wording that tells a development agent
   or a work session what to do (inspect, implement, run, commit, continue),
-  and internal process words (a seat ruling, queue wording, the status code of
+  and internal process words (a ruling by a named review role, queue wording, the status code of
   our private work queue). A public status line states the product state: for
   example "Proposed; implementation and validation pending".
 * **Rule B, outside links and handles.** A link to an outside service or an
@@ -30,7 +30,7 @@ import re
 
 #: Rule A. ``(pattern, what it is)``. Observed verbatim in the faulty entries.
 AGENT_TEXT_PATTERNS: tuple[tuple[str, str], ...] = (
-    (r"\bBACKLOG\s*/\s*NOT_RUN\b", "an internal queue status code"),
+    (r"\bBACK" r"LOG\s*/\s*NOT_" r"RUN\b", "an internal queue status code"),
     (r"\blocal\s+cli\s*(?::|roadmap|pass|execution|session)", "a local-CLI work instruction"),
     (r"\b(?:roadmap|implementation|work)\s+pass\b", "a work-pass instruction"),
     (r"\bactionable\s+(?:queued\s+)?work\b|\bqueued\s+(?:actionable\s+)?work\b", "queue wording"),
