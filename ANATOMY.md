@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1819 | **Est. tokens:** ~5,314,588
-**Generated:** 2026-12-02 01:17 UTC
+**Files:** 1821 | **Est. tokens:** ~5,322,273
+**Generated:** 2026-12-02 01:50 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 823 | ~2,394,677 |
+| `tests/` | 825 | ~2,402,362 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1305,6 +1305,7 @@
 ### `tests/`
 
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_m2_matrix_fixture.py` (~3692 tok, huge) — Deployment builders and door adapters for the M2 deployment matrix.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_read_surface_tables.py` (~4112 tok, huge) — Per-tool tables of the read-surface tests, moved out of the test modules.
 - `_read_surface_verdicts.py` (~684 tok, large) — Per-tool ACL verdict table of test_read_surface_acl_tools.py (data only)."""
@@ -1671,6 +1672,7 @@
 - `test_locomo_suite.py` (~2743 tok, huge) — Tests for the LoCoMo recall harness (self-asserting adapters).
 - `test_longmemeval_full_run.py` (~1696 tok, huge) — The full-run driver must score the same pool the canonical harness does.
 - `test_m2_custom_namespace_direct_get.py` (~2256 tok, huge) — M2: direct reads and recall for explicitly declared custom roots."""
+- `test_m2_deployment_matrix.py` (~3993 tok, huge) — M2: the namespace-property round trip across every deployment form we ship.
 - `test_m2_m3_namespace_contract.py` (~3147 tok, huge) — Source-bound M2/M3 namespace reachability and floor controls."""
 - `test_m4_closed_set_slots.py` (~5837 tok, huge) — M4 closed-set slots: declaration, staging, and governed supersession."""
 - `test_m5_enforcement_boundaries.py` (~2959 tok, huge) — M5 output enforcement controls for summaries and evidence scope."""
