@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""Thin async bridge over the multi-LLM orchestrator providers."""
+"""Thin async bridge over the providers of the optional provider-fleet package."""
 
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ class FleetBridge:
             providers_mod, keys = _load_orchestrator()
         except (ImportError, ModuleNotFoundError) as exc:
             raise RuntimeError(
-                f"Multi-LLM orchestrator not found at {ORCHESTRATOR_PATH}. Install it or update ORCHESTRATOR_PATH in skill_opt/config.py."
+                f"Provider-fleet package not found at {ORCHESTRATOR_PATH}. Install it or update ORCHESTRATOR_PATH in skill_opt/config.py."
             ) from exc
         rate_cls = getattr(providers_mod, "RateLimitConfig")
         for model_key in self._requested_models:

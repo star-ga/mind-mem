@@ -465,7 +465,7 @@ third-party model scores or differently scoped evidence records.
 The **CVS/MIND Witness architectural split** is required for the RE.3 independent
 witness profile: define the neutral contract and MIND adapter, demonstrate a
 non-MIND producer and an external verifier, and test key/custody/observation
-boundaries. A deployment using only local MIND evidence must report that scope.
+boundaries. A deployment using only local evidence from the MIND adapter must report that scope.
 Platform packaging, operation and commercial terms are separate decisions; none
 closes the required RE.5 lineage work.
 

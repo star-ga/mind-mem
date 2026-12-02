@@ -47,7 +47,7 @@ DEFAULT_SKILL_SOURCES: dict[str, str] = {
     "gemini": "~/.gemini",
 }
 
-#: Environment variable that relocates the multi-LLM orchestrator package.
+#: Environment variable that relocates the optional provider-fleet package.
 #:
 #: The default below is a local-machine layout: a plugin directory that
 #: exists outside the installed ``mind_mem`` package and ships with nothing.

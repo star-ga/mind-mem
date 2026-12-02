@@ -312,7 +312,7 @@ ADMIN_TOOLS = frozenset(
         # itself before dispatching.
         "staged_change",
         "memory_verify",
-        # arch-mind wrappers that MUTATE the arch-mind evidence store at
+        # arch-mind wrappers that MUTATE the evidence store of arch-mind at
         # a caller-supplied repository path — baseline.json for
         # arch_baseline, chained session_start / session_end evidence
         # nodes for the session pair. The read-only arch_* wrappers are
