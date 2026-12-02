@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""Tests for skill_opt.test_runner — generation parsing and seat failures."""
+"""Tests for skill_opt.test_runner — generation parsing and provider failures."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ _CASES_JSON = (
 
 
 class _FakeFleet:
-    """Duck-typed stand-in for FleetBridge with scripted per-seat answers."""
+    """Duck-typed stand-in for FleetBridge with scripted per-provider answers."""
 
     def __init__(self, answers: dict[str, list[FleetResponse]]) -> None:
         # answers: model -> queue of responses, popped one per query
@@ -124,7 +124,7 @@ class TestGenerateTestCases:
 
 class TestRunTests:
     def test_failed_seat_is_not_recorded_as_model_output(self) -> None:
-        """Regression: a dead seat produced TestResult(output='ERROR: ...'),
+        """Regression: a dead provider produced TestResult(output='ERROR: ...'),
         which the critics then scored as the skill's own answer."""
         fleet = _FakeFleet({"a": [_dead("a")], "b": [_ok("b", "a real answer")]})
         cases = _parse_test_cases(_CASES_JSON, "S-1")

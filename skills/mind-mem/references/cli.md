@@ -946,8 +946,8 @@ mm send <text> [--to TO] [--from FROM_AGENT] [--subject SUBJECT]
 | Argument | Meaning |
 | --- | --- |
 | `<text>` | Message body. |
-| `--to` | Recipient agent id (e.g. S1). Omit for a broadcast. |
-| `--from` | Sender agent id (e.g. U1). |
+| `--to` | Recipient agent id (e.g. agent-b). Omit for a broadcast. |
+| `--from` | Sender agent id (e.g. agent-a). |
 | `--subject` | Optional subject line. |
 
 Example:

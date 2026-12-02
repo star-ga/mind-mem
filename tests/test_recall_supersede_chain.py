@@ -1,6 +1,6 @@
 """A superseded memory never outranks, and is never returned instead of, its superseder.
 
-Every scenario is a workspace the blind verifier built (s01..s29, t17, t18,
+Every scenario is a workspace the independent verifier built (s01..s29, t17, t18,
 t30 and the custom-namespace leak probe), served on every recall leg: the
 in-memory scan (library and MCP), the indexed sqlite backend through
 ``recall``, ``query_index``, ``HybridBackend.search`` and the MCP tool's

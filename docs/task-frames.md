@@ -39,7 +39,7 @@ configurable — see [Configuration](#configuration)).
 ```
 [TF-20260829-001]
 Type: TaskFrame
-Goal: Close the last two AGI3 floors without a net regression.
+Goal: Close the last two eval floors without a net regression.
 Status: active
 Steps:
 - done: rederive the floor count from the live pass
@@ -81,11 +81,11 @@ two. Use a markdown list for multiple entries. `References` and `Evidence` are
 ```
 [DE-20260826-001]
 Type: DeadEnd
-Approach: Additive per-object assignment lower bound for AGI3 floors.
+Approach: Additive per-object assignment lower bound for eval floors.
 WhyFailed: A co-carrier helper divides the matching by K, so the bound lands
     under the already-proven floor and can never tighten it.
 Outcome: refuted
-Evidence: docs/lower_bound_method_notes.md#assignment
+Evidence: docs/example-method.md#assignment
 TriggerTools: Bash
 TriggerIntents: prove_floor
 Status: active

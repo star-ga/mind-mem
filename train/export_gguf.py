@@ -5,8 +5,8 @@ Two layouts supported:
   * QLoRA adapter (legacy v3.0):  ``${MM_TRAIN_ROOT}/adapter/``
       → load BASE in bf16, apply adapter via PeftModel.merge_and_unload,
         save merged model, then convert.
-  * Full fine-tune (v3.9 onward):  ``${MM_FULLFT_DIR}`` (default
-      ``/data/checkpoints/mm-workspace/mind-mem-4b-fullft/full-ft``)
+  * Full fine-tune (v3.9 onward):  ``${MM_FULLFT_DIR}`` (default:
+      ``mind-mem-4b-fullft/full-ft`` under the local weights root)
       → already a self-contained HF model; convert directly, no merge.
 
 The full-FT path is auto-detected when a `model.safetensors` (or

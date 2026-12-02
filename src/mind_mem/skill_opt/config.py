@@ -11,15 +11,15 @@ from typing import Any
 
 DEFAULT_FLEET_MODELS: dict[str, list[str]] = {
     # A STARTING DEFAULT, not a verified-live roster. Nothing in this package
-    # probes whether a listed seat is reachable, correctly named or billed, so
+    # probes whether a listed provider is reachable, correctly named or billed, so
     # do not read this list as a health claim: upstream vendors rename and
     # retire model IDs on their own schedule, and an ID that has gone stale
     # since this list was last touched fails only at request time.
     #
-    # That failure is quiet. A dead seat comes back as a FleetResponse with
+    # That failure is quiet. A dead provider comes back as a FleetResponse with
     # ``error`` set, and the consumers drop errored responses rather than
-    # raising, so a fleet where EVERY seat is dead is indistinguishable from a
-    # fleet that simply found nothing to say — a run over dead seats still
+    # raising, so a fleet where EVERY provider is dead is indistinguishable from a
+    # fleet that simply found nothing to say — a run over dead providers still
     # exits 0 with a zero consensus score. Treat a suspiciously empty critique
     # set as a possible transport failure, not as a verdict on the skill.
     #
@@ -49,7 +49,7 @@ DEFAULT_SKILL_SOURCES: dict[str, str] = {
 
 #: Environment variable that relocates the multi-LLM orchestrator package.
 #:
-#: The default below is a development-machine layout: a plugin directory that
+#: The default below is a local-machine layout: a plugin directory that
 #: exists outside the installed ``mind_mem`` package and ships with nothing.
 #: It is the ONLY source of fleet access (``fleet_bridge._load_orchestrator``
 #: puts it on ``sys.path`` and imports ``providers`` / ``config`` from it), so

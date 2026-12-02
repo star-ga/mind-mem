@@ -75,17 +75,17 @@ class TestTheGovernedWritePathIsScreened:
         as a working control.
         """
         _ws(tmp_path, monkeypatch, enabled=True, policy="required", fields=["ActorId"])
-        assert "error" not in _propose(statement="We ship on Monday.", actor_id="nikolai")
+        assert "error" not in _propose(statement="We ship on Monday.", actor_id="alice")
 
     def test_a_malformed_policy_refuses_structurally_rather_than_crashing(self, tmp_path, monkeypatch):
         """Fails CLOSED: a policy that cannot be read is not a policy of 'off'."""
         _ws(tmp_path, monkeypatch, enabled=True, policy="off")
-        assert _propose(statement="We ship on Tuesday.", actor_id="nikolai")["error"] == "compliance_config_invalid"
+        assert _propose(statement="We ship on Tuesday.", actor_id="alice")["error"] == "compliance_config_invalid"
 
     def test_an_unknown_required_field_is_refused_rather_than_ignored(self, tmp_path, monkeypatch):
         """A field name outside the five is unenforceable, so it is an error."""
         _ws(tmp_path, monkeypatch, enabled=True, policy="required", fields=["actor_id"])
-        assert _propose(statement="We ship later.", actor_id="nikolai")["error"] == "compliance_config_invalid"
+        assert _propose(statement="We ship later.", actor_id="alice")["error"] == "compliance_config_invalid"
 
 
 class TestTheDoorIsWhereTheOtherGateIs:

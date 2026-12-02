@@ -73,7 +73,7 @@ from mind_mem.task_frames import (
 
 FRAME = """[TF-20260829-001]
 Type: TaskFrame
-Goal: Close the last two AGI3 floors without a net regression.
+Goal: Close the last two eval floors without a net regression.
 Status: active
 Steps:
 - done: rederive the floor count from the live pass
@@ -114,11 +114,11 @@ ApproachTools: Bash
 
 ASSIGNMENT_DEAD_END = """[DE-20260826-001]
 Type: DeadEnd
-Approach: Additive per-object assignment lower bound for AGI3 floors.
+Approach: Additive per-object assignment lower bound for eval floors.
 WhyFailed: A co-carrier helper divides the matching by K, so the bound
     lands under the already-proven floor and can never tighten it.
 Outcome: refuted
-Evidence: docs/lower_bound_method_notes.md#assignment
+Evidence: docs/example-method.md#assignment
 TriggerTools: Bash
 TriggerIntents: prove_floor
 Status: active
@@ -228,7 +228,7 @@ class TestTaskFrameBlock:
     def test_parses_goal_steps_tried_believed_remaining(self, ws: str) -> None:
         frame = load_task_frames(ws)[0]
         assert frame.block_id == "TF-20260829-001"
-        assert frame.goal.startswith("Close the last two AGI3 floors")
+        assert frame.goal.startswith("Close the last two eval floors")
         assert [s.status for s in frame.steps] == ["done", "doing", "todo", "blocked"]
         assert frame.steps[1].text == "pin the SAT-BMC encoding for L5"
         assert frame.tried == (
@@ -295,7 +295,7 @@ class TestResumeBrief:
         brief = resume_brief(ws)
         assert isinstance(brief, ResumeBrief)
         assert brief.frame_id == "TF-20260829-001"
-        assert brief.goal.startswith("Close the last two AGI3 floors")
+        assert brief.goal.startswith("Close the last two eval floors")
         assert "explicit BFS over the level graph" in brief.tried
         assert brief.believed
         assert "fund the cloud run" in brief.remaining
@@ -359,7 +359,7 @@ class TestDeadEndBlock:
         assert dead_end.approach.startswith("Additive per-object assignment")
         assert "co-carrier helper" in dead_end.why_failed
         assert dead_end.outcome == "refuted"
-        assert dead_end.evidence == ("docs/lower_bound_method_notes.md#assignment",)
+        assert dead_end.evidence == ("docs/example-method.md#assignment",)
 
     def test_outcome_vocabulary_is_closed(self) -> None:
         assert set(OUTCOME_RANK) == {"refuted", "regressed", "blocked", "inconclusive"}

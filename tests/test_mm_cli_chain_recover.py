@@ -195,7 +195,7 @@ def test_recover_seals_and_reanchors(damaged, capsys):
     original = _sha256(damaged)
     directory = os.path.dirname(damaged)
 
-    assert main(["chain", "recover", "--store", damaged, "--confirm", "--actor", "nikolai", "--reason", "field"]) == 0
+    assert main(["chain", "recover", "--store", damaged, "--confirm", "--actor", "alice", "--reason", "field"]) == 0
 
     out = capsys.readouterr().out
     # The census is printed BEFORE the action, on the run that acts.
@@ -209,7 +209,7 @@ def test_recover_seals_and_reanchors(damaged, capsys):
     chain = EvidenceChain(store_path=damaged)
     assert not chain.integrity_compromised
     anchor = chain.get_latest(1)[0]
-    assert anchor.actor == "nikolai"
+    assert anchor.actor == "alice"
     assert anchor.metadata["reason"] == "field"
     assert anchor.previous_hash == _GENESIS_HASH
     assert anchor.payload_hash == _sha256(archive)

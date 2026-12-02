@@ -369,7 +369,7 @@ class TestAnAdmittedRestoreStillWorks:
 class TestMutationTwin:
     """Break exactly the call this file asserts, and watch the defect return.
 
-    One twin per module the lane touched. Each neutralises
+    One twin per module the change touched. Each neutralises
     ``require_restore_admission`` *in that module's namespace only*, so a twin
     that goes green because some other module's check caught the call is not
     possible.

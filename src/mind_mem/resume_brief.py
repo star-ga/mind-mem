@@ -13,7 +13,7 @@ overlap it so the resumed session does not walk back into a known failure.
 
     >>> brief = resume_brief(workspace)
     >>> brief.goal
-    'Close the last two AGI3 floors without a net regression.'
+    'Close the last two eval floors without a net regression.'
     >>> [w.dead_end.block_id for w in brief.dead_ends]
     ['DE-20260826-001']
 

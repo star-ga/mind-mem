@@ -207,7 +207,7 @@ class TestEverySevenRenderersFrame:
         assert "external-ingest" in out
 
     def test_provenance_is_annotation_only_and_does_not_re_order(self) -> None:
-        """The seat's line, pinned: labelling is additive, demotion is not.
+        """The reviewer's line, pinned: labelling is additive, demotion is not.
         An ``external-ingest`` block ranked first by recall is still rendered
         first — the renderer annotates, it does not adjudicate."""
         blocks = [

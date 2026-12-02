@@ -26,7 +26,7 @@ The training scaffolding shipped in `train/` (last touched 2026-04-18):
 build_corpus.py → train_qlora.py → eval_harness.py → export_gguf.py → upload_to_hf.py
 ```
 
-Output landing pad: `/data/checkpoints/mm-workspace/train-output/`.
+Output landing pad: `train-output/` under the local weights root.
 
 ## Blocker — build_corpus.py is stale
 
@@ -64,7 +64,7 @@ The current corpus harvester walks `src/mind_mem/mcp_server.py` only. As of v3.4
 
 - **GPU:** RTX 3080 10 GB VRAM (local). QLoRA on Qwen3.5-4B fits.
 - **Wall time:** 2–4 hours for ~600 examples × 3 epochs (current corpus is ~393; +200 from new tools).
-- **Disk:** ~20 GB in `~/.cache/huggingface/hub` (already populated) + `/data/checkpoints/mm-workspace/train-output/` (currently 0 free of 250 GB).
+- **Disk:** ~20 GB in `~/.cache/huggingface/hub` (already populated) + the `train-output/` directory under the local weights root (needs free space).
 - **Cost:** $0 — local box.
 
 If wall-time matters, the same script runs on Runpod H200 (`benchmarks/train_mind_mem_4b.py` is the H200 full-fine-tune variant). H200 takes ~30 min, ~$3 spot.

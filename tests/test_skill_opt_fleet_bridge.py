@@ -53,9 +53,9 @@ class _FakeRateLimitConfig:
         self.min_request_spacing_s = min_request_spacing_s
 
 
-# The two seats the audit reproduced against: a box where only two provider
+# The two providers the audit reproduced against: a box where only two provider
 # keys resolve, so the test executors ARE the whole fleet.
-_TWO_SEATS = ["grok-4.3", "mistral-large-latest"]
+_TWO_PROVIDERS = ["grok-4.3", "mistral-large-latest"]
 
 
 @pytest.fixture()
@@ -68,7 +68,7 @@ def make_bridge(monkeypatch: pytest.MonkeyPatch) -> Callable[[], fb.FleetBridge]
     )
     keys = {"xai": "test-key", "mistral": "test-key"}
     monkeypatch.setattr(fb, "_load_orchestrator", lambda: (providers_mod, keys))
-    return lambda: fb.FleetBridge(models=list(_TWO_SEATS))
+    return lambda: fb.FleetBridge(models=list(_TWO_PROVIDERS))
 
 
 @pytest.fixture()
@@ -86,18 +86,18 @@ def test_excluding_whole_fleet_queries_nobody(bridge: fb.FleetBridge) -> None:
 
     Old code returned two responses -- one from each excluded model.
     """
-    responses = asyncio.run(bridge.query_excluding("critique this", exclude=set(_TWO_SEATS)))
+    responses = asyncio.run(bridge.query_excluding("critique this", exclude=set(_TWO_PROVIDERS)))
 
     assert responses == []
     # Anti-vacuity: both providers really were built, so an empty call set is a
     # deliberate skip, not an empty fleet.
-    assert set(bridge._providers) == set(_TWO_SEATS)
+    assert set(bridge._providers) == set(_TWO_PROVIDERS)
     # Stronger than checking the return value: the excluded providers were
     # never even asked, so no self-critique was generated or paid for.
     assert _called_models(bridge) == set()
 
 
-@pytest.mark.parametrize("exclude", [{"grok-4.3"}, {"mistral-large-latest"}, set(_TWO_SEATS)])
+@pytest.mark.parametrize("exclude", [{"grok-4.3"}, {"mistral-large-latest"}, set(_TWO_PROVIDERS)])
 def test_excluded_model_never_critiques_itself(make_bridge: Callable[[], fb.FleetBridge], exclude: set[str]) -> None:
     """No response may ever come back from a model in the exclude set."""
     b = make_bridge()
@@ -106,8 +106,8 @@ def test_excluded_model_never_critiques_itself(make_bridge: Callable[[], fb.Flee
 
     assert {r.model for r in responses}.isdisjoint(exclude), f"self-critique leaked for exclude={exclude}"
     assert _called_models(b).isdisjoint(exclude), f"excluded provider was invoked for exclude={exclude}"
-    # Not vacuous: the non-excluded seats really were queried.
-    assert _called_models(b) == set(_TWO_SEATS) - exclude
+    # Not vacuous: the non-excluded providers really were queried.
+    assert _called_models(b) == set(_TWO_PROVIDERS) - exclude
 
 
 def test_excluding_one_model_still_queries_the_survivor(bridge: fb.FleetBridge) -> None:
@@ -122,7 +122,7 @@ def test_query_with_none_models_queries_whole_fleet(bridge: fb.FleetBridge) -> N
     """`models=None` keeps meaning "every available model"."""
     responses = asyncio.run(bridge.query("hello", models=None))
 
-    assert {r.model for r in responses} == set(_TWO_SEATS)
+    assert {r.model for r in responses} == set(_TWO_PROVIDERS)
     assert all(r.ok for r in responses)
 
 
@@ -132,7 +132,7 @@ def test_query_with_empty_model_list_queries_nothing(bridge: fb.FleetBridge) -> 
 
     assert responses == []
     # Anti-vacuity: the fleet was available and simply not asked.
-    assert set(bridge._providers) == set(_TWO_SEATS)
+    assert set(bridge._providers) == set(_TWO_PROVIDERS)
     assert _called_models(bridge) == set()
 
 
@@ -147,11 +147,11 @@ def test_query_excluding_initializes_providers_first(bridge: fb.FleetBridge) -> 
 
     responses = asyncio.run(bridge.query_excluding("hello", exclude=set()))
 
-    assert {r.model for r in responses} == set(_TWO_SEATS)
+    assert {r.model for r in responses} == set(_TWO_PROVIDERS)
 
 
 # ---------------------------------------------------------------------------
-# Dropped seats are recorded, not swallowed
+# Dropped providers are recorded, not swallowed
 # ---------------------------------------------------------------------------
 
 
@@ -187,18 +187,18 @@ def test_dropped_seats_are_recorded_with_a_reason(monkeypatch: pytest.MonkeyPatc
 
 
 def test_every_seat_dropped_is_visible_not_an_empty_success(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Zero contactable seats must be readable as such by the caller."""
+    """Zero contactable providers must be readable as such by the caller."""
     providers_mod = types.SimpleNamespace(RateLimitConfig=_FakeRateLimitConfig)
     monkeypatch.setattr(fb, "_load_orchestrator", lambda: (providers_mod, {}))
 
-    b = fb.FleetBridge(models=list(_TWO_SEATS))
+    b = fb.FleetBridge(models=list(_TWO_PROVIDERS))
 
     assert b.available_models == []
-    assert len(b.unavailable_models) == len(_TWO_SEATS)
+    assert len(b.unavailable_models) == len(_TWO_PROVIDERS)
     assert all("no API key" in reason for reason in b.unavailable_models.values())
 
 
 def test_fully_available_fleet_records_no_drops(bridge: fb.FleetBridge) -> None:
     """Anti-vacuity: a healthy fleet reports an empty unavailable map."""
-    assert set(bridge.available_models) == set(_TWO_SEATS)
+    assert set(bridge.available_models) == set(_TWO_PROVIDERS)
     assert bridge.unavailable_models == {}

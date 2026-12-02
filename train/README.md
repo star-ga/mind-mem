@@ -7,8 +7,7 @@ explicitly when using another base and record that choice with the resulting
 receipts. Availability of any other model, including Qwen3.8-4B, is not
 established by this repository.
 
-Artifacts use `MM_TRAIN_ROOT` (default
-`/data/checkpoints/mm-workspace/train-output`). The corpus output can be
+Artifacts use `MM_TRAIN_ROOT` (default: `train-output` under the local weights root). The corpus output can be
 overridden independently with `MM_CORPUS_OUT`, or with
 `python3 train/build_corpus.py --output /path/to/corpus.jsonl` (which takes
 precedence). `--help` and invalid arguments exit without creating or replacing
@@ -19,7 +18,7 @@ the corpus. A generation run replaces its selected output file.
 1. **Harvest a deterministic corpus.**
 
    ```bash
-   export MM_TRAIN_ROOT=/data/checkpoints/mm-workspace/train-output-next
+   export MM_TRAIN_ROOT=/path/to/train-output-next
    export MM_CORPUS_OUT="$MM_TRAIN_ROOT/corpus.jsonl"
    export MM_CORPUS="$MM_CORPUS_OUT"
    export MM_FULLFT_DIR="$MM_TRAIN_ROOT/full-ft"
@@ -109,8 +108,8 @@ canonical causal loader is used for the adapter merge, so the selected base
 and its verified configuration follow the same loading path as training.
 
 The Q4_K_M output is beneath the training root. The legacy intermediate F16
-path remains `/data/checkpoints/mm-workspace/mind-mem-4b-F16.gguf`, and adapter
-merges use `/data/checkpoints/mm-workspace/mm_merged`. Successful conversion alone does not establish quality,
+path remains `mind-mem-4b-F16.gguf` under the local weights root, and adapter
+merges use `mm_merged` under the same root. Successful conversion alone does not establish quality,
 compatibility, provenance, or upload eligibility. Keep the output separate
 from the safetensors release until those controls are implemented.
 

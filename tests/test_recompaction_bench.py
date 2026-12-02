@@ -1,6 +1,6 @@
 """Tests for bench/recompaction_bench.py — the recompaction scalar metric.
 
-This is the load-bearing piece: everything downstream (autoresearch scoring)
+This is the load-bearing piece: everything downstream (the research loop's scoring)
 depends on it measuring something real. The echo-control asserts the harness
 itself introduces zero fact loss and zero non-convergence — if that ever
 stops scoring 1.0, the harness is broken, not the compressor.
@@ -34,11 +34,11 @@ from mind_mem.recompaction import RecompactionConfig
 
 
 def test_extract_probes_finds_numbers_dates_and_capitalized_entities():
-    text = "Deployed on 2026-07-10 with 1469 blocks. Owner: Nikolai reviewed PRJ-mind."
+    text = "Deployed on 2026-07-10 with 1469 blocks. Owner: Alice reviewed PRJ-mind."
     probes = extract_probes(text)
     assert "2026-07-10" in probes
     assert "1469" in probes
-    assert "Nikolai" in probes
+    assert "Alice" in probes
     assert "PRJ-mind" in probes
 
 
@@ -58,13 +58,13 @@ def test_extract_probes_empty_text_yields_no_probes():
 
 
 def test_probes_present_true_when_all_probes_survive():
-    probes = {"1469", "Nikolai"}
-    assert probes_present(probes, "There are 1469 blocks reviewed by Nikolai.") == 1.0
+    probes = {"1469", "Alice"}
+    assert probes_present(probes, "There are 1469 blocks reviewed by Alice.") == 1.0
 
 
 def test_probes_present_partial_when_some_probes_dropped():
-    probes = {"1469", "Nikolai", "PRJ-mind"}
-    text = "There are 1469 blocks reviewed by Nikolai."
+    probes = {"1469", "Alice", "PRJ-mind"}
+    text = "There are 1469 blocks reviewed by Alice."
     ratio = probes_present(probes, text)
     assert 0.0 < ratio < 1.0
 
@@ -107,8 +107,8 @@ def test_probes_present_dropped_facts_score_zero_end_to_end():
 
 
 def test_probes_present_still_credits_whole_token_matches():
-    probes = {"1469", "Nikolai", "PRJ-mind", "2026-07-10"}
-    text = "Nikolai closed PRJ-mind on 2026-07-10 with 1469 blocks."
+    probes = {"1469", "Alice", "PRJ-mind", "2026-07-10"}
+    text = "Alice closed PRJ-mind on 2026-07-10 with 1469 blocks."
     assert probes_present(probes, text) == 1.0
 
 
@@ -535,7 +535,7 @@ def test_compressor_error_records_a_failure_and_does_not_abort_the_run():
     Regression: CompressorError subclasses RuntimeError, so it escaped both the
     NonConvergenceError and ValueError handlers and aborted the whole benchmark.
     A single ollama timeout would take down a 12-cluster run and print no score
-    at all — autoresearch would read a crash where it should read a void result.
+    at all — the research loop would read a crash where it should read a void result.
 
     It is recorded under its own `compressor_error:` reason, distinct from
     `non_convergence:`, because a slow GPU is not evidence that a model cannot
@@ -599,7 +599,7 @@ def test_evaluate_never_mutates_input_clusters():
 def test_echo_control_scores_perfect_on_a_realistic_cluster_set():
     """If the control does not score 1.0, the harness itself is broken."""
     clusters = [
-        _blocks("Deployed 2026-07-10 with 1469 blocks.", "Owner Nikolai reviewed PRJ-mind on 2026-07-09."),
+        _blocks("Deployed 2026-07-10 with 1469 blocks.", "Owner Alice reviewed PRJ-mind on 2026-07-09."),
         _blocks("The score threshold is 0.8.", "Config uses seed 42 for determinism."),
     ]
     result = evaluate(clusters, EchoCompressor(), RecompactionConfig())

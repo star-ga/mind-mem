@@ -7,7 +7,7 @@
 #   * SSH key at ~/.ssh/id_ed25519, pod reachable via MM_POD_IP / MM_POD_PORT.
 #
 # Steps:
-#   1. scp weights pod → /data/checkpoints/mm-workspace/full-ft-v3.9.2/
+#   1. scp weights pod → $WORKSPACE/full-ft-v3.9.2/
 #   2. Preserve previous v3.9.1 weights as full-ft-v3.9.1-failed-eval/
 #   3. Symlink full-ft → full-ft-v3.9.2 at canonical location
 #   4. Run eval gate (eval_harness.py)

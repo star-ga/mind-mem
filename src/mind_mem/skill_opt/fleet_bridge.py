@@ -40,10 +40,11 @@ class FleetResponse:
 
 # model_key -> (provider_class_name, api_key_name, model_string)
 #
-# Model IDs verified 2026-05-27 (see ~/CLAUDE.md model table). Stale IDs
+# Model IDs verified 2026-05-27. Stale IDs
 # return 404 from the upstream provider, so this dict is REPLACE-don't-keep
-# for renamed models. The Perplexity seat is left in for when its billing
-# resumes; the orchestrator's health check will route around dead seats.
+# for renamed models. The Perplexity entry is left in for when that provider
+# account is usable again; the orchestrator's health check will route around
+# unavailable providers.
 FLEET_MODELS: dict[str, tuple[str, str, str]] = {
     "grok-4.3": ("XAIProvider", "xai", "grok-4.3"),
     "mistral-large-latest": ("MistralProvider", "mistral", "mistral-large-latest"),
@@ -90,17 +91,17 @@ class FleetBridge:
     def _ensure_init(self) -> None:
         """Build a provider per requested model, recording every drop.
 
-        A requested seat can fail to materialise three ways — the key
+        A requested provider can fail to materialise three ways — the key
         names no entry in :data:`FLEET_MODELS`, the orchestrator holds no
         API key for its vendor, or the provider class is missing from the
         installed orchestrator. All three used to be a bare ``continue``:
         no counter, no log, and no way for a caller to compare
         ``available_models`` against what it asked for. A run that
-        reached zero seats then looked exactly like a run that measured a
+        reached zero providers then looked exactly like a run that measured a
         genuinely worthless skill.
 
         Every drop is now recorded in :attr:`unavailable_models` with its
-        reason and logged; reaching zero seats is logged at error level.
+        reason and logged; reaching zero providers is logged at error level.
         """
         if self._initialized:
             return
@@ -136,7 +137,7 @@ class FleetBridge:
         for model_key, reason in self._unavailable.items():
             _log.warning("skill_opt_fleet_seat_unavailable", model=model_key, reason=reason)
         if not self._providers:
-            # Distinct from "every seat answered badly": nothing was even
+            # Distinct from "every provider answered badly": nothing was even
             # contactable, so any downstream score is a verdict on a fleet
             # that never ran.
             _log.error(
@@ -222,7 +223,7 @@ class FleetBridge:
 
         The counterpart to :attr:`available_models`: together they account
         for every entry the caller asked for, so a caller can report
-        "0 of 7 seats — no API key configured" instead of a bare 0.0.
+        "0 of 7 providers — no API key configured" instead of a bare 0.0.
         """
         self._ensure_init()
         return dict(self._unavailable)

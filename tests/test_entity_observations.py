@@ -149,8 +149,8 @@ class TestAccretion:
 
     def test_facts_accumulate(self, kg, flag_on) -> None:
         kg.entities.add_observation("STARGA", "builds MIND")
-        kg.entities.add_observation("STARGA", "founded by Nikolai")
-        assert kg.entities.observations("STARGA") == ["builds MIND", "founded by Nikolai"]
+        kg.entities.add_observation("STARGA", "founded by Alice")
+        assert kg.entities.observations("STARGA") == ["builds MIND", "founded by Alice"]
 
     def test_dedup(self, kg, flag_on) -> None:
         kg.entities.add_observation("STARGA", "builds MIND")

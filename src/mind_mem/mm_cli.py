@@ -5381,8 +5381,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Send a message to another agent (writes an MSG- block to shared memory).",
     )
     p_send.add_argument("text", help="Message body.")
-    p_send.add_argument("--to", default=None, help="Recipient agent id (e.g. S1). Omit for a broadcast.")
-    p_send.add_argument("--from", dest="from_agent", default=None, help="Sender agent id (e.g. U1).")
+    p_send.add_argument("--to", default=None, help="Recipient agent id (e.g. agent-b). Omit for a broadcast.")
+    p_send.add_argument("--from", dest="from_agent", default=None, help="Sender agent id (e.g. agent-a).")
     p_send.add_argument("--subject", default=None, help="Optional subject line.")
     p_send.set_defaults(func=_cmd_send)
 

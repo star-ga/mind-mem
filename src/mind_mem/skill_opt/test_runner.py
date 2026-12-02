@@ -14,15 +14,15 @@ from .scorer import classify_skill
 
 _log = get_logger("skill_opt.test_runner")
 
-#: How many fleet seats :func:`generate_test_cases` asks before giving up.
-#: One seat is a single point of failure — a timeout or an unparseable
+#: How many fleet providers :func:`generate_test_cases` asks before giving up.
+#: One provider is a single point of failure — a timeout or an unparseable
 #: answer yields zero cases — and the whole fleet is needless spend for a
 #: generation step.
 _MAX_GENERATION_SEATS = 3
 
 
 class TestGenerationError(RuntimeError):
-    """No fleet seat produced a usable test case.
+    """No fleet provider produced a usable test case.
 
     Raised instead of returning an empty list: zero cases run cleanly all
     the way to a "completed" run scoring the skill 0.0, which is a verdict
@@ -35,7 +35,7 @@ class TestGenerationError(RuntimeError):
 
 
 class FleetExecutionError(RuntimeError):
-    """Test cases were supplied but no fleet seat answered any of them."""
+    """Test cases were supplied but no fleet provider answered any of them."""
 
 
 # Test generation prompt templates per skill category
@@ -140,11 +140,11 @@ async def generate_test_cases(
 ) -> list[TestCase]:
     """Generate synthetic test cases for a skill using a fleet model.
 
-    Seats are tried in order until one answers with at least one usable
+    Providers are tried in order until one answers with at least one usable
     case, up to ``_MAX_GENERATION_SEATS``.
 
     Raises:
-        TestGenerationError: no seat produced a usable case. Returning an
+        TestGenerationError: no provider produced a usable case. Returning an
             empty list instead would run the whole pipeline over nothing —
             zero tests, zero critiques, consensus 0.0 — and record that
             0.0 against the skill as a completed run.
@@ -182,16 +182,16 @@ async def run_tests(
 ) -> list[TestResult]:
     """Execute test cases against fleet models with the skill as system prompt.
 
-    Only a seat that actually answered yields a :class:`TestResult`. A
+    Only a provider that actually answered yields a :class:`TestResult`. A
     transport failure is never laundered into one carrying ``ERROR: ...``
     as ``output``: :class:`TestResult` has no field marking itself failed,
     so the critics would score the transport error as the skill's answer
     and average that near-zero into the skill's consensus — letting a flaky
     network condemn a good skill and accept the rewrite whose only merit is
-    that the retry did not time out. Failed seats are logged and dropped.
+    that the retry did not time out. Failed providers are logged and dropped.
 
     Raises:
-        FleetExecutionError: cases were supplied but no seat answered any of
+        FleetExecutionError: cases were supplied but no provider answered any of
             them. An empty result set scores 0.0 downstream, which would be
             a verdict on a skill the fleet never actually ran.
     """

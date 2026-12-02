@@ -666,7 +666,7 @@ def require_restore_admission(snap_dir: str) -> AdmissionReceipt:
         same ``snap_dir`` to the store that it hashed into its record, so
         a scope recording one snapshot while restoring another is not
         reachable. Closing it by construction needs the gate to mint a
-        receipt that covers ``sha256(MANIFEST.json)``; see this lane's
+        receipt that covers ``sha256(MANIFEST.json)``; see the change
         report for the exact change.
     """
     receipt = _active_admission.get()

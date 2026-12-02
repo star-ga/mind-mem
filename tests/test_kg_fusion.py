@@ -142,7 +142,7 @@ class TestKgExpand:
 
     def test_deterministic(self, kg) -> None:
         self._seed_graph(kg)
-        kg.add_edge("starga", "authored_by", "nikolai", source_block_id=BLOCK_C)
+        kg.add_edge("starga", "authored_by", "alice", source_block_id=BLOCK_C)
         results = [{"_id": BLOCK_A, "score": 6.0}]
         corpus = [_block(BLOCK_A), _block(BLOCK_B), _block(BLOCK_C)]
         first = kg_expand(list(results), corpus, kg, "starga")

@@ -227,7 +227,7 @@ class TestTheSpeakerParserIsUnchangedOnStrings:
         ("tags", "speaker"),
         [
             ("FACT, Caroline", "Caroline"),
-            ("EVENT, Nikolai, extra", "Nikolai"),
+            ("EVENT, Alice, extra", "Alice"),
             ("FACT", ""),
             ("", ""),
             ("FACT, lowercase", ""),
@@ -255,7 +255,7 @@ class TestTheSpeakerParserIsUnchangedOnStrings:
     @pytest.mark.unit
     def test_the_two_shapes_agree(self) -> None:
         """Stated as an equality rather than two separate expectations."""
-        for parts in (["FACT", "Caroline"], ["EVENT", "Nikolai", "extra"], ["FACT"], []):
+        for parts in (["FACT", "Caroline"], ["EVENT", "Alice", "extra"], ["FACT"], []):
             assert _parse_speaker_from_tags(parts) == _parse_speaker_from_tags(", ".join(parts))
 
 

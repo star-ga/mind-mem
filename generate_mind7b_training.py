@@ -149,7 +149,7 @@ PEOPLE = [
     "Hank Thompson",
     "Iris Patel",
     "Jack Wilson",
-    "Nikolai",
+    "Daniel",
     "Sarah",
     "Marcus",
     "Dr. Yuki Tanaka",

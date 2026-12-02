@@ -306,12 +306,12 @@ class TestBypassIsExplicitAuditableAndDefaultsToFailing:
         assert code == 1
 
     def test_the_exact_value_clears_only_the_not_enabled_state(self) -> None:
-        code, lines = gate.report(gate.NOT_ENABLED, BODY_404_NO_ANALYSIS, gate.BYPASS_VALUE, "cputer")
+        code, lines = gate.report(gate.NOT_ENABLED, BODY_404_NO_ANALYSIS, gate.BYPASS_VALUE, "release-owner")
         assert code == 0
         joined = "\n".join(lines)
         # Loudly logged as a deliberate bypass, naming who set it.
         assert "DELIBERATE SECURITY-GATE BYPASS" in joined
-        assert "cputer" in joined
+        assert "release-owner" in joined
         assert "::warning::" in joined
 
     @pytest.mark.parametrize(
@@ -329,23 +329,23 @@ class TestBypassIsExplicitAuditableAndDefaultsToFailing:
     )
     def test_a_near_miss_does_not_bypass(self, supplied: str) -> None:
         """It must be typed exactly. No trimming, no truthiness, no guessing."""
-        code, _ = gate.report(gate.NOT_ENABLED, BODY_404_NO_ANALYSIS, supplied, "cputer")
+        code, _ = gate.report(gate.NOT_ENABLED, BODY_404_NO_ANALYSIS, supplied, "release-owner")
         assert code == 1
 
     def test_the_bypass_cannot_launder_an_open_alert(self, open_alerts: list[dict[str, Any]]) -> None:
         state, detail = gate.classify_response(_response(200, open_alerts))
-        code, lines = gate.report(state, detail, gate.BYPASS_VALUE, "cputer")
+        code, lines = gate.report(state, detail, gate.BYPASS_VALUE, "release-owner")
         assert code == 1
         assert any("being ignored" in line for line in lines)
 
     def test_the_bypass_cannot_hide_an_authorization_error(self) -> None:
         state, detail = gate.classify_response(_response(403, BODY_403_UNAUTHORIZED))
-        code, lines = gate.report(state, detail, gate.BYPASS_VALUE, "cputer")
+        code, lines = gate.report(state, detail, gate.BYPASS_VALUE, "release-owner")
         assert code == 1
         assert any("being ignored" in line for line in lines)
 
     def test_the_bypass_cannot_hide_a_malformed_response(self) -> None:
-        code, _ = gate.report(gate.UNREADABLE, "body is not JSON", gate.BYPASS_VALUE, "cputer")
+        code, _ = gate.report(gate.UNREADABLE, "body is not JSON", gate.BYPASS_VALUE, "release-owner")
         assert code == 1
 
     def test_a_bypass_with_no_actor_still_records_that_it_happened(self) -> None:
@@ -357,7 +357,7 @@ class TestBypassIsExplicitAuditableAndDefaultsToFailing:
         """Exhaustive over the state vocabulary: nothing else may pass."""
         for state in (gate.CLEAN, gate.ALERTS_OPEN, gate.NOT_ENABLED, gate.UNREADABLE, "some-future-state"):
             for supplied in ("", gate.BYPASS_VALUE):
-                code, _ = gate.report(state, "detail", supplied, "cputer")
+                code, _ = gate.report(state, "detail", supplied, "release-owner")
                 expected = 0 if state == gate.CLEAN or (state == gate.NOT_ENABLED and supplied == gate.BYPASS_VALUE) else 1
                 assert code == expected, f"state={state!r} bypass={supplied!r} returned {code}"
 

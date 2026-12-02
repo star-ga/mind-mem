@@ -8,7 +8,7 @@ session for recall_any@k.
 
 Run pinned against the all-fixes src:
 
-  PYTHONPATH=/tmp/mm-fixed/src MIND_MEM_DISABLE_TELEMETRY=1 \
+  PYTHONPATH=src MIND_MEM_DISABLE_TELEMETRY=1 \
     python3 benchmarks/longmemeval_chunked_hybrid.py --sample 50 \
     --expand 3 --data-path benchmarks/.cache/longmemeval_s.json --output r.json
 """

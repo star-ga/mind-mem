@@ -207,7 +207,7 @@ dominate that surface and ate the gain. Measured on a session-shaped
 LongMemEval haystack, 48 parents beside 334 fact cards — 87% of the surface —
 dragging average document length to a fraction of the parents' own, so bm25
 length-normalisation sees each parent at roughly 7.7x avgdl. The architecture
-seat has ruled the fact layer gets its own statistics surface, with the parent
+review has ruled the fact layer gets its own statistics surface, with the parent
 rollup rescaled alongside it, landing under a paired scorecard.
 
 Restoring **at least** 2.6pp is the exit criterion for that work. Until it

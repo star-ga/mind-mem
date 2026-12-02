@@ -153,7 +153,7 @@ def harness_fingerprint(repo_root: str, artifact_paths: list[str]) -> dict[str, 
     """Fingerprint the prompt-shaping code, and catch a mid-run change.
 
     A promise that "all these runs used the same harness" is worth nothing
-    once several seats share a tree. This checks it: if any prompt-shaping
+    once several sessions share a tree. This checks it: if any prompt-shaping
     file was modified AFTER the earliest artifact in the set was written,
     the set spans a harness change and the flag says so rather than leaving
     it to be discovered in the numbers.

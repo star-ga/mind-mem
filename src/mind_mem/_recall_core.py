@@ -560,7 +560,7 @@ class PostgresRecallBackend(RecallBackend):
         llama_cpp / fastembed / sentence-transformers — plus its circuit
         breaker and fallback chain are honored. The hardcoded ollama call
         meant a llama_cpp- or fastembed-only workspace (or one whose ollama
-        seat is circuit-broken) could never engage the pgvector leg at all,
+        provider is circuit-broken) could never engage the pgvector leg at all,
         so it was permanently, silently BM25-only (audit finding 13).
         """
         try:

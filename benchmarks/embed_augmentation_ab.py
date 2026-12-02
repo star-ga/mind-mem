@@ -14,7 +14,7 @@ Two corpora, because they fail in opposite directions:
   queries arrive in the vocabulary of the PROBLEM. If the vectors never meet,
   nothing errors and recall returns wrong-but-plausible blocks forever.
 * BOILERPLATE. Near-constant records differing only in an id and a hash --
-  the shape `mind-law/src/memory.mind` actually writes. Inter-block cosine
+  the shape a MIND memory module actually writes. Inter-block cosine
   variance collapses toward zero, so similarity ranking carries almost no
   signal and BM25 silently does all the work while the vector leg looks fine.
 

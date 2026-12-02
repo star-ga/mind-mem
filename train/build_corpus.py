@@ -3524,7 +3524,7 @@ def _harvest_v312_red_team_ci() -> Iterator[dict]:
 
 
 # --- v3.12.1 corpus density fix (eval-driven, post-retrain-1 diagnostic) ----
-# Diagnostic /tmp/mm-runpod/eval_diagnose.json showed 18/95 probes failed after
+# The eval diagnosis report showed 18/95 probes failed after
 # the first retrain.  4-LLM consensus (Grok 4.3, Mistral Large, DeepSeek v4 Pro,
 # GLM 5.1) agreed the cause is corpus density: each v3.12 probe had only 1
 # matching corpus answer, and 5 v311_new_tools eval probes had ZERO prompt
@@ -5743,7 +5743,7 @@ _V4_RETRY2_WEAK_PROBES: list[tuple[str, str]] = [
     (
         "Show me an EV block template.",
         "An EV block is an evidence object that records a governance action. Template:\n\n"
-        "```\n[EV-YYYYMMDD-NNN]\nEvidenceId: EV-20260510-001\nAction: approved\nActor: human@star.ga\nTargetBlock: ADR-20260510-001\nPayloadHash: sha256:<hex>\n```\n\n"
+        "```\n[EV-YYYYMMDD-NNN]\nEvidenceId: EV-20260510-001\nAction: approved\nActor: reviewer@example.com\nTargetBlock: ADR-20260510-001\nPayloadHash: sha256:<hex>\n```\n\n"
         "Required fields: `[EV-`, `Action:`, `Actor:`.",
     ),
     (
@@ -5756,7 +5756,7 @@ _V4_RETRY2_WEAK_PROBES: list[tuple[str, str]] = [
         "EV blocks form the audit chain for governance events. "
         "The three required tokens are `[EV-` (ID prefix), `Action:` (governance action taken), "
         "and `Actor:` (the agent or human responsible). Example:\n\n"
-        "```\n[EV-20260510-002]\nAction: approved\nActor: nikolai@star.ga\nTargetBlock: BUG-20260510-001\n```",
+        "```\n[EV-20260510-002]\nAction: approved\nActor: alice@example.com\nTargetBlock: BUG-20260510-001\n```",
     ),
 
     # ===== tool_call probe 9: list_contradictions =====

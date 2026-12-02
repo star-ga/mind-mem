@@ -9,7 +9,7 @@ Flow:
     3. scp the corpus + train script onto the pod.
     4. ssh into the pod; pip install deps; run runpod_full_ft.py.
     5. Poll training log until the saved model appears.
-    6. scp the merged weights back to /data/checkpoints/.
+    6. scp the merged weights back to the local weights root.
     7. Push to HF at star-ga/mind-mem-4b.
     8. Tear down the pod.
 
@@ -18,8 +18,8 @@ Requires:
     - Exact approval marker and budget (or MM_APPROVAL_FILE)
     - RunPod API key in ~/.runpod/config.toml (already present)
     - SSH key at ~/.ssh/runpod_key{,.pub}
-    - HF write token at /tmp/hf_write_token
-    - Corpus built at /data/checkpoints/mm-workspace/train-output/corpus.jsonl
+    - HF write token file (path in MM_HF_TOKEN_FILE)
+    - Corpus built at the path in MM_CORPUS (default: corpus.jsonl under the training output directory)
 
 Approval scope: R2 binds the exact tag, decimal budget and requested provider
 configuration. It is not a billing cap or complete R1-R4 preflight. An existing
@@ -60,8 +60,8 @@ SSH_KEY = Path(os.environ.get("MM_SSH_KEY", str(Path.home() / ".ssh" / "id_ed255
 # scp lands the pod's `/workspace/train-output/full-ft` directory at
 # `WEIGHTS_OUT.parent` and creates a `full-ft/` subdir inside it. So the
 # *actual* destination is `WEIGHTS_OUT.parent / "full-ft"`. Default
-# parent is `/data/checkpoints/mm-workspace/`, so weights end up at
-# `/data/checkpoints/mm-workspace/full-ft/`. The verify-first hash check
+# parent is the local weights root, so weights end up at
+# `<weights root>/full-ft/`. The verify-first hash check
 # at the end MUST point at that exact path or it will false-negative
 # (and silently keep the pod alive — has happened in past runs).
 WEIGHTS_OUT = Path(

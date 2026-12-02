@@ -39,7 +39,7 @@ taken, and the reason is measurable rather than aesthetic:
   registration would put every compiled page into retrieval — and a
   compiled page is a *synthesis of blocks the corpus already holds*, so
   recall would return the synthesis alongside its own sources. That is a
-  ranking change to a shipped product, measured by a benchmark this lane
+  ranking change to a shipped product, measured by a benchmark this change
   does not own, dressed up as a governance fix.
 * H1 computes ``verify``'s ``unanchored_blocks`` row as corpus ids minus
   chain-landed ids. Registering the directory turns every page already on
@@ -66,7 +66,7 @@ says so: a knowledge-graph edge is governed by ``admit_edge`` and is in
 no corpus file, and ``session_summarizer.write_summary`` is admitted
 while ``summaries/daily/`` is registered nowhere. The thesis is "no
 content enters, leaves, or dies without a gate receipt and a chain
-record" — it is not "everything is a corpus block". So this lane gives
+record" — it is not "everything is a corpus block". So this change gives
 the three doors receipts and chain rows and changes no retrieval
 behaviour, and ``verify --strict`` is untouched on every existing
 workspace (:func:`test_registering_the_compiled_store_is_not_required`).
@@ -401,7 +401,7 @@ class TestWhyTheCompiledStoreStaysOutOfTheRegistry:
         save_truth_page(ws, _page("PRJ-hidden"))
         found = {rel for _label, rel in discover_corpus_files(ws)}
         assert "entities/compiled/PRJ-hidden.md" not in found, (
-            "the compiled store IS in the corpus walk, so this lane's reasoning about recall and unanchored_blocks is wrong"
+            "the compiled store IS in the corpus walk, so this change's reasoning about recall and unanchored_blocks is wrong"
         )
 
     def test_registering_the_compiled_store_is_not_required(self, ws: str) -> None:
