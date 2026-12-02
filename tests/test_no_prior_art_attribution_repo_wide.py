@@ -81,6 +81,7 @@ ALLOWLIST: tuple[str, ...] = (
     "scripts/check_roadmap_ticks.py",
     "tests/test_roadmap_hygiene.py",
     "tests/test_roadmap_public_text.py",
+    "tests/test_public_text_gates.py",
     "tests/test_no_prior_art_attribution_repo_wide.py",
 )
 
