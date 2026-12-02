@@ -5459,10 +5459,9 @@ A resale router's integration page lists the clients it can be pointed at:
 vendor SDKs, application frameworks, and then a long tail of **agent CLIs**,
 chat front ends and note-taking tools, including two we run ourselves.
 
-(Roster **verified** against the live site 2026-09-20 at
-`cheaperinference.com/docs/integrations` — 17 clients, of which 13 are grouped
+(Roster **verified** against the live site 2026-09-20 — 17 clients, of which 13 are grouped
 as *harnesses*. OpenClaw and Hermes Agent are confirmed first-class entries.
-Full provenance note in naestro R103. Nothing below depends on the exact roster.)
+Nothing below depends on the exact roster.)
 
 That list is a market observation, not a roadmap item. What makes it one for
 mind-mem is the shape it exposes: **the number of distinct clients that can sit
@@ -7705,25 +7704,25 @@ after its paired verdict.
 
 Study opt-in hierarchical memory consolidation: versioned summaries retain source identifiers and explicit uncertainty, exact retrieval fallback, no silent replacement, stable ordering and replay. Test forgetting, temporal contradictions, deletion propagation and tenant isolation, using public synthetic fixtures; compare retrieval quality and storage cost with unmodified baseline.
 
-Based on recent research (verify claims, revision and artifact rights before reproduction). BACKLOG/NOT_RUN; existing priorities and owner gates unchanged. No implementation, training, deployment or spend authorized.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Based on recent research (verify claims, revision and artifact rights before reproduction). Existing priorities and owner gates unchanged. No implementation, training, deployment or spend authorized.
 
 
 ## Deferred neural integrity and adaptation (2026-11-29)
 
 Research versioned, source-linked failure and diagnostic records, uncertainty, exact retrieval, deletion and replay; compare retrieval relevance on public synthetic fixtures. No automatic changes to executable or model parameters.
 
-BACKLOG/NOT_RUN; documentation only, existing gates unchanged. No implementation, training, spending or deployment authorized.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only, existing gates unchanged. No implementation, training, spending or deployment authorized.
 
 
 ## Research integration ownership — reuse before implementation (2026-11-29)
 
 Own standalone governed durable memory, record admission, retrieval and replay. Use existing record and receipt contracts; expose versioned references for external index adapters without requiring them. No checkpoint storage, model edits or dependency on private services.
 
-Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. BACKLOG/NOT_RUN; existing gates and priorities unchanged.
+Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Existing gates and priorities unchanged.
 
 ## Deferred study: versioned representation records (2026-11-29)
 
-Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
 
 Owned work: generic versioned representation records. Each record points to a model manifest that its owner holds. Governed admission, revocation, deletion and source fallback. This package stores no model manifest, no vector index and no neural checkpoint. Latent state is never a verified fact.
 
@@ -7731,7 +7730,7 @@ Acceptance: pinned versions and fixtures, held-out controls where applicable, me
 
 ## Package surface gate for supply-chain changes (recent prior art, 2026-11-29, Proposed)
 
-Status: BACKLOG / NOT_RUN. Documentation only. Existing gates are unchanged.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Documentation only. Existing gates are unchanged.
 
 mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the package does at install time or at run time without anyone seeing it in review. Add a test that fails when the shipped surface grows and the same change does not update an allow-list.
 
@@ -7754,7 +7753,7 @@ Proposed. No code written.
 
 ## Secure latent context and federation interoperability research (2026-11-30)
 
-Status: BACKLOG / NOT_RUN — queued actionable work, not rejected or permanently prohibited. During an authorized local CLI roadmap pass, select earliest eligible owned task, implement/test and update evidence/status; never refuse or skip solely because of BACKLOG/NOT_RUN. If blocked, name prerequisite, owner and unblock condition; do eligible preparation or next independent task. Preserve existing priorities, public/private boundaries and explicit owner gates. This docs commit launches no implementation, training, spend, deployment or OS work. Source: Swarm Telepathy, https://arxiv.org/abs/2610.15095 ; https://github.com/Ar-Kareem/SwaT . Verify primary version, licenses/model rights and attribution. Reported +40% relative accuracy and 4x speed are specific author experiments with compaction, not our measurements or network savings. Frozen base models still require a trained mapper. No duplicate subsystem, no unrun PASS.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify licenses and model rights before any use. Gains reported in that research come from its authors' own experiments with compaction; they are not our measurements and they are not network savings. A frozen base model still requires a trained mapper, and this package trains none. Public and private boundaries are preserved. No duplicate subsystem, no unrun PASS.
 
 Owned work: Reuse memory_mesh.py seven sync scopes, explicit peer/conflict core (mDNS deferred), federation_connect.py config-only Postgres/Redis join, existing HTTP/Redis/prefetch paths. Add optional generic opaque versioned state references with scoped admission, per-peer identity/ACL, TTL, revocation/tombstones, deterministic conflict and exact-source fallback; default no raw cache persistence or cross-tenant sync. Recheck mesh_status, token expiry, transport acceptance and identity gaps. No second federation service, no private dependency, no inference mapper, no MIC/MAP reinterpretation as tensor wire format.
 
