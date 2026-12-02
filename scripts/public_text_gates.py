@@ -40,8 +40,10 @@ SCANNED_SUFFIXES = frozenset(
     {".py", ".md", ".txt", ".toml", ".yml", ".yaml", ".rst", ".sh", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mind", ".cfg", ".json"}
 )
 SCANNED_NAMES = frozenset({".gitignore", ".gitattributes", ".cursorrules", ".gitleaks.toml"})
-#: Generated data and third-party fixtures: benchmark answers, importer fixtures, specs.
-SKIPPED_PREFIXES = ("benchmarks/", "tests/fixtures/", "sdk/spec/", "web/", "ANATOMY.md", "assets/")
+#: Generated index and third-party fixtures (importer fixtures, specs). Benchmark code and documents, web and assets are scanned.
+SKIPPED_PREFIXES = ("tests/fixtures/", "sdk/spec/", "ANATOMY.md")
+#: Generated data: a dependency lock file and the answers of a benchmark run (model output, not our text).
+SKIPPED_DATA = (("", "package-lock.json"), ("benchmarks/", ".json"))
 MAX_BYTES = 2_000_000
 
 STATUS_OK = re.compile(r"Status:\s*(?:Proposed; implementation and validation pending\.|Implemented|Landed|Shipped|Built)")
@@ -63,18 +65,26 @@ def is_scanned(path: str) -> bool:
     if path.startswith(SKIPPED_PREFIXES):
         return False
     name = path.rsplit("/", 1)[-1]
+    if any(path.startswith(pre) and (name == tail or name.endswith(tail)) for pre, tail in SKIPPED_DATA):
+        return False
     return name in SCANNED_NAMES or Path(path).suffix in SCANNED_SUFFIXES
 
 
 def deny_patterns(names: list[str]) -> list[tuple[str, re.Pattern[str]]]:
-    """One pattern per name: any separator (or none) between its parts, any case."""
+    """One pattern per name, any case.
+
+    A match joins the parts of the name with one separator used all through: none, ``-`` or ``_``,
+    plus every separator character that the name itself holds. A prose phrase of the same words
+    (``arch-mind evidence``), a module path (``mind/evidence.mind``) and a mixed form
+    (``mindmem_protected``) are not a leak of a repository name. ``NAME/1`` is a format tag.
+    """
     out = []
     for name in (n.strip() for n in names):
         parts = [p for p in re.split(r"[-_ ./]+", name) if p]
         if len(name) >= 3 and parts:
-            out.append(
-                (name, re.compile(r"(?<![A-Za-z0-9])" + r"[-_ ./]?".join(map(re.escape, parts)) + r"(?![A-Za-z0-9])", re.IGNORECASE))
-            )
+            seps = {"", "-", "_"} | set(re.findall(r"[ ./]", name))
+            body = "|".join(re.escape(sep).join(map(re.escape, parts)) for sep in sorted(seps))
+            out.append((name, re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9])(?!/\d)", re.IGNORECASE)))
     return out
 
 
@@ -145,8 +155,11 @@ def scan_text(path: str, text: str, files: frozenset[str], deny: list[tuple[str,
     return rows
 
 
-def apply_allow(rows: list[Finding]) -> tuple[list[Finding], list[str]]:
-    """Return ``(findings left, problems with the pins)``."""
+def apply_allow(rows: list[Finding], list_loaded: bool = True) -> tuple[list[Finding], list[str]]:
+    """Return ``(findings left, problems with the pins)``.
+
+    A pin on ``private-name`` can show 0 hits only because the private list is absent (a fork has no
+    secret), so it is not stale then."""
     tables = (("text", ALLOW), ("name", ALLOW_NAMES), ("tracked", ALLOW_TRACKED))
     kept, used = list(rows), {}
     for _, table in tables:
@@ -160,7 +173,7 @@ def apply_allow(rows: list[Finding]) -> tuple[list[Finding], list[str]]:
         f"stale pin {glob} {rid}: {n} hit(s) -- remove it"
         for table in (ALLOW, ALLOW_NAMES, ALLOW_TRACKED)
         for (glob, rid) in table
-        if (n := used.get((glob, rid), 0)) == 0
+        if (n := used.get((glob, rid), 0)) == 0 and (list_loaded or rid != "private-name")
     ]
     return kept, problems
 
@@ -185,7 +198,7 @@ def run(
         except (OSError, UnicodeDecodeError):
             continue
         rows += scan_text(p, text, fileset, deny)
-    kept, pin_problems = apply_allow(rows) if pins else (rows, [])
+    kept, pin_problems = apply_allow(rows, names is not None) if pins else (rows, [])
     return kept, problems + pin_problems
 
 

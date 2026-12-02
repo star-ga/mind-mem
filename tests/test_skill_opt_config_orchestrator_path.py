@@ -29,8 +29,8 @@ from mind_mem.skill_opt.config import (
 
 
 def test_env_override_relocates_the_orchestrator() -> None:
-    resolved = resolve_orchestrator_path({ORCHESTRATOR_PATH_ENV: "/opt/fleet/multi-llm-orchestrator"})
-    assert resolved == "/opt/fleet/multi-llm-orchestrator"
+    resolved = resolve_orchestrator_path({ORCHESTRATOR_PATH_ENV: "/opt/fleet/orchestrator"})
+    assert resolved == "/opt/fleet/orchestrator"
 
 
 def test_env_override_expands_a_home_relative_path() -> None:

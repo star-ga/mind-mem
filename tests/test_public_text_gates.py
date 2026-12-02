@@ -42,10 +42,10 @@ DOCS = "docs/guide.md"
 POSITIVE: tuple[tuple[str, str, str], ...] = (
     ("queue-code", ROAD, f"Queued as {Q} / NOT_" + "RUN, documentation only."),
     ("queue-status-line", ROAD, "Status: Proposed; NOT_" + "RUN pending."),
-    ("citation-arxiv-id", DOCS, "See arXiv:" + "2503." + "01234 for the method."),
-    ("citation-arxiv-id-old", DOCS, "See arXiv:hep-th/" + "9901" + "001."),
-    ("citation-arxiv-url", DOCS, "See https://arxiv" + ".org/abs/2503." + "01234"),
-    ("citation-doi", DOCS, "The method (doi:10." + "1145/3641519) reports a gain."),
+    ("citation-arxiv-id", DOCS, "See arXiv:" + "9913." + "01234 for the method."),
+    ("citation-arxiv-id-old", DOCS, "See arXiv:hep-th/" + "9913" + "001."),
+    ("citation-arxiv-url", DOCS, "See https://arxiv" + ".org/abs/9913." + "01234"),
+    ("citation-doi", DOCS, "The method (doi:10." + "99999/ctrl.1) reports a gain."),
     ("citation-repo-url", DOCS, "Code at github" + ".com/some-org/some-repo"),
     ("citation-author-credit", DOCS, "Following Smith et " + "al. the decay is exponential."),
     ("attribution-phrase", DOCS, "Insp" + "ired by Zebra, we added a decay term."),
@@ -149,10 +149,28 @@ def test_an_old_entry_keeps_its_own_status_form() -> None:
 
 def test_a_name_matches_in_every_separator_form() -> None:
     pat = gates.deny_patterns(["Zebrafish Lab"])[0][1]
-    for hit in ("zebrafish-lab", "ZebrafishLab", "zebrafish_lab", "Zebrafish.Lab", "the Zebrafish Lab team"):
+    for hit in ("zebrafish-lab", "ZebrafishLab", "zebrafish_lab", "the Zebrafish Lab team"):
         assert pat.search(hit), hit
-    for miss in ("zebrafish labs", "azebrafishlab", "zebrafish and lab"):
+    for miss in ("zebrafish labs", "azebrafishlab", "zebrafish and lab", "Zebrafish.Lab", "Zebrafish/Lab"):
         assert not pat.search(miss), miss
+
+
+def test_an_identifier_name_ignores_prose_paths_mixed_forms_and_format_tags() -> None:
+    pat = gates.deny_patterns(["zebra-lab"])[0][1]
+    for hit in ("zebra-lab", "ZebraLab", "zebra_lab", "see star-org/zebra-lab here", "zebra-lab/main"):
+        assert pat.search(hit), hit
+    for miss in ("zebra lab notes", "zebra/lab.mind", "zebra-lab/1", "ZEBRA-LAB/2 tag"):
+        assert not pat.search(miss), miss
+    triple = gates.deny_patterns(["zebra-lab-pro"])[0][1]
+    assert triple.search("zebra_lab_pro") and not triple.search("zebralab_pro")
+
+
+def test_a_pin_on_a_private_name_is_not_stale_when_the_list_is_absent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gates, "ALLOW", {("a/*", "private-name"): (1, "reason")})
+    monkeypatch.setattr(gates, "ALLOW_NAMES", {})
+    monkeypatch.setattr(gates, "ALLOW_TRACKED", {})
+    assert gates.apply_allow([], list_loaded=False) == ([], [])
+    assert gates.apply_allow([], list_loaded=True)[1] == ["stale pin a/* private-name: 0 hit(s) -- remove it"]
 
 
 def test_the_name_list_is_read_from_a_file_and_a_missing_list_fails_closed(tmp_path: Path) -> None:
@@ -164,6 +182,20 @@ def test_the_name_list_is_read_from_a_file_and_a_missing_list_fails_closed(tmp_p
     rows, problems = gates.run(repo, None, True, pins=False)
     assert rows == [] and problems and "fails closed" in problems[0]
     assert gates.run(repo, None, False, pins=False) == ([], [])
+
+
+# -- scope ---------------------------------------------------------------------
+
+
+def test_benchmark_code_web_and_assets_are_scanned_and_generated_data_is_not(tmp_path: Path) -> None:
+    for path in ("benchmarks/run.py", "benchmarks/NIAH.md", "web/src/page.tsx", "assets/notes.md", "docs/x.md"):
+        assert gates.is_scanned(path), path
+    for path in ("web/package-lock.json", "benchmarks/results.json", "ANATOMY.md", "tests/fixtures/x.md", "sdk/spec/a.md"):
+        assert not gates.is_scanned(path), path
+    line = "# queued as " + Q + "; cd /home/" + "jdoe/work\n"
+    repo = _repo(tmp_path, {"benchmarks/run.py": line, "web/page.ts": line, "docs/x.md": line.replace("# ", "")})
+    rows, _ = gates.run(repo, pins=False)
+    assert sorted({r[0] for r in rows}) == ["benchmarks/run.py", "docs/x.md", "web/page.ts"]
 
 
 # -- G-3, G-8, G-12 ------------------------------------------------------------

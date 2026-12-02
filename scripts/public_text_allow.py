@@ -17,6 +17,11 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
     ("docs/companion-tools.md", "citation-repo-url"): (2, "install documentation of a third-party companion tool the user installs"),
     ("docs/competitive-analysis-persistent-memory-2026.md", "citation-repo-url"): (13, _COMPARE),
     ("docs/mind-mem-4b-setup.md", "citation-repo-url"): (1, "install step that clones the tool the setup needs"),
+    ("benchmarks/locomo_harness.py", "citation-repo-url"): (1, "reference to the public benchmark dataset that the harness reads"),
+    ("benchmarks/public_release/README.md", "citation-repo-url"): (
+        1,
+        "licence attribution of the public benchmark dataset that the change records quote; licence notices stay",
+    ),
     ("docs/benchmarks.md", "citation-repo-url"): (1, "pinned revision of the public benchmark dataset that the results use"),
     (".pre-commit-config.yaml", "citation-repo-url"): (4, "hook repositories that pre-commit must fetch"),
     ("SPEC.md", "citation-repo-url"): (1, "reference to the file format that the export feature writes"),
@@ -39,6 +44,14 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
     ("train/*", "machine-path-data"): (
         38,
         "default of a training tool; replacing it with an environment variable changes run behaviour, which a text change must not do",
+    ),
+    ("mind/cognitive.mind", "private-name"): (
+        2,
+        "default keyword list of the intent router; a changed list changes routing, which a text change must not do",
+    ),
+    ("src/mind_mem/skill_opt/config.py", "private-name"): (
+        1,
+        "default install path of an optional tool; a changed default changes behaviour, which a text change must not do",
     ),
     ("docs/specs/retrieval-receipt-contract.md", "source-by-role"): (
         1,
@@ -66,5 +79,5 @@ ALLOW_TRACKED: dict[tuple[str, str], tuple[int, str]] = {
         "tracked before the gate; removal is a separate decision (no tracked file is deleted by a text change)",
     ),
     ("libmindmem.so", "tracked-data-file"): (1, "tracked before the gate; the release build reads it; removal is a separate decision"),
-    (".run-ledger.jsonl", "tracked-data-file"): (1, "tracked before the gate; fields already neutral; removal is a separate decision"),
+    (".run-ledger.jsonl", "tracked-data-file"): (1, "tracked before the gate; append-only ledger that the spend check reads; removal is a separate decision"),
 }

@@ -191,7 +191,7 @@ python -m pytest tests/test_niah.py -v
 
 ## Attribution
 
-The Needle In A Haystack test was originally created by [Greg Kamradt](https://github.com/gkamradt/LLMTest_NeedleInAHaystack) (November 2023) for evaluating LLM context window recall. This benchmark adapts the methodology for persistent memory retrieval systems — testing recall from a stored memory corpus rather than a single context window.
+The Needle In A Haystack test evaluates LLM context window recall (public test, first published November 2023). Based on recent research (verify claims, revision and artifact rights before reproduction). This benchmark adapts the methodology for persistent memory retrieval systems — testing recall from a stored memory corpus rather than a single context window.
 
 ---
 
