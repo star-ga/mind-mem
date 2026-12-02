@@ -55,18 +55,13 @@ _integrity_manifest.json
 # local recall index (never commit)
 recall.db
 .mind-mem-index/
-# internal / not-for-public (operator intel, FORTRESS audits, worktrees, handoffs)
+# local-only notes and worktrees (never public)
 .wt/
+.*/worktrees/
 docs/internal/
-docs/architecture_audit_fable5_2026-07-07.md
-docs/HANDOFF_MINDMEM_2026-07-24.md
-docs/science-superpowers/
-scratchpad_roadmap/
-
-.claude/worktrees/
-
-# Local fleet/infra topology notes — private, never public
-docs/FLEET_MCP_WIRING.md
+docs/local/
+*.local.md
+local-notes/
 
 # Written by the test suite's thread-ceiling watchdog when it stops a run.
 .pytest-thread-ceiling.log
