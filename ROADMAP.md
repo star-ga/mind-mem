@@ -23,20 +23,20 @@ context for chat, native top-k boundary checks, configuration-bound training
 spend approval, MCP product-version reporting and release-metadata controls.
 These additions are not part of the published 5.0.3 archives.
 
-> **5.0.0 / 5.0.1 — read this before planning anything.** 5.0.0 deleted 47
+> **5.0.0 / 5.0.1 — context for reading this roadmap.** 5.0.0 deleted 47
 > modules (14,711 LOC) plus 43 test files on the argument "nothing imports it".
 > That argument was wrong: **"nothing imports it" is evidence about WIRING,
 > never about worth.** 5.0.1 restored all 47 and wired 41 behind default-OFF
 > flags; the remaining 6 are deliberately unwired, each with a written trigger
 > in `scripts/reachability_baseline.txt`.
 >
-> Two consequences for anyone working this roadmap:
+> Two consequences for planning an item:
 > 1. An item whose code EXISTS but has no caller is **built-but-unwired**, not
 >    done and not worthless. Wiring it is usually far cheaper than the roadmap
->    entry implies — check before estimating.
+>    entry implies, so check before estimating.
 > 2. `scripts/check_reachable_modules.py --list` now separates *deliberately
 >    waiting* (a decision, with its trigger) from *no recorded decision* (an
->    open question). Never let the second silently become a deletion.
+>    open question). The second must never silently become a deletion.
 
 ## Positioning (2026-10-08)
 
@@ -55,10 +55,10 @@ by its full description below.
 
 ### Group NM — Optional model-native memory research (2026-11-26, Proposed)
 
-Source: recent research on single-pass long-context model memory, which keeps a
-compressed per-turn state, picks the memory once per turn with one shared sparse
-route, and rebuilds per-layer attention state on demand. Research only. Nothing
-is built and no claim is made. Not to be confused with Group N (chunk boundary).
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Optional model-native memory: a compressed per-turn state, one shared sparse
+route per turn, and per-layer attention state rebuilt on demand. Research only.
+Nothing is built and no claim is made. Not to be confused with Group N (chunk boundary).
 
 MIND-Mem stays a public, standalone, local-first governed memory product.
 Default installs, retrieval, admission and evidence work with no GPU, no model
@@ -88,8 +88,8 @@ benchmark registry or model-training path.
   upstream method and any model used, and review patent exposure, as separate
   checks.
 - [ ] **NM1 — Independent reference reproduction.** On one supported local model,
-  reproduce the method's fixed compression and shared top-K routing with on-demand
-  reconstruction, against that method's published baseline. When the 2026-11-26
+  reproduce a reference method's fixed compression and shared top-K routing with on-demand
+  reconstruction, against the reference baseline named in the rights record. When the 2026-11-26
   benchmark item lands, reuse its harnesses and its pinned fixed-candidate list.
   Report retrieval error and decoder error separately, the exact
   hardware, and raw rows that `benchmarks/repro_verify.py` can recompute. A
@@ -181,7 +181,7 @@ the original reproduction re-run against the fixed tree.
   current checkout; pipeline already in-tree under `train/`. On ship: regenerate the
   GGUF, refresh the model card on the model hub, restate the throughput numbers in `README.md`
   (they are measurements of the *current* weights), and re-verify `mm install-model`.
-  Requires rented GPU — a 4B full fine-tune does not fit local hardware.
+  Needs a GPU with enough memory for a 4B full fine-tune; it does not fit typical local hardware.
   Source preparation now includes a deterministic
   [MCP contract inventory](train/source-corpus.md) derived from registration
   wiring, signatures and literal docstrings. It does not import the historical
@@ -214,11 +214,10 @@ the original reproduction re-run against the fixed tree.
   `memory_tiers.py` already decays/evicts blocks by *access recency*
   (`TierPolicy.ttl_hours`, LRU-style demotion between `MemoryTier` levels) —
   a block nobody has touched in a while ages out regardless of what kind of
-  fact it is. What's still missing, per the governance frameworks in
-  recent research treating memory decay / conflict resolution /
-  privacy as explicit *policies*, and related work on consistency
-  verification + temporal decay + access control as three separate
-  safeguards), is decay keyed to *what kind of fact it is*, independent of
+  fact it is. What's still missing, with memory decay, conflict resolution and
+  privacy treated as explicit *policies*, and with consistency verification,
+  temporal decay and access control treated as three separate safeguards,
+  is decay keyed to *what kind of fact it is*, independent of
   how often it gets recalled: an infra/status-type fact (e.g. "service X is
   healthy") should go stale on a short fixed clock even if it keeps getting
   recalled and re-confirming itself, a decision/architecture-type fact
@@ -248,7 +247,7 @@ the original reproduction re-run against the fixed tree.
 
 ### Group C — KG governance / UX (6 items)
 
-- [x] **AI lint with auto-fix** — the Python API, registered `lint` / `lint_autofix`
+- [x] **Lint with auto-fix** — the Python API, registered `lint` / `lint_autofix`
   MCP tools, and `mm lint --fix <finding_id>` are wired behind opt-in `v4.lint`.
   Reading findings requires user scope; staging a repair requires admin scope.
   The repair remains a proposal until the separate approval gate applies it.
@@ -258,7 +257,7 @@ the original reproduction re-run against the fixed tree.
 - *(tracked below — see “Local visual viewer” in the status section; listed twice, counted once)*
 - [x] **Auto-generated hierarchical index** — `index.md` + `log.md` autogen
 - *(tracked below — see “Adversarial / poisoning defense” in the status section; listed twice, counted once)*
-- [x] **Ingest codepoint sanitization** — strip/normalize invisible-Unicode (zero-width, Unicode tag chars, bidi controls) on blocks + proposals *before* they reach the HITL gate or any model. Defensive takeaway from recent research on invisible-Unicode covert channels: payloads hidden in invisible Unicode pass a monitor whose tokenizer silently deletes them before its model sees them (reported 100% receiver recovery at 0% monitor detection). Based on recent research (verify claims, revision and artifact rights before reproduction). Cheap fix = NFC-normalize + reject/flag disallowed codepoint categories at ingest.
+- [x] **Ingest codepoint sanitization** — strip/normalize invisible-Unicode (zero-width, Unicode tag chars, bidi controls) on blocks + proposals *before* they reach the HITL gate or any model. The threat: payloads hidden in invisible Unicode pass a monitor whose tokenizer silently deletes them before its model sees them. Based on recent research (verify claims, revision and artifact rights before reproduction). Cheap fix = NFC-normalize + reject/flag disallowed codepoint categories at ingest.
 - [x] **Memory reputation / trust scores** — shipped as the validity gate's FIFTH component, not a separate subsystem: `src/mind_mem/provenance_class.py` classifies a block `operator` > `agent-verified` > `agent-inferred` > `external-ingest` from the existing `ActorRole` / `ToolId` / `Source` fields, and `validity_gate.validity_components()` folds that weight into the composite `V`. No per-actor learned or anomaly scoring (determinism wedge). `trust_scores.apply_trust_scores` keeps the `actor_trust` field as a thin façade over that one component. Opt-in via `recall.validity_gate.provenance_class.enabled`; flag-off recall ordering is byte-identical. 48 tests.
 
 ### Group E — Compliance (5 items — 4 implemented, 1 partial)
@@ -311,8 +310,8 @@ Load-bearing audit finding: **the tier ladder is not connected to recall on any
 path** — `block_tier_meta` has no writer outside tests, and four different SQLite
 files are in play. The original R.1 would have been a no-op.
 
-- [x] **RA.0 — one tier axis** *(shipped; re-scoped from "wire the ladder onto one DB")* — the item asked for the four tier stores to be consolidated so a boost could be wired end-to-end. Wiring a boost is the wrong first move: a tier that moves a recall score is an unreviewed state transition, which RA.1's ruling forbids. What shipped instead is the collapse the dashboard item (RA.5) actually needs — `memory_tiers.MemoryTier` survives as the ONE lifecycle ladder (the only one reachable from `mcp.server` / `mm_cli`, via `compaction.run_promotion_cycle`), and `tiered_memory.py`, `tier_recall.py` and `v4/tier_memory.py` are **deleted**, not abstracted over, together with the consumers whose only data source was the deleted `block_recall_tier` (`v4/eviction.py`, `v4/consolidation_worker.py`, `kernels.recent_first_kernel`). `retrieval.tier_boost` / `tier_boost_weights` went with them — the boost never reached a ranking. Ratcheted by `tests/test_tier_axis_collapse.py` over frozen sets, so a fourth ladder fails the build. Note `IngestTier` is NOT a fourth: it is provenance (which door a write came through), and nothing is promoted along it. **Still open:** the DB consolidation itself — `block_meta` is read from two directories, and `intelligence/tiers.db` is separate from `.sqlite_index/index.db`.
-- [~] **RA.1 — served-set ledger** *(replaces old R.1; the ledger has shipped, the counters have not)* — `src/mind_mem/served_ledger.py`. Content-derived `run_id = sha256("MM_RUN_v1\0" ‖ query_hash ‖ served_digest ‖ pipeline_hash)`, no clock and no randomness, reusing `recall_digests.served_set_digest` rather than minting a second encoding. Versioned append-only rows retain `seq`, `prev_row_hash`, `run_id`, `query_hash`, `served_digest`, `ids`, `pipeline_hash`, `index_anchor` and `scoring_instant`; V2 adds `serve_kind` and `context_digest`, and the reader still accepts the exact V1 shape. The row hash is derived, never stored, and a head sidecar seals the last row. Corpus recall is recorded after retrieval returns; local anticipation uses its separate attachment path, and **default ON since 5.0.2** (`served_ledger.enabled`; it shipped OFF, and an opt-in proof is a property of a configuration rather than of the product — exactly one value, a literal `false`, opts out). **Two amendments to the wording above this line:** `run_id` is keyed on the ORDERED digest (an unordered set puts two answers under one key, which append-only cannot be consistent with), and it excludes BOTH the scoring instant and the index anchor — it names THE ANSWER, stably across days, so a repeated `run_id` is legitimate and `seq` is the unique key. **Ruling, and it overrides this bullet:** `served`/`credited` do NOT buy tiers. `credited` writes `confirmations` only through a proposal, or the promotion is a `plan_consolidation` output that `approve_apply` executes — never a direct write, never automatic. Absence of credit must never demote. Enforced structurally: nothing on the scoring path may import the ledger — in any of the six spellings, at either laziness level, and not through `importlib` either — and the ledger may not name the ladder (`tests/test_recall_attestation_v2.py` T12, `tests/test_served_ledger.py`). The rail's walker is itself under test: a meta-test feeds it source that DOES reach the ledger, in each form, and requires it to say so. The row chain seals every field derived from the schema rather than a hand-written list, so a field added without sealing it fails in the same commit that adds it. **Explicit outcome join implemented:** `report_outcome(run_id=…)` validates the current workspace's served chain under its append lock, checks block membership, and records a versioned run-bound outcome identity; repeat reports are idempotent while different run IDs remain distinct. The existing `query_id` column stays readable for historical records. Public dispatch, invalid/foreign/tampered binding and two-run controls cover the join; mutations removing chain, membership or identity binding turn those controls red. **Partial:** anticipation-cache serves do not produce a fresh `RECALL_ATTEST`; they read a local bundle rather than the corpus. They now use a separate V2 local-serving receipt, bound to the captured request context and recorded through the served-ledger attachment seam when evidence is available. The receipt identifies local serving and does not claim a corpus read or outcome credit. Full RA.1 coverage of every serving surface remains open until the anticipation receipt has its complete independent acceptance evidence; do not fabricate a recall attestation. *(`block_serve_counts` surviving the 30-day prune is CLOSED — `accountability_views.ServeCountView` derives from the append-only served ledger rather than the pruned `retrieval_log`. Verified 2026-09-06.)*
+- [x] **RA.0 — one tier axis** *(shipped; re-scoped from "wire the ladder onto one DB")* — the item asked for the four tier stores to be consolidated so a boost could be wired end-to-end. Wiring a boost is the wrong first move: a tier that moves a recall score is an unreviewed state transition, which RA.1's decision forbids. What shipped instead is the collapse the dashboard item (RA.5) actually needs — `memory_tiers.MemoryTier` survives as the ONE lifecycle ladder (the only one reachable from `mcp.server` / `mm_cli`, via `compaction.run_promotion_cycle`), and `tiered_memory.py`, `tier_recall.py` and `v4/tier_memory.py` are **deleted**, not abstracted over, together with the consumers whose only data source was the deleted `block_recall_tier` (`v4/eviction.py`, `v4/consolidation_worker.py`, `kernels.recent_first_kernel`). `retrieval.tier_boost` / `tier_boost_weights` went with them — the boost never reached a ranking. Ratcheted by `tests/test_tier_axis_collapse.py` over frozen sets, so a fourth ladder fails the build. Note `IngestTier` is NOT a fourth: it is provenance (which door a write came through), and nothing is promoted along it. **Still open:** the DB consolidation itself — `block_meta` is read from two directories, and `intelligence/tiers.db` is separate from `.sqlite_index/index.db`.
+- [~] **RA.1 — served-set ledger** *(replaces old R.1; the ledger has shipped, the counters have not)* — `src/mind_mem/served_ledger.py`. Content-derived `run_id = sha256("MM_RUN_v1\0" ‖ query_hash ‖ served_digest ‖ pipeline_hash)`, no clock and no randomness, reusing `recall_digests.served_set_digest` rather than minting a second encoding. Versioned append-only rows retain `seq`, `prev_row_hash`, `run_id`, `query_hash`, `served_digest`, `ids`, `pipeline_hash`, `index_anchor` and `scoring_instant`; V2 adds `serve_kind` and `context_digest`, and the reader still accepts the exact V1 shape. The row hash is derived, never stored, and a head sidecar seals the last row. Corpus recall is recorded after retrieval returns; local anticipation uses its separate attachment path, and **default ON since 5.0.2** (`served_ledger.enabled`; it shipped OFF, and an opt-in proof is a property of a configuration rather than of the product — exactly one value, a literal `false`, opts out). **Two amendments to the wording above this line:** `run_id` is keyed on the ORDERED digest (an unordered set puts two answers under one key, which append-only cannot be consistent with), and it excludes BOTH the scoring instant and the index anchor — it names THE ANSWER, stably across days, so a repeated `run_id` is legitimate and `seq` is the unique key. **Decision, and it overrides this bullet:** `served`/`credited` do NOT buy tiers. `credited` writes `confirmations` only through a proposal, or the promotion is a `plan_consolidation` output that `approve_apply` executes — never a direct write, never automatic. Absence of credit must never demote. Enforced structurally: nothing on the scoring path may import the ledger — in any of the six spellings, at either laziness level, and not through `importlib` either — and the ledger may not name the ladder (`tests/test_recall_attestation_v2.py` T12, `tests/test_served_ledger.py`). The rail's walker is itself under test: a meta-test feeds it source that DOES reach the ledger, in each form, and requires it to say so. The row chain seals every field derived from the schema rather than a hand-written list, so a field added without sealing it fails in the same commit that adds it. **Explicit outcome join implemented:** `report_outcome(run_id=…)` validates the current workspace's served chain under its append lock, checks block membership, and records a versioned run-bound outcome identity; repeat reports are idempotent while different run IDs remain distinct. The existing `query_id` column stays readable for historical records. Public dispatch, invalid/foreign/tampered binding and two-run controls cover the join; mutations removing chain, membership or identity binding turn those controls red. **Partial:** anticipation-cache serves do not produce a fresh `RECALL_ATTEST`; they read a local bundle rather than the corpus. They now use a separate V2 local-serving receipt, bound to the captured request context and recorded through the served-ledger attachment seam when evidence is available. The receipt identifies local serving and does not claim a corpus read or outcome credit. Full RA.1 coverage of every serving surface remains open until the anticipation receipt has its complete independent acceptance evidence; do not fabricate a recall attestation. *(`block_serve_counts` surviving the 30-day prune is CLOSED — `accountability_views.ServeCountView` derives from the append-only served ledger rather than the pruned `retrieval_log`. Verified 2026-09-06.)*
   **Kernel CLI follow-up (2026-09-14):** `mm recall --kernel default` now captures policy and scoring time before execution and attaches the existing served-ledger contract to the final ordered IDs. Only a clean built-in lexical run is recordable through this adapter. Vector/custom/unknown and non-default kernels return explicit unproven evidence; backend failure preserves the answer and its degradation reason without recording a clean receipt. Kernel metadata and scores are outside the ordered-ID commitment. Other serving surfaces still require inventory and acceptance; this is not full RA.1 closure.
   **Response projections shipped in 5.0.3:** Chat and persona
   carry the ranked recall receipt without claiming that generated prose or
@@ -381,20 +380,20 @@ This adds no second serving ledger and does not tick RA.1 or any migration item.
 Prioritize existing release and retrieval-correctness work first.
 
 - [~] **RE.1 — freeze the receipt contract** — the local served-ledger profile now has a bounded wire schema and a complete mixed V1/V2 golden receipt, preserving existing digests. Portable occurrence identity, restart/move/clone/recovery continuity, issuer trust and the complete serving-path inventory remain open. Local consistency does not establish those properties. See `docs/specs/retrieval-receipt-local-v1.json` and `retrieval-receipt-canonical-vectors.json`.
-- [~] **RE.2 — local receipt export and verification** — `mm receipt export --out PATH` and `mm receipt verify --input PATH` now capture and verify the existing served ledger through its append lock. The adapter rejects malformed manifests, duplicate keys, broken chains, over-limit inputs, symlinks/nonregular files and output replacement; a separately retained manifest digest can be checked. Actual CLI and offline golden-vector controls pass, including an authentic operator-ledger export. The profile reports `scope=local`, unknown issuer/anchor trust and unavailable portable identity. Full RE-A1 through RE-A8 acceptance still requires the remaining occurrence-continuity and disclosure profiles; this local adapter adds no runtime dependency or ranking authority.
-- [ ] **RE.3 — independent CVS / MIND Witness contract** — implement the adopted architectural split: CVS owns a substrate-neutral evidence contract; MIND Witness maps canonical MIND events/artifact context into it; MIND-Law owns admissibility and may require evidence under explicit policy. Acceptance: a non-MIND producer and external verifier interoperate; mapping mutations, forged identity, producer-controlled witness keys/history and unauthorized disclosure cannot pass independent-evidence claims. Distinguish received self-reports from independently observed execution. Local audit remains useful at its own scope.
+- [~] **RE.2 — local receipt export and verification** — `mm receipt export --out PATH` and `mm receipt verify --input PATH` now capture and verify the existing served ledger through its append lock. The adapter rejects malformed manifests, duplicate keys, broken chains, over-limit inputs, symlinks/nonregular files and output replacement; a separately retained manifest digest can be checked. Actual CLI and offline golden-vector controls pass, including an authentic operator-ledger export. The profile reports `scope=local`, unknown issuer/anchor trust and unavailable portable identity. Full acceptance of the receipt contract still requires the remaining occurrence-continuity and disclosure profiles; this local adapter adds no runtime dependency or ranking authority.
+- [ ] **RE.3 — independent evidence contract with a MIND adapter** — implement the adopted architectural split: an independent evidence-contract product owns a substrate-neutral evidence contract; its MIND adapter maps canonical MIND events/artifact context into it; MIND-Law owns admissibility and may require evidence under explicit policy. Acceptance: a non-MIND producer and external verifier interoperate; mapping mutations, forged identity, producer-controlled witness keys/history and unauthorized disclosure cannot pass independent-evidence claims. Distinguish received self-reports from independently observed execution. Local audit remains useful at its own scope.
 - [~] **RE.4 — measured operator pilot** — a [scoped authentic-history pilot](docs/benchmarks/local-receipt-pilot-20260914.md) now documents the installed V1 reader versus mixed V1/V2 history diagnosis and publishes source-bound timing, CPU, memory, storage and concurrent-export measurements with predeclared budgets. All local pilot budgets passed. **Remaining:** the receipt contract’s full ordinary-recall/recording comparison, controlled per-mode and live-append matrix, cold storage, longer histories and physical write amplification. No external performance claim without matched baselines.
-- [ ] **RE.5 — canonical 512 lineage consumer** — required for canonical-lineage claims, independent of commercial demand. Consume the MIND-Law producer's versioned commitment that binds the immutable canonical root to decomposition, registry and implementation; preserve the distinct MIND language-spec identity. Bind and verify both root and implementation in actual verdict/event evidence. Acceptance: RE-A10 changed/missing-field and legacy-profile controls pass; no silent rehashing or metadata-only closure. Depends on the producer contract and implementation.
-- [ ] **XT-001 S6 — transaction record through the governed door** — the transaction record is written through the governed door, recalled by a fresh session, and its receipt verifies with `mm receipt verify`. Done when S6 reports `VERIFIED` on the XT-001 board.
+- [ ] **RE.5 — canonical 512 lineage consumer** — required for canonical-lineage claims, independent of commercial demand. Consume the MIND-Law producer's versioned commitment that binds the immutable canonical root to decomposition, registry and implementation; preserve the distinct MIND language-spec identity. Bind and verify both root and implementation in actual verdict/event evidence. Acceptance: changed/missing-field and legacy-profile controls pass for the canonical lineage commitment; no silent rehashing or metadata-only closure. Depends on the producer contract and implementation.
+- [ ] **Transaction record through the governed door** — the transaction record is written through the governed door, recalled by a fresh session, and its receipt verifies with `mm receipt verify`. Done when that check reports `VERIFIED` for the record.
 
 For contracted retrieval, parties or delegated agents agree upstream. A bounded
 agreement arrives with the request; 512 enforces its constraints before retrieval
 and does not negotiate or invent terms. MIND-Mem serves only an admitted request,
-CVS records the event, and downstream systems aggregate and settle. Refusal stops
+the evidence-contract product records the event, and downstream systems aggregate and settle. Refusal stops
 the contracted retrieval; witnessing does not grant execution authority.
 
-**Architectural split adopted, 2026-09-14:** CVS owns an environment-independent
-protocol; MIND Witness is the MIND adapter. Reuse existing evidence envelopes,
+**Architectural split adopted, 2026-09-14:** an independent evidence-contract product owns an environment-independent
+protocol; its MIND adapter maps MIND events into it. Reuse existing evidence envelopes,
 preserve producer commitments, and demonstrate a non-MIND producer before
 claiming platform independence. Standalone commercial deployment is supported by
 the architecture; launch and operating terms remain separate delivery decisions.
@@ -406,7 +405,7 @@ key/history custody. RE.3 owns this contract, not a second serving ledger.
 | Extension | Activation and acceptance |
 | --- | --- |
 | Demand validation | A willing provider and consumer agree on a metered service, evidence requirements and delegated authority; compare against a simpler usage log or invoice. Defer if there is no material unmet need. |
-| Billable-unit adapter | Only after that demand gate: bind accepted terms, exact occurrence set, retry/deduplication policy, calculation version, units, rounding, corrections and totals. RE-A9 and independent arithmetic vectors must pass. |
+| Billable-unit adapter | Only after that demand gate: bind accepted terms, exact occurrence set, retry/deduplication policy, calculation version, units, rounding, corrections and totals. the billing-arithmetic acceptance controls and independent arithmetic vectors must pass. |
 | Settlement adapter | Only after an authorized arrangement is selected: distinguish pending, failed and confirmed outcomes, reconcile retries and preserve voluntary spending limits. No payment network or funded deployment is selected. |
 
 Receipts measure and record; downstream agreed bundling may form a billable unit.
@@ -414,23 +413,23 @@ A receipt does not force payment. These commercial extensions are not release,
 Pure-MIND migration or model-training prerequisites, and are not included as
 committed delivery checkboxes. Payment cannot buy retrieval rank or automatic trust.
 
-### Group H — Evolving memory graph (prior-art-informed, 2026-05-29)
+### Group H — Evolving memory graph (2026-05-29)
 
-Prior art: recent evolving-memory-graph research models
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Evolving-memory-graph designs model
 memory as a heterogeneous graph whose *topology* evolves in three
 stages (link-on-write → feedback-driven refinement → long-term
-consolidation), gated by a single maturity metric. SOTA reported on
-LoCoMo / Mind2Web / GAIA. The mechanism maps almost 1:1 onto our
+consolidation), gated by a single maturity metric. The mechanism maps almost 1:1 onto our
 existing `propose_update → approve → consolidate` governance flow; we
 already have the adjacent primitives (`scan` ≈ interference pruning,
 `memory_evolution`, contradiction edges). These items formalize them.
 
-**Wedge guardrail (load-bearing):** the source mutates topology
-*autonomously* from feedback (non-deterministic learned rewiring),
-which conflicts with the mind-mem auditable-provenance / bit-identity
+**Wedge guardrail (load-bearing):** mutating topology
+*autonomously* from feedback (non-deterministic learned rewiring)
+conflicts with the mind-mem auditable-provenance / bit-identity
 wedge. Every evolution step here MUST route through the existing HITL
 `propose_update`/approval gate — the source-of-truth graph never
-self-modifies. We adopt the connectivity model, not the autonomy.
+self-modifies. The connectivity model is in scope, the autonomy is not.
 
 - [x] **Typed edge layer over the block store** (shipped v4.4.0) — first-class
       `supports / contradicts / refines / supersedes / derived-from`
@@ -445,12 +444,9 @@ self-modifies. We adopt the connectivity model, not the autonomy.
 - [x] **Iterative re-compression ("sleep") — fixed-point cluster rewrite**
       — `recompaction.py` + `compressors.py` + `bench/recompaction_bench.py`
       (landed 2026-07-10; `mind_mem.recompaction`, 43 tests across
-      `test_recompaction.py` + `test_compressors.py`). Motivating prior art: recent memory-consolidation work
-      argues a *single* compression pass over context is lossy and that
-      **re-reading one's own summary and re-compressing** recovers what the first
-      pass missed (reported large accuracy gains on long-context math for small
-      models; unverified at frontier scale — treat the *mechanism*, not the
-      number, as the takeaway). The distinct piece vs the existing
+      `test_recompaction.py` + `test_compressors.py`). Motivation: a *single* compression pass over context is lossy, and
+      **re-reading one's own summary and re-compressing** is expected to recover what the first
+      pass missed (a mechanism to measure on our own corpus, not a number to repeat). The distinct piece vs the existing
       mark→merge→archive sleep cycle (Groups above): this takes a
       `find_similar` **cluster** of related blocks and re-compresses it against
       full sibling context, **looping until the rewrite is byte-identical to its
@@ -472,8 +468,7 @@ self-modifies. We adopt the connectivity model, not the autonomy.
         (`--model <echo|ollama-tag> --clusters N --db <path>`) prints a
         machine-greppable `recompaction_score: <float>` where score =
         `fact_retention * convergence_rate` over deterministic kNN clusters; an
-        autoresearch harness (`config.mind-recompaction.yaml` +
-        `program.mind-recompaction.md` + `run_mind_recompaction.sh`, a 4-stage
+        internal evaluation harness (a 4-stage
         gated evaluator: lint/type → test suites → echo-control-must-be-1.0 →
         measure) drives it against the real ~1469-block corpus to optimize the
         loop + compressor prompt.
@@ -487,7 +482,7 @@ self-modifies. We adopt the connectivity model, not the autonomy.
         path is enabled, and the before/after recall benchmark remains open.
       - [ ] a **before/after recall benchmark on our own corpus** (gate on the
         LoCoMo item below) — the retention bench measures fact preservation, not
-        end-to-end recall; do not take the reported accuracy gain on faith,
+        end-to-end recall; do not assume an accuracy gain on faith,
         measure recall on the governed corpus.
       - [ ] **`mind-mem:4b` retrain decision.** Empirical finding (live bench run
         2026-07-10): 4B **converges** — reaches a fixed point in ~2 passes and
@@ -499,11 +494,11 @@ self-modifies. We adopt the connectivity model, not the autonomy.
         reproduces it (fixed point) **and** (2) recall over the merged block
         answers every question the source blocks answered. Decide use-as-is vs
         narrow retrain once the recall benchmark above lands.
-      **Naestro warning (load-bearing):** do NOT port this to the
-      Naestro vault as-is — its append-only + provenance-chain guarantee forbids
+      **Warning (load-bearing):** do NOT port this as-is to a downstream
+      append-only, provenance-chained vault — such a vault forbids
       in-place rewrite; a correct port appends a superseding block with a
       back-pointer, i.e. a materialized view, not "sleep".
-- [x] **LoCoMo recall benchmark** (harness shipped v4.4.0; full-corpus run measured on a quiet node) — adopt as a standing mind-mem eval so
+- [x] **LoCoMo recall benchmark** (harness shipped v4.4.0; full-corpus run measured on an idle machine) — adopt as a standing mind-mem eval so
       recall quality is a number, not a vibe. **Do first** (cheapest,
       gives a baseline for everything else here).
 
@@ -527,8 +522,8 @@ The gap, confirmed by grep not guessed: `graph_add_edge` /
 `agent_bridge.py:281`, and `mcp/tools/core.py:62` — **never inside the
 `propose_update`/`approve_apply` write path**. The rich typed graph is
 populate-on-demand; nothing extracts entities/relations when a block is
-written. (Based on recent research (verify claims, revision and artifact rights before reproduction). A case-based `(question,plan,reward)` memory design that was checked has *no* graph model — nothing to port. We adopt the entity/relation/observation pattern's one real modeling idea
-below, no code.)
+written. (Based on recent research (verify claims, revision and artifact rights before reproduction). The entity/relation/observation pattern's one real modeling idea
+is adopted below, no code.)
 
 - [ ] **Auto-extract edges on the write path (HITL-gated)** — wire
       lightweight entity/relation extraction (generalize the
@@ -583,22 +578,17 @@ below, no code.)
       `metrics.determinism.decision_fingerprint`. Publishing any of these is a
       separate gated decision, not a side effect of running the harness.
 
-### Group I — Feedback-quality recall scoring (prior-art-informed, 2026-06-20)
+### Group I — Feedback-quality recall scoring (2026-06-20)
 
-Prior art: recent scaling-law research on agent harnesses argues that
-agent success scales not with raw compute (tokens, tool calls) but with
+Agent success is expected to scale not with raw compute (tokens, tool calls) but with
 **how efficiently a budget is converted into durable, task-sufficient
-feedback**. The headline coordinate credits a piece of feedback only
+feedback**. The coordinate used here credits a piece of feedback only
 when it is **informative ∧ valid ∧ non-redundant ∧ retained for
 subsequent decisions**, and the best predictor *normalizes that quantity
-by task demand*. Reported separation is stark: raw tokens / tool calls
-predict task outcome at R²≈0.33 / 0.42; the four-criteria coordinate
-normalized by task demand reaches R²≈0.99 with an oracle and R²≈0.92 on
-mixed real traces (≈0.85 on a prospective holdout); holding cost and
-tool calls *fixed*, improving feedback quality alone moves success from
-0.27 → 0.90.
+by task demand*. Any separation between this coordinate and raw token or
+tool-call counts is a hypothesis to measure on our own traces, not a result of ours.
 
-**Why this is ours to steal.** mind-mem *is* the retention leg of that
+**Why this fits mind-mem.** mind-mem *is* the retention leg of that
 formula — "feedback retained for subsequent decisions" is a one-line
 argument for why a governed memory store exists. We already implement
 two of the four criteria: **non-redundant** (RRF dedup in
@@ -644,17 +634,17 @@ ships as a versioned config, like any other governed change.
       (`tests/test_validity_gate.py`).
 - [x] **Feedback-quality → downstream-success bench** — shipped v4.9.1 (`benchmarks/feedback_success_bench.py`; 48 deterministic episodes, starved 0.00 → sufficient 1.00 at matched budget). **Completes Group I.** Originally: add a standing
       eval that predicts agent task-failure from recall feedback-quality
-      coordinates (their headline method), proving mind-mem *improves
+      coordinates (the headline method), proving mind-mem *improves
       agent success*, not just retrieval scores. Pairs with the LoCoMo /
       reproducible-benchmark items in Group H; the matched-budget
-      0.27 → 0.90 framing is the pitch slide.
+      framing is the pitch slide.
 
-> Based on recent scaling-law research (verify claims, revision and artifact rights before reproduction).
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
-### Group J — Client-side anticipation cache + tool-output offload (prior-art-informed, 2026-07-03)
+### Group J — Client-side anticipation cache + tool-output offload (2026-07-03)
 
-Prior art: recent hosted agent-memory tooling ships two client-side
-patterns we lack, both aimed at the same goal — **keep bytes out of the
+Two client-side
+patterns are missing here, both aimed at the same goal — **keep bytes out of the
 round-trip / out of the context window**. (1) An *anticipation cache*: a
 local TTL-scoped bundle store fronted by a cheap BM25 lookup, so likely-
 relevant context is served locally at sub-round-trip latency instead of
@@ -664,7 +654,7 @@ novel-term ratio exceeds a threshold (the local corpus can't answer it →
 fall through to the source), with a corpus-size floor so the ratio isn't
 dominated by stopwords on a cold cache.
 
-**Why this is ours to steal.** mind-mem already has the *hard* half — the
+**Why this fits mind-mem.** mind-mem already has the *hard* half — the
 governed store, the federation transport (a self-hosted Postgres+Redis node), and
 the idle machinery (`prefetch` / `speculative_prefetch`, the learned
 co-retrieval graph). What we lack is the *consumer* pattern that turns
@@ -716,32 +706,32 @@ dropped-line counts are logged.
       Closes the biggest single context sink for the `mind` repo
       (247 test binaries). **The real build** of the three.
 - [x] **One-command federation connect (`mind-mem connect`)** — the only **SHIPPED 2026-09-02 in `a4a1759`** — `src/mind_mem/federation_connect.py` (343 lines): `build_federation_config()` does an immutable deep-copy merge, `connect()` writes the config atomically at 0600. Verified at HEAD 2026-09-07.
-      onboarding gap vs. hosted "shared context across all CLIs" comps:
+      onboarding gap (no one-command join to a shared context across CLIs):
       a wrapper that wires a new CLI into the self-hosted federation
       (Postgres+Redis DSN) without hand-editing config. We already own
       the shared-context substrate; this is the frictionless join.
 
-> Based on recent research on agent-memory tooling (verify claims, revision and artifact rights before reproduction).
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
-### Group K — Graph-from-text construction + edge-grounded recall (prior-art-informed, 2026-07-24)
+### Group K — Graph-from-text construction + edge-grounded recall (2026-07-24)
 
-Prior art: a recent structured-knowledge-graph-from-unstructured-text
-pipeline builds a queryable entity/relation graph entirely from
-schema-constrained LLM calls (no trained NER / relation-classifier),
-resolves surface-form variants into canonical nodes via LLM clustering,
-and answers multi-hop questions where **every claim cites the specific
-edge + source document that supports it**. It maps almost 1:1 onto our
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+A queryable entity/relation graph can be built from unstructured text
+with schema-constrained LLM calls (no trained NER / relation-classifier),
+with surface-form variants resolved into canonical nodes,
+and multi-hop questions answered so that **every claim cites the specific
+edge + source document that supports it**. This maps almost 1:1 onto our
 existing graph surface (`block_lineage.add_block_edge`,
 `mcp/tools/graph.{graph_add_edge,graph_query,traverse_graph}`,
 `retrieval_graph`, `ontology` typed entities) — these items formalize
 the construction + grounding half we don't yet have.
 
-**Wedge guardrail (load-bearing):** the source's resolution/merge and
-edge-confidence steps are *autonomous* LLM judgments. Every graph
+**Wedge guardrail (load-bearing):** autonomous LLM judgments for resolution/merge and
+edge confidence are not accepted. Every graph
 mutation here MUST route through the existing HITL `propose_update` /
 approval gate — the source-of-truth graph never self-modifies from an
-un-reviewed model call. We adopt the construction mechanics + the
-edge-grounded verdict; we keep our auditable-provenance / bit-identity
+un-reviewed model call. The construction mechanics and the
+edge-grounded verdict are in scope; our auditable-provenance / bit-identity
 wedge (the model call is an injected `Callable`, so the loop / digest /
 retention floor prove out with zero API calls in CI, same discipline as
 Group H recompaction).
@@ -774,7 +764,7 @@ Group H recompaction).
       calibrated-confidence signal per edge so recall + the contradiction
       gate weight evidence instead of treating all edges as equal.
       Converges with the SIGNALS.md conformal-calibration / calibrated-
-      confidence direction (same idea, second source). Sidecar only —
+      confidence direction. Sidecar only —
       never in the sealed audit-hash preimage.
 - [x] **Schema versioning alongside the graph** *(SHIPPED — `graph_schema.py` (203 lines); `stamp` / `version_of` imported at `knowledge_graph.py:57-58` and applied at both edge doors. Ticked 2026-09-06)* — version entity-type /
       predicate / extraction-prompt changes with the graph so blocks
@@ -789,13 +779,11 @@ Group H recompaction).
       recompaction fixed-point + injected-compressor machinery; emits as
       a `propose_update`, never a direct write.
 
-> Based on recent research (verify claims, revision and artifact rights before reproduction).
-
 #### K.0 — Graph population is the bottleneck, not graph capability (2026-07-27)
 
-Triggered by an external "graph engineering" workflow board (ingest → entity
+Triggered by a review of a typical graph-engineering pipeline (ingest → entity
 extraction → graph build → hybrid index → GraphRAG query → agent memory →
-multi-agent swarm → autonomous refresh) evaluated against what we actually run.
+multi-agent swarm → autonomous refresh) against what we actually run.
 Seven of its eight stages are already shipped here or in the surrounding stack.
 The audit's real finding was not a missing feature — it was that **the graph we
 already built is nearly empty**, so the shipped capability is invisible in
@@ -809,7 +797,7 @@ workspace, not read from docs):
   `part_of` (13), `authored_by` (11).
 - Multi-hop traversal **works**: `graph_query(entity="mind-mem", depth=3,
   direction="both")` returns real 2-hop paths
-  (`mind-mem → starga inc → mind-law`, and a second 2-hop path through a knowledge-graph entity to `mindc`).
+  (`mind-mem → entity-a → entity-b`, and a second 2-hop path through a knowledge-graph entity to `mindc`).
 - `extraction.enabled: true`, backend `ollama`, model `mind-mem:4b`.
 
 The deeper finding (code audit, 2026-07-27): the graph was not merely
@@ -887,7 +875,7 @@ a completed live-corpus run or approval of extracted edges.
       auto-enable defaults (zero behavior change), alongside
       `retrieval.kg_fusion: {enabled: false}`.
 
-**Not adopted from the source board.** Neo4j — our SQLite incidence tables
+**Not adopted from that pipeline.** Neo4j — our SQLite incidence tables
 already carry typed predicates and a real temporal model, and the dependency
 buys nothing we lack. Its "agent memory" and "multi-agent swarm" stages are
 mind-mem and the Naestro scheduler respectively, both shipped. Its "autonomous
@@ -949,7 +937,7 @@ milestone in the MIND compiler roadmap.
 **Sizing summary** (genuine remaining work):
 
 - **Small (1–3 day items, ship-this-month):** audit headers, public/private workspaces, peer allowlist, token rotation, time-bounded recall, time-travel/as_of, OpenAPI specs, vocabulary-bound fields, Group J `mind-mem connect`
-- **Medium (1–3 weeks):** TLS 1.3 + cert pinning, mTLS service-to-service, AI lint with auto-fix, audit attribution ContextVar fix, FastAPI request.state, migration importers, plugin SDK, cost metering, Group I per-hit feedback-quality credit + recall-sufficiency score, Group J tool-output offload store + anticipation-cache consumer
+- **Medium (1–3 weeks):** TLS 1.3 + cert pinning, mTLS service-to-service, lint with auto-fix, audit attribution ContextVar fix, FastAPI request.state, migration importers, plugin SDK, cost metering, Group I per-hit feedback-quality credit + recall-sufficiency score, Group J tool-output offload store + anticipation-cache consumer
 - **Large (multi-month):** local visual viewer (`mm view` web UI), conversational chat layer, Kubernetes operator, managed-service console, Byzantine consensus, Pure-MIND port (gated on `mindc` C-ABI maturity)
 - **Long-horizon / research (post-v4):** Pure-MIND port completion, [CAUSAL]/[SKILL]/[VISUAL] block types, ActivityPub interop, edge deployment, Group I validity-gated fusion + feedback-quality→success bench
 
@@ -1106,7 +1094,7 @@ milestone in the MIND compiler roadmap.
 
 > Three STARGA projects converge: **MIND-Law** governance primitives + **mind-inference** acceleration + **MIND-Mem** retrieval.
 >
-> Theme: The first AI memory system with **cryptographically verifiable governance** and **hardware-accelerated hot paths**.
+> Theme: A Super Intelligence (SI) memory system with **cryptographically verifiable governance** and **hardware-accelerated hot paths**.
 >
 > Versions follow PEP 440 (what PyPI actually accepts). The alpha → beta →
 > rc → final progression maps to the milestone labels Cryptographic
@@ -1160,7 +1148,7 @@ milestone in the MIND compiler roadmap.
 
 **Goal:** Make retrieval axis-aware. Every recall declares its observation basis, results include axis metadata, and the system can rotate axes for higher-confidence results.
 
-**Spec:** `specs/observer-dependent-cognition.md`
+**Spec:** the items below.
 
 ### Axis-Aware Retrieval
 - [x] `ObservationAxis` enum (lexical, semantic, temporal, entity_graph, contradiction, adversarial) + `AxisWeights` vector
@@ -1197,8 +1185,8 @@ milestone in the MIND compiler roadmap.
   per-vector uniform min-max scalar quantiser whose own docstring calls the format a
   placeholder for the rotation + learned-codebook + residual-correction scheme the
   name implies, it has zero consumers in `src/`, and its stated invariant is that it
-  never touches the recall path. Blocker: the codec upgrade must land first (private
-  research notes, not cited here); unblocking step = swap `turbo_quant`'s channel
+  never touches the recall path. Blocker: the codec upgrade must land first;
+  unblocking step = swap `turbo_quant`'s channel
   encoder behind its existing format byte, then give the prefix cache an
   embedding-valued tier to compress. Tracked.
 
@@ -1266,14 +1254,13 @@ Release criteria:
 
 ## v2.1.0 — Retrieval That Learns From User Interaction ✅ Released 2026-04-13 — all boxes checked in v2.8.0
 
-> **Basis:** recent research on training agent behaviour directly from natural-language
-> interaction (verify claims, revision and artifact rights before reproduction).
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 >
 > Theme: MIND-Mem learns from every user interaction — corrections, re-queries, and rephrased searches become training signals that improve retrieval quality over time.
 
 ### Next-State Signal Recovery for Retrieval
 - [x] **Evaluative signal capture** — detect user re-queries (same intent, different phrasing) as negative feedback on previous recall
-- [x] **Directive signal extraction** — when user rephrases a query, extract the delta as a correction hint (OPD-style)
+- [x] **Directive signal extraction** — when user rephrases a query, extract the delta as a correction hint
 - [x] **Signal taxonomy**: re-query = "result was wrong", refinement = "result was incomplete", explicit feedback = "that's not what I meant"
 - [x] **Signal store** — append-only JSONL log of (query, result, next_state, signal_type, timestamp)
 
@@ -1281,12 +1268,12 @@ Release criteria:
 - [x] **Local embedding model** — Qwen3-Embedding fine-tunable via LoRA on user interaction signals
 - [x] **Local reranker** — ms-marco-MiniLM fine-tunable on (query, passage, user_feedback) triples
 - [x] **Online training loop** — async: retrieval serves live, trainer updates model weights in background
-- [x] **Graceful weight swap** — new weights loaded without interrupting active recalls (SGLang-style)
+- [x] **Graceful weight swap** — new weights loaded without interrupting active recalls
 - [x] **Fallback** — if fine-tuned model degrades, auto-revert to base weights (governance-gated)
 
 ### Calibration Feedback Loop v2 (upgrade existing)
 - [x] **Per-block quality scores** feed into RL reward signal (existing infra → training signal)
-- [x] **Intent router adaptation** gains token-level OPD supervision (not just confidence weight adjustment)
+- [x] **Intent router adaptation** gains token-level supervision (not just confidence weight adjustment)
 - [x] **A/B eval** — fine-tuned vs base model on held-out queries, auto-promote if MRR improves
 
 ### Metrics
@@ -1299,7 +1286,7 @@ Release criteria:
 ## v2.2.0 — Knowledge Graph Layer ✅ Released 2026-04-13 — all boxes checked in v2.8.0
 
 > Theme: Relationships between facts are as retrievable as facts themselves.
-> Basis: recent research and practice on context-core architectures (verify claims, revision and artifact rights before reproduction).
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 ### Entity-Relationship Graph Store
 - [x] **Graph backend** — pluggable: SQLite-based adjacency table (default), Neo4j, FalkorDB (optional)
@@ -1325,7 +1312,6 @@ Release criteria:
 ## v2.3.0 — Context Cores: Portable Memory Bundles ✅ Released 2026-04-13 — all boxes checked in v2.8.0
 
 > Theme: Docker for agent knowledge. Build once with a powerful model, deploy anywhere.
-> Ref: TrustGraph Context Core concept
 
 ### Context Core Format
 - [x] **Bundle spec** — single archive (.mmcore) containing: blocks, graph edges, vector index, retrieval policies, ontology schema, metadata manifest
@@ -1350,11 +1336,9 @@ Release criteria:
 
 > Theme: Active forgetting, token-aware packing, and multi-modal memory.
 >
-> **Cross-ref:** an internal `consolidator.mind` module (2026-03-31) implements the idle-time consolidation
-> cycle for belief graphs (merge similar, resolve contradictions, promote repeated observations,
-> decay stale). `write_discipline.mind` enforces the write-then-index invariant so failed writes
-> never pollute the retrieval index. Both modules integrate with MIND-Mem via FFI. The v2.4.0
-> features below formalize what those modules already enforce at the cognitive daemon level into
+> **Scope:** the v2.4.0 features below formalize idle-time consolidation (merge similar,
+> resolve contradictions, promote repeated observations, decay stale) and the
+> write-then-index invariant, so failed writes never pollute the retrieval index, in
 > MIND-Mem's own API surface.
 
 ### Active Cognitive Forgetting
@@ -1605,7 +1589,7 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
 - [x] **Tier TTL/LRU decay** — `TierManager.run_decay_cycle()` demotes idle blocks and evicts never-accessed WORKING-tier blocks; wired into compaction alongside promotion; `max_idle_hours` + `ttl_hours` on `TierPolicy` (GH #502, 10 tests)
 - [x] **Adversarial corpus harness** — 16 tests covering NUL injection, NaN smuggling, forged v1 hashes, SQL-flavour queries, oversized metadata (GH #507)
 - [x] **Governance concurrency stress harness** — new `pytest -m stress` marker; 5 tests exercising N concurrent writers on audit_chain, hash_chain_v2, memory_tiers, evidence_objects (GH #506)
-- [x] **16-client AI hook installer** — registry-driven `hook_installer.py`; new agent registrations: `openclaw`, `nanoclaw`, `nemoclaw`, `continue`, `cline`, `roo`, `zed`, `copilot`, `cody`, `qodo` in addition to existing `claude-code`, `codex`, `gemini`, `cursor`, `windsurf`, `aider` (28 tests)
+- [x] **16-client agent hook installer** — registry-driven `hook_installer.py`; new agent registrations: `openclaw`, `nanoclaw`, `nemoclaw`, `continue`, `cline`, `roo`, `zed`, `copilot`, `cody`, `qodo` in addition to existing `claude-code`, `codex`, `gemini`, `cursor`, `windsurf`, `aider` (28 tests)
 - [x] **`mm detect` / `mm install` / `mm install-all`** CLI commands with auto-detection
 - [x] **End-to-end memory test suite** — 9 tests: seeded corpus recall, contradiction lifecycle, audit chain round-trip, v3 evidence chain, field audit, tier promotion, snapshot restore, governance bench
 
@@ -1656,7 +1640,7 @@ read the repo, the PyPI page, or the skill files.
   `pytest --collect-only` and `@mcp.tool` decorator count). Removed
   stale "release local (no Actions)" badge — GitHub Actions is
   re-enabled on the repository.
-- [x] **CLAUDE.md refresh** — v1.9.1 → v3.1.2 header. Architecture
+- [x] **Contributor guide refresh** — v1.9.1 → v3.1.2 header. Architecture
   section now reflects current subsystems: at-rest encryption, tier
   decay, governance alerting, audit-integrity patterns,
   `mind-mem-4b` local model, native-MCP integration for 16 clients.
@@ -1669,7 +1653,7 @@ read the repo, the PyPI page, or the skill files.
   fix and the pre-3.1.1 auto-migration on re-install.
 - [x] **Skill file** — test count 2180 → 3610 and MCP tool
   inventory 19 → 57 in
-  `.agents/skills/mind-mem-development/SKILL.md`.
+  the developer skill file.
 - [x] **Release pipeline** — Actions re-enabled, OIDC trusted
   publishing working end-to-end via `.github/workflows/release.yml`
   on tag push `v*` (first fully automated release since account-wide
@@ -1697,8 +1681,8 @@ Closed the production-readiness gap. Everything local-first but horizontal-ready
 
 ### Structural-debt cleanup (from the 2026-04-18 audit)
 
-Four code-health items surfaced by the architectural audit
-(`AUDIT_FINDINGS_FOR_CLAUDE.md`). Scoped into v3.2.0 because each is
+Four code-health items surfaced by the architectural audit.
+Scoped into v3.2.0 because each is
 a prerequisite for the production-deployment work above:
 
 - [x] **Decompose `src/mind_mem/mcp_server.py`** — broken into the
@@ -1724,16 +1708,16 @@ a prerequisite for the production-deployment work above:
 
 ### Security hardening pass (from 2026-04-28 audits)
 
-Two parallel audits ran on v3.1.8 — `threat-modeler` (STRIDE on
-governance + apply engine + local backends) and `api-security`
-(MCP wire surface + REST layer + crypto). Reports archived at
+Two parallel reviews ran on v3.1.8: a STRIDE threat model of
+governance + apply engine + local backends, and an API security review of
+the MCP wire surface, REST layer and crypto. Reports archived at
 `security/threat-model-2026-04-28.md` and
 `security/api-security-2026-04-28.md`.
 
 **Goal:** tight security defaults for the localhost threat model
 without making MIND-Mem painful to run. Every item below has its
-UX cost noted; "don't-bother" items are explicit so future-us
-doesn't accidentally implement them.
+UX cost noted; "don't-bother" items are explicit so
+they are not implemented by accident.
 
 #### Must fix in v3.2.0 (zero-or-low UX cost, high impact)
 
@@ -1909,7 +1893,7 @@ multi-tenant scale)
 #### Don't bother (would hurt UX more than they help)
 
 These came up in audit and were explicitly rejected. Captured here
-so a future review pass doesn't accidentally re-litigate them.
+so they are not re-litigated by accident.
 
 - **CSRF tokens on REST.** Bearer-token auth + browser same-origin
   policy already block cross-origin POST.
@@ -2069,11 +2053,7 @@ file.
   resolved environment, with a following step that fails when the audit set
   comes back empty, so the vacuous green cannot silently return.
 
-  **THE ACTUAL CVE VERDICT, measured 2026-09-07 once `pip-audit` was repaired.**
-  The local `pip-audit` shim was itself broken (`ModuleNotFoundError: No module
-  named 'pip_audit'` — a `#!/usr/bin/python3` shebang against an interpreter
-  that does not have it; `mypy` had the same defect). Repaired to python3.12,
-  which is where both are installed.
+  **THE ACTUAL CVE VERDICT, measured 2026-09-07 with `pip-audit` against the python3.12 CI environment.**
 
   Scoped to **mind-mem's own `[all]` closure — 79 packages, not the 538 in the
   shared dev environment** — eight carry advisories:
@@ -2098,10 +2078,8 @@ file.
   **`aiohttp` is genuinely absent from the closure**, so that half of this
   item's original statement was and remains correct.
 
-  Note two authlib installs exist on this box: python3.14 has 1.7.2, python3.12
-  has 1.6.8. The CI gate and the test suite run python3.12, so **1.6.8 is the
-  version that matters** — an earlier note in this session read the 3.14 copy
-  and understated the exposure.
+  The CI gate and the test suite run python3.12, so **1.6.8 is the
+  version that matters**; reading a python3.14 install would understate the exposure.
 
   The versions in this historical table describe the original exposure, not
   the current resolved environment. The verified 2026-09-14 audit above
@@ -2164,11 +2142,11 @@ Projected v3.3.0 overall with Tier-1+2 shipped: **74-76 (same model as answerer 
 
 ### Other v3.3.0 items (not primarily LoCoMo-score-driven)
 
-- [x] **Expanded typed-edge taxonomy** (LeanKG-inspired) — shipped via evidence_bundle relation extraction (`96a3ae6`). The typed relations ``cites`` / ``derives_from`` / ``depends_on`` / ``tested_by`` / ``supersedes`` / ``superseded_by`` / ``relates_to`` are extracted into the Relation records the EvidenceBundle produces. The graph traversal infrastructure itself is in `graph_recall.py` (`2c55ec3`). Impact-analysis queries now answerable via graph + bundle composition.
+- [x] **Expanded typed-edge taxonomy** — shipped via evidence_bundle relation extraction (`96a3ae6`). The typed relations ``cites`` / ``derives_from`` / ``depends_on`` / ``tested_by`` / ``supersedes`` / ``superseded_by`` / ``relates_to`` are extracted into the Relation records the EvidenceBundle produces. The graph traversal infrastructure itself is in `graph_recall.py` (`2c55ec3`). Impact-analysis queries now answerable via graph + bundle composition.
 - [x] **Probabilistic truth score** — shipped in `src/mind_mem/truth_score.py` (commit `e98c144`). Bayesian posterior ``prior × age_decay − contradiction_mass + access_bonus``, clamped [0.01, 0.99]. Exposed via ``annotate_results(results, contradiction_graph=…)``; caller surfaces as ``block.truth_score``. Feeds into EvidenceBundle confidence. 22 tests.
 - [x] **Streaming ingest + back-pressure queue** — shipped in `src/mind_mem/streaming.py` (commit `9956b7a`). Bounded mpsc deque with drop-oldest policy + per-client token bucket. ``build_queue_from_config`` opt-in via ``streaming.enabled``. Thread-safe multi-producer. 14 tests including a 4-thread concurrency test.
 - [x] **Consensus voting** — shipped in `src/mind_mem/consensus_vote.py` (commit `f644096`). ``reach_consensus(votes, quorum_threshold, min_votes)`` returns a typed ``ConsensusDecision(winner, margin, confidence, reason, vote_counts)``; trust weights pulled from ``Vote.trust_weight`` or ``namespaces.<id>.trust_weight``; 0-weight excludes. **Wired 5.0.1** into `conflict_resolver.analyze_contradiction`'s `manual_review` fallback behind `governance.consensus.enabled` (default off); votes read from `intelligence/VOTES.md` through `admit_corpus`, winner staged as a `pending-review` proposal, never applied. 41 tests.
-- [~] **mind-mem-4b v2 retrain — rebase to a newer 4B base + catch up to the current surface** — **In progress since early October 2026; this supersedes the 2026-08-18 deferral below.** — training recipe + data generators shipped (`docs/mind-mem-4b-v2-training-recipe.md`, `benchmarks/generate_dispatcher_examples.py`, `benchmarks/generate_retrieval_examples.py`). **NOT required by the v4.5.0 recall-noise fix or the v4.6.0 validity gate** — both are backend / flag-gated and add no MCP tool, and the 4b is only the swappable KG-extraction/dispatch model (recall + hybrid *scoring* is the `mind/*.mind` kernels + Python, never the 4b). The refresh is warranted because the current 4b was trained knowing **83** tools while the live surface is now **107** (the typed-edge KG tools — `propose_edge` / `approve_edge` / `reject_edge` / `list_edge_proposals` / `entity_add_observation` — landed in v4.3/v4.4 *after* the 4b was trained). Proposed model = **full retrain on a newer 4B base**, subject to verifying the base checkpoint's availability and suitability before training (current base: the previous 4B base) over the surface + v3.2.x dispatchers + v3.3.0/v4.x retrieval shapes (incl. the validity-gate config, OKF v0.2, and hybrid fusion-provenance fields) + LoCoMo replay. **Sequencing:** the 2026-08-18 deferral is superseded. The retrain runs in this release on a frozen render of the current surface, and the Pure-MIND port follows in the next release. The current 4b remains the swappable KG-extraction/dispatch model (never on the recall-scoring path — that is the `mind/*.mind` kernels + Python). The runtime continues to execute its registered tools, but the checkpoint's evaluation does not establish dispatch competence over the full current surface; the 83-versus-107 counts alone are not a tool-set compatibility proof. The current training-readiness corpus is development data with evaluation-target overlap; it does not establish an independent holdout or a retrain result. The rented-GPU run (about $55, 8-12 hours) runs on operator approval.
+- [~] **mind-mem-4b v2 retrain — rebase to a newer 4B base + catch up to the current surface** — **In progress since early October 2026; this supersedes the 2026-08-18 deferral below.** — training recipe + data generators shipped (`docs/mind-mem-4b-v2-training-recipe.md`, `benchmarks/generate_dispatcher_examples.py`, `benchmarks/generate_retrieval_examples.py`). **NOT required by the v4.5.0 recall-noise fix or the v4.6.0 validity gate** — both are backend / flag-gated and add no MCP tool, and the 4b is only the swappable KG-extraction/dispatch model (recall + hybrid *scoring* is the `mind/*.mind` kernels + Python, never the 4b). The refresh is warranted because the current 4b was trained knowing **83** tools while the live surface is now **107** (the typed-edge KG tools — `propose_edge` / `approve_edge` / `reject_edge` / `list_edge_proposals` / `entity_add_observation` — landed in v4.3/v4.4 *after* the 4b was trained). Proposed model = **full retrain on a newer 4B base**, subject to verifying the base checkpoint's availability and suitability before training (current base: the previous 4B base) over the surface + v3.2.x dispatchers + v3.3.0/v4.x retrieval shapes (incl. the validity-gate config, OKF v0.2, and hybrid fusion-provenance fields) + LoCoMo replay. **Sequencing:** the 2026-08-18 deferral is superseded. The retrain runs in this release on a frozen render of the current surface, and the Pure-MIND port follows in the next release. The current 4b remains the swappable KG-extraction/dispatch model (never on the recall-scoring path — that is the `mind/*.mind` kernels + Python). The runtime continues to execute its registered tools, but the checkpoint's evaluation does not establish dispatch competence over the full current surface; the 83-versus-107 counts alone are not a tool-set compatibility proof. The current training-readiness corpus is development data with evaluation-target overlap; it does not establish an independent holdout or a retrain result. The full run needs one GPU for about 8-12 hours.
 
 **Estimated (v3.3.0):** ~2400 lines retrieval (Tier 1+2+3) + ~2000 lines web UI + ~2 GPU-days retrain. New optional extras: `mind-mem[reasoning]`, `mind-mem[streaming]`, `mind-mem[rerank-ensemble]` (Tier 4).
 
@@ -2196,7 +2174,7 @@ Total: +117 regression tests, 3758 passing as of 2026-04-20.
 ## v3.7.0 — External-Audit Response ✅ Released 2026-05-01
 
 Closes the nine findings from the 2026-05-01 external audit
-(tracked internally in the audit report).
+(see `docs/audit_response.md`).
 Single `BREAKING` change: HTTP/REST authentication now fails CLOSED
 when no token is configured.
 
@@ -2288,7 +2266,7 @@ require zero changes.
 
 ## v3.8.0 — Model Safety Audit (complete)
 
-Hardening thread motivated by incidents in the broader AI ecosystem:
+Hardening thread motivated by incidents in the broader agent ecosystem:
 malicious HuggingFace model drops that ship remote-code-execution
 payloads via `trust_remote_code` / `auto_map` / pickle imports.
 
@@ -2546,7 +2524,7 @@ Skipped in favour of the v4.0.0 retrain. Tracked here for history.
 ### Out of scope for v3.12.0
 
 - Networked mesh / federated recall — v4.0
-- Streaming consensus mixer — stays in the private agent layer
+- Streaming consensus mixer — not in scope for MIND-Mem
 - gRPC transport — v4.0
 - Sharded Postgres — v4.0
 
@@ -2558,7 +2536,7 @@ behavior is config-gated everywhere.
 ## v4.0.0 — Network-native memory + knowledge graph + compliance primitives
 
 The v4.0 picture turns mind-mem from a single-host library into a
-network-native substrate for AI agents to share governed memory over the
+network-native substrate for agents to share governed memory over the
 public internet. Three concurrent threads:
 
 - **Cognition** — three-tier memory with surprise-weighted retrieval and a
@@ -2607,7 +2585,7 @@ multi-tenancy thread is also tracked as issue [#505].
 ### C. Knowledge graph governance / UX (partial — 5 items open)
 
 - [x] **Idle-only background ingest** — `src/mind_mem/daemon.py` + `inbox.py` ship; opt-in via `mind-mem.json` `watch.enabled`; resource-capped.
-- [x] **AI lint with auto-fix** — SHIPPED. `lint_autofix` at `mcp/tools/lint.py:111`, exported in `__all__`, ACL-classified ADMIN at `mcp/infra/acl.py:88`. Ticked 2026-09-06; this box and the `[x]` entry above it made contradictory claims about the same tool, and both were wrong.
+- [x] **Lint with auto-fix** — SHIPPED. `lint_autofix` at `mcp/tools/lint.py:111`, exported in `__all__`, ACL-classified ADMIN at `mcp/infra/acl.py:88`. Ticked 2026-09-06 after the checkbox and the entry above it were found to make contradictory claims about the same tool; both were wrong.
 - [x] **Contradiction state machine** — `detected → review_ok → resolved` / `pending_fix` lifecycle ships in `governance` engine.
 - [x] **Self-healing index** — `mm doctor` triggers integrity check + repair; background reindex runs in idle windows.
 - [x] **Local visual viewer** — shipped in 5.0.3: `mm view` serves packaged local search and graph inspection with stdlib HTTP and JavaScript. It applies corpus/namespace admission, binds only loopback, and opens graph data read-only. Focused independent review, real socket controls and combined interface tests cover the implementation. See [the viewer contract](docs/local-viewer.md).
@@ -2846,7 +2824,7 @@ v3.9 hash-of-code invalidation + v3.10 governance drift detection are the operat
 - No new block types without contradiction-handling story — every type must specify how it conflicts with existing types and how that conflict is resolved
 - No silent retrieval mode changes that affect provenance — all changes traceable to a versioned policy
 - No "more substrates = better" decisions without measured improvement on adversarial-memory + Jepsen-style stress tests
-- No retirement of an invariant before separation strategies have been exhausted (matches MIND-Law Phase B addendum discipline)
+- No retirement of an invariant before separation strategies have been exhausted (matches the governance layer's addendum discipline)
 
 Acceptance gate: every new feature cites IFR component strengthened, law of evolution followed or forbidden, separation strategy for likely contradictions, and anti-pattern avoided.
 
@@ -2952,8 +2930,7 @@ raw fusion rank.
 - **Status:** Planned. Composes over the existing `recall.py` fusion path and the
   `retrieval_diagnostics` surface; no new storage, no change to the deterministic
   ranking.
-- **Method note — conformal prediction as the calibrator (prior-art shape observed
-  2026-07-05).** The reliability-curve fit above should be a **conformal-prediction
+- **Method note — conformal prediction as the calibrator (2026-07-05).** The reliability-curve fit above should be a **conformal-prediction
   calibration**: sort nonconformity scores over a labeled recall calibration set and
   take the (1−α)(n+1)/n quantile — a distribution-free coverage guarantee that is
   **deterministic given the calibration set** (both properties the wedge already
@@ -2961,28 +2938,25 @@ raw fusion rank.
   gate with a proven bound**: "return the smallest set of memories that provably
   contains the right one at X% coverage, else say no record found." It is a ~40-line
   quantile rule, reimplemented in fixed-point in the pure-MIND core — never a
-  dependency. Prior-art shape: probabilistic-modeling libraries that ship a
-  conformally-calibrated defer/answer cascade (a distill→cascade `task` surface).
+  dependency. Based on recent research (verify claims, revision and artifact rights before reproduction).
 - **Research-watch — faithful (not just factual) calibration, training-side complement
-  (2026-07-08).** Recent research on eliciting faithful uncertainty expression from
-  language models through a metacognitive training reward (provenance recorded
-  privately). Distinction worth stealing: *factual*
+  (2026-07-08).**
+  The distinction that matters: *factual*
   calibration = "90% claimed → right 90% of the time"; *faithful* calibration = the
   stated confidence matches the model's own internal consistency (measured by sampling
-  the same answer ~N× and comparing to the confidence it emits). Their fix is a second
-  RL reward for how well the model predicts its own performance ("metacognitive
-  feedback"), reported to surpass standard RL by a wide margin on faithful calibration.
+  the same answer ~N× and comparing to the confidence it emits). A training-side fix
+  (a second RL reward for how well the model predicts its own performance) is out of scope here.
   - **The lift for mind-mem is the *evaluation lens*, not the training recipe.** The
     conformal sidecar above calibrates *retrieval* confidence (inference-time, over the
-    fusion score, distribution-free bound). That work is the *generation-time* twin: if a
+    fusion score, distribution-free bound). This is the *generation-time* twin: if a
     mind-mem answer surface ever emits a spoken confidence ("I'm fairly sure this block
     is the one"), faithful-calibration is the honest test of whether that phrase matches
     the system's actual self-consistency. It sharpens the existing "cite or say no record
     found" discipline from a rule into a measurable property.
   - **What NOT to lift.** Don't bolt an RL training loop onto the deterministic recall
     path — mind-mem's honesty rail is a *gate*, and the conformal quantile already gives
-    it a proven bound with none of RL's nondeterminism. That work is the wedge-*aligned* idea
-    (a system telling the truth about what it knows) but it's an LLM-training technique;
+    it a proven bound with none of RL's nondeterminism. Faithful calibration is the wedge-*aligned* idea
+    (a system telling the truth about what it knows) but a training recipe is an LLM-training technique;
     keep it beside the recall path, not inside it. Orthogonal to the substrate/determinism
     wedge — epistemic honesty, not execution byte-identity (the two rhyme, don't conflate).
   - **Promote-out criteria.** Only becomes work if/when mind-mem fronts an LLM answer
@@ -3015,42 +2989,36 @@ raw fusion rank.
     miss trades precision for recall and can *raise* the confident-wrong rate as the
     correct block is buried among distractors. Not forbidden — cheap to try once the
     split exists, worthless as evidence before it.
-  - **First step is a backtest, not a build.** This gap was named from an external
-    prompt, not from a defect we hit. Replay past recall complaints and count how many
+  - **First step is a backtest, not a build.** No defect of ours has shown this gap yet. Replay past recall complaints and count how many
     would have been diagnosed faster with the split in place. Zero ⇒ close this bullet
     with a dated note rather than building it. Cross-repo sibling: an item of the
-    orchestrator's roadmap (same rule, the cockpit/doc-retrieval side).
-  - **Prior art — one-class learning on the success manifold (observed 2026-07-29).**
-    A public paper attacks the *unsupervised* form of exactly this attribution problem:
+    orchestrator's roadmap (same rule, the document-retrieval side).
+  - **One-class learning on the success manifold (2026-07-29).** The *unsupervised* form of
+    this attribution problem can be attempted without failure labels:
     train only on **successful** trajectories, score each step of a failed run by its
     deviation from the learned dynamics, and take the high-deviation steps as the
     error-contributing ones. No failure examples, no step-level error labels. The
     transferable primitive is the framing, not the architecture: **we have abundant
-    good recalls and no labelled corpus of bad ones**, which is the same asymmetry.
-    Learn what a good recall looks like, score deviation, abstain above threshold.
-    Under ~100 training trajectories, and 200–5000× cheaper than prompting a frontier
-    model to audit each step.
-  - **Why it lands here specifically: conformal is the load-bearing part.** The paper
-    reports two thresholding strategies over the *same* anomaly scores — a fixed top-k,
+    good recalls and no labelled corpus of bad ones**. Learn what a good recall looks
+    like, score deviation, abstain above a conformal threshold.
+  - **Why it lands here specifically: conformal is the load-bearing part.** Two
+    thresholding strategies can act on the *same* anomaly scores — a fixed top-k,
     and a conformal-prediction set with an adaptive, distribution-calibrated threshold.
-    In-domain, CP moves precision 0.321 → 0.443 while top-k keeps the higher recall
-    (0.706 vs 0.484). Same trade the conformal sidecar above is built on, arrived at
-    independently: **the quantile rule is what converts a noisy score into a usable
+    The conformal set is the same trade the conformal sidecar above is built on:
+    **the quantile rule is what converts a noisy score into a usable
     set.**
-  - **CORRECTION (same day, 2026-07-29) — this is the THIRD sighting, and the decisive
-    one is ours and already shipped.** The bullet above was first written calling this
-    a "second independent sighting" alongside the external distill→cascade note, which
-    framed conformal as something we might build. That was wrong, and an ecosystem-wide
-    check found why: **a tested conformal implementation is already working code in
-    our own research tooling, not a plan.** It implements the split-conformal quantile as the gate
-    (`conformal_threshold(calib, stratum, alpha)`, distil only when `score > tau`),
+  - **CORRECTION (same day, 2026-07-29) — the decisive implementation is ours and already
+    shipped.** The bullet above was first written as if conformal calibration were something
+    we might build. That was wrong, and an ecosystem-wide check found why: **a tested conformal
+    implementation is already working code in our own research tooling, not a plan.** It
+    implements the split-conformal quantile as the gate (distil only when `score > tau`),
     **Mondrian stratification** (per-problem-class quantiles, not one global bound),
-    cold-start abstention (`MIN_CALIB_PER_STRATUM = 20`, `MIN_BAD_PER_STRATUM = 5` —
-    below either, `tau is None` and it abstains), the conservative unbounded case
-    (rank > n_bad ⇒ `tau = +inf`, always abstain; its docstring: *"we never clamp"*),
-    and `Fraction` arithmetic with golden-parity tests so rank boundaries cannot drift
-    on float comparison. Its own docstring states the design rule we would otherwise
-    have re-derived: **"The deterministic quantile IS the gate; no LLM in this module."**
+    cold-start abstention (below 20 calibration rows or 5 bad rows in a stratum, `tau` is
+    undefined and it abstains), the conservative unbounded case (rank above the bad count
+    ⇒ `tau = +inf`, always abstain, never clamped), and exact `Fraction` arithmetic with
+    golden-parity tests so rank boundaries cannot drift on float comparison. It states the
+    design rule we would otherwise have re-derived: **the deterministic quantile is the
+    gate; no LLM sits in the calibration path.**
   - **What that changes about this section.** The question is no longer *whether* to
     adopt conformal calibration — it is **reuse-vs-reimplement**. The sidecar note above
     proposes "~40 lines reimplemented in fixed-point in the pure-MIND core"; that remains
@@ -3058,41 +3026,38 @@ raw fusion rank.
     implementation exists with cold-start and unbounded-tau semantics already worked out.
     If we reimplement, those three behaviours are the spec to match, and the golden-parity
     tests are the oracle. Do not re-solve them from scratch.
-  - **Fork check (verified 2026-07-29).** `conformal.py` appears at eight live paths
-    across private research trees and the private research pipeline. All eight are **byte-identical** (md5 `24034cf5eb89`), so the
+  - **Fork check (verified 2026-07-29).** The conformal implementation exists as
+    identical copies at several internal paths, so the
     "never fork across repos again" intent in its header is currently holding. Recorded
     because vendored-copy count is the kind of thing that silently stops being true;
     re-check before editing any copy.
-  - **The numbers that bound the ambition — read before anyone proposes wiring it to a
-    decision.** Best in-domain precision is **0.443**: more than half of flagged steps
-    are wrong. Random step-selection scores 0.284 precision — *above* both frontier-LLM
-    prompting baselines (0.233 and 0.217), so "beats a frontier model" describes a weak
-    baseline, not a strong detector. Out-of-domain it degrades hard: precision 0.184,
-    recall 0.330, and the random baseline is 0.137 — the margin narrows to a few points
-    on a cross-benchmark shift. Treat published +20% / +7% F1 as *relative to those
-    baselines*, never as an absolute standard.
+  - **The ambition is bounded — read before anyone proposes wiring it to a
+    decision.** Published in-domain precision for this style of detector is low: more than
+    half of flagged steps are wrong. Random step-selection scores *above* the frontier-LLM
+    prompting baselines, so "beats a frontier model" describes a weak
+    baseline, not a strong detector. Out-of-domain it degrades hard. The source authors'
+    own numbers are not our measurements and are not reproduced here.
   - **Therefore: diagnostic input only, never an autonomous gate.** This may inform the
     retrieval-vs-generation split (a ranked "which step looks off" hint for a human
     replaying a bad answer). It must not become an abstention trigger on its own —
-    a 0.44-precision signal driving abstention would suppress correct recalls roughly
+    a signal that is wrong more than half the time, driving abstention, would suppress correct recalls roughly
     half the times it fired, which is strictly worse than the shipped 5-signal
-    classifier. Same boundary the MIND-Law calibrated-confidence sidecar draws: the
+    classifier. Same boundary as any calibrated-confidence sidecar: the
     score informs, the gate decides, and they never merge.
   - **Sequencing.** Strictly behind the backtest above and behind the conformal sidecar.
-    If the backtest closes this bullet, this closes with it. Cross-repo: the
-    observability-only reading of the same paper belongs to naestro's agent-trajectory
-    lane, not here — mind-mem's interest is the one-class + conformal *pairing*.
-  - **Provenance rail.** Prior-art shape observed in a public paper; no code, no
-    dependency. Based on recent research (verify claims, revision and artifact rights before reproduction).
+    If the backtest closes this bullet, this closes with it. An observability-only
+    reading belongs to an agent-trajectory observability item elsewhere, not here —
+    mind-mem's interest is the one-class + conformal *pairing*.
+  - **Scope.** Idea only: no code, no dependency.
 
-## Divergent recall-path work on `autoresearch-recompact/jul10` (opened 2026-07-22)
+## Divergent recall-path work on a long-lived research branch (opened 2026-07-22)
 
 **Operational note, not a feature.** A long-lived branch is carrying recall-path
 changes that now conflict with `main`. Recorded here so it is visible before
 someone attempts the merge cold.
 
 **State as measured 2026-07-22** (`git merge-tree origin/main
-autoresearch-recompact/jul10`, exit 1):
+<branch>`, exit 1):
 
 - Branch is **11 commits ahead, 3 behind** `origin/main`; fork point
   `58034a7`, last branch commit 2026-07-10 — roughly twelve days divergent.
@@ -3113,12 +3078,6 @@ resolution: someone has to decide **which fix is the real one** and whether the
 branch's other ten commits (recompaction cleaning stages, fold attestations)
 still apply on top of the newer recall path.
 
-**Naming caveat.** The branch prefix `autoresearch-` refers to the *method* used
-to develop it (pre-registered, exp-numbered iterations), not to a home repo. This
-branch's contents are
-mind-mem product code and belong here. The prefix is misleading and cost one
-misread already — worth renaming if the branch survives.
-
 **Bearing on the attribution gap above.** `56674d8` changed the retrieval path
 *after* the attribution-gap bullet was written. Before that bullet is acted on,
 read it: "honest retrieval-source labels" may already supply part of the
@@ -3136,7 +3095,7 @@ MIND ecosystem runs on its own deterministic, byte-identical, evidence-carrying 
 wedge applied to ourselves.
 
 - **Gate:** `mind` self-host keystone complete (see the `mind` roadmap self-host track).
-- **Approach:** port via the `mind-migrator` path — to the executable MIND subset, verifying every
+- **Approach:** port through the MIND migration tooling — to the executable MIND subset, verifying every
   emitted symbol actually runs and reusing `std` primitives; no silent AOT-only stubs.
 - **Invariant:** migration preserves behavior and the cross-substrate byte-identity gate — no
   regression in determinism or the evidence chain (signing of the
@@ -3145,11 +3104,10 @@ wedge applied to ourselves.
 
 ---
 
-## Blocking-then-arbitration for entity resolution (prior art: recent working note on agentic KG practice)
+## Blocking-then-arbitration for entity resolution
 
-> Opened 2026-07-25. **Idea only — no code adopted, no dependency.** The source's own
-> numbers are modest; claims repeated about it elsewhere are not. Cite the technique,
-> never the hype.
+> Opened 2026-07-25. **Idea only — no code adopted, no dependency.**
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 **The pattern.** Resolving thousands of entity mentions by handing them all to a
 model in one prompt does not work. The disciplined form is two-stage: **cheap
@@ -3172,26 +3130,24 @@ modes are the ones already tracked as quality risks:
 Both are spot-checkable, and both are exactly the class of error the governed
 `propose_update` path exists to keep out of the store.
 
-**Determinism constraint (ours, not the source's).** The blocking stage must be
+**Determinism constraint.** The blocking stage must be
 pure and replayable — same inputs → same blocks, byte-identical, no clock, no RNG.
 The arbitration call is the only non-deterministic step, and its *verdict* must be
 recorded so the merge is re-derivable from the record even though the call itself
 is not. An arbitration outcome must never reach a signed or sealed surface
 unrecorded — same rule that keeps raw floats out of a signed payload.
 
-**Disambiguation input.** The source note's sharpest observation is that resolution
-quality comes almost entirely from a **one-line, per-entity, per-document
+**Disambiguation input.** Resolution quality is expected to come almost entirely from a **one-line, per-entity, per-document
 description written at extraction time**. Without it the resolver sees only names
 and falls back to surface-form matching — the exact failure the approach exists to
 avoid. If this is built, the description is a first-class input, not metadata.
 
-**Related but already ahead of the source:** the corroboration-weighted, integer-
-encoded confidence the same note lists as a "future direction" is already shipped
-in our own research tooling (a saturating corroboration term that yields a fixed-point confidence). Nothing to port; noted so the two are not confused.
+**Related, already shipped internally:** a corroboration-weighted, integer-
+encoded confidence already exists internally (a saturating corroboration term that yields a fixed-point confidence). Nothing to port.
 
-**What we did NOT take.** The note's knowledge-graph layer — mind-mem is already a
-governed store with provenance chains, and a KG would duplicate it. And its
-"operational discipline" section is a list of *conventions* (sample daily, cap
+**What we did NOT take.** A separate knowledge-graph layer — mind-mem is already a
+governed store with provenance chains, and a KG would duplicate it. And an
+"operational discipline" list of *conventions* (sample daily, cap
 volume, version the schema); our position is that conventions get skipped under
 deadline and invariants do not.
 
@@ -3199,20 +3155,16 @@ deadline and invariants do not.
   ~an inverted index, not a dependency. Sequence behind any live dedup-quality
   signal — build the measurement before the mechanism.
 
-## Graph-retrieval systems are not memory systems (positioning, prior art observed 2026-07-30)
+## Graph-retrieval systems are not memory systems (positioning, 2026-07-30)
 
-> A permissively-licensed multi-language AST-graph tool reached very large adoption
-> very fast and publishes a benchmark table putting itself against dedicated memory systems on
-> LOCOMO and LongMemEval. **Idea only — no code adopted, no dependency, no public
-> attribution.** This is a positioning entry, not a feature request: nothing in its
-> engine belongs in mind-mem. Recorded because the comparison it invites is the one
-> we will be asked to answer.
+> **Idea only — no code adopted, no dependency.** This is a positioning entry, not a
+> feature request: nothing in a graph-retrieval engine belongs in mind-mem. Recorded
+> because the comparison such systems invite is the one we will be asked to answer.
 
-**The category confusion, stated plainly.** That tool builds a knowledge graph from
+**The category confusion, stated plainly.** A graph-retrieval system builds a knowledge graph from
 a corpus by walking syntax trees deterministically, then retrieves over it. It
-reports strong retrieval numbers (recall@10 roughly 10x one dedicated memory system,
-above BM25) at near-zero build cost, and it is measured on the same academic memory
-datasets. A reader skimming the table concludes "graph retrieval beats memory
+can report strong retrieval numbers at near-zero build cost, measured on the same academic memory
+datasets. A reader skimming such a table concludes "graph retrieval beats memory
 systems." That conclusion does not follow, and the reason is worth writing down
 before someone asks.
 
@@ -3231,16 +3183,14 @@ axis and one we compete on. Where these systems are genuinely ahead is build cos
 a deterministic AST/structure pass costs zero model credits, and any memory system
 whose ingest requires per-item model calls carries a cost floor that a structural
 extractor does not. That is a legitimate pressure on ingest-heavy designs and worth
-tracking against our own ingest path. Two further caveats cut the other way: their
-harness is self-authored (their repo, their adapters wrapping the competing systems,
-their judge), and self-run harnesses grade themselves generously by construction —
-though publishing a second-judge agreement statistic is more rigor than most memory
-papers offer and should be credited. Also, retrieval-recall comparisons across
+tracking against our own ingest path. Two further caveats cut the other way: a
+self-authored harness (own adapters wrapping the competing systems, own judge) grades
+itself generously by construction, and retrieval-recall comparisons across
 systems with different embedders are confounded and should not be read as a clean
 ranking.
 
-**What we take from it.** Nothing structural. One discipline worth mirroring: they
-publish judge validation, fairness rules, and a spend ledger alongside the numbers.
+**What we take from it.** Nothing structural. One discipline worth keeping: publish
+judge validation, fairness rules, and a spend ledger alongside the numbers.
 If mind-mem ever publishes a retrieval comparison, it publishes on those terms —
 one shared model, disclosed budgets, a validated judge, and the harness open — or it
 does not publish. A benchmark table without those is marketing.
@@ -3257,18 +3207,15 @@ side: the benchmark the field runs is not the property we sell.
 
 > Based on recent research (verify claims, revision and artifact rights before reproduction).
 
-## Verified vs. attested: naming the runtime half of trust (prior-art shape observed 2026-07-30)
+## Verified vs. attested: naming the runtime half of trust (2026-07-30)
 
-> A major cloud vendor published an open, vendor-neutral knowledge-format
-> specification whose trust model draws a distinction we do not currently name.
+> A trust-model distinction that we do not currently name.
 > **Vocabulary and design constraint only — no format adopted, no conformance
-> claimed, no code taken.** Unlike the code-derived entries above, this one cites a
-> *published specification*: a public standard exists to be read and reasoned about,
-> and recording that it draws a distinction is not the kind of provenance the
-> no-attribution rule protects. The source is still not named in any public artifact.
+> claimed, no code taken.**
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
-**The distinction.** That spec separates two things a consumer needs to know about a
-stored fact, and argues both must exist independently:
+**The distinction.** Trust in a stored fact separates into two things a consumer
+needs to know, and both must exist independently:
 
 - **Verified** — *the definition still matches policy.* Doc-level, slow, recorded
   durably in the store. Answers "has a human confirmed this content against its
@@ -3297,15 +3244,15 @@ for other reasons and are not organised under this concept:
 So the gap is specific and worth stating precisely: **nothing attests a recall
 result.** When mind-mem answers a query, the caller gets ranked blocks with no
 runtime evidence of *which retrieval path produced them*. The degraded-recall marker
-shipped this session (BM25-only fallback surfaced in the response envelope) is the
+shipped on 2026-07-30 (BM25-only fallback surfaced in the response envelope) is the
 first true instance of this class — a runtime signal about how an answer was
 produced — and it arrived without the vocabulary to place it. That is the argument
 for adopting the naming now rather than after three more one-off flags.
 
-**The design constraint we do not relax.** That spec derives its trust tier from an
+**The design constraint we do not relax.** A trust tier derived from an
 *actor-string prefix* — a producer writes `human:<id>` into a metadata field and the
-"human-reviewed" tier is granted. The spec is candid that these are advisory signals,
-not access control. We do not copy that. A tier that a producer can self-assert is a
+"human-reviewed" tier is granted — is an advisory signal, not access control.
+We do not do that. A tier that a producer can self-assert is a
 claim, not evidence; ours is anchored to the approval gate and the hash chain. If an
 attestation surface lands here, its verdict must be **derivable from a recorded
 artifact** (which path ran, which config hash, which chain head) and never from a
@@ -3315,23 +3262,22 @@ by which pass emitted it, never by a model and never by a threshold.
 **What we would take, if this becomes a work item.** The vocabulary, and one
 structural rule from it: the attestation verdict is a *runtime artifact and is not
 written back into the store*. Storing it would turn a per-run fact into a durable
-claim that goes stale exactly the way the spec warns a credibility score does — the
-same reason that spec records credibility *signals* and refuses to store a *score*,
-a discipline we independently arrived at for edge provenance.
+claim that goes stale exactly the way a credibility score does — the
+same reason to record credibility *signals* and refuse to store a *score*,
+a discipline already applied to edge provenance.
 
 - **Status:** Vocabulary adopted for internal use, 2026-07-30. Not a schema change,
   not a conformance commitment. Format-level interop is a separate and larger
-  question that only pays if we target the enterprise-catalog ecosystem, which is not
-  our current buyer. Sequence any implementation behind a real caller that needs to
+  question. Sequence any implementation behind a real caller that needs to
   distinguish "this answer came from the full stack" from "this answer came from a
   fallback" — the degraded marker is that caller's first, narrow instance.
 
-## Selective re-injection: mind-mem as an active memory agent (prior art observed 2026-07-31)
+## Selective re-injection: mind-mem as an active memory agent (2026-07-31)
 
-> Recent published work on long-horizon agents names a failure mode we have been
-> designing around without a word for it, and reports an ablation that bears directly
-> on how mind-mem is consumed. **Concept and benchmark design only — no code taken, no
-> numbers reproduced here.** The external figures are that work's claims, not ours.
+> A failure mode of long-horizon agents that we have been designing around without a
+> word for it, and an ablation design that bears directly on how mind-mem is consumed.
+> **Concept and benchmark design only — no code taken, no numbers reproduced here.**
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 **The failure mode.** In a long trajectory, a constraint that is present, visible, and
 still inside the context window stops influencing decisions. Not eviction, not
@@ -3342,12 +3288,12 @@ caller acted on it."
 
 **Why this is a mind-mem entry and not only a consumer's problem.** Our surface is
 built on a pull model: a caller decides to `recall`, and everything else in the store
-is inert until asked. The external ablation compared four ways of exposing a memory
+is inert until asked. There are four ways of exposing a memory
 store to a working agent — no exposure, always-on injection, passive store with recall
 available, and a *gated* policy that mostly stays silent and speaks only when the
-current trajectory conflicts with something stored. The gated arm won; **passive
-exposure was among the weakest**. Our default consumption pattern is the passive arm.
-That is a claim about *our product surface*, which is why it belongs here rather than
+current trajectory conflicts with something stored. The hypothesis is that the gated
+arm wins and that **passive exposure is among the weakest**. Our default consumption
+pattern is the passive arm. That is a question about *our product surface*, which is why it belongs here rather than
 only in a consumer repo's roadmap.
 
 **What already exists, and what is genuinely missing.** Most of the pipeline is
@@ -3369,14 +3315,14 @@ per-agent hook installer as deferred. Everything else in the chain exists.
 
 **Delivery is a property of the consumer, and mind-mem should not pretend otherwise.**
 A harness with lifecycle hooks (measured 2026-07-31: `SessionStart` and `Stop` are
-installed and firing in at least one consuming harness on this box) can carry a
+installed and firing in at least one consuming harness) can carry a
 mid-run tap today; a harness that owns its own scheduler can do it properly per step;
 an opaque third-party process cannot receive one at all, and writing to its config
 file reaches the *next* session, not the running one. mind-mem's job is to expose the
 verdict and the formatted line; **claiming delivery it does not control would be the
 dishonest part.** The library surface should therefore be delivery-agnostic and say so.
 
-**The discipline that does not relax.** The external result is that a *probabilistic*
+**The discipline that does not relax.** The hypothesis is that a *probabilistic*
 judge outperforms *fixed* injection schedules. That cuts against this project's
 posture, and the resolution is scope rather than reversal: a trigger verdict is
 **advisory, never evidence**. It must not be written into the store, must not appear
@@ -3385,26 +3331,26 @@ already applied to attestation verdicts in the entry above, and to edge provenan
 a runtime judgement stays a runtime artifact. Storing a "the model thought this was
 relevant" flag would turn a per-run guess into a durable claim that goes stale.
 
-**Required controls before any gain is claimed.** The load-bearing external finding is
+**Required controls before any gain is claimed.** The load-bearing element is
 the *comparison*, not the architecture. If a trigger policy is built here, it closes
 only with a four-arm measurement on our own traffic: no injection, always-on, passive
 recall-available, and gated. A result showing the gate is no better than passive on
 our workload is a valid outcome and closes this entry as a negative finding. Adopting
-the architecture without reproducing the comparison would be importing someone else's
+the architecture without reproducing the comparison would be importing a
 conclusion — the failure mode this project has already been burned by once.
 
 - **Status:** Proposed 2026-07-31. Sequenced behind a real consumer that can deliver a
   mid-run injection; without one, this is formatting with nowhere to go. Retraining the
-  local judge is explicitly deferred — the external work's own fine-tuned variant
-  reported only partial transfer, which is weak evidence that training is where the
-  gain lives, and a prompt-only baseline must be measured first. Delivery mechanisms
+  local judge is explicitly deferred — a fine-tuned variant is weak evidence that
+  training is where the gain lives, so a prompt-only baseline must be measured first. Delivery mechanisms
   belong to consumers; this entry covers the verdict surface only.
 
-#### K.2 — Ontology-governed logical knowledge graph (prior-art-informed, 2026-08-19)
+#### K.2 — Ontology-governed logical knowledge graph (2026-08-19)
 
-Prior art: recent enterprise knowledge-graph practice argues that the bar for
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+The bar for
 "knowledge-graph memory" is (a) explicit ontological *and logical* modelling
-and (b) genuine multi-hop traversal tooling — and that auto-linked
+and (b) genuine multi-hop traversal tooling — and auto-linked
 Markdown/YAML traversed by grep is neither.
 
 **Most of that bar we already clear, and this entry does not re-litigate it.**
@@ -3468,7 +3414,7 @@ approval → authoritative graph.
   entailment split, fail-closed-independent-of-mode, and `SAME_AS`-never-rewrites-
   an-ID are all the right calls. The problem is that it specifies a deductive
   database for a typed graph holding **103 edges**, which by this roadmap's own
-  verification has never been populated on the dev box.
+  verification has never been populated in a measured workspace.
 
   Built as specified it reproduces this codebase's measured disease at 50x the
   size: a tested, wired-to-nothing reasoner, a write gate gating a trickle, and
@@ -3671,8 +3617,8 @@ as it does in `enforce`.
 - **Status:** Proposed 2026-08-19; revised 2026-08-21 after an
   architecture review. Sequenced **behind Group K.0** — graph population
   remains the bottleneck, and an ontology-governed write gate on a sparse
-  graph gates almost nothing. Verified 2026-08-21: `knowledge_graph.db`
-  does not exist on the development box, so the graph has never been
+  graph gates almost nothing. Verified 2026-08-21: no populated `knowledge_graph.db`
+  has been measured, so the graph has never been shown
   populated and no duplicate-rate measurement is possible yet — which
   makes K.0 the true blocker, not a sequencing preference.
 
@@ -3698,25 +3644,21 @@ as it does in `enforce`.
   The reasoner is explicitly scoped *below* full OWL: unbounded entailment
   on a memory store is a latency and explainability hazard, not a feature.
 
-> Based on recent enterprise knowledge-graph practice (verify claims, revision and artifact rights before reproduction).
+### Group L — Recall utility per context token + prescriptive blocks (2026-08-06)
 
-### Group L — Recall utility per context token + prescriptive blocks (prior-art-informed, 2026-08-06)
-
-Prior art: a recent task-agnostic plugin-memory module for LLM agents argues that
-raw interaction history should be transformed into structured, reusable knowledge
-before retrieval, and — the part that matters here — evaluates memory on a
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Raw interaction history should be transformed into structured, reusable knowledge
+before retrieval, and — the part that matters here — memory should be evaluated on a
 **utility-against-consumption** axis: how much decision-relevant information a
 memory module contributes *relative to how much of the agent's context window it
-consumes*. It also splits stored knowledge into **propositional** units (facts) and
-**prescriptive** units (reusable skills/strategies), citing the cognitive-science
-distinction between knowing facts and knowing how to perform a task, and reports
-that a single general-purpose module beat task-specific memory designs on three
-benchmarks while spending fewer memory tokens.
+consumes*. Stored knowledge also splits into **propositional** units (facts) and
+**prescriptive** units (reusable skills/strategies), the cognitive-science
+distinction between knowing facts and knowing how to perform a task.
 
 **What is genuinely new to us is the metric, not the architecture.** The structured-
 units-over-raw-logs position is already this project's design: `knowledge_graph.py`,
 `category_distiller.py`, `causal_graph.py`, `graph_recall.py`, and `intent_router.py`
-all predate the external work and were not derived from it. What we do *not* have is
+all predate this item. What we do *not* have is
 a published number for **what a token of recall buys**. The machinery to *spend* a
 budget exists — `pack_recall_budget(query, max_tokens=2000, limit=20)`
 (`mcp/tools/recall.py:394`), `compressors.py`, `evidence_packer.py`,
@@ -3749,37 +3691,33 @@ much context it consumed and cannot say what the consumption was worth.
   block kind whose staleness is harder to detect than a fact's would trade recall
   breadth for governance strength — the wrong direction for this project.
 
-**The discipline that does not relax.** The external work's pitch is task-agnostic
-plug-and-play with better benchmark numbers. Ours is *governed*: HITL-gated
-proposals, contradiction detection, audit chain, provenance. Those are different
+**The discipline that does not relax.** The product here is *governed*: HITL-gated
+proposals, contradiction detection, audit chain, provenance. Governance and retrieval quality are different
 claims and L1 must not blur them — a utility number is a **retrieval-quality**
 statement and carries no governance weight. It must not be written into a block, must
 not enter a hash chain, and must never influence the approval gate. The same rule
 already applied to attestation verdicts and trigger verdicts in the entries above: a
 measurement artifact stays a measurement artifact.
 
-**Positioning note (not an implementation item).** "Agent memory" now has a
-well-funded default meaning attached to retrieval benchmark scores, and that meaning
-is being distributed through plugin surfaces for the same runtimes we ship into. The
-guard is the same one recorded for adjacent vocabulary collisions this year: state
-the distinction rather than argue it. Retrieval quality and auditability are
-orthogonal properties, and this project competes on the second.
+**Positioning note (not an implementation item).** L1 must not blur retrieval
+quality with governance: state the distinction rather than argue it. Retrieval quality
+and auditability are orthogonal properties, and this project competes on the second.
 
 - **Status:** Proposed 2026-08-06. L1 is the sequenced item and is worth doing on its
-  own merits regardless of the external work — it converts an architectural claim into
+  own merits — it converts an architectural claim into
   a measurable one. L2 is explicitly EVALUATE and should not be built until L1 has a
   number, since a second block kind changes what "utility" is being measured over.
 
 ---
 
-### Group M — Silent-failure gates for the retrieval and write paths (prior-art-informed, 2026-08-17)
+### Group M — Silent-failure gates for the retrieval and write paths (2026-08-17)
 
-Prior art: a public tutorial building a three-tier agent memory (semantic /
-episodic / procedural) over a vector-indexed key-value store. The *architecture*
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+A three-tier agent memory (semantic /
+episodic / procedural) over a vector-indexed key-value store is a common reference design. The *architecture*
 is nothing new to this project — the tiering is a textbook Tulving taxonomy and
 the governed store already carries those categories, with contradiction
-detection, HITL proposals, and an audit chain the external design has no
-equivalent of. What is worth taking is narrower and better: a set of **failure
+detection, HITL proposals, and an audit chain. What is in scope is narrower and better: a set of **failure
 modes that produce no error**, and the cheap empirical checks that expose them.
 Every item below is a gate or a write-policy change, not an architecture change,
 and none of them pulls in a new dependency.
@@ -3790,8 +3728,8 @@ cannot distinguish "the corpus does not contain it" from "the corpus contains it
 and retrieval structurally cannot reach it." Those have identical symptoms and
 different fixes. M1–M3 separate them.
 
-**Specs.** Four design documents carry the implementable detail for the items
-below, written so an agent can pick one up without re-deriving the reasoning:
+**Specs.** Design documents carry the implementable detail for the items
+below:
 
 | Item | Spec |
 |---|---|
@@ -3818,7 +3756,7 @@ mislabelled eval set still produces confident numbers.
   |---|---|---|---|---|
   | symptom query vs resolution text | raw | 80% | +0.0944 | 0.1083 |
   | | augmented | 80% | **+0.1156** | 0.1068 |
-  | near-duplicate boilerplate (MIND-Law shape) | raw | 12% | −0.0067 | 0.0021 |
+  | near-duplicate boilerplate | raw | 12% | −0.0067 | 0.0021 |
   | | augmented | 25% | −0.0056 | **0.0012** |
 
   **Finding 1 — the suspicion was wrong, and that is a result.** Augmentation
@@ -3833,7 +3771,7 @@ mislabelled eval set still produces confident numbers.
   The vector leg contributes nothing there and BM25 silently does all the work.
   Augmentation makes the spread WORSE (0.0021 → 0.0012) by adding still more
   shared text to records that were already near-identical. This is the shape
-  the policy engine's memory module actually writes, so it is a live consumer, not a
+  a downstream consumer's memory module actually writes, so it is a live consumer, not a
   hypothetical.
 
   Both are pinned as tests, including the boilerplate case as a KNOWN
@@ -3843,13 +3781,13 @@ mislabelled eval set still produces confident numbers.
   **Follow-on, not done here:** the fix for finding 2 is an embed-vs-store
   split in the store's own API (embed a designated field, carry the rest as
   sibling keys that are stored and returned but never vectorised). That is a
-  surface change and belongs behind its own review ruling.
+  surface change and belongs behind its own review decision.
   A vector store retrieves on whatever field carries the vector. If the embedded
   text is phrased in the vocabulary of the *answer* while queries arrive phrased
   in the vocabulary of the *problem*, the vectors never meet: nothing errors, no
   score looks anomalous, and recall silently returns wrong-but-plausible blocks
-  forever. The external design avoids this by embedding only a designated
-  symptom field and carrying diagnosis/resolution in sibling keys that are stored
+  forever. The remedy is to embed only a designated
+  symptom field and carry diagnosis/resolution in sibling keys that are stored
   and returned but never vectorized.
   **Our exposure is concrete and the opposite shape.**
   `VectorBackend._augment_for_embedding` (`recall_vector.py:312`) prepends
@@ -3866,12 +3804,10 @@ mislabelled eval set still produces confident numbers.
   a number attached — which is still strictly better than the current state of
   having no number at all.
   **A live consumer instance, worse than the Python one (added 2026-08-17).**
-  The policy engine's memory module is the reference consumer of this store, and every
-  write it makes goes through `format!` into one flat string that is *both* the
-  stored record and the embedded text — `store_witness` emits
-  `"WITNESS system={} time={} hash={} result=COMPLIANT invariants=9/9"`, and
-  `recall_witnesses` queries it back with
-  `"512:witness system={}"`. Two properties make this the pathological case for
+  A downstream consumer's memory module writes fixed-format witness records, and every
+  write it makes goes through one flat string that is *both* the
+  stored record and the embedded text, and the records are queried back through the
+  same flat format. Two properties make this the pathological case for
   a vector index: the embedded text is near-constant boilerplate differing only
   in an id and a hash, so inter-block cosine variance is close to zero and
   similarity ranking carries almost no signal; and the fields a caller would
@@ -3881,7 +3817,7 @@ mislabelled eval set still produces confident numbers.
   symptom-vs-resolution corpus — the near-duplicate case is what a real caller
   produces, and it is the one where a floor (M3) and a vector leg are both
   useless while BM25 silently does all the work. Note this is an exposure in the
-  *store's own API shape*, not a MIND-Law bug: nothing in the surface offers an
+  *store's own API shape*, not a consumer bug: nothing in the surface offers an
   embed-vs-store split for a caller to use.
 
 - [~] **M2 — Namespace-property round-trip test.** The current candidate asserts *empirically*, per
@@ -3899,8 +3835,8 @@ mislabelled eval set still produces confident numbers.
   mostly-irrelevant corpus needs a floor to suppress noise; a small bounded
   per-entity record needs *no* floor, because a floor drops the one durable fact
   on a query that never uses its vocabulary. Make the floor a per-namespace
-  property with the evidence recorded — the external example justified its floor
-  with a two-order-of-magnitude score gap (0.41 correct hit vs. 0.005 noise)
+  property with the evidence recorded — a floor is justified by a measured
+  score gap (orders of magnitude between a correct hit and noise)
   rather than a vibe, and any floor we set should carry the same kind of
   measurement. Depends on M2 for the measurement surface.
 
@@ -3917,30 +3853,28 @@ mislabelled eval set still produces confident numbers.
   — they run after two conflicting facts coexist and depend on detection finding
   them. Enum-keyed slots make coexistence impossible for the bounded case, at
   zero detection cost and with no false negatives.
-  **Where we must not copy them:** their upsert is a silent overwrite with no
+  **Where a plain upsert is wrong:** a silent-overwrite upsert has no
   proposal, no lineage, no rollback. Ours must route the supersession through
   `propose_update` → `approve_apply` so the replacement is a *recorded,
-  reversible event*. That combination — their exactness, our audit trail — is
+  reversible event*. That combination — exact slot collision plus an audit trail — is
   strictly better than either side alone, and it is the honest reason to build it
-  rather than adopt theirs.
+  rather than adopt an outside store's upsert.
   **Residual risk, stated plainly:** the model still chooses the slug. This moves
   the failure from "forgets what it wrote" to "picks the wrong enum member" —
   narrower and *validatable* (a closed enum rejects an invented member), but not
   eliminated. Say so rather than claiming contradiction is solved.
   Note also the escape hatch's cost: free-form facts with no natural identity have
   nothing to collide on and therefore accumulate. That trade is acceptable and
-  should be stated; what should **not** be copied is content-hash keying at
+  should be stated; what should **not** be used is content-hash keying at
   demo width (32 bits is collision-prone as a durable identity scheme).
   **The precedent is internal and one layer up (re-sourced 2026-08-17).**
-  The policy engine's drift module applies closed-set discipline to *meaning* rather
-  than to keys: `no_semantic_drift` enumerates the mutation classes that corrupt
-  a contract — `"must not"`→`"should not"` (obligation weakened to suggestion),
-  `"fail open"`→`"fail safe"` (default inverted), `"any human"`→`"authorized
-  participants"` (scope narrowed) — and asserts against that fixed list. Same
+  An internal drift check applies closed-set discipline to *meaning* rather
+  than to keys: it enumerates the mutation classes that corrupt
+  a contract — obligation weakened to suggestion, default inverted, scope
+  narrowed — and asserts against that fixed list. Same
   move as M4: enumerate the space so the violation is *structural* instead of
-  detected. 121 enums across that repo's modules make it the house style, not a
-  one-off. So M4 should cite the policy engine's drift module as its precedent; the external tutorial
-  contributed the framing and none of the mechanism.
+  detected. It is the house style, not a one-off, so M4 should cite that
+  internal drift check as its precedent.
 
 - [~] **M5 — Enforcement-in-code audit, closing with capability flags
   (rescoped 2026-08-17).** Sweep for every place a governance or privacy property
@@ -3984,7 +3918,7 @@ mislabelled eval set still produces confident numbers.
   the successful fix teaches nothing about what to skip, and skipping known dead
   ends is most of what accumulated experience actually buys.
   **Correction to this entry's original wording:** it said "field on *episodic
-  blocks*", borrowing the prior art's tier name. There is no episodic tier in
+  blocks*", borrowing the tier name used in other memory systems. There is no episodic tier in
   this codebase — verified 2026-08-17, `episodic` appears nowhere in
   `src/mind_mem/`, and "semantic" exists only as a retrieval axis
   (`observation_axis.py:47`), not as a memory tier. The real taxonomies are
@@ -3995,7 +3929,7 @@ mislabelled eval set still produces confident numbers.
   `workflows`) — not a field on a tier we do not have. The taxonomy split is a
   separate finding, noted in the spec, and M6 must not be the change that
   silently picks a winner between the two lists.
-  The precedent is local and stronger than the external one: the research loop's
+  The precedent is local: the research loop's
   dead-end registry is append-only with a deterministic key, a
   closed outcome vocabulary, and a capped reward channel
   — independent evidence the pattern is right rather
@@ -4027,18 +3961,12 @@ a block, never enter a hash chain, and never influence the approval gate. Same
 rule already recorded for attestation verdicts, trigger verdicts, and Group L's
 utility number — a measurement artifact stays a measurement artifact.
 
-**Provenance rail.** Prior-art shape observed in a public tutorial; no code
-adopted, nothing named in any public artifact. Their stack (a graph runtime plus
-a vector-indexed SQLite store) is explicitly **not** being taken. After the
-2026-08-17 inspection pass, the external source contributes **no mechanism to
-any item in this group** — M4's closed-set discipline is sourced to
-the policy engine's drift module, M5's fail-closed capability flags to its drift and
-key-management modules, M6's negative-results registry to the research loop's
-dead-end registry, and M1's worst instance is the policy engine's own memory module.
-What the tutorial supplied was framing: the observation that these are
-*silent-failure* classes worth gating. Every mechanism below it is internal
-precedent, which is the stronger position — the patterns are already running
-here and were merely not yet applied to the store.
+**Basis.** No outside code is adopted and no dependency is added. The items in this group are
+*silent-failure* classes worth gating, and every mechanism below is internal
+precedent: M4's closed-set discipline, M5's fail-closed capability flags, M6's
+negative-results registry, and M1's worst instance (a downstream consumer's own
+memory module). The patterns are already running here and were merely not yet
+applied to the store.
 Cross-repo: the research loop's roadmap carries the matching items (the
 dead-end-registry symmetry for M6, and the ablation pattern applied to loop
 components).
@@ -4047,27 +3975,22 @@ components).
 
 ---
 
-### Group N — Chunk boundary policy + chunk-provenance anchoring (prior-art-informed, 2026-08-24)
+### Group N — Chunk boundary policy + chunk-provenance anchoring (2026-08-24)
 
-Prior art: a widely-used open-source document-partitioning library (Apache-2.0,
-mature, actively maintained). Its *parsing* layer is redundant here and is
-explicitly **not** being taken — this box already runs several document
-front-ends, and that project's all-extras install pulls a heavy ML stack plus
-its own vendored OCR fork pinned to an exact version that would collide with the
-working GPU OCR environment. It also runs **default-on network telemetry** from
-inside the document path (a library-load ping plus per-partition-call runtime
-events on a daemon thread, opt-*out* via env var, with an explicit opt-in gate
-having been introduced upstream and then deliberately reverted). For a store
-that ingests private and partner documents, a default-on beacon in the ingest
-path is disqualifying on its own. **No dependency is added by anything below.**
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+A document-partitioning library was reviewed and not adopted: its *parsing* layer is
+redundant here, and its heavy dependency stack and default-on network telemetry from
+inside the document path are disqualifying. For a store that ingests private and
+partner documents, a default-on beacon in the ingest path is disqualifying on its own.
+**No dependency is added by anything below.**
 
-What is worth taking is narrower: two ideas from its *chunking* layer, which is
+What is in scope is narrower: two ideas about *chunking*, which is
 the part this project's own chunker does not fully cover. `smart_chunker.py`
 (803 lines, zero external deps) already does semantic-boundary segmentation,
 code-block preservation, header context tracking, small-chunk merging, and — the
-better half of the external idea — `start_char`/`end_char` offsets into the
+better half of the idea — `start_char`/`end_char` offsets into the
 source document (`Chunk`, `smart_chunker.py:92`). An offset span is strictly
-better than the external project's convention of retaining copies of the source
+better than retaining copies of the source
 elements in chunk metadata: it is cheaper, and it is *anchorable*. That is the
 seam N2 exploits.
 
@@ -4088,7 +4011,7 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
   when the next segment would breach the hard ceiling. The consequence is that a
   strong semantic boundary arriving at 60% of the ceiling is ignored, and the
   chunk runs on until an arbitrary character budget — not the document's
-  structure — decides where it ends. The external design separates these into a
+  structure — decides where it ends. A better design separates these into a
   soft threshold ("close here if a boundary presents itself") and a hard one
   ("close here regardless"), which makes structure the primary signal and size
   the backstop rather than the other way round.
@@ -4129,8 +4052,8 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
   **Pre-existing finding surfaced while gating N1 (not caused by it).**
   `max_chunk_size` bounds the chunk **span**, not the final `chunk.text`:
   `overlap_sentences` prepends a trailing sentence *after* the size decision is
-  made, so returned text can exceed the "hard" ceiling. Verified against this file
-  with N1 stashed — **12 of 13 chunks overshot a 300-char ceiling, by up to 34
+  made, so returned text can exceed the "hard" ceiling. Measured against this file
+  without N1 — **12 of 13 chunks overshot a 300-char ceiling, by up to 34
   characters**. The N1 tests therefore assert the true invariant (span ≤ ceiling)
   and a monotonicity guard (enabling the soft max may only close chunks *earlier*,
   never later). Worth deciding separately whether the ceiling should be documented
@@ -4176,17 +4099,14 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
      surface — not a document envelope.
   2. **No new repo, no new cross-repo seam.** This lands inside mind-mem's
      existing evidence surface. The byte boundary remains the only cross-repo
-     coupling, per the Ecosystem Architecture Contract.
+     coupling.
   3. **The anchor is provenance, not governance.** Consistent with the rule
      already recorded for attestation verdicts, trigger verdicts, Group L's
      utility number, and Group M's floors: a provenance anchor records *where a
      chunk came from*. It must never be read as a quality signal, must never
      influence ranking, and must never gate approval.
-  **Review verdict 2026-08-24: AMENDED.** Approved in shape, re-sequenced, and
-  corrected on three points. The review was conducted against this entry and an
-  independent re-verification of the code (the reviewer's sandbox restricted reads
-  to this repo), so the findings below are confirmed independently rather than
-  taken on the proposer's framing.
+  **Design points, confirmed by independent re-verification of the code (2026-08-24).**
+  Approved in shape and re-sequenced, with four design points:
   1. **Anchor in the EXISTING `EvidenceChain` — never a second chain.** A separate
      provenance chain was rejected: it doubles the verify surface, splits the audit
      story, and violates rail 2 in spirit. But **not one evidence record per chunk**:
@@ -4214,8 +4134,7 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
      `doc_hash` covers *bytes*, so the triple is only verifiable if the bytes→text
      derivation is pinned — UTF-8 explicitly, and any non-trivial extractor (PDF→text)
      records its id+version in the same slot as (4).
-  4. **Record `(chunker_id, chunker_version, config_digest)` — and the proposer's
-     stated reason was wrong.** N1 does **not** invalidate existing anchors: an anchor
+  4. **Record `(chunker_id, chunker_version, config_digest)`.** N1 does **not** invalidate existing anchors: an anchor
      is a claim about bytes, and `doc[start:end]` under `doc_hash` verifies identically
      regardless of which chunker produced it. What N1 changes is **re-derivability** —
      without algorithm identity you can no longer re-run the chunker and reproduce the
@@ -4225,7 +4144,7 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
      proved holds. **`config_digest` is mandatory, not optional**, since
      `soft_max_chunk_size`/`min`/`max` all move boundaries and version alone
      under-specifies.
-  **Historical sequencing decision (2026-08-24; wiring and anchors are now implemented).** The review ordered: N3 (done) → **N1** → **wire the
+  **Historical sequencing decision (2026-08-24; wiring and anchors are now implemented).** The design orders: N3 (done) → **N1** → **wire the
   chunker into the production ingest path** (its own reviewable change) → N2 as
   metadata-sealing per above. Two independent reasons, both confirmed against the
   code: (a) F1 — `smart_chunker` has **zero production importers** (only its two test
@@ -4234,8 +4153,8 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
   evidence about a code path nobody runs; and (b) today's chunker emits one
   `(0, 1296)` chunk swallowing six headers, so sealing spans into an **append-only**
   chain *before* fixing boundary policy would permanently record the known-bad
-  boundaries N1 is about to stop producing. **At that review, N2 was gated on the wiring change
-  landing, not merely on approval; that wiring has now landed.**
+  boundaries N1 is about to stop producing. **At that point N2 was gated on the wiring change
+  landing, not merely on a decision; that wiring has now landed.**
   **Correction to this entry as first written.** It said the anchor should be "sealed
   into mic@3 + MAP". That named the wrong local artifact: `mic_map.py` is mind-mem's
   mic@2/mic-b codec for **MIND IR dataflow graphs** ("MIC/MAP is for graphs" per its
@@ -4246,12 +4165,12 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
   </details>
 
 - [x] **N3 — Quadratic-accumulation audit of every PDF/document loader (defensive,
-  independent of the above). — AUDITED 2026-08-24, no exposure found.** The external project's CVE-2026-33123 fix was a
-  quadratic `bytes +=` accumulation reachable from a crafted PDF content-stream
+  independent of the above). — AUDITED 2026-08-24, no exposure found.** A known
+  denial-of-service class is a quadratic `bytes +=` accumulation reachable from a crafted PDF content-stream
   array: a small hostile input produces unbounded work, so it is a denial-of-service
-  class, not a memory-safety one. The bug is not in their parser *design*; it is a
-  loop shape that any document loader can have. The value here is entirely
-  independent of whether that project is ever touched: audit our own ingest paths
+  class, not a memory-safety one. The bug is not in any parser *design*; it is a
+  loop shape that any document loader can have. The value here is independent of
+  any outside project: audit our own ingest paths
   for accumulate-in-a-loop over attacker-influenced counts, and add a bounded-input
   regression for each. This is the highest-value item in the whole entry per unit
   of effort, because it is a real bug class we may already carry and it costs one
@@ -4276,12 +4195,10 @@ symlink hardening follow-up. No parallel chain or evidence enum member was added
   count, accumulate into a list and `join` once. Never `+=` a `str`/`bytes`. The
   cost of the rule is zero and it removes the bug class by construction.
 
-**Provenance rail.** Prior-art shape observed in a public Apache-2.0 project;
-**no code adopted, no dependency added, and nothing named in any public
-artifact.** The external contribution is two framings — soft-versus-hard chunk
-boundaries, and chunk-level provenance retention — plus one transferable bug
-class. Every mechanism described above is either implemented here (`_score_boundary`
-and the opt-in N2 importer), already stronger here than in the external design
+**Scope.** No code adopted and no dependency added. Two framings —
+soft-versus-hard chunk boundaries, and chunk-level provenance retention — plus one
+transferable bug class. Every mechanism described above is either implemented here
+(`_score_boundary` and the opt-in N2 importer), stronger than element retention
 (offset spans versus element retention), or sourced to this ecosystem's own
 evidence layer.
 
@@ -4293,16 +4210,16 @@ evidence layer.
 
 ### Group O — Cross-chain evidence anchor: mind-mem's leg (identity of a *belief over time*)
 
-> Cross-repo ecosystem milestone. The composite design lives in the `mind`
-> roadmap (Phase 19); this section records only mind-mem's member contribution.
+> Cross-repo ecosystem milestone. A composite design is tracked in the compiler
+> roadmap; this section records only mind-mem's member contribution.
 >
 > **Status:** gap identified 2026-08-26 — not scoped, not scheduled.
 
 Six layers of the ecosystem each anchor a different "what survives
-transformation": `trace_hash` (artifact, `mind`), routing lineage (decision,
-Naestro), **the provenance chain (belief over time, here)**, I1–I9 and E1–E6 + `spec_hash`
-(constraint, MIND-Law), the governed route table (intent→capability, mind-nerve),
-and the session evidence log (structural health, arch-mind). Six roots, zero
+transformation": `trace_hash` (artifact), routing lineage (decision),
+**the provenance chain (belief over time, here)**, I1–I9 and E1–E6 + `spec_hash`
+(constraint), the governed route table (intent→capability),
+and the session evidence log (structural health). Six roots, zero
 cross-links — nothing can prove the conjunction *"this binary, produced by this
 decision, under these constraints, **consistent with these beliefs**, routed by
 this rule, at this structural health."*
@@ -4317,8 +4234,8 @@ other layer can supply it.
   `content_as_of`, `recall(..., as_of=date)`) already gives the point-in-time
   projection this needs; the open work is a canonical *serialization* of that
   projection, not new versioning machinery.
-  - No clock, no randomness, no dict-iteration order — the MIND-Law
-    evidence-preimage discipline applies verbatim and is the standard the other
+  - No clock, no randomness, no dict-iteration order — the governance
+    layer's evidence-preimage discipline applies verbatim and is the standard the other
     five members should be held to.
   - Digest scope is the open design question: the whole workspace is stable but
     coarse (any unrelated write moves it); the recalled subset is precise but
@@ -4336,12 +4253,12 @@ silently degrades — recall path returns fewer blocks, digest still validates �
 exactly the failure class Group M exists to catch. The member must fail closed on
 a degraded read, not produce a well-formed hash over an incomplete projection.
 
-**Interaction with the Naestro runtime.** The digest must be computed over the store's
+**Interaction with a governing runtime.** The digest must be computed over the store's
 canonical record, never over a caller's account of what it recalled. Same rule,
 same reason: a governing layer that decides on the governed party's summary is
 theatre.
 
-**Firewall (E4, inherited from MIND-Law).** The anchor is an evidence artifact,
+**Firewall (E4).** The anchor is an evidence artifact,
 never a score. Belief coverage confers no authority — a well-anchored artifact is
 not thereby more trustworthy, and anchor breadth must never be optimized against
 or used to relax a gate. This is also why the composite anchor must stay separate
@@ -4354,7 +4271,7 @@ into a metric.
 ### Group P — SCAR: the confidently-wrong ledger (2026-08-26)
 
 > **Status:** proposed 2026-08-26, not scheduled. Ships as a **GitHub-runtime**
-> surface — the ledger is written by the agent harness (post-landing audit,
+> surface — the ledger is written by an automated harness (audits,
 > verifier gates, CI) and read back at recall time, so the store must be
 > reachable from a runner, not just from an interactive session.
 
@@ -4366,9 +4283,9 @@ fresh every turn, with no track record behind it — an agent that has been wron
 about a class of claim four times sounds exactly like one that has never been
 wrong at all.
 
-A 2026-08-26 agent session on a separate research project is the motivating case, and it is not hypothetical: in one session a documented fix was reported before it was applied; a failure was attributed to the wrong cause; a rule was over-generalized from two same-signed data points; and timings were reported from a probe that bypassed the component under test. Every one was caught — but
+The motivating case is not hypothetical: confident claims that are later refuted get rediscovered each time with no accumulated record — a documented fix reported before it was applied, a failure attributed to the wrong cause, a rule over-generalized from two same-signed data points, timings reported from a probe that bypassed the component under test. Every one was caught — but
 caught **independently, from scratch, each time.** Nothing accumulated. A ledger
-turns four rediscoveries into one named pattern.
+turns repeated rediscoveries into one named pattern.
 
 **What a scar is.** A record that a *specific asserter* made a *specific claim*
 with confidence, and that a *specific refutation* later falsified it:
@@ -4399,37 +4316,34 @@ is another assertion is not evidence; it is a second opinion.
   `llm_reliability` in `calibration_stats`. The firewall below is why it stops
   there: nothing on the scored path reads the profile, and it ranks no agent
   into a routing decision.
-- **P4 — GitHub-runtime emission.** The post-landing audit cycle and the
-  verifier/`evidence-qa` gates write a scar whenever a confident claim is
+- **P4 — GitHub-runtime emission.** Automated audits and
+  verifier gates write a scar whenever a confident claim is
   refuted. This is the leg that makes the ledger accumulate without anyone
   remembering to file one — a ledger that depends on the wrong party
   volunteering the entry stays empty.
 
 **Firewall — a scar is evidence, never a score.** Same rule Group O inherits
-from MIND-Law (E4). A scar count must never be optimized against, never relax
+from the governance layer (E4). A scar count must never be optimized against, never relax
 or tighten a gate automatically, and never be surfaced as an agent ranking. The
 moment "fewest scars" becomes a target, the incentive is to assert less
 specifically rather than to be right more often — and vague claims are the
 failure mode the ledger exists to make visible. Scars inform a human reading the
 record; they do not govern routing.
 
-**Second idea from the same source — agreement as a signal to escalate.** Our
-consensus surfaces (`9llm`, the multi-perspective fan-out) implicitly treat
+**Second idea — agreement as a signal to escalate.** Consensus surfaces
+(a multi-perspective fan-out) implicitly treat
 convergence as confirmation. But models sharing a training-set blind spot
-produce unanimity that is indistinguishable from competence. The `9llm` skill
-already seats one adversarial role, which is the right instinct; the sharper
+produce unanimity that is indistinguishable from competence. The sharper
 form treats a *narrow spread* as a trigger to escalate rather than to ship.
 Cheap to add, and it belongs to the skill layer rather than to mind-mem — noted
 here because it arrived with P and should not be lost.
 
-**Provenance rail.** Prior-art shape observed in a public promotional post
-(unverified attribution, unverifiable statistics — treated as an idea, not a
-source). **No code adopted, no dependency added, nothing named in any public
-artifact.** Of the four nodes described, three (worker / challenger / gate) are
-already implemented here in stronger form as the status-token dispatch contract,
-blind cross-family verifiers, and the byte-identity gates; only the wrongness
-ledger is genuinely absent. The "confidence as a spendable balance" framing was
-evaluated and **rejected** — it requires calibrated confidences, which LLM
+**Basis.** Based on recent research (verify claims, revision and artifact rights before reproduction).
+No code adopted, no dependency added. Of the four nodes described, three (worker /
+challenger / gate) already exist here in stronger form as an explicit status contract
+for work reports, independent verification and the byte-identity gates; only the
+wrongness ledger is genuinely absent. The "confidence as a spendable balance" framing
+was evaluated and **rejected** — it requires calibrated confidences, which LLM
 self-reports are not.
 
 ---
@@ -4485,18 +4399,16 @@ filter. Under prefix-parsing that is a full scan plus string matching in Python.
 **Measured, so Q3 is a decision rather than an oversight.** Grepped the whole
 store for JSONB containment operators (`@>`, `?`, `#>`): **zero uses.** Only
 `->>` extraction. You cannot index queries you do not make. And the live corpus
-is **2,427 blocks**, not the 500k of the demo that prompted this — at that scale
+is **2,427 blocks**, not a 500k-row table — at that scale
 a sequential scan is sub-millisecond and an added GIN index is measurable only
 as write overhead. Both numbers are recorded here specifically so a future
 reader does not reopen Q3 on intuition.
 
-**Provenance rail.** Prompted by a public demonstration of JSONB + GIN
-containment on 500k rows. The demonstrated technique does **not** apply here for
-the two measured reasons above; what it surfaced instead was the unrelated
-prefix-parsing gap. No code adopted, no dependency added, nothing named in any
-public artifact.
+**Note.** A JSONB + GIN containment technique does **not** apply here for
+the two measured reasons above; what the question surfaced instead was the unrelated
+prefix-parsing gap. No code adopted, no dependency added.
 
-## Group R — edge evidence: `no shared source, no edge` (prior-art-informed, 2026-08-27)
+## Group R — edge evidence: `no shared source, no edge` (2026-08-27)
 
 **Status:** planned. Additive validation on a write path + one new field →
 PATCH bump, but see R4: the strict gate is a **breaking** tightening and is
@@ -4574,7 +4486,7 @@ something is half the fix.
   matters: **measure first, then tighten** — a gate that silently invalidates a
   corpus is worse than the gap it closes.
 
-**Why this is ours rather than a feature we are copying.** The derived-vs-asserted
+**Why this fits the evidence posture.** The derived-vs-asserted
 distinction is the same one the whole evidence posture rests on. An edge that a
 model asserted requires trusting that model. An edge *derived* from a shared
 source recorded in two blocks is recomputable: a third party runs the same
@@ -4594,15 +4506,14 @@ query engine, a traversal DSL, or a vector store for edges — `traverse_graph`
 and `graph_query` already cover the read side, and the open problem here is
 write-side admission, not retrieval.
 
-**Provenance rail.** Prompted by a public write-up on merge specifications for
-wide agent fan-out. The structural half (nodes + edges as a named deliverable)
-mind-mem already has; what the note surfaced was the unchecked-evidence
-admission gap above, which is ours and pre-existing. Idea only — no code
-adopted, no dependency added, nothing named in any public artifact.
+**Basis.** Based on recent research (verify claims, revision and artifact rights before reproduction).
+The structural half (nodes + edges as a named deliverable) mind-mem already has;
+what surfaced was the unchecked-evidence admission gap above, which is ours and
+pre-existing. Idea only — no code adopted, no dependency added.
 
 ---
 
-## Group S — cross-project corroboration as a maturity component (prior-art-informed, 2026-08-29)
+## Group S — cross-project corroboration as a maturity component (2026-08-29)
 
 **Status:** Landed (opt-in), 2026-08-30. Additive and default-unchanged — a
 PATCH bump under the mind-mem versioning rule.
@@ -4641,8 +4552,8 @@ incoming-edge corroboration (0.5, saturating at
 from*. Five edges asserted from inside a single repo during one campaign score
 exactly the same as five edges arriving from five independent repos.
 
-For a single-project store that is the right simplification. For the STARGA
-fleet it is not: sessions write to six repositories on the same day, and a fact
+For a single-project store that is the right simplification. For multi-repository
+deployments it is not: sessions write to several repositories on the same day, and a fact
 independently corroborated in three of those is qualitatively stronger evidence
 than the same count accumulated inside one. Repeated corroboration from one
 context is closer to one observation restated than to three observations.
@@ -4678,8 +4589,8 @@ graph, not of the block, so before any of this is written:
    field at all. If they do not, that is the real work item and this entry is
    blocked on it.
 2. Decide where "project" is defined. Repo root is the obvious key and is
-   probably wrong at the margins — a worktree (`mind-wt-ri`) and its parent are
-   not independent observers, and `.agents` writes originate from whichever repo
+   probably wrong at the margins — a worktree and its parent are
+   not independent observers, and writes from an agent working directory originate from whichever repo
    the session was working in. A naive repo-path key would manufacture
    independence that is not there, which is worse than not scoring breadth at
    all.
@@ -4695,30 +4606,28 @@ hatch covers breadth. Widening the filter to fetch lineage would turn a
 post-rank filter into a second query path.
 
 **Deliberately not pursued.** Automatic minting of memory blocks from observed
-tool calls. The prior art pairs its corroboration signal with a background
+tool calls. A common pattern pairs a corroboration signal with a background
 pipeline that observes agent behaviour, mints candidate behavioural rules, and
 auto-promotes them to global scope once seen in two or more projects — with the
 same cross-project count used as the promotion trigger. The *scoring* idea
 survives; the *auto-write* does not. A confidence-weighted artifact minted
 without review, admitted into a store that gates decisions, is the failure the
-governed-write path exists to prevent — and the same body of prior art says so
-itself, describing persistent memory as a surface where a payload can plant
+governed-write path exists to prevent — and such pipelines are themselves described
+as treating persistent memory as a surface where a payload can plant
 fragments and assemble them later. Cross-project breadth here is an input to a
 score a human still reviews, never a trigger that writes.
 
-**Provenance rail.** Prompted by a public agent-configuration corpus whose
-memory schema pins trust to a single value (`unreviewed`) and pushes governed
-truth into an artifact outside the store — i.e. it has the breadth signal
-because it has no governance layer to put it in. We have the governance layer
-and lacked the signal. Idea only — no code adopted, no dependency added, nothing
-named in any public artifact.
+**Basis.** Based on recent research (verify claims, revision and artifact rights before reproduction).
+Configurations that pin trust to a single value (`unreviewed`) and push governed
+truth into an artifact outside the store have the breadth signal only because they
+have no governance layer to put it in. We have the governance layer and lacked the
+signal. Idea only — no code adopted, no dependency added.
 
 ---
 
 ## Five release criteria for 5.0.0 — "everything already claimed is demonstrably true"
 
-Generative consult 2026-09-01. Asked for architecture rather than approval, the
-ruling was that the correct 5.0.0 is **not the release with more** — after
+Decision 2026-09-01: the correct 5.0.0 is **not the release with more** — after
 deleting 15% of `src` for being unwired, it is the release where every existing
 claim becomes a proven property. Five items, each converting a claim into
 evidence.
@@ -4759,9 +4668,9 @@ evidence.
   the transition, both ledger links and default-off behavior. Retention-class
   and alias-merge work remains separately tracked under RA.4.
 
-- [ ] **4. Enforcement-in-code audit** — every claim in README/CLAUDE.md mapped to
+- [ ] **4. Enforcement-in-code audit** — every claim in the README and contributor guide mapped to
   a test that enforces it, plus the same reachability pass applied to the 98-tool
-  MCP surface. Added in review: the tool list is the most public instance of
+  MCP surface. The tool list is the most public instance of
   shipping surface before consumers, and a major version is the one licence to
   cut it. This is the institutional fix for the over-building lesson, not another
   one-time sweep.
@@ -4830,96 +4739,52 @@ evidence.
 
 ## Deliberately not pursued (architectural audit, 2026-08-31)
 
-An architectural audit of all 122 open items found that roughly a quarter of
-them were **distribution fantasy for customers who do not exist**, and that each
+A scope review of all 122 open items found that roughly a quarter of
+them had **no user, no deployment and no threat model**, and that each
 open checkbox is a standing claim that we intend to build it. They are captured
 here with the reasoning, in the same spirit as the "Don't bother" list above, so
-a future review pass does not re-litigate them.
+they are not re-litigated.
 
 The common test applied: *is there a user, a deployment, or a threat model for
 this?* For everything below the answer was no.
 
-- ~~**mTLS for service-to-service** between mind-mem nodes~~
-  **Why not:** The 'Don't bother' section already rejected mTLS-on-stdio with the right reasoning. The federation is our own machines behind a bearer token plus the shipped peer allowlist.
-- ~~**Public / private workspaces** (`workspace.mode = public | private | mixed`)~~
+- ~~**mTLS for service-to-service** — mutual auth between mind-mem nodes not implemented; today's threat model is single-operator shared-secret. Tracked.~~
+  **Why not:** The 'Don't bother' section already rejected mTLS-on-stdio with the right reasoning. The federation is single-operator behind a bearer token plus the shipped peer allowlist.
+- ~~**Public / private workspaces** — `workspace.mode = public | private | mixed` configuration not surfaced. Tracked.~~
   **Why not:** Multi-tenant-shaped config with no second tenant.
-- ~~**ActivityPub federation interop** (optional bridge; low priority)~~
+- ~~**ActivityPub federation interop** — optional bridge dep not built. Tracked (low priority).~~
   **Why not:** A memory store is not a fediverse server. The roadmap itself said 'low priority'; it should say nothing.
 - ~~**Row-level encryption on top of tenant KMS** — per-tenant KMS envelope keys **ship** (`tenant_kms.py`, real AESGCM); the open half is wiring row-level encryption over those keys~~
   **Why not:** tenant_kms.py already shipped real AESGCM envelope keys for tenants that do not exist. Do not build the second storey of an empty building.
-- ~~**C2PA content provenance** — signed manifests on synthesis blocks~~
+- ~~**C2PA content provenance** — C2PA-signed manifests on chat-layer synthesis blocks not implemented. Tracked (depends on chat layer above).~~
   **Why not:** A media-industry manifest standard bolted onto markdown blocks. The native hash chain plus evidence objects is STRONGER provenance than C2PA would add.
-- ~~**Browser-native WebAssembly bundle**~~
+- ~~**Browser-native WebAssembly bundle** — WASM read-only client not built. Tracked.~~
   **Why not:** Every consumer is a CLI agent over MCP. No browser client exists or is planned.
 - ~~**Go SDK publish + Rust / Java / Ruby SDK stubs** — Go client **exists in-tree** (`sdk/go/`, with tests); open work is module publishing; Rust/Java/Ruby not started~~
   **Why not:** Stubs are inventory, not product. MCP IS the SDK: 96 tools reachable from 15+ clients today. The two real in-tree clients (JS, Go) plus the OpenAPI spec are the honest surface.
   **Kept from this item:** publishing the two REAL in-tree clients survives as its own
   entry below -- only the stub fan-out is cut.
 
-- ~~**SLSA build provenance level 3**~~
-  **Why not:** L3 specifically requires hosted isolated builders. Sigstore signing (shipped) already covers the honest claim for a PyPI package.
-- ~~**Plugin SDK** — stable API for custom rules / block kinds / detectors~~
-  **Why not:** Stabilising a public extension API is the opposite of what this codebase needs -- unbounded surface growth is already its measured disease. No third-party plugin author exists.
-- ~~**Chaos testing harness**~~
-  **Why not:** Scoped to federated deployments, which do not exist.
-- ~~**mTLS + cert pinning on `FederationClient`**~~
-  **Why not:** Same reasoning as mTLS service-to-service. Keep only the one-line TLS 1.3 floor, and keep per-peer identity, which is an ATTRIBUTION feature and stays.
-- ~~**Kubernetes operator + Helm chart**~~
-  **Why not:** No cluster, no second deployment, and the product's ethos is zero-dependency localhost. A hosted customer would re-justify it; a roadmap slot does not.
-- ~~**Byzantine-safe consensus (PBFT)** — opt-in, long-horizon~~
-  **Why not:** The threat model is a single operator with a shared secret. PBFT needs 3f+1 mutually-distrusting nodes; here the HITL human IS the consensus mechanism.
-- ~~**Edge deployment mode** — PyOxidizer single-binary~~
-  **Why not:** The 'edge deployment' of a localhost tool is localhost, and the Pure-MIND port is already the chosen single-binary endgame. This duplicates it, worse.
-- ~~**Managed-service console** — multi-tenant dashboard~~
-  **Why not:** A business-model claim, not a feature. There is no service and no tenant #2.
-- ~~**Kafka / NATS event fan-out**~~
-  **Why not:** Governance-event volume for one operator is a webhook, and alerting.py already ships webhooks. A broker is an ops dependency that contradicts the product.
-- ~~**`[CAUSAL]` block type** — world-model storage for learned state transitions~~
-  **Why not:** Agent-benchmark harness work that wandered into the memory layer's roadmap. Belongs in the consumer repo.
-- ~~**`[SKILL]` block type** — named strategy captures with preconditions / effects / success-rate~~
-  **Why not:** Duplicates Group L2, which already holds the idea at EVALUATE with the sharper observation that a strategy's staleness is harder to detect than a fact's.
-- ~~**Cross-domain recall adapter** — surface most-similar `[TRAJECTORY]` / `[SKILL]` blocks across environments~~
-  **Why not:** Same harness bleed-through as the block types above.
-- ~~**`[VISUAL]` block type** — grid-state / image-state embeddings for perception-grounded memory~~
-  **Why not:** Grid-state embeddings in a governed store for CODING agents answer no question any consumer asks.
-- ~~**Evidence-chain submission format** — tamper-evident per-episode export~~
-  **Why not:** Per-episode export for the ARC harness, not for this product.
-- ~~**T-008: SQLCipher coverage for FTS5 + sqlite-vec indices.**~~
-  **Why not:** Deferred 'until a multi-tenant deploy target', and the operator runs Postgres, where it does not apply.
-- ~~**WORM audit chain.** Beyond append-only flag — separate~~
-  **Why not:** Its own text says 'only relevant for compliance customers'. Note the irony: its honest sibling append_only shipped and is inert.
-- ~~**Graph + timeline visualization** — `web/` Next.js app; D3 / react-flow graph view (nodes = blocks, edges = relationships), timeline view, drift heatmap; reads from REST API shipped in v3.2.0. v3.2.0 already emits `[[wikilinks]]` on `vault_sync` so an Obsidian-mounted vault gets a graph view for free; this web UI is the non-Obsidian alternative. **Frontend work — separate from the retrieval shipments above.**~~
-  **Why not:** Three viewer items exist (this Next.js app, `mm view`, and RA.5's dashboard). One local stdlib viewer serves a single operator; render RA.5 inside `mm view`.
-- ~~**mTLS for service-to-service** — mutual auth between mind-mem nodes not implemented; today's threat model is single-operator shared-secret. Tracked.~~
-  **Why not:** The 'Don't bother' section already rejected mTLS-on-stdio with the right reasoning. The federation is our own machines behind a bearer token plus the shipped peer allowlist.
-- ~~**Public / private workspaces** — `workspace.mode = public | private | mixed` configuration not surfaced. Tracked.~~
-  **Why not:** Multi-tenant-shaped config with no second tenant.
-- ~~**ActivityPub federation interop** — optional bridge dep not built. Tracked (low priority).~~
-  **Why not:** A memory store is not a fediverse server. The roadmap itself said 'low priority'; it should say nothing.
-- ~~**Kubernetes operator + Helm chart** — `operator/` + `deploy/helm/` not shipped. Tracked.~~
-  **Why not:** No cluster, no second deployment, and the product's ethos is zero-dependency localhost. A hosted customer would re-justify it; a roadmap slot does not.
-- ~~**Byzantine-safe consensus** — PBFT for adversarial-quorum deployments not implemented. Tracked (long-horizon).~~
-  **Why not:** The threat model is a single operator with a shared secret. PBFT needs 3f+1 mutually-distrusting nodes; here the HITL human IS the consensus mechanism.
-- ~~**Edge deployment mode** — `mind-mem-edge` PyOxidizer binary not built. Tracked.~~
-  **Why not:** The 'edge deployment' of a localhost tool is localhost, and the Pure-MIND port is already the chosen single-binary endgame. This duplicates it, worse.
-- ~~**Managed-service console** — `web/console/` multi-tenant dashboard not built. Tracked.~~
-  **Why not:** A business-model claim, not a feature. There is no service and no tenant #2.
-- ~~**Kafka / NATS event fan-out** — governance events as streams not exposed. Tracked.~~
-  **Why not:** Governance-event volume for one operator is a webhook, and alerting.py already ships webhooks. A broker is an ops dependency that contradicts the product.
-- ~~**Row-level encryption over tenant KMS** — `src/mind_mem/tenant_kms.py` ships per-tenant AESGCM envelope keys; the row-level encryption layer above the existing `EncryptedBlockStore` is the open half. Tracked.~~
-  **Why not:** tenant_kms.py already shipped real AESGCM envelope keys for tenants that do not exist. Do not build the second storey of an empty building.
-- ~~**C2PA content provenance** — C2PA-signed manifests on chat-layer synthesis blocks not implemented. Tracked (depends on chat layer above).~~
-  **Why not:** A media-industry manifest standard bolted onto markdown blocks. The native hash chain plus evidence objects is STRONGER provenance than C2PA would add.
-- ~~**Browser-native WebAssembly bundle** — WASM read-only client not built. Tracked.~~
-  **Why not:** Every consumer is a CLI agent over MCP. No browser client exists or is planned.
 - ~~**SLSA build provenance level 3** — partial via Sigstore; isolated-builder attestations not yet wired. Tracked.~~
   **Why not:** L3 specifically requires hosted isolated builders. Sigstore signing (shipped) already covers the honest claim for a PyPI package.
 - ~~**Plugin SDK** — stable plug-in API for custom rules / block kinds / decay schedules / redaction detectors not formalised. Tracked.~~
   **Why not:** Stabilising a public extension API is the opposite of what this codebase needs -- unbounded surface growth is already its measured disease. No third-party plugin author exists.
 - ~~**Chaos testing harness** — automated fault injection for federated deployments not built. Tracked.~~
   **Why not:** Scoped to federated deployments, which do not exist.
+- ~~**mTLS + cert pinning on `FederationClient`**~~
+  **Why not:** Same reasoning as mTLS service-to-service. Keep only the one-line TLS 1.3 floor, and keep per-peer identity, which is an ATTRIBUTION feature and stays.
+- ~~**Kubernetes operator + Helm chart** — `operator/` + `deploy/helm/` not shipped. Tracked.~~
+  **Why not:** No cluster, no second deployment, and the product's ethos is zero-dependency localhost. A hosted customer would re-justify it; a roadmap slot does not.
+- ~~**Byzantine-safe consensus (PBFT)** — opt-in, long-horizon~~
+  **Why not:** The threat model is a single operator with a shared secret. PBFT needs 3f+1 mutually-distrusting nodes; here the HITL human IS the consensus mechanism.
+- ~~**Edge deployment mode** — `mind-mem-edge` PyOxidizer binary not built. Tracked.~~
+  **Why not:** The 'edge deployment' of a localhost tool is localhost, and the Pure-MIND port is already the chosen single-binary endgame. This duplicates it, worse.
+- ~~**Managed-service console** — `web/console/` multi-tenant dashboard not built. Tracked.~~
+  **Why not:** A business-model claim, not a feature. There is no hosted service and no second tenant.
+- ~~**Kafka / NATS event fan-out** — governance events as streams not exposed. Tracked.~~
+  **Why not:** Governance-event volume for one operator is a webhook, and alerting.py already ships webhooks. A broker is an ops dependency that contradicts the product.
 - ~~**`[CAUSAL]` block type** — world-model storage for learned state transitions (observation → action → next-observation); consumed by the host agent's planner during multi-step lookahead~~
-  **Why not:** Agent-benchmark harness work that wandered into the memory layer's roadmap. Belongs in the consumer repo.
+  **Why not:** Out of scope for the memory layer: benchmark-harness specific; belongs in the consumer.
 - ~~**`[SKILL]` block type** — named strategy captures with preconditions, effects, and success-rate metadata; retrievable by skill-name or by applicable-context similarity~~
   **Why not:** Duplicates Group L2, which already holds the idea at EVALUATE with the sharper observation that a strategy's staleness is harder to detect than a fact's.
 - ~~**Cross-domain recall adapter** — given a novel environment, surface the most similar `[TRAJECTORY]` / `[SKILL]` blocks from unrelated environments by feature-embedding similarity rather than exact environment-id match~~
@@ -4927,7 +4792,13 @@ this?* For everything below the answer was no.
 - ~~**`[VISUAL]` block type** — grid-state / image-state embeddings for perception-grounded memory; enables "I've seen this state before" recall across environments~~
   **Why not:** Grid-state embeddings in a governed store for CODING agents answer no question any consumer asks.
 - ~~**Evidence-chain submission format** — tamper-evident export of an agent's full decision history per episode, ready for third-party scorecard verification~~
-  **Why not:** Per-episode export for the ARC harness, not for this product.
+  **Why not:** Per-episode export is specific to a benchmark harness, not to this product.
+- ~~**T-008: SQLCipher coverage for FTS5 + sqlite-vec indices.**~~
+  **Why not:** Deferred 'until a multi-tenant deploy target', and a Postgres deployment does not use it.
+- ~~**WORM audit chain.** Beyond append-only flag — separate~~
+  **Why not:** Its own text says 'only relevant for compliance customers'. Note the irony: its honest sibling append_only shipped and is inert.
+- ~~**Graph + timeline visualization** — `web/` Next.js app; D3 / react-flow graph view (nodes = blocks, edges = relationships), timeline view, drift heatmap; reads from REST API shipped in v3.2.0. v3.2.0 already emits `[[wikilinks]]` on `vault_sync` so an Obsidian-mounted vault gets a graph view for free; this web UI is the non-Obsidian alternative. **Frontend work — separate from the retrieval shipments above.**~~
+  **Why not:** Three viewer items exist (this Next.js app, `mm view`, and RA.5's dashboard). One local stdlib viewer serves a single operator; render RA.5 inside `mm view`.
 
 ## Group T — the control plane is unmeasured (2026-09-15)
 
@@ -4976,9 +4847,9 @@ assert isinstance(results, list)
 
 It passes when recall returns the superseded block. It passes when recall
 returns nothing. It passes when recall returns the phone book. It is a
-type-check wearing a behavioural test's filename — the same
-`assert X not in results`-without-a-positive-control failure that
-`wiring-discipline.md` §6 already names, in its purest form.
+type-check wearing a behavioural test's filename — the classic
+failure of asserting that something is absent without a positive control (prove
+the thing exists, or break the gate and watch the test go red), in its purest form.
 
 A sweep found the pattern in **36 test files**, concentrated on the recall path
 (`test_recall_status_boost.py`, `test_recall_priority.py`,
@@ -5006,7 +4877,7 @@ today or it is not measuring anything:
 5. **Load** — control-plane cost at 10k blocks; supersession filtering must not
    become the thing that makes recall slow.
 
-Sequencing matters and I got it backwards once already: **write these five
+Sequencing matters: **write these five
 before wrapping any external benchmark.** A benchmark whose result you cannot
 interpret is worse than five tests whose failure you can read directly.
 
@@ -5020,8 +4891,8 @@ So the correct form is **not deletion**. It is a supersession edge plus an
 admission filter at the *read* seam mirroring the one already at the *write*
 seam: the block stays in the chain (evidence intact, `verify_chain` still
 passes), and `admit_corpus` stops surfacing it by default. Withheld by
-construction, not filtered by whoever remembered — §1 of `wiring-discipline.md`,
-applied to the half that currently has no filter.
+construction, not filtered by whoever remembered — a read-side filter that mirrors
+the write-side admission filter, applied to the half that currently has no filter.
 
 Two constraints this must respect:
 - **Recoverable.** `cognitive_forget`'s reversible grace window is the right
@@ -5030,45 +4901,40 @@ Two constraints this must respect:
   path adds no syscall, no parse, no per-item work — probe once at the outermost
   point, and *measure* the off path rather than arguing it.
 
-### T4 — external corroboration (REFERENCE, do not vendor)
+### T4 — corroborating vocabulary (REFERENCE, do not vendor)
 
-Two 2026 papers independently name this exact plane. They are recorded here for vocabulary and evaluation shape, not as a dependency (based on recent research; verify claims, revision and artifact rights before reproduction):
+Based on recent research (verify claims, revision and artifact rights before reproduction). Recent research names this exact plane. It is recorded here for vocabulary and evaluation shape, not as a dependency:
 
-- **A 2026 forgetting benchmark** — thesis: production memory failures are forgetting failures, not recall failures, while existing memory benchmarks measure only recall. Decomposes forgetting into 5 primitive families and 10
-  adversarial categories. At least four map onto live defects in our own note
-corpus: recursive supersession (a chain of superseded status notes), temporal qualifier (every date-suffixed block), compound fact (the hub blocks), identifier obfuscation (one directory referred to by an old and a new path). Scoring is
+- **Forgetting versus recall — evaluation shape.** The thesis: production memory failures are forgetting failures, not recall failures, while existing memory benchmarks measure only recall. Forgetting decomposes into primitive families and adversarial categories. At least four map onto live defects in our own note
+  corpus: recursive supersession (a chain of superseded status notes), temporal qualifier (every date-suffixed block), compound fact (the hub blocks), identifier obfuscation (one directory referred to by an old and a new path). Scoring should be
   deterministic substring match — **no LLM judge**, so it is reproducible across
-  model versions the way our gates require. MIT.
-  **Caveat:** its adapter protocol scores N/A for missing primitives, and we
-  have no `purge` and no partial-`supersede` — so the aggregate would understate
-  the gap. The per-category profile is the output worth having, not the headline.
-- **A 2026 governed-memory architecture paper** — describes this architecture in academic
-  vocabulary: bitemporal state transitions, source-bound admission, non-revival
-  after retraction, fail-closed structured release. Independent confirmation that
-  governed memory is a real category. **Nothing to steal — we built it.** Take
-  the vocabulary; the design is already ours.
+  model versions the way our gates require.
+  **Caveat:** an adapter protocol that scores N/A for missing primitives would understate the gap, since we
+  have no `purge` and no partial-`supersede`. The per-category profile is the output worth having, not the headline.
+- **Governed-memory vocabulary.** Bitemporal state transitions, source-bound admission, non-revival
+  after retraction, fail-closed structured release. Governed memory is a real category.
+  Take the vocabulary; the design is already ours.
 
-### Explicitly NOT taken from the trigger document
+### Explicitly NOT adopted
 
-The item that prompted this group was a typeset five-layer agent-memory explainer, which carries a model vendor's wordmark on every page while disclaiming affiliation with that vendor, cites a vendor site for its headline numbers, and attributes an entire section to an unlocatable blog post. Its cognitive-architecture taxonomy is real and is not its own (it predates the document in published research). Recorded here so a
-later pass does not re-import it:
+Recorded here so a later pass does not re-import these framings:
 
 - ~~**The five-layer architecture** (working / episodic / semantic / procedural / forgetting)~~
   **Why not:** We have all five. Governed blocks, session transcripts, the skills
   hub, the recall budget packer, and `cognitive_forget`. Adopting the framing
   would be renaming, not building.
-- ~~**"90% token reduction, 91% lower latency"** and **"20% accuracy from one ontology layer"**~~
-  **Why not:** Vendor figures on vendor-chosen benchmarks, cited to a marketing
+- ~~**Headline token-reduction, latency and accuracy figures**~~
+  **Why not:** Figures on vendor-chosen benchmarks, cited to a marketing
   site rather than a paper. Unciteable. Any token-reduction number we publish is
   measured on our corpus or it is not published.
 - ~~**"last-write-wins" / "single-writer-per-entity"** concurrency for conflicting facts~~
   **Why not:** Actively wrong for this store. Both assume mutable rows. In an
-  append-only chain you cannot overwrite; T3 is the correct form and the document
+  append-only chain you cannot overwrite; T3 is the correct form, and last-write-wins
   never considers it because it assumes you can delete.
-- ~~**The 7-day build path and the "implementation code and templates"**~~
-  **Why not:** It is page 1 of a funnel.
+- ~~**A fixed-length build path with bundled "implementation code and templates"**~~
+  **Why not:** It is a sales funnel, not a design.
 
-**Kept from it:** one thing — the five test *shapes* in T2. That is the whole
+**Kept:** one thing — the five test *shapes* in T2. That is the whole
 harvest, and it is worth having.
 
 ### Sequencing
@@ -5113,7 +4979,7 @@ Dropped if the reference implementation itself cannot reproduce the goldens bit-
 
 ### Status
 
-Proposed. Nothing built. U.1 and U.2 can land now. U.3 is ordered after a MIND program can read a file under `mindc test` and `mindc run` (compiler request CRX-55). An architecture audit verdict is required before implementation.
+Proposed. Nothing built. U.1 and U.2 can land now. U.3 is ordered after a MIND program can read a file under `mindc test` and `mindc run` (a tracked compiler capability). An architecture audit verdict is required before implementation.
 
 ---
 
@@ -5227,9 +5093,8 @@ joins the Pure-MIND Core Port behind Group U parity like every other scoring uni
 
 ## Replay-as-corpus: the recorded discovery tree as a first-class memory object (2026-09-18, Proposed)
 
-> Prior-art shape observed in a recent public recursive-self-improvement paper
-> (idea only; the source repo ships a PDF and no license — nothing vendored,
-> no code taken). This entry states only the mind-mem part.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Idea only; no code taken. This entry states only the mind-mem part.
 
 ### The connection to `similar_trajectories`
 
@@ -5242,7 +5107,7 @@ be walked over it and scored by reading stored outcomes, at zero model cost.
 The asymmetry that makes this land here is the same one the one-class-learning
 entry above identifies: **we have abundant recorded good outcomes and almost no
 labelled bad ones.** Measured on our own campaign data (2026-09-18):
-12,165 `rejected` rows against 21 `keep` — a 579:1 negative-to-positive ratio.
+`rejected` rows outnumber `keep` rows 579 to 1.
 A replayable tree turns that lopsided pile into something you can ask
 counterfactual questions of, instead of only nearest-neighbour ones.
 
@@ -5252,7 +5117,7 @@ Nothing, until a question exists that needs it. The candidate is narrow and
 should be stated narrowly: **should a completed discovery tree be a governed
 block kind**, so that "what did campaign X explore, and what else could it have
 explored" is answerable through recall rather than by hand-parsing
-`parent_lineage.md` in another repo?
+the lineage file in another repository?
 
 Arguments against, recorded honestly:
 
@@ -5263,7 +5128,7 @@ Arguments against, recorded honestly:
 - A pointer (campaign id → path + anchor hash) carries most of the value at a
   fraction of the risk.
 
-**Provisional position: pointer, not copy.** Ingesting 19,091 lineage rows as
+**Provisional position: pointer, not copy.** Ingesting the full lineage as
 blocks would be storing derived data we do not own the chain for.
 
 ### Precondition before any work
@@ -5274,31 +5139,21 @@ counterfactual worth remembering and this entry closes with a dated note.
 
 ### Falsification
 
-Close this if the §12 bench produces no ranking signal, or if a pointer-only
+Close this if the replay bench produces no ranking signal, or if a pointer-only
 representation answers every question we actually ask of campaign history —
 in which case the correct outcome is a `reference` block convention, not a new
 block kind.
 
 ## Layer-attributed failure: giving outcome attribution a *where*, not just a *how badly* (2026-09-20, Proposed)
 
-> Prior-art shape observed in recent public research on gated self-evolving
-> agent systems (idea only — no code, no dependency; verify claims, revision and
-> artifact rights before reproduction). Sibling entry: the gate (owned outside this repository).
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Idea only — no code, no dependency. Sibling entry: the gate (owned outside this repository).
 
-### AUDIT STATUS: the source's *code* backing for this idea is THIN — read this first
+### Status of outside evidence
 
-Audited the source repo at commit `ace8ff69` (2026-09-15, 172 Python files).
-The four-phase loop described below is **stated in the paper but barely present
-in the shipped code**: its entire `evolution/` package is 634 lines across three
-files, and a grep for the mechanism's own vocabulary
-(`signature|attribut|localiz|single.?level|diagnos`) returns exactly **one**
-hit — a passing word in a docstring. There is no layer-attribution
-implementation to port.
-
-This does **not** make the idea worthless — the discipline is sound and argued
-for in the paper — but it means we would be building it, not adapting it, and
-the source provides no evidence it survives contact with a real system. Treat
-the numbers in that paper as evidence for their *gate*, not for this loop.
+There is no layer-attribution implementation to port. This does **not** make the idea
+worthless — the discipline is sound — but it means we would be building it, not adapting
+it, and there is no outside evidence that it survives contact with a real system.
 
 ### What our attribution does today, and what it cannot say
 
@@ -5329,7 +5184,7 @@ which is an actively wrong correction.
 The transferable rule is not the taxonomy — ours would differ — it is the
 constraint attached to it: **attribute each recurring failure signature to
 exactly one layer, and allow the remedy to modify only that layer.** One
-variable at a time. The source's stated rationale is that the single-level
+variable at a time. The rationale is that the single-level
 restriction isolates the hypothesis under test and limits regressions on the
 validation set.
 
@@ -5353,23 +5208,23 @@ nothing the existing signal does not already carry.
 
 ## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Proposed)
 
-**Status: PROPOSED — source audited, our-side mapping NOT audited. Do not implement
+**Status: PROPOSED — our-side mapping NOT audited. Do not implement
 before the audit box at the bottom is discharged.**
 
-The standing operating rule for every agent that consumes this memory is: *recall first;
+The convention for every caller that consumes this memory is: *recall first;
 if nothing comes back, say "no record found" — never guess.* That rule is enforced by
 prose. `recall` returns its ranked results and the caller decides, by convention, whether
 the answer was good enough. A caller that skips the judgement gets no warning, and the
 hallucination guardrail the rule exists to provide is exactly as strong as the discipline
 of whoever wrote the calling code.
 
-Recent research on decision models for agentic systems supplies the mechanical form.
-Their framing: the *shape* of the probability distribution over candidates is the
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+A mechanical form exists. The *shape* of the probability distribution over candidates is the
 uncertainty signal — concentrated on one outcome means a confident answer, spread out
 means an uncertain one — and a flat distribution specifically means *none of the
-candidates is a clear winner*. They collapse that shape into a single 0–1 statistic so
-callers can threshold without recomputing it, and they make the explicit architectural
-point that a system unable to express honest uncertainty cannot be trusted.
+candidates is a clear winner*. That shape can be collapsed into a single 0–1 statistic so
+callers can threshold without recomputing it, and a system unable to express honest
+uncertainty cannot be trusted.
 
 We already produce the input this needs. Recall returns scored candidates; the
 distribution across those scores is right there and is currently discarded in favour of
@@ -5384,8 +5239,8 @@ the ranked list.
 - [ ] **Return abstention as a first-class field,** so "five blocks came back and none
       of them is a clear match" is distinguishable in the response from "five blocks
       came back and the first one is clearly right." Today both are a list of five.
-- [ ] **Three bands, not one threshold.** The prior art's pattern — act / proceed with
-      caution / do not act — and the accompanying point that the boundary is not one
+- [ ] **Three bands, not one threshold.** A common pattern — act / proceed with
+      caution / do not act — and the point that the boundary is not one
       number: the threshold for acting without confirmation should scale with what the
       caller intends to do with the answer. A recall feeding a governed write deserves
       a stricter band than one feeding a summary.
@@ -5408,23 +5263,13 @@ parallel index — a derived statistic over scores recall already computes.
 
 ### What is NOT taken
 
-The hosted model. It is a closed-weight network call, and a remote probabilistic oracle
+A hosted model. It is a closed-weight network call, and a remote probabilistic oracle
 inside the recall path is incompatible with offline operation and with reproducible
 recall. The statistic here must be computed locally and deterministically from scores we
 already have.
 
 ### AUDIT STATUS
 
-**Source side: AUDITED 2026-09-20.** Confidence-derived-from-distribution-shape, the
-flat-distribution reading, the collapse-to-a-single-0-to-1-statistic design, the
-three-band act/caution/do-not-act pattern, and the "thresholds scale with risk" point
-were each read from the vendor's own published documentation, not from secondary
-coverage.
-
-**Correction to an earlier session claim:** an earlier read described
-confidence-from-distribution-shape as *our inference* about their design. It is not an
-inference — it is their documented mechanism, stated explicitly. The entry is on firmer
-ground than the session that proposed it believed.
 
 **Our side: NOT AUDITED.** No one has measured the score distributions recall actually
 produces, so we do not know whether they separate cleanly enough for a threshold to mean
@@ -5441,19 +5286,10 @@ will create one.
 
 ### What prompted this
 
-A resale router's integration page lists the clients it can be pointed at:
-vendor SDKs, application frameworks, and then a long tail of **agent CLIs**,
-chat front ends and note-taking tools, including two we run ourselves.
-
-(Roster **verified** against the live site 2026-09-20 — 17 clients, of which 13 are grouped
-as *harnesses*. OpenClaw and Hermes Agent are confirmed first-class entries.
-Nothing below depends on the exact roster.)
-
-That list is a market observation, not a roadmap item. What makes it one for
-mind-mem is the shape it exposes: **the number of distinct clients that can sit
-in front of the same memory is growing, and every one of them is a different
-trust context.** We already run mind-mem behind at least five MCP-wired CLIs.
-The count is not the problem; the *undifferentiated* count is.
+The number of distinct clients that can sit in front of one memory is growing
+(agent CLIs, chat front ends, note-taking tools), and **every one of them is a
+different trust context.** mind-mem is already used behind at least five MCP-wired
+CLIs. The count is not the problem; the *undifferentiated* count is.
 
 ### The gap
 
@@ -5468,10 +5304,10 @@ obviously correct when:
 - a client reaches the model through a **resale router** — an extra party in
   the path that is not the model vendor (see the matching orchestrator item);
 - a client is a **third-party agent CLI** we did not write and do not gate;
-- the same corpus backs both a governed lane and a public/benchmark lane.
+- the same corpus backs both a governed path and a public/benchmark path.
 
-The rule we already apply by hand — *never route STARGA-internal content through
-an unknown intermediary* — is enforced today by **operator discipline at the
+The rule we already apply by hand — *never route internal content through
+an unknown intermediary* — is enforced today by **convention at the
 prompt**, not by the memory layer. Discipline is not a mechanism. A prose rule
 that is never mechanically enforced is a rule that drifts, which this repo has
 already learned in the admission-filter context: the shared filter exists
@@ -5486,26 +5322,26 @@ filter read it:
 1. **Client identity at the boundary.** The MCP server records which client
    opened the session (it already knows the transport; what it lacks is a
    stable, declared identity it can attach to the call).
-2. **A lane tag per client**, declared in config, not inferred: `governed`
+2. **A trust-path tag per client**, declared in config, not inferred: `governed`
    (own keys, own path, full corpus) vs `open` (router-reachable, third-party
    client, restricted corpus).
-3. **`admit_corpus` takes the lane as an input.** Internal blocks become
-   unresolvable on an `open` lane *by construction* — the same guarantee the
+3. **`admit_corpus` takes the trust-path tag as an input.** Internal blocks become
+   unresolvable on an `open` path *by construction* — the same guarantee the
    status filter already provides, extended along a second axis.
 
-The invariant to preserve: a client that cannot prove its lane gets the **most
+The invariant to preserve: a client that cannot prove its path gets the **most
 restrictive** one. Undeclared defaults to `open`, never to `governed` — the
 fail-closed direction, matching the "undeclared gates default to fail-closed"
-rule already in the orchestration guidance.
+rule used throughout.
 
 ### Why this is not just "add auth"
 
-Authentication answers *who*. This needs *through what path* — a governed seat
-and a resold seat can be the **same model, same operator, same credentials**,
+Authentication answers *who*. This needs *through what path* — a governed route
+and a resold route can reach the **same model, with the same operator and the same credentials**,
 and still differ in whether a third party sees the prompt. Path integrity is a
 property of the route, not of the caller's identity, so an auth token alone
 cannot express it. That is the same distinction the orchestrator draws in refusing
-to treat a resold model seat as a substitute for a first-party approval seat.
+to treat a resold model route as a substitute for a first-party approval route.
 
 ### NOT AUDITED
 
@@ -5514,19 +5350,19 @@ No one has measured this. Specifically unknown:
 - whether the MCP layer can even observe a stable client identity today, or
   whether every client is indistinguishable at the transport;
 - how many blocks in the current corpus would actually be withheld on an `open`
-  lane — if the answer is "almost none", the mechanism buys little and should be
+  path — if the answer is "almost none", the mechanism buys little and should be
   closed as declined;
-- whether lane tagging can be expressed in the existing config surface without a
+- whether trust-path tagging can be expressed in the existing config surface without a
   schema change.
 
 The first step is the measurement, not the implementation.
 
 ### Falsification condition
 
-Partition the corpus by the lane each block *should* be visible on, then count.
-If the `open` lane would see essentially the whole corpus — i.e. we hold almost
+Partition the corpus by the path each block *should* be visible on, then count.
+If the `open` path would see essentially the whole corpus — i.e. we hold almost
 nothing that a third-party path should not see — then this entry is solving a
-problem we do not have, and operator discipline at the prompt is the
+problem we do not have, and a convention at the prompt is the
 proportionate control. Conversely, if a meaningful fraction is internal-only,
 then the current design is one careless client away from leaking it, and the
 mechanism is overdue.
@@ -5535,8 +5371,8 @@ mechanism is overdue.
 
 ## Prefix-stability as a recall property: what KV-cache practice implies for how we order injected context (2026-09-20, Observed)
 
-> Prior-art shape from an external practitioner text on production inference.
-> **Ideas only — no code, no dependency; the source is never named publicly.**
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> **Ideas only — no code, no dependency.**
 
 ### The mechanism, stated exactly
 
@@ -5605,7 +5441,7 @@ would be invisible in every functional test we run.
 
 ### The adjacent idea worth noting, not adopting
 
-The same source describes a four-level KV storage hierarchy — GPU VRAM, host
+A four-level KV storage hierarchy is common practice — GPU VRAM, host
 RAM, local SSD, networked SSD — in descending bandwidth, with hot blocks kept
 high and cold blocks demoted. That is a recognizable description of what a
 tiered recall cache would look like, and the parallel is tempting. It is
@@ -5636,10 +5472,11 @@ at scoring time, even though `smart_chunker.py` already splits on headers when
 `## Group T > ### T3 — supersession-as-admission` competes on equal terms with a
 same-worded chunk from an unrelated file.
 
-Recent research on structure-aware retrieval measured that routing a query to the most
-specific section heading first, then answering from inside that section, beats flat
-chunk retrieval on long structured documents. The finding worth taking is that the
-gain comes from the outline itself. Their fine-tuned-model form is not needed to test it
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Routing a query to the most specific section heading first, then answering from inside
+that section, is expected to beat flat chunk retrieval on long structured documents. The
+hypothesis worth testing is that the gain comes from the outline itself. A fine-tuned-model
+form is not needed to test it
 (see "What is NOT taken").
 
 ### The change
@@ -5651,7 +5488,7 @@ gain comes from the outline itself. Their fine-tuned-model form is not needed to
   to those sections. Both variants measured, one kept.
 - [ ] **Flag, off by default.** `retrieval.structure_first.enabled = false`. With the
   flag off, recall output must be byte-identical to today, and the off path must add no
-  parse or per-query work (wiring-discipline rules 2 and 10). Same resolution pattern as
+  parse or per-query work (the off path is silent and free). Same resolution pattern as
   `resolve_smart_chunking_config`.
 - [ ] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
   citation that does not resolve to a real workspace block. Tighten the resolver
@@ -5679,8 +5516,8 @@ carries no signal and this entry closes as declined.
 
 ## Rule ledgers and violation history as governed memory (2026-09-26, Proposed)
 
-> Prior-art shape from recent research on rule enforcement for coding agents.
-> **Ideas only — no code, no dependency; the source is never named publicly.**
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> **Ideas only — no code, no dependency.**
 
 ### The idea
 
@@ -5694,7 +5531,7 @@ exist, how each is enforced, and how often each is broken.**
   `propose_update` like any other governed change.
 - **Violation history from transcript replay.** Past agent sessions are reconstructed
   action by action and checked against the ledger. The result — violation counts per
-  rule, per agent seat, over time — lands as evidence attached to the rule block, so
+  rule, per agent, over time — lands as evidence attached to the rule block, so
   `recall` can answer "is this rule actually followed?" with a number, not a belief.
 - **Calibration record.** For judge-checked rules, the score distribution over ~20
   historical changes is stored with the rule. A rule that never crosses its threshold
@@ -5716,8 +5553,8 @@ storing and this entry closes as a non-issue.
 
 ## Write-time relation, intake dedup, and memory-gated screening (2026-09-28, Proposed)
 
-> Prior-art shape observed in recent research on autonomous research pipelines.
-> Ideas only — no code, no dependency. Provenance lives in governed memory, not here.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Ideas only — no code, no dependency.
 
 ### Why
 
@@ -5741,8 +5578,8 @@ by a contradiction scan. `scan` stays as the backstop.
 
 A single tool (or a documented `find_similar` + `recall` recipe) that takes an
 incoming item (URL, repo, paper id, free text) and returns
-`known: [block ids] / new: [aspects not covered]`. Intake surfaces (the chat
-adapter, the research desk) call it before any analysis starts.
+`known: [block ids] / new: [aspects not covered]`. Intake surfaces (a chat
+adapter, a research tool) call it before any analysis starts.
 
 ### 3. Memory gates the screen
 
@@ -5752,13 +5589,13 @@ skipped, with the matching block id attached so the skip is auditable.
 
 ### Status
 
-Proposed. Order: §1, then §2 and §3. Consumers are the orchestrator's research desk
+Proposed. Order: §1, then §2 and §3. Consumers are research-intake tools
 and the chat adapter's link intake.
 
 ## Model training: tokenizer-independent metrics and attested vocabulary trimming (2026-10-03, Proposed)
 
-> Prior-art shape observed in recent research on tokenization.
-> Ideas only — no code, no dependency. Provenance lives in governed memory, not here.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Ideas only — no code, no dependency.
 
 ### 1. Bits per byte for any comparison across tokenizers
 
@@ -5793,10 +5630,10 @@ below the untrimmed 2B on the harness.
 Proposed. §1 applies to the next cross-model comparison; §2 waits on the 2B
 training track.
 
-## Checking incoming material against our own claims, and learning from operator edits (2026-10-03, Proposed)
+## Checking incoming material against our own claims, and learning from user edits (2026-10-03, Proposed)
 
-> Prior-art shape observed in always-on agent products.
-> Ideas only — no code, no dependency. Provenance lives in governed memory, not here.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Ideas only — no code, no dependency.
 
 ### 1. Claim conflict check for incoming material
 
@@ -5812,9 +5649,9 @@ own block kind so the comparison has a fixed target.
 Builds on the 2026-09-28 entry: the "new or known?" step decides whether an
 item is new; this step decides whether it conflicts with what we say.
 
-### 2. Learning from operator edits
+### 2. Learning from user edits
 
-When the operator edits a draft before sending it (a post, a reply, a
+When a user edits a draft before sending it (a post, a reply, a
 message), the before-and-after pair is recorded as a style signal. Two uses:
 
 - **A measured edit distance per draft type**, tracked over time, so "drafts
@@ -5824,7 +5661,7 @@ message), the before-and-after pair is recorded as a style signal. Two uses:
   pairs are offered to the drafting agent as examples. Nothing is trained on
   them without a separate decision.
 
-Edit pairs are private operator data: stored locally, excluded from any export
+Edit pairs are private user data: stored locally, excluded from any export
 by default, and never sent to an external model.
 
 ### Falsification condition
@@ -5835,13 +5672,13 @@ after examples are offered, measured against drafts produced without them.
 
 ### Status
 
-Proposed. Consumer is the orchestrator's morning approval queue,
+Proposed. Consumer: an approval queue,
 where both kinds of output arrive as items to approve.
 
 ## Recorded changes of mind, per-source intake, and a guide-first launch surface (2026-10-05, Proposed)
 
-> Prior-art shape observed in plain-Markdown personal-wiki kits.
-> Ideas only — no code, no dependency. Provenance lives in governed memory, not here.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Ideas only — no code, no dependency.
 
 ### 1. "Changed my mind" as a first-class proposal
 
@@ -5874,10 +5711,10 @@ transcripts and voice (the local `transcribe` path already exists), then the res
 
 ### 3. A guide-first launch surface
 
-Plain-file kits in this space are gathering attention on packaging, not
-technology: a structured guide, a starter workspace to clone, and an annotated
-map of every component, each item linking to its source. For the mind-mem
-launch, the docs should be shaped the same way: a short concepts track (why
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Packaging, not technology, often decides adoption: a structured guide, a starter
+workspace to clone, and an annotated map of every component, each item linking to its
+source. For the mind-mem launch, the docs should be shaped that way: a short concepts track (why
 governed memory, why proposals instead of edits, why contradictions are
 surfaced), a starter workspace that runs in minutes, and a generated component
 map. A quiz over one's own memory is a good live demo of recall.
@@ -5894,8 +5731,8 @@ Proposed. §3 is tied to the mind-mem 4B release docs work.
 
 ## Hash-addressed bodies and compaction on a live store (2026-10-07, Proposed)
 
-Prior-art shape observed in a recently open-sourced self-hosted assistant (ideas
-only, no code, no dependency).
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Ideas only, no code, no dependency.
 
 ### 1. Store large block fields once, by content hash
 
@@ -5923,14 +5760,15 @@ the fixed query set; in that case compaction is a correctness risk, not a cleanu
 
 ### Status
 
-Proposed. Companion to the orchestrator's runtime items.
+Proposed.
 
 ## Forward-only training trial for the ternary 2B model (2026-10-07, Proposed)
 
-Recent research shows a zeroth-order method that pretrains small transformers about as
-well as backprop. It adds Gaussian noise to each linear layer's output, independently at
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+A zeroth-order method adds Gaussian noise to each linear layer's output, independently at
 every token, and rewards each token's noise by the change in loss at that token. It needs
-only forward passes, and the model does not have to be differentiable.
+only forward passes, and the model does not have to be differentiable. Whether it matches
+backprop is what the trial below measures.
 
 The planned 2B model has ternary weights ({-1, 0, +1}). Backprop cannot differentiate
 through those, so ternary training normally keeps a float shadow copy of every weight and
@@ -5960,8 +5798,8 @@ Proposed. Does not block the 4B model or the backprop-trained 2B plan; it runs a
 
 ## Agent-facing ergonomics: tool hints, safe retries, sighting counts, addressable memory (2026-10-08, Proposed)
 
-Prior-art shape observed in two popular local-first agent memory tools (ideas only, no
-code, no dependency). Both let agents write memory directly; none of the items below
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Ideas only, no code, no dependency. None of the items below
 relaxes propose → review → apply. Already covered elsewhere in this roadmap and not
 repeated here: Obsidian vault sync with wikilinks, the 16-client hook installer, the
 cross-encoder reranker, fact slots, and the single-binary endgame (Pure-MIND port).
@@ -6053,7 +5891,7 @@ rejected PyOxidizer item).
 
 - Direct agent writes to the store, in any form.
 - A hosted subscription service; MIND-Mem stays local-first.
-- Code from either tool. One is copyleft-licensed; neither is a dependency.
+- Code from outside tools (some are copyleft-licensed); no outside code is a dependency.
 
 ### Falsification condition
 
@@ -6073,8 +5911,8 @@ model's final training round, not after.
 
 ## Training data: answer-only loss, per-fact weighting, and small decision gates (2026-10-14, Proposed)
 
-Recent research on building training samples from long agent runs makes one point that
-applies to our model training directly: only the text the model itself writes should
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+One point applies to our model training directly: only the text the model itself writes should
 carry loss. Our current scripts do not do that.
 
 ### 1. Answer-only loss (fix before the next 4B training run)
@@ -6132,11 +5970,12 @@ need.
 
 ## Sub-1-bit low-rank sign factorization vs ternary for the 2B model (2026-10-14, Proposed)
 
-Recent research stores each weight matrix as two low-rank factors with +1/-1
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+A sign-factorization format stores each weight matrix as two low-rank factors with +1/-1
 entries plus short scale vectors and a binary residual pass, at about 0.1 to
 1 bit per weight. It is a direct competitor to the ternary ({-1, 0, +1})
 format planned for the 2B model, and the choice should be made on our gates,
-not on the paper's.
+not on published results.
 
 ### Trial
 
@@ -6144,13 +5983,13 @@ not on the paper's.
   storage (~1-1.6 bits per weight). Quantization-aware training with
   distillation in both cases.
 - Score on the existing harness gates (95/95 strict), not on perplexity.
-- Inference runs on the `mind-inference` sign-matrix kernel, so the
+- Inference runs on a sign-matrix kernel, so the
   comparison also checks cross-substrate byte-identity of the outputs.
 
 ### Falsification condition
 
 Ternary stays the 2B format if the sign-factorized model scores below it on
-any harness gate at matched storage. Published results show newer base models
+any harness gate at matched storage. Newer base models are expected to
 lose far more quality at 1 bit than older ones, so this is a real risk.
 
 ### Out of scope
@@ -6165,12 +6004,12 @@ budget, which is a separate go decision.
 
 ## Looped mixture-of-experts as a third 2B option (2026-10-14, Proposed)
 
-Recent research gives a scaling law for looped models, which run the same
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Looped models run the same
 layers several times instead of stacking new ones. With plain dense layers
 the extra loops stop helping quickly. With a mixture of experts, each loop can
-send a token to different experts, so repeated passes keep adding something;
-a 5-loop model matched a conventional model with about twice the total
-parameters. The gain shows up on reasoning tasks and barely at all on
+send a token to different experts, so repeated passes keep adding something.
+Any gain is expected on reasoning tasks and barely at all on
 knowledge tests.
 
 ### Why it fits a memory model
@@ -6191,8 +6030,7 @@ on-device targets.
   serving cost.
 - Score on the existing harness gates (95/95 strict), with the retrieval-heavy
   and multi-hop slices reported on their own.
-- Expert routing is deterministic (see the `mind-inference` roadmap item on
-  pinned expert routing), so outputs stay byte-identical across substrates.
+- Expert routing is pinned and deterministic, so outputs stay byte-identical across substrates.
 
 ### Falsification condition
 
@@ -6206,20 +6044,21 @@ The 4B model keeps its current plan.
 
 ### Status
 
-Proposed. Results so far are from a published summary, not reproduced. Runs
+Proposed. No result is reproduced here. Runs
 with the rest of the 2B comparison after the 4B model reaches its gates; the
 GPU training budget is a separate go decision.
 
 ## Benchmark: inherited memory across agent generations (2026-10-16, Proposed)
 
-Recent research on long-horizon agent tasks finds that one long agent run tends to
-fixate on its first approach, and that restarting with a fresh agent that inherits
-the workspace plus a short note of what was tried and what failed recovers much of
-that loss. That handoff note is memory, and it is exactly the kind of memory that
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+One long agent run tends to
+fixate on its first approach, and restarting with a fresh agent that inherits
+the workspace plus a short note of what was tried and what failed is expected to recover much of
+that loss. That inherited note is memory, and it is exactly the kind of memory that
 goes wrong quietly: a stale "this failed" entry steers every later generation away
 from the right fix, and two generations can record contradicting conclusions.
 
-This benchmark measures whether mind-mem makes that handoff better than a plain
+This benchmark measures whether mind-mem makes that inheritance better than a plain
 note, and publishes only measured numbers.
 
 ### Setup
@@ -6277,15 +6116,15 @@ That entry hands work from one fresh agent to the next. This one keeps one agent
 one codebase while each task depends on the agent's own earlier work, which is how
 memory is used in long coding sessions.
 
-Recent research built an external benchmark of this shape: real open-source
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+An external benchmark of this shape exists: real open-source
 repositories turned into streams of dependent milestones, each built on the agent's
-own earlier code rather than on a correct copy. Its published results: top agents
-score above 80% when every milestone starts from a correct base and under 40% when
-they inherit their own work. New features keep landing at a steady rate. What levels
+own earlier code rather than on a correct copy. Agents are expected to score far lower
+when they inherit their own work than when every milestone starts from a correct base.
+New features keep landing at a steady rate. What levels
 off is keeping old behaviour working: regressions pile up and later milestones run
 on a damaged codebase. Reading and searching also surge after every context
-compaction, as the agent rebuilds what it already knew. These are the source's
-claims, not ours; the source is not named in this public file.
+compaction, as the agent rebuilds what it already knew.
 
 Both failure points are memory problems: what the agent knew before a compaction,
 and which earlier change broke which test. MIND-Mem claims to help with exactly
@@ -6301,10 +6140,8 @@ these, so this is where the claim should be measured.
 - Report the benchmark's two halves separately: features completed, and existing
   tests kept passing. Memory should mostly move the second. A gain only in the first
   is a different claim and is reported as such.
-- Cost, as the source publishes it: about $500 for one full evaluation with a
-  frontier model, and roughly $12 to $115 per repository depending on the model.
-  Paired, seeded runs multiply that, so the pilot runs on subscription quota or
-  needs a budget decision.
+- Cost: one full evaluation with a frontier model is expensive, and paired,
+  seeded runs multiply that, so the pilot needs a stated compute budget.
 
 ### 2. Re-orientation cost after compaction
 
@@ -6315,7 +6152,7 @@ extra.
 
 ### 3. Carried beliefs must stay checkable
 
-The same research shows the other side of carrying things forward: one early wrong
+The same line of work shows the other side of carrying things forward: one early wrong
 change keeps breaking later work. A memory that carries a wrong belief forward does
 the same. In these runs, log every recalled block with its run step, and count
 recalled blocks that describe a file the agent has since changed, and how often they
@@ -6340,16 +6177,15 @@ does not shrink.
 ### Status
 
 Proposed. Nothing run yet. Needs the benchmark harness with an MCP attach point, and
-quota or a budget decision for the paired, seeded runs.
+a stated compute budget for the paired, seeded runs.
 
 ## Verdict-labelled lessons and a benchmark leak scan (2026-10-19, Proposed)
 
-Recent research on agents that improve their own setup on unseen, ungraded tasks kept a
-shared library of lessons across tasks and measured it: removing the library cost 1.8
-to 3.1 points. What kept that library honest is a format, and the format fits MIND-Mem
-directly. The same work found one run fetching its own task's grading rubric unprompted,
-which is the failure a memory benchmark must rule out. Ideas only; no code adopted, and
-the source is not named in this public file.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Agents that improve their own setup on unseen, ungraded tasks can keep a
+shared library of lessons across tasks. What keeps that library honest is a format, and the format fits MIND-Mem
+directly. A run that fetches its own task's grading rubric unprompted
+is the failure a memory benchmark must rule out. Ideas only; no code adopted.
 
 ### 1. Every lesson carries a verdict
 
@@ -6452,7 +6288,7 @@ Proposed. Nothing built. Depends on "Transcript capture beyond one agent CLI". A
 ### Deliverable
 
 0. **Prerequisite, its own fix, lands first:** auto-capture must not reuse ids on a Postgres-backed store. Today it takes its dedup set and next `SIG-` number from `intelligence/SIGNALS.md`, which a Postgres store never writes. Measured since 2026-09-06: 1,834 writes for 40 signals, and on two days a different signal overwrote an earlier one under the same id. The fix allocates ids and dedups from the active store.
-1. The session-end hook reads labelled fields from the agent's final report: the status token; done, concerns, deviations, findings; and `Verification:`, `Decision:`, `Commit:`. It parses them deterministically, with no model call, and proposes one signal per non-empty field through `propose_update`. A markdown-bold label still ends the previous field. Chatter produces nothing.
+1. The session-end hook reads labelled fields from the agent's final report: a status; done, concerns, deviations, findings; and `Verification:`, `Decision:`, `Commit:`. It parses them deterministically, with no model call, and proposes one signal per non-empty field through `propose_update`. A markdown-bold label still ends the previous field. Chatter produces nothing.
 2. A captured fix counts as verified only if its verification names something re-runnable: a command, a test id or a commit. This sets the existing provenance class and adds no new trust level.
 3. Brief fatigue: a block served in many briefs and never cited gets a penalty at brief-build time. The penalty is computed from the served-set ledger (RA.1), never stored as a score, and capped below the verified-block bonus.
 4. The brief drops a block that names another known project (from the project profiles) and never the current one.
@@ -6476,7 +6312,7 @@ Item 1 is dropped if fewer than half of its proposals are accepted. Item 2 is dr
 
 ### Status
 
-Proposed. Nothing built. The prerequisite lands first. Item 1 also needs the session-end hook installed where our own agent sessions run. An architecture audit verdict is required before implementation.
+Proposed. Nothing built. The prerequisite lands first. Item 1 also needs the session-end hook installed where agent sessions run. An architecture audit verdict is required before implementation.
 
 ---
 
@@ -6484,7 +6320,7 @@ Proposed. Nothing built. The prerequisite lands first. Item 1 also needs the ses
 
 ### Deliverable
 
-A research comparison of a token-based and a raw-byte student model on `mind-mem:4b`'s jobs: tool selection, schema-valid calls, governed recall, abstention and privacy compliance. A token teacher supplies byte-level supervision, through approximate marginalisation over token boundaries and an exact end-of-token probability. Training data is first regenerated against the live MCP tool definitions. Retrieval (BM25F and vector), governed writes, public APIs and determinism contracts are unchanged, and everything sits behind a feature flag. Raw bytes are not byte-level BPE. Ideas from recent research only; no outside code adopted, and published scaling estimates are not our results.
+A research comparison of a token-based and a raw-byte student model on `mind-mem:4b`'s jobs: tool selection, schema-valid calls, governed recall, abstention and privacy compliance. A token teacher supplies byte-level supervision, through approximate marginalisation over token boundaries and an exact end-of-token probability. Training data is first regenerated against the live MCP tool definitions. Retrieval (BM25F and vector), governed writes, public APIs and determinism contracts are unchanged, and everything sits behind a feature flag. Raw bytes are not byte-level BPE. Based on recent research (verify claims, revision and artifact rights before reproduction). No outside code adopted, and published scaling estimates are not our results.
 
 ### Measurement
 
@@ -6510,7 +6346,7 @@ Proposed. Nothing built. Deferred until the in-flight `mind-mem:4b` retrain ship
 
 ### Deliverable
 
-Opt-in decode acceleration for the generative calls only (compression, relation extraction, graph ingest, chat). It is feature-flagged with plain decoding as the fallback, and retrieval, MCP, governance and tool validity are unchanged. Order: (1) context-lookup (n-gram) drafting for copy-heavy calls, which needs no draft model and no model change, through the `vllm` and `openai-compatible` extractor backends and a lookup-capable server for the local compressor backend; (2) a single drafter that adapts to batch size and hardware; (3) multi-token-prediction heads as a training-time option for a future model build, measured against lookup on the same gate. Field data we have not reproduced says lookup drafting is strongest when the output quotes the input and weak in chat, and that most speculative requests did not reproduce plain greedy output byte for byte; hence the preimage gate below. The reference implementation of (2) is source-available, not permissive. Do not copy its source, tests, weights or assets; implement independently, and only after licence and patent review. Byte-model distillation is a separate experiment.
+Opt-in decode acceleration for the generative calls only (compression, relation extraction, graph ingest, chat). It is feature-flagged with plain decoding as the fallback, and retrieval, MCP, governance and tool validity are unchanged. Order: (1) context-lookup (n-gram) drafting for copy-heavy calls, which needs no draft model and no model change, through the `vllm` and `openai-compatible` extractor backends and a lookup-capable server for the local compressor backend; (2) a single drafter that adapts to batch size and hardware; (3) multi-token-prediction heads as a training-time option for a future model build, measured against lookup on the same gate. Prior reports (not reproduced) say lookup drafting is strongest when the output quotes the input and weak in chat, and that most speculative requests did not reproduce plain greedy output byte for byte; hence the preimage gate below. Implementation of (2) is independent and follows a licence and patent review: no outside source, tests, weights or assets are copied. Byte-model distillation is a separate experiment.
 
 ### Measurement
 
@@ -6594,7 +6430,7 @@ A proposer that revises the opt-in computed-evidence harness of `chat_with_memor
 - Phase 1, a prompted proposer with no training: each round it gets the current harness and its execution report on the development split, and returns one revision. At most 5 rounds. A revision is kept only if the development main gate improves and no other development suite drops. The final harness is chosen on a fresh development slice that produced no reward.
 - Phase 2, a trained proposer: supervised on the recorded revisions, then reinforcement learning rewarded by the development score. It is kept as a separate small model or adapter and never merged into the served weights.
 - Phase 3: treat the tools added since the published 4B was trained as unseen families. Test whether a harness revision that supplies the current MCP contract inventory (`train/source-corpus.md`) recovers dispatch without a retrain.
-Every kept revision is a content-addressed proposal. It needs human approval, its digest is recorded in each answer's receipt, and it can be rolled back to the previous harness. Ideas from recent research only; no code was released or adopted.
+Every kept revision is a content-addressed proposal. It needs human approval, its digest is recorded in each answer's receipt, and it can be rolled back to the previous harness. Based on recent research (verify claims, revision and artifact rights before reproduction). No code was released or adopted.
 
 ### Measurement
 
@@ -6648,8 +6484,8 @@ Proposed. Nothing built. An architecture audit verdict is required before implem
 
 ## Write-time memory for agents that write MIND: verified examples and compile-error fixes (2026-10-28, Proposed)
 
-> Basis: recent research on code generation for low-resource languages.
-> Ideas only, no code or dependency adopted. Provenance lives in governed memory, not here.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Ideas only, no code or dependency adopted.
 
 ### Why
 
@@ -6709,7 +6545,7 @@ Release artifacts are already signed: the wheel and sdist carry Sigstore keyless
 2. Rebuild on a second runner: a release job rebuilds each tag from source on an independent runner and compares the SHA-256 of the wheel and sdist with the published files.
 3. Gate the publish: the PyPI publish job waits for the rebuild job. A mismatch stops the publish and names the differing members.
 4. Publish a reproduction record under `docs/` for each release: both hashes, both builders' toolchain versions and the build command.
-Ideas from recent public practice on reproducible builds only; no code or dependency adopted.
+Based on recent research (verify claims, revision and artifact rights before reproduction). No code or dependency adopted.
 
 ### Measurement
 
@@ -6731,8 +6567,8 @@ Proposed. Nothing built. An architecture audit verdict on the release workflow's
 
 ## Secret detectors for token shapes the registry misses, and a redact-rescan-drop write rule (2026-10-28, Proposed)
 
-> Basis: recent prior art on secret redaction in agent-memory pipelines.
-> Ideas only, no code or dependency adopted. Provenance lives in governed memory, not here.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Ideas only, no code or dependency adopted.
 
 ### Why
 
@@ -6785,8 +6621,8 @@ bytes, so the byte-identity criterion has to be checked on both paths.
 
 ## Non-destructive consolidation validator for merged blocks (2026-10-28, Proposed)
 
-> Basis: recent prior art on guarded memory consolidation.
-> Ideas only, no code or dependency adopted. Provenance lives in governed memory, not here.
+> Based on recent research (verify claims, revision and artifact rights before reproduction).
+> Ideas only, no code or dependency adopted.
 
 ### Deliverable
 
@@ -6896,8 +6732,9 @@ Proposed. Nothing built. Existing release blockers and compiler pins are unaffec
 
 ## A plain-retrieval baseline beside every memory number, and a rule that gates defaults on it (2026-10-28, Proposed)
 
-Recent research reports that a plain retrieval pipeline over the raw history (dense retrieval, a reranker, no
-extraction, summarising, graph building or rewriting) matched or beat most agentic memory systems on the same
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+A plain retrieval pipeline over the raw history (dense retrieval, a reranker, no
+extraction, summarising, graph building or rewriting) is a strong baseline for agentic memory systems on
 long-conversation benchmarks, mainly because it puts the needed evidence in front of the reader more often.
 Our published numbers have no such control. Live state, checked 2026-10-28 on origin/main `cb8675a3`: the
 LoCoMo number (1986 questions, external answerer and judge, Acc>=50) and the LongMemEval-S table (470 eligible
@@ -6906,7 +6743,9 @@ memory systems and against a BM25 baseline, and nowhere against dense retrieval 
 unprocessed text. A reader cannot tell what our extraction, tiers and fusion add over that control. This entry
 adds the control and a rule that uses it. It does not change any published number.
 
-### Deliverable (a Python harness under `benchmarks/` in this release; the selection step is ported to `.mind` under the Pure-MIND Core Port once a MIND program can read a file under `mindc test` and `mindc run` (compiler request CRX-55), `mindc test` runs on the native backend (CRX-02) and the standard library has a deterministic stable sort (CRX-10), with byte-identical output on x86-64 and ARM64)
+### Deliverable
+
+A Python harness under `benchmarks/` in this release. The selection step is ported to `.mind` under the Pure-MIND Core Port once a MIND program can read a file under `mindc test` and `mindc run`, `mindc test` runs on the native backend and the standard library has a deterministic stable sort (three tracked compiler capabilities), with byte-identical output on x86-64 and ARM64.
 
 1. **The baseline, fixed before any run.** Serialize each conversation with its timestamps, split it into
    256-token windows with a 32-token overlap, embed the windows with one pinned embedding model, take the 128
@@ -6957,7 +6796,7 @@ If the baseline beats the current default on the full LoCoMo set or the LongMemE
 
 ### Status
 
-Proposed. Nothing built. Extends the standing LoCoMo and LongMemEval evals and the continuous benchmark regression item. The Python harness lands first. The `.mind` port of the selection step is ordered after compiler requests CRX-55, CRX-02 and CRX-10 (above). An architecture audit verdict is required before implementation.
+Proposed. Nothing built. Extends the standing LoCoMo and LongMemEval evals and the continuous benchmark regression item. The Python harness lands first. The `.mind` port of the selection step is ordered after the three compiler capabilities above. An architecture audit verdict is required before implementation.
 
 ## Stage-by-stage trace parity for the pure-MIND port (2026-10-28, Proposed)
 
@@ -6982,13 +6821,14 @@ Dropped if per-stage hashes cannot be made deterministic on the reference path i
 
 ### Status
 
-Proposed. Nothing built. The Python half can land first. The MIND half is ordered after the compiler can read a file from a MIND program under `mindc test` and `mindc run` (compiler request CRX-55) and can run tests on the native backend (CRX-02). An independent architecture audit verdict is required before implementation.
+Proposed. Nothing built. The Python half can land first. The MIND half is ordered after the compiler can read a file from a MIND program under `mindc test` and `mindc run` and can run tests on the native backend (two tracked compiler capabilities). An independent architecture audit verdict is required before implementation.
 
 ## Session lineage: forks, cuts and deleted parents as governed records, and scoped search over captured sessions (2026-10-28, Proposed)
 
-Recent agent tools let a user fork a session at any message, fork it into a new worktree, continue it
-as a new session or cut it short, and then search past sessions locally. Ideas only; no code adopted,
-and the source is not named in this public file. Already owned and not repeated here: the event shape
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Agent sessions can be forked at any message, forked into a new worktree, continued
+as a new session or cut short, and past sessions can then be searched locally. Ideas only; no code adopted.
+Already owned and not repeated here: the event shape
 and per-client readers ("Transcript capture beyond one agent CLI"), the cross-client search index
 (owned outside this repository) and lifecycle deaths in the evidence chain (RA.3). This item adds the lineage between
 sessions and the rules every search over them must obey. The worktree side of a fork is owned outside this repository.
@@ -7034,7 +6874,7 @@ Deliverables land in this release as Python modules, deterministic and byte-iden
 
 ### Deliverable
 
-`src/mind_mem/session_lineage.py` (edges, prefix hashes, tombstone verification) and `src/mind_mem/session_search.py` (query parser, scope split, filters, admission, order), with tests and a CI job that runs the fixture on x86-64 and ARM64. The `.mind` modules (`session_lineage.mind`, `session_search.mind`) follow after compiler requests CRX-55 (a MIND program reads a file) and CRX-02 (`mindc test --backend native`), and must match the Python trace stage by stage.
+`src/mind_mem/session_lineage.py` (edges, prefix hashes, tombstone verification) and `src/mind_mem/session_search.py` (query parser, scope split, filters, admission, order), with tests and a CI job that runs the fixture on x86-64 and ARM64. The `.mind` modules (`session_lineage.mind`, `session_search.mind`) follow after two tracked compiler capabilities (a MIND program reads a file, and `mindc test --backend native`), and must match the Python trace stage by stage.
 
 ### Measurement
 
@@ -7060,7 +6900,7 @@ Dropped if the 30-question set is answered no better than plain recall over bloc
 
 ### Status
 
-Proposed. Nothing built. Depends on "Transcript capture beyond one agent CLI" for the event store. The `.mind` port is ordered after CRX-55 and CRX-02. An architecture audit verdict is required before implementation.
+Proposed. Nothing built. Depends on "Transcript capture beyond one agent CLI" for the event store. The `.mind` port is ordered after two tracked compiler capabilities (a MIND program reads a file, and `mindc test` on the native backend). An architecture audit verdict is required before implementation.
 
 ## Offline retrieval-weight calibration (2026-10-31, Proposed)
 
@@ -7120,7 +6960,7 @@ Proposed. Nothing built. An architecture audit verdict is required before implem
 
 ### Problem
 
-When the embedding model is not in memory, recall gets slow, falls back to lexical search, and does not recover by itself. Three surfaces also report less than happened. Measured on 5.0.3 on one workstation. Each code path below was re-read at 5.0.4.
+When the embedding model is not in memory, recall gets slow, falls back to lexical search, and does not recover by itself. Three surfaces also report less than happened. Measured on 5.0.3 on one local machine. Each code path below was re-read at 5.0.4.
 
 - **W.1 Cold start never finishes.** Loading the model takes about 18 s. One embedding request is allowed 8 s (`embed_timeout_seconds`). The embedding server cancels a load when its caller disconnects, so each recall restarts the load and none completes. Nothing in the package loads the embedding model ahead of a recall.
 - **W.2 Last resort costs time it cannot repay.** When the configured provider declines, the fallback chain imports sentence-transformers (7 to 12 s) before it finds that a provider tag cannot be in that library's cache.
@@ -7163,9 +7003,9 @@ Proposed. Nothing built. An architecture audit verdict is required before implem
 ## Training recipe for the sub-2-bit mind-mem model (2026-11-11, Proposed)
 
 The deferred 2B ternary model needs a training path: today's QLoRA script does
-not train ternary or sign-only weights. Recent research on sign-factor
-low-rank weights (W ~ diag(h) U diag(l) V^T diag(g), U and V in {+1, -1})
-gives a recipe that fills this gap.
+not train ternary or sign-only weights. Based on recent research (verify claims, revision and artifact rights before reproduction).
+A recipe for sign-factor low-rank weights (W ~ diag(h) U diag(l) V^T diag(g), U and V in {+1, -1})
+fills this gap.
 
 ### Plan
 
@@ -7176,8 +7016,8 @@ gives a recipe that fills this gap.
 - 5 epochs, cosine learning rate, 2% warm-up.
 - Initialization: SVD of each layer for the signs and scales, then an
   orthogonal rotation (iterative quantization) before training.
-- Inference: the sign-factor matrix-vector path proposed for mind-inference
-  and MIND-BLAS (integer adds only, bit-identical on every substrate).
+- Inference: the sign-factor matrix-vector path proposed for the inference product
+  and the linear-algebra library (integer adds only, bit-identical on every substrate).
 
 ### What to watch
 
@@ -7194,7 +7034,7 @@ gives a recipe that fills this gap.
 
 ### Status
 
-Proposed, after the current 4B release. Needs an architecture-seat audit
+Proposed, after the current 4B release. Needs an architecture review
 before any training run.
 
 ## Choice calls on the local model through a decision head, not generated text (2026-11-11, Proposed)
@@ -7202,7 +7042,7 @@ before any training run.
 Some calls to the local model ask a choice question but read the answer out of generated text. The
 LLM rerank path is the clear case: it asks for scores as JSON, and when the JSON does not parse it
 silently returns the input order (`_recall_reranking.py`). The tool-trained 4B model needs its own
-schema for the same skill. Recent research on decision models gives a better shape for these calls.
+schema for the same skill. Based on recent research (verify claims, revision and artifact rights before reproduction). A decision-model head gives a better shape for these calls.
 
 ### Plan
 
@@ -7507,9 +7347,10 @@ signature of every governed write door and of the MCP tools that call them.
 Today it reads each safetensors header and never looks at the shapes. Checked on origin/main
 `496be476`.
 
-- **Why it matters.** Recent research shows that exact circuits can be written into the weights of
-  a pretrained model with no training. The method makes the model wider: new hidden dimensions,
-  wider embeddings, extra rows in the gate weights. The circuit does nothing until its trigger
+- **Why it matters.** Based on recent research (verify claims, revision and artifact rights before reproduction).
+  Exact circuits can be written into the weights of a pretrained model with no training, by
+  making the model wider: new hidden dimensions, wider embeddings, extra rows in the gate
+  weights. The circuit does nothing until its trigger
   appears, so a behaviour benchmark does not see it. A widened checkpoint still loads, and its
   SHA-256 manifest is still self-consistent, because the manifest is made from the changed files.
 - **The header is already read.** `check_safetensors_header` in `src/mind_mem/model_audit.py`
@@ -7544,8 +7385,8 @@ Today it reads each safetensors header and never looks at the shapes. Checked on
    normalization weights, located by the offsets in the header that `check_safetensors_header`
    already parses. For a 3B model they are under 1 MB, so the check can run every time. It reports
    long runs of channels whose effective gain is exactly 0, and gains whose size is far above the
-   rest of the model. In models that store the gain as an offset from 1, the published circuit
-   method writes exactly `-1.0` (effective gain 0) on the wires it switches off, and `+254.0` and
+   rest of the model. In models that store the gain as an offset from 1, a hidden circuit written
+   this way uses exactly `-1.0` (effective gain 0) on the wires it switches off, and `+254.0` and
    `-256.0` (effective gain plus and minus 255) on its readout pairs. A pretrained norm has neither
    pattern. The bound is fixed per architecture before the run, never tuned on the result.
 5. **Weight-pattern scan, third slice, opt-in.** `mm audit-model --scan-weights` reads the weight
@@ -7598,8 +7439,8 @@ than a stated margin. Today it can only show a difference. Checked on origin/mai
   (a new index, a faster path, a model swap) needs a test whose pass means "not worse".
 - **The method.** A one-sided paired non-inferiority test on the same discordant pairs: H0 is that
   the new arm loses at least `delta` (a share of all tasks) against the control. The verdict
-  `non_inferior` needs p <= alpha against that H0. Recent research reports this form with the
-  margin frozen in a file before each run, and that is the part we need most: the same lesson as a
+  `non_inferior` needs p <= alpha against that H0. Based on recent research (verify claims, revision and artifact rights before reproduction),
+  the margin is frozen in a file before each run, and that is the part we need most: the same lesson as a
   pass limit chosen after the result, which can never fail.
 
 ### Deliverables
@@ -7640,8 +7481,9 @@ Proposed. Nothing built. Items 1 to 3 are local to `ab_stats.py` and need no arc
 
 ## Two more memory benchmarks and a fixed-candidate rerank test (2026-11-26, Proposed)
 
-Recent memory research reports results on MemBench and PersonaMem beside LoCoMo and LongMemEval,
-and compares rerankers on one fixed candidate list. We take the benchmark set and the test shape.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Two more memory benchmarks, MemBench and PersonaMem, sit beside LoCoMo and LongMemEval,
+and rerankers can be compared on one fixed candidate list. This item takes the benchmark set and the test shape.
 No code is adopted.
 
 ### Deliverables
@@ -7690,7 +7532,7 @@ after its paired verdict.
 
 Study opt-in hierarchical memory consolidation: versioned summaries retain source identifiers and explicit uncertainty, exact retrieval fallback, no silent replacement, stable ordering and replay. Test forgetting, temporal contradictions, deletion propagation and tenant isolation, using public synthetic fixtures; compare retrieval quality and storage cost with unmodified baseline.
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Based on recent research (verify claims, revision and artifact rights before reproduction). Existing priorities and owner gates unchanged. No implementation, training, deployment or spend authorized.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Based on recent research (verify claims, revision and artifact rights before reproduction). No implementation, training, deployment or spend authorized.
 
 
 ## Deferred neural integrity and adaptation (2026-11-29)
@@ -7700,23 +7542,23 @@ Research versioned, source-linked failure and diagnostic records, uncertainty, e
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only, existing gates unchanged. No implementation, training, spending or deployment authorized.
 
 
-## Research integration ownership — reuse before implementation (2026-11-29)
+## Research integration scope — reuse before implementation (2026-11-29)
 
-Own standalone governed durable memory, record admission, retrieval and replay. Use existing record and receipt contracts; expose versioned references for external index adapters without requiring them. No checkpoint storage, model edits or dependency on private services.
+MIND-Mem scope: standalone governed durable memory, record admission, retrieval and replay. Use existing record and receipt contracts; expose versioned references for external index adapters without requiring them. No checkpoint storage, model edits or dependency on private services.
 
 Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Existing gates and priorities unchanged.
 
 ## Deferred study: versioned representation records (2026-11-29)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
 
 Owned work: generic versioned representation records. Each record points to a model manifest that its owner holds. Governed admission, revocation, deletion and source fallback. This package stores no model manifest, no vector index and no neural checkpoint. Latent state is never a verified fact.
 
 Acceptance: pinned versions and fixtures, held-out controls where applicable, measured results and negative cases; no promotion without existing independent gates; record unsupported and blocked cases explicitly.
 
-## Package surface gate for supply-chain changes (recent prior art, 2026-11-29, Proposed)
+## Package surface gate for supply-chain changes (2026-11-29, Proposed)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Documentation only. Existing gates are unchanged.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Documentation only. Existing gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the package does at install time or at run time without anyone seeing it in review. Add a test that fails when the shipped surface grows and the same change does not update an allow-list.
 
@@ -7739,7 +7581,7 @@ Proposed. No code written.
 
 ## Secure latent context and federation interoperability research (2026-11-30)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify licenses and model rights before any use. Gains reported in that research come from its authors' own experiments with compaction; they are not our measurements and they are not network savings. A frozen base model still requires a trained mapper, and this package trains none. Public and private boundaries are preserved. No duplicate subsystem, no unrun PASS.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify licenses and model rights before any use. Gains reported by outside research are not our measurements and are not network savings. A frozen base model still requires a trained mapper, and this package trains none. Public and private boundaries are preserved. No duplicate subsystem, no unverified pass claims.
 
 Owned work: Extends "Deferred study: versioned representation records". Reuse memory_mesh.py seven sync scopes, explicit peer/conflict core (mDNS deferred), federation_connect.py config-only Postgres/Redis join, existing HTTP/Redis/prefetch paths. Add optional generic opaque versioned state references with scoped admission, per-peer identity/ACL, TTL, revocation/tombstones, deterministic conflict and exact-source fallback; default off, and default no raw cache persistence or cross-tenant sync. With the feature off, recall results and the built prompt are byte-identical to the build without it. Latent state is never a verified fact: recall serves the exact source, never the opaque state. Recheck mesh_status, token expiry, transport acceptance and identity gaps against the open items that already track them ("`mesh_status` MCP resource", "Per-peer identity beyond bearer token"); open no second item for the same gap. No second federation service, no private dependency, no inference mapper, no MIC/MAP reinterpretation as tensor wire format.
 
@@ -7747,7 +7589,7 @@ Acceptance: pin source/model/fixture versions; independently check causal compat
 
 ## Formal verification research delta (2026-11-30)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Explicit owner, security, budget, release and acceptance gates remain binding. Based on recent research (verify claims, revision and artifact rights before reproduction).
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Explicit security, release and acceptance gates remain binding. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 Proposed generic research: versioned evidence records for formal verification corpora. This extends "Offline research receipts" and "Research continuity for long-running scientific computation"; it adds no second receipt store and no new receipt format. Bind statement/artifact digests to source revision, locator, assumptions, verifier identity and scope; distinguish claim from independently checked evidence and invalidate on dependency changes. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it. Retrieval is not proof.
 
@@ -7755,15 +7597,15 @@ Acceptance: pinned public fixtures. Planted controls: a stale receipt, a forged 
 
 ## Hardware design intelligence and verification research (2026-11-30)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. No procurement, fabrication, flashing or live actuation. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction). Optional local open-source design tool as a reference: verify its current capabilities, revision and license. Public/synthetic non-sensitive fixtures only for external services; no proprietary design, private repository, firmware or derived metadata egress. Treat external content/MCP output as untrusted data. No automatic OAuth. No writes to an external service. Reuse existing owners and interfaces; no new repository.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. No procurement, fabrication, flashing or live actuation. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify the revision and license of any outside design tool before any use. Public/synthetic non-sensitive fixtures only for external services; no proprietary design, private repository, firmware or derived metadata egress. Treat external content/MCP output as untrusted data. No automatic OAuth. No writes to an external service. Reuse existing owners and interfaces; no new repository.
 
-Owned work: Scope here is the record side only. Generic standalone governed engineering records: source-linked public hardware revision identifiers, provenance, versioned recall, revocation/deletion and exact-source fallback. This is a profile of the record contract in "Research integration ownership — reuse before implementation"; it adds no second store. Reuse existing record and federation contracts. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it. No CAD parser, proprietary hardware details, mandatory external service or private dependency.
+Owned work: Scope here is the record side only. Generic standalone governed engineering records: source-linked public hardware revision identifiers, provenance, versioned recall, revocation/deletion and exact-source fallback. This is a profile of the record contract in "Research integration scope — reuse before implementation"; it adds no second store. Reuse existing record and federation contracts. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it. No CAD parser, proprietary hardware details, mandatory external service or private dependency.
 
 Acceptance: pinned fixtures, exact revision and provenance, local reproducible checks, planted defects and negative cases where applicable; record unsupported/NOT_RUN explicitly. Simulation or ERC/DRC success is not electrical safety certification. No independent authority or promotion without existing gates.
 
 ## Verified native computation and research quality (2026-11-30)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction).
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 Owned work: Scope here is the record side only; native computation work is not in this package. Standalone governed research records, immutable artifact references, failed attempts and explicit epistemic status; use existing federation and deletion policies. This extends "Research continuity for long-running scientific computation" and "Offline research receipts", and it is the general form of "Formal verification research delta"; it adds no second record store and no new receipt format. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it.
 
@@ -7771,7 +7613,9 @@ Acceptance: pinned fixtures, independent reference, matched budgets where applic
 
 ## Governed references to admitted context snapshots and candidate artifacts (2026-12-01, Proposed)
 
-Store only governed durable references to admitted context snapshots, candidate artifact hashes, validation receipts and explicit outcome/epistemic status through existing memory contracts. No transient neural state, hidden activations, RNG state or competing model memory. Test provenance, deterministic recall, deletion, tenant isolation, stale references and rejected proposals; flags-off recall unchanged.
+Store only governed durable references to admitted context snapshots, candidate artifact hashes, validation receipts and explicit outcome/epistemic status through existing memory contracts. No transient neural state, hidden activations, RNG state or competing model memory.
+
+Acceptance: test provenance, deterministic recall, deletion, tenant isolation, stale references and rejected proposals; recall with the flags off is unchanged.
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
