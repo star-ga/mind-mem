@@ -8,9 +8,12 @@ hand before (rules in ``public_text_rules.py``), and also checks:
 * **G-1, status form.** Each ROADMAP.md entry dated 2026-11-28 or later holds
   a ``Status:`` and every ``Status:`` has the house form or a measured state.
 * **G-2, private names.** A list of private names is read from the file named
-  by ``MM_PUBLIC_TEXT_DENY_FILE`` (one name per line, never tracked). Every
-  separator form of a name is matched. ``--require-deny-list`` makes a missing
-  list an error (CI of the home repository sets it).
+  by ``MM_PUBLIC_TEXT_DENY_FILE`` (one name per line, never tracked). A name
+  matches with any separator between its parts (none, hyphen, underscore, dot,
+  space, slash), in any letter case, also inside a dated path. Two forms are
+  exempt: the format tag ``NAME/<integer>`` and a path that ``git ls-files``
+  holds. ``--require-deny-list`` makes a missing list an error (CI of the
+  home repository sets it).
 * **G-3, dangling reference.** In ROADMAP.md, a path in backticks whose first
   directory is a directory of this repository, but which no tracked file holds.
 * **G-8, file names.** A tracked file name that holds an assistant or tool name.
@@ -71,21 +74,32 @@ def is_scanned(path: str) -> bool:
 
 
 def deny_patterns(names: list[str]) -> list[tuple[str, re.Pattern[str]]]:
-    """One pattern per name, any case.
+    """One pattern per name, any letter case.
 
-    A match joins the parts of the name with one separator used all through: none, ``-`` or ``_``,
-    plus every separator character that the name itself holds. A prose phrase of the same words
-    (``arch-mind evidence``), a module path (``mind/evidence.mind``) and a mixed form
-    (``mindmem_protected``) are not a leak of a repository name. ``NAME/1`` is a format tag.
+    The parts of a name join with any one separator or none between each two parts: ``-``, ``_``,
+    ``.``, space or ``/``. A name matches in prose, in an identifier, in a path and in a dated path
+    (``zebra-lab/2026-11-30/note``). The only exempt form is the format tag ``NAME/<integer>`` at a word
+    end (``zebra-lab/1``). A path that ``git ls-files`` holds is exempt in ``scan_text``.
     """
     out = []
     for name in (n.strip() for n in names):
         parts = [p for p in re.split(r"[-_ ./]+", name) if p]
         if len(name) >= 3 and parts:
-            seps = {"", "-", "_"} | set(re.findall(r"[ ./]", name))
-            body = "|".join(re.escape(sep).join(map(re.escape, parts)) for sep in sorted(seps))
-            out.append((name, re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9])(?!/\d)", re.IGNORECASE)))
+            body = r"[-_./ ]?".join(map(re.escape, parts))
+            tag = r"(?!/\d+(?![A-Za-z0-9_/-])(?!\.\w))"
+            out.append((name, re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9]){tag}", re.IGNORECASE)))
     return out
+
+
+_PATH_RUN = re.compile(r"[A-Za-z0-9_.\-/]+")
+
+
+def _tracked_path_hit(line: str, hit: re.Match[str], files: frozenset[str]) -> bool:
+    """True when the match lies inside a path token that ``git ls-files`` holds."""
+    for run in _PATH_RUN.finditer(line):
+        if run.start() <= hit.start() and hit.end() <= run.end():
+            return run.group().removeprefix("./").rstrip(".,;:") in files
+    return False
 
 
 def load_deny_list(path: str | None) -> list[str] | None:
@@ -151,7 +165,10 @@ def scan_text(path: str, text: str, files: frozenset[str], deny: list[tuple[str,
     rows: list[Finding] = [(path, n, rid, what, line) for n, rid, what, line in scan_lines(path, lines)]
     rows += status_findings(path, lines) + dangling_findings(path, lines, files)
     for name, pat in deny:
-        rows += [(path, n, "private-name", "a name from the private list", line) for n, line in enumerate(lines, 1) if pat.search(line)]
+        for n, line in enumerate(lines, 1):
+            hits = [h for h in pat.finditer(line) if not _tracked_path_hit(line, h, files)]
+            if hits:
+                rows.append((path, n, "private-name", "a name from the private list", line))
     return rows
 
 

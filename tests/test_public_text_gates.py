@@ -147,22 +147,55 @@ def test_an_old_entry_keeps_its_own_status_form() -> None:
 # -- G-2 private names -------------------------------------------------------
 
 
-def test_a_name_matches_in_every_separator_form() -> None:
+def test_a_name_matches_with_any_separator_between_its_parts() -> None:
     pat = gates.deny_patterns(["Zebrafish Lab"])[0][1]
-    for hit in ("zebrafish-lab", "ZebrafishLab", "zebrafish_lab", "the Zebrafish Lab team"):
+    for hit in (
+        "zebrafish-lab",
+        "ZebrafishLab",
+        "zebrafish_lab",
+        "the Zebrafish Lab team",
+        "Zebrafish.Lab",
+        "Zebrafish/Lab",
+        "ZEBRAFISH LAB",
+    ):
         assert pat.search(hit), hit
-    for miss in ("zebrafish labs", "azebrafishlab", "zebrafish and lab", "Zebrafish.Lab", "Zebrafish/Lab"):
+    for miss in ("zebrafish labs", "azebrafishlab", "zebrafish and lab", "zebrafish--lab"):
         assert not pat.search(miss), miss
 
 
-def test_an_identifier_name_ignores_prose_paths_mixed_forms_and_format_tags() -> None:
+def test_a_name_matches_as_dash_form_space_form_dot_form_mixed_form_and_in_a_dated_path() -> None:
     pat = gates.deny_patterns(["zebra-lab"])[0][1]
-    for hit in ("zebra-lab", "ZebraLab", "zebra_lab", "see star-org/zebra-lab here", "zebra-lab/main"):
+    for hit in (
+        "zebra-lab",
+        "ZebraLab",
+        "zebra_lab",
+        "see star-org/zebra-lab here",
+        "zebra-lab/main",
+        "zebra lab notes",
+        "zebra.lab",
+        "zebra/lab.mind",
+        "zebra-lab/2026-11-30/file",
+        "zebra lab/2026-11-30/file",
+        "x/zebra.lab/2026/file.md",
+        "zebra-lab/1.5",
+    ):
         assert pat.search(hit), hit
-    for miss in ("zebra lab notes", "zebra/lab.mind", "zebra-lab/1", "ZEBRA-LAB/2 tag"):
-        assert not pat.search(miss), miss
     triple = gates.deny_patterns(["zebra-lab-pro"])[0][1]
-    assert triple.search("zebra_lab_pro") and not triple.search("zebralab_pro")
+    assert triple.search("zebra_lab_pro") and triple.search("zebralab_pro")
+
+
+def test_only_the_format_tag_and_a_tracked_path_are_exempt() -> None:
+    pat = gates.deny_patterns(["zebra-lab"])[0][1]
+    for tag in ("zebra-lab/1", "ZEBRA-LAB/2 tag", "(zebra-lab/12)", "uses zebra_lab/3."):
+        assert not pat.search(tag), tag
+    tracked = frozenset({"docs/zebra-lab-notes.md", "zebra/lab.mind"})
+    deny = gates.deny_patterns(["zebra-lab"])
+    rows = lambda text: gates.scan_text(DOCS, text, tracked, deny)  # noqa: E731
+    assert [r[2] for r in rows("see zebra/lab.mind for it")] == []
+    assert [r[2] for r in rows("see `docs/zebra-lab-notes.md` for it")] == []
+    assert [r[2] for r in rows("see docs/zebra-lab-other.md for it")] == ["private-name"]
+    assert [r[2] for r in rows("see zebra-lab/2026-11-30/file for it")] == ["private-name"]
+    assert [r[2] for r in rows("the zebra lab team")] == ["private-name"]
 
 
 def test_a_pin_on_a_private_name_is_not_stale_when_the_list_is_absent(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,6 +215,34 @@ def test_the_name_list_is_read_from_a_file_and_a_missing_list_fails_closed(tmp_p
     rows, problems = gates.run(repo, None, True, pins=False)
     assert rows == [] and problems and "fails closed" in problems[0]
     assert gates.run(repo, None, False, pins=False) == ([], [])
+
+
+def test_a_dated_path_a_space_form_and_a_dot_form_are_found_while_a_tag_and_a_tracked_path_pass(tmp_path: Path) -> None:
+    names = tmp_path / "names.txt"
+    names.write_text("zebrafish-lab\n", encoding="utf-8")
+    texts = {
+        "docs/dated.md": "Notes in zebrafish-lab/2026-11-30/file.md remain.\n",
+        "docs/spaced.md": "The Zebrafish Lab notes.\n",
+        "docs/dotted.md": "The zebrafish.lab notes.\n",
+        "docs/tag.md": "The format is zebrafish-lab/1 here.\n",
+        "docs/tracked.md": "See zebrafish/lab.md for it.\n",
+        "zebrafish/lab.md": "Nothing to see.\n",
+    }
+    repo = _repo(tmp_path / "repo", texts)
+    rows, problems = gates.run(repo, str(names), True, pins=False)
+    assert sorted(r[0] for r in rows) == ["docs/dated.md", "docs/dotted.md", "docs/spaced.md"] and problems == []
+
+
+def test_a_missing_list_passes_unless_the_environment_requires_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _repo(tmp_path / "repo", {DOCS: "Plain product text.\n"})
+    monkeypatch.setattr(gates, "REPO_ROOT", repo)
+    for table in ("ALLOW", "ALLOW_NAMES", "ALLOW_TRACKED"):
+        monkeypatch.setattr(gates, table, {})
+    monkeypatch.delenv("MM_PUBLIC_TEXT_DENY_FILE", raising=False)
+    monkeypatch.delenv("MM_PUBLIC_TEXT_REQUIRE_LIST", raising=False)
+    assert gates.main(["--check"]) == 0
+    monkeypatch.setenv("MM_PUBLIC_TEXT_REQUIRE_LIST", "1")
+    assert gates.main(["--check"]) == 1
 
 
 # -- scope ---------------------------------------------------------------------

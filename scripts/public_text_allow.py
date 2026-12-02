@@ -53,6 +53,16 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
         1,
         "default install path of an optional tool; a changed default changes behaviour, which a text change must not do",
     ),
+    ("src/mind_mem/mind_ffi.py", "private-name"): (
+        3,
+        "exported symbol of the native library that the loader binds by name; a renamed symbol breaks loading, "
+        "which a text change must not do",
+    ),
+    ("train/build_corpus.py", "private-name"): (
+        1,
+        "instruction text of the training corpus that the builder writes; a changed string changes the training data, "
+        "which a text change must not do",
+    ),
     ("docs/specs/retrieval-receipt-contract.md", "source-by-role"): (
         1,
         "says that a source review exists; it gives no result or design of the source",
