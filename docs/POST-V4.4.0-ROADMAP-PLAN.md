@@ -12,7 +12,7 @@
 
 1. **Stale ROADMAP checkboxes — verify against the tree first.** Several "open"
    items already ship: `token rotation` + `N-08`/`T-007` (claimed shipped
-   v4.0.15 per `CLAUDE.md`); `granularity_align.py` + `block_maturity.py` exist
+   v4.0.15 per `PROJECT.md`); `granularity_align.py` + `block_maturity.py` exist
    in `src/mind_mem/` despite Group H listing them open; H.1 "fuse
    `KnowledgeGraph.neighbors()` into recall" is substantially `kg_fusion.py`
    (shipped K.0, flag-gated OFF). **Phase 0 of every phase = confirm the

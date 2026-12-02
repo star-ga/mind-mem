@@ -517,10 +517,10 @@ class TestArchiveClaimHardening:
         att = _attestation(workspace)
 
         def boom(*a, **k):
-            raise PermissionError(13, "denied", "/data/openclaw/workspace/memory/x")
+            raise PermissionError(13, "denied", "/srv/example/workspace/memory/x")
 
         monkeypatch.setattr("builtins.open", boom)
         ok, why = cross_ledger._archive_matches(workspace, att)
         assert ok is False
-        assert "/data/openclaw" not in why and "/home/" not in why, why
+        assert "/srv/example" not in why and "/home/" not in why, why
         assert "PermissionError" in why, why

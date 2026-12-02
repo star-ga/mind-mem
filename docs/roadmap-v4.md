@@ -477,7 +477,7 @@ orchestration router picks the LLM and the relevant skills,
 v4.1 §7 picks the MCP tools the chosen LLM will see.
 
 **Training the router.** Two data sources, both compatible with the
-existing rfn-mind v3.1 deterministic FT discipline:
+existing RFN v3.1 deterministic FT discipline:
 
 1. **Operational traces.** Every MCP invocation today is logged
    with the request, the tool chosen, and the eventual outcome.

@@ -36,10 +36,6 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
     ),
     ("tests/test_roadmap_public_text.py", "queue-code"): (10, _FIXTURE),
     ("tests/test_roadmap_public_text.py", "process-word"): (3, _FIXTURE),
-    ("tests/test_companion_baseline_attestation.py", "machine-path-data"): (
-        1,
-        "fixture that asserts a machine path is redacted from an error text",
-    ),
     ("train/*", "machine-path-data"): (
         38,
         "default of a training tool; replacing it with an environment variable changes run behaviour, which a text change must not do",

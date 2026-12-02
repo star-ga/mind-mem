@@ -761,7 +761,7 @@ projects can adopt without parallel implementation:
   new contributors and external auditors. Optional, opt-in.
 - **mind-inference** — pipeline walkthroughs over the LLM-inference DAG for
   operators tuning quantization, batching, or backend selection. Optional.
-- **rfn-mind / MindLLM** — research-artifact walkthroughs once the Phase
+- **RFN / MindLLM** — research-artifact walkthroughs once the Phase
   truthfulness work (its audit findings) is closed; not blocked on that
   work, but only useful once the codebase is buildable.
 

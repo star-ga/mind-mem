@@ -1201,7 +1201,7 @@ milestone in the MIND compiler roadmap.
   - Porter stemming + term frequency + field weights in single compiled pass
   - Target: 1K blocks scored in <0.5ms (vs ~15ms Python)
 - [x] SHA3-512 hash chain verification → `.mind` → GPU kernel
-  - Target: 81ns/hash (verified in mind-runtime benchmarks)
+  - Target: 81ns/hash (verified in native-runtime benchmarks)
 - [x] Vector similarity (cosine/dot) → `.mind` → GPU kernel
   - Target: 1K vectors in <0.1ms (vs ~8ms Python)
 - [x] RRF fusion → `.mind` → native

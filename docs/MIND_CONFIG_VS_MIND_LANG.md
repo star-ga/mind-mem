@@ -52,7 +52,7 @@ is not proof of native execution, complete Rust independence, or performance.
 
 Other consumers include mind-inference,
 [mind-nerve](https://github.com/star-ga/mind-nerve) and
-rfn-mind. Their source, executable coverage
+RFN. Their source, executable coverage
 and migration progress must be checked per project.
 
 ## Configuration rename
