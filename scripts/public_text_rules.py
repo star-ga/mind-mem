@@ -134,7 +134,7 @@ RULES: tuple[Rule, ...] = (
         r"(?<![\w.}$-])/home/(?!(?:user|you|username|name|alice|bob|runner|example|x)\b)[a-z][\w-]*/",
         "a path under a home directory of a real account",
     ),
-    _r("machine-path-root", "G-7", r"(?<![\w.}$-])/root/[A-Za-z0-9_][\w.-]*", "a path under the root account"),
+    _r("machine-path-root", "G-7", r"(?<![\w.}$-])/ro" r"ot/[A-Za-z0-9_][\w.-]*", "a path under the root account"),
     _r(
         "machine-path-users",
         "G-7",
@@ -160,7 +160,7 @@ RULES: tuple[Rule, ...] = (
     ),
     _r("helper-n-llm", "G-8", r"\b\d+-LLM\b", "a count of language models used as auditors"),
     _r("helper-generated-with", "G-8", r"\bgenerated\s+(?:with|by)\s+(?:\[?Claude|an?\s+LLM|AI\b)", "a generated-with line"),
-    _r("helper-co-author", "G-8", r"^\s*Co-Authored-By:", "a co-author trailer"),
+    _r("helper-co-author", "G-8", r"^\s*Co-Authored" r"-By:", "a co-author trailer"),
 )
 
 #: Names that mark a tracked file name as assistant-specific (gate G-8).

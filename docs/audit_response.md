@@ -1,6 +1,6 @@
 # MIND-Mem — response to the 2026-05-02 ecosystem audit
 
-The audit ran during the cross-repo alignment pass that brought RFN v0.1.3, MindLLM v0.4.0-alpha.6, mind-inference, and 512-mind onto the same governance-kernel surface. MIND-Mem is the L4 retrieval-time layer of the ecosystem; this commit lands the alignment metadata other repos already carry.
+The audit ran during the cross-repo alignment pass that brought RFN v0.1.3, the model runtime v0.4.0-alpha.6, the inference runtime, and 512-mind onto the same governance-kernel surface. MIND-Mem is the L4 retrieval-time layer of the ecosystem; this commit lands the alignment metadata other repos already carry.
 
 ## How to read this
 
@@ -26,7 +26,7 @@ The audit ran during the cross-repo alignment pass that brought RFN v0.1.3, Mind
 
 ## Cross-repo alignment summary (post-fix)
 
-| Asset | RFN | MindLLM | 512-mind | MIND-Mem (post-alignment) |
+| Asset | RFN | Model runtime | 512-mind | MIND-Mem (post-alignment) |
 |---|---|---|---|---|
 | `.arch-mind/rules.mind` (9 rules) | ✓ | ✓ | ✓ | ✓ (recalibrated 2026-05-01) |
 | `docs/audit_response.md` | ✓ | ✓ | ✓ | ✓ (this file) |

@@ -3145,7 +3145,7 @@ and the 2026-04-28 security audit remainders.
 
 ### Added — MindLLM backend (`mindllm`) for OpenAI-compatible inference
 
-mind-mem now treats STARGA MindLLM
+mind-mem now treats the STARGA model runtime
 as a first-class LLM backend alongside Ollama / vLLM / openai-compatible.
 MindLLM is STARGA's local, governed, **deterministic** inference server
 written in pure MIND, exposing OpenAI-compatible endpoints

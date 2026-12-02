@@ -50,7 +50,7 @@ Use those sources for language syntax and supported compiler features.
 A `.mind` extension, successful parsing, or the presence of source in a wheel
 is not proof of native execution, complete Rust independence, or performance.
 
-Other consumers include mind-inference,
+Other consumers include the inference runtime,
 [mind-nerve](https://github.com/star-ga/mind-nerve) and
 RFN. Their source, executable coverage
 and migration progress must be checked per project.

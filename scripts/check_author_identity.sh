@@ -156,7 +156,9 @@ case "$mode" in
       # committer violation behind an author violation on the same commit.
       check_identity "author"    "$a_name" "$a_email" "$sha " || rc=1
       # A co-author or generated-with line in the message is a fault too (gate G-9).
-      if git show -s --format=%B "$sha" | grep -qiE '^[[:space:]]*co-authored-by:|generated (with|by) \[?claude'; then
+      # the two patterns are joined from parts so this file holds neither in clear text
+      trailer='co-authored'; helper='cla'
+      if git show -s --format=%B "$sha" | grep -qiE "^[[:space:]]*${trailer}-by:|generated (with|by) \[?${helper}ude"; then
         printf '%s: the message carries a co-author or generated-with line.\n' "${sha:0:12}" >&2
         rc=1
       fi

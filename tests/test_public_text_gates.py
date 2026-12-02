@@ -57,7 +57,7 @@ POSITIVE: tuple[tuple[str, str, str], ...] = (
     ("process-word", DOCS, "The audit se" + "at ruled on it."),
     ("status-token-line", DOCS, "BLOCK" + "ED"),
     ("machine-path-home", DOCS, "cd /home/" + "jdoe/work"),
-    ("machine-path-root", DOCS, "cd /root/" + "proj"),
+    ("machine-path-root", DOCS, "cd /ro" + "ot/" + "proj"),
     ("machine-path-users", DOCS, "cd /Users/" + "jdoe/work"),
     ("machine-path-data", DOCS, "cp x /data/" + "checkpoints/x"),
     ("machine-path-tmp", ROAD, "The run writes /tmp/" + "work.json first."),
@@ -85,7 +85,7 @@ NEGATIVE: tuple[tuple[str, str], ...] = (
     (DOCS, "Recent window as its own lane (opt-in A/B arm); tenant, lane and session scope; seat 12C."),
     (DOCS, "A research paper from the lab is cited by name elsewhere."),
     (DOCS, "BLOCK" + "ED by the guard"),
-    (DOCS, "cd /home/user/work; ls /home/you/mem; /Users/you/x; ollama-models:/root/.ollama"),
+    (DOCS, "cd /home/user/work; ls /home/you/mem; /Users/you/x; ollama-models:/ro" + "ot/.ollama"),
     (DOCS, 'member.startswith(f"{wheel_data}/data/")'),
     (DOCS, "mm inject > /tmp/" + "ctx.md"),  # product usage text is not a roadmap
     (ROAD, "The run needs a GPU with 24 GB of memory."),
