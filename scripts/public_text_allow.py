@@ -79,5 +79,8 @@ ALLOW_TRACKED: dict[tuple[str, str], tuple[int, str]] = {
         "tracked before the gate; removal is a separate decision (no tracked file is deleted by a text change)",
     ),
     ("libmindmem.so", "tracked-data-file"): (1, "tracked before the gate; the release build reads it; removal is a separate decision"),
-    (".run-ledger.jsonl", "tracked-data-file"): (1, "tracked before the gate; append-only ledger that the spend check reads; removal is a separate decision"),
+    (".run-ledger.jsonl", "tracked-data-file"): (
+        1,
+        "tracked before the gate; append-only ledger that the spend check reads; removal is a separate decision",
+    ),
 }
