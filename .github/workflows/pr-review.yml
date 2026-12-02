@@ -19,7 +19,15 @@ jobs:
     timeout-minutes: 15
     env:
       LEAK_TERMS: ${{ secrets.LEAK_TERMS }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      REVIEW_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      REVIEW_CMD: ${{ vars.REVIEW_CMD }}
+      REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}
+      REVIEW_PKG: ${{ vars.REVIEW_PKG }}
+      REVIEW_TOKEN_ENV: ${{ vars.REVIEW_TOKEN_ENV }}
+      REVIEW_ENV_DENY_PREFIX: ${{ vars.REVIEW_ENV_DENY_PREFIX }}
+      REVIEW_LEGACY_SDK: ${{ vars.REVIEW_LEGACY_SDK }}
+      # SHA-256 of the exact REVIEW_PKG value (the pinned package and version). A different value fails the job.
+      REVIEW_PKG_SHA256: 9eaad35bdd9f7100340139dd99bdaa11e1db55d79ba37063778e98b95b8205da
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
       BASE: ${{ github.event.pull_request.base.sha }}
@@ -36,14 +44,24 @@ jobs:
           wc -c /tmp/pr.diff /tmp/pr.log
       - name: Review and leak check
         run: |
-          # The model review runs through the review CLI on the subscription token; there is no paid-API path.
-          # Without the token the review is reported as unavailable and the leak check alone decides the job.
-          if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then npm install -g --silent @anthropic-ai/claude-code@2.1.311; fi
+          # The model review runs through the review command that the repository variables name; there is no
+          # fallback to a metered API. Without the token or the package the review is reported as unavailable
+          # and the leak check alone decides the job.
+          if [ -n "${REVIEW_TOKEN:-}" ] && [ -n "${REVIEW_PKG:-}" ]; then
+            # Fail closed: the package value must match the pin hash kept in this file.
+            got=$(printf %s "$REVIEW_PKG" | sha256sum | cut -d' ' -f1)
+            if [ "$got" != "$REVIEW_PKG_SHA256" ]; then echo "review package value does not match the pin" >&2; exit 1; fi
+            npm install -g --silent "$REVIEW_PKG"
+          fi
           # The checker runs from the base branch once it exists there, so a PR cannot weaken its own check.
           git show "$BASE:.github/scripts/pr_review.py" > /tmp/pr_review.py 2>/dev/null || cp .github/scripts/pr_review.py /tmp/pr_review.py
-          # An older base-branch checker imports the API client at load time, before its leak check runs.
-          # Install the client only for that checker, so its leak check still runs; it gets no API credentials.
-          if grep -q '^import anthropic' /tmp/pr_review.py; then python3 -m pip install --quiet --upgrade anthropic; fi
+          # An older base-branch checker imports a client library at load time, before its leak check runs.
+          # REVIEW_LEGACY_SDK names that library. Install it only for that checker, so its leak check still runs;
+          # it gets no credentials.
+          case "${REVIEW_LEGACY_SDK:-}" in *[!A-Za-z0-9_.-]*) echo "bad REVIEW_LEGACY_SDK" >&2; exit 1;; esac
+          if [ -n "${REVIEW_LEGACY_SDK:-}" ] && grep -q "^import ${REVIEW_LEGACY_SDK}" /tmp/pr_review.py; then
+            python3 -m pip install --quiet --upgrade "$REVIEW_LEGACY_SDK"
+          fi
           # A stale verdict must not stand in for one this run produced.
           rm -f /tmp/leaks.txt
           # Outside the checkout, so the single-turn CLI call does not stop on file reads.

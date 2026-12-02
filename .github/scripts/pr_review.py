@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 
@@ -67,18 +68,33 @@ body = f"COMMIT LOG:\n{redact(log[:20_000])}\n\nDIFF{' (truncated)' if truncated
 
 
 def ask_model(system: str, user: str) -> str:
-    """One review completion through the review CLI on the subscription token: no tools, one turn, no checkout.
-    There is no paid-API fallback. Without the token, or on any CLI failure, this exits non-zero with a redacted
-    reason; /tmp/leaks.txt is already written, so the workflow posts the leak verdict and marks the review unavailable."""
-    if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
-        raise SystemExit("review model call failed: no review token is set for this repository")
-    # The CLI must see only the token: no ANTHROPIC_* overrides, no leak list, no repository token.
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_") and k not in ("LEAK_TERMS", "GH_TOKEN")}
+    """One review completion through the configured review command: no tools, one turn, no checkout.
+    Configuration comes from the environment, set from repository variables and one secret:
+    REVIEW_CMD (the command line; the arguments {model} and {system} are replaced by the model and the prompt),
+    REVIEW_MODEL, REVIEW_TOKEN (the secret) and REVIEW_TOKEN_ENV (the variable name that the command reads its
+    token from). REVIEW_ENV_DENY_PREFIX is an optional comma-separated list of variable-name prefixes that the
+    command must not see. There is no fallback to a metered API. Without the configuration, or on any command
+    failure, this exits non-zero with a redacted reason; /tmp/leaks.txt is already written, so the workflow posts
+    the leak verdict and marks the review unavailable."""
+    cmd = shlex.split(os.environ.get("REVIEW_CMD", ""))
+    model = os.environ.get("REVIEW_MODEL", "")
+    token = os.environ.get("REVIEW_TOKEN", "")
+    token_env = os.environ.get("REVIEW_TOKEN_ENV", "")
+    if not (cmd and model and token and token_env):
+        raise SystemExit("review model call failed: the review command, model or token is not set for this repository")
+    deny = tuple(p.strip() for p in os.environ.get("REVIEW_ENV_DENY_PREFIX", "").split(",") if p.strip())
+    argv = [model if a == "{model}" else system if a == "{system}" else a for a in cmd]
+    # The command must see only its token: no denied prefixes, no leak list, no repository token.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(deny) and k not in ("LEAK_TERMS", "GH_TOKEN", "REVIEW_TOKEN")
+    }
+    env[token_env] = token
     # No tools and an empty working directory: a tool call would use the single allowed turn.
     try:
         run = subprocess.run(
-            ["claude", "-p", "--model", "claude-sonnet-5-5", "--max-turns", "1", "--tools", "", "--output-format", "text",
-             "--append-system-prompt", system],
+            argv,
             input=user, capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=900, check=False, env=env, cwd=tempfile.mkdtemp(),
         )  # fmt: skip
