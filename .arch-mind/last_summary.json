@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 123,
+    "intra_package_edges": 136,
     "longest_path": 5,
     "max_mcp_tool_overlap": 2,
-    "module_count": 463,
-    "pure_modules": 319,
-    "redundancy_body_tokens": 484911,
+    "module_count": 476,
+    "pure_modules": 329,
+    "redundancy_body_tokens": 490337,
     "redundancy_duplicate_functions": 61,
     "redundancy_duplicate_groups": 25,
-    "redundancy_excess": 37,
-    "redundancy_functions_analysed": 3514,
+    "redundancy_excess": 36,
+    "redundancy_functions_analysed": 3581,
     "redundancy_redundant_tokens": 1798,
-    "sum_abs_symbol_diffs": 1750068,
-    "sum_decision_points": 28198,
-    "sum_evidence_calls": 301,
+    "sum_abs_symbol_diffs": 1835418,
+    "sum_decision_points": 28505,
+    "sum_evidence_calls": 307,
     "sum_protected_decls": 9,
-    "sum_symbols": 3891,
-    "total_edges": 123,
-    "total_mcp_tools": 41
+    "sum_symbols": 3959,
+    "total_edges": 136,
+    "total_mcp_tools": 44
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 484911,
-    "functions_analysed": 3514,
+    "body_tokens_total": 490337,
+    "functions_analysed": 3581,
     "groups": [
       {
         "copies": 5,
@@ -536,7 +536,7 @@
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9963,
+    "redundancy_score": 9964,
     "redundant_tokens": 1798
   },
   "_repo_root": ".",
@@ -567,7 +567,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1311,
+      "python": 1338,
       "rust": 0,
       "typescript": 17
     },

@@ -72,6 +72,7 @@ Claude Desktop can also read these resources directly:
 | Health summary   | `mind-mem://health`            |
 | Search results   | `mind-mem://recall/your-query` |
 | Shared ledger    | `mind-mem://ledger`            |
+| Mesh status      | `mind-mem://mesh_status`       |
 
 ## Troubleshooting
 

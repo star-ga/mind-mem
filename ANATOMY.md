@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1821 | **Est. tokens:** ~5,322,273
-**Generated:** 2026-12-02 01:50 UTC
+**Files:** 1823 | **Est. tokens:** ~5,325,899
+**Generated:** 2026-12-02 06:34 UTC
 
 ## Token Budget Guide
 
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~824 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 98 | ~242,696 |
+| `docs/` | 98 | ~242,709 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,973 |
@@ -85,8 +85,8 @@
 | `src/mind_mem/bench/` | 18 | ~51,536 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,469 |
-| `src/mind_mem/mcp/` | 3 | ~7,749 |
-| `src/mind_mem/mcp/infra/` | 9 | ~20,946 |
+| `src/mind_mem/mcp/` | 4 | ~8,849 |
+| `src/mind_mem/mcp/infra/` | 9 | ~20,953 |
 | `src/mind_mem/mcp/tools/` | 31 | ~139,767 |
 | `src/mind_mem/skill_opt/` | 11 | ~20,899 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 825 | ~2,402,362 |
+| `tests/` | 826 | ~2,404,868 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -414,7 +414,7 @@
 - `block-type-taxonomy-roadmap.md` (~911 tok, large) — Block-Type Taxonomy Enhancement — Roadmap Note
 - `changelog-format.md` (~217 tok, medium) — Changelog Format Guide
 - `ci-workflows.md` (~939 tok, large) — CI Workflows
-- `claude-desktop-setup.md` (~807 tok, large) — Claude Desktop Setup Guide
+- `claude-desktop-setup.md` (~820 tok, large) — Claude Desktop Setup Guide
 - `client-integrations.md` (~14943 tok, huge) — Client Integrations
 - `cli-reference.md` (~8940 tok, huge) — CLI Reference
 - `companion-tools.md` (~1183 tok, large) — Companion Tools
@@ -966,7 +966,7 @@
 ### `src/mind_mem/mcp/infra/`
 
 - `acl.py` (~7119 tok, huge) — Per-tool ACL — scope enforcement for the MCP surface.
-- `acl_tables.py` (~3155 tok, huge) — ACL tables: the tool and resource names each scope may call.
+- `acl_tables.py` (~3162 tok, huge) — ACL tables: the tool and resource names each scope may call.
 - `config.py` (~1315 tok, large) — ``mind-mem.json`` config loading + configurable limits.
 - `constants.py` (~98 tok, small) — MCP-surface-wide constants shared by the infra submodules.
 - `http_auth.py` (~2032 tok, huge) — HTTP bearer-token authentication helpers for the MCP surface.
@@ -977,7 +977,8 @@
 ### `src/mind_mem/mcp/`
 
 - `__init__.py` (~215 tok, medium) — v3.2.0 §1.2 decomposition namespace — subpackage for MCP server modules.
-- `resources.py` (~4287 tok, huge) — MCP ``@mcp.resource`` declarations.
+- `mesh_status.py` (~1046 tok, large) — ``mind-mem://mesh_status``: what the peer configuration and conflict log say, nothing more.
+- `resources.py` (~4341 tok, huge) — MCP ``@mcp.resource`` declarations.
 ### `src/mind_mem/`
 
 - `mcp_server.py` (~2403 tok, huge) — Mind-Mem MCP Server — public facade (v3.2.0 §1.2 PR-final shim).
@@ -1724,6 +1725,7 @@
 - `test_memory_practical_e2e.py` (~2401 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_memory_tiers.py` (~3479 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_merkle_tree.py` (~3837 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mesh_status_resource.py` (~2517 tok, huge) — ``mind-mem://mesh_status`` read through the live FastMCP server (roadmap L1494, reduced scope).
 - `test_mic_map_accel.py` (~1848 tok, huge) — Regression tests for the optional Cython accelerator at
 - `test_mic_map_adversarial.py` (~3397 tok, huge) — Adversarial corpus for ``mind_mem.mic_map`` parsers.
 - `test_mic_map_bench.py` (~5333 tok, huge) — pytest-benchmark suite for ``mind_mem.mic_map``.
@@ -1825,15 +1827,15 @@
 - `test_ra1v2_live_serve_binding.py` (~4335 tok, huge) — The live serve binding: a real serve records a v2 row, and a failed bind is visible.
 - `test_ra4_proposal_rationale.py` (~932 tok, large) — Every accepted proposal type needs the caller's written rationale."""
 - `test_readme_client_tables.py` (~3191 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_read_surface_acl_enumeration.py` (~4430 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_read_surface_acl.py` (~5475 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_read_surface_acl_enumeration.py` (~4437 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_read_surface_acl.py` (~5438 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_residual.py` (~7740 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_tools.py` (~9408 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_admission.py` (~6897 tok, huge) — Every read surface, swept with a three-status canary.
 - `test_read_surface_classification.py` (~5390 tok, huge) — The registry-wide read-surface classification — the committed table.
 - `test_read_surface_host_paths.py` (~4308 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_paths.py` (~4260 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_read_surface_resources.py` (~7373 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_read_surface_resources.py` (~7392 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_abstention.py` (~5431 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_abstention_wiring.py` (~5731 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_admissibility.py` (~8772 tok, huge) — Acceptance gate for recall admissibility — the servability allow-list.

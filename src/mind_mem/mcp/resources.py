@@ -17,6 +17,7 @@ Resources exposed:
     mind-mem://health          — workspace health summary
     mind-mem://recall/{query}  — BM25 recall search
     mind-mem://ledger          — shared multi-agent fact ledger
+    mind-mem://mesh_status     — peer configuration and federation conflict health (mcp/mesh_status.py)
 
 Registration pattern: the functions are defined at module level so
 tests that reference ``server.get_decisions`` etc. keep working;
@@ -83,6 +84,7 @@ from .infra.acl import USER_RESOURCES, bind_auth_snapshot, check_tool_acl
 from .infra.constants import MCP_SCHEMA_VERSION
 from .infra.rate_limit import _get_client_id, _get_client_rate_limiter
 from .infra.workspace import _validate_path, _workspace
+from .mesh_status import get_mesh_status
 
 _log = get_logger("mcp_resources")
 
@@ -359,3 +361,4 @@ def register(mcp) -> None:
     mcp.resource("mind-mem://health")(_gated(get_health))
     mcp.resource("mind-mem://recall/{query}")(_gated(get_recall))
     mcp.resource("mind-mem://ledger")(_gated(get_ledger))
+    mcp.resource("mind-mem://mesh_status")(_gated(get_mesh_status))

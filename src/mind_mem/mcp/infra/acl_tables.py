@@ -269,5 +269,6 @@ USER_RESOURCES = frozenset(
         "get_health",
         "get_recall",
         "get_ledger",
+        "get_mesh_status",
     }
 )

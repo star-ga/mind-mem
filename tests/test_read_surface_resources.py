@@ -141,7 +141,7 @@ CLASSIFICATION: dict[str, str] = {
     "get_signals": CONTENT,
     "get_contradictions": CONTENT,
     "get_recall": CONTENT,
-    "get_health": NO_CONTENT,
+    **dict.fromkeys(("get_health", "get_mesh_status"), NO_CONTENT),
     # Reclassified 2026-09-02: measured serving a quarantined FACT block. The
     # old ``no-content`` row was read off the wrong canary.
     "get_ledger": CONTENT,
@@ -156,7 +156,7 @@ INVOCATIONS: dict[str, tuple[tuple, str | None, str | None]] = {
     "get_signals": ((), WITHHELD_CANARIES["signals"], ACTIVE_CANARIES["signals"]),
     "get_contradictions": ((), WITHHELD_CANARIES["contradictions"], ACTIVE_CANARIES["contradictions"]),
     "get_recall": (("architecture",), WITHHELD_CANARIES["decisions"], ACTIVE_CANARIES["decisions"]),
-    "get_health": ((), WITHHELD_CANARIES["decisions"], None),
+    **dict.fromkeys(("get_health", "get_mesh_status"), ((), WITHHELD_CANARIES["decisions"], None)),
     "get_ledger": ((), WITHHELD_CANARIES["ledger"], ACTIVE_CANARIES["ledger"]),
 }
 
