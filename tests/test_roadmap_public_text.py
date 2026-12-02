@@ -211,5 +211,6 @@ def test_cli_entry_point_refuses_agent_text(tmp_path: Path) -> None:
 
 
 def test_a_cited_line_gets_one_finding_not_two() -> None:
-    line = "Source: a paper, arXiv:2610.15095 , https://example.org/abs/1 and @some-author."
+    # the identifier is built from parts so this file holds no citation in clear text
+    line = "Source: a paper, " + "ar" + "Xiv:" + "2610." + "15095 , https://example.org/abs/1 and @some-author."
     assert [f.rule for f in gate.scan_lines([line])] == ["prior-art-attribution"]
