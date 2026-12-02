@@ -28,6 +28,7 @@ Conventions that hold for every command:
 | [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| [`mm recall-replay`](#mm-recall-replay) | Rerun sampled live recalls with exact vector search and report overlap@k (observability only). |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
@@ -245,6 +246,24 @@ Example:
 
 ```bash
 mm review --json
+```
+
+## mm recall-replay
+
+Rerun sampled live recalls with exact vector search and report overlap@k (observability only).
+
+```text
+mm recall-replay [--k K]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--k` | Top-k size compared (default 10). |
+
+Example:
+
+```bash
+mm recall-replay --k 10
 ```
 
 ## mm status

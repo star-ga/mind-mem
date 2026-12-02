@@ -24,6 +24,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm resume-on-start` | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
 | `mm dead-ends` | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | `mm review` | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| `mm recall-replay` | Rerun sampled live recalls with exact vector search and report overlap@k (observability only). |
 | `mm status` | Print workspace status as JSON. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | `mm usage` | Model-call token counts per day (local ledger; no egress). |

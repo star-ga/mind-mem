@@ -40,12 +40,14 @@ Copyright STARGA, Inc.
 
 from __future__ import annotations
 
-import re
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from typing import Callable, Final, Iterator, Optional
+
+from mind_mem.header_sanitize import MAX_FIELD_LEN, sanitize_header_value
+from mind_mem.trace_context import onward_trace_headers, read_traceparent
 
 __all__ = [
     "HEADER_ACTOR",
@@ -74,36 +76,9 @@ HEADER_REQUEST_ID = "X-MindMem-Request-Id"
 HEADER_ACTOR = "X-MindMem-Actor"
 HEADER_PURPOSE = "X-MindMem-Purpose"
 
-#: Length caps. A request id is a correlation token, not a payload; actor
-#: and purpose are short prose. Both are bounded before anything logs,
-#: echoes, or persists them.
+#: A request id is a correlation token, not a payload: bounded before anything logs, echoes, or
+#: persists it. Actor and purpose use ``MAX_FIELD_LEN`` of ``header_sanitize``.
 MAX_REQUEST_ID_LEN = 64
-MAX_FIELD_LEN = 256
-
-_CTRL = re.compile(r"[\x00-\x1f\x7f]")
-
-
-def sanitize_header_value(raw: Optional[str], *, default: str = "", max_len: int = MAX_FIELD_LEN) -> str:
-    """Return *raw* with CR/LF/NUL/control bytes stripped, length-bounded.
-
-    These values are echoed into response headers, into structured logs,
-    and (for the actor) into a governed block's provenance field, so a
-    caller who can smuggle a newline through gets header splitting and
-    log forging for free.
-
-    Leads with explicit ``.replace`` calls before the regex so the stock
-    CodeQL ``py/log-injection`` and ``py/header-injection`` queries
-    recognise this function as a sanitiser node.
-    """
-    if not raw:
-        return default
-    cleaned = raw.replace("\r", "").replace("\n", "")
-    cleaned = _CTRL.sub("", cleaned)
-    cleaned = cleaned[:max_len]
-    # An input made *entirely* of control characters sanitises to the
-    # empty string. That is an absent value, not a present empty one, so
-    # it takes the default like any other absence.
-    return cleaned or default
 
 
 @dataclass
@@ -131,6 +106,10 @@ class AuditContext:
     #: correlation token into durable state. A header that sanitises away
     #: to nothing counts as absent, like any other absence.
     supplied: frozenset[str] = field(default_factory=frozenset)
+    #: Validated W3C ``traceparent`` the caller sent; ``""`` when absent,
+    #: malformed, or OTel is not installed. A lookup key only: it is never
+    #: written to a hashed record or logged.
+    traceparent: str = ""
 
     def log_bindings(self) -> dict[str, str]:
         """Key/value bindings for :mod:`mind_mem.v4.logging_context`.
@@ -164,6 +143,7 @@ class AuditContext:
             headers[HEADER_ACTOR] = actor
         if self.purpose:
             headers[HEADER_PURPOSE] = self.purpose
+        headers.update(onward_trace_headers(self.traceparent))
         return headers
 
 
@@ -210,6 +190,7 @@ def context_from_headers(
         purpose=purpose,
         transport=transport,
         supplied=frozenset(supplied),
+        traceparent=read_traceparent(getter),
     )
 
 

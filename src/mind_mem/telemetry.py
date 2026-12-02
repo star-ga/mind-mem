@@ -314,7 +314,8 @@ def traced(span_name: str) -> Callable[[_F], _F]:
             if tracer is not None:
                 from opentelemetry.trace import StatusCode  # type: ignore[import-untyped]
 
-                with tracer.start_as_current_span(span_name) as span:
+                with tracer.start_as_current_span(span_name, **_span_join_kwargs()) as span:
+                    _tag_request_id(span)
                     try:
                         result = fn(*args, **kwargs)
                         span.set_status(StatusCode.OK)
@@ -336,6 +337,26 @@ def traced(span_name: str) -> Callable[[_F], _F]:
         return wrapper  # type: ignore[return-value]
 
     return decorator
+
+
+def _span_join_kwargs() -> dict[str, Any]:
+    """``context=`` joining the caller's trace, or ``{}`` to start a new one."""
+    from mind_mem.audit_context import current_audit_context  # noqa: PLC0415
+    from mind_mem.trace_context import otel_parent_context, traceparent_from_mcp_request  # noqa: PLC0415
+
+    bound = current_audit_context()
+    traceparent = (bound.traceparent if bound else "") or traceparent_from_mcp_request()
+    parent = otel_parent_context(traceparent)
+    return {"context": parent} if parent is not None else {}
+
+
+def _tag_request_id(span: Any) -> None:
+    """Join key to the audit trail: the request id, never content."""
+    from mind_mem.audit_context import current_audit_context  # noqa: PLC0415
+
+    bound = current_audit_context()
+    if bound is not None:
+        span.set_attribute("mindmem.request_id", bound.request_id)
 
 
 def _fire_metric(span_name: str, duration: float) -> None:

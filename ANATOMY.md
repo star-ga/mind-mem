@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1803 | **Est. tokens:** ~5,267,680
-**Generated:** 2026-12-02 00:34 UTC
+**Files:** 1819 | **Est. tokens:** ~5,314,588
+**Generated:** 2026-12-02 01:17 UTC
 
 ## Token Budget Guide
 
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~824 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 98 | ~242,666 |
+| `docs/` | 98 | ~242,696 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,973 |
@@ -64,7 +64,7 @@
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,634 |
 | `.roo/` | 1 | ~22 |
-| `scripts/` | 25 | ~84,023 |
+| `scripts/` | 25 | ~84,035 |
 | `sdk/go/` | 11 | ~9,920 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
@@ -78,16 +78,16 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~19,526 |
+| `skills/mind-mem/references/` | 6 | ~19,633 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 260 | ~1,151,780 |
+| `src/mind_mem/` | 267 | ~1,159,761 |
 | `src/mind_mem/api/` | 6 | ~29,173 |
 | `src/mind_mem/bench/` | 18 | ~51,536 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,469 |
 | `src/mind_mem/mcp/` | 3 | ~7,749 |
 | `src/mind_mem/mcp/infra/` | 9 | ~20,946 |
-| `src/mind_mem/mcp/tools/` | 29 | ~113,697 |
+| `src/mind_mem/mcp/tools/` | 31 | ~139,767 |
 | `src/mind_mem/skill_opt/` | 11 | ~20,899 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 2 | ~11,712 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 816 | ~2,381,969 |
+| `tests/` | 823 | ~2,394,677 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -416,7 +416,7 @@
 - `ci-workflows.md` (~939 tok, large) — CI Workflows
 - `claude-desktop-setup.md` (~807 tok, large) — Claude Desktop Setup Guide
 - `client-integrations.md` (~14943 tok, huge) — Client Integrations
-- `cli-reference.md` (~8910 tok, huge) — CLI Reference
+- `cli-reference.md` (~8940 tok, huge) — CLI Reference
 - `companion-tools.md` (~1183 tok, large) — Companion Tools
 - `comparison.md` (~599 tok, large) — Comparison with Alternatives
 - `competitive-analysis-persistent-memory-2026.md` (~5464 tok, huge) — Comprehensive Competitive Analysis: Persistent Memory Systems for AI Coding Agents (2025–2026)
@@ -671,7 +671,7 @@
 - `check_tool_surface.py` (~4151 tok, huge) — Reachability, applied to the MCP tool surface.
 - `count_mcp_tools.py` (~6315 tok, huge) — Count registered MCP tools and assert the count matches CLAUDE.md.
 - `docs-alignment-hook.sh` (~454 tok, medium) — docs-alignment-hook.sh — Git pre-commit step to refresh derived doc counts.
-- `gen_skill_cli_reference.py` (~2977 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `gen_skill_cli_reference.py` (~2989 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `pre-commit-hook.sh` (~489 tok, medium) — STARGA author guard (chained first: a wrong-identity commit must never be created).
 - `pre-push-hook.sh` (~460 tok, medium) — pre-push-hook.sh — the last LOCAL gate before an identity becomes public.
 - `reachability_baseline.txt` (~366 tok, medium) — api.grpc_server  # waiting: a named client integration that requires gRPC (strea
@@ -760,7 +760,7 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~13894 tok, huge) — `mm` command reference
+- `cli.md` (~14001 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
@@ -800,7 +800,7 @@
 
 - `append_only.py` (~3657 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `audit_chain.py` (~6665 tok, huge) — mind-mem field-level audit sidecar — tamper-evident append-only ledger.
-- `audit_context.py` (~4198 tok, huge) — Request-scoped audit attribution for mind-mem's network transports.
+- `audit_context.py` (~4048 tok, huge) — Request-scoped audit attribution for mind-mem's network transports.
 - `audit_pinned.py` (~3203 tok, huge) — Pinned-model audit pipeline — release-CI gate for ``mind-mem.json``.
 - `auto_resolver.py` (~3194 tok, huge) — mind-mem Automatic Contradiction Resolution Suggestions.
 - `axis_recall.py` (~5249 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -926,6 +926,7 @@
 - `guardrails.py` (~6254 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `guardrail_surface.py` (~1704 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `hash_chain_v2.py` (~11016 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `header_sanitize.py` (~344 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `hook_installer.py` (~5612 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/importers/`
 
@@ -1011,6 +1012,8 @@
 - `pipeline.py` (~1128 tok, large) — MCP wrapping for pipeline-hash inspection + dirty-block re-extraction.
 - `public.py` (~5863 tok, huge) — # mypy: disable-error-code="no-any-return"
 - `quality.py` (~1102 tok, large) — MCP wrapping for the v3.11.0 deterministic quality gate.
+- `recall_envelope.py` (~625 tok, large) — # Copyright 2026 STARGA, Inc.
+- `recall.py` (~25445 tok, huge) — Recall surface — the retrieval core of the MCP API.
 - `signal.py` (~926 tok, large) — Interaction-signal MCP tools — ``observe_signal`` + ``signal_stats``.
 - `trajectory.py` (~1576 tok, huge) — Trajectory-memory MCP tool — case-based recall over past task outcomes.
 - `walkthrough_persona.py` (~1843 tok, huge) — MCP wrapping for v3.9 walkthrough + persona projection.
@@ -1066,11 +1069,15 @@
 - `recall_cache.py` (~6867 tok, huge) — v3.2.0 — distributed recall result cache (Redis + in-process LRU fallback).
 - `_recall_constants.py` (~3628 tok, huge) — Recall engine constants — search fields, BM25 params, regex patterns, limits."""
 - `_recall_context.py` (~2609 tok, huge) — Recall engine context packing — post-retrieval augmentation rules."""
+- `recall_degraded.py` (~150 tok, small) — # Copyright 2026 STARGA, Inc.
 - `_recall_detection.py` (~6949 tok, huge) — Recall engine detection — query type classification, text extraction, block utilities."""
 - `recall_digests.py` (~2101 tok, huge) — Canonical digests the recall attestation commits to.
 - `_recall_expansion.py` (~3248 tok, huge) — Recall engine query expansion — domain synonyms, month normalization, RM3."""
 - `_recall_explain.py` (~2233 tok, huge) — Score decomposition record for explainable recall (v3.11.0, Pattern 1).
-- `recall.py` (~7756 tok, huge) — mind-mem Recall Engine (BM25 + TF-IDF + Graph + Stemming). Zero external deps.
+- `recall.py` (~7692 tok, huge) — mind-mem Recall Engine (BM25 + TF-IDF + Graph + Stemming). Zero external deps.
+- `recall_replay.py` (~4121 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `recall_replay_scope.py` (~767 tok, large) — # Copyright 2026 STARGA, Inc.
+- `recall_replay_store.py` (~1192 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_recall_reranking.py` (~4280 tok, huge) — Recall engine reranking — deterministic feature-based re-scoring of BM25 hits."""
 - `_recall_scoring.py` (~4992 tok, huge) — Recall engine scoring — BM25F helper, date scores, graph boosting, negation, date proximity, categories.
 - `recall_smart_chunk.py` (~2826 tok, huge) — Config seam wiring :mod:`smart_chunker` into the BM25 chunk-boost path.
@@ -1144,7 +1151,7 @@
 - `streaming.py` (~6278 tok, huge) — Rate-limited front gate for the ingest webhook (v3.3.0, wired 5.0.1).
 - `task_frames.py` (~3687 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_task_status_literals.sh` (~118 tok, small) — AUTO-GENERATED — do not edit by hand.
-- `telemetry.py` (~3174 tok, huge) — mind-mem Telemetry — OpenTelemetry traces + Prometheus metrics.
+- `telemetry.py` (~3406 tok, huge) — mind-mem Telemetry — OpenTelemetry traces + Prometheus metrics.
 ### `src/mind_mem/templates/`
 
 - `AUDIT.md` (~31 tok, tiny) — AUDIT — MIND-Mem v1.0
@@ -1179,6 +1186,8 @@
 - `summarize.py` (~2173 tok, huge) — Deterministic tool-output summarizer (mind-mem §5 — context offload).
 ### `src/mind_mem/`
 
+- `trace_context.py` (~945 tok, large) — # Copyright 2026 STARGA, Inc.
+- `trace_follow.py` (~444 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `tracking.py` (~6283 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `trajectory.py` (~6323 tok, huge) — Trajectory Memory — task execution trace storage and recall.
 - `transcript_capture.py` (~2839 tok, huge) — mind-mem Transcript JSONL Capture. Zero external deps.
@@ -1517,7 +1526,7 @@
 - `test_event_fanout.py` (~1153 tok, large) — v4.0 prep — governance event fan-out."""
 - `test_event_fanout_wiring.py` (~7068 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_event_id_filter.py` (~1779 tok, huge) — Unit tests for the event_id recall post-filter.
-- `test_every_serving_surface_attests.py` (~10902 tok, huge) — Every door proves what it served — not one of them.
+- `test_every_serving_surface_attests.py` (~10912 tok, huge) — Every door proves what it served — not one of them.
 - `test_evidence_bundle.py` (~1562 tok, huge) — v3.3.0 Tier 3 #7 — structured evidence bundle.
 - `test_evidence_chain_fork_refusal.py` (~2849 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_evidence_chain_recovery.py` (~9797 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1871,6 +1880,10 @@
 - `test_recall_recursion_fix.py` (~2069 tok, huge) — Regression tests for the recall ↔ query_index mutual recursion bug.
 - `test_recall_references.py` (~270 tok, medium) — Tests for reference-based recall."""
 - `test_recall_replaced_demotion_invariants.py` (~1917 tok, huge) — Dead-status demotion keeps every recall invariant it sits next to.
+- `test_recall_replay_doors.py` (~2654 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_recall_replay_files.py` (~2251 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_recall_replay_guards.py` (~1846 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_recall_replay.py` (~1903 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_rerank_depth_and_score_contract.py` (~12176 tok, huge) — One score contract (F1) + rerank depth (F2).
 - `test_recall_reranking.py` (~2740 tok, huge) — Tests for _recall_reranking.py — deterministic reranker + LLM rerank."""
 - `test_recall_scoring_dates.py` (~1424 tok, large) — A slash-dated corpus must not silently lose its temporal signal.
@@ -2033,6 +2046,9 @@
 - `test_tool_output_postgres_backend.py` (~1615 tok, huge) — ``ToolOutputStore`` on the Postgres backend the module advertises.
 - `test_tool_output.py` (~2168 tok, huge) — Tests for mind_mem.tool_output — the context-offload store (§5).
 - `test_tool_registry_alignment.py` (~2999 tok, huge) — The MCP tool registry, its re-exports, and the docs that describe it agree.
+- `test_trace_context.py` (~1482 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_trace_hash_isolation.py` (~928 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_trace_transports.py` (~1634 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tracking_online_trainer_wiring.py` (~1519 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tracking_wiring.py` (~8018 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_train_corpus_cli.py` (~549 tok, large) — Corpus CLI inspection and bad arguments must never regenerate training data.

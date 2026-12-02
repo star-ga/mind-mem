@@ -7388,7 +7388,7 @@ implementation.
 
 ---
 
-## Join the caller's trace, and an exact-search check on sampled live recalls (2026-11-16, Proposed)
+## Join the caller's trace, and an exact-search check on sampled live recalls (2026-11-16, Built, default off)
 
 Two gaps in how a recall can be observed from outside. Checked on origin/main `59ea7cf4`.
 
@@ -7451,8 +7451,15 @@ benchmark is fixed before any recall default changes on its strength.
 
 ### Status
 
-Proposed. Nothing built. The trace-context items are small and can ship in a patch release; the
-replay command follows the current release. Needs an architecture audit before implementation.
+Built, default off. Trace context needs the `otel` extra. Replay sampling is off unless `recall.replay_sample.enabled` is true. The design was audited and approved with the conditions below, which this build meets.
+
+- Trace context in: `traceparent` on REST and gRPC, and the MCP request `_meta`, joins the recall span to the caller's span (`src/mind_mem/trace_context.py`, `tests/test_trace_transports.py`: one test per door, with a no-header and a malformed-header control). The request id is the span attribute `mindmem.request_id`. Trace context out rides the audit headers. Trace ids stay out of the audit chain, block hashes, Merkle roots and anchors (`tests/test_trace_hash_isolation.py`).
+- Exact-search replay: `src/mind_mem/recall_replay.py`, `mm recall-replay`. A served recall is sampled when every argument other than the query, the limit, the scoring instant and the agent id has its default VALUE. This holds for `mm recall`, the MCP tool and REST `/v1/recall` (one served recall gives one row). A recall served to an agent is recorded with the agent id and its resolved read namespaces, and replayed in that scope over the files that agent may read. A recall with a filter or another non-default argument is not recorded. A scope that cannot be rebuilt (invalid agent id, declared custom namespace roots) is counted as "unverified" with its reason, never replayed workspace-wide.
+- The replay reruns the same pipeline (uncached, unrecorded) and keeps the ids that `admit_corpus` admits. The vector leg is exact only for the `local` and `llama_cpp` providers; with any other provider the replay reports "unverified" and no number.
+- The replay result is the `replay` key of the retrieval diagnostics (MCP tool `retrieval_diagnostics` and `mm explain --format json`), present only when `mm recall-replay` has stored a report. With no report the diagnostics bytes equal the bytes before this change. The replay never changes a ranked list.
+- The sample file `.mind-mem/recall_replay.jsonl` and the report hold query text. Both are created with mode 0600, opened without following a symlink, and bounded (1000 rows and 4 MiB for the sample, 64 KiB for the report; a full sample stops recording and the report says `sample_capped`). Backup, `export_memory`, the block-store snapshot and the federation state do not carry them (`tests/test_recall_replay_files.py`).
+- The falsification rule is an operator procedure: no code applies it.
+- Not run: the replay against a real embedder on a live workspace; the trace tests record span start arguments through the OTel API, and were not run against an SDK exporter.
 
 ## Expected head on every governed write (2026-11-23, Proposed)
 

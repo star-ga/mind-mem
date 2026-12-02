@@ -1717,9 +1717,9 @@ def _cmd_explain(args: argparse.Namespace) -> int:
             }
         )
 
-    from mind_mem.retrieval_graph import retrieval_diagnostics
+    from mind_mem.recall_replay_store import diagnostics_with_replay
 
-    diag = retrieval_diagnostics(ws, last_n=20)
+    diag = diagnostics_with_replay(ws, last_n=20)
 
     fmt = getattr(args, "format", "text") or "text"
     if fmt == "json":
@@ -1802,38 +1802,9 @@ def _cmd_trace(args: argparse.Namespace) -> int:
     live = getattr(args, "live", False)
 
     if live:
-        log_file = os.environ.get("MIND_MEM_LOG_FILE", "")
-        if log_file and os.path.isfile(log_file):
-            import subprocess  # nosec B404 — subprocess is used with a fixed argument list
+        from mind_mem.trace_follow import follow_trace
 
-            proc = subprocess.Popen(
-                ["tail", "-f", "-n", str(last_n), log_file], stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
-            )  # nosec B603 B607 — fixed arg list; log_file is from MIND_MEM_LOG_FILE env var (operator-controlled), validated isfile above; shell=False (default)
-            try:
-                for line in proc.stdout:  # type: ignore[union-attr]
-                    rows = _parse_log_lines([line], tool_filter=tool_filter)
-                    if rows:
-                        _render_trace_rows(rows)
-                        sys.stdout.flush()
-            except KeyboardInterrupt:
-                proc.terminate()
-        else:
-            import select
-
-            while True:
-                try:
-                    ready, _, _ = select.select([sys.stdin], [], [], 0.5)
-                    if ready:
-                        line = sys.stdin.readline()
-                        if not line:
-                            break
-                        rows = _parse_log_lines([line], tool_filter=tool_filter)
-                        if rows:
-                            _render_trace_rows(rows)
-                            sys.stdout.flush()
-                except KeyboardInterrupt:
-                    break
-        return 0
+        return follow_trace(last_n, tool_filter)
 
     log_file = os.environ.get("MIND_MEM_LOG_FILE", "")
     if log_file and os.path.isfile(log_file):
@@ -4819,6 +4790,10 @@ def build_parser() -> argparse.ArgumentParser:
     from mind_mem.review_cli import add_review_parser
 
     add_review_parser(sub)
+
+    from mind_mem.recall_replay import add_replay_parser
+
+    add_replay_parser(sub)
 
     p_status = sub.add_parser("status", help="Print workspace status as JSON.")
     p_status.set_defaults(func=_cmd_status)
