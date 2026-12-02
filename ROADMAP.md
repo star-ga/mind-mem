@@ -990,7 +990,7 @@ milestone in the MIND compiler roadmap.
 - [x] **BM25F weight grid search** (`benchmarks/grid_search.py`) — one-at-a-time (11) + full cartesian (243) combo search
 - [x] **Fact key expansion** — `_entities`, `_dates`, `_has_negation` per block; entity overlap boost up to 1.45x
 - [x] **Chain-of-Note evidence packing** — structured `[Note N]` format with config toggle
-- [x] **Temporal hard filters** (`scripts/_recall_temporal.py`) — relative time → date range → block filter
+- [x] **Temporal hard filters** (`src/mind_mem/_recall_temporal.py`) — relative time → date range → block filter
 - [x] **Cross-encoder A/B test** — +0.097 MRR (+24% relative) with ms-marco-MiniLM-L-6-v2
 - [x] 1055 tests passing, CI green on all platforms
 
@@ -2792,7 +2792,7 @@ MIND-Mem is designed as a governed-memory substrate for autonomous agents operat
 
 ## TRIZ-Driven Direction
 
-Auditable criterion for every roadmap addition. Lifted from the same TRIZ pattern in `mind/docs/roadmap.md`, tuned to the persistent-memory domain.
+Auditable criterion for every roadmap addition. Lifted from the same TRIZ pattern in the roadmap of the MIND language project, tuned to the persistent-memory domain.
 
 ### Ideal Final Result (IFR)
 

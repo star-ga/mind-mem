@@ -85,11 +85,7 @@ def ask_model(system: str, user: str) -> str:
     deny = tuple(p.strip() for p in os.environ.get("REVIEW_ENV_DENY_PREFIX", "").split(",") if p.strip())
     argv = [model if a == "{model}" else system if a == "{system}" else a for a in cmd]
     # The command must see only its token: no denied prefixes, no leak list, no repository token.
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith(deny) and k not in ("LEAK_TERMS", "GH_TOKEN", "REVIEW_TOKEN")
-    }
+    env = {k: v for k, v in os.environ.items() if not k.startswith(deny) and k not in ("LEAK_TERMS", "GH_TOKEN", "REVIEW_TOKEN")}
     env[token_env] = token
     # No tools and an empty working directory: a tool call would use the single allowed turn.
     try:

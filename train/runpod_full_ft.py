@@ -126,7 +126,7 @@ def main() -> None:
         # in pre-launch review. Cut to 3 epochs — still ~310 gradient steps
         # at effective batch 32, enough to converge on keyword-recall while
         # leaving headroom for generalization to paraphrased eval prompts.
-        # v3.12.1 retrain v2 (2026-05-09): 4-LLM consensus unanimously flagged
+        # v3.12.1 retrain v2 (2026-05-09): a multi-reviewer consensus unanimously flagged
         # marginal gradient signal as the only residual concern.  Corpus is
         # 4291 (vs the 3.3k that triggered the overfit flag) so the gradient-
         # step ratio is closer to v3.10.2's perfect-run baseline.  Bumped to

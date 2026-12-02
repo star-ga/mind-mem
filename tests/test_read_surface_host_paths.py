@@ -6,7 +6,7 @@ Requirement, verbatim: never return absolute host paths to user scope.
 Two halves:
 
 * the model tools echo a path exactly as the caller supplied it, in every
-  reply and every error, so ``~/key.pub`` never comes back as ``/home/x/key.pub``
+  reply and every error, so ``~/key.pub`` never comes back as ``/home/user/key.pub``
   and a trailing-slash or ``//`` variant is not normalised;
 * a sweep calls EVERY tool in ``USER_TOOLS`` (enumerated from the registry, so
   a new tool is covered automatically) and every ``mind-mem://`` resource, as an

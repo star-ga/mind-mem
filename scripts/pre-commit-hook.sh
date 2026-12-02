@@ -41,7 +41,7 @@ SCRIPT_DIR="$(git rev-parse --show-toplevel)/scripts"
 #    Same shape as step 2 and advisory for the same reason: these numbers are a
 #    cache of what the tree already knows, so the commit that invalidates them
 #    should be the commit that refreshes them. Measured: the check_docs_alignment
-#    CI job went red twice in one hour from three seats, none of whom edited a doc.
+#    CI job went red twice in one hour from three sessions, none of whom edited a doc.
 [ -x "$SCRIPT_DIR/docs-alignment-hook.sh" ] && "$SCRIPT_DIR/docs-alignment-hook.sh"
 
 exit 0
