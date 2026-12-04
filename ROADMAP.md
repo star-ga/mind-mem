@@ -7621,7 +7621,7 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 
 ## Native kernel library: float policy, measurement, identity and lifecycle (2026-12-01): [docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md](docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md)
 
-Status: Proposed; implementation and validation pending.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
 ## Post-quantum model and federation trust migration (2026-12-03, Proposed)
 
@@ -7649,7 +7649,7 @@ Acceptance: synthetic/public records, independent plaintext reference and author
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
-Owned work: extend existing scoped shared memory with task-local discovery references, provenance, deduplication, access and retention checks; retain independently validated lessons only. Test stale references, conflicting findings, poisoned content, revocation, tenant isolation and concurrent writes. Compare reference exchange with raw text for cost and verified retrieval quality; no new memory store or autonomous trust changes. Based on recent research (verify claims, revision and artifact rights before reproduction). All new implementation, training infrastructure, tests, verification logic, tooling, adapters and shims must be Pure MIND; absent compiler primitives are explicit prerequisites. Existing authorization, independent qualification and owner gates prevail. No training, spending or deployment authorized.
+Owned work: extend existing scoped shared memory with task-local discovery references, provenance, deduplication, access and retention checks; retain independently validated lessons only. Test stale references, conflicting findings, poisoned content, revocation, tenant isolation and concurrent writes. Compare reference exchange with raw text for cost and verified retrieval quality; no new memory store or autonomous trust changes. Based on recent research (verify claims, revision and artifact rights before reproduction). Reproduce before any claim. All new implementation, training infrastructure, tests, verification logic, tooling, adapters and shims must be Pure MIND; absent compiler primitives are explicit prerequisites. Existing authorization, independent qualification and owner gates prevail. No training, spending or deployment authorized.
 
 ## Native RISC-V RV64/RVV qualification (2026-12-04, Proposed)
 
