@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1799 | **Est. tokens:** ~5,267,102
-**Generated:** 2026-12-04 19:57 UTC
+**Files:** 1800 | **Est. tokens:** ~5,268,153
+**Generated:** 2026-12-05 01:38 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 38 | ~51,295 |
+| `./` | 38 | ~51,572 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~16,417 |
 | `audits/` | 5 | ~23,699 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 811 | ~2,380,806 |
+| `tests/` | 812 | ~2,381,580 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -148,7 +148,7 @@
 - `mind-mem.example.json` (~203 tok, medium) — Keys: recall, prompts, categories, extraction, limits
 - `.pre-commit-config.yaml` (~366 tok, medium) — repos:
 - `PROJECT.md` (~4442 tok, huge) — MIND-Mem — Persistent AI Memory System
-- `pyproject.toml` (~3869 tok, huge) — [project]
+- `pyproject.toml` (~4146 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
 - `.run-ledger.jsonl` (~148 tok, small) — {"ended_at": "2026-05-11T03:10:20+00:00", "eval_summary": "127/131 (109 main + 1
@@ -1536,6 +1536,7 @@
 - `test_fact_indexing.py` (~3305 tok, huge) — Tests for Feature 2 (fact card indexing) and Feature 4 (metadata-augmented embeddings)."""
 - `test_fact_slots_context.py` (~11059 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_fact_slots_failclosed.py` (~4869 tok, huge) — # ruff: noqa: E501  (tables of natural-language test sentences)
+- `test_fastapi_telemetry_compat.py` (~774 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_feature_gate.py` (~7614 tok, huge) — Tests for FeatureGate — the shared config-resolver for retrieval features."""
 - `test_federation_connect.py` (~3244 tok, huge) — ``mind-mem-connect`` — the join, and the three ways a join can go wrong.
 - `test_federation_lww_vclock_convergence.py` (~1699 tok, huge) — LAST_WRITER_WINS must converge the version vector, not just the log.
