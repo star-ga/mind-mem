@@ -171,7 +171,7 @@ def test_the_apply_door_reply_names_each_new_record_with_its_digest(workspace) -
         reply = json.loads(gov.approve_apply(proposal["ProposalId"], dry_run=False))
     assert reply["status"] == "applied", reply.get("message")
     [record] = reply["verified_records"]
-    assert record["block_id"].startswith("D-") and len(record["record_digest"]) == 16
+    assert record["block_id"].startswith("D-") and len(record["record_digest"]) == 16 and record["verified"] is True
 
 
 def test_the_dream_repair_reply_names_the_entity_with_its_record_digest(workspace) -> None:

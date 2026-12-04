@@ -173,26 +173,40 @@ All notable changes to MIND-Mem are documented in this file.
   subsequent integration work.
 - Governed records keep their own identity when many writers share one store.
   Proposals, captured signals, contradiction and drift findings, session
-  summaries and skill mutations claim an id with a create-only write (or under
-  the file lock that serialises the id counter): a writer that finds its id
-  taken moves to the next id and never replaces the record that is there,
-  across processes and threads, and for the Postgres store across workspace
-  folders and hosts that share one database. An applied decision is created
-  the same way: when its staged id was taken meanwhile, the apply is refused
-  before any snapshot, names the id, and changes nothing. Every landed signal
-  is read back by its id, field by field, before the call reports success, and
-  the `propose_update` reply names the record (`block_id`, `content_hash`,
+  summaries, skill mutations, inbox drops (text, PDF, image, audio) and
+  dream-cycle entities claim an id with a create-only write (or under the file
+  lock that serialises the id counter): a writer that finds its id taken moves
+  to the next id, or is told the id is taken, and never replaces the record
+  that is there, across processes and threads, and for the Postgres store
+  across workspace folders and hosts that share one database. When a day has
+  no free signal id left, the write fails with an error instead of reporting
+  success. `mm migrate-store` creates each row only under a free id: a
+  destination id that holds the same content is left as it is, and one that
+  holds other content is skipped, named in the receipt, and the command exits 1.
+- An applied decision is created the same way. Applies on one database run one
+  at a time (a Postgres advisory lock), so when two workspace folders stage the
+  same decision id, the second apply is refused before any snapshot, names the
+  id, and changes nothing. On the Postgres store a failed apply puts back only
+  the rows that apply wrote, and every other row, also one that another folder
+  wrote during the apply, stays byte-identical; before, a rollback there
+  deleted every row of the store.
+- Every door above reads its record back by its id before it reports success
+  (one shared check of every scalar field), and the `propose_update`,
+  `propose_edge`, `propose_entity_merge` and `approve_apply` replies name each
+  record with its digest (`block_id` or `proposal_id`, `record_digest`,
   `verified`). The same proposal sent twice stores one record and the second
-  reply says `duplicate`; a retry with a different rationale or statement is a
-  new record, including a statement that only shares its opening words with an
-  earlier one. The same holds for typed-edge proposals (another confidence or
-  validity window is a new proposal; an entity-merge pair has one proposal and
-  a changed rationale is refused by name). A claim that finds its id taken is
-  not listed as landed in the audit trail. The scan takes the proposal-file lock
-  the other proposal doors already hold. New read-only command
-  `mm record-integrity` lists the days and ids in a store that show signs of an
-  earlier replaced record, from the audit trail and from the store's stored
-  created and updated times. Existing stores open unchanged and no id is reused.
+  reply says `duplicate`; a retry with a different rationale, or a statement
+  that differs within its first 500 characters, is a new record. The same holds
+  for typed-edge proposals (another confidence or validity window is a new
+  proposal). An entity-merge pair has one proposal: the insert itself decides,
+  so of processes that send one pair at once, one creates it, a caller with the
+  same rationale is told `duplicate`, and a caller with another rationale is
+  refused with a reason. A claim that finds its id taken is not listed as
+  landed in the audit trail. The scan takes the proposal-file lock the other
+  proposal doors already hold. New read-only command `mm record-integrity`
+  lists the days and ids in a store that show signs of an earlier replaced
+  record, from the audit trail and from the store's stored created and updated
+  times. Existing stores open unchanged and no id is reused.
 
 ## [5.0.3] - 2026-09-14
 
