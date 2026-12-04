@@ -152,3 +152,28 @@ def test_create_new_blocks_still_needs_an_open_admission(folders) -> None:
     store = get_block_store(folders[0])
     with pytest.raises(UngatedWriteError):
         create_new_blocks(store, [_decision("D-20261209-001", "No scope is open.")], "append_block")
+
+
+class _BlindProbe:
+    """A store whose existence probe says every id is free, as when another writer takes it after the probe."""
+
+    def __init__(self, store):
+        self._store = store
+
+    def get_by_id(self, block_id):
+        return None
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
+
+
+@_BACKENDS
+def test_an_id_taken_after_the_probe_is_still_refused_and_never_replaced(folders) -> None:
+    path = folders[0]
+    store = get_block_store(path)
+    block = _decision("D-20261201-001", "Replacement text for a taken id.")
+    with get_gate(path).admit_proposal(proposal_id="P-1", content="[]", actor="test") as receipt:
+        refusal = create_new_blocks(_BlindProbe(store), [block], "append_block")
+        assert not receipt.landings  # the refused claim is not a landing
+    assert refusal and "D-20261201-001" in refusal
+    assert store.get_by_id("D-20261201-001")["Statement"] == "The alpha service uses plan 1."
