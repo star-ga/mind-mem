@@ -1283,10 +1283,10 @@ def pass_auto_repair(
     Returns:
         List of repair actions taken.
     """
-    actions: list[RepairAction] = []
+    from .block_create import stored_digest
 
-    # Auto-create entity files for discovered entities
-    created = 0
+    actions: list[RepairAction] = []
+    created = 0  # entity blocks auto-created for discovered entities
     for proposal in report.entity_proposals:
         if created >= max_entity_creates:
             break
@@ -1296,7 +1296,8 @@ def pass_auto_repair(
                 RepairAction(
                     action_type="entity_created",
                     target=entity_id,
-                    detail=f"Created governed block {entity_id} (status {ENTITY_STATUS.value}; withheld until released)",
+                    detail=f"Created governed block {entity_id} (status {ENTITY_STATUS.value}; withheld until released;"
+                    f" read back, record digest {stored_digest(workspace, entity_id)})",
                 )
             )
             created += 1

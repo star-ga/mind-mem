@@ -58,3 +58,19 @@ def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
             continue
         taken.extend(str(b["_id"]) for b in blocks if b.get("_id") and store.get_by_id(str(b["_id"])) is not None)
     return taken
+
+
+def verified_records(ws: str, proposal: dict[str, Any]) -> list[dict[str, str]]:
+    """``[{"block_id", "record_digest"}]`` for each new block of an applied *proposal*, each read back from the store."""
+    from .block_create import verify_readback
+    from .block_parser import parse_blocks
+    from .storage import get_block_store
+
+    store = get_block_store(ws)
+    out: list[dict[str, str]] = []
+    for op in proposal.get("Ops", []):
+        if op.get("op") in ("append_block", "supersede_decision"):
+            for block in parse_blocks(op.get("new_block") or op.get("patch") or ""):
+                if block.get("_id"):
+                    out.append({"block_id": str(block["_id"]), "record_digest": verify_readback(store, block)})
+    return out

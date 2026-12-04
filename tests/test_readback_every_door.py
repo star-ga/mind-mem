@@ -144,3 +144,57 @@ def test_a_file_block_is_read_back_and_a_second_holder_of_its_id_fails(tmp_path)
     path.write_text("[SESS-20261204-001]\nStatement: Other text.\nStatus: active\n", encoding="utf-8")
     with pytest.raises(WriteVerificationError):
         verify_text_block(str(path), block)
+
+
+def test_the_apply_door_reply_names_each_new_record_with_its_digest(workspace) -> None:
+    import json
+
+    import mind_mem.mcp.tools.governance as gov
+    from mind_mem.apply_engine import stage_supersede_decision
+    from mind_mem.governance_gate import config_path_for
+    from mind_mem.mcp.infra.workspace import use_workspace
+    from mind_mem.spec_binding import SpecBindingManager
+
+    config = config_path_for(workspace)
+    with open(config, encoding="utf-8") as handle:
+        data = json.load(handle)
+    with open(config, "w", encoding="utf-8") as handle:
+        json.dump({**data, "governance_mode": "propose"}, handle, indent=2)
+    SpecBindingManager(config).rebind(config)
+    seed = {"_id": "D-20261201-001", "Statement": "The alpha service uses plan 1.", "Date": "2026-12-01", "Status": "active"}
+    with get_gate(workspace).admit_proposal(proposal_id="SEED", content="[]", actor="test"):
+        extra = {"Type": "decision", "Scope": "global", "Rationale": "seed", "Supersedes": "none", "Tags": "seed", "Sources": ["seed"]}
+        storage.get_block_store(workspace).write_block({**seed, **extra})
+    statement = "The alpha service now uses plan nine."
+    proposal = stage_supersede_decision(workspace, target="D-20261201-001", statement=statement, rationale="alpha rationale", tags=["x"])
+    with use_workspace(workspace):
+        reply = json.loads(gov.approve_apply(proposal["ProposalId"], dry_run=False))
+    assert reply["status"] == "applied", reply.get("message")
+    [record] = reply["verified_records"]
+    assert record["block_id"].startswith("D-") and len(record["record_digest"]) == 16
+
+
+def test_the_dream_repair_reply_names_the_entity_with_its_record_digest(workspace) -> None:
+    from mind_mem.block_create import block_digest
+    from mind_mem.dream_cycle import DreamCycleReport, EntityProposal, pass_auto_repair
+
+    found = EntityProposal("person", "alice", "p", "Alice.", "log.md")
+    report = DreamCycleReport(timestamp="t", workspace=workspace, entity_proposals=(found,))
+    [action] = [a for a in pass_auto_repair(workspace, report) if a.action_type == "entity_created"]
+    digest = block_digest(storage.get_block_store(workspace).get_by_id("PER-alice"))
+    assert action.target == "PER-alice" and f"record digest {digest}" in action.detail
+
+
+def test_a_staged_supersede_reply_carries_the_verified_id_and_digest(workspace) -> None:
+    import json
+
+    import mind_mem.mcp.tools.governance as gov
+    from mind_mem.mcp.infra.workspace import use_workspace
+
+    seed = {"_id": "D-20261201-001", "Statement": "The alpha service uses plan 1.", "Date": "2026-12-01", "Status": "active"}
+    with get_gate(workspace).admit_proposal(proposal_id="SEED", content="[]", actor="test"):
+        storage.get_block_store(workspace).write_block({**seed, "Type": "decision", "Rationale": "seed"})
+    with use_workspace(workspace):
+        raw = gov.propose_update(block_type="decision", statement="Plan nine now.", rationale="r" * 12, supersedes="D-20261201-001")
+    reply = json.loads(raw)
+    assert reply["status"] == "staged" and reply["verified"] is True and len(reply["record_digest"]) == 16, reply

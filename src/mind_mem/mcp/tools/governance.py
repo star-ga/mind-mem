@@ -650,6 +650,8 @@ def _stage_supersede(
         "_schema_version": MCP_SCHEMA_VERSION,
         "status": "staged",
         "proposal_id": proposal["ProposalId"],
+        "verified": True,
+        "record_digest": proposal["_record_digest"],
         "operation": "supersede_decision",
         "target_block": target,
         "new_block": new_id,
@@ -1299,11 +1301,12 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     import contextlib
     import io
 
+    from mind_mem.apply_create import verified_records
     from mind_mem.apply_engine import apply_proposal, find_proposal
     from mind_mem.compliance.provenance_policy import ProvenanceRequired
     from mind_mem.contradiction_detector import check_proposal_contradictions
 
-    contra_report = None
+    contra_report = proposal = None
     try:
         proposal, _source = find_proposal(ws, proposal_id)
         if proposal:
@@ -1344,14 +1347,10 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     metrics.inc("mcp_apply_calls")
     _log.info("mcp_approve_apply", proposal_id=proposal_id, dry_run=dry_run, success=success)
 
-    # v3.2.1: invalidate recall cache only on a real (non-dry-run) apply.
     if success and not dry_run:
-        _invalidate_recall_cache()
-        # 5.0.1: one event per REAL apply. Deliberately not on a dry run —
-        # "applied" must mean the corpus changed, or a subscriber that acts on
-        # the event acts on a change that never happened. Emission is the last
-        # thing this branch does and cannot raise, so a dead subscriber leaves
-        # the apply applied.
+        _invalidate_recall_cache()  # v3.2.1: only on a real (non-dry-run) apply
+        # 5.0.1: one event per REAL apply (never a dry run: "applied" means the
+        # corpus changed). Emission cannot raise; a dead subscriber leaves it applied.
         emit_event(
             ws,
             EVENT_PROPOSAL_APPLIED,
@@ -1388,7 +1387,8 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
             else None
         ),
     }
-
+    if success and not dry_run and proposal:  # each new record, read back: its id and digest
+        result["verified_records"] = verified_records(ws, proposal)
     if contra_report:
         result["contradictions"] = {
             "summary": contra_report["summary"],

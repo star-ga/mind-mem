@@ -1747,6 +1747,9 @@ def stage_supersede_decision(
             raise SupersedeStagingError(f"an identical supersede proposal is already staged as {duplicate_id}")
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(_render_supersede_proposal(proposal))
+        from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock
+
+        proposal["_record_digest"] = verify_text_block(path, _render_supersede_proposal(proposal))
     return proposal
 
 

@@ -202,6 +202,14 @@ def verify_text_block(path: str, block_text: str) -> str:
     return check_readback(block_id, written, found[0] if found else None, kept=_kept_as_raw_lines)
 
 
+def stored_digest(workspace: str, block_id: str) -> str:
+    """The digest of the record *block_id* as the workspace's store holds it now (``""`` when absent)."""
+    from .storage import get_block_store
+
+    stored = get_block_store(workspace).get_by_id(block_id)
+    return block_digest(stored) if stored is not None else ""
+
+
 def create_or_none(store: Any, block: dict[str, Any]) -> str | None:
     """:func:`create_verified`, or ``None`` when another record holds the id (that record is left as it is)."""
     try:
