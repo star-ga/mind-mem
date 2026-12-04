@@ -324,6 +324,7 @@ def test_a_planted_fault_is_found_and_the_cli_is_green_on_the_tree(tmp_path: Pat
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=200,
         check=False,
     )

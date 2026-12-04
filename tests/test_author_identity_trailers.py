@@ -23,7 +23,7 @@ ENV = {
 
 
 def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, env=ENV, capture_output=True, text=True, check=True).stdout.strip()  # noqa: S603, S607
+    return subprocess.run(["git", *args], cwd=cwd, env=ENV, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()  # noqa: S603, S607
 
 
 def _range_status(tmp_path: Path, message: str) -> subprocess.CompletedProcess[str]:
@@ -35,7 +35,14 @@ def _range_status(tmp_path: Path, message: str) -> subprocess.CompletedProcess[s
     (tmp_path / "a.txt").write_text("b", encoding="utf-8")
     _git(tmp_path, "commit", "-q", "-a", "-m", message)
     return subprocess.run(  # noqa: S603
-        ["bash", str(SCRIPT), "range", f"{base}..HEAD"], cwd=tmp_path, env=ENV, capture_output=True, text=True, timeout=60, check=False
+        ["bash", str(SCRIPT), "range", f"{base}..HEAD"],
+        cwd=tmp_path,
+        env=ENV,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
     )
 
 
