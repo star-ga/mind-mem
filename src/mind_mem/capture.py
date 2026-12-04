@@ -49,6 +49,8 @@ _log = get_logger("capture")
 #: counter needs, and leaves the file's own lock to the writer that actually
 #: touches the bytes.
 _DERIVE_LOCK_SUFFIX = ".capture"
+#: Seconds a writer waits for the id lock of a day: long enough for many writers queued behind one another.
+_DERIVE_LOCK_WAIT = 60.0
 
 
 # ---------------------------------------------------------------------------
@@ -447,7 +449,9 @@ def land_signals(
     today_compact = date_str.replace("-", "")
     duplicates: list[tuple[str, str]] = []
     planned_text: list[str] = []
-    with FileLock(signals_path + _DERIVE_LOCK_SUFFIX):
+    # shortcut: the id walk under this lock reads once per stored id of the day (0.2 s at 240);
+    # upgrade to one prefix query when days carry thousands.
+    with FileLock(signals_path + _DERIVE_LOCK_SUFFIX, timeout=_DERIVE_LOCK_WAIT):
         # Built before any scope opens: a store that cannot be constructed
         # must not leave an authorisation record behind for a write that
         # never happened.

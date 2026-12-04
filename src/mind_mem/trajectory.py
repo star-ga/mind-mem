@@ -406,7 +406,8 @@ def _scalar(value: Any, limit: int = MAX_FIELD_LEN) -> str:
 def write_trajectory(workspace: str, block: Mapping[str, Any]) -> str:
     """Write one validated trajectory block into ``<ws>/trajectories/``.
 
-    Returns the path written. Raises :class:`ValueError` when the block does
+    Returns the path written. Raises ``FileExistsError`` when a trajectory with the
+    id is stored (it is never replaced) and :class:`ValueError` when the block does
     not validate — the store is small and hand-inspectable, and a malformed
     block in it is worse than a refused capture.
 
@@ -425,7 +426,7 @@ def write_trajectory(workspace: str, block: Mapping[str, Any]) -> str:
     directory = trajectory_dir(workspace)
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, f"{block_id}.md")
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "x", encoding="utf-8") as handle:  # exclusive: a stored trajectory is never replaced
         handle.write(format_trajectory_md(dict(block)))
     return path
 
@@ -531,10 +532,9 @@ def capture_from_outcome(workspace: str, result: Mapping[str, Any]) -> str | Non
         on = _recorded_date(result.get("recorded_at"))
         if on is None:
             return None
-        config = _load_config(workspace)
-        block = outcome_to_block(result, on=on, block_id=generate_id(workspace, on=on))
-        block["Reward"] = _reward_for(block["Outcome"], config)
-        return write_trajectory(workspace, block)
+        from .trajectory_claim import write_claiming_id
+
+        return write_claiming_id(workspace, on, result, _load_config(workspace))
     except (OSError, ValueError) as exc:  # pragma: no cover - degradation path
         from .observability import get_logger
 
