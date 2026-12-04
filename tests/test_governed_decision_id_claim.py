@@ -109,8 +109,12 @@ def test_an_apply_refuses_a_decision_id_that_another_record_took(folders) -> Non
     store = get_block_store(path)
     with get_gate(path).admit_proposal(proposal_id="OTHER", content="[]", actor="other-writer"):
         store.write_block(_decision(new_id, "A different decision that took the id first."))
+    before = sorted(b["_id"] for b in store.get_all(active_only=False))
     ok, message = _apply(path, proposal_id)
     assert not ok and new_id in message
+    assert sorted(b["_id"] for b in get_block_store(path).get_all(active_only=False)) == before
+    # Refused before a snapshot exists, so no restore ran: a restore on a shared store rewrites rows it does not own.
+    assert not os.path.isdir(os.path.join(path, "intelligence", "applied")) or not os.listdir(os.path.join(path, "intelligence", "applied"))
     assert get_block_store(path).get_by_id(new_id)["Statement"] == "A different decision that took the id first."
     assert get_block_store(path).get_by_id("D-20261201-001")["Status"] == "active"  # not retired by a refused apply
 
