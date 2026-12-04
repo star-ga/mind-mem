@@ -27,10 +27,7 @@ if TYPE_CHECKING:
 from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_provenance import extract_provenance
-from .block_store import (  # noqa: F401  (BlockStoreError re-exported for convenience)
-    BlockStoreError,
-    resolve_snapshot_target,
-)
+from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -760,7 +757,7 @@ def _block_to_row(block: dict[str, Any]) -> tuple[str, str, str, str]:
 # ─── Main class ───────────────────────────────────────────────────────────────
 
 
-class PostgresBlockStore:
+class PostgresBlockStore(PostgresCreateMixin):
     """BlockStore implementation backed by PostgreSQL 14+.
 
     Thread-safe: uses ``psycopg_pool.ConnectionPool`` which serialises

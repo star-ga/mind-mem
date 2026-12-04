@@ -28,6 +28,7 @@ Conventions that hold for every command:
 | [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| [`mm record-integrity`](#mm-record-integrity) | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
@@ -245,6 +246,25 @@ Example:
 
 ```bash
 mm review --json
+```
+
+## mm record-integrity
+
+Read-only survey of days and ids where a stored record shows signs of having been replaced.
+
+```text
+mm record-integrity [<workspace>] [--json]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | workspace directory (default: .) |
+| `--json` | Machine-readable output. |
+
+Example:
+
+```bash
+mm record-integrity . --json
 ```
 
 ## mm status

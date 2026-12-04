@@ -40,6 +40,7 @@ import os
 
 import _write_path_scan
 import pytest
+from _create_only_callers import CREATE_ONLY_CALLERS
 from _write_path_scan import (
     ADMIT_OPENERS,
     CORPUS_BASENAMES,
@@ -49,7 +50,6 @@ from _write_path_scan import (
     corpus_basenames_from_source,
     corpus_dir_hit,
     corpus_dirs_from_source,
-    find_write_block_calls,
     function_node,
     iter_source_files,
     opens_admission,
@@ -141,7 +141,7 @@ SANCTIONED_WRITE_BLOCK_CALLERS: dict[tuple[str, str], str] = {
     # land `pending` and recall withholds them until a release admits
     # them, and nothing here can reach a corpus file any more because
     # nothing here opens one.
-    ("src/mind_mem/capture.py", "append_signals"): LOCAL,
+    ("src/mind_mem/capture.py", "land_signals"): LOCAL,
     # --- the eval harness's synthetic haystack. Not the operator's
     # corpus, which is why it was PENDING rather than a leak; but it spelled
     # `Status: active` straight into a file it opened itself, so the
@@ -223,7 +223,7 @@ SANCTIONED_WRITE_BLOCK_CALLERS: dict[tuple[str, str], str] = {
     # it unseals the target file, then forwards to the inner store (which
     # enforces again); it mints nothing and opens no scope of its own.
     ("src/mind_mem/block_store_encrypted.py", "EncryptedBlockStore.write_block"): IMPLEMENTATION,
-}
+} | CREATE_ONLY_CALLERS
 
 #: ``write_block`` definitions exempt from the ``require_admission`` rule.
 #: Only the Protocol declaration, whose body is ``...``.
@@ -527,7 +527,7 @@ def test_matcher_detects_a_synthetic_bypass() -> None:
     check reports PASS over work it never ran — cannot pass this.
     """
     rogue = "class Rogue:\n    def go(self, store, block):\n        store.write_block(block)\n"
-    assert find_write_block_calls(ast.parse(rogue), "synthetic.py") == [("synthetic.py", "Rogue.go", 3)]
+    assert _write_path_scan.find_write_block_calls(ast.parse(rogue), "synthetic.py") == [("synthetic.py", "Rogue.go", 3)]
 
 
 # ---------------------------------------------------------------------------

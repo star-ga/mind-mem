@@ -463,6 +463,6 @@ class TestTheHandLandingIsGone:
             source = handle.read()
         tree = ast.parse(source)
         (writer,) = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_write_findings"]
-        called = {n.func.attr for n in ast.walk(writer) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
+        called = {getattr(n.func, "attr", getattr(n.func, "id", "")) for n in ast.walk(writer) if isinstance(n, ast.Call)}
         assert "admit_batch" in called, "the finding writer opens no admission scope"
-        assert "write_block" in called, "the finding writer does not go through the store"
+        assert "land_batch" in called, "the finding writer does not go through the store (land_batch claims each id create-only)"

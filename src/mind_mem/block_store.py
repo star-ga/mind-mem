@@ -18,6 +18,14 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
+from .block_create import (  # noqa: F401  (the mixins are re-exported for the backend modules)
+    BlockStoreError,
+    InnerCreateMixin,
+    MarkdownCreateMixin,
+    PostgresCreateMixin,
+    PrimaryCreateMixin,
+    ShardedCreateMixin,
+)
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
 from .corpus_registry import (
@@ -730,15 +738,6 @@ def _locate_block_in_text(text: str, block_id: str) -> Optional[tuple[int, int, 
     return block_start, block_end, content
 
 
-class BlockStoreError(Exception):
-    """Raised when a storage operation fails in a BlockStore implementation.
-
-    Re-exported here so callers can catch ``mind_mem.block_store.BlockStoreError``
-    regardless of which backend is active.  ``PostgresBlockStore`` imports and
-    raises this same class.
-    """
-
-
 class CorpusEncodingError(BlockStoreError, ValueError):
     """A corpus file on the read-modify-write path is not valid UTF-8.
 
@@ -936,7 +935,7 @@ class BlockStore(Protocol):
         ...
 
 
-class MarkdownBlockStore:
+class MarkdownBlockStore(MarkdownCreateMixin):
     """BlockStore backed by Markdown files on disk.
 
     Wraps the existing block_parser functions to provide a uniform interface.

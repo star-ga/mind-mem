@@ -24,6 +24,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm resume-on-start` | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
 | `mm dead-ends` | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | `mm review` | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| `mm record-integrity` | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
 | `mm status` | Print workspace status as JSON. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | `mm usage` | Model-call token counts per day (local ledger; no egress). |
@@ -309,6 +310,22 @@ session and ahead of a `--approve` batch, not only in the listing. The published
 both spans (`over Xs of operator session, Ys applying`).
 
 Full guide: [review.md](./review.md).
+
+### `mm record-integrity`
+
+Read-only survey of past record loss. It compares the audit trail (a write
+scope that landed one id more than once) and, on backends that keep them, each
+block's stored created and updated times, and lists the days and ids where a
+record shows signs of having been replaced. It changes nothing.
+
+```
+mm record-integrity                  # survey the workspace in the current directory
+mm record-integrity /path/to/ws --json
+```
+
+Exit codes: `0` nothing found, `1` candidates found, `2` the workspace or store
+could not be read. A candidate is evidence, not proof: an approved status
+change also rewrites a block.
 
 ### `mm status`
 

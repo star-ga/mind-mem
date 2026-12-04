@@ -556,7 +556,7 @@ def propose_update(
 
     from datetime import datetime
 
-    from mind_mem.capture import CONFIDENCE_TO_PRIORITY, append_signals
+    from mind_mem.capture import CONFIDENCE_TO_PRIORITY, land_signals, landing_reply
 
     today = datetime.now().strftime("%Y-%m-%d")
     priority = CONFIDENCE_TO_PRIORITY.get(confidence, "P2")
@@ -583,13 +583,12 @@ def propose_update(
     if provenance:
         signal["provenance"] = provenance
 
-    written = append_signals(ws, [signal], today, provenance=provenance)
+    written = len((landing := land_signals(ws, [signal], today, provenance=provenance)).landed)
 
     metrics.inc("mcp_proposals")
     _log.info("mcp_propose", block_type=block_type, confidence=confidence, written=written)
 
-    # v3.2.1: invalidate the recall cache so the next query doesn't
-    # serve a pre-proposal envelope that omits the new signal.
+    # v3.2.1: invalidate the recall cache so the next query serves the new signal.
     _invalidate_recall_cache()
 
     response: dict[str, Any] = {
@@ -600,6 +599,7 @@ def propose_update(
         "next_step": ("Run /apply or `python3 maintenance/apply_engine.py` to review and promote to source of truth."),
         "safety": "This signal is in SIGNALS.md only. It has NOT been written to DECISIONS.md or TASKS.md.",
     }
+    response.update(landing_reply(landing))
     if provenance:
         response["provenance_attached"] = sorted(provenance)
     contradicts = _committed_contradictions(ws, {"Statement": statement})

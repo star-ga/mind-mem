@@ -52,7 +52,7 @@ from typing import Any, Iterable
 
 from ..admission import require_admission, require_delete_admission, require_restore_admission
 from ..block_provenance import extract_provenance
-from ..block_store import BlockStoreError, resolve_snapshot_target, validate_snap_id
+from ..block_store import BlockStoreError, ShardedCreateMixin, resolve_snapshot_target, validate_snap_id
 
 _log = logging.getLogger("mind_mem.storage.sharded_pg")
 
@@ -148,7 +148,7 @@ class ShardRouter:
 # ---------------------------------------------------------------------------
 
 
-class ShardedPostgresBlockStore:
+class ShardedPostgresBlockStore(ShardedCreateMixin):
     """BlockStore that dispatches per-tenant writes and fans out reads.
 
     Writes: route by ``(tenant_id, namespace)`` → single shard.

@@ -31,6 +31,8 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
+from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
+
 # ---------------------------------------------------------------------------
 # Workspace resolution (mirrors mcp_server._workspace)
 # ---------------------------------------------------------------------------
@@ -46,40 +48,6 @@ def _workspace() -> str:
 # ---------------------------------------------------------------------------
 # Subcommand implementations
 # ---------------------------------------------------------------------------
-
-
-def _result_ids(results: object) -> list[str]:
-    """Return IDs already present in a served result/projection."""
-    if not isinstance(results, (list, tuple)):
-        return []
-    ids: list[str] = []
-    for result in results:
-        if not isinstance(result, Mapping):
-            continue
-        block_id = result.get("_id") or result.get("block_id") or result.get("id")
-        if block_id is not None:
-            ids.append(str(block_id))
-    return ids
-
-
-def _ranked_recall_evidence(results: object) -> dict[str, Any]:
-    """Expose the existing receipt without deriving or upgrading evidence."""
-    attestation = getattr(results, "attestation", None)
-    degraded = getattr(results, "degraded", None)
-    if not isinstance(attestation, dict):
-        return {
-            "status": "unproven",
-            "attestation": None,
-            "reason": "serving receipt unavailable",
-        }
-    if degraded is not None or attestation.get("served_proof") != "recorded":
-        degraded_reason = degraded.get("reason") if isinstance(degraded, dict) else None
-        return {
-            "status": "unproven",
-            "attestation": attestation,
-            "reason": degraded_reason or attestation.get("ledger_error") or "recall result is degraded or unproven",
-        }
-    return {"status": "recorded", "attestation": attestation}
 
 
 def _receipt_envelope(
@@ -4819,11 +4787,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_dead.add_argument("--path", action="append", default=[], help="File the action would touch (repeatable).")
     p_dead.set_defaults(func=_cmd_dead_ends)
 
-    # status
+    # review, record-integrity
+    from mind_mem.record_integrity import add_integrity_parser
     from mind_mem.review_cli import add_review_parser
 
-    add_review_parser(sub)
+    for _register in (add_review_parser, add_integrity_parser):
+        _register(sub)
 
+    # status
     p_status = sub.add_parser("status", help="Print workspace status as JSON.")
     p_status.set_defaults(func=_cmd_status)
 

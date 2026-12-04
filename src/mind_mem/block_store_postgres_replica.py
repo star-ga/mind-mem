@@ -40,7 +40,7 @@ from typing import Any, cast
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_provenance import extract_provenance
-from .block_store import BlockStore
+from .block_store import BlockStore, PrimaryCreateMixin
 from .block_store_postgres import PostgresBlockStore
 from .observability import get_logger, metrics
 
@@ -80,7 +80,7 @@ class _ReplicaState:
             self.cooling_until = 0.0
 
 
-class ReplicatedPostgresBlockStore:
+class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
     """Read-replica-aware BlockStore wrapper.
 
     Constructed via :class:`mind_mem.storage.get_block_store` when the

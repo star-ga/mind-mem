@@ -171,6 +171,21 @@ All notable changes to MIND-Mem are documented in this file.
   the distinction between runtime tooling and the existing trained checkpoint.
 - Roadmap publication status distinguishes the published 5.0.3 release from
   subsequent integration work.
+- Governed records keep their own identity when many writers share one store.
+  Proposals, captured signals, contradiction and drift findings and skill
+  mutations claim an id with a create-only write: a writer that finds its id
+  taken moves to the next id and never replaces the record that is there, across
+  processes, threads, workspace folders and hosts that share one database. Every
+  landed signal is read back by its id before the call reports success, and the
+  `propose_update` reply names the record (`block_id`, `content_hash`,
+  `verified`). The same proposal sent twice stores one record and the second
+  reply says `duplicate` with the id that holds it; a retry with a different
+  rationale or statement is a new record, including a statement that only shares
+  its opening words with an earlier one. The scan takes the proposal-file lock
+  the other proposal doors already hold. New read-only command
+  `mm record-integrity` lists the days and ids in a store that show signs of an
+  earlier replaced record, from the audit trail and from the store's stored
+  created and updated times. Existing stores open unchanged and no id is reused.
 
 ## [5.0.3] - 2026-09-14
 

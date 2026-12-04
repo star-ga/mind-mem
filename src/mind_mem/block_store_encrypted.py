@@ -45,7 +45,7 @@ from typing import Any, Iterator, Optional, cast
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
-from .block_store import BlockStore, BlockStoreError, MarkdownBlockStore, _resolve_block_file
+from .block_store import BlockStore, BlockStoreError, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file
 from .corpus_registry import CORPUS_DIRS
 from .observability import get_logger
 
@@ -62,7 +62,7 @@ def _passphrase() -> str | None:
 # ---------------------------------------------------------------------------
 
 
-class EncryptedBlockStore:
+class EncryptedBlockStore(InnerCreateMixin):
     """BlockStore wrapper that transparently decrypts files at read.
 
     Implements the whole :class:`~mind_mem.block_store.BlockStore`
