@@ -28,6 +28,7 @@ from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
+from .rollback_rows import keep_before_image, restore_rows_in_tx, snapshot_manifest
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -1422,6 +1423,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         try:
             with pool.connection() as conn:
                 with conn.transaction():
+                    keep_before_image(conn, self._schema, block_id)
                     conn.execute(sql, params)
             _log.debug("block_store_write", extra={"block_id": block_id, "embedded": embedding is not None})
             return block_id
@@ -1560,7 +1562,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         # only as rows still names itself: the manifest is the record, and a
         # record that does not say which snapshot it describes is only
         # identifiable by the row it happens to sit in.
-        manifest: dict[str, Any] = {"files": files_in_snap, "version": 2, "snap_id": snap_id}
+        manifest: dict[str, Any] = snapshot_manifest(files_in_snap, snap_id, files_touched)
         manifest_json = json.dumps(manifest, default=str)
 
         sql_snap = _sql(
@@ -1618,17 +1620,18 @@ class PostgresBlockStore(PostgresCreateMixin):
 
         Addressed exactly as :meth:`snapshot` — by directory, by
         ``snap_id``, or by both — so a snapshot taken without a
-        filesystem can be put back without one. Clears all current rows
-        in ``<schema>.blocks`` and re-inserts from
-        ``<schema>.snapshot_blocks[snap_id]``. The operation is fully
-        atomic: if the transaction fails the live table is unchanged.
+        filesystem can be put back without one. During an apply only the
+        rows that apply wrote are put back; a scoped snapshot otherwise
+        clears only the rows of its files, and a whole-store snapshot all
+        rows (:func:`~mind_mem.rollback_rows.restore_rows_in_tx`). The
+        operation is fully atomic: if it fails the live table is unchanged.
 
         Nothing read out of the database is used as a path. The ids that
         come back out are ``snapshot_blocks.block_id`` (bound as SQL
         parameters, written into ``blocks.id``) and ``file_path`` (a
         stored column, copied to ``blocks.file_path`` verbatim) — neither
-        is joined to a directory here, and the manifest is never read
-        back to decide what to reinstate. The set restored is the set of
+        is joined to a directory here, and the manifest never decides
+        what to reinstate. The set restored is the set of
         ROWS carrying this ``snap_id``, so a manifest cannot name a block
         the snapshot does not contain, nor hide one it does.
 
@@ -1647,25 +1650,6 @@ class PostgresBlockStore(PostgresCreateMixin):
             self._schema,
             "SELECT snap_id FROM {s}.snapshots WHERE snap_id = %s",
         )
-        sql_clear = _sql(self._schema, "DELETE FROM {s}.blocks")
-        sql_insert = _sql(
-            self._schema,
-            "INSERT INTO {s}.blocks (id, file_path, content, metadata, active)"
-            " SELECT sb.block_id,"
-            # Prefer the dedicated file_path column; fall back to the legacy
-            # metadata key for snapshots taken before the column existed.
-            "        COALESCE(NULLIF(sb.file_path, ''), sb.metadata->>'_source_file', ''),"
-            "        sb.content,"
-            "        sb.metadata,"
-            # Derived, not TRUE. A literal here re-activated every restored
-            # row, so a snapshot taken before a block was quarantined would
-            # hand it back servable — a rollback that silently undoes a
-            # governance decision.
-            "        {expr}"
-            " FROM {s}.snapshot_blocks sb"
-            " WHERE sb.snap_id = %s",
-            expr=_active_from_status_sql(table="sb"),
-        )
         try:
             with pool.connection() as conn:
                 with conn.transaction():
@@ -1673,8 +1657,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                         cur.execute(sql_check, (snap_id,))
                         if cur.fetchone() is None:
                             raise BlockStoreError(f"Snapshot {snap_id!r} not found in database")
-                    conn.execute(sql_clear)
-                    conn.execute(sql_insert, (snap_id,))
+                    restore_rows_in_tx(conn, self._schema, snap_id)
         except BlockStoreError:
             raise
         except Exception as exc:

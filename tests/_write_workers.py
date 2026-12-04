@@ -83,3 +83,36 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
         ]
         out.append(write_summary(workspace, path, messages))
     return out
+
+
+def apply_worker(args: tuple[str, str, Any]) -> tuple[str, bool, str]:
+    """``(workspace, proposal id, barrier)`` -> ``(workspace, ok, message)`` of one apply started at the barrier."""
+    import contextlib
+    import io
+    import os
+
+    os.environ["MIND_MEM_SCOPE"] = "admin"
+    from mind_mem.apply_engine import apply_proposal
+
+    workspace, proposal_id, barrier = args
+    barrier.wait()
+    with contextlib.redirect_stdout(io.StringIO()):
+        ok, message = apply_proposal(workspace, proposal_id)
+    return workspace, ok, message
+
+
+def entity_merge_worker(args: tuple[str, str, Any]) -> tuple[str, str, str]:
+    """``(graph path, rationale, barrier)`` -> ``(outcome, rationale stored, error)`` of one merge proposal."""
+    from mind_mem.edge_proposal_claim import stage_entity_merge
+    from mind_mem.knowledge_graph import EntityMergeError, KnowledgeGraph
+
+    path, rationale, barrier = args
+    kg = KnowledgeGraph(path)
+    try:
+        barrier.wait()
+        proposal, duplicate = stage_entity_merge(kg, "PER-alice", "PER-alice-smith", rationale, {})
+        return ("duplicate" if duplicate else "created"), proposal.rationale, ""
+    except EntityMergeError as exc:
+        return "refused", "", str(exc)
+    finally:
+        kg.close()

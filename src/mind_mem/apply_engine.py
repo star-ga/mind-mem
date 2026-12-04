@@ -43,6 +43,7 @@ from .enums import IngestTier
 from .mind_filelock import FileLock, LockTimeout
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .rollback_rows import create_snapshot, restore_only, rows_written_by_apply, run_apply  # noqa: F401  (create_snapshot re-exported)
 
 _log = get_logger("apply_engine")
 
@@ -639,17 +640,6 @@ def _id_digest(ids):
     return hashlib.sha256("\n".join(sorted(ids)).encode("utf-8")).hexdigest()
 
 
-def create_snapshot(ws, ts, files_touched=None):
-    """Create a pre-apply snapshot for rollback. Returns the snap_dir path.
-
-    Routes through the configured BlockStore so Postgres-backed
-    deployments snapshot via SQL instead of the on-disk copy tree.
-    """
-    snap_dir = os.path.join(ws, "intelligence/applied", ts)
-    _store_for(ws).snapshot(snap_dir, files_touched=files_touched or None)
-    return snap_dir
-
-
 def _snapshot_target_file(ws, snap_dir):
     """What the RESTORE record names as its target: *snap_dir* relative to *ws* when that exists.
 
@@ -816,7 +806,7 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
         # setting attested after the snapshot (and left the config out of
         # step with its spec binding, so this scope's own CLOSE record was
         # refused as drift and the workspace stayed write-blocked).
-        with _live_config_kept(ws):
+        with _live_config_kept(ws), restore_only(rows_written_by_apply(active_receipt)):
             _store_for(ws).restore(snap_dir)
         _log.info(
             "restore_recorded",
@@ -2113,7 +2103,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
 
     try:
         _migrate_maintenance_layout(ws)
-        return _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock)
+        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock))
     finally:
         lock.release()
 
