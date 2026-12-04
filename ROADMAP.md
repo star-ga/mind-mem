@@ -7805,3 +7805,11 @@ Status: BACKLOG / NOT_RUN. Pure MIND migration and compiler maturity are prerequ
 - [ ] Consume mind-vec and runtime-owned RVV primitives for retrieval scoring, similarity and ranking; no duplicate vector index, backend or memory ledger.
 - [ ] Preserve canonical ordering, tie breaks, snapshot/audit identity, access restrictions and retrieval quality. Test adversarial ties, odd tails, overflow and cross-VLEN parity against scalar reference.
 - [ ] Gate against existing frozen retrieval benchmarks, fixed corpus and models; report p50/p95 latency, memory, throughput and retrieval accuracy. No claim of 100% or speedup without evidence. Security hardening and independent audit readiness remain separate obligations.
+
+
+## SHA-512 qualification and hash agility (2026-12-04)
+
+Status: BACKLOG / NOT_RUN. Pure MIND migration and compiler-owned crypto qualification are prerequisites. Existing privacy, security and audit gates prevail.
+- [ ] Inventory snapshot, content-addressing, audit-chain and retrieval provenance digests; consume versioned SHA-512 profiles through existing evidence interfaces.
+- [ ] Preserve old SHA-256 identities, tenant isolation, canonical ordering and access controls. Qualify append-only migration links, atomic updates, crash recovery, backup/restore and mixed-version replay; no silent rehash or truncation.
+- [ ] Gate tamper detection, algorithm confusion, rollback and independent parity; measure storage and retrieval overhead without weakening accuracy or security. No production migration authorized.
