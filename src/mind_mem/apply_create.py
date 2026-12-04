@@ -1,0 +1,60 @@
+# Copyright 2026 STARGA, Inc.
+"""Create-only landing of the new blocks an apply operation adds.
+
+A staged decision id is picked when the proposal is staged. Another writer
+(another session, another workspace folder on the same database) may land a
+record under that id before the proposal is applied, and a plain
+``write_block`` would then replace it while the apply reported success.
+:func:`create_new_blocks` creates each block only if its id is free and
+reports a refusal, naming the id, when it is not.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+from .block_create import BlockExistsError, create_block
+
+
+def create_new_blocks(store: Any, blocks: Sequence[dict[str, Any]], op_name: str) -> str | None:
+    """Create *blocks*; return ``None`` on success or a refusal message.
+
+    Every id is probed first, so a taken id refuses the whole operation
+    before any block is written. The create itself is still atomic per
+    block, so a writer that takes an id between the probe and the create is
+    refused too, and what it took is never replaced.
+    """
+    for block in blocks:
+        if store.get_by_id(str(block["_id"])) is not None:
+            return _refusal(op_name, str(block["_id"]))
+    for block in blocks:
+        try:
+            create_block(store, block)
+        except BlockExistsError:
+            return _refusal(op_name, str(block["_id"]))
+    return None
+
+
+def _refusal(op_name: str, block_id: str) -> str:
+    return f"{op_name}: id {block_id} is already taken by another record; nothing was replaced, stage the change again"
+
+
+def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
+    """Ids that the new blocks of *proposal* would take and another record already holds.
+
+    Read before the apply takes its snapshot, so a refusal costs no rollback.
+    The create itself still decides at the moment of the write.
+    """
+    from .block_parser import parse_blocks
+
+    taken: list[str] = []
+    for op in proposal.get("Ops", []):
+        if op.get("op") not in ("append_block", "supersede_decision"):
+            continue
+        try:
+            blocks = parse_blocks(op.get("new_block") or op.get("patch") or "")
+        except Exception:  # the op reports its own parse failure when it runs
+            continue
+        taken.extend(str(b["_id"]) for b in blocks if b.get("_id") and store.get_by_id(str(b["_id"])) is not None)
+    return taken

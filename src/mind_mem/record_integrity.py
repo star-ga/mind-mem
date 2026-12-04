@@ -31,6 +31,10 @@ from typing import Any
 
 _ID_DAY_RE = re.compile(r"^([A-Za-z]+)-(\d{8})-\d+$")
 
+#: Verbs of the scopes whose doors mint a new id for each record. Scopes of other verbs (an apply, a restore,
+#: a migration, a re-stamp) rewrite a record that exists, so landing one id again under them is not a loss.
+_MINTING_VERBS = frozenset({"WRITE", "CONTRADICT", "DRIFT"})
+
 #: A row is created with both times set to one instant, so any later update time means a rewrite.
 _SAME_INSTANT = 0.0
 
@@ -88,7 +92,7 @@ def _trail_findings(workspace: str) -> tuple[int, list[dict[str, Any]]]:
                 if not isinstance(meta, dict) or meta.get("write_phase") != "closed" or meta.get("scope_outcome") != "ok":
                     continue
                 rows += 1
-                if str(meta.get("scope_verb", "WRITE")) != "WRITE":
+                if str(meta.get("scope_verb", "WRITE")) not in _MINTING_VERBS:
                     continue
                 for block_id in meta.get("landed") or []:
                     landings[str(block_id)].append(str(row.get("timestamp", "")))

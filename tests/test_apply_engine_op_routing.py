@@ -141,8 +141,10 @@ class TestOpRoutingViaStore:
         ok, msg = execute_op(str(ws), op, store=spy)
 
         assert ok, msg
-        spy.write_block.assert_called_once()
-        written = spy.write_block.call_args[0][0]
+        # A new block is claimed create-only, so it can never replace a record under its id.
+        spy.create_block.assert_called_once()
+        spy.write_block.assert_not_called()
+        written = spy.create_block.call_args[0][0]
         assert written["_id"] == "D-20260420-002"
 
         # The original block is still present on disk.
@@ -172,8 +174,9 @@ class TestOpRoutingViaStore:
         ok, msg = execute_op(str(ws), op, store=spy)
         assert ok, msg
 
-        # Two writes: old block with superseded Status + new block.
-        assert spy.write_block.call_count == 2
+        # The retired block is rewritten; the new block is created, never written over a taken id.
+        assert spy.write_block.call_count == 1
+        spy.create_block.assert_called_once()
 
         blocks = parse_file(str(ws / "decisions" / "DECISIONS.md"))
         by_id = {b.get("_id"): b for b in blocks}

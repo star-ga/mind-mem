@@ -321,19 +321,9 @@ class LandingLedger:
     could not make before, because ``covers`` is a statement of intent
     minted before any store was touched.
 
-    **What a recorded id means, exactly.** ``require_admission`` is the
-    first statement of every ``write_block``, so an id lands here when a
-    store *began* an authorised write of it, not when the bytes are
-    durable. That gap is bounded rather than open: a ``write_block`` that
-    raises propagates out through the scope, and the scope's close record
-    then reads ``scope_outcome="error"``, so the ambiguous combination is
-    "outcome=ok with an id that a store accepted and then discarded
-    without raising". Closing that last gap needs the store to report
-    back after the durable write the way ``record_removal`` does —
-    deferred: it is a five-backend change to ``write_block``, and the
-    upgrade path is a ``receipt.record_landed(id)`` call at the end of
-    each implementation with this ledger recording *attempts* under a
-    separate key.
+    **What a recorded id means.** An id lands here when a store *began* an
+    authorised write of it; a create-only write that finds the id taken calls
+    :meth:`discard`. A ``write_block`` that raises closes the scope as error.
 
     Mutable by design and excluded from receipt equality, exactly as
     :class:`RemovalLedger` is. Ids are de-duplicated, so re-writing one
@@ -346,15 +336,25 @@ class LandingLedger:
 
     def __init__(self) -> None:
         self._ids: list[str] = []
-        self._seen: set[str] = set()
+        self._seen: dict[str, int] = {}
 
     def record(self, block_id: str) -> None:
-        """Record that *block_id* was authorised for writing. Idempotent."""
+        """Record that *block_id* was authorised for writing. Idempotent per id; each call is counted."""
         bid = str(block_id)
-        if bid in self._seen:
-            return
-        self._seen.add(bid)
-        self._ids.append(bid)
+        count = self._seen.get(bid, 0)
+        self._seen[bid] = count + 1
+        if not count:
+            self._ids.append(bid)
+
+    def discard(self, block_id: str) -> None:
+        """Undo one :meth:`record`: the store refused that write, so nothing landed."""
+        bid = str(block_id)
+        count = self._seen.get(bid, 0)
+        if count > 1:
+            self._seen[bid] = count - 1
+        elif count:
+            del self._seen[bid]
+            self._ids.remove(bid)
 
     @property
     def block_ids(self) -> tuple[str, ...]:

@@ -324,12 +324,12 @@ def called_name(node: ast.Call) -> str | None:
 
 
 def find_write_block_calls(tree: ast.AST, rel: str) -> list[tuple[str, str, int]]:
-    """``(file, enclosing qualname, lineno)`` for every ``write_block`` and ``land_batch`` call (the latter claims ids create-only)."""
+    """``(file, enclosing qualname, lineno)`` for each ``write_block`` call and create-only claim."""
     names = qualnames(tree)
     hits = [
         (rel, names.get(node, "") or "<module>", node.lineno)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and called_name(node) in {"write_block", "land_batch"}
+        if isinstance(node, ast.Call) and called_name(node) in {"write_block", "land_batch", "create_new_blocks"}
     ]
     return sorted(hits, key=lambda h: (h[0], h[2]))
 

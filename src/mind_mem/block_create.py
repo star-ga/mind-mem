@@ -14,10 +14,10 @@ that only creates:
   never replaces a record. The store itself decides, under its own lock or
   its own unique key, so the answer holds across processes, threads and,
   for Postgres, across hosts and workspace folders that share one database.
-* :func:`mint_blocks` repeats "pick a free id, create" until every block has
+* :func:`land_batch` repeats "pick free ids, create" until every block has
   landed, moving to the next id each time another writer took one.
 * :func:`verify_readback` reads a stored block back by its id and compares
-  its content before the caller reports success.
+  every field that was written before the caller reports success.
 
 The backend classes gain ``create_block`` by inheriting the mixins below, so
 the behaviour sits in one place and no backend file grows.
@@ -28,17 +28,13 @@ from __future__ import annotations
 import hashlib
 import os
 import threading
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
-from .admission import require_admission
+from .admission import AdmissionReceipt, require_admission
 from .block_provenance import extract_provenance
 from .mind_filelock import FileLock
-
-#: Fields that identify what a stored block says. A read-back that differs on
-#: one of these means the record under the id is not the one that was written.
-VERIFY_FIELDS: tuple[str, ...] = ("ContentHash", "Type", "Date", "Captured", "Source", "Status")
 
 _FALLBACK_LOCK = threading.Lock()
 
@@ -66,12 +62,28 @@ class WriteVerificationError(BlockStoreError):
     """The record read back by its id is missing or differs from what was written."""
 
 
-def _admit(block: Mapping[str, Any]) -> str:
+def _admit(block: Mapping[str, Any]) -> AdmissionReceipt:
     block_id = block.get("_id")
     if not block_id:
         raise ValueError("block is missing '_id'; cannot write")
-    require_admission(str(block_id), status=block.get("Status"), provenance=extract_provenance(block))
-    return str(block_id)
+    return require_admission(str(block_id), status=block.get("Status"), provenance=extract_provenance(block))
+
+
+@contextmanager
+def _claim(block: Mapping[str, Any]) -> Iterator[str]:
+    """Admit the write of *block*; if the store then reports the id taken, the claim is not a landing.
+
+    ``require_admission`` records a landing when it admits, which is before the
+    store decides. A claim that loses must not stay in the audit trail as a
+    landed id: the record that holds the id was landed by its own writer.
+    """
+    receipt = _admit(block)
+    block_id = str(block["_id"])
+    try:
+        yield block_id
+    except BlockExistsError:
+        receipt.landings.discard(block_id)
+        raise
 
 
 def create_block(store: Any, block: dict[str, Any]) -> str:
@@ -80,36 +92,54 @@ def create_block(store: Any, block: dict[str, Any]) -> str:
     Raises :class:`BlockExistsError` when the id is taken. A store without a
     native ``create_block`` (a test double, a third-party backend) is served
     by a probe-then-write under one process-wide lock: safe for writers in
-    this process, and not a cross-process guarantee.
+    this process, and not a cross-process guarantee. Its ``write_block``
+    enforces the admission receipt, as every ``BlockStore`` must.
     """
     native = getattr(store, "create_block", None)
     if callable(native):
         return str(native(block))
-    block_id = _admit(block)
+    block_id = str(block.get("_id") or "")
+    if not block_id:
+        raise ValueError("block is missing '_id'; cannot write")
     with _FALLBACK_LOCK:
         if store.get_by_id(block_id) is not None:
             raise BlockExistsError(block_id)
         return str(store.write_block(block))
 
 
+def _norm(value: Any) -> str:
+    return " ".join(str(value).split())
+
+
+def _written_fields(block: Mapping[str, Any]) -> dict[str, str]:
+    """The scalar content fields of *block*, whitespace-normalised: what a store must hand back."""
+    return {k: _norm(v) for k, v in block.items() if not str(k).startswith("_") and isinstance(v, (str, int, float, bool))}
+
+
 def block_digest(block: Mapping[str, Any]) -> str:
-    """A short digest of the identity fields of *block*."""
-    parts = [f"{name}={block.get(name, '')}" for name in VERIFY_FIELDS]
+    """A short digest of the content fields of *block* (names and normalised values)."""
+    parts = [f"{name}={value}" for name, value in sorted(_written_fields(block).items())]
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
 def verify_readback(store: Any, block: Mapping[str, Any]) -> str:
-    """Read *block* back by its id and compare. Returns the digest of the stored record.
+    """Read *block* back by its id and compare every field written. Returns the digest of the stored record.
 
     Raises :class:`WriteVerificationError` when the id resolves to nothing or
-    to a record whose identity fields differ from the block that was written.
+    to a record that lacks a field of the block or holds another value for it.
+    A store may escape a value on write (a line that starts a new block), so
+    the stored value is also accepted when it equals the escaped form. A value
+    the store cannot keep whole (a multi-line value on the Markdown store) fails.
     """
+    from .block_store import _neutralise_value
+
     block_id = str(block.get("_id") or "")
     stored = store.get_by_id(block_id)
     if stored is None:
         raise WriteVerificationError(f"read-after-write: {block_id!r} is not in the store")
-    for name in VERIFY_FIELDS:
-        if name in block and str(stored.get(name, "")) != str(block[name]):
+    for name, expected in _written_fields(block).items():
+        escaped = _norm(_neutralise_value(str(block[name])))
+        if _norm(stored.get(name, "")) not in (expected, escaped):
             raise WriteVerificationError(f"read-after-write: {block_id!r} holds a different {name} than the one written")
     return block_digest(stored)
 
@@ -166,29 +196,32 @@ class MarkdownCreateMixin:
     def create_block(self, block: dict[str, Any]) -> str:
         from .block_store import _BLOCK_ID_RE, _locate_block_in_text, _read_corpus_for_edit, _resolve_block_file
 
-        block_id = _admit(block)
-        if not _BLOCK_ID_RE.match(block_id):
-            raise ValueError(f"invalid block id: {block_id!r}")
-        target = _resolve_block_file(self._workspace, block_id)  # type: ignore[attr-defined]
-        if target is None:
-            raise ValueError(f"no canonical file mapping for block id {block_id!r}")
-        # A lock path of its own: write_block takes FileLock(target) itself and
-        # that lock is not re-entrant inside one process.
-        with FileLock(target + ".create"):
-            text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
-            if _locate_block_in_text(text, block_id) is not None:
-                raise BlockExistsError(block_id)
-            return str(self.write_block(block))  # type: ignore[attr-defined]
+        with _claim(block) as block_id:
+            if not _BLOCK_ID_RE.match(block_id):
+                raise ValueError(f"invalid block id: {block_id!r}")
+            target = _resolve_block_file(self._workspace, block_id)  # type: ignore[attr-defined]
+            if target is None:
+                raise ValueError(f"no canonical file mapping for block id {block_id!r}")
+            # A lock path of its own: write_block takes FileLock(target) itself and
+            # that lock is not re-entrant inside one process.
+            with FileLock(target + ".create"):
+                text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
+                if _locate_block_in_text(text, block_id) is not None:
+                    raise BlockExistsError(block_id)
+                return str(self.write_block(block))  # type: ignore[attr-defined]
 
 
 class PostgresCreateMixin:
     """``create_block`` for Postgres: one INSERT that does nothing on a taken id."""
 
     def create_block(self, block: dict[str, Any]) -> str:
+        with _claim(block):
+            return self._insert_new(block)
+
+    def _insert_new(self, block: dict[str, Any]) -> str:
         from .admissibility import is_admissible_status
         from .block_store_postgres import _block_to_row, _sql
 
-        _admit(block)
         self._ensure_schema()  # type: ignore[attr-defined]
         block_id, file_path, content, metadata_json = _block_to_row(block)
         sql = _sql(
@@ -214,16 +247,15 @@ class PrimaryCreateMixin:
     """``create_block`` for a read replica adapter: the write goes to the primary."""
 
     def create_block(self, block: dict[str, Any]) -> str:
-        _admit(block)
-        return create_block(self._primary, block)  # type: ignore[attr-defined]
+        with _claim(block):
+            return create_block(self._primary, block)  # type: ignore[attr-defined]
 
 
 class InnerCreateMixin:
     """``create_block`` for the encrypted wrapper: unseal the target, delegate."""
 
     def create_block(self, block: dict[str, Any]) -> str:
-        block_id = _admit(block)
-        with self._decrypted_target(block_id):  # type: ignore[attr-defined]
+        with _claim(block) as block_id, self._decrypted_target(block_id):  # type: ignore[attr-defined]
             return create_block(self._inner, block)  # type: ignore[attr-defined]
 
 
@@ -231,8 +263,8 @@ class ShardedCreateMixin:
     """``create_block`` for the sharded Postgres store: route like ``write_block``."""
 
     def create_block(self, block: dict[str, Any], *, tenant_id: str | None = None, namespace: str | None = None) -> str:
-        _admit(block)
-        tid = tenant_id or str(block.get("_tenant") or self._default_tenant)  # type: ignore[attr-defined]
-        ns = namespace or str(block.get("_namespace") or self._default_namespace)  # type: ignore[attr-defined]
-        shard = self._router.shard_for(tid, ns)  # type: ignore[attr-defined]
-        return create_block(self._stores[shard.index], block)  # type: ignore[attr-defined]
+        with _claim(block):
+            tid = tenant_id or str(block.get("_tenant") or self._default_tenant)  # type: ignore[attr-defined]
+            ns = namespace or str(block.get("_namespace") or self._default_namespace)  # type: ignore[attr-defined]
+            shard = self._router.shard_for(tid, ns)  # type: ignore[attr-defined]
+            return create_block(self._stores[shard.index], block)  # type: ignore[attr-defined]

@@ -127,3 +127,89 @@ def test_the_survey_changes_nothing(ws, capsys) -> None:
 def test_a_missing_workspace_is_an_error_not_a_clean_report(tmp_path, capsys) -> None:
     assert mm_cli.main(["record-integrity", str(tmp_path / "nowhere")]) == 2
     assert "no workspace" in capsys.readouterr().err
+
+
+def _claim_twice(ws: str, verb: str) -> None:
+    """Two scopes claim one id with the create-only write; the second finds it taken."""
+    from mind_mem.block_create import BlockExistsError, create_block
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    store = get_block_store(ws)
+    for n in range(2):
+        block = {
+            "_id": _ID,
+            "Date": "2026-12-04",
+            "Type": "t",
+            "Status": "pending",
+            "Excerpt": f"statement {n}",
+            "ContentHash": f"{n:02d}" * 8,
+        }
+        with get_gate(ws).admit_batch(
+            action=verb,
+            batch_id="capture-20261204",
+            block_ids=[_ID],
+            content=f"statement {n}",
+            tier=IngestTier.AUTO_CAPTURE,
+            actor="capture",
+            target_file=os.path.join(ws, "intelligence", "SIGNALS.md"),
+        ):
+            try:
+                create_block(store, block)
+            except BlockExistsError:
+                assert n == 1
+    assert store.get_by_id(_ID)["Excerpt"] == "statement 0"
+
+
+def test_a_claim_that_found_its_id_taken_is_not_listed_as_a_landing(ws, capsys) -> None:
+    _claim_twice(ws, "WRITE")
+    code, report = _survey(ws, capsys)
+    assert code == 0 and report["candidates"] == 0, report["findings"]
+
+
+def test_a_refused_claim_leaves_no_landing_in_its_scope_record(ws) -> None:
+    from mind_mem.block_create import BlockExistsError, create_block
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    store = get_block_store(ws)
+    with get_gate(ws).admit_batch(
+        action="WRITE",
+        batch_id="b",
+        block_ids=[_ID],
+        content="c",
+        tier=IngestTier.AUTO_CAPTURE,
+        actor="t",
+        target_file=os.path.join(ws, "x"),
+    ) as receipt:
+        create_block(store, {"_id": _ID, "Type": "t", "Status": "pending", "Excerpt": "first"})
+        with pytest.raises(BlockExistsError):
+            create_block(store, {"_id": _ID, "Type": "t", "Status": "pending", "Excerpt": "second"})
+        assert receipt.landings.block_ids == (_ID,)  # the first landing stands; the refused claim added none
+
+
+@pytest.mark.parametrize("verb", ["CONTRADICT", "DRIFT"])
+def test_an_id_replaced_under_a_finding_scope_is_reported(ws, capsys, verb) -> None:
+    _write_same_id_under(ws, verb, 3)
+    code, report = _survey(ws, capsys)
+    assert code == 1
+    landed = next(f for f in report["findings"] if f["kind"] == "landed_more_than_once")
+    assert landed["id"] == _ID and landed["landings"] == 3
+
+
+def _write_same_id_under(ws: str, verb: str, times: int) -> None:
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    store = get_block_store(ws)
+    for n in range(times):
+        with get_gate(ws).admit_batch(
+            action=verb,
+            batch_id="scan",
+            block_ids=[_ID],
+            content=f"finding {n}",
+            tier=IngestTier.AUTO_CAPTURE,
+            actor="intel_scan",
+            target_file=os.path.join(ws, "intelligence", "SIGNALS.md"),
+        ):
+            store.write_block({"_id": _ID, "Date": "2026-12-04", "Type": "t", "Status": "pending", "Excerpt": f"finding {n}"})

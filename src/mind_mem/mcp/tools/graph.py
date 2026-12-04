@@ -144,9 +144,8 @@ def propose_edge(
     source-of-truth ``edges`` table: the triple lands in the separate
     ``edge_proposals`` table (status ``staged``) and is committed only by an
     explicit operator ``approve_edge`` call. Restaging the same edge tuple is
-    idempotent (deterministic proposal id). Mirrors the ``graph_ingest``
-    signal-staging discipline — auto-ingestion likewise only stages and never
-    auto-commits.
+    idempotent: the reply says ``duplicate``. Mirrors the ``graph_ingest``
+    signal-staging discipline: auto-ingestion only stages, never commits.
     """
     from mind_mem.knowledge_graph import KnowledgeGraph, Predicate
 
@@ -172,7 +171,7 @@ def propose_edge(
 
     kg = KnowledgeGraph(_kg_path(ws))
     try:
-        proposal = kg.propose_edge(
+        proposal, created = kg.propose_edge_ex(
             subject,
             pred,
             object,
@@ -184,7 +183,7 @@ def propose_edge(
         return json.dumps({"error": str(exc)})
     finally:
         kg.close()
-    return json.dumps({**proposal.as_dict(), "_schema_version": "1.0"}, indent=2)
+    return json.dumps({**proposal.as_dict(), **({} if created else {"duplicate": True}), "_schema_version": "1.0"}, indent=2)
 
 
 @mcp_tool_observe
@@ -412,6 +411,7 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
 @mcp_tool_observe
 def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
     """Stage an explicit winner/loser ``SAME_AS`` proposal (user-scope)."""
+    from mind_mem.edge_proposal_claim import stage_entity_merge
     from mind_mem.knowledge_graph import EntityMergeError, KnowledgeGraph
 
     ws = _workspace()
@@ -443,12 +443,12 @@ def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
                 if entity_sources is None:
                     return json.dumps({"error": "winner_id and loser_id must name existing entities"})
                 sources.extend(entity_sources)
-        proposal = kg.propose_entity_merge(winner_id, loser_id, rationale=rationale, metadata=_proposer_metadata(ws, tuple(sources)))
+        proposal, known = stage_entity_merge(kg, winner_id, loser_id, rationale, _proposer_metadata(ws, tuple(sources)))
     except (EntityMergeError, ValueError) as exc:
         return json.dumps({"error": str(exc)})
     finally:
         kg.close()
-    return json.dumps({**proposal.as_dict(), "_schema_version": "1.0"}, indent=2)
+    return json.dumps({**proposal.as_dict(), **({"duplicate": True} if known else {}), "_schema_version": "1.0"}, indent=2)
 
 
 def _readable_entity_sources(kg: Any, entity: str, scope: Any) -> list[str] | None:

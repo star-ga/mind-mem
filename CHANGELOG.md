@@ -172,16 +172,23 @@ All notable changes to MIND-Mem are documented in this file.
 - Roadmap publication status distinguishes the published 5.0.3 release from
   subsequent integration work.
 - Governed records keep their own identity when many writers share one store.
-  Proposals, captured signals, contradiction and drift findings and skill
-  mutations claim an id with a create-only write: a writer that finds its id
-  taken moves to the next id and never replaces the record that is there, across
-  processes, threads, workspace folders and hosts that share one database. Every
-  landed signal is read back by its id before the call reports success, and the
-  `propose_update` reply names the record (`block_id`, `content_hash`,
+  Proposals, captured signals, contradiction and drift findings, session
+  summaries and skill mutations claim an id with a create-only write (or under
+  the file lock that serialises the id counter): a writer that finds its id
+  taken moves to the next id and never replaces the record that is there,
+  across processes and threads, and for the Postgres store across workspace
+  folders and hosts that share one database. An applied decision is created
+  the same way: when its staged id was taken meanwhile, the apply is refused
+  before any snapshot, names the id, and changes nothing. Every landed signal
+  is read back by its id, field by field, before the call reports success, and
+  the `propose_update` reply names the record (`block_id`, `content_hash`,
   `verified`). The same proposal sent twice stores one record and the second
-  reply says `duplicate` with the id that holds it; a retry with a different
-  rationale or statement is a new record, including a statement that only shares
-  its opening words with an earlier one. The scan takes the proposal-file lock
+  reply says `duplicate`; a retry with a different rationale or statement is a
+  new record, including a statement that only shares its opening words with an
+  earlier one. The same holds for typed-edge proposals (another confidence or
+  validity window is a new proposal; an entity-merge pair has one proposal and
+  a changed rationale is refused by name). A claim that finds its id taken is
+  not listed as landed in the audit trail. The scan takes the proposal-file lock
   the other proposal doors already hold. New read-only command
   `mm record-integrity` lists the days and ids in a store that show signs of an
   earlier replaced record, from the audit trail and from the store's stored

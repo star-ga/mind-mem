@@ -19,7 +19,7 @@ import uuid
 
 import pytest
 
-from mind_mem.block_create import BlockExistsError, WriteVerificationError, create_block, verify_readback
+from mind_mem.block_create import BlockExistsError, WriteVerificationError, block_digest, create_block, verify_readback
 from mind_mem.init_workspace import init
 
 _DSN = os.environ.get("MIND_MEM_TEST_PG_DSN", "")
@@ -76,6 +76,7 @@ def test_the_reply_names_the_record_and_says_it_was_verified(ws) -> None:
     stored = {b["_id"]: b for b in _signals(ws)}
     assert reply["block_id"] in stored
     assert stored[reply["block_id"]]["ContentHash"] == reply["content_hash"]
+    assert reply["record_digest"] == block_digest(stored[reply["block_id"]])  # the digest of the record as stored, read again here
 
 
 def test_the_same_proposal_sent_twice_is_one_record_and_the_second_reply_says_so(ws) -> None:
@@ -149,3 +150,54 @@ def test_verify_readback_fails_when_the_store_holds_other_content() -> None:
     with pytest.raises(WriteVerificationError, match="not in the store"):
         verify_readback(_ReplacedStore(None), written)
     assert verify_readback(_ReplacedStore(dict(written)), written)
+
+
+def test_verify_readback_compares_every_field_that_was_written() -> None:
+    written = {"_id": "SIG-1", "ContentHash": "aa", "Type": "t", "Excerpt": "the statement", "Rationale": "why"}
+    for field in ("Excerpt", "Rationale"):
+        with pytest.raises(WriteVerificationError, match=field):
+            verify_readback(_ReplacedStore(dict(written, **{field: "tampered"})), written)
+    with pytest.raises(WriteVerificationError, match="Rationale"):
+        verify_readback(_ReplacedStore({k: v for k, v in written.items() if k != "Rationale"}), written)
+    assert verify_readback(_ReplacedStore(dict(written, Excerpt="the   statement ")), written)  # whitespace is not content
+
+
+def test_a_store_that_keeps_other_text_fails_the_landing_instead_of_reporting_it_verified(ws, monkeypatch) -> None:
+    from mind_mem.capture import land_signals
+    from mind_mem.storage import get_block_store
+
+    store_class = type(get_block_store(ws))
+    original = store_class.create_block
+
+    def tampering(self, block, *args, **kwargs):
+        return original(self, dict(block, Excerpt="tampered"), *args, **kwargs)
+
+    monkeypatch.setattr(store_class, "create_block", tampering)
+    signal = {"line": 1, "type": "decision", "text": "We decided that the archive is kept for ninety days.", "pattern": ".*"}
+    with pytest.raises(WriteVerificationError, match="Excerpt"):
+        land_signals(ws, [signal], "2026-12-04")
+
+
+def test_a_one_line_value_with_block_syntax_in_it_reads_back_as_written(ws) -> None:
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    store = get_block_store(ws)
+    block = {
+        "_id": "SIG-20261204-001",
+        "Type": "x",
+        "Status": "pending",
+        "Excerpt": "[X-1] --- last: line # and  more",
+        "ContentHash": "aa",
+    }
+    with get_gate(ws).admit_batch(
+        action="WRITE",
+        batch_id="t",
+        block_ids=[block["_id"]],
+        content="x",
+        tier=_tier(),
+        actor="capture",
+        target_file="intelligence/SIGNALS.md",
+    ):
+        create_block(store, block)
+        assert verify_readback(store, block)

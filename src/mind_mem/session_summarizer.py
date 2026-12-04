@@ -332,6 +332,19 @@ def format_summary_block(
 # ---------------------------------------------------------------------------
 
 
+def _read_text(path: str) -> str:
+    if not os.path.isfile(path):
+        return ""
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def _next_sess_id(summary_file: str, today_compact: str) -> str:
+    """The next free session id of the day, read from the day's file."""
+    used = re.findall(rf"\[SESS-{today_compact}-(\d{{3}})\]", _read_text(summary_file))
+    return f"SESS-{today_compact}-{max((int(x) for x in used), default=0) + 1:03d}"
+
+
 def write_summary(
     workspace: str,
     transcript_path: str,
@@ -349,57 +362,43 @@ def write_summary(
 
     # Dedup: check if this transcript was already summarized
     t_hash = file_hash(transcript_path)
-    if os.path.isfile(summary_file):
-        with open(summary_file, "r", encoding="utf-8") as f:
-            existing = f.read()
-        if t_hash in existing:
-            _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
-            return None
+    if t_hash in _read_text(summary_file):
+        _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
+        return None
 
     summary = extract_summary(messages)
     if summary["message_count"] < 3:
         _log.info("summary_skipped_too_short", messages=summary["message_count"])
         return None
 
-    # Determine next SESS ID
     today_compact = today.replace("-", "")
-    if os.path.isfile(summary_file):
-        with open(summary_file, "r", encoding="utf-8") as f:
-            content = f.read()
-        existing_ids = re.findall(rf"\[SESS-{today_compact}-(\d{{3}})\]", content)
-        counter = max((int(x) for x in existing_ids), default=0) + 1
-    else:
-        counter = 1
-
-    sess_id = f"SESS-{today_compact}-{counter:03d}"
-    block = format_summary_block(sess_id, transcript_path, summary, t_hash)
-
     if dry_run:
-        print(f"[DRY RUN] Would write {sess_id}:\n{block}")
+        sess_id = _next_sess_id(summary_file, today_compact)
+        print(f"[DRY RUN] Would write {sess_id}:\n{format_summary_block(sess_id, transcript_path, summary, t_hash)}")
         return sess_id
 
-    # Admit BEFORE the bytes land, and let a refusal propagate. Admitting
-    # after the append is what `capture.append_signals` used to do, inside a
-    # bare except that downgraded the refusal to a warning -- so a rejected
-    # write stayed on disk anyway. There is no `_get_gate`-returns-None
-    # fallback here for the same reason: a door that writes when it cannot
-    # reach the gate is a door with no gate.
-    #
-    # Lazy import -- governance_gate pulls in the hash chain and the evidence
-    # chain, and this module is also a plain CLI that parses transcripts.
+    # Admit BEFORE the bytes land and let a refusal propagate: a door that
+    # writes when it cannot reach the gate is a door with no gate. The dedup
+    # check and the id counter are read under the file lock, so two writers
+    # on one day never pick the same id. Lazy import: governance_gate pulls
+    # in the hash chain, and this module is also a plain CLI.
     from .governance_gate import get_gate
 
-    with get_gate(workspace).admit_block(
-        action="WRITE",
-        block_id=sess_id,
-        content=block,
-        tier=SUMMARY_TIER,
-        actor="session_summarizer",
-        target_file=summary_file,
-        metadata={"source": os.path.basename(transcript_path), "transcript_hash": t_hash},
-    ):
-        # Write summary block
-        with FileLock(summary_file):
+    with FileLock(summary_file):
+        if t_hash in _read_text(summary_file):
+            _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
+            return None
+        sess_id = _next_sess_id(summary_file, today_compact)
+        block = format_summary_block(sess_id, transcript_path, summary, t_hash)
+        with get_gate(workspace).admit_block(
+            action="WRITE",
+            block_id=sess_id,
+            content=block,
+            tier=SUMMARY_TIER,
+            actor="session_summarizer",
+            target_file=summary_file,
+            metadata={"source": os.path.basename(transcript_path), "transcript_hash": t_hash},
+        ):
             header_needed = not os.path.isfile(summary_file)
             with open(summary_file, "a", encoding="utf-8") as f:
                 if header_needed:

@@ -411,3 +411,22 @@ def test_entity_merge_core_requires_the_matching_edge_receipt(ws, monkeypatch, o
         with get_gate(ws).admit_edge(correct, "reviewed exact edge"):
             result = getattr(kg, operation)(pid)
         assert result.status == ("applied" if operation == "approve_entity_merge" else "reversed")
+
+
+def test_a_merge_proposal_sent_twice_is_one_record_and_the_second_reply_says_so(ws, monkeypatch):
+    _seed(ws, monkeypatch)
+    first = json.loads(propose_entity_merge("winner", "loser", "same record by review"))
+    retry = json.loads(propose_entity_merge("winner", "loser", "same record by review"))
+    assert "duplicate" not in first
+    assert retry["duplicate"] is True and retry["proposal_id"] == first["proposal_id"]
+    with KnowledgeGraph(default_db_path(ws)) as kg:
+        assert len(kg.list_entity_merge_proposals()) == 1
+
+
+def test_a_merge_proposal_resent_with_another_rationale_is_refused_not_dropped(ws, monkeypatch):
+    _seed(ws, monkeypatch)
+    first = json.loads(propose_entity_merge("winner", "loser", "same record by review"))
+    changed = json.loads(propose_entity_merge("winner", "loser", "a different rationale entirely"))
+    assert "another rationale" in changed["error"] and first["proposal_id"] in changed["error"]
+    with KnowledgeGraph(default_db_path(ws)) as kg:
+        assert [p.rationale for p in kg.list_entity_merge_proposals()] == ["same record by review"]

@@ -985,13 +985,7 @@ def execute_op(ws, op, *, store=None):
 
 
 def _op_append_block(filepath, op, store=None, ws=None):
-    """Append a new block at end of file.
-
-    v3.2.2: when ``store`` is provided, parses ``patch`` as block
-    text and routes through ``store.write_block`` so non-Markdown
-    backends actually persist the new block. Falls back to raw
-    file append for the legacy path.
-    """
+    """Append a new block. With ``store``, the patch is parsed and each block is created only if its id is free; else raw file append."""
     patch = op.get("patch", "")
     if not patch:
         return False, "append_block: empty patch"
@@ -1016,8 +1010,11 @@ def _op_append_block(filepath, op, store=None, ws=None):
                 _validate_slot_payload(ws, blocks, active_blocks=active)
             except ClosedSlotError as exc:
                 return False, f"append_block: {exc}"
-        for block in blocks:
-            store.write_block(block)
+        from .apply_create import create_new_blocks
+
+        refusal = create_new_blocks(store, blocks, "append_block")
+        if refusal:
+            return False, refusal
         return True, f"append_block: wrote {len(blocks)} block(s) via BlockStore"
 
     if ws is not None:
@@ -1475,9 +1472,12 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         old["Status"] = "superseded"
         old["SupersededBy"] = successor_id
         new_blocks[0]["Supersedes"] = target
+        from .apply_create import create_new_blocks
+
+        refusal = create_new_blocks(store, new_blocks, "supersede_decision")
+        if refusal:
+            return False, refusal
         store.write_block(old)
-        for b in new_blocks:
-            store.write_block(b)
         return True, f"supersede_decision: superseded {target} → {successor_id}"
 
     # A prepared M4 proposal can outlive another approval.  Check the
@@ -2170,13 +2170,9 @@ def _migrate_maintenance_layout(ws):
 def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     """Execute the apply pipeline while holding the workspace lock."""
 
-    # 2d. Re-read + re-validate status UNDER the lock (TOCTOU guard).
-    # apply_proposal() validates Status=='staged' BEFORE acquiring the lock,
-    # so two concurrent applies of the same proposal both pass validation,
-    # then serialize here — the second would re-apply an already-applied
-    # proposal (duplicate mutation / double-apply). Re-read the on-disk
-    # proposal now that we hold the lock; if a concurrent apply already
-    # advanced it past 'staged', abort cleanly instead of re-applying.
+    # 2d. Re-read + re-validate status UNDER the lock (TOCTOU guard): a
+    # concurrent apply may have advanced the proposal past 'staged' since
+    # apply_proposal() checked it before taking the lock.
     fresh_proposal, fresh_source = find_proposal(ws, proposal_id)
     if not fresh_proposal:
         return False, f"Proposal {proposal_id} no longer present (applied or removed by a concurrent apply)"
@@ -2186,6 +2182,11 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     proposal = fresh_proposal
     source_file = fresh_source
 
+    from .apply_create import taken_new_ids
+
+    if taken := taken_new_ids(_store_for(ws), proposal):  # refuse before a snapshot exists, so no rollback runs
+        return False, f"Proposal {proposal_id} adds {', '.join(taken)}, which another record holds; nothing was changed, stage it again"
+
     # 3. Replay WAL from any prior crash BEFORE snapshotting (ensures clean state)
     wal = WAL(ws)
     replayed = wal.replay()
@@ -2193,9 +2194,8 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         print(f"\n  WAL: Replayed {replayed} pending entry(ies) from prior crash")
 
     # 4. Create snapshot AFTER WAL recovery (O1: snapshot before any mutation)
-    # UTC: this ts names the snapshot directory AND is the receipt id quoted
-    # back on rollback, so it is a durable audit identifier and follows the
-    # module's UTC contract rather than the host's local wall clock.
+    # UTC: this ts names the snapshot directory and is the receipt id quoted back
+    # on rollback, a durable audit identifier, so it never follows the host's local clock.
     ts = _utc_now().strftime("%Y%m%d-%H%M%S")
     print(f"\n--- Creating Snapshot: {ts} ---")
     # Record pre-apply file listing for orphan detection

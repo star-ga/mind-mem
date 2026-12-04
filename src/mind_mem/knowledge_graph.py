@@ -1159,7 +1159,7 @@ class KnowledgeGraph:
     # HITL-gated typed-edge proposals (wedge guardrail, roadmap §a)
     # ------------------------------------------------------------------
 
-    def propose_edge(
+    def propose_edge_ex(
         self,
         subject: str,
         predicate: "Predicate | str",
@@ -1170,23 +1170,20 @@ class KnowledgeGraph:
         valid_from: Optional[str] = None,
         valid_until: Optional[str] = None,
         metadata: Optional[Mapping[str, Any]] = None,
-    ) -> EdgeProposal:
+    ) -> tuple[EdgeProposal, bool]:
         """Stage a typed edge for human review — the ONLY sanctioned write
         path for the typed-edge layer.
 
         The source-of-truth graph never self-modifies: this inserts a row
         into ``edge_proposals`` and touches neither ``entities`` nor
         ``edges``. A later :meth:`approve_edge` is the sole committer.
-        Restaging the same edge tuple is idempotent (deterministic id,
-        ``INSERT OR IGNORE``) and never clobbers an already-decided
-        proposal's status.
+        Restaging the same tuple with the same content is idempotent and
+        never clobbers a decided status; another confidence or validity
+        window is a new proposal under its own id. Returns ``(proposal, created)``.
 
-        All validation (predicate, provenance, confidence, ISO-8601
-        timestamps) runs here so a malformed proposal is refused up front
-        rather than at approval.
+        All validation (predicate, provenance, confidence, ISO-8601 timestamps)
+        runs here, so a malformed proposal is refused up front.
         """
-        import json as _json
-
         pred = predicate if isinstance(predicate, Predicate) else Predicate.from_str(predicate)
         if not source_block_id or not source_block_id.strip():
             raise ValueError("source_block_id is required for provenance")
@@ -1205,31 +1202,31 @@ class KnowledgeGraph:
         # ``add_edge`` preserves an id it is handed.
         meta = stamp_schema_version(metadata)
         pid = _edge_proposal_id(subject, pred.value, object, source_block_id)
-        with self._lock:
-            self._conn.execute(
-                """
-                INSERT OR IGNORE INTO edge_proposals
-                    (proposal_id, subject, predicate, object, source_block_id,
-                     status, confidence, valid_from, valid_until, metadata)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    pid,
-                    subject,
-                    pred.value,
-                    object,
-                    source_block_id.strip(),
-                    PROPOSAL_STAGED,
-                    float(confidence),
-                    valid_from,
-                    valid_until,
-                    _json.dumps(meta, separators=(",", ":"), default=str, sort_keys=True),
-                ),
-            )
-            self._conn.commit()
-        got = self.get_edge_proposal(pid)
-        assert got is not None  # nosec B101 — just inserted-or-ignored above
-        return got
+        from .edge_proposal_claim import claim_edge_row
+
+        stored_id, created = claim_edge_row(
+            self._conn,
+            self._lock,
+            pid,
+            (
+                subject,
+                pred.value,
+                object,
+                source_block_id.strip(),
+                PROPOSAL_STAGED,
+                float(confidence),
+                valid_from,
+                valid_until,
+                json.dumps(meta, separators=(",", ":"), default=str, sort_keys=True),
+            ),
+        )
+        got = self.get_edge_proposal(stored_id)
+        assert got is not None  # nosec B101 — just inserted-or-found above
+        return got, created
+
+    def propose_edge(self, *args: Any, **kwargs: Any) -> EdgeProposal:
+        """Stage a typed edge for human review: :meth:`propose_edge_ex` with the same arguments, returning only the proposal."""
+        return self.propose_edge_ex(*args, **kwargs)[0]
 
     def get_edge_proposal(self, proposal_id: str) -> Optional[EdgeProposal]:
         """Return the staged/decided proposal by id, or ``None`` if unknown."""
@@ -1400,6 +1397,9 @@ class KnowledgeGraph:
             if {str(row["id"]) for row in rows} != {winner, loser}:
                 raise EntityMergeError("winner_id and loser_id must name existing entities")
             proposal_id = _entity_merge_proposal_id(winner, loser)
+            held = self.get_entity_merge_proposal(proposal_id)
+            if held is not None and held.rationale != rationale.strip():
+                raise EntityMergeError(f"{proposal_id} already exists with another rationale; the pair has one proposal")
             self._conn.execute(
                 "INSERT OR IGNORE INTO entity_merge_proposals "
                 "(proposal_id, winner_id, loser_id, rationale, status, metadata) VALUES (?, ?, ?, ?, ?, ?)",

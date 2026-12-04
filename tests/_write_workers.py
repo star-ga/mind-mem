@@ -62,3 +62,24 @@ def proposal_worker(args: tuple[str, int, int]) -> int:
         drift = [{"signal": "dead_decisions", "evidence": [f"D-20990101-{wid}{i:02d}"]}]
         made += intel_scan.generate_proposals([], drift, workspace, {}, intel_scan.IntelReport())
     return made
+
+
+def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
+    """``(workspace, writer tag, writes)`` -> the session id each ``write_summary`` returned."""
+    import os
+
+    from mind_mem.session_summarizer import write_summary
+
+    workspace, tag, writes = args
+    out: list[str | None] = []
+    for i in range(writes):
+        path = os.path.join(workspace, "transcripts", f"t-{tag}-{i}.jsonl")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(f"transcript {tag} {i}\n")
+        messages = [
+            {"role": "user", "content": f"We decided to ship build {tag}-{i} on friday."},
+            {"role": "assistant", "content": f"OK, build {tag}-{i} ships friday; task: write notes {tag}-{i}."},
+            {"role": "user", "content": f"Also decide the {tag}-{i} rollout plan."},
+        ]
+        out.append(write_summary(workspace, path, messages))
+    return out
