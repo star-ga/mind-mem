@@ -56,8 +56,8 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from .codepoint_sanitize import sanitize_text_for_ingest
-from .enums import IngestTier
 from .importers.quarantine import QUARANTINE_STATUS, QUARANTINE_TIER, TIER_FIELD
+from .inbox_write import land_inbox_block
 from .multi_modal import build_audio_block, build_image_block
 from .multi_modal import flag_enabled as _multimodal_enabled
 from .v4.backpressure import PRODUCER_INBOX as _BP_INBOX
@@ -403,23 +403,8 @@ def ingest_text_file(workspace: str, file_path: str) -> str:
         TIER_FIELD: QUARANTINE_TIER,
     }
 
-    # Lazy import — storage factory is heavy. Keeping it out of module
-    # import time means tests that exercise the routing table don't
-    # need a workspace at all.
-    from .governance_gate import get_gate
-    from .pipeline_hash import stamp_transform_hash
-    from .storage import get_block_store
-
-    store = get_block_store(workspace)
-    with get_gate(workspace).admit_block(
-        action="INGEST",
-        block_id=block_id,
-        content=content,
-        tier=IngestTier.EXTERNAL_INGEST,
-        actor="inbox",
-        metadata={"source": os.path.basename(file_path)},
-    ):
-        written_id = store.write_block(stamp_transform_hash(workspace, block))
+    # Create-only: a taken id gives the next free one, never a replaced record.
+    written_id = land_inbox_block(workspace, file_path, block, content=content)
     _log.info("inbox_text_ingested", extra={"block_id": written_id, "source": file_path})
     return written_id
 
@@ -439,21 +424,7 @@ def _write_modal_block(workspace: str, file_path: str, block: dict[str, object],
     is the one place a multimodal drop becomes a stored block, so it is
     the one place a reviewer has to check.
     """
-    from .governance_gate import get_gate
-    from .pipeline_hash import stamp_transform_hash
-    from .storage import get_block_store
-
-    block_id = str(block["_id"])
-    store = get_block_store(workspace)
-    with get_gate(workspace).admit_block(
-        action="INGEST",
-        block_id=block_id,
-        content=content,
-        tier=IngestTier.EXTERNAL_INGEST,
-        actor="inbox",
-        metadata={"source": os.path.basename(file_path)},
-    ):
-        return store.write_block(stamp_transform_hash(workspace, block))
+    return land_inbox_block(workspace, file_path, block, content=content)
 
 
 def _ingest_image(workspace: str, file_path: str) -> str:
@@ -601,20 +572,7 @@ def _ingest_pdf(workspace: str, file_path: str) -> str:
         TIER_FIELD: QUARANTINE_TIER,
     }
 
-    from .governance_gate import get_gate
-    from .pipeline_hash import stamp_transform_hash
-    from .storage import get_block_store
-
-    store = get_block_store(workspace)
-    with get_gate(workspace).admit_block(
-        action="INGEST",
-        block_id=block_id,
-        content=text,
-        tier=IngestTier.EXTERNAL_INGEST,
-        actor="inbox",
-        metadata={"source": os.path.basename(file_path)},
-    ):
-        return store.write_block(stamp_transform_hash(workspace, block))
+    return land_inbox_block(workspace, file_path, block, content=text)
 
 
 _HANDLERS: dict[str, Callable[[str, str], str]] = {

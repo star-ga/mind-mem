@@ -122,20 +122,24 @@ def block_digest(block: Mapping[str, Any]) -> str:
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
-def check_readback(record_id: str, written: Mapping[str, Any], stored: Mapping[str, Any] | None, *, escape: Any = None) -> str:
+def check_readback(
+    record_id: str, written: Mapping[str, Any], stored: Mapping[str, Any] | None, *, escape: Any = None, kept: Any = None
+) -> str:
     """Compare every field of *written* with the record read back as *stored*. Returns the digest of *stored*.
 
     The one read-after-write check every governed door calls, whatever holds
     the record (a block store, a SQLite table, a file). Raises
     :class:`WriteVerificationError` when nothing came back or a written field
     holds another value. *escape* maps a value to the form a store may keep
-    instead (the Markdown store escapes a line that would start a new block).
+    instead (the Markdown store escapes a line that would start a new block);
+    *kept* ``(name, value, stored)`` accepts a value the store holds in another
+    shape (the Markdown store keeps the extra lines of a value as raw lines).
     """
     if stored is None:
         raise WriteVerificationError(f"read-after-write: {record_id!r} is not in the store")
     for name, expected in _written_fields(written).items():
         accepted = {expected} if escape is None else {expected, _norm(escape(str(written[name])))}
-        if _norm(stored.get(name, "")) not in accepted:
+        if _norm(stored.get(name, "")) not in accepted and not (kept is not None and kept(name, written[name], stored)):
             raise WriteVerificationError(f"read-after-write: {record_id!r} holds a different {name} than the one written")
     return block_digest(stored)
 
@@ -146,13 +150,30 @@ def verify_readback(store: Any, block: Mapping[str, Any]) -> str:
     Raises :class:`WriteVerificationError` when the id resolves to nothing or
     to a record that lacks a field of the block or holds another value for it.
     A store may escape a value on write (a line that starts a new block), so
-    the stored value is also accepted when it equals the escaped form. A value
-    the store cannot keep whole (a multi-line value on the Markdown store) fails.
+    the stored value is also accepted when it equals the escaped form. The
+    Markdown store keeps the second and later lines of a value (and a field
+    whose name its parser does not read as a key) as raw lines of the block;
+    such a value is accepted when every one of its lines is there, in order.
     """
     from .block_store import _neutralise_value
 
     block_id = str(block.get("_id") or "")
-    return check_readback(block_id, block, store.get_by_id(block_id), escape=_neutralise_value)
+    return check_readback(block_id, block, store.get_by_id(block_id), escape=_neutralise_value, kept=_kept_as_raw_lines)
+
+
+def _kept_as_raw_lines(name: str, value: Any, stored: Mapping[str, Any]) -> bool:
+    """True when the record keeps every line of *value* (the first as the field, the rest as raw lines, in order)."""
+    lines = [_norm(line) for line in str(value).splitlines() if line.strip()]
+    raw = iter(_norm(line) for line in stored.get("_unparsed") or ())
+    if not lines:  # an empty value: the parser keeps an empty field as an empty list
+        return not stored.get(name)
+    if name in stored:
+        if _norm(stored[name]) != lines[0]:
+            return False
+        lines = lines[1:]
+    else:
+        lines[0] = _norm(f"{name}: {lines[0]}")
+    return all(any(line == held for held in raw) for line in lines)
 
 
 def create_verified(store: Any, block: dict[str, Any]) -> str:

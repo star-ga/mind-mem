@@ -1,0 +1,60 @@
+# Copyright 2026 STARGA, Inc.
+"""Land one inbox block under an id that no other record holds.
+
+An inbox id is ``INBOX-[<tag>-]<UTC second>-<file name>``. Two drops with the
+same file name in the same second (from two folders, or a name that only
+differs in characters the id cannot carry) mint the same id. Up to the 5.0.4
+review the door ended in ``write_block``, which replaces: the first record was
+gone and both calls reported success.
+
+:func:`land_inbox_block` creates the block only if its id is free. When a
+record with the same source and text already holds the id, the call is a
+retry and returns that id. When another record holds it, the block takes the
+next free id (``-2``, ``-3`` ...). Every landed block is read back before the
+id is returned. When no free id is left, the call raises.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from .block_create import BlockExistsError, BlockStoreError, create_verified
+
+#: Ids tried per drop (the minted id, then ``-2`` .. ``-<n>``).
+MAX_INBOX_IDS = 32
+
+
+def _same_drop(stored: dict[str, Any] | None, block: dict[str, Any]) -> bool:
+    return stored is not None and all(str(stored.get(k, "")) == str(block.get(k, "")) for k in ("Source", "Statement", "Subject"))
+
+
+def land_inbox_block(workspace: str, file_path: str, block: dict[str, Any], *, content: str) -> str:
+    """Create *block* under its id or the next free one, inside the inbox's admission scope. Returns the id."""
+    from .enums import IngestTier
+    from .governance_gate import get_gate
+    from .pipeline_hash import stamp_transform_hash
+    from .storage import get_block_store
+
+    store = get_block_store(workspace)
+    gate = get_gate(workspace)
+    base_id = str(block["_id"])
+    for n in range(1, MAX_INBOX_IDS + 1):
+        block_id = base_id if n == 1 else f"{base_id}-{n}"
+        stamped = stamp_transform_hash(workspace, {**block, "_id": block_id})
+        if _same_drop(store.get_by_id(block_id), stamped):
+            return block_id  # the same drop sent again: one record, no second write
+        try:
+            with gate.admit_block(
+                action="INGEST",
+                block_id=block_id,
+                content=content,
+                tier=IngestTier.EXTERNAL_INGEST,
+                actor="inbox",
+                metadata={"source": os.path.basename(file_path)},
+            ):
+                create_verified(store, stamped)
+        except BlockExistsError:
+            continue
+        return block_id
+    raise BlockStoreError(f"inbox: {base_id} and its next {MAX_INBOX_IDS - 1} ids are all taken; {file_path!r} was not written")
