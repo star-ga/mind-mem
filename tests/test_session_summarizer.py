@@ -368,9 +368,8 @@ class TestEdgeCases:
         assert any("utils.go" in m for m in matches)
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
-    def test_concurrent_writes(self, mock_lock, mock_signals, tmp_path):
-        """Multiple threads writing summaries should not corrupt data."""
+    def test_concurrent_writes(self, mock_signals, tmp_path):
+        """Threads writing summaries under the real file lock each get their own id (read back by the door)."""
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
         results = []
@@ -394,7 +393,7 @@ class TestEdgeCases:
 
         assert not errors, f"Errors during concurrent writes: {errors}"
         written = [r for r in results if r is not None]
-        assert len(written) >= 1  # at least some succeed
+        assert len(written) == 5 and len(set(written)) == 5, written
 
     @patch("mind_mem.session_summarizer.append_signals")
     @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)

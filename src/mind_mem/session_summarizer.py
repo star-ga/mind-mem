@@ -35,6 +35,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
+from .block_create import verify_text_block
 from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
@@ -405,8 +406,8 @@ def write_summary(
                     f.write(f"# Session Summaries — {today}\n\n---\n\n")
                 f.write(block)
                 f.write("\n---\n\n")
+            verify_text_block(summary_file, block)  # read-after-write, still under the lock
 
-    # Write linking signal to SIGNALS.md
     linking_signal = [
         {
             "line": 0,

@@ -22,6 +22,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 # Import block parser from same directory
+from .block_create import verify_text_block
 from .block_parser import parse_file
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .intel_ids import _block_text, renumber_findings
@@ -1368,6 +1369,8 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
                 with open(proposed_path, "a", encoding="utf-8") as f:
                     for block in new_blocks:
                         f.write(block)
+                for block in new_blocks:
+                    verify_text_block(proposed_path, block)  # read-after-write of each P- id, under the lock
                 new_blocks_total += len(new_blocks)
 
         # Update daily counter

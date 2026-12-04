@@ -186,6 +186,22 @@ def create_verified(store: Any, block: dict[str, Any]) -> str:
     return verify_readback(store, block)
 
 
+def verify_text_block(path: str, block_text: str) -> str:
+    """Read the block *block_text* back from the file *path* by its id and compare every field. Returns the digest.
+
+    The read-after-write of a door that appends a rendered block to a file
+    (the session summaries) instead of writing through a block store.
+    """
+    from .block_parser import parse_blocks, parse_file
+
+    written = parse_blocks(block_text)[0]
+    block_id = str(written.get("_id") or "")
+    found = [b for b in parse_file(path) if str(b.get("_id")) == block_id]
+    if len(found) > 1:
+        raise WriteVerificationError(f"read-after-write: {block_id!r} is held by {len(found)} blocks in {os.path.basename(path)}")
+    return check_readback(block_id, written, found[0] if found else None, kept=_kept_as_raw_lines)
+
+
 def create_or_none(store: Any, block: dict[str, Any]) -> str | None:
     """:func:`create_verified`, or ``None`` when another record holds the id (that record is left as it is)."""
     try:
