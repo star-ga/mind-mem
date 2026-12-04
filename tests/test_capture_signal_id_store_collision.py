@@ -22,6 +22,7 @@ from typing import Any
 from unittest import mock
 
 from mind_mem import capture
+from mind_mem.block_create import IdSpaceExhausted
 from mind_mem.block_store import MarkdownBlockStore
 from mind_mem.init_workspace import init
 
@@ -112,31 +113,29 @@ class TestSameDaySignalsOnADetachedStore(unittest.TestCase):
         self.assertEqual(self.store.blocks["SIG-20261115-002"]["Excerpt"], "held")
         self.assertEqual(sorted(self.store.blocks), ["SIG-20261115-001", "SIG-20261115-002", "SIG-20261115-003", "SIG-20261115-004"])
 
-    def test_a_nearly_full_day_truncates_the_batch(self) -> None:
+    def test_a_nearly_full_day_refuses_the_batch_loudly(self) -> None:
         for n in range(1, 998):
             sid = f"SIG-20261115-{n:03d}"
             self.store.blocks[sid] = {"_id": sid, "Excerpt": "taken"}
+        before = dict(self.store.blocks)
 
-        written = capture.append_signals(
-            self.ws,
-            [_signal("We decided on plan A"), _signal("We decided on plan B"), _signal("We decided on plan C")],
-            "2026-11-15",
-        )
+        # Two ids are free and three signals are sent: the call fails, it never drops the third with no word.
+        with self.assertRaises(IdSpaceExhausted):
+            capture.append_signals(
+                self.ws,
+                [_signal("We decided on plan A"), _signal("We decided on plan B"), _signal("We decided on plan C")],
+                "2026-11-15",
+            )
+        self.assertEqual(self.store.blocks, before)
 
-        self.assertEqual(written, 2)
-        self.assertIn("SIG-20261115-998", self.store.blocks)
-        self.assertIn("SIG-20261115-999", self.store.blocks)
-        self.assertEqual(len(self.store.blocks), 999)
-
-    def test_a_full_day_writes_nothing_rather_than_overwriting(self) -> None:
+    def test_a_full_day_raises_and_overwrites_nothing(self) -> None:
         for n in range(1, 1000):
             sid = f"SIG-20261115-{n:03d}"
             self.store.blocks[sid] = {"_id": sid, "Excerpt": "taken"}
         before = dict(self.store.blocks)
 
-        written = capture.append_signals(self.ws, [_signal("We decided one signal too many")], "2026-11-15")
-
-        self.assertEqual(written, 0)
+        with self.assertRaises(IdSpaceExhausted):
+            capture.append_signals(self.ws, [_signal("We decided one signal too many")], "2026-11-15")
         self.assertEqual(self.store.blocks, before)
 
 

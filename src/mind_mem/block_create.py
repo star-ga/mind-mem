@@ -58,6 +58,10 @@ class BlockExistsError(BlockStoreError):
         self.block_id = block_id
 
 
+class IdSpaceExhausted(BlockStoreError):
+    """A door has no free id left in its id space (a day's ``NNN`` run); nothing more was written."""
+
+
 class WriteVerificationError(BlockStoreError):
     """The record read back by its id is missing or differs from what was written."""
 

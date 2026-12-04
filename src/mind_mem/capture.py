@@ -301,37 +301,29 @@ def _store_day_run(store: Any, today_compact: str, counter: int) -> tuple[set[st
 
 
 def _free_signal_ids(store: Any, today_compact: str, counter: int, wanted: int) -> list[str]:
-    """Return up to *wanted* unused ``SIG-<today>-NNN`` ids, counting from *counter*.
+    """Return *wanted* unused ``SIG-<today>-NNN`` ids, counting from *counter*.
 
     *counter* comes from ``intelligence/SIGNALS.md``, which is the whole
-    corpus only for the Markdown backend. Any other backend (Postgres) is
-    asked id by id, because ``write_block`` replaces an existing block: a
-    reused id silently destroys the signal written before it. An exhausted
-    day returns fewer ids than asked, never a taken one.
+    corpus only for the Markdown backend; any other backend (Postgres) is
+    asked id by id. The write is create-only (:func:`land_signals`), so an
+    id taken after this probe is refused there, never replaced.
 
-    The probe and the write are separate store calls. They are serialized
-    only by the ``FileLock`` that ``append_signals`` holds on this
-    workspace's ``SIGNALS.md``, so callers that share the workspace path
-    on one host cannot pick the same id.
-    deferred: would use an insert-if-absent write on the store, stubbed
-    because the ``BlockStore`` protocol has only persist-or-replace —
-    upgrade path: add a create-only write and use it here, which also
-    covers writers on other hosts that share one Postgres database.
+    Raises :class:`~mind_mem.block_create.IdSpaceExhausted` when the day has
+    fewer than *wanted* free ids (at most 999): a signal is never left out
+    while the call reports success.
     """
+    import itertools
+
+    from .block_create import IdSpaceExhausted
     from .block_store import MarkdownBlockStore
 
     candidates = (f"SIG-{today_compact}-{n:03d}" for n in range(counter, 1000))
     if isinstance(store, MarkdownBlockStore):
-        return [sig_id for _, sig_id in zip(range(wanted), candidates)]
-    # shortcut: one get_by_id per probed id (O(signals already landed today)
-    # queries); upgrade to a single prefix query on the store when days
-    # routinely carry hundreds of signals.
-    free: list[str] = []
-    for sig_id in candidates:
-        if len(free) == wanted:
-            break
-        if store.get_by_id(sig_id) is None:
-            free.append(sig_id)
+        free = [sig_id for _, sig_id in zip(range(wanted), candidates)]
+    else:  # shortcut: one get_by_id per probed id; upgrade to one prefix query when days carry hundreds
+        free = list(itertools.islice((sig_id for sig_id in candidates if store.get_by_id(sig_id) is None), wanted))
+    if len(free) < wanted:
+        raise IdSpaceExhausted(f"SIG-{today_compact}: {wanted} new signal id(s) needed, {len(free)} free of 999; not written")
     return free
 
 
@@ -478,7 +470,7 @@ def land_signals(
                     continue
                 sig["content_hash"] = sig_hash
                 fresh.append(sig)
-            # Cap at 999 signals per day to keep the ``SIG-YYYYMMDD-###`` id format.
+            # At most 999 signals per day (``SIG-YYYYMMDD-###``); more raise IdSpaceExhausted.
             ids = _free_signal_ids(store, today_compact, counter, len(fresh))
             blocks = [_signal_block(sig, sig_id, date_str) for sig, sig_id in zip(fresh, ids)]
             # Bind the gate's side mapping to the payload that will actually be
