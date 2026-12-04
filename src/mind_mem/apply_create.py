@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from .block_create import BlockExistsError, create_block
+from .block_create import BlockExistsError, create_verified
 
 
 def create_new_blocks(store: Any, blocks: Sequence[dict[str, Any]], op_name: str) -> str | None:
@@ -30,7 +30,7 @@ def create_new_blocks(store: Any, blocks: Sequence[dict[str, Any]], op_name: str
             return _refusal(op_name, str(block["_id"]))
     for block in blocks:
         try:
-            create_block(store, block)
+            create_verified(store, block)  # created only if free, then read back
         except BlockExistsError:
             return _refusal(op_name, str(block["_id"]))
     return None

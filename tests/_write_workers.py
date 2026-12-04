@@ -102,7 +102,7 @@ def apply_worker(args: tuple[str, str, Any]) -> tuple[str, bool, str]:
 
 
 def entity_merge_worker(args: tuple[str, str, Any]) -> tuple[str, str, str]:
-    """``(graph path, rationale, barrier)`` -> ``(outcome, rationale stored, error)`` of one merge proposal."""
+    """``(graph path, rationale, barrier)`` -> ``(outcome, rationale stored, error)`` of one merge proposal of winner/loser."""
     from mind_mem.edge_proposal_claim import stage_entity_merge
     from mind_mem.knowledge_graph import EntityMergeError, KnowledgeGraph
 
@@ -110,7 +110,7 @@ def entity_merge_worker(args: tuple[str, str, Any]) -> tuple[str, str, str]:
     kg = KnowledgeGraph(path)
     try:
         barrier.wait()
-        proposal, duplicate = stage_entity_merge(kg, "PER-alice", "PER-alice-smith", rationale, {})
+        proposal, duplicate = stage_entity_merge(kg, "winner", "loser", rationale, {})
         return ("duplicate" if duplicate else "created"), proposal.rationale, ""
     except EntityMergeError as exc:
         return "refused", "", str(exc)

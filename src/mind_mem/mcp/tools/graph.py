@@ -36,6 +36,8 @@ import re as _re_mod
 import sqlite3
 from typing import Any
 
+from mind_mem.entity_merge_claim import readable_entity_sources as _readable_entity_sources
+
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace
@@ -143,10 +145,10 @@ def propose_edge(
     The ONLY user-reachable typed-edge write path. Nothing touches the
     source-of-truth ``edges`` table: the triple lands in the separate
     ``edge_proposals`` table (status ``staged``) and is committed only by an
-    explicit operator ``approve_edge`` call. Restaging the same edge tuple is
-    idempotent: the reply says ``duplicate``. Mirrors the ``graph_ingest``
-    signal-staging discipline: auto-ingestion only stages, never commits.
+    explicit operator ``approve_edge`` call. A restaged tuple says ``duplicate``;
+    the reply carries the stored row's digest, read back after the write.
     """
+    from mind_mem.edge_proposal_claim import edge_reply
     from mind_mem.knowledge_graph import KnowledgeGraph, Predicate
 
     ws = _workspace()
@@ -183,7 +185,8 @@ def propose_edge(
         return json.dumps({"error": str(exc)})
     finally:
         kg.close()
-    return json.dumps({**proposal.as_dict(), **({} if created else {"duplicate": True}), "_schema_version": "1.0"}, indent=2)
+    written = {"subject": subject, "predicate": pred.value, "object": object, "confidence": float(confidence)}
+    return json.dumps(edge_reply(proposal, created, **written), indent=2)
 
 
 @mcp_tool_observe
@@ -411,7 +414,7 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
 @mcp_tool_observe
 def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
     """Stage an explicit winner/loser ``SAME_AS`` proposal (user-scope)."""
-    from mind_mem.edge_proposal_claim import stage_entity_merge
+    from mind_mem.entity_merge_claim import claim_entity_merge
     from mind_mem.knowledge_graph import EntityMergeError, KnowledgeGraph
 
     ws = _workspace()
@@ -443,27 +446,13 @@ def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
                 if entity_sources is None:
                     return json.dumps({"error": "winner_id and loser_id must name existing entities"})
                 sources.extend(entity_sources)
-        proposal, known = stage_entity_merge(kg, winner_id, loser_id, rationale, _proposer_metadata(ws, tuple(sources)))
+        proposal, created, digest = claim_entity_merge(kg, winner_id, loser_id, rationale, _proposer_metadata(ws, tuple(sources)))
     except (EntityMergeError, ValueError) as exc:
         return json.dumps({"error": str(exc)})
     finally:
         kg.close()
-    return json.dumps({**proposal.as_dict(), **({"duplicate": True} if known else {}), "_schema_version": "1.0"}, indent=2)
-
-
-def _readable_entity_sources(kg: Any, entity: str, scope: Any) -> list[str] | None:
-    """Source blocks of *entity* when it exists and every one is servable, else ``None``.
-
-    An entity with no recorded source block cannot be shown to derive from
-    anything the caller may read, so it counts as unreadable.
-    """
-    with kg._lock:
-        exists = kg._conn.execute("SELECT 1 FROM entities WHERE id = ?", (entity,)).fetchone()
-        rows = kg._conn.execute("SELECT DISTINCT source_block_id FROM edges WHERE subject = ? OR object = ?", (entity, entity)).fetchall()
-    sources = [str(row[0]) for row in rows if row[0]]
-    if exists is None or not sources or not all(scope.allows(b) for b in sources):
-        return None
-    return sources
+    dup = {} if created else {"duplicate": True}
+    return json.dumps({**proposal.as_dict(), **dup, "verified": True, "record_digest": digest, "_schema_version": "1.0"}, indent=2)
 
 
 @mcp_tool_observe

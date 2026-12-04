@@ -442,7 +442,7 @@ def land_signals(
     if not os.path.isfile(signals_path):
         return SignalLanding()
 
-    from .block_create import land_batch, verify_readback
+    from .block_create import land_batch
     from .governance_gate import get_gate
     from .storage import get_block_store
 
@@ -505,8 +505,8 @@ def land_signals(
                 provenance=provenance,
             )
 
-        blocks = land_batch(store, signals, plan, scope)
-        digests = tuple((str(block["_id"]), verify_readback(store, block)) for block in blocks)
+        blocks = land_batch(store, signals, plan, scope, readback=(readback := {}))
+        digests = tuple((str(block["_id"]), readback[str(block["_id"])]) for block in blocks)
     return SignalLanding(tuple(blocks), tuple(duplicates), digests)
 
 

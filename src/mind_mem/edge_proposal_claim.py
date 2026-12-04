@@ -15,6 +15,8 @@ import sqlite3
 from contextlib import AbstractContextManager
 from typing import Any
 
+from .block_create import check_readback
+
 _INSERT = (
     "INSERT OR IGNORE INTO edge_proposals "
     "(proposal_id, subject, predicate, object, source_block_id, status, confidence, valid_from, valid_until, metadata) "
@@ -53,10 +55,19 @@ def stage_entity_merge(kg: Any, winner_id: str, loser_id: str, rationale: str, m
 
     The id of a merge proposal names its endpoint pair, so a pair has one
     proposal. Sending the pair again with the same rationale is a retry
-    (``duplicate`` is True). Sending it with another rationale is refused by
-    ``propose_entity_merge``, so the changed text is never dropped silently.
+    (``duplicate`` is True). Sending it with another rationale is refused, so
+    the changed text is never dropped silently. The store decides both, in one
+    insert (:func:`~mind_mem.entity_merge_claim.claim_entity_merge`).
     """
-    from .knowledge_graph import _entity_merge_proposal_id
+    from .entity_merge_claim import claim_entity_merge
 
-    known = kg.get_entity_merge_proposal(_entity_merge_proposal_id(winner_id.strip(), loser_id.strip())) is not None
-    return kg.propose_entity_merge(winner_id, loser_id, rationale=rationale, metadata=metadata), known
+    proposal, created, _digest = claim_entity_merge(kg, winner_id, loser_id, rationale, metadata)
+    return proposal, not created
+
+
+def edge_reply(proposal: Any, created: bool, **written: Any) -> dict[str, Any]:
+    """The reply of the ``propose_edge`` door: the stored row, checked against *written*, with its digest."""
+    stored = proposal.as_dict()
+    digest = check_readback(proposal.proposal_id, written, stored)
+    reply = {**stored, "verified": True, "record_digest": digest, "_schema_version": "1.0"}
+    return reply if created else {**reply, "duplicate": True}

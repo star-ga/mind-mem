@@ -1381,41 +1381,12 @@ class KnowledgeGraph:
         """Stage a directed, reversible ``SAME_AS`` assertion.
 
         The names are exact registry ids: staging never resolves a surface
-        form, creates an entity, or changes source-of-truth graph rows.
+        form, creates an entity, or changes source-of-truth graph rows. A
+        resent pair with another rationale is refused with a reason.
         """
-        if not isinstance(winner_id, str) or not winner_id.strip():
-            raise EntityMergeError("winner_id must be a non-empty entity id")
-        if not isinstance(loser_id, str) or not loser_id.strip():
-            raise EntityMergeError("loser_id must be a non-empty entity id")
-        winner, loser = winner_id.strip(), loser_id.strip()
-        if winner == loser:
-            raise EntityMergeError("winner_id and loser_id must be distinct")
-        if not isinstance(rationale, str) or sum(not char.isspace() for char in rationale) < 8:
-            raise EntityMergeError("entity merge rationale must be at least 8 non-whitespace characters")
-        with self._lock:
-            rows = self._conn.execute("SELECT id FROM entities WHERE id IN (?, ?)", (winner, loser)).fetchall()
-            if {str(row["id"]) for row in rows} != {winner, loser}:
-                raise EntityMergeError("winner_id and loser_id must name existing entities")
-            proposal_id = _entity_merge_proposal_id(winner, loser)
-            held = self.get_entity_merge_proposal(proposal_id)
-            if held is not None and held.rationale != rationale.strip():
-                raise EntityMergeError(f"{proposal_id} already exists with another rationale; the pair has one proposal")
-            self._conn.execute(
-                "INSERT OR IGNORE INTO entity_merge_proposals "
-                "(proposal_id, winner_id, loser_id, rationale, status, metadata) VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    proposal_id,
-                    winner,
-                    loser,
-                    rationale.strip(),
-                    PROPOSAL_STAGED,
-                    json.dumps(dict(metadata or {}), separators=(",", ":"), sort_keys=True, default=str),
-                ),
-            )
-            self._conn.commit()
-        proposal = self.get_entity_merge_proposal(proposal_id)
-        assert proposal is not None  # nosec B101 — inserted-or-ignored above
-        return proposal
+        from .entity_merge_claim import claim_entity_merge
+
+        return claim_entity_merge(self, winner_id, loser_id, rationale, metadata)[0]
 
     def get_entity_merge_proposal(self, proposal_id: str) -> Optional[EntityMergeProposal]:
         """Return one entity-equivalence proposal, if it exists."""

@@ -122,6 +122,24 @@ def block_digest(block: Mapping[str, Any]) -> str:
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
+def check_readback(record_id: str, written: Mapping[str, Any], stored: Mapping[str, Any] | None, *, escape: Any = None) -> str:
+    """Compare every field of *written* with the record read back as *stored*. Returns the digest of *stored*.
+
+    The one read-after-write check every governed door calls, whatever holds
+    the record (a block store, a SQLite table, a file). Raises
+    :class:`WriteVerificationError` when nothing came back or a written field
+    holds another value. *escape* maps a value to the form a store may keep
+    instead (the Markdown store escapes a line that would start a new block).
+    """
+    if stored is None:
+        raise WriteVerificationError(f"read-after-write: {record_id!r} is not in the store")
+    for name, expected in _written_fields(written).items():
+        accepted = {expected} if escape is None else {expected, _norm(escape(str(written[name])))}
+        if _norm(stored.get(name, "")) not in accepted:
+            raise WriteVerificationError(f"read-after-write: {record_id!r} holds a different {name} than the one written")
+    return block_digest(stored)
+
+
 def verify_readback(store: Any, block: Mapping[str, Any]) -> str:
     """Read *block* back by its id and compare every field written. Returns the digest of the stored record.
 
@@ -134,14 +152,13 @@ def verify_readback(store: Any, block: Mapping[str, Any]) -> str:
     from .block_store import _neutralise_value
 
     block_id = str(block.get("_id") or "")
-    stored = store.get_by_id(block_id)
-    if stored is None:
-        raise WriteVerificationError(f"read-after-write: {block_id!r} is not in the store")
-    for name, expected in _written_fields(block).items():
-        escaped = _norm(_neutralise_value(str(block[name])))
-        if _norm(stored.get(name, "")) not in (expected, escaped):
-            raise WriteVerificationError(f"read-after-write: {block_id!r} holds a different {name} than the one written")
-    return block_digest(stored)
+    return check_readback(block_id, block, store.get_by_id(block_id), escape=_neutralise_value)
+
+
+def create_verified(store: Any, block: dict[str, Any]) -> str:
+    """Create *block* only if its id is free, then read it back. Returns the digest of the stored record."""
+    create_block(store, block)
+    return verify_readback(store, block)
 
 
 def land_batch(
@@ -151,6 +168,7 @@ def land_batch(
     scope: Callable[[list[str]], AbstractContextManager[Any]],
     *,
     max_rounds: int = 32,
+    readback: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Create one block per item of *pending* under ids that are free, whoever else writes.
 
@@ -161,7 +179,9 @@ def land_batch(
     :func:`create_block`. When another writer has taken an id in the
     meantime, the round ends, the blocks that landed stay, and the items not
     yet landed go back to ``plan`` with a fresh view of the store. Nothing is
-    ever replaced and no block is written twice. Returns the landed blocks.
+    ever replaced and no block is written twice. Every landed block is read
+    back (:func:`create_verified`); *readback*, when given, receives
+    ``{id: digest of the stored record}``. Returns the landed blocks.
     """
     landed: list[dict[str, Any]] = []
     for _ in range(max_rounds):
@@ -174,9 +194,11 @@ def land_batch(
         with scope([str(block["_id"]) for _, block in pairs]):
             for _item, block in pairs:
                 try:
-                    create_block(store, block)
+                    digest = create_verified(store, block)
                 except BlockExistsError:
                     break
+                if readback is not None:
+                    readback[str(block["_id"])] = digest
                 landed.append(block)
                 done += 1
         if done == len(pairs):
