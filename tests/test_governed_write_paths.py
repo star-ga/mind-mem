@@ -151,16 +151,10 @@ SANCTIONED_WRITE_BLOCK_CALLERS: dict[tuple[str, str], str] = {
     # retrieval haystack has to carry.
     ("src/mind_mem/bench/eval_adapters.py", "_seed_governed"): LOCAL,
     # --- the drop folder: untrusted input by construction. Same bargain
-    # as the importer — batch admission, lands quarantined.
-    ("src/mind_mem/inbox.py", "ingest_text_file"): LOCAL,
-    ("src/mind_mem/inbox.py", "_ingest_pdf"): LOCAL,
-    # --- the same drop folder, media half (v4.multi_modal, default OFF).
-    # An image or audio drop carries no derivable text, so the operator's
-    # SIDECAR file is the content; the media itself is only hashed. One
-    # writer for both handlers, opening its own admit_block under
-    # EXTERNAL_INGEST exactly as the text and PDF doors do, so a media
-    # drop lands quarantined and unrecallable on the same terms.
-    ("src/mind_mem/inbox.py", "_write_modal_block"): LOCAL,
+    # as the importer — lands quarantined. Text, PDF and media drops (an
+    # image or audio drop carries only its SIDECAR text) share one writer:
+    # an admit_block under EXTERNAL_INGEST per claimed id, create-only.
+    ("src/mind_mem/inbox_write.py", "land_inbox_block"): LOCAL,
     # --- the webhook drop door (`mm ingest-serve`, v4.ingest_serve, default
     # OFF). Anything POSTed to /ingest is untrusted external input, exactly
     # like a file dropped in the inbox, so the drain consumer admits every

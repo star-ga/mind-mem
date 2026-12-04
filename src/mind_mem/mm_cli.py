@@ -682,9 +682,9 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     Steps when --execute:
       1. Load all blocks from the source MarkdownBlockStore.
       2. Ensure the Postgres schema exists (idempotent).
-      3. Insert each block via PostgresBlockStore.write_block (which
-         is itself an INSERT ... ON CONFLICT DO UPDATE).
-      4. Verify SELECT COUNT(*) matches the migrated count.
+      3. Create each block only if its id is free, and read it back. An id
+         held with other content is skipped and reported, never replaced.
+      4. Verify SELECT COUNT(*) covers the migrated count.
       5. Write a JSON receipt to memory/migrations/<ts>-<from>-to-<to>.json.
 
     --dry-run prints the projected counts without writing anything.
@@ -763,14 +763,13 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     dst._ensure_schema()
 
     t0 = time.monotonic()
-    written = 0
-    errors: list[dict[str, str]] = []
     # Copying an already-governed corpus between backends. The blocks were
     # admitted when they were first written; this records the bulk move itself
     # in the chain so a backend migration is not an unexplained appearance of
     # every block in a new store.
     from .enums import IngestTier
     from .governance_gate import get_gate
+    from .migrate_copy import copy_blocks
 
     migrate_ids = [str(b.get("_id")) for b in with_id]
     with get_gate(ws).admit_batch(
@@ -782,12 +781,8 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         actor="mm migrate-store",
         metadata={"blocks": len(migrate_ids)},
     ):
-        for b in with_id:
-            try:
-                dst.write_block(b)
-                written += 1
-            except Exception as exc:
-                errors.append({"id": str(b.get("_id")), "error": str(exc)[:200]})
+        copied = copy_blocks(dst, with_id)
+    written, errors = len(copied.written), copied.errors
     duration = round(time.monotonic() - t0, 2)
 
     embedded = 0
@@ -834,6 +829,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         "source_blocks_migratable": len(with_id),
         "target_row_count": target_count,
         "rows_written": written,
+        **copied.receipt_fields(),
         "errors": len(errors),
         "duration_seconds": duration,
         "blocks_per_second": round(written / duration, 1) if duration > 0 else None,
@@ -858,7 +854,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         json.dump(receipt, fh, indent=2)
     receipt["receipt_path"] = rec_path
     print(json.dumps(receipt, indent=2))
-    return 0 if not errors and target_count >= written else 1
+    return 0 if not errors and not copied.conflicts and target_count >= written else 1
 
 
 def _cmd_install(args: argparse.Namespace) -> int:

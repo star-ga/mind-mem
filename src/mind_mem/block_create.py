@@ -182,6 +182,14 @@ def create_verified(store: Any, block: dict[str, Any]) -> str:
     return verify_readback(store, block)
 
 
+def create_or_none(store: Any, block: dict[str, Any]) -> str | None:
+    """:func:`create_verified`, or ``None`` when another record holds the id (that record is left as it is)."""
+    try:
+        return create_verified(store, block)
+    except BlockExistsError:
+        return None
+
+
 def land_batch(
     store: Any,
     pending: Sequence[Any],
