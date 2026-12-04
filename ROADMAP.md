@@ -7796,3 +7796,12 @@ Acceptance: synthetic/public records, independent plaintext reference and author
 ## Governed cooperative discoveries (2026-12-03)
 
 Status: BACKLOG / NOT_RUN. Extend existing scoped shared memory with task-local discovery references, provenance, deduplication, access and retention checks; retain independently validated lessons only. Test stale references, conflicting findings, poisoned content, revocation, tenant isolation and concurrent writes. Compare reference exchange with raw text for cost and verified retrieval quality; no new memory store or autonomous trust changes. Research reference: https://arxiv.org/abs/2611.08615v2; verify rights and reproduce before claims. All new implementation, training infrastructure, tests, verification logic, tooling, adapters and shims must be Pure MIND; absent compiler primitives are explicit prerequisites. Existing authorization, independent qualification and owner gates prevail. No training, spending or deployment authorized.
+
+
+## Native RISC-V RV64/RVV qualification (2026-12-04)
+
+Status: BACKLOG / NOT_RUN. Pure MIND migration and compiler maturity are prerequisites; existing security, privacy and release gates prevail. All new implementation, tests and tooling in Pure MIND. No training, spending or deployment authorized.
+
+- [ ] Consume mind-vec and runtime-owned RVV primitives for retrieval scoring, similarity and ranking; no duplicate vector index, backend or memory ledger.
+- [ ] Preserve canonical ordering, tie breaks, snapshot/audit identity, access restrictions and retrieval quality. Test adversarial ties, odd tails, overflow and cross-VLEN parity against scalar reference.
+- [ ] Gate against existing frozen retrieval benchmarks, fixed corpus and models; report p50/p95 latency, memory, throughput and retrieval accuracy. No claim of 100% or speedup without evidence. Security hardening and independent audit readiness remain separate obligations.
