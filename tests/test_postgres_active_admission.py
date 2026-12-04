@@ -298,9 +298,10 @@ class TestSchemaMigrationBackfillsActive:
         import inspect
 
         from mind_mem.block_store_postgres import PostgresBlockStore
+        from mind_mem.rollback_rows import restore_rows_in_tx  # restore's SQL lives here since 5.0.4
 
-        src = inspect.getsource(PostgresBlockStore.restore)
-        assert "_active_from_status_sql" in src, "restore still hard-codes the active column"
+        assert "restore_rows_in_tx(" in inspect.getsource(PostgresBlockStore.restore)
+        assert "_active_from_status_sql" in inspect.getsource(restore_rows_in_tx), "restore still hard-codes the active column"
 
 
 # ─── 4. the enumeration primitive does not trust the column ───────────────────
