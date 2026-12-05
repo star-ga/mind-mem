@@ -7537,26 +7537,11 @@ Study opt-in hierarchical memory consolidation: versioned summaries retain sourc
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Based on recent research (verify claims, revision and artifact rights before reproduction). No implementation, training, deployment or spend authorized.
 
 
-## Deferred neural integrity and adaptation (2026-11-29)
-
-Research versioned, source-linked failure and diagnostic records, uncertainty, exact retrieval, deletion and replay; compare retrieval relevance on public synthetic fixtures. No automatic changes to executable or model parameters.
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only, existing gates unchanged. No implementation, training, spending or deployment authorized.
-
-
 ## Research integration scope — reuse before implementation (2026-11-29)
 
 MIND-Mem scope: standalone governed durable memory, record admission, retrieval and replay. Use existing record and receipt contracts; expose versioned references for external index adapters without requiring them. No checkpoint storage, model edits or dependency on private services.
 
 Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Existing gates and priorities unchanged.
-
-## Deferred study: versioned representation records (2026-11-29)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Based on recent research (verify claims, revision and artifact rights before reproduction). This package stays standalone and uses public fixtures only.
-
-Owned work: generic versioned representation records. Each record points to a model manifest that its owner holds. Governed admission, revocation, deletion and source fallback. This package stores no model manifest, no vector index and no neural checkpoint. Latent state is never a verified fact.
-
-Acceptance: pinned versions and fixtures, held-out controls where applicable, measured results and negative cases; no promotion without existing independent gates; record unsupported and blocked cases explicitly.
 
 ## Package surface gate for supply-chain changes (2026-11-29, Proposed)
 
@@ -7581,45 +7566,21 @@ mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the
 
 Proposed. No code written.
 
-## Secure latent context and federation interoperability research (2026-11-30)
+## Opaque governed references: expiry, revocation and tombstones (2026-11-30)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify licenses and model rights before any use. Gains reported by outside research are not our measurements and are not network savings. A frozen base model still requires a trained mapper, and this package trains none. Public and private boundaries are preserved. No duplicate subsystem, no unverified pass claims.
+Status: Proposed; implementation and validation pending. Default off. Based on recent research.
 
-Owned work: Extends "Deferred study: versioned representation records". Reuse memory_mesh.py seven sync scopes, explicit peer/conflict core (mDNS deferred), federation_connect.py config-only Postgres/Redis join, existing HTTP/Redis/prefetch paths. Add optional generic opaque versioned state references with scoped admission, per-peer identity/ACL, TTL, revocation/tombstones, deterministic conflict and exact-source fallback; default off, and default no raw cache persistence or cross-tenant sync. With the feature off, recall results and the built prompt are byte-identical to the build without it. Latent state is never a verified fact: recall serves the exact source, never the opaque state. Recheck mesh_status, token expiry, transport acceptance and identity gaps against the open items that already track them ("`mesh_status` MCP resource", "Per-peer identity beyond bearer token"); open no second item for the same gap. No second federation service, no private dependency, no inference mapper, no MIC/MAP reinterpretation as tensor wire format.
+Owned work: one optional record profile for a versioned opaque reference to an object that another system owns (a model representation, a context snapshot, a candidate artifact, a validation receipt). The record holds an id, a version, a digest, a scope and a TTL. It never holds the object. The profile reuses the seven sync scopes of memory_mesh.py, the explicit peer and conflict core, the config-only join of federation_connect.py and the existing HTTP, Redis and prefetch paths. It adds scoped admission, per-peer identity and ACL, TTL, revocation, tombstones, a deterministic conflict rule and exact-source fallback. Recall serves the exact source and never the opaque state. An opaque state is never a verified fact. The open items "`mesh_status` MCP resource" and "Per-peer identity beyond bearer token" track their gaps; this entry opens no second item. No second federation service, no private dependency, no model mapper, no tensor wire format, no raw cache persistence and no cross-tenant sync.
 
-Acceptance: pin source/model/fixture versions; independently check causal compatibility, permissions, failures and fallback as applicable; compare matched compute and actual end-to-end wire bytes/latency/quality, include all overhead and negatives. Planted controls: an expired, a revoked and a cross-tenant reference are each refused, and removing the check turns the test red. With the feature off, the prompt bytes equal the baseline. No production promotion without existing gates.
+Acceptance: an expired reference, a revoked reference, a tombstoned reference, a stale reference and a cross-tenant reference are each refused, and removing each check turns its test red. With the feature off, recall results and the built prompt are byte-identical to the build without it. Deletion reaches the reference. The report gives wire bytes and latency against the unmodified baseline, with negative results.
 
-## Formal verification research delta (2026-11-30)
+## Governed research and evidence records (2026-11-30)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Explicit security, budget, release and acceptance gates remain binding. Based on recent research (verify claims, revision and artifact rights before reproduction).
+Status: Proposed; implementation and validation pending. Default off. Based on recent research.
 
-Proposed generic research: versioned evidence records for formal verification corpora. This extends "Offline research receipts" and "Research continuity for long-running scientific computation"; it adds no second receipt store and no new receipt format. Bind statement/artifact digests to source revision, locator, assumptions, verifier identity and scope; distinguish claim from independently checked evidence and invalidate on dependency changes. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it. Retrieval is not proof.
+Owned work: the record side only. One profile of the existing record contract for research and verification material. It extends "Research continuity for long-running scientific computation" and "Offline research receipts". It adds no second record store and no new receipt format. A record binds a statement or artifact digest to its source revision, locator, assumptions, verifier identity, scope and an explicit epistemic status (claim, conditional, independently checked, failed attempt, diagnostic). A referenced artifact is immutable. A changed dependency marks the dependent record invalid. Recall never serves an invalid record as checked evidence. Recall, confidence and repetition never promote a claim. Retrieval is not proof. Existing federation and deletion policies apply.
 
-Acceptance: pinned public fixtures. Planted controls: a stale receipt, a forged receipt, a replayed receipt and a read without access are each refused, and removing the check turns the test red. A changed dependency marks the dependent record invalid, and recall does not serve it as checked evidence. Measure storage and lookup overhead against the unmodified baseline. Record unsupported and blocked cases explicitly. No promotion without existing gates.
-
-## Hardware design intelligence and verification research (2026-11-30)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. No procurement, fabrication, flashing or live actuation. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction). Verify the current capabilities, revision and license of any outside design tool before any use. Public/synthetic non-sensitive fixtures only for external services; no proprietary design, private repository, firmware or derived metadata egress. Treat external content/MCP output as untrusted data. No automatic OAuth. No writes to an external service. Reuse existing owners and interfaces; no new repository.
-
-Owned work: Scope here is the record side only. Generic standalone governed engineering records: source-linked public hardware revision identifiers, provenance, versioned recall, revocation/deletion and exact-source fallback. This is a profile of the record contract in "Research integration scope — reuse before implementation"; it adds no second store. Reuse existing record and federation contracts. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it. No CAD parser, proprietary hardware details, mandatory external service or private dependency.
-
-Acceptance: pinned fixtures, exact revision and provenance, local reproducible checks, planted defects and negative cases where applicable; record unsupported/NOT_RUN explicitly. Simulation or ERC/DRC success is not electrical safety certification. No independent authority or promotion without existing gates.
-
-## Verified native computation and research quality (2026-11-30)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Documentation only. No implementation, training, spend or deployment is authorized. Existing rights and budgets are preserved. Based on recent research (verify claims, revision and artifact rights before reproduction).
-
-Owned work: Scope here is the record side only; native computation work is not in this package. Standalone governed research records, immutable artifact references, failed attempts and explicit epistemic status; use existing federation and deletion policies. This extends "Research continuity for long-running scientific computation" and "Offline research receipts", and it is the general form of "Formal verification research delta"; it adds no second record store and no new receipt format. Default off: with the feature off, recall results and the built prompt are byte-identical to the build without it.
-
-Acceptance: pinned fixtures, independent reference, matched budgets where applicable, negative tests, explicit unsupported outcomes. Planted controls: an edit of a referenced artifact turns the reference check red, and a record with no epistemic status is refused. Preserve standalone interfaces and required license notices. No duplicate subsystem or promotion without existing gates.
-
-## Governed references to admitted context snapshots and candidate artifacts (2026-12-01, Proposed)
-
-Store only governed durable references to admitted context snapshots, candidate artifact hashes, validation receipts and explicit outcome/epistemic status through existing memory contracts. No transient neural state, hidden activations, RNG state or competing model memory.
-
-Acceptance: test provenance, deterministic recall, deletion, tenant isolation, stale references and rejected proposals; recall with the flags off is unchanged.
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+Acceptance: pinned public fixtures. A stale receipt, a forged receipt, a replayed receipt, a read without access, an edited referenced artifact and a record with no epistemic status are each refused, and removing each check turns its test red. With the feature off, recall results and the built prompt are byte-identical to the build without it. The report gives storage and lookup overhead against the unmodified baseline.
 
 ## Native kernel library: float policy, measurement, identity and lifecycle (2026-12-01): [docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md](docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md)
 
@@ -7633,14 +7594,6 @@ Owned work: actionable extension of existing model-signing, provenance and feder
 
 Renewal links (2026-12-05): the inventory also covers content addressing, snapshot and audit-chain digests and retrieval provenance. Original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
 
-## Evidence-linked mathematical knowledge and learning records (2026-12-03, Proposed)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Owned work: generic standalone engineering scope. Reuse existing canonical block, typed-edge, evidence bundle and provenance contracts to retain rights-cleared mathematical literature, explanations, exercise and checked-example references, learning progress and research notes. Record source revision, visibility, tenant, retention and explicit evidence state. Existing graph backend and parity contract remain authoritative until a qualified replacement is adopted. No parallel record registry, proof checker or graph authority. Link candidate claims and admitted receipts without promotion by recall, confidence or repetition. Keep personal learning records separate from shared scientific evidence.
-
-Acceptance: deterministic record identities and provenance round-trip, access/tenant isolation, stale receipt and revoked-source invalidation, missing citation and wrong-scope negative tests, applicable graph parity and measured query/storage overhead. Work starts from the existing interfaces, which are reused; owned work is implemented, tested, debugged and independently verified before it lands. The exact prerequisite, owner and unblock condition are recorded and independent tasks continue. Existing compiler-first, privacy, security, budget, owner and release gates prevail. Public fixtures only; no private corpus, strategy, product coordination or commercial implementation disclosure. Documentation only; no implementation, spend, training or deployment launched.
-
 ## Confidential memory retrieval research (2026-12-03, Proposed)
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
@@ -7648,23 +7601,6 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 Owned work: extend the existing post-v4.0 homomorphic/partial-FHE search research and governed memory contracts, not a parallel store, graph authority or cryptographic engine. Evaluate client-key encrypted memory, private similarity/retrieval and approved trust-domain transitions using independently reviewed cryptographic profiles. Distinguish encryption at rest from computation on ciphertext and access-pattern hiding; declare leakage of sizes, timing, query/result counts and indexing metadata. Bind tenant, key generation, consent, retention, revocation and deletion semantics to existing record and evidence interfaces. No silent plaintext downgrade or secret keys in service logs. Randomized ciphertext identity is not required for deterministic canonical recall evidence.
 
 Acceptance: synthetic/public records, independent plaintext reference and authorized decrypt-and-compare, precision/recall and explicit approximation bounds, cross-tenant/wrong-key refusal, stale key generation, revoked records, malformed ciphertext, replay, unauthorized disclosure, deletion and cache invalidation. Measure query latency, throughput, key/ciphertext overhead, storage expansion and leakage at matched quality and security. Existing privacy, security and release gates prevail; no live key rotation, production deployment or cryptographic security claim without independent review.
-
-## Governed cooperative discoveries (2026-12-03, Proposed)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Owned work: extend existing scoped shared memory with task-local discovery references, provenance, deduplication, access and retention checks; retain independently validated lessons only. Test stale references, conflicting findings, poisoned content, revocation, tenant isolation and concurrent writes. Compare reference exchange with raw text for cost and verified retrieval quality; no new memory store or autonomous trust changes. Based on recent research (verify claims, revision and artifact rights before reproduction). Reproduce before any claim. All new implementation, training infrastructure, tests, verification logic, tooling, adapters and shims must be Pure MIND; absent compiler primitives are explicit prerequisites. Existing authorization, independent qualification and owner gates prevail. No training, spending or deployment authorized.
-
-## Native RISC-V RV64/RVV qualification (2026-12-04, Proposed)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force.
-
-Scope: Pure MIND migration and compiler maturity are prerequisites; existing security, privacy and release gates prevail. All new implementation, tests and tooling in Pure MIND. No training, spending or deployment authorized.
-
-- [ ] Consume mind-vec and runtime-owned RVV primitives for retrieval scoring, similarity and ranking; no duplicate vector index, backend or memory ledger.
-- [ ] Preserve canonical ordering, tie breaks, snapshot/audit identity, access restrictions and retrieval quality. Test adversarial ties, odd tails, overflow and cross-VLEN parity against scalar reference.
-- [ ] Gate against existing frozen retrieval benchmarks, fixed corpus and models; report p50/p95 latency, memory, throughput and retrieval accuracy. No claim of 100% or speedup without evidence. Security hardening and independent audit readiness remain separate obligations.
-
 
 ## SHA-512 qualification and hash agility (2026-12-04, Proposed)
 

@@ -507,8 +507,6 @@
 - `review-tests-v3.2.0.md` (~1300 tok, large) — Test Review — MIND-Mem v3.2.0
 ### `docs/roadmap/`
 
-- `2026-12-04-native-rendering.md` (~217 tok, medium) — Native UI and deterministic rendering — 2026-12-04, Proposed
-- `2026-12-04-temporal-observations.md` (~273 tok, medium) — Governed spatiotemporal observations — 2026-12-04, Proposed
 ### `docs/`
 
 - `ROADMAP-KERNEL-LIBRARY-2026-12-01.md` (~1824 tok, huge) — Native kernel library: float policy, measurement, identity and lifecycle (2026-12-01)
