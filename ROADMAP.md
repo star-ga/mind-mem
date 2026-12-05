@@ -2678,6 +2678,9 @@ machines or violated user trust. v4.0 must NOT inherit any of them:
 Out of scope for v4.0 ship; documented so the path is visible.
 
 - Homomorphic / partial-FHE search (CKKS over encrypted vectors).
+  - Scope (merged from "Confidential memory retrieval research", 2026-12-03): it extends the governed memory contracts (tenant, key generation, consent, retention, revocation, deletion), with no parallel store, graph authority or cryptographic engine, no silent plaintext downgrade and no secret key in a service log.
+  - Leakage: the design declares what stays visible: sizes, timing, query and result counts, and index metadata. Encryption at rest, computation on ciphertext and access-pattern hiding are three separate claims.
+  - Acceptance: synthetic or public records; an independent plaintext reference with authorized decrypt-and-compare; precision, recall and explicit approximation bounds; refusal of a wrong tenant or wrong key, a stale key generation, a revoked record, malformed ciphertext and replay; deletion and cache invalidation; query latency, throughput, key and ciphertext overhead and storage growth at matched quality and security. No cryptographic security claim, live key rotation or production deployment without independent review.
 - Zero-knowledge memory proofs ("prove block exists without revealing content").
 - Secure enclave deployment (Intel TDX / AMD SEV / Apple Secure Enclave).
 - Federated learning across instances with differential privacy.
@@ -7537,11 +7540,11 @@ Study opt-in hierarchical memory consolidation: versioned summaries retain sourc
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Based on recent research (verify claims, revision and artifact rights before reproduction). No implementation, training, deployment or spend authorized.
 
 
-## Research integration scope — reuse before implementation (2026-11-29)
+## Record contract boundary (2026-11-29)
 
-MIND-Mem scope: standalone governed durable memory, record admission, retrieval and replay. Use existing record and receipt contracts; expose versioned references for external index adapters without requiring them. No checkpoint storage, model edits or dependency on private services.
+Status: Proposed; implementation and validation pending.
 
-Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off. Existing gates and priorities unchanged.
+This package owns standalone governed durable memory: record admission, retrieval and replay. A new record kind is a profile of the existing record and receipt contracts. The package exposes versioned references for external index adapters and does not require them. It stores no model checkpoint, edits no model and depends on no private service.
 
 ## Package surface gate for supply-chain changes (2026-11-29, Proposed)
 
@@ -7586,32 +7589,17 @@ Acceptance: pinned public fixtures. A stale receipt, a forged receipt, a replaye
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
-## Post-quantum model and federation trust migration (2026-12-03, Proposed)
+## Post-quantum trust and digest inventory (2026-12-03)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+Status: Proposed; implementation and validation pending.
 
-Owned work: actionable extension of existing model-signing, provenance and federation hardening work. Inventory model_signing.py, signed manifest and peer write paths, key storage/rotation, encryption and long-lived confidential data; distinguish actual deployment from source capability. Preserve canonical manifest bytes and SHA-256 identities. Introduce versioned authentication using existing approved MIND signature interfaces (ML-DSA-87 AND SLH-DSA-SHAKE-256s production profile subject to owner qualification); no bespoke crypto, duplicate signature stack or dependency on retired projects. Preserve legacy Ed25519 verification solely under explicitly scoped historical compatibility policy; do not promote historical signatures to current production trust or silently fall back. Bind model digest, manifest schema, signer, tenant/peer, role, epoch and purpose; test swapped/missing legs, wrong model/manifest, unknown/revoked keys, replay, malformed inputs and unsigned downgrade. Review key establishment and transport independently with existing protocol owners; do not claim signatures provide confidentiality. Measure signing/verification cost, manifest size, ingestion overhead and compatibility. Work starts from the existing implementation, which is inspected and reused; eligible owned work is implemented, tested, debugged and independently verified before it lands. Precise prerequisites are recorded and independent tasks continue; compiler-first, owner, security, budget and release gates prevail. No deployment or live key rotation authorized.
+Owned work: first, an inventory. It lists each signature path (model_signing.py, signed manifests, peer writes), key storage and rotation, and each digest use (snapshots, content addressing, the audit chain, retrieval provenance). It marks each as shipped, configured or source capability only. Then versioned authentication through the signature interfaces of the MIND toolchain, with a hybrid post-quantum profile where that interface is qualified. Canonical manifest bytes and SHA-256 identities do not change. Shipped ledger and receipt formats stay byte for byte. A wider digest is a new versioned profile with append-only migration links, never a silent rehash or a truncation. Verification of historical classical signatures stays under a stated compatibility policy. It never counts as current trust, and there is no silent fallback. Each signature binds model digest, manifest schema, signer, tenant or peer, role, epoch and purpose. A signature gives no confidentiality. This package adds no cryptographic implementation.
+
+Acceptance: swapped or missing signature legs, a wrong model or manifest, an unknown or revoked key, a replay, a malformed input, an unsigned downgrade, an algorithm confusion and a rollback are each refused by a fixture, and removing each check turns its test red. A mixed-version replay verifies old SHA-256 records unchanged. The report gives signing and verification cost, manifest size, ingestion overhead and storage overhead. No deployment, key rotation or migration follows from this entry.
+
+Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory above is the same first step. A wider digest comes only as a versioned profile of the compiler-owned profile registry, consumed through the existing evidence interfaces, and this work waits for that registry. A migration keeps tenant isolation, canonical ordering and access controls. Its append-only links are tested for atomic updates, crash recovery, backup and restore, tamper detection and independent parity, and the report also gives retrieval overhead and shows no loss of accuracy.
 
 Renewal links (2026-12-05): the inventory also covers content addressing, snapshot and audit-chain digests and retrieval provenance. Original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
-
-## Confidential memory retrieval research (2026-12-03, Proposed)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Owned work: extend the existing post-v4.0 homomorphic/partial-FHE search research and governed memory contracts, not a parallel store, graph authority or cryptographic engine. Evaluate client-key encrypted memory, private similarity/retrieval and approved trust-domain transitions using independently reviewed cryptographic profiles. Distinguish encryption at rest from computation on ciphertext and access-pattern hiding; declare leakage of sizes, timing, query/result counts and indexing metadata. Bind tenant, key generation, consent, retention, revocation and deletion semantics to existing record and evidence interfaces. No silent plaintext downgrade or secret keys in service logs. Randomized ciphertext identity is not required for deterministic canonical recall evidence.
-
-Acceptance: synthetic/public records, independent plaintext reference and authorized decrypt-and-compare, precision/recall and explicit approximation bounds, cross-tenant/wrong-key refusal, stale key generation, revoked records, malformed ciphertext, replay, unauthorized disclosure, deletion and cache invalidation. Measure query latency, throughput, key/ciphertext overhead, storage expansion and leakage at matched quality and security. Existing privacy, security and release gates prevail; no live key rotation, production deployment or cryptographic security claim without independent review.
-
-## SHA-512 qualification and hash agility (2026-12-04, Proposed)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force.
-
-Scope: Pure MIND migration and compiler-owned crypto qualification are prerequisites. Existing privacy, security and audit gates prevail.
-
-- [ ] Inventory snapshot, content-addressing, audit-chain and retrieval provenance digests; consume versioned SHA-512 profiles through existing evidence interfaces.
-- [ ] Preserve old SHA-256 identities, tenant isolation, canonical ordering and access controls. Qualify append-only migration links, atomic updates, crash recovery, backup/restore and mixed-version replay; no silent rehash or truncation.
-- [ ] Gate tamper detection, algorithm confusion, rollback and independent parity; measure storage and retrieval overhead without weakening accuracy or security. No production migration authorized.
-
 
 ## Evidence-linked polynomial mathematics records (2026-12-05)
 
