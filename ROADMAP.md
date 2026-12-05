@@ -7696,3 +7696,12 @@ Status: proposed / NOT_RUN. Research intake; no implementation or release claim.
 Own generic counterexample and constraint provenance: content-addressed minimized reproducer, contract/operation version, test result, source lineage, access/retention and revocation. Store proposed versus independently accepted constraints separately; replay exact failure and invalidate stale evidence on version changes. Test deduplication, false attribution and access boundaries; memory retrieval is not proof or execution authority.
 
 Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with rationale and prerequisites; preserve active priorities and existing approval gates. Eligible native work Pure MIND; independently verify before promotion. No training, spend, deployment or publication authorized.
+
+
+## Deterministic epistemic intelligence — EpICL research (2026-12-05)
+
+Status: PROPOSED / NOT_RUN. Reference: https://arxiv.org/abs/2612.04473 ; https://github.com/ElSacho/EpICL . Tabular findings do not establish generalization. Pin source/version and code/data/weight rights separately.
+
+Extend existing epistemic status and truth-score interoperability, not a replacement scoring system. Store governed posterior references, context/model/algorithm/calibration digests, assumptions, latent vs predictive scope, sample lineage, revocation and retention; separate heuristic truth scores from calibrated predictive probabilities. Test stale evidence, source corrections, incompatible scopes, deduplication and access; no memory recall as proof.
+
+Worker: inspect HEAD, reconcile overlapping contracts, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; preserve existing priorities and compiler/security/release gates. Eligible native work Pure MIND; independently verify, test/debug and commit eligible authorized work only. No new training, spending, deployment or publication authorized.
