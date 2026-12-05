@@ -7737,3 +7737,11 @@ Status: BACKLOG / NOT_RUN. Research source: https://doi.org/10.1038/s41467-026-7
 Extend ARMR governed source-backed memory with opaque versioned compartment references, exact source fallback, epoch/ACL/TTL/tombstone validation and accepted-only checkpoint receipts. Neural compartment state is lossy, not authoritative memory; no second store or raw private tensor export. Test stale topology, revoked source, conflict, rollback and replay.
 
 Worker: inventory HEAD and existing contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze fixtures and independently verify eligible authorized work, test/debug and commit. Existing priorities, compiler, security, architecture and release gates prevail. No training, spend, deployment or publication authorized; no claimed upstream performance transfer.
+
+## EMTR — Earth–Moon Temporal Resonance research extension (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Literature-based TPRC/DRFC extension, not new observational evidence. Public references: https://doi.org/10.1002/2017JA024018 ; https://doi.org/10.1029/2024GL110129 ; https://spdf.gsfc.nasa.gov/research/lunasox/Data_browser.html . Pin versions and rights. Transient ULF temporal conversion is a hypothesis only; no reverse-time or intentional-origin claim.
+
+MERGE into existing evidence-linked scientific memory: immutable authorized source/dataset/event/model/review references, calibration and revision lineage, invalidation and null/inconclusive observations. Preserve source rights and bounded access, no duplicate scientific registry or inferred claim promotion.
+
+Worker: inventory HEAD and contracts; record ADOPT/MERGE/DEFER/REJECT, exact blockers and owner; independently verify eligible authorized Pure-MIND work, test/debug and commit. Existing gates prevail. No training, spend, physical experiments, deployment or publication authorized.
