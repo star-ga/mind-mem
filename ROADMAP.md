@@ -7745,3 +7745,12 @@ Status: BACKLOG / NOT_RUN. Literature-based TPRC/DRFC extension, not new observa
 MERGE into existing evidence-linked scientific memory: immutable authorized source/dataset/event/model/review references, calibration and revision lineage, invalidation and null/inconclusive observations. Preserve source rights and bounded access, no duplicate scientific registry or inferred claim promotion.
 
 Worker: inventory HEAD and contracts; record ADOPT/MERGE/DEFER/REJECT, exact blockers and owner; independently verify eligible authorized Pure-MIND work, test/debug and commit. Existing gates prevail. No training, spend, physical experiments, deployment or publication authorized.
+
+
+## Evidence-linked polynomial mathematics records (2026-12-05)
+
+Status: PROPOSED / NOT_RUN — owner-review intake. Public references: https://hexagonmath.org/2612.00486v1, https://hexagonmath.org/2612.00498v1, https://hexagonmath.org/2612.00439v1. Verify source, rights and exact scope; no external theorem claim admitted.
+
+Generic public engineering only: review existing evidence-linked knowledge records for exact coefficient domains, normalized polynomial identities, parameter ranges and endpoint conventions, theorem assumptions, source versions and independent proof receipts. Store counterexamples, rejected and conditional claims without promoting by recall or confidence; test stale assumption invalidation, exact provenance and access separation. No duplicate theorem authority or disclosure of private research.
+
+Review actual interfaces, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale and concrete prerequisites; preserve current priorities and compiler-first, owner, security and release gates. Only eligible authorized native work Pure MIND. Independently test/debug/verify before promotion. Documentation only; no expenditure, deployment, training or publication authorized.
