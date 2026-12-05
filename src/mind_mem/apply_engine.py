@@ -45,7 +45,7 @@ from .enums import IngestTier
 from .mind_filelock import FileLock, LockTimeout
 from .namespaces import NamespaceManager
 from .observability import get_logger
-from .record_restore import orphan_removable, track_file_op, undo_wal_entry
+from .record_restore import orphan_removable, track_file_op, undo_wal_entry, withdrawn_by_restore
 from .rollback_rows import create_snapshot, restore_only, rows_written_by_apply, run_apply  # noqa: F401  (create_snapshot re-exported)
 
 _log = get_logger("apply_engine")
@@ -765,7 +765,7 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
     # snapshot the manifest digest names; withdrawn ids are recoverable from
     # nothing once the restore lands, so they are the half the record has to
     # spell out. Computed before the restore, from the live tree.
-    withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
+    withdrawn = withdrawn_by_restore(_live_block_ids(ws), reinstated)  # in a failed apply: only its own records
     block_ids = sorted(set(reinstated) | set(withdrawn))
     snap_name = os.path.basename(os.path.normpath(snap_dir))
     record = {

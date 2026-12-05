@@ -141,6 +141,15 @@ def orphan_removable(ws: str, rel: str) -> bool:
     return written is None or not os.path.isfile(path) or not _kept_for_other_writers(path, written)
 
 
+def withdrawn_by_restore(live: Iterable[str], reinstated: Iterable[str]) -> list[str]:
+    """The ids a restore withdraws: live ids the snapshot lacks, and in a failed apply only those the apply wrote."""
+    from .rollback_rows import apply_written_ids
+
+    out = set(live) - set(reinstated)
+    written = apply_written_ids()
+    return sorted(out if written is None else out & written)
+
+
 def undo_wal_entry(wal: Any, entry_id: str) -> None:
     """Undo a failed apply op's WAL entry: its ``.md`` target record by record from the entry's copy; else ``wal.rollback``."""
     import json

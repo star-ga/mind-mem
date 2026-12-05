@@ -23,9 +23,11 @@ import os
 import pytest
 from _write_workers import inbox_drop_worker, other_delete_worker, other_writer_worker
 from test_apply_rollback_rows import _apply, _decision, _rows, _seed, _stage, folders  # noqa: F401  (a fixture)
+from test_restore_does_not_rewind import restore_rows
 
 from mind_mem import apply_create, apply_engine
 from mind_mem.admission import current_admission
+from mind_mem.apply_engine import RESTORE_VERB
 from mind_mem.block_cas import StaleBlockError, read_for_write, write_unchanged
 from mind_mem.block_create import create_block
 from mind_mem.governance_gate import get_gate
@@ -162,6 +164,9 @@ def test_a_record_another_door_writes_into_the_same_file_during_the_apply_surviv
     assert seen[GONE] is None, "control: the other door's removal ran"
     after = _rows(path, rewritten=TARGET)
     assert new_id not in after and after[TARGET] == before[TARGET], "the apply's own writes were not taken back"
+    if len(folders) == 1:  # the RESTORE record reads record ids from the files (a Postgres row has none)
+        withdrawn = restore_rows(path, RESTORE_VERB)[-1]["metadata"]["withdrawn_block_ids"]
+        assert new_id in withdrawn and LANDED not in withdrawn, f"the RESTORE record names a kept record as withdrawn: {withdrawn}"
 
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
