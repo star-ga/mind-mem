@@ -139,3 +139,26 @@ def test_a_relation_approval_refuses_a_signal_changed_after_its_read(tmp_path, m
     assert report["applied"] == [] and "changed after it was read" in report["errors"][sig_id], report
     held = storage.get_block_store(path).get_by_id(sig_id)
     assert held["ReviewNote"] == "held by the operator" and held["Status"] != "applied"
+
+
+def test_a_store_without_its_own_check_is_served_by_the_check_before_the_write():
+    """A third-party store (here a dict) has no in-write check; ``write_unchanged`` still refuses a stale write."""
+    from mind_mem.block_cas import StaleBlockError, read_for_write, write_unchanged
+
+    class DictStore:
+        def __init__(self) -> None:
+            self.rows = {BID: {"_id": BID, "Statement": "first"}}
+
+        def get_by_id(self, block_id):
+            return self.rows.get(block_id)
+
+        def write_block(self, block):
+            self.rows[block["_id"]] = dict(block)
+            return block["_id"]
+
+    store = DictStore()
+    block, seen = read_for_write(store, BID)
+    store.rows[BID] = {"_id": BID, "Statement": "written by another door"}
+    with pytest.raises(StaleBlockError):
+        write_unchanged(store, {**block, "Statement": "stale copy"}, seen)
+    assert store.rows[BID]["Statement"] == "written by another door"
