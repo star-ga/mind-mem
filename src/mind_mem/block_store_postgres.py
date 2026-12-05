@@ -31,6 +31,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
 from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
+from .undo_journal_pg import ensure as ensure_undo_journal
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -934,16 +935,14 @@ class PostgresBlockStore(PostgresCreateMixin):
             pool = self._get_pool()
             try:
                 with pool.connection() as conn:
-                    # DDL wants autocommit, but this connection is POOLED and goes
-                    # back into a process-wide registry. Left set, it silently hands
-                    # the next checkout a connection whose bare statements
-                    # self-commit, which would defeat any claim/lease not wrapped in
-                    # conn.transaction(). Restored in finally so an exceptional exit
-                    # cannot leak it; the pool's reset callback is the second layer.
+                    # DDL wants autocommit, but this connection is POOLED and goes back into a process-wide registry.
+                    # Left set, the next checkout's bare statements self-commit, defeating any claim/lease not wrapped
+                    # in conn.transaction(). Restored in finally; the pool's reset callback is the second layer.
                     _prior_autocommit = conn.autocommit
                     conn.autocommit = True
                     try:
                         conn.execute(_ddl(self._schema))
+                        ensure_undo_journal(conn, self._schema)  # the apply undo journal table (undo_journal_pg)
                         # Returns the namespace the vector extension lives in
                         # (e.g. "public"), or None when pgvector is unusable.
                         # We schema-qualify all vector references with it so

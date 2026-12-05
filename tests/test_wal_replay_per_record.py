@@ -1,46 +1,46 @@
 # Copyright 2026 STARGA, Inc.
-"""A WAL crash replay puts back only the records the crashed op wrote; every other record stays.
+"""A crash replay undoes a dead apply record by record from its journal; a 5.0.3 entry is never written back automatically.
 
-Up to the 5.0.4 review the replay of a pending entry copied the entry's
-backup over its whole target file. A record another door wrote into that file
-after the crash and before the next apply replayed the log was gone, and the
-apply that replayed it reported success.
-
-An entry now journals each record its op writes (with the digest of what it
-wrote) before the write lands, and a replay of a Markdown target puts back
-only those records that still hold what the op wrote.
+Up to the 5.0.4 review a crash replay copied a pending entry's backup over its
+whole target file, so a record another door wrote after the crash was gone.
+Since 5.0.4 an apply journals each record's before-image at its first write
+of it (``undo_journal``), and the replay (``WAL.replay``, under the apply
+locks) undoes the dead apply only where a record still holds exactly what the
+apply wrote, digest and write id. A pending per-op entry (5.0.3) closes only
+when its file equals its copy; otherwise it stays pending, named, for
+``wal-resolve`` (B25 residual).
 """
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import os
 import threading
-import time
 
 import pytest
-from test_apply_rollback_rows import _decision, _propose_mode, _seed, _stage
+from test_apply_rollback_rows import _propose_mode, _seed
 
-from mind_mem import apply_engine, wal_legacy
+from mind_mem import wal_resolve
 from mind_mem.backup_restore import WAL
-from mind_mem.block_store import _locate_block_in_text
 from mind_mem.governance_gate import get_gate
 from mind_mem.init_workspace import init
 from mind_mem.rollback_rows import _APPLY
 from mind_mem.storage import get_block_store
+from mind_mem.undo_journal import begin_op, end_op, open_journal
 
-OP, OTHER, NEW = "D-20261201-001", "D-20261201-002", "D-20261202-001"
+OP, OTHER = "D-20261201-001", "D-20261201-002"
+SNAP = "20261204-010101"
 
 
-def _workspace(tmp_path, monkeypatch) -> str:
+@pytest.fixture
+def ws(tmp_path, monkeypatch) -> str:
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     path = str(tmp_path / "ws")
     os.makedirs(path)
     init(path)
     _propose_mode(path)
     _seed(path, [(OP, "The alpha service uses plan 1."), (OTHER, "The bravo service uses plan 2.")])
+    os.makedirs(os.path.join(path, "intelligence", "applied", SNAP))
     return path
 
 
@@ -56,170 +56,147 @@ def _door(path: str, block: dict) -> None:
     thread.join()
 
 
-def _crashed_op(path: str, rationale: str) -> None:
-    """An apply's op rewrites OP under a pending WAL entry, and the process dies before the entry closes."""
-    target = os.path.join(path, "decisions", "DECISIONS.md")
-    token = _APPLY.set({"ws": path})  # as in an apply: its snapshot names the workspace before any op begins
+def _get(path: str, bid: str) -> dict:
+    return get_block_store(path).get_by_id(bid)
+
+
+def _crashed_apply(path: str, rationale: str) -> None:
+    """An apply's op rewrites OP (journaled), and the process dies before the commit point."""
+    token = _APPLY.set({"ws": path, "snap_id": SNAP})
     try:
-        WAL(path).begin("update_field", target, "{}")
+        open_journal(path, SNAP)
+        begin_op(0)
         with get_gate(path).admit_proposal(proposal_id="CRASHED", content="[]", actor="apply_engine"):
-            get_block_store(path).write_block({**get_block_store(path).get_by_id(OP), "Rationale": rationale})
+            get_block_store(path).write_block({**_get(path, OP), "Rationale": rationale})
     finally:
+        end_op()
         _APPLY.reset(token)
 
 
-def _text(path: str, block_id: str) -> str | None:
-    with open(os.path.join(path, "decisions", "DECISIONS.md"), encoding="utf-8") as handle:
-        found = _locate_block_in_text(handle.read(), block_id)
-    return None if found is None else found[2]
+def test_the_replay_puts_back_the_crashed_ops_record_and_keeps_every_other_door_write(ws) -> None:
+    before = _get(ws, OP)
+    _crashed_apply(ws, "the crashed op's text")
+    _door(ws, {**_get(ws, OTHER), "Rationale": "written by another door after the crash"})
+    assert WAL(ws).replay() == 1
+    assert _get(ws, OP).get("Rationale") == before.get("Rationale")
+    assert _get(ws, OTHER)["Rationale"] == "written by another door after the crash"
+    assert os.path.isfile(os.path.join(ws, "intelligence", "applied", SNAP, "APPLIED_STATE.json")), "the journal was not sealed"
 
 
-def test_a_record_another_door_wrote_before_the_replay_survives_the_next_apply(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
+def test_a_record_of_the_crashed_op_rewritten_after_the_crash_is_kept(ws) -> None:
+    _crashed_apply(ws, "the crashed op's text")
+    _door(ws, {**_get(ws, OP), "Rationale": "a door's rewrite after the crash"})
+    WAL(ws).replay()
+    assert _get(ws, OP)["Rationale"] == "a door's rewrite after the crash"
+
+
+def test_a_door_write_of_the_same_content_after_the_crash_is_kept(ws) -> None:
+    """The write id tells a same-content write apart (the Markdown sidecar); the replay keeps it."""
+    _crashed_apply(ws, "the crashed op's text")
+    _door(ws, dict(_get(ws, OP)))  # same content, new write
+    WAL(ws).replay()
+    assert _get(ws, OP)["Rationale"] == "the crashed op's text"
+
+
+def test_a_journal_past_its_commit_point_is_sealed_not_undone(ws) -> None:
+    from test_apply_rollback_rows import _stage
+
+    from mind_mem.apply_engine import _mark_proposal_status, find_proposal
+
+    pid, _new = _stage(ws, OTHER, "charlie")
+    _proposal, source = find_proposal(ws, pid)
+    token = _APPLY.set({"ws": ws, "snap_id": SNAP, "proposal_id": pid, "source_file": source})
+    try:
+        open_journal(ws, SNAP)
+        begin_op(0)
+        with get_gate(ws).admit_proposal(proposal_id=pid, content="[]", actor="apply_engine"):
+            get_block_store(ws).write_block({**_get(ws, OP), "Rationale": "applied text"})
+        end_op()
+    finally:
+        _APPLY.reset(token)
+    assert _mark_proposal_status(source, pid, "applied")  # the crash came after the status line
+    WAL(ws).replay()
+    assert _get(ws, OP)["Rationale"] == "applied text", "a committed apply was undone by the replay"
+
+
+def _legacy_entry(path: str, change: bool) -> tuple[WAL, str, str]:
     target = os.path.join(path, "decisions", "DECISIONS.md")
-    with open(target, encoding="utf-8") as handle:
-        WAL(path).begin("write", target, handle.read())  # a crash leaves this entry pending
-    _door(path, _decision(NEW, "Landed by another door after the crash."))
-    proposal_id, _new_id = _stage(path, OTHER, "bravo")
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        ok, message = apply_engine.apply_proposal(path, proposal_id)
-    assert ok, message
-    assert "WAL: Replayed 1 pending entry" in out.getvalue()  # the replay ran in this apply
-    assert get_block_store(path).get_by_id(NEW) is not None, "the WAL replay removed a record another door wrote"
-
-
-def test_the_replay_puts_back_the_crashed_ops_record_and_keeps_every_other_door_write(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    seed_op = _text(path, OP)
-    _crashed_op(path, "half-done write of the crashed op")
-    _door(path, _decision(NEW, "Landed by another door after the crash."))
-    _door(path, {**get_block_store(path).get_by_id(OTHER), "Rationale": "edited by another door after the crash"})
-    assert WAL(path).replay() == 1
-    assert _text(path, OP) == seed_op, "the crashed op's write was not put back"
-    assert get_block_store(path).get_by_id(NEW) is not None
-    assert get_block_store(path).get_by_id(OTHER)["Rationale"] == "edited by another door after the crash"
-    assert WAL(path).pending_count() == 0
-
-
-def test_a_record_of_the_crashed_op_that_another_door_rewrote_after_the_crash_is_kept(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    _crashed_op(path, "half-done write of the crashed op")
-    _door(path, {**get_block_store(path).get_by_id(OP), "Rationale": "rewritten by another door after the crash"})
-    assert WAL(path).replay() == 1
-    assert get_block_store(path).get_by_id(OP)["Rationale"] == "rewritten by another door after the crash"
-
-
-def _as_503_wrote_it(path: str) -> str:
-    """Rewrite the one pending entry as 5.0.3 wrote it: no record list. Returns its file."""
-    folder = WAL(path).wal_dir
-    (name,) = [n for n in os.listdir(folder) if n.endswith(".json")]
-    with open(os.path.join(folder, name), encoding="utf-8") as handle:
-        entry = json.load(handle)
-    entry.pop("records")
-    entry.pop("watch", None)
-    entry["content"] = json.dumps({"op": "update_field", "target": OP, "field": "Rationale"})
-    with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
-        json.dump(entry, handle)
-    return os.path.join(folder, name)
-
-
-def test_a_503_entry_goes_back_the_old_way_when_no_other_door_wrote_its_file(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    target = os.path.join(path, "decisions", "DECISIONS.md")
-    with open(target, "rb") as handle:
-        seed = handle.read()
-    _crashed_op(path, "half-done write of the crashed op")
-    _as_503_wrote_it(path)
-    assert WAL(path).replay() == 1
-    with open(target, "rb") as handle:
-        assert handle.read() == seed, "the 5.0.3 entry was counted as replayed, but its op's record did not go back"
-    assert WAL(path).pending_count() == 0
-
-
-def test_a_503_entry_is_refused_with_its_reason_when_another_door_wrote_its_file(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    _crashed_op(path, "half-done write of the crashed op")
-    entry_file = _as_503_wrote_it(path)
-    _door(path, _decision(NEW, "Landed by another door after the crash."))
-    assert WAL(path).replay() == 0
-    with open(entry_file, encoding="utf-8") as handle:
-        assert NEW in json.load(handle)["replay_refused"], "the refusal names no reason"
-    assert WAL(path).pending_count() == 1, "the refused entry was closed"
-    assert get_block_store(path).get_by_id(NEW) is not None, "a whole-file restore removed another door's record"
-
-
-def test_a_door_write_of_the_same_content_after_the_crash_is_kept(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    _crashed_op(path, "half-done write of the crashed op")
-    _door(path, dict(get_block_store(path).get_by_id(OP)))  # the same content the crashed op wrote
-    assert WAL(path).replay() == 1
-    assert get_block_store(path).get_by_id(OP)["Rationale"] == "half-done write of the crashed op", "the replay undid a door's write"
-    left = [n for n in os.listdir(WAL(path).wal_dir) if n.endswith((".watch", ".later"))]
-    assert left == [], f"the crashed apply's watch files stayed: {left}"
-
-
-def test_a_replay_with_no_door_write_still_puts_the_crashed_ops_record_back(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    seed_op = _text(path, OP)
-    _crashed_op(path, "half-done write of the crashed op")
-    _door(path, {**get_block_store(path).get_by_id(OTHER), "Rationale": "a door wrote another record"})
-    assert WAL(path).replay() == 1
-    assert _text(path, OP) == seed_op
-
-
-def test_an_entry_whose_watch_is_not_an_apply_watch_is_refused(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    _crashed_op(path, "half-done write of the crashed op")
-    folder = WAL(path).wal_dir
-    (name,) = [n for n in os.listdir(folder) if n.endswith(".json")]
-    with open(os.path.join(folder, name), encoding="utf-8") as handle:
-        entry = json.load(handle)
-    with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
-        json.dump({**entry, "watch": "../../decisions/DECISIONS"}, handle)
-    assert WAL(path).replay() == 0, "a replay read a watch outside its folder"
-    assert WAL(path).pending_count() == 1
-    assert get_block_store(path).get_by_id(OP)["Rationale"] == "half-done write of the crashed op"
-
-
-@pytest.mark.parametrize("rationale", ["rewritten by another door after the crash", None])
-def test_a_503_entry_is_refused_when_a_door_wrote_the_crashed_ops_own_record(tmp_path, monkeypatch, rationale):
-    path = _workspace(tmp_path, monkeypatch)
-    _crashed_op(path, "half-done write of the crashed op")
-    entry_file = _as_503_wrote_it(path)
-    door_wrote = {**get_block_store(path).get_by_id(OP), **({"Rationale": rationale} if rationale else {})}
-    _door(path, door_wrote)  # None: the same content the crashed op wrote
-    assert WAL(path).replay() == 0, "a 5.0.3 entry went back whole over a door's write of its own record"
-    with open(entry_file, encoding="utf-8") as handle:
-        assert "decisions/DECISIONS.md" in json.load(handle)["replay_refused"], "the refusal names no file"
-    assert WAL(path).pending_count() == 1
-    assert get_block_store(path).get_by_id(OP)["Rationale"] == door_wrote["Rationale"]
-
-
-def test_a_503_entry_is_refused_when_its_file_was_written_long_after_its_op(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    target = os.path.join(path, "decisions", "DECISIONS.md")
-    _crashed_op(path, "half-done write of the crashed op")
-    entry_file = _as_503_wrote_it(path)
-    later = time.time() + 2 * wal_legacy.OP_WRITE_WINDOW
-    os.utime(target, (later, later))  # a write no door of this release marked (one made before the upgrade)
-    with open(target, "rb") as handle:
-        live = handle.read()
-    assert WAL(path).replay() == 0
-    with open(entry_file, encoding="utf-8") as handle:
-        assert "last written" in json.load(handle)["replay_refused"]
-    with open(target, "rb") as handle:
-        assert handle.read() == live
-
-
-def test_a_503_replay_reads_its_entry_again_under_the_file_lock(tmp_path, monkeypatch):
-    path = _workspace(tmp_path, monkeypatch)
-    target = os.path.realpath(os.path.join(path, "decisions", "DECISIONS.md"))
-    _crashed_op(path, "half-done write of the crashed op")
-    entry_file = _as_503_wrote_it(path)
-    with open(entry_file, encoding="utf-8") as handle:
-        first_read = json.load(handle)
-    _door(path, {**get_block_store(path).get_by_id(OP), "Rationale": "a door wrote after the replay's first read"})
     wal = WAL(path)
-    assert not wal_legacy.replay_legacy_entry(wal, first_read["id"], entry_file, first_read, target)
-    assert get_block_store(path).get_by_id(OP)["Rationale"] == "a door wrote after the replay's first read"
+    entry_id = wal.begin("update_field", target, json.dumps({"target": OP}))  # a 5.0.3 per-op entry with its copy
+    if change:  # a raw writer (5.0.3 code still running) rewrote the op's own record
+        with open(target, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("The alpha service uses plan 1.", "The alpha service uses plan 7."))
+    return wal, entry_id, target
+
+
+def test_a_503_entry_whose_file_equals_its_copy_closes_with_no_write(ws) -> None:
+    wal, _entry_id, target = _legacy_entry(ws, change=False)
+    before = open(target, encoding="utf-8").read()
+    assert wal.replay() == 1 and wal.pending_count() == 0
+    assert open(target, encoding="utf-8").read() == before
+
+
+def test_a_503_entry_is_refused_names_the_record_and_keeps_its_copy(ws) -> None:
+    """B25 residual: no heuristic; the live rewrite stays, the entry and its copy stay pending, named."""
+    wal, entry_id, _target = _legacy_entry(ws, change=True)
+    assert wal.replay() == 0 and wal.pending_count() == 1
+    assert _get(ws, OP)["Statement"] == "The alpha service uses plan 7."
+    status = [row for row in wal_resolve.wal_status(ws) if row["entry"] == entry_id][0]
+    assert [r["id"] for r in status["records"]] == [OP] and "never written back" in status["refused"]
+    assert os.path.isfile(os.path.join(wal.wal_dir, entry_id + ".backup"))
+
+
+def test_wal_resolve_keep_live_closes_the_entry_and_keeps_its_copy(ws) -> None:
+    wal, entry_id, _target = _legacy_entry(ws, change=True)
+    wal.replay()
+    ok, message = wal_resolve.wal_resolve(ws, entry_id, keep_live=True)
+    assert ok, message
+    assert wal.pending_count() == 0 and _get(ws, OP)["Statement"] == "The alpha service uses plan 7."
+    assert os.path.isfile(os.path.join(wal.wal_dir, "resolved", entry_id, entry_id + ".backup"))
+
+
+def test_wal_resolve_restore_is_compare_and_set(ws) -> None:
+    wal, entry_id, _target = _legacy_entry(ws, change=True)
+    wal.replay()
+    live = [r for r in wal_resolve.wal_status(ws) if r["entry"] == entry_id][0]["records"][0]["live"]
+    ok, message = wal_resolve.wal_resolve(ws, entry_id, restore={OP: "0" * 32})
+    assert not ok and "changed since you read it" in message
+    assert _get(ws, OP)["Statement"] == "The alpha service uses plan 7."
+    ok, message = wal_resolve.wal_resolve(ws, entry_id, restore={OP: live})
+    assert ok, message
+    assert _get(ws, OP)["Statement"] == "The alpha service uses plan 1." and wal.pending_count() == 0
+
+
+def test_wal_replay_refuses_while_an_apply_holds_the_lock(ws) -> None:
+    """B34: the command takes the apply locks or refuses; it never replays under a running apply."""
+    from mind_mem.apply_engine import _get_workspace_lock_path
+    from mind_mem.apply_state import ROLLBACK_LOCK_WAIT  # noqa: F401  (the wait the refusal uses)
+    from mind_mem.mind_filelock import FileLock
+
+    _crashed_apply(ws, "a running apply's op")
+    holder = threading.Event()
+    release = threading.Event()
+
+    def hold() -> None:
+        with FileLock(_get_workspace_lock_path(os.path.realpath(ws))):
+            holder.set()
+            release.wait(30)
+
+    thread = threading.Thread(target=hold)
+    thread.start()
+    holder.wait(10)
+    try:
+        import mind_mem.apply_state as apply_state
+
+        old, apply_state.ROLLBACK_LOCK_WAIT = apply_state.ROLLBACK_LOCK_WAIT, 0.5
+        try:
+            ok, message = wal_resolve.wal_replay(ws)
+        finally:
+            apply_state.ROLLBACK_LOCK_WAIT = old
+    finally:
+        release.set()
+        thread.join()
+    assert not ok and "apply lock" in message
+    assert _get(ws, OP)["Rationale"] == "a running apply's op", "the replay undid the running apply's op"

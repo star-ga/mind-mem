@@ -237,7 +237,7 @@ class TestTierPromotionViaCompaction:
 
 class TestSnapshotRestoreRoundTrip:
     def test_snapshot_captures_and_restores(self, ws: Path) -> None:
-        from mind_mem.apply_engine import create_snapshot, restore_snapshot
+        from mind_mem.apply_engine import create_snapshot, rewind_snapshot
 
         _seed_corpus(ws, count=20)
         target = ws / "decisions" / "DECISIONS.md"
@@ -246,7 +246,7 @@ class TestSnapshotRestoreRoundTrip:
 
         # Mutate + restore
         target.write_text("MUTATED\n", encoding="utf-8")
-        restore_snapshot(str(ws), snap_dir)
+        rewind_snapshot(str(ws), snap_dir)
         assert target.read_text(encoding="utf-8") == original
 
 

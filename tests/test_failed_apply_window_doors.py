@@ -32,7 +32,7 @@ from test_apply_rollback_rows import _apply, _rows, _stage, folders  # noqa: F40
 from test_failed_apply_keeps_later_writes import _post_check_fails_after
 from test_restore_does_not_rewind import restore_rows
 
-from mind_mem import apply_engine, apply_state, apply_writes
+from mind_mem import apply_engine, record_undo
 from mind_mem.apply_engine import RESTORE_VERB
 from mind_mem.storage import get_block_store
 
@@ -57,16 +57,16 @@ def _wait_for(path: str, seconds: float = 60.0) -> None:
 
 def _in_the_window(monkeypatch, door) -> None:
     """The apply's post-check fails; *door* runs once inside the restore window, after the RESTORE record's read."""
-    real, done = apply_writes.later_writes, []
+    real, done = record_undo.plan, []
 
-    def read_then_door(ws, ids):
-        got = real(ws, ids)
-        if ids and not done:
+    def read_then_door(ws, journal, target):
+        got = real(ws, journal, target)
+        if journal.records and not done:
             done.append(True)
             door()
         return got
 
-    monkeypatch.setattr(apply_writes, "later_writes", read_then_door)
+    monkeypatch.setattr(record_undo, "plan", read_then_door)
     _post_check_fails_after(monkeypatch, lambda: None)
 
 
@@ -140,7 +140,7 @@ def _proposal_status(path: str, proposal_id: str) -> str:
 def test_a_window_that_cannot_take_its_locks_restores_nothing_and_keeps_the_snapshot(folders, doors, tmp_path, monkeypatch):
     path, marks = folders[0], str(tmp_path / "marks")
     os.makedirs(marks)
-    monkeypatch.setattr(apply_state, "ROLLBACK_LOCK_WAIT", 0.5)
+    monkeypatch.setattr(record_undo, "UNDO_LOCK_WAIT", 0.5)
     decisions = os.path.realpath(os.path.join(path, "decisions", "DECISIONS.md"))
     proposal_id, new_id = _stage(path, TARGET, "alpha")
     held = {}
@@ -155,10 +155,11 @@ def test_a_window_that_cannot_take_its_locks_restores_nothing_and_keeps_the_snap
     finally:
         open(os.path.join(marks, "go"), "w", encoding="utf-8").close()
         assert held["door"].get(timeout=60) == "released"
-    assert not ok and "restore did NOT run" in message, message
+    assert not ok and "undo did NOT run" in message, message
     assert get_block_store(path).get_by_id(TARGET)["Status"] == "superseded", "a restore ran without its window"
     assert restore_rows(path, RESTORE_VERB) == [], "a RESTORE record was written for a restore that did not run"
-    snap_dir = message.split("the snapshot ", 1)[1].split(" is kept", 1)[0]
+    snap_id = message.split("mm apply-undo ", 1)[1].split("`", 1)[0]
+    snap_dir = os.path.join(path, "intelligence", "applied", snap_id)
     assert os.path.isdir(snap_dir), "the snapshot for the retry is gone"
     assert apply_engine._receipt_result(os.path.join(snap_dir, "APPLY_RECEIPT.md")) == "restore_pending"
     assert _proposal_status(path, proposal_id) == "deferred", "the proposal can be applied again over its own writes"

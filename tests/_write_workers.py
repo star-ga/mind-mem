@@ -211,13 +211,13 @@ def signal_door_worker(args: tuple[str, str, str, bool]) -> str:
     workspace, block_id, marks, pause = args
     real = block_store._atomic_write
 
-    def paused(path: str, text: str) -> None:
+    def paused(path: str, text: str, **kw: Any) -> None:
         if path.endswith("SIGNALS.md"):
             open(os.path.join(marks, block_id + ".ready"), "w", encoding="utf-8").close()
             end = time.monotonic() + 60
             while not os.path.exists(os.path.join(marks, "go")) and time.monotonic() < end:
                 time.sleep(0.05)
-        real(path, text)
+        real(path, text, **kw)
 
     if pause:
         block_store._atomic_write = paused

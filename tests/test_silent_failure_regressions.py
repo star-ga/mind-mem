@@ -90,11 +90,14 @@ class TestWalReplayHonesty:
         target = ws / "notes.md"
         target.write_text("original", encoding="utf-8")
         wal = WAL(str(ws))
+        wal.begin("write", str(target), "new content")  # the op crashed before it wrote: nothing landed
+
+        assert wal.replay() == 1, "an entry closed with no write is counted"
+        assert target.read_text(encoding="utf-8") == "original"
         wal.begin("write", str(target), "new content")
         target.write_text("half-written", encoding="utf-8")
-
-        assert wal.replay() == 1
-        assert target.read_text(encoding="utf-8") == "original"
+        assert wal.replay() == 0, "a refused entry (target changed, never written back) was counted as replayed"
+        assert target.read_text(encoding="utf-8") == "half-written" and wal.pending_count() == 1
 
     def test_truncated_entry_is_reported_not_read_as_clean(self, tmp_path: Path) -> None:
         ws = tmp_path / "ws"

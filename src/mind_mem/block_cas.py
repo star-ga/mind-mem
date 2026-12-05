@@ -108,10 +108,7 @@ def _create_lock(store: Any, block_id: str) -> Iterator[None]:
 
 
 def _refused(block_id: str) -> StaleBlockError:
-    """The refusal of a stale write; inside an apply the id is marked so its rollback keeps the other writer's record."""
-    from .rollback_rows import note_taken_by_another_writer
-
-    note_taken_by_another_writer(block_id)
+    """The refusal of a stale write (nothing was written, so the apply's undo journal holds no write of it)."""
     return StaleBlockError(block_id)
 
 

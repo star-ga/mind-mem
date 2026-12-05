@@ -25,9 +25,6 @@ from _write_workers import other_delete_worker, signal_door_worker, warm_worker
 from test_apply_rollback_rows import _apply, _stage, folders  # noqa: F401  (a fixture)
 from test_failed_apply_keeps_later_writes import _post_check_fails_after
 
-from mind_mem import apply_engine
-from mind_mem.apply_created import note_created
-from mind_mem.backup_restore import WAL
 from mind_mem.governance_gate import get_gate
 from mind_mem.init_workspace import init
 from mind_mem.rollback_rows import _APPLY
@@ -92,46 +89,55 @@ def test_a_deletion_journal_another_door_created_is_not_swept(folders, doors, mo
     assert get_block_store(path).get_by_id(OTHER) is None
 
 
-def test_inside_an_apply_the_sweep_removes_only_the_files_the_apply_created(tmp_path):
-    """POSITIVE CONTROL: the sweep still runs, and removes a file the apply noted as its own."""
-    ws = str(tmp_path / "ws")
-    init(ws)
-    before = apply_engine._list_workspace_files(ws)
-    own, other = os.path.join(ws, "decisions", "OWN.md"), os.path.join(ws, "decisions", "OTHER.md")
-    token = _APPLY.set({})
+def _journaled_create(ws: str, door_block: dict | None = None) -> tuple[str, object]:
+    """Inside a stand-in apply: an op creates ``memory/IMPORTED.md`` (journaled); optionally a door then writes into it."""
+    from mind_mem.undo_journal import begin_op, end_op, load, open_journal
+
+    token = _APPLY.set({"snap_id": "20261204-000000", "ws": ws})
     try:
-        for name in (own, other, other + ".lock", os.path.join(ws, "memory", "deleted_blocks.jsonl")):
-            with open(name, "w", encoding="utf-8") as handle:
-                handle.write("created during the apply\n")
-        note_created(own)
-        note_created(other + ".lock")  # even the apply's own lock file stays: a writer may hold it
-        apply_engine._cleanup_orphan_files(ws, before)
+        open_journal(ws, "20261204-000000")
+        begin_op(0)
+        with get_gate(ws).admit_proposal(proposal_id="P-OWN", content="[]", actor="apply_engine"):
+            block = {"_id": "IMP-20261201-001", "Statement": "imported by the apply", "Date": "2026-12-01", "Status": "active"}
+            get_block_store(ws).write_block(block)
+        end_op()
+        if door_block is not None:
+            with get_gate(ws).admit_proposal(proposal_id="P-DOOR", content="[]", actor="other-door"):
+                get_block_store(ws).write_block(door_block)
+        for name in ("memory/OTHER.md.lock", "memory/deleted_blocks.jsonl"):  # made by others meanwhile: never journaled
+            with open(os.path.join(ws, name), "a", encoding="utf-8") as handle:
+                handle.write("")
+        return os.path.join(ws, "memory", "IMPORTED.md"), load(_APPLY.get()["journal"])
     finally:
         _APPLY.reset(token)
-    assert not os.path.exists(own), "the sweep did not remove the file the apply created"
-    assert os.path.exists(other) and os.path.exists(other + ".lock")
-    assert os.path.exists(os.path.join(ws, "memory", "deleted_blocks.jsonl"))
 
 
-def test_the_files_an_apply_writes_into_being_are_noted_and_swept(tmp_path, monkeypatch):
-    """Both doors of an apply that create a file note it: a store write (a new corpus file) and an op whose WAL entry began first."""
+def test_the_undo_removes_a_file_the_apply_created_and_nothing_it_did_not(tmp_path, monkeypatch):
+    """POSITIVE CONTROL: the file the apply's op created goes; a lock file and the deletion journal made meanwhile stay."""
+    from mind_mem.record_undo import BEST_EFFORT, undo_records
+
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     ws = str(tmp_path / "ws")
     init(ws)
-    before = apply_engine._list_workspace_files(ws)
-    stored, raw = os.path.join(ws, "memory", "IMPORTED.md"), os.path.join(ws, "decisions", "RAW.md")
-    assert not os.path.exists(stored) and not os.path.exists(raw)
-    token = _APPLY.set({})
-    try:
-        with get_gate(ws).admit_proposal(proposal_id="P-OWN", content="[]", actor="apply_engine"):  # the apply's scope
-            block = {"_id": "IMP-20261201-001", "Statement": "imported by the apply", "Date": "2026-12-01", "Status": "active"}
-            get_block_store(ws).write_block(block)
-            entry = WAL(ws).begin("append_block", raw, "{}")
-            with open(raw, "a", encoding="utf-8") as handle:  # an op that writes a file that is not there yet
-                handle.write("notes the op wrote\n")
-            WAL(ws).commit(entry)
-            apply_engine._cleanup_orphan_files(ws, before)
-    finally:
-        _APPLY.reset(token)
-    assert not os.path.exists(stored), "a corpus file the apply's store write created stayed"
-    assert not os.path.exists(raw), "a file the apply's op created stayed"
+    created, journal = _journaled_create(ws)
+    assert os.path.realpath(created) in journal.created_files
+    result = undo_records(ws, journal, BEST_EFFORT)
+    assert result.withdrawn == ("IMP-20261201-001",)
+    assert not os.path.exists(created), "the file the apply created stayed"
+    assert os.path.exists(os.path.join(ws, "memory", "OTHER.md.lock")) and os.path.exists(
+        os.path.join(ws, "memory", "deleted_blocks.jsonl")
+    )
+
+
+def test_a_file_the_apply_created_that_another_door_wrote_into_is_kept(tmp_path, monkeypatch):
+    from mind_mem.record_undo import BEST_EFFORT, undo_records
+
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    ws = str(tmp_path / "ws")
+    init(ws)
+    door = {"_id": "IMP-20261201-002", "Statement": "another door's import", "Date": "2026-12-01", "Status": "active"}
+    created, journal = _journaled_create(ws, door)
+    result = undo_records(ws, journal, BEST_EFFORT)
+    assert result.withdrawn == ("IMP-20261201-001",) and result.kept_files == (os.path.realpath(created),)
+    store = get_block_store(ws)
+    assert store.get_by_id("IMP-20261201-002") is not None and store.get_by_id("IMP-20261201-001") is None

@@ -27,8 +27,8 @@ from typing import Any, Final, Optional
 
 # Import block parser from same directory
 from .admission import GovernanceBypassError, current_admission
-from .apply_restore_record import RestoreWindowBusy, failed_apply_window, restore_ids, restore_not_run
-from .apply_state import holding_apply_locks, later_write_refusal, record_applied_state
+from .apply_state import holding_apply_locks
+from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
 from .apply_writes import with_kept_note
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
@@ -48,9 +48,9 @@ from .mind_filelock import FileLock, LockTimeout
 from .namespaces import NamespaceManager
 from .observability import get_logger
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
-from .record_restore import orphan_removable, track_file_op, undo_wal_entry
-from .rollback_rows import apply_written_ids, create_snapshot, restore_only, rows_written_by_apply, run_apply  # noqa: F401
-from .rollback_window import restore_window
+from .record_restore import orphan_removable
+from .rollback_rows import create_snapshot, run_apply  # noqa: F401
+from .undo_journal import begin_op, end_op, note_proposal
 
 _log = get_logger("apply_engine")
 
@@ -719,108 +719,68 @@ def _live_config_kept(ws, *, fill_missing=False):
 
 
 def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", metadata=None):
-    """Restore workspace from a snapshot directory, inside a recorded scope.
+    """Undo the apply that *snap_dir* records, through its undo journal (5.0.4), record by record.
 
-    Routes through the configured BlockStore (v3.2.0 §1.4 PR-6).
+    * Its undo is pending (a failed apply whose undo could not take its locks): the undo runs now.
+    * Its apply is committed: refused, and the reply names ``rollback`` (all or nothing, per record).
+    * It has no journal (a snapshot before 5.0.4, or a caller's own snapshot): refused, and the reply
+      names the explicit rewind, ``store.restore`` under a RESTORE admission.
 
-    A restore is the most destructive operation in the product: it withdraws
-    every block written since the snapshot and reinstates the versions under
-    it. Until 5.0.2 it wrote nothing to either chain, so the chain went on
-    asserting that an apply which had just been undone still stood, and a
-    block written after the snapshot vanished with no record it had existed.
-    The scope is opened *here*, in the one function every apply-engine
-    restore goes through, rather than in each of the four callers — a caller
-    cannot restore without recording it, because recording is not something
-    the caller does.
+    Up to 5.0.3 this rebuilt each file of the snapshot from its copy, which undid every write
+    made after the snapshot. *action*, *actor* and *metadata* are kept for callers; the undo
+    writes its own RESTORE record. Raises ``apply_undo.RestoreRefused`` with the reason.
+    """
+    restore_snapshot_journal(ws, snap_dir)
 
-    The record names the snapshot's manifest digest and the block ids the
-    snapshot holds, so an auditor can tell which restore this was and what
-    it reinstated. It is a carrying tier
-    (:attr:`~mind_mem.enums.IngestTier.RESTAMP`): a restore reinstates
-    blocks that were already admitted once and mints no status of its own.
 
-    Args:
-        action: :data:`RESTORE_VERB` (default) or :data:`ROLLBACK_VERB`.
-            Both classify to the same evidence action; the raw verb is what
-            separates "a failed apply undid itself" from "an operator rolled
-            a proposal back".
-        metadata: merged into the record under the door's own fields. Used
-            by :func:`rollback` to name the proposal and the receipt.
+def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", metadata=None):
+    """The explicit rewind (``OPERATOR_REWIND``): put the whole snapshot back with ``store.restore`` inside a RESTORE record.
+
+    It withdraws every block written since the snapshot; the record names the
+    snapshot's manifest digest, the ids it reinstates and, spelled out, the
+    ids it withdraws. A restore rewinds memory, never configuration. No apply
+    undo calls this (the undo is record by record, ``apply_undo``).
 
     Raises:
-        GovernanceBypassError: the gate refused. The restore does NOT run —
-            an unrecordable restore is refused rather than performed
-            silently, which is the whole point of the scope.
+        GovernanceBypassError: the gate refused; nothing was restored.
     """
     from .governance_gate import get_gate
 
-    # A failed required-provenance apply still has to restore the bytes its
-    # first operation changed. Reuse the immutable provenance bound to the
-    # active proposal scope for this nested RESTAMP admission; otherwise the
-    # rollback itself is refused for missing provenance and masks the original
-    # write refusal.
     active_receipt = current_admission()
-    restore_provenance = dict(active_receipt.provenance) if active_receipt is not None else None
-
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    # In a failed apply no door writes what the restore rewrites from this read through the restore.
-    with failed_apply_window(ws):
-        # What this restore DESTROYS (withdrawn), puts back, and leaves as another door wrote it; read before the restore.
-        reinstated, withdrawn, kept = restore_ids(ws, snap_dir, files)
-        block_ids = sorted(set(reinstated) | set(withdrawn))
-        snap_name = os.path.basename(os.path.normpath(snap_dir))
-        record = {
-            "snapshot": snap_name,
-            "manifest_digest": digest,
-            "manifest_source": source,
-            "reinstated_block_ids": sorted(reinstated),
-            "withdrawn_block_ids": withdrawn,
-            "kept_later_writes": kept,
-        }
-        door_metadata = {
-            "door": "apply_engine.restore_snapshot",
-            "snapshot": snap_name,
-            "manifest_digest": digest,
-            "manifest_source": source,
-            "file_count": len(files),
-            "reinstated_count": len(reinstated),
-            "reinstated_digest": _id_digest(reinstated),
-            "withdrawn_count": len(withdrawn),
-            "withdrawn_digest": _id_digest(withdrawn),
-            "withdrawn_block_ids": withdrawn[:_MAX_IDS_IN_RECORD],
-            "withdrawn_truncated": len(withdrawn) > _MAX_IDS_IN_RECORD,
-            "kept_later_writes": kept[:_MAX_IDS_IN_RECORD],
-        }
-        if metadata:
-            door_metadata.update(metadata)
-
-        with get_gate(ws).admit_batch(
+    reinstated = _block_ids_in_snapshot(snap_dir, list(files))
+    withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
+    snap_name = os.path.basename(os.path.normpath(snap_dir))
+    record = {"snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
+    record.update(reinstated_block_ids=sorted(reinstated), withdrawn_block_ids=withdrawn)
+    door_metadata = {"door": "apply_engine.rewind_snapshot", "snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
+    door_metadata.update(file_count=len(files), reinstated_count=len(reinstated), reinstated_digest=_id_digest(reinstated))
+    door_metadata.update(
+        withdrawn_count=len(withdrawn), withdrawn_digest=_id_digest(withdrawn), withdrawn_block_ids=withdrawn[:_MAX_IDS_IN_RECORD]
+    )
+    door_metadata.update(withdrawn_truncated=len(withdrawn) > _MAX_IDS_IN_RECORD, **(metadata or {}))
+    with get_gate(ws).admit_batch(
+        action=action,
+        batch_id=f"{action.lower()}:{snap_name}",
+        block_ids=sorted(set(reinstated) | set(withdrawn)),
+        content=json.dumps(record, sort_keys=True, default=str),
+        tier=IngestTier.RESTAMP,
+        actor=actor,
+        target_file=_snapshot_target_file(ws, snap_dir),
+        metadata=door_metadata,
+        provenance=dict(active_receipt.provenance) if active_receipt is not None else None,
+    ) as receipt:
+        with _live_config_kept(ws):  # a restore rewinds MEMORY, never configuration
+            _store_for(ws).restore(snap_dir)
+        _log.info(
+            "restore_recorded",
+            snapshot=snap_name,
             action=action,
-            batch_id=f"{action.lower()}:{snap_name}",
-            block_ids=block_ids,
-            content=json.dumps(record, sort_keys=True, default=str),
-            tier=IngestTier.RESTAMP,
-            actor=actor,
-            target_file=_snapshot_target_file(ws, snap_dir),
-            metadata=door_metadata,
-            provenance=restore_provenance,
-        ) as receipt:
-            # A restore rewinds MEMORY, never configuration. The snapshot carries
-            # a copy of mind-mem.json, and putting it back silently undid every
-            # setting attested after the snapshot (and left the config out of
-            # step with its spec binding, so this scope's own CLOSE record was
-            # refused as drift and the workspace stayed write-blocked).
-            with _live_config_kept(ws), restore_only(rows_written_by_apply(active_receipt)):
-                _store_for(ws).restore(snap_dir)
-            _log.info(
-                "restore_recorded",
-                snapshot=snap_name,
-                action=action,
-                reinstated=len(reinstated),
-                withdrawn=len(withdrawn),
-                admission=receipt.entry_id,
-            )
+            reinstated=len(reinstated),
+            withdrawn=len(withdrawn),
+            admission=receipt.entry_id,
+        )
 
 
 def snapshot_diff(ws, snap_dir):
@@ -962,7 +922,7 @@ def execute_op(ws, op, *, store=None):
         if op_type == "append_block":
             return _op_append_block(filepath, op, store, ws=ws)
         elif op_type == "insert_after_block":
-            return track_file_op(filepath, lambda: _op_insert_after_block(filepath, op))
+            return _op_insert_after_block(filepath, op)  # journaled by its _atomic_write
         elif op_type == "update_field":
             return _op_update_field(filepath, op, ws=ws, store=store)
         elif op_type == "append_list_item":
@@ -970,7 +930,7 @@ def execute_op(ws, op, *, store=None):
         elif op_type == "set_status":
             return _op_set_status(filepath, op, ws=ws, store=store)
         elif op_type == "replace_range":
-            return track_file_op(filepath, lambda: _op_replace_range(filepath, op))
+            return _op_replace_range(filepath, op)  # journaled by its _atomic_write
         elif op_type == "supersede_decision":
             return _op_supersede_decision(filepath, op, store=store, ws=ws)
         else:
@@ -2081,12 +2041,11 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     # on rollback, a durable audit identifier, so it never follows the host's local clock.
     ts = _utc_now().strftime("%Y%m%d-%H%M%S")
     print(f"\n--- Creating Snapshot: {ts} ---")
-    # Record pre-apply file listing for orphan detection
-    pre_apply_files = _list_workspace_files(ws)
     # Minimal snapshot: only files the proposal will touch (O(touched) vs O(workspace))
     files_touched = proposal.get("FilesTouched", [])
     if not files_touched:
         files_touched = list({op.get("file", "") for op in proposal.get("Ops", []) if op.get("file")})
+    note_proposal(proposal_id, source_file)  # the undo journal's commit point is this proposal's status line
     snap_dir = create_snapshot(ws, ts, files_touched=files_touched or None)
     ts = os.path.basename(snap_dir)  # the id the snapshot claimed (``<ts>-<n>`` when another apply held ``ts``)
     snap_mode = "minimal" if files_touched else "full"
@@ -2099,8 +2058,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         print(f"  {r}")
     if not ok:
         print("PRECONDITIONS FAILED — rolling back.")
-        restore_snapshot(ws, snap_dir)
-        _cleanup_orphan_files(ws, pre_apply_files)
+        undo_failed_apply(ws, snap_dir, None, pre_report, {}, "")  # no op ran: its journal is empty, nothing is written
         # Name the failing check. "Precondition check failed" identifies nothing:
         # the report lines are printed to stdout, which a caller capturing only
         # the return value never sees, and a CI failure then says an apply was
@@ -2138,7 +2096,6 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
             # 6. Execute ops with WAL protection
             print(f"\n--- Executing {len(proposal.get('Ops', []))} Ops (WAL-protected) ---")
             delta: dict[str, list[str]] = {"created": [], "modified": []}
-            wal_entries = []  # Track WAL entries for this apply
             actually_modified_files: set[str] = set()  # Track all files modified during execution
             # Resolve the BlockStore once for the whole proposal — avoids
             # re-resolving on every op and gives all ops a consistent view
@@ -2151,28 +2108,16 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                 except ValueError:
                     filepath = raw_file
 
-                # WAL: log intention before mutation
-                wal_id = wal.begin(
-                    operation=op.get("op", "unknown"),
-                    target_path=filepath,
-                    content=json.dumps(op, default=str),
-                )
-                wal_entries.append(wal_id)
-
-                ok, msg = execute_op(ws, op, store=store)
+                begin_op(i)  # the op's writes are journaled (before-image at the first write of each record)
+                try:
+                    ok, msg = execute_op(ws, op, store=store)
+                finally:
+                    end_op()
                 print(f"  [{i}] {op.get('op')}: {msg}")
                 if not ok:
-                    # WAL: undo this failed op's entry, record by record (its whole-file copy rewound other doors' writes)
-                    undo_wal_entry(wal, wal_id)
                     print(f"\nOP FAILED at step {i} — rolling back.")
-                    # Also rollback any previously committed WAL entries via snapshot
-                    restore_snapshot(ws, snap_dir)
-                    _cleanup_orphan_files(ws, pre_apply_files)
-                    update_receipt(receipt_path, ["ABORTED: op failure"], delta, "rolled_back")
-                    raise ApplyAborted(i, f"Op {i} failed: {msg}", stage=STAGE_OP)
-
-                # WAL: commit successful op
-                wal.commit(wal_id)
+                    _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: op failure"], delta, f"Op {i} failed: {msg}")
+                    raise ApplyAborted(i, reply, stage=STAGE_OP)
 
                 # Track actually modified files for accurate rollback scope
                 if filepath:
@@ -2204,13 +2149,11 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     "snapshot restore. If files_touched is incomplete, workspace may be "
                     "inconsistent. Actually modified files: %s" % sorted(actually_modified_files)
                 )
-                restore_snapshot(ws, snap_dir)
-                _cleanup_orphan_files(ws, pre_apply_files)
-                update_receipt(receipt_path, post_report, delta, "rolled_back")
-                # Also mark proposal as rolled back
-                _mark_proposal_status(source_file, proposal_id, "rolled_back")
-                _record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
-                raise ApplyAborted(None, "Post-checks failed, rolled back", stage=STAGE_POST_CHECK)
+                done, reply = undo_failed_apply(ws, snap_dir, receipt_path, post_report, delta, "Post-checks failed, rolled back")
+                if done:  # a pending undo leaves the proposal deferred
+                    _mark_proposal_status(source_file, proposal_id, "rolled_back")
+                    _record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
+                raise ApplyAborted(None, reply, stage=STAGE_POST_CHECK)
 
             # 6c. Record the proposal as applied — INSIDE the scope, and
             # checked. The status line is what stops a second apply
@@ -2219,25 +2162,18 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
             # receipt, and leave the proposal `staged` for anyone to apply
             # again. A status that cannot be recorded withdraws the apply,
             # by raising, like every other withdrawal in this scope.
-            landed = current_admission().landings.block_ids  # kept with the snapshot for an operator rollback
             if not _mark_proposal_status(source_file, proposal_id, "applied"):
                 print("\nPROPOSAL STATUS WRITE FAILED — rolling back.")
-                restore_snapshot(ws, snap_dir)
-                _cleanup_orphan_files(ws, pre_apply_files)
-                update_receipt(receipt_path, ["ABORTED: proposal status could not be recorded"], delta, "rolled_back")
-                raise ApplyAborted(
-                    None,
-                    f"Proposal status could not be recorded as applied in {source_file}; rolled back",
-                    stage=STAGE_STATUS,
-                )
+                why = f"Proposal status could not be recorded as applied in {source_file}; rolled back"
+                _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: proposal status could not be recorded"], delta, why)
+                raise ApplyAborted(None, reply, stage=STAGE_STATUS)
+            commit_apply(snap_dir)  # the commit point passed: the journal is sealed into the snapshot, never undone by a replay
     except ApplyAborted as aborted:
         # The rollback, the receipt, the proposal status and the WAL entry were
         # all handled inside the scope; the exception exists to end the scope
         # truthfully, not to signal unfinished cleanup. Nothing above this line
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
         return False, with_kept_note(aborted.message)  # names each record left as another door wrote it
-    except RestoreWindowBusy as busy:  # nothing was restored: say so, and keep the snapshot for a retry
-        return False, restore_not_run(snap_dir, receipt_path, source_file, proposal_id, busy)
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff
@@ -2254,7 +2190,6 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     update_receipt(receipt_path, post_report, delta, "applied", diff_text)
     update_last_apply_ts(ws)
     _record_belief_update(ws, proposal.get("TargetBlock", ""), 1.0, "approve_apply")
-    record_applied_state(ws, snap_dir, landed)
     print(f"\n═══ APPLIED: {proposal_id} ═══")
     print(f"Receipt: {receipt_path}")
     return True, f"Applied successfully. Receipt: {receipt_path}"
@@ -2423,20 +2358,17 @@ def rollback(ws, receipt_ts, reason="", strict=False):
     # and a symlinked receipt (whose state check was skipped while the
     # restore still ran, so the caller heard "refused" after the rewind).
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
-    # Held from before the later-write check through the restore: no door writes what the restore puts back in between.
-    with restore_window(ws, snap_dir) as busy:
-        refusal, landed = later_write_refusal(ws, snap_dir) if refusal is None and busy is None else (refusal or busy, None)
-        if refusal is not None:
-            msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
-            print(msg)
-            print(msg, file=sys.stderr)
-            _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
-            return False
+    if refusal is None:  # all or nothing, record by record from the apply's journal, under the undo window's locks
         rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
         print(f"Restoring from snapshot: {snap_dir}")
         metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
-        with restore_only(landed):  # on Postgres exactly the rows the apply landed go back
-            restore_snapshot(ws, snap_dir, action=ROLLBACK_VERB, actor="rollback", metadata=metadata)  # nosec — snap_dir validated
+        refusal = rollback_applied(ws, snap_dir, metadata)
+    if refusal is not None:
+        msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
+        print(msg)
+        print(msg, file=sys.stderr)
+        _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
+        return False
 
     # Re-run checks
     print("\n--- Post-rollback checks ---")

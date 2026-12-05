@@ -29,7 +29,7 @@ from mind_mem.apply_engine import (
     apply_proposal,
     compute_fingerprint,
     create_snapshot,
-    restore_snapshot,
+    rewind_snapshot,
 )
 from mind_mem.backup_restore import WAL
 from mind_mem.block_parser import parse_file
@@ -439,7 +439,7 @@ class TestWALCrashRecovery(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.ws, ignore_errors=True)
 
-    def test_wal_replay_restores_pre_write_state(self):
+    def test_wal_replay_never_writes_a_changed_target_back(self):
         """Begin WAL, write partial content, don't commit.
         A new WAL instance calling replay() should restore original state."""
 
@@ -462,15 +462,11 @@ class TestWALCrashRecovery(unittest.TestCase):
         wal2 = WAL(self.ws)
         replayed = wal2.replay()
 
-        self.assertEqual(replayed, 1, "Expected exactly 1 WAL entry to be replayed")
-
-        # File should be restored to original content
+        # 5.0.4 strict rule: a per-op entry whose target changed is never written back; it stays pending, named
+        self.assertEqual(replayed, 0, "a changed target was written back from the entry's copy")
         with open(target_path, encoding="utf-8") as f:
-            restored = f.read()
-        self.assertEqual(restored, original_content, "WAL replay did not restore file to pre-write state")
-
-        # No pending entries should remain
-        self.assertEqual(wal2.pending_count(), 0, "Pending WAL entries remain after replay")
+            self.assertEqual(f.read(), "CORRUPTED PARTIAL WRITE -- crash happened here")
+        self.assertEqual(wal2.pending_count(), 1, "the refused entry was dropped")
 
     def test_wal_committed_entries_are_not_replayed(self):
         """Committed WAL entries should be cleaned up and not replayed."""
@@ -502,7 +498,7 @@ class TestWALCrashRecovery(unittest.TestCase):
             content = f.read()
         self.assertEqual(content, "new content successfully written")
 
-    def test_wal_new_file_removed_on_rollback(self):
+    def test_wal_new_file_is_kept_by_the_replay(self):
         """If WAL begin has no backup (new file), rollback should remove the file."""
 
         target_path = os.path.join(self.ws, "decisions", "NEW_FILE.md")
@@ -518,12 +514,11 @@ class TestWALCrashRecovery(unittest.TestCase):
         # Don't commit -- simulate crash
         wal2 = WAL(self.ws)
         replayed = wal2.replay()
-        self.assertEqual(replayed, 1)
+        self.assertEqual(replayed, 0)
+        # 5.0.4 strict rule: the file is kept (another writer may own its content); the entry stays pending
+        self.assertTrue(os.path.exists(target_path), "a file was removed by an automatic replay")
 
-        # The new file should have been removed
-        self.assertFalse(os.path.exists(target_path), "New file should be removed on WAL rollback")
-
-    def test_multiple_pending_entries_all_replayed(self):
+    def test_multiple_pending_entries_are_refused_not_written_back(self):
         """Multiple pending WAL entries should all be rolled back on replay."""
 
         file_a = os.path.join(self.ws, "decisions", "FILE_A.md")
@@ -548,12 +543,10 @@ class TestWALCrashRecovery(unittest.TestCase):
         # Replay
         wal2 = WAL(self.ws)
         replayed = wal2.replay()
-        self.assertEqual(replayed, 2)
-
+        self.assertEqual(replayed, 0)  # 5.0.4 strict rule: both targets changed, both entries stay pending
+        self.assertEqual(wal2.pending_count(), 2)
         with open(file_a, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "original A")
-        with open(file_b, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "original B")
+            self.assertEqual(f.read(), "corrupted A")
 
 
 # ===========================================================================
@@ -1108,7 +1101,7 @@ class TestPostCheckFailureRollback(unittest.TestCase):
 
 
 class TestSnapshotRestoreFidelity(unittest.TestCase):
-    """Verify that create_snapshot + restore_snapshot is bit-for-bit faithful."""
+    """Verify that create_snapshot + rewind_snapshot is bit-for-bit faithful."""
 
     def setUp(self):
         self.ws = tempfile.mkdtemp(prefix="memos_snapshot_")
@@ -1144,7 +1137,7 @@ class TestSnapshotRestoreFidelity(unittest.TestCase):
             f.write("MUTATED TASKS CONTENT")
 
         # Restore
-        restore_snapshot(self.ws, snap_dir)
+        rewind_snapshot(self.ws, snap_dir)
 
         with open(dec_path, encoding="utf-8") as f:
             restored_decisions = f.read()

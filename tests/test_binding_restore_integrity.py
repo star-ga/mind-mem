@@ -39,7 +39,7 @@ from mind_mem.apply_engine import (
     apply_proposal,
     compute_fingerprint,
     create_snapshot,
-    restore_snapshot,
+    rewind_snapshot,
     rollback,
 )
 from mind_mem.backup_restore import backup_workspace, restore_workspace
@@ -230,7 +230,7 @@ class TestRestoreKeepsLiveConfig:
             snap = create_snapshot(ws, "20261008-000000")
             assert os.path.isfile(os.path.join(snap, "mind-mem.json")), "positive control: the snapshot holds a config"
             os.remove(cfg)
-            restore_snapshot(ws, snap)
+            rewind_snapshot(ws, snap)
             assert not os.path.exists(cfg), "the snapshot's config must not land where no live config was"
         finally:
             evict_gate(ws)

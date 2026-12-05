@@ -26,7 +26,7 @@ from _write_workers import other_cas_worker, other_writer_worker
 from test_apply_rollback_rows import _decision, folders  # noqa: F401  (a fixture)
 from test_operator_rollback_integrity import _applied, _rollback
 
-from mind_mem import apply_engine
+from mind_mem import record_undo
 from mind_mem.storage import get_block_store
 
 TARGET, NEW = "D-20261201-001", "D-20261202-001"
@@ -45,17 +45,17 @@ def second_process():
 
 def _door_in_the_window(monkeypatch, pool, worker, args) -> dict:
     """Right after the later-write check passes, start *worker* in the second process and keep the window open."""
-    real, door = apply_engine.later_write_refusal, {}
+    real, door = record_undo.plan, {}
 
-    def check_then_door(ws, snap_dir):
-        got = real(ws, snap_dir)
-        if got[0] is None and "result" not in door:
+    def check_then_door(ws, journal, target):
+        got = real(ws, journal, target)
+        if "result" not in door:
             door["result"] = pool.apply_async(worker, (args,))
             door["result"].wait(WINDOW)
             door["done_inside_the_window"] = door["result"].ready()
         return got
 
-    monkeypatch.setattr(apply_engine, "later_write_refusal", check_then_door)
+    monkeypatch.setattr(record_undo, "plan", check_then_door)
     return door
 
 
@@ -94,16 +94,16 @@ def test_markdown_a_file_another_door_created_in_the_window_is_not_removed(folde
     path = folders[0]
     ts, _new_id = _applied(path, TARGET, "alpha")
     created = os.path.join(path, "decisions", "NOTES-FROM-ANOTHER-DOOR.md")
-    real = apply_engine.later_write_refusal
+    real = record_undo.plan
 
-    def check_then_new_file(ws, snap_dir):
-        got = real(ws, snap_dir)
-        if got[0] is None:  # a file no snapshot lists, created after the check: not one the apply created
+    def check_then_new_file(ws, journal, target):
+        got = real(ws, journal, target)
+        if not os.path.exists(created):  # a file no journal lists, created after the plan: not one the apply created
             with open(created, "w", encoding="utf-8") as handle:
                 handle.write("[D-20261203-001]\nStatement: Written by another door.\nStatus: active\n")
         return got
 
-    monkeypatch.setattr(apply_engine, "later_write_refusal", check_then_new_file)
+    monkeypatch.setattr(record_undo, "plan", check_then_new_file)
     ok, out = _rollback(path, ts)
     assert ok, out
     assert os.path.isfile(created), "the rollback's orphan sweep removed a file another door created in its window"

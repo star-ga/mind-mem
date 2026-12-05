@@ -341,8 +341,8 @@ class PostgresCreateMixin:
 
     def _insert_new(self, block: dict[str, Any]) -> str:
         from .admissibility import is_admissible_status
-        from .apply_writes import note_row_write
         from .block_store_postgres import _block_to_row, _sql
+        from .undo_journal_pg import capture_after, capture_before
 
         self._ensure_schema()  # type: ignore[attr-defined]
         block_id, file_path, content, metadata_json = _block_to_row(block)
@@ -358,8 +358,9 @@ class PostgresCreateMixin:
             with pool.connection() as conn:
                 with conn.transaction():
                     row = conn.execute(sql, params).fetchone()
-                    if row is not None:  # inside an apply, the row as it left it (its failed restore checks it)
-                        note_row_write(conn, self._schema, block_id)  # type: ignore[attr-defined]
+                    if row is not None:  # inside an op of an apply: journaled as created (before-image ABSENT)
+                        capture_before(conn, self._schema, block_id, None)  # type: ignore[attr-defined]
+                        capture_after(conn, self._schema, block_id)  # type: ignore[attr-defined]
         except Exception as exc:
             raise BlockStoreError(f"create_block failed for {block_id!r}: {exc}") from exc
         if row is None:

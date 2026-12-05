@@ -78,9 +78,9 @@ class TestBackendRouting:
         fake_store = MagicMock()
 
         with patch("mind_mem.apply_engine._store_for", return_value=fake_store):
-            from mind_mem.apply_engine import restore_snapshot
+            from mind_mem.apply_engine import rewind_snapshot
 
-            restore_snapshot(str(ws), "/path/to/snap")
+            rewind_snapshot(str(ws), "/path/to/snap")
             fake_store.restore.assert_called_once_with("/path/to/snap")
 
     def test_snapshot_diff_delegates_to_store(self, ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -18,7 +18,6 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
-from .apply_watch import note_door_write
 from .apply_writes import note_file_write
 from .block_cas import check_file_expect
 from .block_create import (  # noqa: F401  (the mixins are re-exported for the backend modules)
@@ -416,8 +415,6 @@ def _carry_ledgers_into(ws: str, live_dir: str, staged_dir: str) -> None:
         shutil.copy2(live_path, staged_path)
 
 
-from .record_restore import restore_records  # noqa: E402
-from .rollback_rows import apply_written_ids  # noqa: E402
 from .snapshot_orphans import _cleanup_orphans_from_manifest  # noqa: E402,F401  (moved; re-exported)
 
 #: Block-id prefix → (corpus subdir, filename) routing.
@@ -579,12 +576,12 @@ def _render_block(block: dict[str, Any]) -> str:
     return "\n".join(out) + "\n"
 
 
-def _atomic_write(path: str, text: str) -> None:
+def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     """Write ``text`` to ``path`` via a same-directory temp file + ``os.replace`` (atomic on POSIX and NTFS).
 
     Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`).
     """
-    note_file_write(path, text)  # every caller holds the file's lock here
+    note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
     os.makedirs(dir_name, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
@@ -1109,8 +1106,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     existing_text += "\n"
                 new_text = existing_text + "\n" + rendered
 
-            _atomic_write(target, new_text)
-            note_door_write(self._workspace, target, str(block_id))  # an apply that wrote this record is told
+            _atomic_write(target, new_text, stamp=(str(block_id),))  # a same-content write still gets a new write id
 
         # Any write may have added a previously-missing .md file (a new entity type): invalidate the discovery cache.
         self.invalidate_cache()
@@ -1334,8 +1330,6 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
         manifest_data = _read_manifest(snap_dir)
-        if manifest_data is not None and (written := apply_written_ids()) is not None:  # a failed apply: record by record
-            return restore_records(ws, snap_dir, manifest_data, written, receipt.entry_id)
         if manifest_data is not None:
             manifest = manifest_data.get("files", [])
             cleanup_inventory = manifest_data.get("cleanup_inventory", {})
@@ -1372,7 +1366,8 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 safe_manifest.append(rel_posix)
                 if os.path.exists(src):  # nosec — src is the resolved absolute path returned by _safe_child_path; path traversal already rejected above
                     os.makedirs(os.path.dirname(dst), exist_ok=True)  # nosec — dst validated by _safe_child_path
-                    shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
+                    with FileLock(dst):  # an explicit rewind (OPERATOR_REWIND): no door write lands in it unnamed
+                        shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
                     restored += 1
                 else:
                     # The snapshot no longer holds this file: what the ops left

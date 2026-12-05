@@ -491,9 +491,9 @@ def main() -> None:
     rp.add_argument("--input", "-i", required=True, help="Backup file path")
     rp.add_argument("--force", action="store_true", help="Overwrite existing files")
 
-    # WAL replay
-    wp = sub.add_parser("wal-replay", help="Replay pending WAL entries (crash recovery)")
-    wp.add_argument("workspace", help="Workspace path")
+    from .wal_resolve import add_commands, run_command
+
+    add_commands(sub)  # wal-replay (under the apply locks), wal-status, wal-resolve, apply-undo
 
     args = parser.parse_args()
 
@@ -526,26 +526,7 @@ def main() -> None:
             for c in result["conflicts"][:10]:
                 print(f"  {c}")
 
-    elif args.command == "wal-replay":
-        ws = os.path.abspath(args.workspace)
-        wal = WAL(ws)
-        pending, unreadable = wal._scan()
-        if pending == 0 and unreadable == 0:
-            print("No pending WAL entries. Workspace is clean.")
-        else:
-            replayed = wal.replay()
-            if replayed == pending and unreadable == 0:
-                print(f"Replayed {replayed} pending WAL entry(ies). Workspace restored to consistent state.")
-            else:
-                print(f"Replayed {replayed} of {pending} pending WAL entry(ies).")
-                if unreadable:
-                    print(f"WARNING: {unreadable} WAL entry(ies) are unreadable (truncated or corrupt) and could not be recovered.")
-                if replayed < pending:
-                    print(f"WARNING: {pending - replayed} pending entry(ies) could not be rolled back.")
-                print(f"Workspace may be inconsistent — inspect {wal.wal_dir} before continuing.")
-                raise SystemExit(1)
-
-    else:
+    elif not run_command(args):
         parser.print_help()
 
 

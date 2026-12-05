@@ -1,18 +1,14 @@
 # Copyright 2026 STARGA, Inc.
 """The write-ahead log of the apply engine (moved out of ``backup_restore``, which re-exports :class:`WAL`).
 
-Up to the 5.0.4 review a crash replay copied each pending entry's backup over
-its whole target file, so a record another door wrote into that file after
-the crash (and before the next apply replayed the log) was gone, and the
-replay reported success.
-
-An entry now carries ``records``: each record the apply's op wrote into the
-target, with the digest of what it wrote, journaled before the write lands
-(:func:`mind_mem.apply_writes.note_file_write`). A replay of a Markdown target
-puts back only those records, and only those that still hold what the op
-wrote (:func:`mind_mem.record_restore.replay_wal_entry`); every other record
-of the file stays as it is. A target that is not a ``.md`` record file goes
-back whole, as before.
+Since 5.0.4 an apply no longer writes per-op entries: its undo journal
+(:mod:`mind_mem.undo_journal`) records each record's before-image at the
+apply's first write of it. :meth:`WAL.replay` settles the journals a dead
+apply left (:func:`mind_mem.apply_undo.replay_pending`) and closes a pending
+per-op entry only when nothing of its op landed; any other entry stays
+pending and named (:mod:`mind_mem.wal_legacy`), for ``mm wal-resolve``.
+Its caller holds the workspace and database apply locks
+(``apply_engine``, ``wal_resolve``).
 """
 
 from __future__ import annotations
@@ -22,8 +18,6 @@ import os
 import shutil
 from datetime import datetime
 
-from .apply_created import note_if_absent
-from .apply_writes import open_wal_entry
 from .observability import get_logger
 
 _log = get_logger("backup_restore")
@@ -68,10 +62,8 @@ class WAL:
             "timestamp": datetime.now().isoformat(),
             "pid": os.getpid(),
             "status": "pending",
-            "records": {},  # what the op writes into the target, journaled before each write lands
         }
 
-        note_if_absent(target_path)  # inside an apply: an op that creates its target created that file
         # Save backup of target file if it exists
         if os.path.isfile(target_path):
             backup_path = os.path.join(self.wal_dir, f"{entry_id}.backup")
@@ -80,7 +72,6 @@ class WAL:
 
         with open(entry_path, "w", encoding="utf-8") as f:
             json.dump(entry, f, indent=2)
-        open_wal_entry(entry_path)  # inside an apply, its next writes journal their records here
         return entry_id
 
     def commit(self, entry_id: str) -> None:
@@ -102,55 +93,39 @@ class WAL:
             os.unlink(entry_path)
 
     def rollback(self, entry_id: str) -> bool:
-        """Rollback a pending WAL entry, restoring the backup."""
+        """Close a pending entry only when nothing of its op landed (the strict rule of :mod:`mind_mem.wal_legacy`).
+
+        Up to 5.0.3 this copied the backup over the whole target. A target
+        that differs from the copy is never written back: the entry stays
+        pending with ``replay_refused`` naming the records. False then.
+        """
+        from .wal_legacy import replay_legacy_entry
+
         entry_path = os.path.join(self.wal_dir, f"{entry_id}.json")
         if not os.path.isfile(entry_path):
             return False
-
         with open(entry_path, "r", encoding="utf-8") as f:
             entry = json.load(f)
-
-        target = os.path.realpath(os.path.join(self.workspace, entry["target"]))
-        ws_real = os.path.realpath(self.workspace)
-        if not target.startswith(ws_real + os.sep):
+        target = os.path.realpath(os.path.join(self.workspace, str(entry.get("target", ""))))
+        if not target.startswith(os.path.realpath(self.workspace) + os.sep):
             _log.error("wal_rollback_blocked", entry_id=entry_id, reason="target escapes workspace")
-            os.unlink(entry_path)
             return False
-        backup = entry.get("backup")
-
-        if backup:
-            backup_path = os.path.join(self.wal_dir, backup)
-            if os.path.isfile(backup_path):
-                shutil.copy2(backup_path, target)
-                os.unlink(backup_path)
-        elif os.path.isfile(target):
-            # No backup means the file was new — remove it
-            os.unlink(target)
-
-        os.unlink(entry_path)
-        _log.info("wal_rollback", entry_id=entry_id, target=entry["target"])
-        return True
+        return replay_legacy_entry(self, entry_id, entry_path, entry, target)
 
     def replay(self) -> int:
-        """Replay any pending WAL entries (crash recovery).
+        """Crash recovery, under the apply locks: settle the undo journals, then each pending per-op entry (strict rule).
 
-        Pending entries indicate a crash during write. A ``.md`` target gets
-        back the records the crashed op wrote, and only those that still
-        hold what it wrote; any other target is rolled back whole.
-
-        Returns the number of entries that were **actually** rolled back.
-        A ``rollback`` that restored nothing (missing entry file, target
-        escaping the workspace) is not counted and is logged as a
-        failure, so a caller cannot report "workspace restored" over a
-        half-written file that was never touched.
+        Returns the number of journals settled and entries closed. A refused
+        entry is logged and stays pending, named, for ``mm wal-resolve``.
         """
-        from .record_restore import replay_wal_entry
+        from .apply_undo import replay_pending
 
-        replayed = 0
-        failed = 0
+        settled, still = replay_pending(self.workspace)
+        for why in still:
+            _log.error("undo_journal_pending", reason=why)
+        replayed, failed = settled, len(still)
         if not os.path.isdir(self.wal_dir):
-            return 0
-
+            return replayed
         for fname in sorted(os.listdir(self.wal_dir)):
             if not fname.endswith(".json"):
                 continue
@@ -159,22 +134,15 @@ class WAL:
                 with open(entry_path, "r", encoding="utf-8") as f:
                     entry = json.load(f)
             except (json.JSONDecodeError, OSError) as exc:
-                # A WAL record truncated by the very crash this log exists
-                # to recover from must not vanish silently — recovery for
-                # that entry is impossible, so say so.
+                # A WAL record truncated by the very crash this log exists to recover from must not vanish silently.
                 failed += 1
                 _log.error("wal_entry_unreadable", entry=fname, error=str(exc))
                 continue
-
-            if entry.get("status") == "pending":
-                entry_id = entry.get("id", fname[:-5])
-                if replay_wal_entry(self, entry_id):  # a .md target record by record; any other target whole
+            if isinstance(entry, dict) and entry.get("status") == "pending":
+                if self.rollback(str(entry.get("id", fname[:-5]))):
                     replayed += 1
-                    _log.info("wal_replay_rollback", entry_id=entry_id)
                 else:
                     failed += 1
-                    _log.error("wal_replay_failed", entry_id=entry_id, entry=fname)
-
         if replayed or failed:
             _log.info("wal_replay_complete", entries=replayed, failed=failed)
         return replayed

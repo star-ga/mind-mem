@@ -1,57 +1,24 @@
 # Copyright 2026 STARGA, Inc.
-"""An operator rollback holds the write locks of what it restores from its later-write check through the restore.
+"""The locks an undo holds from its plan through its writes, and the Postgres write gate.
 
-Up to the 5.0.4 review ``apply_engine.rollback`` checked that nothing the
-restore touches changed after the apply (``apply_state.later_write_refusal``)
-and then restored, with no lock between the two steps. A door that wrote in
-between lost its write, and the rollback reported success:
-
-* Markdown: a decision another door wrote into the restored file was gone
-  (the file went back whole), and a new file another door created in a
-  snapshotted folder would have been removed as an orphan.
-* Postgres: a landed row another door rewrote went back to its before-image.
-
-:func:`restore_window` is entered before the check and left after the
-restore:
-
-* Markdown: it holds ``FileLock`` of every file the restore rewrites or
-  removes, the lock each door's write of that file takes, and it limits the
-  orphan sweep to the files the apply created (``APPLIED_STATE.json``), so a
-  file created by another door is never removed.
-* Postgres: it holds the write gate (:func:`mind_mem.rollback_rows.write_gate_key`)
-  alone; every row write and delete holds it shared in its transaction.
-
-A lock that is not free within ``ROLLBACK_LOCK_WAIT`` refuses the rollback
-before anything changes.
+Up to the 5.0.4 review an operator rollback checked for later writes and
+then restored, with no lock between the two steps, and took its paths from
+the snapshot manifest. Since 5.0.4 every undo (``record_undo.undo_records``)
+holds the file lock of every file in the apply's undo journal, and on
+Postgres the write gate alone (:func:`_write_gate`; every row write and
+delete holds it shared), from its plan through its writes.
+:func:`restore_window` takes those paths from the sealed journal of a
+snapshot, for a caller that needs the window without an undo.
 """
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from typing import Any
 
-from .apply_state import _KEPT_LIVE, ROLLBACK_LOCK_WAIT, _load
-from .mind_filelock import FileLock, LockTimeout
-
-
-def _restored_files(ws: str, snap_dir: str, created: list[str]) -> list[str]:
-    """Every file the restore of *snap_dir* rewrites (its manifest) or removes (the files the apply created), sorted."""
-    from .block_store import _read_manifest
-    from .corpus_registry import is_ledger_target
-
-    manifest = _read_manifest(snap_dir) or {}
-    rels = {str(f) for f in manifest.get("files", [])} | set(created)
-    paths = []
-    for rel in rels:
-        if os.path.basename(rel) in _KEPT_LIVE or is_ledger_target(ws, rel):
-            continue
-        path = os.path.realpath(os.path.join(ws, rel))
-        if path.startswith(os.path.realpath(ws) + os.sep) and os.path.isdir(os.path.dirname(path)):
-            paths.append(path)
-    return sorted(paths)
+from .mind_filelock import LockTimeout
 
 
 @contextmanager
@@ -74,22 +41,17 @@ def _write_gate(target: Any, wait: float) -> Iterator[None]:
 
 @contextmanager
 def restore_window(ws: str, snap_dir: str) -> Iterator[str | None]:
-    """Hold what the rollback of *snap_dir* restores against every other door; yields a refusal when a lock is not free."""
-    from .apply_state import _reader
-    from .snapshot_orphans import only_orphans
+    """Hold the locks of the undo of *snap_dir*'s apply (paths from its sealed journal); yields a refusal when one is not free."""
+    from .apply_undo import _target, _with_rows
+    from .record_undo import UndoWindowBusy, window
+    from .undo_journal import load_sealed
 
-    state, _reason = _load(snap_dir)
-    created = sorted((state or {}).get("orphans", {}))
-    with ExitStack() as held:
-        try:
-            reader, postgres = _reader(ws)
-            if postgres:
-                held.enter_context(_write_gate(reader, ROLLBACK_LOCK_WAIT))
-            else:
-                for path in _restored_files(ws, snap_dir, created):
-                    held.enter_context(FileLock(path, timeout=ROLLBACK_LOCK_WAIT))
-                held.enter_context(only_orphans(created))
-        except (LockTimeout, OSError) as exc:
-            yield f"another door holds a lock on what the rollback restores ({exc})"
-            return
-        yield None
+    journal, why = load_sealed(snap_dir)
+    if journal is None:
+        yield why
+        return
+    try:
+        with window(ws, _with_rows(ws, journal), _target(ws)):
+            yield None
+    except UndoWindowBusy as exc:
+        yield f"another door holds a lock on what the rollback restores ({exc})"

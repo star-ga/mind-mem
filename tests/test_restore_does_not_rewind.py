@@ -31,7 +31,7 @@ every snapshot walk filters on it, ``block_store._build_manifest`` *refuses*
 a file list naming one (so a walk that forgets cannot produce a rewindable
 artifact), the orphan sweep refuses to delete one, and both restore readers
 refuse to overwrite one. Then the restore itself runs inside
-``admit_batch`` — opened in ``restore_snapshot``, the single function every
+``admit_batch`` — opened in ``rewind_snapshot``, the single function every
 apply-engine restore goes through, so a caller cannot restore without
 recording it.
 
@@ -62,7 +62,7 @@ from mind_mem.apply_engine import (
     RESTORE_VERB,
     ROLLBACK_VERB,
     create_snapshot,
-    restore_snapshot,
+    rewind_snapshot,
     rollback,
     write_receipt,
 )
@@ -209,7 +209,7 @@ class TestTheChainIsMonotoneAcrossARestore:
         assert after_write == (2, 2), f"the post-snapshot write did not reach the ledgers: {after_write}"
         assert block_is_readable(workspace, "D-20260902-002")
 
-        restore_snapshot(workspace, snap_dir)
+        rewind_snapshot(workspace, snap_dir)
 
         after_restore = authorisation_lengths(workspace)
         total_after_restore = chain_lengths(workspace)
@@ -270,7 +270,7 @@ class TestTheChainIsMonotoneAcrossARestore:
         # restore, so "it was withdrawn" is a real event.
         assert block_is_readable(workspace, "D-20260902-002")
 
-        restore_snapshot(workspace, snap_dir)
+        rewind_snapshot(workspace, snap_dir)
 
         assert not block_is_readable(workspace, "D-20260902-002"), "fixture no longer exercises a withdrawal"
         rows = restore_rows(workspace, RESTORE_VERB)
@@ -356,7 +356,7 @@ class TestLedgersAreStructurallyOutsideTheSnapshot:
         orphan = Path(workspace, "memory", "ORPHAN.md")
         orphan.write_text("# orphan\n", encoding="utf-8")
 
-        restore_snapshot(workspace, snap_dir)
+        rewind_snapshot(workspace, snap_dir)
 
         assert not orphan.exists(), "the orphan sweep did not run — the ledger assertion below would be vacuous"
         assert os.path.isfile(os.path.join(workspace, EVIDENCE_REL)), "the sweep deleted the evidence chain"
@@ -388,9 +388,9 @@ class TestPre502ArtifactsCannotRewindEither:
         # seam is gated (``admission.require_restore_admission``) a direct
         # ``store.restore`` raises before it reads the manifest, which would
         # make the ledger assertions below vacuous — they would pass because
-        # nothing ran. ``restore_snapshot`` is the one opener, so this test
+        # nothing ran. ``rewind_snapshot`` is the one opener, so this test
         # measures the reader refusal over a manifest a real restore read.
-        restore_snapshot(workspace, str(snap_dir))
+        rewind_snapshot(workspace, str(snap_dir))
 
         # Positive control: the non-ledger entry in the SAME manifest was
         # restored, so the restore genuinely ran over this manifest.
@@ -522,13 +522,13 @@ class TestTheRestoreIsRecorded:
         before = len(restore_rows(workspace, RESTORE_VERB))
         assert before == 0, "a RESTORE row exists before any restore ran"
 
-        restore_snapshot(workspace, snap_dir)
+        rewind_snapshot(workspace, snap_dir)
 
         rows = restore_rows(workspace, RESTORE_VERB)
         assert len(rows) == 1, f"expected exactly one RESTORE row, got {len(rows)}"
         meta = rows[0]["metadata"]
         assert rows[0]["action"] == EvidenceAction.ROLLBACK.value
-        assert meta["door"] == "apply_engine.restore_snapshot"
+        assert meta["door"] == "apply_engine.rewind_snapshot"
         assert meta["snapshot"] == "20260902-140000"
         assert meta["manifest_source"] == "manifest"
 
@@ -587,7 +587,7 @@ class TestTheRestoreIsRecorded:
     def test_a_restore_inside_an_open_proposal_scope_records_and_restores_the_outer_receipt(self, workspace: str) -> None:
         """The apply engine rolls back from INSIDE its own proposal scope.
 
-        ``_apply_proposal_locked`` calls ``restore_snapshot`` on the op-failure
+        ``_apply_proposal_locked`` calls ``rewind_snapshot`` on the op-failure
         and post-check-failure branches, both of which sit inside the open
         ``admit_proposal``. So the new scope nests. Two things have to hold or
         putting the record here breaks the apply path it is meant to cover:
@@ -606,7 +606,7 @@ class TestTheRestoreIsRecorded:
             # Positive control: the proposal receipt is the open one, so the
             # "restored afterwards" assertion below is about a real change.
             assert current_admission() is proposal_receipt
-            restore_snapshot(workspace, snap_dir)
+            rewind_snapshot(workspace, snap_dir)
             assert current_admission() is proposal_receipt, "the nested scope did not hand the proposal receipt back"
             # And the outer scope still authorises writes, which is the thing
             # a broken hand-back would actually break.
@@ -618,7 +618,7 @@ class TestTheRestoreIsRecorded:
     def test_a_restore_the_gate_refuses_does_not_happen(self, workspace: str, monkeypatch: pytest.MonkeyPatch) -> None:
         """Fail closed: an unrecordable restore is refused, not performed.
 
-        The whole point of putting the scope in ``restore_snapshot`` is that
+        The whole point of putting the scope in ``rewind_snapshot`` is that
         recording is not optional. If it were best-effort, a workspace whose
         gate is broken would silently get the 5.0.1 behaviour back.
         """
@@ -637,7 +637,7 @@ class TestTheRestoreIsRecorded:
         monkeypatch.setattr("mind_mem.governance_gate.get_gate", lambda ws: RefusingGate())
 
         with pytest.raises(GovernanceBypassError):
-            apply_engine.restore_snapshot(workspace, snap_dir)
+            apply_engine.rewind_snapshot(workspace, snap_dir)
 
         assert block_is_readable(workspace, "D-20260902-002"), "the restore ran despite the gate refusing it"
 
@@ -729,7 +729,7 @@ class TestMutationTwin:
         clean_manifest = json.loads(Path(clean_snap, "MANIFEST.json").read_text(encoding="utf-8"))["files"]
         assert EVIDENCE_REL not in clean_manifest, "the filter was already off before the mutation"
         before_clean = chain_lengths(workspace)
-        restore_snapshot(workspace, clean_snap)
+        rewind_snapshot(workspace, clean_snap)
         assert chain_lengths(workspace)[0] >= before_clean[0], "the unmutated restore already rewound the chain"
 
         monkeypatch.setattr(block_store_mod, "is_ledger_path", lambda rel: False)
@@ -744,7 +744,7 @@ class TestMutationTwin:
         write_governed_block(workspace, "D-20260902-002")
 
         with pytest.raises(EvidenceChainCompromisedError) as excinfo:
-            restore_snapshot(workspace, snap_dir)
+            rewind_snapshot(workspace, snap_dir)
 
         assert "append-only history was rewritten" in str(excinfo.value), (
             "with the filter disabled the restore failed for some other reason — the guard under "
@@ -770,7 +770,7 @@ class TestMutationTwin:
         monkeypatch.setattr(block_store_mod, "is_ledger_target", lambda *args, **kwargs: False)
 
         with pytest.raises(EvidenceChainCompromisedError):
-            restore_snapshot(workspace, snap_dir)
+            rewind_snapshot(workspace, snap_dir)
 
         # The mutation's own effect, unchanged: the sweep really did take the
         # ledger. The raise above is the scope failing to close over a chain

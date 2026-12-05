@@ -16,7 +16,7 @@ and delete gates already closed at that same seam::
 A governed block died and neither ledger moved.
 
 ``tests/test_governed_restore_seam.py`` covers the Markdown seam in depth and
-pins ``apply_engine.restore_snapshot`` as the only opener. **This file covers
+pins ``apply_engine.rewind_snapshot`` as the only opener. **This file covers
 the other axis: the store-shape matrix.** A ``BlockStore`` is whatever
 ``storage.get_block_store`` returns — Markdown, encrypted, Postgres, the
 replica adapter, the shard fan-out — and the invariant is worth nothing if it
@@ -50,7 +50,7 @@ from _restore_scope import restoring
 from _write_path_scan import RESTORE_ENFORCEMENT_EXEMPT, iter_source_files, scan_restore_defs
 
 from mind_mem.admission import UngatedRestoreError
-from mind_mem.apply_engine import RESTORE_VERB, create_snapshot, restore_snapshot
+from mind_mem.apply_engine import RESTORE_VERB, create_snapshot, rewind_snapshot
 from mind_mem.block_store import BlockStoreError, MarkdownBlockStore
 from mind_mem.block_store_encrypted import EncryptedBlockStore
 from mind_mem.block_store_postgres import PostgresBlockStore
@@ -351,7 +351,7 @@ class TestAnAdmittedRestoreStillWorks:
         snap_dir, ws = live_snapshot
         assert restore_rows(ws) == []
 
-        restore_snapshot(ws, snap_dir)
+        rewind_snapshot(ws, snap_dir)
 
         store = get_block_store(ws)
         assert store.get_by_id("D-20260902-002") is None, "the sanctioned restore did not withdraw the block"

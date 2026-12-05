@@ -3,7 +3,7 @@
 
 ``restore`` is the third mutation on a store, beside ``write_block`` and
 ``delete_block``, and until 5.0.2 it was the only one held up by convention:
-every sanctioned caller went through ``apply_engine.restore_snapshot``, and
+every sanctioned caller went through ``apply_engine.rewind_snapshot``, and
 nothing made a caller that did not fail. It is checked at the seam now, so a
 test that exercises restore mechanics has to open the scope the sanctioned
 caller opens.
@@ -35,7 +35,7 @@ def restoring(
     block_ids: Sequence[str] = ("D-001",),
     actor: str = "pytest",
 ) -> Iterator[None]:
-    """Open the batch RESTORE scope ``apply_engine.restore_snapshot`` opens.
+    """Open the batch RESTORE scope ``apply_engine.rewind_snapshot`` opens.
 
     Args:
         workspace: Workspace the gate is keyed on. A bare ``tmp_path`` is

@@ -13,7 +13,7 @@ the snapshot → mutate → restore round-trip, while files under
 append-only observability (reports, logs) isn't clobbered by rollback.
 
 The test uses the apply-engine's public ``create_snapshot`` +
-``restore_snapshot`` APIs directly so it exercises the real snapshot
+``rewind_snapshot`` APIs directly so it exercises the real snapshot
 scope, not a re-implementation.
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from mind_mem.apply_engine import create_snapshot, restore_snapshot
+from mind_mem.apply_engine import create_snapshot, rewind_snapshot
 
 
 @pytest.fixture
@@ -65,7 +65,7 @@ class TestAtomicityMaintenanceScope:
         # before the apply commits.
         state.write_text(json.dumps({"hash": "crashed-mid-apply", "seen": ["block-a", "block-b", "block-c"]}), encoding="utf-8")
 
-        restore_snapshot(str(ws), snap_dir)
+        rewind_snapshot(str(ws), snap_dir)
 
         # The tracked state file must be restored to pre-apply content —
         # otherwise the "block-c already seen" hash survives the rollback
@@ -89,14 +89,14 @@ class TestAtomicityMaintenanceScope:
         snap_dir = create_snapshot(str(ws), "20260420-000001")
         report.write_text("pre-snapshot line\nappended-during-apply\n", encoding="utf-8")
 
-        restore_snapshot(str(ws), snap_dir)
+        rewind_snapshot(str(ws), snap_dir)
 
         # Restore must NOT revert the append — the append-only semantic
         # is that rollback preserves whatever was written after the
         # snapshot, because those entries are signal (errors logged during
         # the failed apply, validation progress, etc.).
         assert "appended-during-apply" in report.read_text(encoding="utf-8"), (
-            "append-only file was reverted by restore_snapshot — atomicity exclusion rule violated"
+            "append-only file was reverted by rewind_snapshot — atomicity exclusion rule violated"
         )
 
     def test_restore_creates_missing_tracked_file(self, ws: Path) -> None:
@@ -115,7 +115,7 @@ class TestAtomicityMaintenanceScope:
         # Simulate Stage B deleting the state file before crashing.
         state.unlink()
 
-        restore_snapshot(str(ws), snap_dir)
+        rewind_snapshot(str(ws), snap_dir)
 
         assert state.exists(), "deleted tracked file was not recreated on restore"
         assert json.loads(state.read_text(encoding="utf-8")) == {"hash": "original"}

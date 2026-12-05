@@ -23,7 +23,7 @@ from _write_workers import other_delete_worker, other_writer_worker, warm_worker
 from test_apply_rollback_rows import _apply, _rows, _stage, folders  # noqa: F401  (a fixture)
 from test_restore_does_not_rewind import restore_rows
 
-from mind_mem import apply_engine, apply_writes
+from mind_mem import apply_engine, record_undo
 from mind_mem.apply_engine import RESTORE_VERB
 from mind_mem.governance_gate import GovernanceGate
 from mind_mem.storage import get_block_store
@@ -138,18 +138,18 @@ def test_no_door_write_lands_between_the_restore_record_and_the_restore(folders,
     """A door that writes right after the RESTORE record's read waits for the restore, so the record and the reply agree."""
     path = folders[0]
     proposal_id, new_id = _stage(path, TARGET, "alpha")
-    real, door = apply_writes.later_writes, {}
+    real, door = record_undo.plan, {}
 
-    def read_then_door(ws, ids):
-        got = real(ws, ids)
-        if ids and "result" not in door:  # the failed apply's restore: another door writes now
+    def read_then_door(ws, journal, target):
+        got = real(ws, journal, target)
+        if journal.records and "result" not in door:  # the failed apply's undo planned: another door writes now
             block = get_block_store(path).get_by_id(TARGET)
             door["result"] = second_process.apply_async(other_writer_worker, ((path, {**block, "Rationale": EDIT}),))
             door["result"].wait(3)
             door["landed_in_window"] = door["result"].ready()
         return got
 
-    monkeypatch.setattr(apply_writes, "later_writes", read_then_door)
+    monkeypatch.setattr(record_undo, "plan", read_then_door)
     _post_check_fails_after(monkeypatch, lambda: None)
     ok, message = _apply(path, proposal_id)
     assert not ok, message

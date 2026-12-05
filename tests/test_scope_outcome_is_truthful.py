@@ -395,7 +395,7 @@ class TestFailedAndSuccessfulAreDistinguishable:
 #: Calls that withdraw work already done. A call to one of these after
 #: the admission scope has closed is the defect, whatever the branch
 #: around it looks like, because the close record is already sealed.
-WITHDRAWAL_CALLS = frozenset({"restore_snapshot"})
+WITHDRAWAL_CALLS = frozenset({"restore_snapshot", "undo_failed_apply", "rewind_snapshot"})
 
 #: The scope whose body must never be left by ``return``.
 SCOPE_OPENER = "admit_proposal"

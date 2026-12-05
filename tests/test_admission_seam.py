@@ -984,7 +984,7 @@ class TestCloseRecordShape:
 
         This is why the close record does not reuse its scope's verb the
         way the delete side's two phases share ``DELETE``: callers already
-        count by verb — ``restore_snapshot`` opens a ``RESTORE`` batch and
+        count by verb — ``rewind_snapshot`` opens a ``RESTORE`` batch and
         its caller asserts exactly one ``RESTORE`` row — and reusing the
         verb would have doubled every such count with no caller changed.
         """

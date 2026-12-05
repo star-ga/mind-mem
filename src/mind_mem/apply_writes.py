@@ -1,45 +1,27 @@
 # Copyright 2026 STARGA, Inc.
-"""What a running apply wrote, record by record, so its restore never puts a record back over a later write.
+"""The capture hook of every Markdown corpus write: the apply's undo journal and the records' write ids, under the write's lock.
 
-Up to the 5.0.4 review a failed apply put back the before-image of every
-record it wrote. A record another door rewrote after the apply wrote it (a
-CAS write that passed its stale check, during the post-check subprocesses)
-went back to its state before the apply, the other door had been told its
-write succeeded, and nothing said so.
+``block_store._atomic_write`` calls :func:`note_file_write` for every ``.md``
+file it replaces, while the caller holds that file's lock. For each record
+whose text the write changes (and each id the caller names), in this order:
 
-During an apply every write notes the digest of the record as the apply left
-it, under the write's own lock:
+1. inside an op of a running apply, the journal line (before-image at the
+   apply's first write of the record, digest and write id it leaves) is
+   written and fsynced (:func:`mind_mem.undo_journal.capture_file`);
+2. the record gets a new write id (:mod:`mind_mem.write_ids`);
+3. the caller replaces the file.
 
-* Markdown: :func:`note_file_write` runs in ``block_store._atomic_write``,
-  which every corpus writer calls while it holds the file's lock. It notes
-  each record the write changes, and it journals the same digests into the
-  apply's open WAL entry before the file is replaced, so a crash replay can
-  tell the apply's records from records written after the crash.
-* Postgres: :func:`note_row_write` runs in the write's transaction, after the
-  upsert, on the row the transaction holds. With the digest it keeps the
-  row's ``xmin`` (the transaction that wrote it), so a later write of the
-  same content by another door still differs. On Markdown such a write is
-  reported by the door itself (:mod:`mind_mem.apply_watch`).
-
-The restore asks :func:`later_in_text` (Markdown, under the file lock) and
-:func:`later_rows` (Postgres, on rows locked ``FOR UPDATE``) which of the
-records the apply wrote no longer hold what it wrote. Those records stay as
-the other door left them; :func:`note_kept` names them, the RESTORE record
-carries them (:func:`later_writes`, read before the restore) and the reply of
-the failed apply names them (:func:`with_kept_note`).
+:func:`note_kept`, :func:`kept_ids` and :func:`with_kept_note` name the records
+an undo left as another writer wrote them.
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 from collections.abc import Iterable
 from typing import Any
-
-from .apply_created import note_created
-from .apply_watch import later_by_doors, watch_records
 
 _HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 _NEXT = re.compile(r"^\[[A-Z]+-")
@@ -80,164 +62,36 @@ def _digest(segment: str | None) -> str:
     return hashlib.sha256("\n".join(line.rstrip() for line in lines).encode("utf-8")).hexdigest()[:32]
 
 
-def note_file_write(path: str, text: str) -> None:
-    """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): mark pending 5.0.3 entries; in an apply, note it."""
+def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
+    """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): journal the changed records, then stamp ids."""
     if not path.endswith(".md"):
         return
-    from .wal_legacy import mark_door_write
+    from . import undo_journal, write_ids
 
-    mark_door_write(path, text)  # a pending 5.0.3 entry of this file learns that a door wrote it after its op
-    state = _state()
-    if state is None:
-        return
     real = os.path.realpath(path)
     try:
         with open(real, encoding="utf-8") as handle:
-            before = record_segments(handle.read())
+            before_text, existed = handle.read(), True
     except FileNotFoundError:
-        before = {}
-        note_created(real)  # a file this apply creates: its failed-apply sweep may remove it
-    after = record_segments(text)
-    changed = {bid: _digest(after.get(bid)) for bid in set(before) | set(after) if before.get(bid) != after.get(bid)}
-    if not changed:
+        before_text, existed = "", False
+    except (OSError, ValueError):  # unreadable: the write ids of its records become unknown (conservative)
+        before_text, existed = "", os.path.exists(real)
+    before, after = record_segments(before_text), record_segments(text)
+    changed = {bid for bid in before.keys() | after.keys() if before.get(bid) != after.get(bid)} | (set(stamp) & after.keys())
+    if not changed and existed:
         return
-    state.setdefault("wrote", {}).update({(real, bid): digest for bid, digest in changed.items()})
-    watch_records(real, set(changed))  # a later same-content write of these records by another door is reported back
-    _journal(state.get("wal_entry"), real, changed, state.get("watch_token"))
-
-
-def _journal(entry_path: str | None, real: str, changed: dict[str, str], watch: str | None) -> None:
-    """Add *changed* (and the apply's watch, where doors report later writes of them) to the open WAL entry of *real*."""
-    if not entry_path or not os.path.isfile(entry_path):
-        return
-    with open(entry_path, encoding="utf-8") as handle:
-        entry = json.load(handle)
-    workspace = os.path.dirname(os.path.dirname(entry_path))
-    if entry.get("status") != "pending" or os.path.realpath(os.path.join(workspace, str(entry.get("target", "")))) != real:
-        return
-    entry.setdefault("records", {}).update(changed)
-    if watch:
-        entry["watch"] = watch  # a crash replay keeps each record a door wrote after this op, same content or not
-    tmp = entry_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(entry, handle, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, entry_path)
-
-
-def open_wal_entry(entry_path: str) -> None:
-    """Inside an apply, name the WAL entry its next writes journal into (``WAL.begin``)."""
-    state = _state()
-    if state is not None:
-        state["wal_entry"] = entry_path
-
-
-def _row_digest(row: dict[str, Any] | None) -> str:
-    """The row's content digest and the id of the transaction that wrote it (``xmin``): a later same-content write differs."""
-    from .block_cas import record_digest
-    from .block_store_postgres import _row_to_block
-
-    if row is None:
-        return ""
-    fields = dict(row)
-    xmin = fields.pop("row_xmin", "")
-    return f"{record_digest(_row_to_block(fields))}:{xmin}"
-
-
-def _select_rows(conn: Any, schema: str, ids: list[str], lock: bool) -> dict[str, dict[str, Any]]:
-    import psycopg
-
-    from .block_store_postgres import _sql
-
-    sql = (
-        "SELECT id, file_path, content, metadata, created_at, updated_at, active, xmin::text AS row_xmin FROM {s}.blocks WHERE id = ANY(%s)"
-    )
-    with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-        rows = cur.execute(_sql(schema, sql + (" FOR UPDATE" if lock else "")), (ids,)).fetchall()
-    return {str(row["id"]): row for row in rows}
-
-
-def note_row_write(conn: Any, schema: str, block_id: str) -> None:
-    """Inside an apply and the write's transaction, after the upsert: note the row as the apply left it."""
-    state = _state()
-    if state is not None:
-        row = _select_rows(conn, schema, [str(block_id)], False).get(str(block_id))
-        state.setdefault("wrote", {})[("", str(block_id))] = _row_digest(row)
-
-
-def _wrote(ids: Iterable[str], where: str) -> dict[str, str]:
-    wrote = (_state() or {}).get("wrote", {})
-    return {bid: wrote[(where, bid)] for bid in ids if (where, bid) in wrote}
-
-
-def later_in_text(path: str, live: str, ids: Iterable[str]) -> set[str]:
-    """The ids of *ids* the apply wrote into *path* whose record in *live* is no longer what it wrote."""
-    real = os.path.realpath(path)
-    wrote = _wrote(ids, real)
-    if not wrote:
-        return set()
-    segments = record_segments(live)
-    by_doors = later_by_doors(real)  # written again by another door, also with the same text
-    return {bid for bid, digest in wrote.items() if _digest(segments.get(bid)) != digest or bid in by_doors}
-
-
-def later_rows(conn: Any, schema: str, ids: Iterable[str]) -> set[str]:
-    """The ids of *ids* whose row (locked ``FOR UPDATE`` here) is no longer what the apply wrote."""
-    wrote = _wrote(ids, "")
-    if not wrote:
-        return set()
-    rows = _select_rows(conn, schema, sorted(wrote), True)
-    return {bid for bid, digest in wrote.items() if _row_digest(rows.get(bid)) != digest}
-
-
-def later_writes(ws: str, ids: Iterable[str] | None) -> list[str]:
-    """Read before a restore: the ids of *ids* that another door wrote after the apply wrote them."""
-    state = _state()
-    if state is None or ids is None:
-        return []
-    ids = set(ids)
-    out: set[str] = set()
-    by_file: dict[str, set[str]] = {}
-    for where, bid in state.get("wrote", {}):
-        if bid in ids:
-            by_file.setdefault(where, set()).add(bid)
-    for where, bids in by_file.items():
-        if where == "":
-            out |= _later_rows_read(ws, bids)
-            continue
-        try:
-            with open(where, encoding="utf-8") as handle:
-                live = handle.read()
-        except FileNotFoundError:
-            live = ""
-        out |= later_in_text(where, live, bids)
-    return note_kept(out)
-
-
-def _later_rows_read(ws: str, ids: set[str]) -> set[str]:
-    from .apply_engine import _store_for
-    from .rollback_rows import _postgres_target
-
-    target = _postgres_target(_store_for(ws))
-    wrote = _wrote(ids, "")
-    if target is None or not wrote:
-        return set()
-    with target._get_pool().connection() as conn:
-        rows = _select_rows(conn, target._schema, sorted(wrote), False)
-    return {bid for bid, digest in wrote.items() if _row_digest(rows.get(bid)) != digest}
+    new_wids = {bid: write_ids.new_id() for bid in sorted(changed & after.keys())}
+    trail = len(before_text) - len(before_text.rstrip("\n"))
+    undo_journal.capture_file(real, existed, before, after, write_ids.read(real), new_wids, trail)  # (1) journal line, fsynced
+    write_ids.stamp(real, new_wids, changed - after.keys())  # (2) write ids; (3) the caller replaces the file
 
 
 def note_kept(ids: Iterable[str]) -> list[str]:
     """Inside an apply: these records stay as another door wrote them; its restore leaves them. Returns them, sorted."""
-    from .rollback_rows import note_taken_by_another_writer
-
     kept = sorted(set(ids))
     state = _state()
     if state is not None and kept:
         state.setdefault("kept", set()).update(kept)
-        for bid in kept:
-            note_taken_by_another_writer(bid)
     return kept
 
 
@@ -247,7 +101,7 @@ def kept_ids() -> list[str]:
 
 
 def with_kept_note(message: str) -> str:
-    """*message*, naming each record a failed apply's restore left as another door wrote it."""
+    """*message*, naming each record a failed apply's undo left as another writer wrote it."""
     kept = kept_ids()
     if not kept:
         return message

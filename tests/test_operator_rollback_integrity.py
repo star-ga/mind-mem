@@ -23,8 +23,8 @@ import pytest
 from test_apply_rollback_rows import _apply, _rows, _seed, _stage, folders  # noqa: F401  (a fixture: two folders on one schema)
 
 from mind_mem import apply_engine
-from mind_mem.apply_state import STATE_FILE
 from mind_mem.storage import get_block_store
+from mind_mem.undo_journal import SEALED as STATE_FILE
 
 TARGET, OTHER = "D-20261201-001", "D-20261201-002"
 
@@ -95,15 +95,12 @@ def test_a_rollback_never_removes_a_record_written_after_the_apply(folders) -> N
     _seed(path, [("D-20261203-001", "Written by another door after the apply.")])
     ok, out = _rollback(path, ts)
     assert _status(path, "D-20261203-001") == "active", "the rollback removed a record written after the apply"
-    if len(folders) == 1:  # Markdown restores whole files: the file changed, so the rollback is refused
-        assert not ok and "decisions/DECISIONS.md changed after this apply" in out, out
-        assert _status(path, new_id) == "active"
-    else:  # Postgres takes back only the rows the apply landed
-        assert ok, out
-        assert _status(path, new_id) is None and _status(path, TARGET) == "active"
+    # Both stores take back only the records the apply wrote (5.0.4): an unrelated record in the same file no longer blocks.
+    assert ok, out
+    assert _status(path, new_id) is None and _status(path, TARGET) == "active"
 
 
-@pytest.mark.parametrize("folders", ["markdown", "postgres"], indirect=True)
+@pytest.mark.parametrize("folders", ["markdown"], indirect=True)  # on Postgres the journal rows live in apply_undo, not in the file
 def test_a_rollback_that_would_change_nothing_is_refused(folders) -> None:
     path = folders[0]
     ts, new_id = _applied(path, TARGET, "alpha")
@@ -111,7 +108,7 @@ def test_a_rollback_that_would_change_nothing_is_refused(folders) -> None:
     with open(state_path, encoding="utf-8") as handle:
         state = json.load(handle)
     with open(state_path, "w", encoding="utf-8") as handle:
-        json.dump({**state, "changed": False}, handle)
+        json.dump({**state, "records": []}, handle)
     before = _rows(path)
     ok, out = _rollback(path, ts)
     assert not ok and "would change nothing" in out, out
@@ -138,15 +135,10 @@ def test_two_applies_in_one_second_get_two_snapshots_and_roll_back_apart(folders
         with psycopg.connect(os.environ["MIND_MEM_TEST_PG_DSN"]) as conn:
             snaps = [r[0] for r in conn.execute(f"SELECT snap_id FROM {schema}.snapshots ORDER BY snap_id").fetchall()]
         assert snaps == [ts_a, ts_b], "one snapshot replaced the other"
-    if len(folders) == 1:  # one Markdown file holds both: the older apply goes back only after the later one
-        ok, out = _rollback(path_a, ts_a)
-        assert not ok and "changed after this apply" in out, out
-        assert _rollback(path_b, ts_b)[0] and _status(path_b, second) is None and _status(path_b, OTHER) == "active"
-    ok, out = _rollback(path_a, ts_a)
+    ok, out = _rollback(path_a, ts_a)  # per record (5.0.4): the other apply's records in the same file do not block
     assert ok, out
     assert _status(path_a, first) is None and _status(path_a, TARGET) == "active"
-    if len(folders) == 2:  # Postgres: the other folder's apply stands
-        assert _status(path_b, second) == "active" and _status(path_b, OTHER) == "superseded"
+    assert _status(path_b, second) == "active" and _status(path_b, OTHER) == "superseded", "the other apply did not stand"
 
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)

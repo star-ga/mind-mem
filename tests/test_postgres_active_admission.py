@@ -542,7 +542,7 @@ class TestLivePostgresActiveColumn:
             fresh.close()
 
     def test_restore_does_not_reactivate_a_quarantined_block(self, live_pg: tuple[Any, str], admitted, tmp_path: Path) -> None:
-        """Through the RESTORE scope ``apply_engine.restore_snapshot`` opens.
+        """Through the RESTORE scope ``apply_engine.rewind_snapshot`` opens.
 
         The ``admitted`` fixture's receipt is proposal-scoped, which the seam
         refuses for a restore (ambient authority over every id); the scope
