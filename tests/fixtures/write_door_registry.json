@@ -29,6 +29,11 @@
   "count": 1,
   "reason": "apply file op under FileLock, journaled by the capture hook"
  },
+ "src/mind_mem/apply_engine.py::_op_supersede_decision::_atomic_write": {
+  "class": "APPLY_FILE_OP",
+  "count": 1,
+  "reason": "apply file op (supersede on a file path) under FileLock, journaled by the capture hook"
+ },
  "src/mind_mem/apply_engine.py::_op_supersede_decision::create_new_blocks": {
   "class": "CREATE",
   "count": 1,
@@ -143,6 +148,11 @@
   "class": "CREATE",
   "count": 1,
   "reason": "create-only primitive"
+ },
+ "src/mind_mem/compaction.py::_archive_one_file::_atomic_write": {
+  "class": "CAS",
+  "count": 2,
+  "reason": "archive sweep: under each file's lock, archives only a record whose digest still equals the sweep's read; a changed one is kept and named"
  },
  "src/mind_mem/compaction.py::compact_signals::delete_unchanged": {
   "class": "CAS",
