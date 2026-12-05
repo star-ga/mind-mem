@@ -105,3 +105,27 @@ def test_with_no_later_write_the_failed_apply_puts_back_every_record_and_names_n
     assert not ok and "another door" not in message, message
     assert _rows(path, rewritten=TARGET) == before
     assert _kept_in_restore_record(path) == []
+
+
+@pytest.mark.parametrize("folders", ["markdown", "postgres"], indirect=True)
+def test_a_write_between_the_restore_record_and_the_restore_is_still_kept_and_named(folders, second_process, monkeypatch):
+    """The restore checks each record again under its own lock, after the RESTORE record was written."""
+    path = folders[0]
+    proposal_id, new_id = _stage(path, TARGET, "alpha")
+    real = apply_engine.later_writes
+
+    def record_then_door(ws, ids):
+        got = real(ws, ids)
+        if ids:  # the failed apply's restore: another door writes after the record named nothing
+            block = get_block_store(path).get_by_id(TARGET)
+            second_process.apply(other_writer_worker, ((path, {**block, "Rationale": EDIT}),))
+        return got
+
+    monkeypatch.setattr(apply_engine, "later_writes", record_then_door)
+    _post_check_fails_after(monkeypatch, lambda: None)
+    ok, message = _apply(path, proposal_id)
+    assert not ok, message
+    after = get_block_store(path).get_by_id(TARGET)
+    assert after is not None and after.get("Rationale") == EDIT, "the restore put back the before-image over the other door's write"
+    assert TARGET in message.split("another door wrote them after this apply:", 1)[-1], message
+    assert new_id not in _rows(path)
