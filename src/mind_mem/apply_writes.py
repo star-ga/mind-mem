@@ -82,8 +82,13 @@ def _digest(segment: str | None) -> str:
 
 def note_file_write(path: str, text: str) -> None:
     """Inside an apply, before *text* replaces the ``.md`` file *path* (whose lock the caller holds): note what changes."""
+    if not path.endswith(".md"):
+        return
+    from .wal_legacy import mark_door_write
+
+    mark_door_write(path, text)  # a pending 5.0.3 entry of this file learns that a door wrote it after its op
     state = _state()
-    if state is None or not path.endswith(".md"):
+    if state is None:
         return
     real = os.path.realpath(path)
     try:
@@ -98,11 +103,11 @@ def note_file_write(path: str, text: str) -> None:
         return
     state.setdefault("wrote", {}).update({(real, bid): digest for bid, digest in changed.items()})
     watch_records(real, set(changed))  # a later same-content write of these records by another door is reported back
-    _journal(state.get("wal_entry"), real, changed)
+    _journal(state.get("wal_entry"), real, changed, state.get("watch_token"))
 
 
-def _journal(entry_path: str | None, real: str, changed: dict[str, str]) -> None:
-    """Add *changed* to the open WAL entry of *real*, on disk, before the write lands."""
+def _journal(entry_path: str | None, real: str, changed: dict[str, str], watch: str | None) -> None:
+    """Add *changed* (and the apply's watch, where doors report later writes of them) to the open WAL entry of *real*."""
     if not entry_path or not os.path.isfile(entry_path):
         return
     with open(entry_path, encoding="utf-8") as handle:
@@ -111,6 +116,8 @@ def _journal(entry_path: str | None, real: str, changed: dict[str, str]) -> None
     if entry.get("status") != "pending" or os.path.realpath(os.path.join(workspace, str(entry.get("target", "")))) != real:
         return
     entry.setdefault("records", {}).update(changed)
+    if watch:
+        entry["watch"] = watch  # a crash replay keeps each record a door wrote after this op, same content or not
     tmp = entry_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(entry, handle, indent=2)

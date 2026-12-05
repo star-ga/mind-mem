@@ -17,11 +17,16 @@ restore. On Markdown it holds the file lock of every file whose records the
 apply wrote (the lock each door's write of that file takes); the restore
 inside it takes those locks through :func:`file_lock`, which does not wait
 for a lock the window holds. On Postgres it holds the write gate alone
-(every row write and delete holds it shared). A lock that is not free within
-``ROLLBACK_LOCK_WAIT`` is logged and the restore runs without the window: it
-still checks each record under its own lock, so no later write is lost, but
-the record can then miss a name. :func:`restore_ids` reads the three id
-lists inside the window; on Postgres from the snapshot's rows.
+(every row write and delete holds it shared). :func:`restore_ids` reads the
+three id lists inside the window; on Postgres from the snapshot's rows.
+
+A lock that is not free within ``ROLLBACK_LOCK_WAIT`` stops the restore
+before it begins (:class:`RestoreWindowBusy`): up to the 5.0.4 review the
+restore then ran without the window, and its record could miss a name. The
+failed apply instead says loudly that nothing was restored, keeps the
+snapshot and marks the receipt ``restore_pending`` and the proposal
+``deferred`` (:func:`restore_not_run`); ``restore_snapshot`` of that
+snapshot is the retry.
 """
 
 from __future__ import annotations
@@ -60,9 +65,16 @@ def _hold(held: ExitStack, ws: str, state: dict[str, Any]) -> None:
     held.callback(_HELD.reset, token)
 
 
+class RestoreWindowBusy(RuntimeError):
+    """A failed apply's restore could not take its locks in time; nothing was restored and the snapshot is kept."""
+
+
 @contextmanager
 def failed_apply_window(ws: str) -> Iterator[None]:
-    """In a failed apply: hold what its restore rewrites against every other door; outside an apply, nothing."""
+    """In a failed apply: hold what its restore rewrites against every other door; outside an apply, nothing.
+
+    Raises :class:`RestoreWindowBusy` when a lock is not free in time; the restore then does not run.
+    """
     from .rollback_rows import _APPLY
 
     state = _APPLY.get()
@@ -71,9 +83,24 @@ def failed_apply_window(ws: str) -> Iterator[None]:
             try:
                 _hold(held, ws, state)
             except (LockTimeout, OSError) as exc:
-                held.close()  # release what was taken; the restore checks each record under its own lock
-                _log.warning("failed_apply_restore_unlocked", workspace=ws, reason=str(exc))
+                held.close()  # release what was taken; no restore runs without the window
+                _log.error("failed_apply_restore_not_run", workspace=ws, reason=str(exc))
+                raise RestoreWindowBusy(f"the restore could not take its locks ({exc})") from exc
         yield
+
+
+def restore_not_run(snap_dir: str, receipt_path: str, source_file: str, proposal_id: str, busy: RestoreWindowBusy) -> str:
+    """A failed apply whose restore did not run: mark the receipt and the proposal, keep the snapshot. Returns the reply."""
+    from .apply_engine import update_receipt
+    from .proposal_status import _mark_proposal_status
+
+    update_receipt(receipt_path, [f"RESTORE NOT RUN: {busy}"], {}, "restore_pending")
+    why = f"its failed apply's restore did not run; restore the kept snapshot {os.path.basename(snap_dir)}"
+    marked = _mark_proposal_status(source_file, proposal_id, "deferred", reason=why)  # "staged" would let a second apply run over it
+    return (
+        f"Apply failed and its restore did NOT run: {busy}. The apply's writes are still in place; the snapshot"
+        f" {snap_dir} is kept: run restore_snapshot on it to retry"
+    ) + ("" if marked else "; the proposal status could not be set to deferred")
 
 
 def _snapshot_row_ids(target: Any, snap_dir: str) -> set[str]:

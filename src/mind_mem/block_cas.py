@@ -13,8 +13,13 @@ that digest and raises :class:`StaleBlockError` otherwise:
 * On Postgres the check runs inside the write's own transaction, on the row
   locked with ``SELECT ... FOR UPDATE`` (:func:`check_row_unchanged`, called
   from ``PostgresBlockStore.write_block``), so no writer can come between.
-* On the Markdown store the check and the write run under the block file's
-  create lock, which ``create_block`` and every door here hold too.
+* On the Markdown store the check runs inside ``MarkdownBlockStore.write_block``,
+  under the file lock the write itself holds (:func:`check_file_unchanged`).
+  Up to the 5.0.4 review it ran before that lock, under the create lock only:
+  a door that read a record while a failed apply's restore held the file
+  lock passed the check, waited, and then wrote the failed apply's version
+  back over the restore. The create lock, which ``create_block`` and every
+  door here hold, still orders the doors among themselves.
 
 The digest covers every content field, lists and maps included
 (:func:`record_digest`).
@@ -24,9 +29,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from typing import Any
 
@@ -114,20 +120,32 @@ def write_unchanged(store: Any, block: dict[str, Any], seen: str) -> str:
     block_id = str(block.get("_id") or "")
     token = _EXPECT.set((block_id, seen))
     try:
-        if _postgres(store):  # checked on the locked row inside the write (check_row_unchanged)
-            try:
-                return str(store.write_block(block))
-            except BlockStoreError as exc:
-                if isinstance(exc.__cause__, StaleBlockError):
-                    raise _refused(block_id) from None
-                raise
-        with _create_lock(store, block_id):
-            stored = store.get_by_id(block_id)
-            if stored is None or record_digest(stored) != seen:
-                raise _refused(block_id)
-            return str(store.write_block(block))
+        with nullcontext() if _postgres(store) else _create_lock(store, block_id):
+            if not _postgres(store) and read_for_write(store, block_id)[1] != seen:
+                raise StaleBlockError(block_id)  # early: a store without the in-write check is served by this one alone
+            return str(store.write_block(block))  # checked again inside the write, under its own lock
+    except StaleBlockError:
+        raise _refused(block_id) from None
+    except BlockStoreError as exc:
+        if isinstance(exc.__cause__, StaleBlockError):
+            raise _refused(block_id) from None
+        raise
     finally:
         _EXPECT.reset(token)
+
+
+def check_file_unchanged(store: Any, path: str, block_id: str) -> None:
+    """Inside a Markdown write, under the file lock of *path*: refuse when the record no longer has the digest the door read."""
+    expect = _EXPECT.get()
+    if expect is None or expect[0] != block_id:
+        return
+    from .block_parser import get_by_id, parse_file
+
+    stored = get_by_id(parse_file(path), block_id) if os.path.isfile(path) else None
+    if stored is None:  # a record the store holds in another of its files
+        stored = store.get_by_id(block_id)
+    if stored is None or record_digest(stored) != expect[1]:
+        raise StaleBlockError(block_id)
 
 
 def check_row_unchanged(conn: Any, schema: str, block_id: str) -> None:

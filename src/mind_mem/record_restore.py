@@ -228,13 +228,16 @@ def restore_records(ws: str, snap_dir: str, manifest: dict[str, Any], written: f
 def replay_wal_entry(wal: Any, entry_id: str) -> bool:
     """Crash replay of a pending entry: a ``.md`` target gets back only the records its op journaled and still holds.
 
-    A record the op wrote that another door wrote again after the crash, a
-    record another door added, and every record the op never wrote stay as
-    they are. A target that is not a ``.md`` record file goes back whole
-    (``wal.rollback``). True: the entry was replayed and closed.
+    A record the op wrote that another door wrote again after the crash (also
+    with the same content: that door reported its write to the apply's watch,
+    :func:`mind_mem.apply_watch.doors_after`), a record another door added, and
+    every record the op never wrote stay as they are. A target that is not a
+    ``.md`` record file goes back whole (``wal.rollback``). True: the entry was
+    replayed and closed.
     """
     import json
 
+    from .apply_watch import doors_after, drop_watch_if_done
     from .apply_writes import _digest, record_segments
     from .block_store import _atomic_write
 
@@ -259,8 +262,13 @@ def replay_wal_entry(wal: Any, entry_id: str) -> bool:
         except ValueError as exc:  # undecodable: no record can be told apart, so the entry stays for the operator
             _log.error("wal_replay_unreadable_target", entry_id=entry_id, file=target, reason=str(exc))
             return False
+        try:
+            by_doors = doors_after(wal.wal_dir, entry.get("watch"), target)
+        except (OSError, ValueError) as exc:  # which records a door wrote is unknown, so none goes back
+            _log.error("wal_replay_unreadable_watch", entry_id=entry_id, file=target, reason=str(exc))
+            return False
         segments = record_segments(live)
-        own = frozenset(bid for bid, digest in records.items() if _digest(segments.get(bid)) == digest)
+        own = frozenset(bid for bid, digest in records.items() if _digest(segments.get(bid)) == digest and bid not in by_doors)
         if backup and os.path.isfile(backup):
             _atomic_write(target, merge_records(_read(backup), live, own))
         elif os.path.isfile(target):  # the op created the file: it goes unless another door's record is in it
@@ -272,4 +280,5 @@ def replay_wal_entry(wal: Any, entry_id: str) -> bool:
     if set(records) - own:
         _log.warning("wal_replay_kept_later_writes", entry_id=entry_id, file=target, kept=sorted(set(records) - own))
     wal.commit(entry_id)  # closes the entry and removes its copy
+    drop_watch_if_done(wal.wal_dir, entry.get("watch"))
     return True

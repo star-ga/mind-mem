@@ -230,3 +230,43 @@ def signal_door_worker(args: tuple[str, str, str, bool]) -> str:
     except Exception as exc:  # the caller asserts on the text
         return repr(exc)
     return "ok"
+
+
+def cas_after_read_worker(args: tuple[str, str, str, str]) -> str:
+    """``(workspace, block id, rationale, marker folder)``: a compare-and-set door that writes ``read`` after its read.
+
+    Returns ``"ok"`` or ``"stale"`` (the store refused the write: the record changed after the read).
+    """
+    import os
+
+    os.environ["MIND_MEM_SCOPE"] = "admin"
+    from mind_mem.block_cas import StaleBlockError, read_for_write, write_unchanged
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    workspace, block_id, rationale, marks = args
+    store = get_block_store(workspace)
+    block, seen = read_for_write(store, block_id)
+    open(os.path.join(marks, "read"), "w", encoding="utf-8").close()
+    try:
+        with get_gate(workspace).admit_proposal(proposal_id="OTHER-CAS", content="[]", actor="other-door"):
+            write_unchanged(store, {**block, "Rationale": rationale}, seen)
+    except StaleBlockError:
+        return "stale"
+    return "ok"
+
+
+def hold_lock_worker(args: tuple[str, str, float]) -> str:
+    """``(path, marker folder, seconds)``: hold ``FileLock(path)``, write ``held``, release on ``go`` or after *seconds*."""
+    import os
+    import time
+
+    from mind_mem.mind_filelock import FileLock
+
+    path, marks, seconds = args
+    with FileLock(path):
+        open(os.path.join(marks, "held"), "w", encoding="utf-8").close()
+        end = time.monotonic() + seconds
+        while not os.path.exists(os.path.join(marks, "go")) and time.monotonic() < end:
+            time.sleep(0.05)
+    return "released"

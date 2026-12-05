@@ -27,7 +27,7 @@ from typing import Any, Final, Optional
 
 # Import block parser from same directory
 from .admission import GovernanceBypassError, current_admission
-from .apply_restore_record import failed_apply_window, restore_ids
+from .apply_restore_record import RestoreWindowBusy, failed_apply_window, restore_ids, restore_not_run
 from .apply_state import holding_apply_locks, later_write_refusal, record_applied_state
 from .apply_writes import with_kept_note
 from .backup_restore import WAL
@@ -2299,13 +2299,9 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     delta["created"].append(target or "new")
                 else:
                     delta["modified"].append(target)
-            # 6b. Post-checks — INSIDE the scope, because they can still roll
-            # the whole apply back, and a rollback that happens after the scope
-            # has closed cannot change the word the close record already wrote.
-            # Measured on a fresh workspace before this moved: a post-check
-            # failure closed the proposal's scope `outcome=ok landed=1` —
-            # byte-identical to the successful control's close record — while
-            # the receipt and the proposal status both said `rolled_back`. The
+            # 6b. Post-checks — INSIDE the scope: they can still roll the whole apply back, and a rollback after the
+            # scope closed cannot change the word its close record wrote. Before this moved, a post-check failure closed
+            # the scope `outcome=ok landed=1` (as the successful control) while receipt and proposal said `rolled_back`. The
             # scope IS the transaction: every path that withdraws the work
             # leaves it by raising, and its only normal exit is an apply that
             # stands. `tests/test_scope_outcome_is_truthful.py` holds that
@@ -2355,6 +2351,8 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         # truthfully, not to signal unfinished cleanup. Nothing above this line
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
         return False, with_kept_note(aborted.message)  # names each record left as another door wrote it
+    except RestoreWindowBusy as busy:  # nothing was restored: say so, and keep the snapshot for a retry
+        return False, restore_not_run(snap_dir, receipt_path, source_file, proposal_id, busy)
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff

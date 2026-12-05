@@ -21,12 +21,19 @@ A Markdown record has no such field, so the doors say it:
 
 The file lock orders the two sides: a door write that the watch file does not
 name came before the apply wrote that record.
+
+A crash leaves both files in place, and the doors go on reporting into them.
+Each WAL entry names its apply's watch (``watch``), so the crash replay keeps a
+record a door wrote after the crash also when that door wrote the same content
+(:func:`doors_after`); the replay removes both files with the apply's last
+pending entry (:func:`drop_watch_if_done`).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from typing import Any
 
@@ -35,6 +42,8 @@ from .observability import get_logger
 _log = get_logger("apply_watch")
 #: The folder of the WAL entries: outside every snapshot and orphan sweep.
 WATCH_DIR = ".mind-mem-wal"
+#: The shape of a watch token (:func:`watch_records`); a WAL entry naming anything else names no file here.
+_TOKEN = re.compile(r"^apply-\d+-[0-9a-f]{12}\Z")
 
 
 def _state() -> dict[str, Any] | None:
@@ -95,15 +104,47 @@ def note_door_write(ws: str, path: str, block_id: str) -> None:
             handle.write(json.dumps({"file": real, "id": str(block_id)}) + "\n")
 
 
+def doors_after(folder: str, token: Any, real_path: str) -> set[str]:
+    """The ids of records in *real_path* that another door wrote after the apply *token* wrote them.
+
+    Raises ``ValueError`` for a token of the wrong shape or an unreadable later
+    file: a caller that cannot tell which records a door wrote must not put any back.
+    """
+    if token is None:
+        return set()
+    if not _TOKEN.match(str(token)):
+        raise ValueError(f"the watch name {str(token)[:60]!r} is not one an apply writes")
+    later = os.path.join(folder, f"{token}.later")
+    if not os.path.isfile(later):
+        return set()
+    with open(later, encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+    return {str(row["id"]) for row in rows if row.get("file") == real_path}
+
+
 def later_by_doors(real_path: str) -> set[str]:
     """The ids of records in *real_path* that another door wrote after this apply wrote them."""
     state = _state()
-    paths = _paths(state) if state is not None else None
-    if paths is None or not os.path.isfile(paths[1]):
+    if state is None or not state.get("ws") or not state.get("watch_token"):
         return set()
-    with open(paths[1], encoding="utf-8") as handle:
-        rows = [json.loads(line) for line in handle if line.strip()]
-    return {str(row["id"]) for row in rows if row.get("file") == real_path}
+    return doors_after(os.path.join(state["ws"], WATCH_DIR), state["watch_token"], real_path)
+
+
+def drop_watch_if_done(folder: str, token: Any) -> None:
+    """After a crash replay closed an entry of the apply *token*: remove its watch files once no entry of it is pending."""
+    if token is None or not _TOKEN.match(str(token)):
+        return
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".json")):
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                if json.load(handle).get("watch") == token:
+                    return  # another entry of that apply still waits for its replay
+        except (OSError, ValueError):
+            return  # an entry that cannot be read may be of that apply: keep its watch
+    for suffix in (".watch", ".later"):
+        path = os.path.join(folder, f"{token}{suffix}")
+        if os.path.isfile(path):
+            os.remove(path)
 
 
 def end_watch(state: dict[str, Any]) -> None:

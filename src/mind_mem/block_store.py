@@ -20,6 +20,7 @@ from typing import Any, Optional, Protocol, runtime_checkable
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .apply_watch import note_door_write
 from .apply_writes import note_file_write
+from .block_cas import check_file_unchanged
 from .block_create import (  # noqa: F401  (the mixins are re-exported for the backend modules)
     BlockStoreError,
     InnerCreateMixin,
@@ -1088,10 +1089,8 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         os.makedirs(os.path.dirname(target), exist_ok=True)
 
         with FileLock(target):
-            if os.path.isfile(target):
-                existing_text = _read_corpus_for_edit(target)
-            else:
-                existing_text = ""
+            existing_text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
+            check_file_unchanged(self, target, str(block_id))  # a compare-and-set write is checked under this lock
 
             loc = _locate_block_in_text(existing_text, block_id)
             if loc is not None:
