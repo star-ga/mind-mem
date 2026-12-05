@@ -70,20 +70,34 @@ class Racing:
     def write_block(self, block: dict) -> str:
         return self._primary.write_block(block)
 
+    def __getattr__(self, name: str):
+        return getattr(self._primary, name)
+
 
 def _op(path: str, op: dict, store) -> tuple[bool, str]:
     with get_gate(path).admit_proposal(proposal_id="P-TEST", content="[]", actor="test"):
         return apply_engine.execute_op(path, {"file": "decisions/DECISIONS.md", "target": BID, **op}, store=store)
 
 
+_SUCCESSOR = "[D-20261204-009]\nStatement: The alpha service uses plan 9.\nDate: 2026-12-04\nStatus: active\nType: decision\n"
+
+
 @pytest.mark.parametrize(
-    "op", [{"op": "update_field", "field": "Statement", "value": "plan 9"}, {"op": "append_list_item", "list": "Sources", "item": "x"}]
+    "op",
+    [
+        {"op": "update_field", "field": "Statement", "value": "plan 9"},
+        {"op": "append_list_item", "list": "Sources", "item": "x"},
+        {"op": "supersede_decision", "patch": _SUCCESSOR},
+    ],
+    ids=["update_field", "append_list_item", "supersede_decision"],
 )
 def test_an_apply_op_refuses_a_block_changed_after_its_read(ws, op) -> None:
     ok, message = _op(ws, op, Racing(ws))
     assert not ok and "changed after it was read" in message, message
     stored = storage.get_block_store(ws).get_by_id(BID)
     assert stored["Rationale"] == "written by another writer" and stored["Statement"] == "The alpha service uses plan 1."
+    if op["op"] == "supersede_decision":
+        return  # the successor already landed; the apply's own restore takes it back (test_apply_rollback_rows)
     ok, message = _op(ws, op, storage.get_block_store(ws))  # control: no race, the op writes
     assert ok, message
     assert storage.get_block_store(ws).get_by_id(BID)["Rationale"] == "written by another writer"
