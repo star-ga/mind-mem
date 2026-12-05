@@ -172,10 +172,12 @@ class _Holder:
         from mind_mem.apply_undo import _target
 
         self.ws, self.pool, self.marks, self.target = ws, pool, marks, _target(ws)
-        self.go, self.held, self.job = threading.Event(), threading.Event(), None
+        self.go, self.held, self.job, self.started = threading.Event(), threading.Event(), None, False
 
     def start(self) -> None:
         import time
+
+        self.started = True
 
         from _write_workers import hold_lock_worker
 
@@ -200,6 +202,8 @@ class _Holder:
             self.go.wait(60)
 
     def release(self) -> None:
+        if not self.started:  # the apply failed before its post-checks (a door removed an op's record): nothing was held
+            return
         if self.target is None:
             open(os.path.join(self.marks, "go"), "w", encoding="utf-8").close()
             assert self.job.get(timeout=60) == "released"
