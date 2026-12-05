@@ -18,6 +18,7 @@ told it succeeded while its write is lost. The Postgres leg reads
 from __future__ import annotations
 
 import multiprocessing
+import os
 import time
 
 import pytest
@@ -86,3 +87,23 @@ def test_postgres_a_landed_row_rewritten_in_the_window_is_never_lost_silently(fo
         assert reply == "stale" and target["Status"] == "active"  # refused after the restore: the caller knows
     assert door["done_inside_the_window"] is False, "the door wrote between the later-write check and the restore"
     assert get_block_store(path).get_by_id(new_id) is None
+
+
+@pytest.mark.parametrize("folders", ["markdown"], indirect=True)
+def test_markdown_a_file_another_door_created_in_the_window_is_not_removed(folders, monkeypatch):
+    path = folders[0]
+    ts, _new_id = _applied(path, TARGET, "alpha")
+    created = os.path.join(path, "decisions", "NOTES-FROM-ANOTHER-DOOR.md")
+    real = apply_engine.later_write_refusal
+
+    def check_then_new_file(ws, snap_dir):
+        got = real(ws, snap_dir)
+        if got[0] is None:  # a file no snapshot lists, created after the check: not one the apply created
+            with open(created, "w", encoding="utf-8") as handle:
+                handle.write("[D-20261203-001]\nStatement: Written by another door.\nStatus: active\n")
+        return got
+
+    monkeypatch.setattr(apply_engine, "later_write_refusal", check_then_new_file)
+    ok, out = _rollback(path, ts)
+    assert ok, out
+    assert os.path.isfile(created), "the rollback's orphan sweep removed a file another door created in its window"
