@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1887 | **Est. tokens:** ~5,395,522
-**Generated:** 2026-12-05 16:15 UTC
+**Files:** 1887 | **Est. tokens:** ~5,395,545
+**Generated:** 2026-12-05 16:22 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 857 | ~2,443,340 |
+| `tests/` | 857 | ~2,443,363 |
 | `tests/fixtures/` | 11 | ~31,278 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2128,7 +2128,7 @@
 - `test_unanchored_blocks.py` (~4814 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_uncertainty_propagation.py` (~2158 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_uncertainty_propagation_wiring.py` (~5002 tok, huge) — ``uncertainty_propagation`` wired into the two multi-hop walks that need it.
-- `test_undo_journal_crash_points.py` (~1214 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_undo_journal_crash_points.py` (~1229 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_unicode_edge_cases.py` (~2155 tok, huge) — Tests for Unicode and edge case handling across mind-mem modules."""
 - `test_unresolved_anchor_boundary.py` (~3000 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_usage_meter.py` (~4753 tok, huge) — Tests for `mm usage` — local per-day model-call token counter (Group G).
@@ -2182,7 +2182,7 @@
 - `test_viewer.py` (~2424 tok, huge) — Actual socket and CLI controls for the read-only local viewer."""
 - `test_vocabulary_wiring.py` (~2980 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_walkthrough.py` (~2441 tok, huge) — Tests for the v3.9 dependency-ordered walkthrough."""
-- `test_wal_replay_per_record.py` (~2659 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_wal_replay_per_record.py` (~2667 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_watcher.py` (~2037 tok, huge) — Tests for watcher.py — file change detection for auto-reindex."""
 - `test_wide_retrieval.py` (~346 tok, medium) — Tests for wide retrieval parameter."""
 - `test_withheld_not_in_stats.py` (~8180 tok, huge) — # Copyright 2026 STARGA, Inc.

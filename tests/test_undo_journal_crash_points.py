@@ -57,7 +57,7 @@ def _env() -> dict[str, str]:
 
 def _replay(ws: str) -> subprocess.CompletedProcess:
     code = "import sys; from mind_mem import mm_cli; sys.exit(mm_cli.main(['wal-replay', sys.argv[1]]))"
-    return subprocess.run([sys.executable, "-c", code, ws], env=_env(), capture_output=True, text=True, timeout=120)
+    return subprocess.run([sys.executable, "-c", code, ws], env=_env(), capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
 @pytest.mark.parametrize("backend,point,mode", CASES)
@@ -69,7 +69,9 @@ def test_a_crash_at_each_point_is_settled_by_the_replay(backend, point, mode, tm
     try:
         pid = _stage(ws)
         sentinel, files = _snapshot(ws)
-        child = subprocess.run([sys.executable, CHILD, ws, point, pid, mode], env=_env(), capture_output=True, text=True, timeout=120)
+        child = subprocess.run(
+            [sys.executable, CHILD, ws, point, pid, mode], env=_env(), capture_output=True, text=True, encoding="utf-8", timeout=120
+        )
         assert child.returncode == 17, f"the child never reached {point}: rc={child.returncode} {child.stderr[-2000:]}"
         assert door((ws, "cas", OUTSIDE, "after-crash"))["ack"]
         replay = _replay(ws)

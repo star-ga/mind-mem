@@ -237,5 +237,7 @@ def test_the_wal_folder_ignores_itself_in_git(ws, tmp_path) -> None:
     if shutil.which("git") is None:
         pytest.skip("git is not installed")
     subprocess.run(["git", "init", "-q", ws], check=True)
-    out = subprocess.run(["git", "-C", ws, "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True, check=True)
+    out = subprocess.run(
+        ["git", "-C", ws, "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True, encoding="utf-8", check=True
+    )
     assert ".mind-mem-wal" not in out.stdout and "decisions/DECISIONS.md" in out.stdout, out.stdout
