@@ -249,11 +249,12 @@ def write_gate_key(schema: str) -> str:
     return f"mind_mem.write:{schema}"
 
 
-def hold_write_gate(conn: Any, schema: str, wait: float = WRITE_GATE_WAIT) -> None:
-    """In a write's transaction: wait (at most *wait* seconds) while an operator rollback holds the write gate.
+def hold_write_gate(db: Any, schema: str, wait: float = WRITE_GATE_WAIT) -> None:
+    """In a write's transaction: wait (at most *wait* seconds) while a rollback holds the write gate.
 
-    Asked through ``conn.cursor()``, the one connection call every store and
-    test double of the delete path has (a connection with no ``execute``).
+    *db* is what the write itself runs its statements on: the connection
+    (``write_block``) or the cursor (``delete_block``), so the gate needs no
+    call that a store or a test double of that path does not make.
     """
     import time
 
@@ -262,9 +263,8 @@ def hold_write_gate(conn: Any, schema: str, wait: float = WRITE_GATE_WAIT) -> No
     deadline = time.monotonic() + wait
     sql = "SELECT pg_try_advisory_xact_lock_shared(hashtextextended(%s, 0))"
     while True:
-        with conn.cursor() as cur:
-            cur.execute(sql, (write_gate_key(schema),))
-            row = cur.fetchone()
+        result = db.execute(sql, (write_gate_key(schema),))
+        row = (result if result is not None else db).fetchone()  # a connection returns a cursor; a cursor may return None
         if row is not None and row[0]:
             return
         if time.monotonic() >= deadline:

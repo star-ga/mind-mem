@@ -69,7 +69,7 @@ def test_a_lock_file_another_process_holds_is_not_swept(folders, doors, tmp_path
     second = doors.apply_async(signal_door_worker, ((path, NEXT, marks, False),))
     _wait_for(os.path.join(marks, NEXT + ".trying"))
     second.wait(3)  # it waits for the held lock (with the lock file gone it would write now)
-    open(os.path.join(marks, "go"), "w").close()
+    open(os.path.join(marks, "go"), "w", encoding="utf-8").close()
     assert held["door"].get(timeout=60) == "ok" and second.get(timeout=60) == "ok"
     store = get_block_store(path)
     assert store.get_by_id(HELD) is not None and store.get_by_id(NEXT) is not None, "a door's record was replaced"

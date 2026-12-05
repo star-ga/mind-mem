@@ -1472,8 +1472,8 @@ class PostgresBlockStore(PostgresCreateMixin):
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    hold_write_gate(conn, self._schema)  # an operator rollback's restore window holds it alone
                     with conn.cursor() as cur:
+                        hold_write_gate(cur, self._schema)  # a rollback's restore window holds it alone
                         cur.execute(sql_delete, (block_id,))
                         deleted_row = cur.fetchone()
                         if deleted_row is None:

@@ -213,7 +213,7 @@ def signal_door_worker(args: tuple[str, str, str, bool]) -> str:
 
     def paused(path: str, text: str) -> None:
         if path.endswith("SIGNALS.md"):
-            open(os.path.join(marks, block_id + ".ready"), "w").close()
+            open(os.path.join(marks, block_id + ".ready"), "w", encoding="utf-8").close()
             end = time.monotonic() + 60
             while not os.path.exists(os.path.join(marks, "go")) and time.monotonic() < end:
                 time.sleep(0.05)
@@ -222,7 +222,7 @@ def signal_door_worker(args: tuple[str, str, str, bool]) -> str:
     if pause:
         block_store._atomic_write = paused
     else:
-        open(os.path.join(marks, block_id + ".trying"), "w").close()
+        open(os.path.join(marks, block_id + ".trying"), "w", encoding="utf-8").close()
     block = {"_id": block_id, "Statement": f"signal of door {block_id}", "Date": "2026-12-04", "Status": "pending", "Type": "signal"}
     try:
         with get_gate(workspace).admit_proposal(proposal_id="DOOR-" + block_id, content="[]", actor="door-" + block_id):
