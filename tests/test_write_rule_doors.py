@@ -203,3 +203,46 @@ def test_the_archive_sweep_keeps_a_record_changed_after_its_read(tmp_path, monke
     with open(decisions, encoding="utf-8") as handle:
         text = handle.read()
     assert "reopened by the operator" in text and f"[{moved}]" not in text
+
+
+def test_two_compare_and_set_writes_of_one_row_from_one_read_cannot_both_land(ws) -> None:
+    """Postgres: the check runs on the row locked FOR UPDATE, so a second writer with the same read waits and is refused."""
+    import threading
+
+    from mind_mem import _fault_points
+    from mind_mem.block_cas import write_unchanged
+
+    store = storage.get_block_store(ws)
+    if type(store).__name__ != "PostgresBlockStore":
+        pytest.skip("the Markdown leg serializes both writes on the file lock")
+    block, seen = read_for_write(store, BID)
+    in_a, go, results = threading.Event(), threading.Event(), {}
+
+    def pause(name: str) -> None:  # writer A stops inside its transaction, after its write, holding the row
+        if name == "after_row_write" and threading.current_thread().name == "A":
+            in_a.set()
+            go.wait(30)
+
+    def writer(name: str) -> None:
+        try:
+            with get_gate(ws).admit_proposal(proposal_id=f"P-{name}", content="[]", actor=name):
+                write_unchanged(store, {**block, "Statement": f"written by {name}"}, seen)
+            results[name] = "ok"
+        except (StaleBlockError, BlockStoreError) as exc:
+            results[name] = "stale" if isinstance(exc, StaleBlockError) or isinstance(exc.__cause__, StaleBlockError) else repr(exc)
+
+    _fault_points.arm(pause)
+    try:
+        a = threading.Thread(target=writer, args=("A",), name="A")
+        a.start()
+        assert in_a.wait(30)
+        b = threading.Thread(target=writer, args=("B",), name="B")
+        b.start()
+        b.join(2)  # B reads for its check while A holds the row
+        go.set()
+        a.join(30)
+        b.join(30)
+    finally:
+        _fault_points.arm(None)
+    assert results == {"A": "ok", "B": "stale"}, results
+    assert _stored(ws)["Statement"] == "written by A"
