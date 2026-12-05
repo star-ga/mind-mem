@@ -16,7 +16,10 @@ it, under the write's own lock:
   apply's open WAL entry before the file is replaced, so a crash replay can
   tell the apply's records from records written after the crash.
 * Postgres: :func:`note_row_write` runs in the write's transaction, after the
-  upsert, on the row the transaction holds.
+  upsert, on the row the transaction holds. With the digest it keeps the
+  row's ``xmin`` (the transaction that wrote it), so a later write of the
+  same content by another door still differs. On Markdown such a write is
+  reported by the door itself (:mod:`mind_mem.apply_watch`).
 
 The restore asks :func:`later_in_text` (Markdown, under the file lock) and
 :func:`later_rows` (Postgres, on rows locked ``FOR UPDATE``) which of the
@@ -34,6 +37,9 @@ import os
 import re
 from collections.abc import Iterable
 from typing import Any
+
+from .apply_created import note_created
+from .apply_watch import later_by_doors, watch_records
 
 _HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 _NEXT = re.compile(r"^\[[A-Z]+-")
@@ -85,11 +91,13 @@ def note_file_write(path: str, text: str) -> None:
             before = record_segments(handle.read())
     except FileNotFoundError:
         before = {}
+        note_created(real)  # a file this apply creates: its failed-apply sweep may remove it
     after = record_segments(text)
     changed = {bid: _digest(after.get(bid)) for bid in set(before) | set(after) if before.get(bid) != after.get(bid)}
     if not changed:
         return
     state.setdefault("wrote", {}).update({(real, bid): digest for bid, digest in changed.items()})
+    watch_records(real, set(changed))  # a later same-content write of these records by another door is reported back
     _journal(state.get("wal_entry"), real, changed)
 
 
@@ -119,10 +127,15 @@ def open_wal_entry(entry_path: str) -> None:
 
 
 def _row_digest(row: dict[str, Any] | None) -> str:
+    """The row's content digest and the id of the transaction that wrote it (``xmin``): a later same-content write differs."""
     from .block_cas import record_digest
     from .block_store_postgres import _row_to_block
 
-    return "" if row is None else record_digest(_row_to_block(dict(row)))
+    if row is None:
+        return ""
+    fields = dict(row)
+    xmin = fields.pop("row_xmin", "")
+    return f"{record_digest(_row_to_block(fields))}:{xmin}"
 
 
 def _select_rows(conn: Any, schema: str, ids: list[str], lock: bool) -> dict[str, dict[str, Any]]:
@@ -130,7 +143,9 @@ def _select_rows(conn: Any, schema: str, ids: list[str], lock: bool) -> dict[str
 
     from .block_store_postgres import _sql
 
-    sql = "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks WHERE id = ANY(%s)"
+    sql = (
+        "SELECT id, file_path, content, metadata, created_at, updated_at, active, xmin::text AS row_xmin FROM {s}.blocks WHERE id = ANY(%s)"
+    )
     with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
         rows = cur.execute(_sql(schema, sql + (" FOR UPDATE" if lock else "")), (ids,)).fetchall()
     return {str(row["id"]): row for row in rows}
@@ -151,11 +166,13 @@ def _wrote(ids: Iterable[str], where: str) -> dict[str, str]:
 
 def later_in_text(path: str, live: str, ids: Iterable[str]) -> set[str]:
     """The ids of *ids* the apply wrote into *path* whose record in *live* is no longer what it wrote."""
-    wrote = _wrote(ids, os.path.realpath(path))
+    real = os.path.realpath(path)
+    wrote = _wrote(ids, real)
     if not wrote:
         return set()
     segments = record_segments(live)
-    return {bid for bid, digest in wrote.items() if _digest(segments.get(bid)) != digest}
+    by_doors = later_by_doors(real)  # written again by another door, also with the same text
+    return {bid for bid, digest in wrote.items() if _digest(segments.get(bid)) != digest or bid in by_doors}
 
 
 def later_rows(conn: Any, schema: str, ids: Iterable[str]) -> set[str]:
@@ -193,18 +210,15 @@ def later_writes(ws: str, ids: Iterable[str] | None) -> list[str]:
 
 def _later_rows_read(ws: str, ids: set[str]) -> set[str]:
     from .apply_engine import _store_for
-    from .block_cas import record_digest
     from .rollback_rows import _postgres_target
 
     target = _postgres_target(_store_for(ws))
-    if target is None:
+    wrote = _wrote(ids, "")
+    if target is None or not wrote:
         return set()
-    out = set()
-    for bid, digest in _wrote(ids, "").items():
-        block = target.get_by_id(bid)
-        if (record_digest(block) if block is not None else "") != digest:
-            out.add(bid)
-    return out
+    with target._get_pool().connection() as conn:
+        rows = _select_rows(conn, target._schema, sorted(wrote), False)
+    return {bid for bid, digest in wrote.items() if _row_digest(rows.get(bid)) != digest}
 
 
 def note_kept(ids: Iterable[str]) -> list[str]:

@@ -116,10 +116,11 @@ def iter_orphans(ws: str, manifest: list[str], cleanup_inventory: dict[str, list
 
 
 def _removable(ws: str, fname: str, rel_posix: str, allowed: set[str]) -> bool:
-    """An orphan a restore removes: not in the snapshot, not a ledger, and not a lock file (one a writer may hold now)."""
+    """An orphan a restore removes: not in the snapshot, not a ledger, not a lock file (one a writer may hold now), not the journal."""
+    from .apply_created import never_swept
     from .block_store import _is_removable_orphan, is_ledger_target
 
-    return not fname.endswith(".lock") and _is_removable_orphan(rel_posix, allowed) and not is_ledger_target(ws, rel_posix)
+    return not never_swept(fname) and _is_removable_orphan(rel_posix, allowed) and not is_ledger_target(ws, rel_posix)
 
 
 def _cleanup_orphans_from_manifest(ws: str, manifest: list[str], cleanup_inventory: dict[str, list[str]] | None = None) -> None:

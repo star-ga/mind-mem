@@ -1456,9 +1456,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         cannot learn from a timing or error difference whether the row
         was there.
 
-        Logs to ``<schema>.deleted_blocks`` if that table exists;
-        otherwise the deletion is silently recorded only in the
-        application log. That journal is local recovery — the audit fact
+        Journals the content to ``<schema>.deleted_blocks`` in the same
+        transaction; when that write fails, the delete fails and the row
+        stays. That journal is local recovery — the audit fact
         is the chain record written from the removal reported here.
         """
         receipt = require_delete_admission(str(block_id))
@@ -1479,18 +1479,8 @@ class PostgresBlockStore(PostgresCreateMixin):
                         if deleted_row is None:
                             return False
                         deleted_content = deleted_row[1] if len(deleted_row) > 1 else ""
-                        # Best-effort: log deletion if the journal table exists.
-                        # Wrapped in a SAVEPOINT (nested transaction) so a
-                        # failure here (e.g. a legacy schema predating the
-                        # deleted_blocks table) rolls back ONLY the journal
-                        # write — not the DELETE. Without this, the failed
-                        # statement aborts the outer transaction and the
-                        # DELETE is silently rolled back on commit.
-                        try:
-                            with conn.transaction():
-                                cur.execute(sql_log, (block_id, deleted_content))
-                        except Exception as exc:
-                            _log.debug("deletion_journal_skipped block_id=%s: %s", block_id, exc)  # journal table absent — non-fatal
+                        # In the DELETE's transaction: a journal write that fails fails the delete (the row stays).
+                        cur.execute(sql_log, (block_id, deleted_content))
             # Reported after the transaction commits: a removal recorded
             # for a DELETE that then rolled back would put a death in the
             # chain that never happened.

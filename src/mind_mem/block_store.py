@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
+from .apply_watch import note_door_write
 from .apply_writes import note_file_write
 from .block_create import (  # noqa: F401  (the mixins are re-exported for the backend modules)
     BlockStoreError,
@@ -1096,10 +1097,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             if loc is not None:
                 start, end, _prior = loc
                 lines = existing_text.split("\n")
-                # Remove prior block (lines[start:end]) and splice in
-                # the new rendered form. ``rendered`` already ends
-                # with a trailing newline; splitlines strips it, so
-                # reassemble with a single joiner.
+                # Splice the rendered form over lines[start:end] (``rendered`` ends with a newline; rejoin with one).
                 new_lines = lines[:start] + rendered.rstrip("\n").split("\n") + lines[end:]
                 new_text = "\n".join(new_lines)
                 if not new_text.endswith("\n"):
@@ -1113,6 +1111,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 new_text = existing_text + "\n" + rendered
 
             _atomic_write(target, new_text)
+            note_door_write(self._workspace, target, str(block_id))  # an apply that wrote this record is told
 
         # Any write may have added a previously-missing .md file
         # (first block into a new-entity-type file), so invalidate

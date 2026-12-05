@@ -28,6 +28,7 @@ import shutil
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from .apply_restore_record import file_lock
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -124,7 +125,7 @@ def _kept_for_other_writers(path: str, written: frozenset[str]) -> bool:
 
     if not path.endswith(".md"):
         return False
-    with FileLock(path):
+    with file_lock(path):  # held already inside the failed apply's restore window
         try:
             live = _read(path)
             kept = merge_records("", live, _own(path, live, written))
@@ -139,14 +140,15 @@ def _kept_for_other_writers(path: str, written: frozenset[str]) -> bool:
 
 
 def orphan_removable(ws: str, rel: str) -> bool:
-    """Whether a failed apply's orphan sweep removes *rel*: never a ledger, never a file holding another door's record."""
+    """Whether a failed apply's orphan sweep removes *rel*: only a file the apply created, and none holding another door's record."""
+    from .apply_created import sweep_may_remove
     from .corpus_registry import is_ledger_path, is_ledger_target
     from .rollback_rows import apply_written_ids
 
-    if is_ledger_path(rel) or is_ledger_target(ws, rel):
-        return False
-    written = apply_written_ids()
     path = os.path.join(ws, rel)
+    if is_ledger_path(rel) or is_ledger_target(ws, rel) or not sweep_may_remove(path):
+        return False  # a ledger, a lock file, the deletion journal, or (in an apply) a file another door made
+    written = apply_written_ids()
     return written is None or not os.path.isfile(path) or not _kept_for_other_writers(path, written)
 
 
@@ -179,7 +181,7 @@ def undo_wal_entry(wal: Any, entry_id: str) -> None:
         wal.rollback(entry_id)  # not a record file (or outside the workspace: WAL.rollback refuses it)
         return
     if backup and os.path.isfile(backup):
-        with FileLock(target):
+        with file_lock(target):
             live = _read(target)
             _atomic_write(target, merge_records(_read(backup), live, _own(target, live, written)))
     elif os.path.isfile(target) and not _kept_for_other_writers(target, written):
@@ -189,6 +191,7 @@ def undo_wal_entry(wal: Any, entry_id: str) -> None:
 
 def restore_records(ws: str, snap_dir: str, manifest: dict[str, Any], written: frozenset[str], admission: str) -> None:
     """Restore a failed apply record by record (see the module text). Non-``.md`` files go back whole."""
+    from .apply_created import sweep_may_remove
     from .block_store import _atomic_write, _safe_child_path
     from .corpus_registry import is_ledger_target
     from .snapshot_orphans import iter_orphans
@@ -211,13 +214,13 @@ def restore_records(ws: str, snap_dir: str, manifest: dict[str, Any], written: f
             continue
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if rel_posix.endswith(".md"):
-            with FileLock(dst):
+            with file_lock(dst):
                 live = _read(dst)
                 _atomic_write(dst, merge_records(_read(src), live, _own(dst, live, written)))
         else:
             shutil.copy2(src, dst)
     for path in list(iter_orphans(ws, safe, manifest.get("cleanup_inventory") or None)):
-        if not _kept_for_other_writers(path, written):
+        if sweep_may_remove(path) and not _kept_for_other_writers(path, written):
             os.remove(path)
     _log.info("block_store_restore", snap_dir=snap_dir, mode="records", written=len(written), missing=len(missing), admission=admission)
 
@@ -244,6 +247,10 @@ def replay_wal_entry(wal: Any, entry_id: str) -> bool:
     target = os.path.realpath(os.path.join(wal.workspace, str(entry.get("target", ""))))
     if not target.endswith(".md") or not target.startswith(os.path.realpath(wal.workspace) + os.sep):
         return bool(wal.rollback(entry_id))  # not a record file (or outside the workspace: WAL.rollback refuses it)
+    if "records" not in entry:  # written by 5.0.3: it lists no records, so the old whole-file way, if no door wrote since
+        from .wal_legacy import replay_legacy_entry
+
+        return replay_legacy_entry(wal, entry_id, entry_path, entry, target)
     records = {str(k): str(v) for k, v in (entry.get("records") or {}).items()}
     backup = os.path.join(wal.wal_dir, str(entry.get("backup") or "")) if entry.get("backup") else ""
     with FileLock(target):

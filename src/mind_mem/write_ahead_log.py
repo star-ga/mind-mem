@@ -22,6 +22,7 @@ import os
 import shutil
 from datetime import datetime
 
+from .apply_created import note_if_absent
 from .apply_writes import open_wal_entry
 from .observability import get_logger
 
@@ -70,6 +71,7 @@ class WAL:
             "records": {},  # what the op writes into the target, journaled before each write lands
         }
 
+        note_if_absent(target_path)  # inside an apply: an op that creates its target created that file
         # Save backup of target file if it exists
         if os.path.isfile(target_path):
             backup_path = os.path.join(self.wal_dir, f"{entry_id}.backup")

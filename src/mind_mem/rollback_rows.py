@@ -69,7 +69,7 @@ def create_snapshot(ws: str, ts: str, files_touched: Sequence[str] | None = None
             continue
         state = _APPLY.get()
         if state is not None:  # the writes of this apply keep their before-images under this snapshot
-            state["snap_id"] = snap_id
+            state.update(snap_id=snap_id, ws=ws)
         store.snapshot(snap_dir, files_touched=list(files_touched) if files_touched else None)
         return snap_dir
     raise RuntimeError(f"no free snapshot id for {ts} after {MAX_SNAPSHOT_IDS} tries")
@@ -186,9 +186,11 @@ def _database_apply_lock(store: Any, wait: float) -> Iterator[None]:
 
 def run_apply(store: Any, apply: Callable[[], tuple[bool, str]], *, wait: float = APPLY_LOCK_WAIT) -> tuple[bool, str]:
     """Run *apply* under the database apply lock, marked as a running apply."""
+    from .apply_watch import end_watch
     from .mind_filelock import LockTimeout
 
-    token = _APPLY.set({})
+    state: dict[str, Any] = {}
+    token = _APPLY.set(state)
     try:
         with _database_apply_lock(store, wait):
             return apply()
@@ -196,6 +198,7 @@ def run_apply(store: Any, apply: Callable[[], tuple[bool, str]], *, wait: float 
         return False, f"Apply refused before any change: {exc}"
     finally:
         _APPLY.reset(token)
+        end_watch(state)
 
 
 def keep_before_image(conn: Any, schema: str, block_id: str) -> None:
@@ -247,16 +250,25 @@ def write_gate_key(schema: str) -> str:
 
 
 def hold_write_gate(conn: Any, schema: str, wait: float = WRITE_GATE_WAIT) -> None:
-    """In a write's transaction: wait (at most *wait* seconds) while an operator rollback holds the write gate."""
+    """In a write's transaction: wait (at most *wait* seconds) while an operator rollback holds the write gate.
+
+    Asked through ``conn.cursor()``, the one connection call every store and
+    test double of the delete path has (a connection with no ``execute``).
+    """
     import time
 
     from .mind_filelock import LockTimeout
 
     deadline = time.monotonic() + wait
     sql = "SELECT pg_try_advisory_xact_lock_shared(hashtextextended(%s, 0))"
-    while not conn.execute(sql, (write_gate_key(schema),)).fetchone()[0]:
+    while True:
+        with conn.cursor() as cur:
+            cur.execute(sql, (write_gate_key(schema),))
+            row = cur.fetchone()
+        if row is not None and row[0]:
+            return
         if time.monotonic() >= deadline:
-            raise LockTimeout(f"an operator rollback on schema {schema!r} held the write gate for {wait:.0f}s")
+            raise LockTimeout(f"a rollback on schema {schema!r} held the write gate for {wait:.0f}s")
         time.sleep(0.05)
 
 

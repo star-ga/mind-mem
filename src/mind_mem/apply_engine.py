@@ -27,8 +27,9 @@ from typing import Any, Final, Optional
 
 # Import block parser from same directory
 from .admission import GovernanceBypassError, current_admission
+from .apply_restore_record import failed_apply_window, restore_ids
 from .apply_state import holding_apply_locks, later_write_refusal, record_applied_state
-from .apply_writes import later_writes, with_kept_note
+from .apply_writes import with_kept_note
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -47,7 +48,7 @@ from .mind_filelock import FileLock, LockTimeout
 from .namespaces import NamespaceManager
 from .observability import get_logger
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
-from .record_restore import orphan_removable, track_file_op, undo_wal_entry, withdrawn_by_restore
+from .record_restore import orphan_removable, track_file_op, undo_wal_entry
 from .rollback_rows import apply_written_ids, create_snapshot, restore_only, rows_written_by_apply, run_apply  # noqa: F401
 from .rollback_window import restore_window
 
@@ -763,66 +764,63 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
 
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    reinstated = _block_ids_in_snapshot(snap_dir, files)
-    # What this restore DESTROYS. Reinstated ids are recoverable from the
-    # snapshot the manifest digest names; withdrawn ids are recoverable from
-    # nothing once the restore lands, so they are the half the record has to
-    # spell out. Computed before the restore, from the live tree.
-    kept = later_writes(ws, apply_written_ids())  # in a failed apply: its records another door wrote after it; they stay
-    withdrawn = withdrawn_by_restore(_live_block_ids(ws), reinstated)  # in a failed apply: only its own records
-    block_ids = sorted(set(reinstated) | set(withdrawn))
-    snap_name = os.path.basename(os.path.normpath(snap_dir))
-    record = {
-        "snapshot": snap_name,
-        "manifest_digest": digest,
-        "manifest_source": source,
-        "reinstated_block_ids": sorted(reinstated),
-        "withdrawn_block_ids": withdrawn,
-        "kept_later_writes": kept,
-    }
-    door_metadata = {
-        "door": "apply_engine.restore_snapshot",
-        "snapshot": snap_name,
-        "manifest_digest": digest,
-        "manifest_source": source,
-        "file_count": len(files),
-        "reinstated_count": len(reinstated),
-        "reinstated_digest": _id_digest(reinstated),
-        "withdrawn_count": len(withdrawn),
-        "withdrawn_digest": _id_digest(withdrawn),
-        "withdrawn_block_ids": withdrawn[:_MAX_IDS_IN_RECORD],
-        "withdrawn_truncated": len(withdrawn) > _MAX_IDS_IN_RECORD,
-        "kept_later_writes": kept[:_MAX_IDS_IN_RECORD],
-    }
-    if metadata:
-        door_metadata.update(metadata)
+    # In a failed apply no door writes what the restore rewrites from this read through the restore.
+    with failed_apply_window(ws):
+        # What this restore DESTROYS (withdrawn), puts back, and leaves as another door wrote it; read before the restore.
+        reinstated, withdrawn, kept = restore_ids(ws, snap_dir, files)
+        block_ids = sorted(set(reinstated) | set(withdrawn))
+        snap_name = os.path.basename(os.path.normpath(snap_dir))
+        record = {
+            "snapshot": snap_name,
+            "manifest_digest": digest,
+            "manifest_source": source,
+            "reinstated_block_ids": sorted(reinstated),
+            "withdrawn_block_ids": withdrawn,
+            "kept_later_writes": kept,
+        }
+        door_metadata = {
+            "door": "apply_engine.restore_snapshot",
+            "snapshot": snap_name,
+            "manifest_digest": digest,
+            "manifest_source": source,
+            "file_count": len(files),
+            "reinstated_count": len(reinstated),
+            "reinstated_digest": _id_digest(reinstated),
+            "withdrawn_count": len(withdrawn),
+            "withdrawn_digest": _id_digest(withdrawn),
+            "withdrawn_block_ids": withdrawn[:_MAX_IDS_IN_RECORD],
+            "withdrawn_truncated": len(withdrawn) > _MAX_IDS_IN_RECORD,
+            "kept_later_writes": kept[:_MAX_IDS_IN_RECORD],
+        }
+        if metadata:
+            door_metadata.update(metadata)
 
-    with get_gate(ws).admit_batch(
-        action=action,
-        batch_id=f"{action.lower()}:{snap_name}",
-        block_ids=block_ids,
-        content=json.dumps(record, sort_keys=True, default=str),
-        tier=IngestTier.RESTAMP,
-        actor=actor,
-        target_file=_snapshot_target_file(ws, snap_dir),
-        metadata=door_metadata,
-        provenance=restore_provenance,
-    ) as receipt:
-        # A restore rewinds MEMORY, never configuration. The snapshot carries
-        # a copy of mind-mem.json, and putting it back silently undid every
-        # setting attested after the snapshot (and left the config out of
-        # step with its spec binding, so this scope's own CLOSE record was
-        # refused as drift and the workspace stayed write-blocked).
-        with _live_config_kept(ws), restore_only(rows_written_by_apply(active_receipt)):
-            _store_for(ws).restore(snap_dir)
-        _log.info(
-            "restore_recorded",
-            snapshot=snap_name,
+        with get_gate(ws).admit_batch(
             action=action,
-            reinstated=len(reinstated),
-            withdrawn=len(withdrawn),
-            admission=receipt.entry_id,
-        )
+            batch_id=f"{action.lower()}:{snap_name}",
+            block_ids=block_ids,
+            content=json.dumps(record, sort_keys=True, default=str),
+            tier=IngestTier.RESTAMP,
+            actor=actor,
+            target_file=_snapshot_target_file(ws, snap_dir),
+            metadata=door_metadata,
+            provenance=restore_provenance,
+        ) as receipt:
+            # A restore rewinds MEMORY, never configuration. The snapshot carries
+            # a copy of mind-mem.json, and putting it back silently undid every
+            # setting attested after the snapshot (and left the config out of
+            # step with its spec binding, so this scope's own CLOSE record was
+            # refused as drift and the workspace stayed write-blocked).
+            with _live_config_kept(ws), restore_only(rows_written_by_apply(active_receipt)):
+                _store_for(ws).restore(snap_dir)
+            _log.info(
+                "restore_recorded",
+                snapshot=snap_name,
+                action=action,
+                reinstated=len(reinstated),
+                withdrawn=len(withdrawn),
+                admission=receipt.entry_id,
+            )
 
 
 def snapshot_diff(ws, snap_dir):
