@@ -222,9 +222,25 @@ All notable changes to MIND-Mem are documented in this file.
   write of an apply notes the digest of the record as it left it; a record the
   failed apply wrote that another door then wrote again or removed keeps that
   door's write, and the reply and the RESTORE record (`kept_later_writes`) name
-  it. A crash replay of the WAL puts back only the records the crashed op
+  it. This holds also when the other door wrote the same content again: on
+  Postgres the restore compares the transaction that wrote the row, and on
+  Markdown the other door's `write_block` reports its write to the running
+  apply. From the read of those records through the restore, the failed apply
+  holds the locks that a write of them takes (on Markdown the file locks; on
+  Postgres the write gate), so a door that writes meanwhile waits and the
+  RESTORE record names every record the restore kept. On Postgres the RESTORE
+  record names the rows the restore removed (`withdrawn_block_ids`) and put
+  back (`reinstated_block_ids`, `reinstated_count`). The orphan sweeps of a
+  failed apply remove only the files that the apply itself created, and never
+  a lock file or the deletion journal: before, a lock file another process held
+  and a deletion journal another door's first deletion created were removed.
+  A crash replay of the WAL puts back only the records the crashed op
   wrote and that still hold what it wrote; every other record of the file
-  stays.
+  stays. A pending WAL entry written by 5.0.3 lists no records: its file goes
+  back from the entry's copy, as in 5.0.3, only when every record that its op
+  does not name is as the copy holds it; otherwise the replay refuses it,
+  writes the reason into the entry (`replay_refused`), keeps it pending and
+  does not count it as replayed.
 - An operator rollback (`rollback`, MCP `rollback_proposal`, REST
   `/v1/rollback_proposal`) takes back only what its apply left. A successful
   apply writes `APPLIED_STATE.json` into its snapshot: the ids it landed with a
@@ -250,7 +266,9 @@ All notable changes to MIND-Mem are documented in this file.
   rollback receipt and the deletion journal also take the lock their other
   writers take. The Postgres deletion journal keeps every deletion of an id
   (key `(block_id, deleted_at)`); an existing journal moves to the new key in
-  place and no row changes.
+  place and no row changes. A Postgres delete whose journal write fails now
+  fails, and the row stays; before, the error was dropped and the deleted
+  content was journaled nowhere.
 - `update_field`, `append_list_item` and `supersede_decision` inside an apply,
   the `mm anchor` re-stamp and the relation-signal approval write a block only
   while the stored record still has the digest (every field, lists included)
@@ -288,8 +306,7 @@ All notable changes to MIND-Mem are documented in this file.
   times. Existing stores open unchanged and no id is reused.
 - Known limits of this release: reads through a Postgres read replica are not
   tested, so under replication lag a read-back or a duplicate check that reads
-  the replica can see a stale view; and on Postgres the RESTORE record does not
-  name the rows a failed apply withdrew.
+  the replica can see a stale view.
 
 ## [5.0.3] - 2026-09-14
 
