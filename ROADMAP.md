@@ -7687,3 +7687,12 @@ Status: PROPOSED / NOT_RUN — owner-review intake. Public research reference: h
 Generic public-safe engineering: review existing source-linked scientific knowledge records for coefficient rings, grades, orientations, invariants, statement scope and independently issued verification receipts. Keep hypotheses and rejected or superseded results, preserve citation and access boundaries; no proof authority inferred from memory recall or graph similarity. Test stale source invalidation, exact provenance replay and authorization. No private project data, research plans or commercial code.
 
 Worker: inspect HEAD and existing contracts, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale, owner and prerequisites; preserve existing priorities and gates. Implement only eligible authorized Pure-MIND work, test/debug/independently verify and commit. NOT_RUN alone is not a blocker. No private disclosure, new spend, training, deployment or publication authorized. Documentation only.
+
+
+## Machine-native program synthesis and verified evolution (2026-12-05)
+
+Status: proposed / NOT_RUN. Research intake; no implementation or release claim.
+
+Own generic counterexample and constraint provenance: content-addressed minimized reproducer, contract/operation version, test result, source lineage, access/retention and revocation. Store proposed versus independently accepted constraints separately; replay exact failure and invalidate stale evidence on version changes. Test deduplication, false attribution and access boundaries; memory retrieval is not proof or execution authority.
+
+Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with rationale and prerequisites; preserve active priorities and existing approval gates. Eligible native work Pure MIND; independently verify before promotion. No training, spend, deployment or publication authorized.
