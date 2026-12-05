@@ -748,7 +748,7 @@ def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: Admissio
             "content": deleted_content,
         }
         line = json.dumps(entry, default=str) + "\n"
-        with FileLock(deleted_log + ".lock"):
+        with FileLock(deleted_log):  # the lock block_store._record_deletion takes
             with open(deleted_log, "a", encoding="utf-8") as dl:
                 dl.write(line)
                 dl.flush()

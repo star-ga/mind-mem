@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
+from .apply_writes import note_file_write
 from .block_create import (  # noqa: F401  (the mixins are re-exported for the backend modules)
     BlockStoreError,
     InnerCreateMixin,
@@ -577,13 +578,11 @@ def _render_block(block: dict[str, Any]) -> str:
 
 
 def _atomic_write(path: str, text: str) -> None:
-    """Write ``text`` to ``path`` via a temp-file + ``os.replace`` swap.
+    """Write ``text`` to ``path`` via a same-directory temp file + ``os.replace`` (atomic on POSIX and NTFS).
 
-    Produces no partial-write window even when another process is
-    tailing the destination. The temp file is created in the same
-    directory so ``os.replace`` is guaranteed to be atomic on POSIX
-    and NTFS.
+    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`).
     """
+    note_file_write(path, text)  # every caller holds the file's lock here
     dir_name = os.path.dirname(path) or "."
     os.makedirs(dir_name, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
@@ -613,7 +612,7 @@ def _record_deletion(workspace: str, block_id: str, content: str) -> None:
         "deleted_at": datetime.now(timezone.utc).isoformat(),
         "content": content,
     }
-    with open(log_path, "a", encoding="utf-8") as f:
+    with FileLock(log_path), open(log_path, "a", encoding="utf-8") as f:  # the lock memory_ops.delete_memory_item takes
         f.write(json.dumps(entry, default=str) + "\n")
 
 

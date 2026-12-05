@@ -33,9 +33,11 @@ from mind_mem.apply_engine import (
 )
 from mind_mem.backup_restore import WAL
 from mind_mem.block_parser import parse_file
+from mind_mem.block_store import _atomic_write
 from mind_mem.init_workspace import init
 from mind_mem.mind_filelock import FileLock, LockTimeout
 from mind_mem.recall import recall
+from mind_mem.rollback_rows import _APPLY
 
 # v4.0.8: file-level stress marker. Multi-thread concurrent integration
 # tests (apply, recall, WAL replay) spawn dozens of threads and OOM the
@@ -43,9 +45,7 @@ from mind_mem.recall import recall
 # pre-release gating.
 pytestmark = pytest.mark.stress
 
-# ---------------------------------------------------------------------------
-# Helper: Build a minimal workspace with valid blocks and proposals
-# ---------------------------------------------------------------------------
+# Helper: Build a minimal workspace with valid blocks and proposals ---------
 
 
 def _write_decisions(ws, blocks_text):
@@ -448,13 +448,12 @@ class TestWALCrashRecovery(unittest.TestCase):
         with open(target_path, "w", encoding="utf-8") as f:
             f.write(original_content)
 
-        # Begin WAL entry
+        # Begin WAL entry inside an apply: the op's write is journaled into the entry before it lands
+        token = _APPLY.set({})
         wal = WAL(self.ws)
         wal.begin("update", target_path, "new content that simulates crash")
-
-        # Simulate the write happening (as if the process was in the middle of writing)
-        with open(target_path, "w", encoding="utf-8") as f:
-            f.write("CORRUPTED PARTIAL WRITE -- crash happened here")
+        _atomic_write(target_path, "CORRUPTED PARTIAL WRITE -- crash happened here")  # the op's write; then the crash
+        _APPLY.reset(token)
 
         # Verify the WAL entry is pending
         self.assertEqual(wal.pending_count(), 1)

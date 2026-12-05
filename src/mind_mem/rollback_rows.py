@@ -34,6 +34,8 @@ from typing import Any
 
 #: Seconds an apply waits for another apply on the same database.
 APPLY_LOCK_WAIT = 120.0
+#: Seconds a row write or delete waits while an operator rollback holds the write gate.
+WRITE_GATE_WAIT = 30.0
 #: Snapshot ids tried per apply (the second, then ``-2`` .. ``-<n>``).
 MAX_SNAPSHOT_IDS = 99
 
@@ -225,8 +227,37 @@ def before_row_write(conn: Any, schema: str, block_id: str) -> None:
     """Inside ``PostgresBlockStore.write_block``: refuse a stale read-change-write, then keep the before-image."""
     from .block_cas import check_row_unchanged
 
+    hold_write_gate(conn, schema)
     check_row_unchanged(conn, schema, block_id)
     keep_before_image(conn, schema, block_id)
+
+
+def write_row(conn: Any, schema: str, block_id: str, sql: Any, params: Any) -> None:
+    """The row write of ``PostgresBlockStore.write_block`` in its transaction; inside an apply the result is noted."""
+    from .apply_writes import note_row_write
+
+    before_row_write(conn, schema, block_id)
+    conn.execute(sql, params)
+    note_row_write(conn, schema, block_id)
+
+
+def write_gate_key(schema: str) -> str:
+    """The advisory lock every row write and delete holds shared, and an operator rollback holds alone."""
+    return f"mind_mem.write:{schema}"
+
+
+def hold_write_gate(conn: Any, schema: str, wait: float = WRITE_GATE_WAIT) -> None:
+    """In a write's transaction: wait (at most *wait* seconds) while an operator rollback holds the write gate."""
+    import time
+
+    from .mind_filelock import LockTimeout
+
+    deadline = time.monotonic() + wait
+    sql = "SELECT pg_try_advisory_xact_lock_shared(hashtextextended(%s, 0))"
+    while not conn.execute(sql, (write_gate_key(schema),)).fetchone()[0]:
+        if time.monotonic() >= deadline:
+            raise LockTimeout(f"an operator rollback on schema {schema!r} held the write gate for {wait:.0f}s")
+        time.sleep(0.05)
 
 
 def snapshot_manifest(files: list[str], snap_id: str, files_touched: Sequence[str] | None) -> dict[str, Any]:
@@ -268,8 +299,11 @@ def restore_rows_in_tx(conn: Any, schema: str, snap_id: str) -> None:
 
 def _restore_written(conn: Any, schema: str, snap_id: str, ids: list[str], upsert: Any) -> None:
     """Restore the rows *ids* that an apply wrote; leave every other row alone."""
+    from .apply_writes import later_rows, note_kept
     from .block_store_postgres import _sql
 
+    later = set(note_kept(later_rows(conn, schema, ids))) if _APPLY.get() is not None else set()
+    ids = [bid for bid in ids if bid not in later]  # another door wrote it after the apply: its row stays
     if not ids:
         return
     in_snapshot = {

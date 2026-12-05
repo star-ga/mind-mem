@@ -29,7 +29,8 @@ from .admission import require_admission, require_delete_admission, require_rest
 from .block_create import undo_landing_on_error
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
-from .rollback_rows import before_row_write, restore_rows_in_tx, snapshot_manifest
+from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
+from .rollback_rows import hold_write_gate, restore_rows_in_tx, snapshot_manifest, write_row
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -355,13 +356,7 @@ def _ddl(schema: str) -> Any:
         # silently rolls back the DELETE (psycopg3 aborts a transaction on
         # any failed statement). delete_block() also guards the INSERT with
         # a SAVEPOINT for defence-in-depth on legacy schemas.
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.deleted_blocks ("
-            "    block_id    TEXT PRIMARY KEY,"
-            "    content     TEXT NOT NULL DEFAULT '',"
-            "    deleted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()"
-            ")"
-        ).format(s=s),
+        deleted_blocks_ddl(s),  # keyed by (block_id, deleted_at): every deletion of an id is kept
     ]
     return pgsql.SQL(";\n").join(stmts)
 
@@ -971,6 +966,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                                     extra={"schema": self._schema, "error": str(vec_exc)[:200]},
                                 )
                         self._backfill_active_from_status(conn)
+                        migrate_deleted_journal(conn, self._schema)
                     finally:
                         conn.autocommit = _prior_autocommit
                 self._schema_ready = True
@@ -1421,8 +1417,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    before_row_write(conn, self._schema, block_id)
-                    conn.execute(sql, params)
+                    write_row(conn, self._schema, block_id, sql, params)  # write gate, stale check, before-image, apply note
             _log.debug("block_store_write", extra={"block_id": block_id, "embedded": embedding is not None})
             return block_id
         except Exception as exc:
@@ -1473,13 +1468,11 @@ class PostgresBlockStore(PostgresCreateMixin):
             self._schema,
             "DELETE FROM {s}.blocks WHERE id = %s RETURNING id, content",
         )
-        sql_log = _sql(
-            self._schema,
-            "INSERT INTO {s}.deleted_blocks (block_id, content, deleted_at) VALUES (%s, %s, NOW()) ON CONFLICT DO NOTHING",
-        )
+        sql_log = _sql(self._schema, JOURNAL_INSERT)
         try:
             with pool.connection() as conn:
                 with conn.transaction():
+                    hold_write_gate(conn, self._schema)  # an operator rollback's restore window holds it alone
                     with conn.cursor() as cur:
                         cur.execute(sql_delete, (block_id,))
                         deleted_row = cur.fetchone()

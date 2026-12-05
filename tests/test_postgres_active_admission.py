@@ -13,9 +13,7 @@ through :func:`mind_mem.storage.iter_active_blocks`, which on a
 non-markdown backend was ``get_all(active_only=True)`` — i.e.
 ``WHERE active = TRUE``, a predicate every row satisfied.
 
-Two things are fixed and gated here, and they are independent on
-purpose:
-
+Two things are fixed and gated here, independent on purpose:
 * the column is now **written** from the block's Status, so the
   ``WHERE active`` predicates (``list_blocks``, ``search``,
   ``hybrid_search``) select what admission would admit; and
@@ -110,6 +108,8 @@ class _FakeConn:
         rendered = _render(sql)
         if "schema_migrations" in rendered and "INSERT" in rendered:
             return _FakeCursor(self._claim_rows if self._claim_rows is not None else [(1,)])
+        if "pg_try_advisory" in rendered:  # the write gate (rollback_rows.hold_write_gate) is free
+            return _FakeCursor([(True,)])
         return _FakeCursor()
 
     def rollback(self) -> None:

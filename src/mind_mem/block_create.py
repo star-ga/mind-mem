@@ -332,6 +332,7 @@ class PostgresCreateMixin:
 
     def _insert_new(self, block: dict[str, Any]) -> str:
         from .admissibility import is_admissible_status
+        from .apply_writes import note_row_write
         from .block_store_postgres import _block_to_row, _sql
 
         self._ensure_schema()  # type: ignore[attr-defined]
@@ -348,6 +349,8 @@ class PostgresCreateMixin:
             with pool.connection() as conn:
                 with conn.transaction():
                     row = conn.execute(sql, params).fetchone()
+                    if row is not None:  # inside an apply, the row as it left it (its failed restore checks it)
+                        note_row_write(conn, self._schema, block_id)  # type: ignore[attr-defined]
         except Exception as exc:
             raise BlockStoreError(f"create_block failed for {block_id!r}: {exc}") from exc
         if row is None:

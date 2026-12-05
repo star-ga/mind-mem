@@ -91,6 +91,14 @@ def merge_records(snapshot: str, live: str, written: Iterable[str]) -> str:
     return out
 
 
+def _own(path: str, live: str, written: Iterable[str]) -> frozenset[str]:
+    """The ids of *written* that the restore of *path* puts back: not those another door wrote after the apply (named)."""
+    from .apply_writes import later_in_text, note_kept
+
+    written = frozenset(written)
+    return written - frozenset(note_kept(later_in_text(path, live, written)))
+
+
 def track_file_op(filepath: str, run: Callable[[], tuple[bool, str]]) -> tuple[bool, str]:
     """Run a direct file op of an apply and note the records it changed, so a failed apply puts them back."""
     from .rollback_rows import _APPLY, note_file_op_ids
@@ -118,7 +126,8 @@ def _kept_for_other_writers(path: str, written: frozenset[str]) -> bool:
         return False
     with FileLock(path):
         try:
-            kept = merge_records("", _read(path), written)
+            live = _read(path)
+            kept = merge_records("", live, _own(path, live, written))
         except ValueError as exc:  # undecodable: no record can be told apart, so it goes as before 5.0.4
             _log.warning("restore_orphan_unreadable", file=path, reason=str(exc))
             return False
@@ -171,7 +180,8 @@ def undo_wal_entry(wal: Any, entry_id: str) -> None:
         return
     if backup and os.path.isfile(backup):
         with FileLock(target):
-            _atomic_write(target, merge_records(_read(backup), _read(target), written))
+            live = _read(target)
+            _atomic_write(target, merge_records(_read(backup), live, _own(target, live, written)))
     elif os.path.isfile(target) and not _kept_for_other_writers(target, written):
         os.remove(target)  # the op created the file and no other door wrote into it
     wal.commit(entry_id)  # closes the entry and removes its copy
@@ -202,10 +212,57 @@ def restore_records(ws: str, snap_dir: str, manifest: dict[str, Any], written: f
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if rel_posix.endswith(".md"):
             with FileLock(dst):
-                _atomic_write(dst, merge_records(_read(src), _read(dst), written))
+                live = _read(dst)
+                _atomic_write(dst, merge_records(_read(src), live, _own(dst, live, written)))
         else:
             shutil.copy2(src, dst)
     for path in list(iter_orphans(ws, safe, manifest.get("cleanup_inventory") or None)):
         if not _kept_for_other_writers(path, written):
             os.remove(path)
     _log.info("block_store_restore", snap_dir=snap_dir, mode="records", written=len(written), missing=len(missing), admission=admission)
+
+
+def replay_wal_entry(wal: Any, entry_id: str) -> bool:
+    """Crash replay of a pending entry: a ``.md`` target gets back only the records its op journaled and still holds.
+
+    A record the op wrote that another door wrote again after the crash, a
+    record another door added, and every record the op never wrote stay as
+    they are. A target that is not a ``.md`` record file goes back whole
+    (``wal.rollback``). True: the entry was replayed and closed.
+    """
+    import json
+
+    from .apply_writes import _digest, record_segments
+    from .block_store import _atomic_write
+
+    entry_path = os.path.join(wal.wal_dir, f"{entry_id}.json")
+    try:
+        with open(entry_path, encoding="utf-8") as handle:
+            entry = json.load(handle)
+    except (OSError, ValueError):
+        return False
+    target = os.path.realpath(os.path.join(wal.workspace, str(entry.get("target", ""))))
+    if not target.endswith(".md") or not target.startswith(os.path.realpath(wal.workspace) + os.sep):
+        return bool(wal.rollback(entry_id))  # not a record file (or outside the workspace: WAL.rollback refuses it)
+    records = {str(k): str(v) for k, v in (entry.get("records") or {}).items()}
+    backup = os.path.join(wal.wal_dir, str(entry.get("backup") or "")) if entry.get("backup") else ""
+    with FileLock(target):
+        try:
+            live = _read(target)
+        except ValueError as exc:  # undecodable: no record can be told apart, so the entry stays for the operator
+            _log.error("wal_replay_unreadable_target", entry_id=entry_id, file=target, reason=str(exc))
+            return False
+        segments = record_segments(live)
+        own = frozenset(bid for bid, digest in records.items() if _digest(segments.get(bid)) == digest)
+        if backup and os.path.isfile(backup):
+            _atomic_write(target, merge_records(_read(backup), live, own))
+        elif os.path.isfile(target):  # the op created the file: it goes unless another door's record is in it
+            rest = merge_records("", live, own)
+            if record_ids(rest):
+                _atomic_write(target, rest)
+            else:
+                os.remove(target)
+    if set(records) - own:
+        _log.warning("wal_replay_kept_later_writes", entry_id=entry_id, file=target, kept=sorted(set(records) - own))
+    wal.commit(entry_id)  # closes the entry and removes its copy
+    return True

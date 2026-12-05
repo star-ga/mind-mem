@@ -10,7 +10,22 @@ re-exported from here and removes what :func:`iter_orphans` names.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+#: Inside :func:`only_orphans`: the workspace-relative files a restore may remove (``None``: no limit).
+_ONLY: ContextVar[frozenset[str] | None] = ContextVar("mind_mem_only_orphans", default=None)
+
+
+@contextmanager
+def only_orphans(rels: Iterable[str]) -> Iterator[None]:
+    """Limit the orphan sweeps inside the block to *rels* (an operator rollback: the files its apply created)."""
+    token = _ONLY.set(frozenset(str(rel).replace(os.sep, "/") for rel in rels))
+    try:
+        yield
+    finally:
+        _ONLY.reset(token)
 
 
 def iter_orphans(ws: str, manifest: list[str], cleanup_inventory: dict[str, list[str]] | None = None) -> Iterator[str]:
@@ -22,7 +37,7 @@ def iter_orphans(ws: str, manifest: list[str], cleanup_inventory: dict[str, list
     Paths under ``SNAPSHOT_EXCLUDE_DIRS`` are skipped because they were
     deliberately left out of the snapshot capture.
     """
-    from .block_store import _is_in_excluded_dir, _is_removable_orphan, _safe_child_path, is_ledger_target
+    from .block_store import _is_in_excluded_dir, _safe_child_path
 
     manifest_set = {m.replace(os.sep, "/") for m in manifest}
     inventory_sets: dict[str, set[str]] = {
@@ -83,7 +98,7 @@ def iter_orphans(ws: str, manifest: list[str], cleanup_inventory: dict[str, list
                     for fname in files:
                         rel = os.path.relpath(os.path.join(root, fname), ws)
                         rel_posix = rel.replace(os.sep, "/")
-                        if _is_removable_orphan(rel_posix, allowed) and not is_ledger_target(ws, rel_posix):
+                        if _removable(ws, fname, rel_posix, allowed):
                             yield os.path.join(root, fname)
         else:
             dirpath = os.path.join(ws, d)
@@ -96,11 +111,20 @@ def iter_orphans(ws: str, manifest: list[str], cleanup_inventory: dict[str, list
                     for fname in files:
                         rel = os.path.relpath(os.path.join(root, fname), ws)
                         rel_posix = rel.replace(os.sep, "/")
-                        if _is_removable_orphan(rel_posix, allowed) and not is_ledger_target(ws, rel_posix):
+                        if _removable(ws, fname, rel_posix, allowed):
                             yield os.path.join(root, fname)
 
 
+def _removable(ws: str, fname: str, rel_posix: str, allowed: set[str]) -> bool:
+    """An orphan a restore removes: not in the snapshot, not a ledger, and not a lock file (one a writer may hold now)."""
+    from .block_store import _is_removable_orphan, is_ledger_target
+
+    return not fname.endswith(".lock") and _is_removable_orphan(rel_posix, allowed) and not is_ledger_target(ws, rel_posix)
+
+
 def _cleanup_orphans_from_manifest(ws: str, manifest: list[str], cleanup_inventory: dict[str, list[str]] | None = None) -> None:
-    """Remove files in snapshotted directories that aren't in the manifest (:func:`iter_orphans`)."""
+    """Remove files in snapshotted directories that aren't in the manifest (:func:`iter_orphans`), within :func:`only_orphans`."""
+    only = _ONLY.get()
     for path in list(iter_orphans(ws, manifest, cleanup_inventory)):
-        os.remove(path)
+        if only is None or os.path.relpath(path, ws).replace(os.sep, "/") in only:
+            os.remove(path)

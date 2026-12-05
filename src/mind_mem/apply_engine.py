@@ -28,6 +28,7 @@ from typing import Any, Final, Optional
 # Import block parser from same directory
 from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks, later_write_refusal, record_applied_state
+from .apply_writes import later_writes, with_kept_note
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -45,8 +46,10 @@ from .enums import IngestTier
 from .mind_filelock import FileLock, LockTimeout
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .record_restore import orphan_removable, track_file_op, undo_wal_entry, withdrawn_by_restore
-from .rollback_rows import create_snapshot, restore_only, rows_written_by_apply, run_apply  # noqa: F401  (create_snapshot re-exported)
+from .rollback_rows import apply_written_ids, create_snapshot, restore_only, rows_written_by_apply, run_apply  # noqa: F401
+from .rollback_window import restore_window
 
 _log = get_logger("apply_engine")
 
@@ -765,6 +768,7 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
     # snapshot the manifest digest names; withdrawn ids are recoverable from
     # nothing once the restore lands, so they are the half the record has to
     # spell out. Computed before the restore, from the live tree.
+    kept = later_writes(ws, apply_written_ids())  # in a failed apply: its records another door wrote after it; they stay
     withdrawn = withdrawn_by_restore(_live_block_ids(ws), reinstated)  # in a failed apply: only its own records
     block_ids = sorted(set(reinstated) | set(withdrawn))
     snap_name = os.path.basename(os.path.normpath(snap_dir))
@@ -774,6 +778,7 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
         "manifest_source": source,
         "reinstated_block_ids": sorted(reinstated),
         "withdrawn_block_ids": withdrawn,
+        "kept_later_writes": kept,
     }
     door_metadata = {
         "door": "apply_engine.restore_snapshot",
@@ -787,6 +792,7 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
         "withdrawn_digest": _id_digest(withdrawn),
         "withdrawn_block_ids": withdrawn[:_MAX_IDS_IN_RECORD],
         "withdrawn_truncated": len(withdrawn) > _MAX_IDS_IN_RECORD,
+        "kept_later_writes": kept[:_MAX_IDS_IN_RECORD],
     }
     if metadata:
         door_metadata.update(metadata)
@@ -2350,7 +2356,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         # all handled inside the scope; the exception exists to end the scope
         # truthfully, not to signal unfinished cleanup. Nothing above this line
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
-        return False, aborted.message
+        return False, with_kept_note(aborted.message)  # names each record left as another door wrote it
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff
@@ -2391,147 +2397,6 @@ def _record_belief_update(ws: str, block_id: str, observation: float, source: st
         BeliefStore(db_path=db_path).update_belief(block_id, observation, source)
     except Exception as exc:  # pragma: no cover — belief is best-effort
         _log.warning("belief_update_failed", block_id=block_id, error=str(exc))
-
-
-def _sanitize_reason_for_markdown(reason: str) -> str:
-    """Escape Markdown control chars so a rationale can't break block framing.
-
-    The reason is written into a ``Reason: <text>`` line inside the
-    proposal's Markdown block and must not let a malicious operator
-    terminate the block early (``[TYPE-id]``) or inject new headers
-    / block-quotes that could mimic a status change.
-    """
-    normalized = reason.replace("\r\n", "\n")
-    out_lines = []
-    for ln in normalized.split("\n"):
-        if re.match(r"^\[[A-Z]+-[^\]]+\]", ln):
-            # New proposal-block delimiter — escape so parsing stops only
-            # where we placed the boundary.
-            out_lines.append("\\" + ln)
-        elif re.match(r"^\s*#", ln):
-            # Markdown header that could render as a section break.
-            out_lines.append("\\" + ln.lstrip())
-        elif re.match(r"^\s*(Status|Applied|Rejected|RolledBack|Reason|Proposal):", ln):
-            # Key-like line that looks like a governance field — escape
-            # the leading keyword so readers don't mistake it for a real
-            # state transition.
-            out_lines.append("\\" + ln.lstrip())
-        else:
-            out_lines.append(ln)
-    return "\n".join(out_lines)
-
-
-_PROPOSAL_BLOCK_HEADER_RE = re.compile(r"^\[[A-Z]+-[^\]]+\]")
-
-
-def _proposal_status_line(lines, proposal_id):
-    """Index of the ``Status:`` line of *proposal_id*'s block in *lines*, or ``-1``.
-
-    The block is the span from its ``[ID]`` header to the next header, and
-    it is the one whose ``ProposalId:`` line is exactly *proposal_id* (not a
-    prefix of a longer id). Field order inside a block is free — the parser
-    that ``find_proposal`` uses accepts ``Status:`` before ``ProposalId:`` —
-    so the Status line is searched for in the whole block, not only after
-    the ProposalId line.
-    """
-    target = f"ProposalId: {proposal_id}"
-    for idx, line in enumerate(lines):
-        if line.strip() != target:
-            continue
-        start = idx
-        while start > 0 and not _PROPOSAL_BLOCK_HEADER_RE.match(lines[start]):
-            start -= 1
-        end = idx + 1
-        while end < len(lines) and not _PROPOSAL_BLOCK_HEADER_RE.match(lines[end]):
-            end += 1
-        for j in range(start, end):
-            if lines[j].startswith("Status:"):
-                return j
-        return -1
-    return -1
-
-
-def _mark_proposal_status(source_file, proposal_id, new_status, *, reason=""):
-    """Update the Status field in the proposal's source file.
-
-    v3.6.1: when ``reason`` is provided, append a ``Reason: <text>``
-    line inside the proposal block (directly after the Status line) so
-    the rationale is preserved next to the status change in the same
-    Markdown block the proposal lives in.
-
-    Safety:
-    - File lock via :class:`FileLock` to serialize concurrent
-      rejection/rollback calls on the same proposal file.
-    - Bounds-checked insertion — if Status is the last line, reason
-      rows are appended without an IndexError.
-    - Every status change appends a fresh (timestamped) audit block,
-      even if a prior ``Reason:`` line exists from an earlier state
-      transition. This preserves the complete rejection-then-rollback
-      history instead of silently dropping the new rationale.
-    - Reason text is escaped so ``[FOO-bar]`` at line start cannot
-      terminate the proposal block early (Markdown injection).
-
-    Returns:
-        bool: ``True`` when the status change + rationale were persisted.
-        ``False`` on LockTimeout or I/O failure — callers must surface
-        the failure up through the MCP return shape so operators don't
-        get a false-success confirmation.
-    """
-    lock = FileLock(source_file + ".lock", timeout=5.0)
-    try:
-        with lock:
-            with open(source_file, "r", encoding="utf-8") as f:
-                content = f.read()
-            lines = content.split("\n")
-            status_idx = _proposal_status_line(lines, proposal_id)
-            if status_idx < 0:
-                # Nothing to write: no block carries this exact ProposalId,
-                # or its block has no Status line. Reporting success here is
-                # what let an apply write an `applied` receipt while the
-                # proposal stayed `staged` (the Status line came before the
-                # ProposalId line, which the old forward-only scan missed).
-                print(
-                    f"WARNING: no Status line for proposal {proposal_id} in {source_file}; status not recorded",
-                    file=sys.stderr,
-                )
-                return False
-            lines[status_idx] = f"Status: {new_status}"
-            if reason and status_idx >= 0:
-                sanitized = _sanitize_reason_for_markdown(reason.strip())
-                first, *rest = sanitized.split("\n")
-                timestamp = _utc_stamp()
-                reason_lines = [f"{new_status.capitalize()}: {timestamp}", f"Reason: {first}"]
-                for line in rest:
-                    reason_lines.append(f"  {line}")
-                # Always append the new status + reason block after the
-                # Status line, even when an older Reason: already exists —
-                # that way a proposal that cycles rejected → reopened →
-                # rejected-again keeps both rationales, not just the first.
-                # Bounds-safe: slice assignment works at len(lines), so
-                # inserting after the final line just appends.
-                insert_at = min(status_idx + 1, len(lines))
-                lines[insert_at:insert_at] = reason_lines
-            tmp_path = source_file + ".tmp"
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write("\n".join(lines))
-            os.replace(tmp_path, source_file)
-            # Read it back: the status is only recorded if the file now says so.
-            with open(source_file, "r", encoding="utf-8") as f:
-                landed = f.read().split("\n")
-            landed_idx = _proposal_status_line(landed, proposal_id)
-            if landed_idx < 0 or landed[landed_idx].strip() != f"Status: {new_status}":
-                print(f"WARNING: proposal status write for {proposal_id} did not land in {source_file}", file=sys.stderr)
-                return False
-        return True
-    except LockTimeout as e:
-        print(
-            f"WARNING: Could not acquire lock for proposal status update in {source_file}: {e}",
-            file=sys.stderr,
-        )
-        return False
-    except (OSError, IOError, json.JSONDecodeError) as e:
-        print(f"WARNING: Could not update proposal status in {source_file}: {e}", file=sys.stderr)
-        return False
 
 
 def _proposal_id_from_receipt(receipt_path):
@@ -2677,28 +2542,20 @@ def rollback(ws, receipt_ts, reason="", strict=False):
     # and a symlinked receipt (whose state check was skipped while the
     # restore still ran, so the caller heard "refused" after the rewind).
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
-    refusal, landed = later_write_refusal(ws, snap_dir) if refusal is None else (refusal, None)
-    if refusal is not None:
-        msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
-        print(msg)
-        print(msg, file=sys.stderr)
-        _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
-        return False
-    rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
-    print(f"Restoring from snapshot: {snap_dir}")
-    with restore_only(landed):  # on Postgres exactly the rows the apply landed go back
-        restore_snapshot(  # nosec — snap_dir validated by _safe_resolve above
-            ws,
-            snap_dir,
-            action=ROLLBACK_VERB,
-            actor="rollback",
-            metadata={
-                "door": "apply_engine.rollback",
-                "receipt_ts": receipt_ts,
-                "proposal_id": rolled_back_proposal,
-                "strict": bool(strict),
-            },
-        )
+    # Held from before the later-write check through the restore: no door writes what the restore puts back in between.
+    with restore_window(ws, snap_dir) as busy:
+        refusal, landed = later_write_refusal(ws, snap_dir) if refusal is None and busy is None else (refusal or busy, None)
+        if refusal is not None:
+            msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
+            print(msg)
+            print(msg, file=sys.stderr)
+            _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
+            return False
+        rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
+        print(f"Restoring from snapshot: {snap_dir}")
+        metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
+        with restore_only(landed):  # on Postgres exactly the rows the apply landed go back
+            restore_snapshot(ws, snap_dir, action=ROLLBACK_VERB, actor="rollback", metadata=metadata)  # nosec — snap_dir validated
 
     # Re-run checks
     print("\n--- Post-rollback checks ---")
@@ -2726,7 +2583,7 @@ def rollback(ws, receipt_ts, reason="", strict=False):
         print(f"ERROR: receipt path escaped snapshot dir: {exc}", file=sys.stderr)
         return False
     if os.path.isfile(receipt_path):  # nosec — receipt_path validated by _safe_resolve
-        receipt_lock = FileLock(receipt_path + ".lock", timeout=5.0)
+        receipt_lock = FileLock(receipt_path, timeout=5.0)
         try:
             with receipt_lock, open(receipt_path, "a", encoding="utf-8") as f:  # nosec — receipt_path validated by _safe_resolve
                 f.write(f"\nRolledBack: {_utc_stamp()}\n")
