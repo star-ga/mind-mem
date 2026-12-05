@@ -15,6 +15,8 @@ permissions:
 jobs:
   # ── CodeQL SAST ──────────────────────────────────────────────────────────────
   codeql:
+    # Code scanning needs GitHub Advanced Security on a private repo (paid, owner decision); run only when public.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     permissions:
       security-events: write
@@ -149,7 +151,8 @@ jobs:
         # always(): a real finding must reach code scanning even when it goes
         # on to fail the build, and a crash must not hide whatever partial
         # report exists.
-        if: always() && hashFiles('bandit.sarif') != ''
+        # Code scanning upload needs GitHub Advanced Security on a private repo; the gate step below reads the local SARIF and still runs.
+        if: always() && hashFiles('bandit.sarif') != '' && !github.event.repository.private
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066  # v4
         with:
           sarif_file: bandit.sarif
@@ -315,7 +318,8 @@ jobs:
           trivyignores: .trivyignore
 
       - name: Upload Trivy SARIF
-        if: always() && steps.df_changed.outputs.changed == 'true'
+        # Code scanning upload needs GitHub Advanced Security on a private repo; run only when public.
+        if: always() && steps.df_changed.outputs.changed == 'true' && !github.event.repository.private
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066  # v4
         with:
           sarif_file: trivy-image.sarif
