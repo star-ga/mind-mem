@@ -228,19 +228,30 @@ All notable changes to MIND-Mem are documented in this file.
   apply. From the read of those records through the restore, the failed apply
   holds the locks that a write of them takes (on Markdown the file locks; on
   Postgres the write gate), so a door that writes meanwhile waits and the
-  RESTORE record names every record the restore kept. On Postgres the RESTORE
+  RESTORE record names every record the restore kept. When those locks are not
+  free within 30 s, nothing is restored: the reply says so, the receipt reads
+  `restore_pending`, the proposal `deferred`, and the snapshot is kept for a
+  retry with `restore_snapshot`; before, the restore ran without the locks and
+  its RESTORE record could miss a name. On Postgres the RESTORE
   record names the rows the restore removed (`withdrawn_block_ids`) and put
   back (`reinstated_block_ids`, `reinstated_count`). The orphan sweeps of a
   failed apply remove only the files that the apply itself created, and never
   a lock file or the deletion journal: before, a lock file another process held
   and a deletion journal another door's first deletion created were removed.
   A crash replay of the WAL puts back only the records the crashed op
-  wrote and that still hold what it wrote; every other record of the file
-  stays. A pending WAL entry written by 5.0.3 lists no records: its file goes
-  back from the entry's copy, as in 5.0.3, only when every record that its op
-  does not name is as the copy holds it; otherwise the replay refuses it,
-  writes the reason into the entry (`replay_refused`), keeps it pending and
-  does not count it as replayed.
+  wrote, that still hold what it wrote and that no other door wrote after it;
+  every other record of the file stays. A door that wrote the same content
+  again is seen too: the entry names the crashed apply's watch, to which the
+  other door's `write_block` reports its write. A pending WAL entry written by
+  5.0.3 lists no records: its file goes back from the entry's copy, as in
+  5.0.3, only when no door wrote the file after the entry began, that is when
+  every record that its op does not name is as the copy holds it, no write of
+  the file has marked the entry (each write of a `.md` file through the
+  store's atomic write marks every pending 5.0.3 entry of that file, also when
+  it rewrites a record of the crashed op), and the file was last written
+  within 30 s of the entry's start. Otherwise the replay refuses it, writes
+  the reason, which names the file, into the entry (`replay_refused`), keeps
+  it pending and does not count it as replayed.
 - An operator rollback (`rollback`, MCP `rollback_proposal`, REST
   `/v1/rollback_proposal`) takes back only what its apply left. A successful
   apply writes `APPLIED_STATE.json` into its snapshot: the ids it landed with a
@@ -279,9 +290,10 @@ All notable changes to MIND-Mem are documented in this file.
   any write. The rollback of that apply keeps the other writer's record as that
   writer left it, also when the apply had written the record earlier. On
   Postgres the check runs on the locked row inside the write's own transaction.
-  On Markdown the check and the write run under the block file's create lock; a
-  writer that does not take that lock can still land between the check and the
-  write.
+  On Markdown it runs inside the write, under the file lock the write holds, so
+  a door that read a record while a failed apply's restore held that lock is
+  refused after the restore; before, it passed the check, waited for the lock
+  and wrote the failed apply's version back over the restore.
 - The doors that create the records above (except ingest events and agent
   messages), the new decisions of an apply and `mm migrate-store` read each
   record back by its id before they report success (one shared check of every

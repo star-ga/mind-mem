@@ -81,7 +81,7 @@ def _digest(segment: str | None) -> str:
 
 
 def note_file_write(path: str, text: str) -> None:
-    """Inside an apply, before *text* replaces the ``.md`` file *path* (whose lock the caller holds): note what changes."""
+    """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): mark pending 5.0.3 entries; in an apply, note it."""
     if not path.endswith(".md"):
         return
     from .wal_legacy import mark_door_write
