@@ -7705,3 +7705,12 @@ Status: PROPOSED / NOT_RUN. Reference: https://arxiv.org/abs/2612.04473 ; https:
 Extend existing epistemic status and truth-score interoperability, not a replacement scoring system. Store governed posterior references, context/model/algorithm/calibration digests, assumptions, latent vs predictive scope, sample lineage, revocation and retention; separate heuristic truth scores from calibrated predictive probabilities. Test stale evidence, source corrections, incompatible scopes, deduplication and access; no memory recall as proof.
 
 Worker: inspect HEAD, reconcile overlapping contracts, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; preserve existing priorities and compiler/security/release gates. Eligible native work Pure MIND; independently verify, test/debug and commit eligible authorized work only. No new training, spending, deployment or publication authorized.
+
+
+## Adaptive memory routing — Ark research extension (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Reference: https://arxiv.org/abs/2612.06276 ; https://github.com/goombalab/ark . Pin upstream revision and artifact rights before reuse; reported results are not native results.
+
+Extend existing source-backed retrieval, consolidation and exact fallback for recoverable retention. Maintain authorized content/version/source-span references, provenance, access/retention/tombstones and deterministic exact recovery; route promotion is an external consumer, not durable neural state. Test stale/revoked/deleted source, missing raw history, conflicting evidence, deterministic replay and coverage/utilization. Compare plain authorized retrieval at equal quality, include I/O/cost; no unlimited lossless recall or separate store.
+
+Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; existing priorities and compiler/security/release gates prevail. Eligible native work Pure MIND; independent oracle and test/debug/verification before promotion. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
