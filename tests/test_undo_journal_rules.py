@@ -1,18 +1,18 @@
 # Copyright 2026 STARGA, Inc.
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
-"""The undo journal rules DC1 to DC4, N3, N6 and N11, each with the scenario that lost or hid a write.
+"""The undo journal rules, each with the scenario that lost or hid a write.
 
-* DC1: the journal names files relative to the workspace, so a rollback in a
+* the journal names files relative to the workspace, so a rollback in a
   copied folder changes only the copy; a path that leaves the workspace is
   never written and is named.
-* DC2: text an apply writes between records goes back byte for byte.
-* DC3: inside an apply, an unreadable live file stops the write.
-* DC4: on Postgres a row written with no write gate between the undo's plan
+* text an apply writes between records goes back byte for byte.
+* inside an apply, an unreadable live file stops the write.
+* on Postgres a row written with no write gate between the undo's plan
   and its write is kept, and the undo stays pending.
-* N3: the undo of a sealed encrypted corpus reads through the decrypting
+* the undo of a sealed encrypted corpus reads through the decrypting
   reader, and one failing journal never blocks the replay of the others.
-* N6: Postgres ``create_block`` waits for the write gate.
-* N11: ``restore_snapshot`` runs under both apply locks.
+* Postgres ``create_block`` waits for the write gate.
+* ``restore_snapshot`` runs under both apply locks.
 The Postgres legs read ``MIND_MEM_TEST_PG_DSN`` and skip without it.
 """
 
@@ -51,10 +51,10 @@ def _stage_ops(ws: str, pid: str, ops: list[dict[str, str]]) -> str:
 
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": ops[0]["target"], "Ops": ops})
     lines = [f"[{pid}]", f"ProposalId: {pid}", "Type: edit", f"TargetBlock: {ops[0]['target']}", "Risk: low", "Status: staged"]
-    lines += ["Evidence:", "- approval notes", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:"]
+    lines += ["Evidence:", "- test evidence", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:"]
     for op in ops:
         lines += [f"- op: {op['op']}"] + [f"  {k}: {v}" for k, v in op.items() if k != "op"]
-    lines += ["FilesTouched:", f"- {CORPUS}", "Sources:", "- approval notes", "", "---", ""]
+    lines += ["FilesTouched:", f"- {CORPUS}", "Sources:", "- test evidence", "", "---", ""]
     with open(os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md"), "a", encoding="utf-8") as handle:
         handle.write("\n" + "\n".join(lines))
     return pid
@@ -65,7 +65,7 @@ def _apply(ws: str, pid: str, post_fails: bool, monkeypatch) -> tuple[bool, str]
 
     def checks(_ws: str) -> tuple[bool, list[str]]:
         calls.append(_ws)
-        return (not post_fails or len(calls) == 1), ["approval notes checks"]
+        return (not post_fails or len(calls) == 1), ["test evidence checks"]
 
     monkeypatch.setattr(apply_engine, "check_preconditions", checks)
     with contextlib.redirect_stdout(io.StringIO()):
@@ -75,7 +75,7 @@ def _apply(ws: str, pid: str, post_fails: bool, monkeypatch) -> tuple[bool, str]
 def _rollback(ws: str, message: str) -> bool:
     ts = os.path.basename(os.path.dirname(message.split("Receipt: ", 1)[1].split(";")[0].strip()))
     with contextlib.redirect_stdout(io.StringIO()):
-        return bool(apply_engine.rollback(ws, ts, reason="approval notes"))
+        return bool(apply_engine.rollback(ws, ts, reason="test evidence"))
 
 
 GAP_OP = {"op": "insert_after_block", "file": CORPUS, "target": TARGET, "patch": "NOTE written by the apply, in no record"}

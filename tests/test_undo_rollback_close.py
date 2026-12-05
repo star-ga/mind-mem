@@ -4,18 +4,18 @@
 
 * B2: a gap (text between records) that another writer changed after the
   apply wrote it is kept and named by the undo; the other writer's line
-  survives (DC2, the keep-the-gap rule).
-* F5 / F7: a rollback refused at its write step (a row written with no
+  survives (the keep-the-gap rule).
+* a rollback refused at its write step (a row written with no
   write gate between its plan and its write) leaves no pending undo, says
   so, and the next replay writes nothing.
-* F6: a rollback that stops after its undo and before its receipt is named
+* a rollback that stops after its undo and before its receipt is named
   by ``mm record-integrity`` until ``mm apply-undo`` completes it; the
   receipt and the proposal then say ``rolled_back`` once. A receipt lock
   that another process holds during the rollback keeps the journal pending
   in the same way, and the next replay writes the receipt.
-* F8: the MCP ``delete_memory_item`` reply keeps its 5.0.3 keys,
+* the MCP ``delete_memory_item`` reply keeps its 5.0.3 keys,
   ``lines_removed`` included, now that it deletes through the store.
-* F10: after a correct rollback ``mm record-integrity`` finds nothing on
+* after a correct rollback ``mm record-integrity`` finds nothing on
   Postgres too: the undo puts the row's times back with its content. This
   holds when no other writer wrote a row after the apply; a row another
   writer rewrote is kept and the survey still shows it as rewritten.
@@ -99,8 +99,8 @@ def test_f5_a_rollback_refused_at_its_write_leaves_no_pending_undo_and_the_next_
         ok, reply = _rollback(ws, snap)
     finally:
         _fault_points.arm(None)
-    assert not ok and "no undo is pending" in reply and "stays pending" not in reply, reply  # F7: the reply tells the truth
-    assert undo_journal.pending(ws) == [], "a refused rollback left a pending undo"  # F5
+    assert not ok and "no undo is pending" in reply and "stays pending" not in reply, reply  # the reply tells the truth
+    assert undo_journal.pending(ws) == [], "a refused rollback left a pending undo"
     replay = _mm("wal-replay", ws)
     assert replay.returncode == 0 and "settled 0" in replay.stdout, replay.stdout + replay.stderr[-1500:]
     store = get_block_store(ws)

@@ -2,7 +2,7 @@
 """Operator steps for what a crash or a busy undo left: ``wal-replay``, ``wal-status``, ``wal-resolve``, ``apply-undo``.
 
 Every step that can write runs under the workspace apply lock and the
-database apply lock, or refuses (B34: before this change ``wal-replay``
+database apply lock, or refuses (B34: up to 5.0.3 ``wal-replay``
 ran with no apply lock, so a replay in one process could undo the pending op
 of an apply running in another).
 
@@ -110,7 +110,7 @@ def wal_status(ws: str) -> list[dict[str, Any]]:
         rows.append(row)
     for path in pending(ws):
         journal = load(path)
-        if journal is None:  # DC7: named, never left out; settle with wal-resolve <journal> --keep-live
+        if journal is None:  # named, never left out; settle with wal-resolve <journal> --keep-live
             rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": "unreadable"})
             continue
         rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": journal.status, "snapshot": journal.snap_id,
@@ -176,7 +176,7 @@ def _restore_named(ws: str, entry_path: str, entry: dict[str, Any], want: dict[s
 
 
 def _resolve_journal(ws: str, path: str) -> tuple[bool, str]:
-    """``wal-resolve <journal> --keep-live`` (DC7): close a pending undo journal with no write; it moves to ``resolved/``."""
+    """``wal-resolve <journal> --keep-live``: close a pending undo journal with no write; it moves to ``resolved/``."""
     from .undo_journal import pending, set_status
 
     if path not in pending(ws):  # loaded under the locks: another step may have settled it

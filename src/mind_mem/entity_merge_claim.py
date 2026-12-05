@@ -2,7 +2,7 @@
 """Stage an entity-merge proposal: the duplicate decision and the insert are one step.
 
 The id of a merge proposal names its endpoint pair, so a pair has one
-proposal. Before this change the stored rationale was read *before* the
+proposal. Up to 5.0.3 the stored rationale was read *before* the
 ``INSERT OR IGNORE``: two processes could both read "no row", one insert
 landed, the other was ignored, and the second caller got a success reply that
 carried the first caller's rationale. The instance lock did not help, because

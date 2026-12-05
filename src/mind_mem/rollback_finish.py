@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The close of an operator rollback: the receipt first, then the proposal status, then the journal.
 
-Before this change the rollback closed its journal (the sealed state said
+Up to 5.0.3 the rollback closed its journal (the sealed state said
 ``rolled_back`` and the journal moved into the snapshot) as soon as its undo
 ran, and only then wrote the receipt and the proposal status. A crash between
 the two left the records rolled back while the receipt and the proposal said

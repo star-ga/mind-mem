@@ -2,7 +2,7 @@
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
 """A failed apply's orphan sweeps remove only the files that the apply itself created.
 
-Before this change a failed apply removed every file that was not there
+Up to 5.0.3 a failed apply removed every file that was not there
 before it ran. Two files another process created meanwhile went too:
 
 * the lock file of ``intelligence/SIGNALS.md`` while that process held it:
@@ -51,7 +51,7 @@ def _wait_for(path: str, seconds: float = 60.0) -> None:
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
 def test_a_lock_file_another_process_holds_is_not_swept(folders, doors, tmp_path, monkeypatch):
-    """N2 ``lock1``/``lock2``: both door legs must run (each answers "ok"); a door helper that fails is a red test, not a pass."""
+    """Both door legs must run (each answers "ok"); a door helper that fails is a red test, not a pass."""
     path, marks = folders[0], str(tmp_path / "marks")
     os.makedirs(marks)
     lock = os.path.join(path, "intelligence", "SIGNALS.md.lock")
@@ -77,7 +77,7 @@ def test_a_lock_file_another_process_holds_is_not_swept(folders, doors, tmp_path
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
 def test_lockctrl_a_planted_sweep_of_the_held_lock_file_is_seen(folders, doors, tmp_path, monkeypatch):
-    """N2 positive control (``lockctrl``): with the pre-5.0.4 sweep planted, the lock-file check above would go red.
+    """Positive control: with the pre-5.0.4 sweep planted, the lock-file check above would go red.
 
     The door leg must run here too: door A, which held the lock, still answers "ok" once it may go on.
     """
@@ -156,7 +156,7 @@ def test_the_undo_removes_a_file_the_apply_created_and_nothing_it_did_not(tmp_pa
     ws = str(tmp_path / "ws")
     init(ws)
     created, journal = _journaled_create(ws)
-    assert os.path.relpath(os.path.realpath(created), os.path.realpath(ws)) in journal.created_files  # DC1: relative
+    assert os.path.relpath(os.path.realpath(created), os.path.realpath(ws)) in journal.created_files  # relative
     result = undo_records(ws, journal, BEST_EFFORT)
     assert result.withdrawn == ("IMP-20261201-001",)
     assert not os.path.exists(created), "the file the apply created stayed"

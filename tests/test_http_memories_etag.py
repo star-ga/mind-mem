@@ -5,7 +5,7 @@
 This pin lives in its own file so ``tests/test_http_read_admission.py`` (above
 400 lines) does not grow. Apart from this one added key the wire shape of
 5.0.3 is unchanged; the DELETE side (409 on a stale ``If-Match``) is pinned in
-``tests/test_undo_operator_steps.py`` (approval note N7).
+``tests/test_undo_operator_steps.py``.
 """
 
 from __future__ import annotations

@@ -49,7 +49,7 @@ def test_untouched_and_file_checks() -> None:
 
 
 def test_a_rollback_after_a_same_content_rewrite_is_a_violation() -> None:
-    """N9: a same-content door write after a committed apply must block its rollback (B31)."""
+    """A same-content door write after a committed apply must block its rollback (B31)."""
     from write_class.lineage_oracle import check
 
     apply = {"kind": "apply", "snap": "s1", "nonces": {"D-1": ["a1"]}, "outcome": "committed", "kept": []}
@@ -70,7 +70,7 @@ def test_a_lost_door_create_and_a_gap_leftover_are_violations() -> None:
 
 
 def test_a_refused_forced_rollback_is_a_violation() -> None:
-    """F9: a forced rollback follows an apply no door wrote, so its refusal (or an apply that did not commit) is named."""
+    """A forced rollback follows an apply no door wrote, so its refusal (or an apply that did not commit) is named."""
     from write_class.lineage_oracle import check
 
     apply = {"kind": "apply", "snap": "s8", "nonces": {"D-1": ["a8"]}, "outcome": "committed", "kept": []}

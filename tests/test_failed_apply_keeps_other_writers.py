@@ -2,7 +2,7 @@
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
 """A failed apply never removes or replaces a record that another writer wrote while it ran.
 
-Before this change:
+Up to 5.0.3:
 
 * On Postgres a stale-write refusal inside an apply left its id in the
   apply's landing ledger, so the failed-apply restore took the id for a row

@@ -91,7 +91,7 @@ def test_b33_a_postgres_row_of_a_touched_file_takes_its_before_image_at_the_firs
     ok, message = _apply(path, proposal_id)
     assert not ok, message
     assert _get(path, TARGET)["Rationale"] == DOOR
-    with _target(path)._get_pool().connection() as conn:  # N13: the journal row's before-image is the door's write
+    with _target(path)._get_pool().connection() as conn:  # the journal row's before-image is the door's write
         (meta,) = conn.execute(f"SELECT metadata FROM {_target(path)._schema}.apply_undo WHERE block_id = %s", (TARGET,)).fetchone()
     assert (meta or {}).get("Rationale") == DOOR, f"the before-image came from the snapshot copy: {meta}"
 

@@ -681,9 +681,9 @@ def _delete_from_store(ws: str, block_id: str, backend: str, receipt: AdmissionR
 
 
 def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: AdmissionReceipt) -> str:
-    """Remove *block_id* from the Markdown corpus of record, compare-and-set (N7).
+    """Remove *block_id* from the Markdown corpus of record, compare-and-set.
 
-    Runs inside the caller's open ``admit_delete`` scope. Before this change this leg spliced
+    Runs inside the caller's open ``admit_delete`` scope. Up to 5.0.3 this leg spliced
     the file itself under its lock, with no expectation: the strict door mode could not see it. It
     now deletes through the store with :func:`~mind_mem.block_cas.delete_unchanged` and this door's
     own read, so ``MarkdownBlockStore.delete_block`` checks the digest under the file lock, writes

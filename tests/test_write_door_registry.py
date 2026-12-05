@@ -44,7 +44,7 @@ def test_positive_control_a_planted_raw_write_is_seen(tmp_path) -> None:
     assert scan(str(tmp_path)) == {"src/mind_mem/planted.py::door::write_block": 1}
 
 
-RAW_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "write_raw_registry")  # parts of at most 400 lines (N12)
+RAW_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "write_raw_registry")  # parts of at most 400 lines
 
 
 def test_registry_b_every_raw_file_write_is_classified_and_none_writes_the_corpus_outside_the_primitives() -> None:
@@ -76,7 +76,7 @@ def test_registry_b_positive_control_a_planted_raw_corpus_write_is_seen(tmp_path
 
 
 def test_registry_a_sees_a_computed_getattr_and_a_module_qualified_primitive(tmp_path) -> None:
-    """N4 permanent cases MRA3 and MRA5: neither shape may leave the registry green."""
+    """Permanent cases MRA3 and MRA5: neither shape may leave the registry green."""
     pkg = tmp_path / "src" / "mind_mem"
     pkg.mkdir(parents=True)
     body = "from . import block_store\nfrom .block_store import _atomic_write as aw\n\n"
@@ -107,7 +107,7 @@ def test_registry_b_sees_path_open_links_raw_fd_writes_and_copyfileobj(tmp_path)
 
 
 def test_fixture_parts_stay_under_the_size_rule_and_merge_without_duplicates(tmp_path) -> None:
-    """N12: every fixture file this branch adds is at most 400 lines; the loader refuses a key two parts define."""
+    """Every fixture file this branch adds is at most 400 lines; the loader refuses a key two parts define."""
     import pytest
     from write_class.fixture_parts import MAX_LINES, load_parts
 

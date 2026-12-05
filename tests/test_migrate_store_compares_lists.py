@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """``mm migrate-store`` compares every field, lists included, before it calls a record unchanged.
 
-The copy is create-only. Before this change a destination record with the
+The copy is create-only. Up to 5.0.3 a destination record with the
 same id and the same scalar fields counted as "unchanged" even when a list
 field (``Sources``, ``Tags``) held other values: the source's list was dropped
 and nothing said so. The Postgres leg reads ``MIND_MEM_TEST_PG_DSN`` and skips

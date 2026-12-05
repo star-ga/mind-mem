@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """A day with no free signal id left fails loudly; it never reports success for a signal it left out.
 
-A signal id is ``SIG-<date>-NNN``, at most 999 a day. Before this change
+A signal id is ``SIG-<date>-NNN``, at most 999 a day. Up to 5.0.3
 the 1000th signal was planned out with no word: ``propose_update`` replied
 ``status: proposed`` with ``written: 0``.
 """

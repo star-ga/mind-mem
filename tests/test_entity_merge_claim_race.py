@@ -70,3 +70,29 @@ def test_the_merge_door_reply_carries_the_verified_id_and_record_digest(workspac
     assert reply["verified"] is True and len(reply["record_digest"]) == 16 and reply["proposal_id"].startswith("EMP-")
     with KnowledgeGraph(default_db_path(workspace)) as kg:
         assert kg.get_entity_merge_proposal(reply["proposal_id"]).rationale == "same record by review"
+
+
+def _claim(graph: str, monkeypatch, read_back) -> None:
+    from mind_mem.entity_merge_claim import claim_entity_merge
+
+    real = KnowledgeGraph.get_entity_merge_proposal
+    monkeypatch.setattr(KnowledgeGraph, "get_entity_merge_proposal", lambda self, pid: read_back(real(self, pid)))
+    with KnowledgeGraph(graph) as kg:
+        claim_entity_merge(kg, "winner", "loser", "same record by review", {})
+
+
+def test_a_read_back_that_finds_no_row_raises_a_verification_error(graph, monkeypatch) -> None:
+    from mind_mem.block_create import WriteVerificationError
+
+    with pytest.raises(WriteVerificationError, match="is not in the store"):
+        _claim(graph, monkeypatch, lambda found: None)
+
+
+def test_a_read_back_that_holds_another_rationale_on_a_created_row_raises_a_verification_error(graph, monkeypatch) -> None:
+    from mind_mem.block_create import WriteVerificationError
+
+    def other_rationale(found):
+        return type(found)(**{**found.__dict__, "rationale": "another text stored by someone"})
+
+    with pytest.raises(WriteVerificationError):
+        _claim(graph, monkeypatch, other_rationale)

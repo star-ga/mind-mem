@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""The crash fault of the property suite (approval note N9): the apply dies at a fault point, a replay worker settles it.
+"""The crash fault of the property suite: the apply dies at a fault point, a replay worker settles it.
 
 The apply runs in a child process (``crash_child.py``) that ends with
 ``os._exit`` at the point the seed picks. Door workers then write in the

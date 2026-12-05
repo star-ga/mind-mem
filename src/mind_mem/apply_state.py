@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The rollback lock rule: an operator rollback runs under the same workspace and database locks as an apply.
 
-Before this change this module also wrote ``APPLIED_STATE.json``
+Up to 5.0.3 this module also wrote ``APPLIED_STATE.json``
 (version 1: digests of the landed records and files) and refused a
 rollback when any of them changed. Since 5.0.4 the apply seals its undo
 journal into the snapshot as ``APPLIED_STATE.json`` version 2

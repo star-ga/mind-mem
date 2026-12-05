@@ -111,7 +111,7 @@ def _sharded(store: Any) -> bool:
 def _database_apply_lock(store: Any, wait: float) -> Iterator[None]:
     """Hold the apply lock of the database under *store*; no lock for a file store.
 
-    The sharded store has no apply lock (one per shard would be needed): refused before any change (N10).
+    The sharded store has no apply lock (one per shard would be needed): refused before any change.
     """
     import time
 

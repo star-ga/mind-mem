@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """A failed apply's orphan sweeps remove only the files that the apply itself created.
 
-Before this change the sweeps of a failed apply removed every file that
+Up to 5.0.3 the sweeps of a failed apply removed every file that
 was not there before the apply (``apply_engine._cleanup_orphan_files``) or
 that its snapshot did not list (``record_restore.restore_records``). A file
 another door created while the apply ran went too:

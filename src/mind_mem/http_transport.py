@@ -761,7 +761,7 @@ def _summarise(block: dict[str, Any]) -> dict[str, Any]:
     """
     return {
         "id": block.get("_id"),
-        "etag": record_digest(block),  # send it back as If-Match on DELETE /memories/{id} (compare-and-set, N7)
+        "etag": record_digest(block),  # send it back as If-Match on DELETE /memories/{id} (compare-and-set)
         "type": _first_field(block, _SUMMARY_TYPE_FIELDS),
         # No store emits a category field; the category *distiller* files
         # blocks into ``categories/<name>.md`` without stamping the block.

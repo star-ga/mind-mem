@@ -1,11 +1,11 @@
 # Copyright 2026 STARGA, Inc.
-"""The seeded schedule of the write-class property suite (ruling 504-W, section 9.3).
+"""The seeded schedule of the write-class property suite.
 
 One run: a fresh workspace (Markdown, encrypted Markdown or a Postgres
 schema) with four ``Lineage`` records and one sentinel record. Door workers
 are separate processes (a ``spawn`` pool), so the file locks and row locks
 they meet are real. The apply runs in the test process with one fault, by
-``seed % 8`` so every 8 seeds run each one (F9): none, an op failure at op k,
+``seed % 8`` so every 8 seeds run each one: none, an op failure at op k,
 a post-check failure, a status-write failure, a busy undo window (another
 process or session holds a lock the undo needs, then ``mm apply-undo``
 retries), a crash, or a forced rollback (no door writes the apply's records

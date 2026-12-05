@@ -2,7 +2,7 @@
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
 """A failed apply never puts a record back over a write another door made after the apply wrote it.
 
-Before this change a failed apply put back the before-image of each
+Up to 5.0.3 a failed apply put back the before-image of each
 record it wrote. A record another door rewrote (or deleted) after the apply
 wrote it, during the post-check, went back to its state before the apply;
 the other door had been told its write succeeded, and nothing said so.

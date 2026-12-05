@@ -3,7 +3,7 @@
 
 An ingest event (``ingest-serve``) and an imported record take an id derived
 from their content, so a producer retry or a WAL replay lands the same id a
-second time. Before this change that second landing was a ``write_block``
+second time. Up to 5.0.3 that second landing was a ``write_block``
 upsert: it replaced the stored record, and a field an operator had added
 since (a review note, a release) was dropped while the reply said success.
 

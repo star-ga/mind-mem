@@ -2,7 +2,7 @@
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
 """No door writes between an operator rollback's later-write check and its restore.
 
-Before this change ``apply_engine.rollback`` checked that nothing it
+Up to 5.0.3 ``apply_engine.rollback`` checked that nothing it
 restores changed after the apply and then restored, with no lock between the
 two steps. A door that wrote in that window lost its write and the rollback
 reported success: on Markdown a new decision in the restored file was gone,

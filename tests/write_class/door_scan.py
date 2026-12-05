@@ -21,7 +21,7 @@ DOORS = ATTRS | NAMES
 def _door_ref(node: ast.AST, aliases: dict[str, str]) -> str | None:
     """The door a node names: an attribute or a name (call or not, module-qualified or not), an import alias, or a ``getattr``.
 
-    A ``getattr`` whose name is not a string literal is ``getattr(?)``: it fails unless the registry lists it (N4).
+    A ``getattr`` whose name is not a string literal is ``getattr(?)``: it fails unless the registry lists it.
     """
     if isinstance(node, ast.Attribute) and node.attr in DOORS:
         return node.attr
@@ -98,7 +98,7 @@ def _raw_callee(call: ast.Call) -> str | None:
         return f"{base}.{fn.attr}" if _open_writes(call) else None
     if fn.attr == "open" and base in ("tarfile", "gzip", "bz2", "lzma", "zipfile"):
         return f"{base}.open" if _open_writes(call) else None
-    if fn.attr == "open":  # Path.open (N4): a literal write mode, or a mode= keyword
+    if fn.attr == "open":  # Path.open: a literal write mode, or a mode= keyword
         first = call.args[0] if call.args else None
         literal = isinstance(first, ast.Constant) and isinstance(first.value, str)
         return ".open" if (literal or any(k.arg == "mode" for k in call.keywords)) and _open_writes(call, at=0) else None

@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The locks an undo holds from its plan through its writes, and the Postgres write gate.
 
-Before this change an operator rollback checked for later writes and
+Up to 5.0.3 an operator rollback checked for later writes and
 then restored, with no lock between the two steps, and took its paths from
 the snapshot manifest. Since 5.0.4 every undo (``record_undo.undo_records``)
 holds the file lock of every file in the apply's undo journal, and on
@@ -10,7 +10,7 @@ delete holds it shared), from its plan through its writes.
 :func:`restore_window` takes those paths from the sealed journal of a
 snapshot, for a caller that needs the window without an undo.
 :func:`unsealed` holds the sealed files of an encrypted workspace in
-plaintext inside the window, so a retry or a replay can read them (N3).
+plaintext inside the window, so a retry or a replay can read them.
 """
 
 from __future__ import annotations

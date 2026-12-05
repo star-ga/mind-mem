@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """A crash replay undoes a dead apply record by record from its journal; a 5.0.3 entry is never written back automatically.
 
-Before this change a crash replay copied a pending entry's backup over its
+Up to 5.0.3 a crash replay copied a pending entry's backup over its
 whole target file, so a record another door wrote after the crash was gone.
 Since 5.0.4 an apply journals each record's before-image at its first write
 of it (``undo_journal``), and the replay (``WAL.replay``, under the apply
@@ -81,7 +81,7 @@ def _crashed_apply(path: str, rationale: str) -> str:
 
 
 def test_a_journal_whose_commit_point_cannot_be_read_is_not_guessed(ws) -> None:
-    """DC5: a missing proposal source keeps the journal pending and named; the replay undoes nothing until it can read it."""
+    """A missing proposal source keeps the journal pending and named; the replay undoes nothing until it can read it."""
     from mind_mem.record_integrity import _pending_writes
 
     source = _crashed_apply(ws, "the crashed op's text")

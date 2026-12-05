@@ -3,9 +3,9 @@
 
 A child process applies a proposal of three ops (two on one record) and ends
 with ``os._exit`` at one fault point (in ``rollback`` mode the apply commits
-and the operator rollback crashes, N1, also after its undo and before or
-after its receipt, F6; the ``sealed`` legs run on an encrypted corpus sealed
-at rest and assert it is sealed again, N3 and F4) (:mod:`mind_mem._fault_points`). Then a
+and the operator rollback crashes, also after its undo and before or
+after its receipt; the ``sealed`` legs run on an encrypted corpus sealed
+at rest and assert it is sealed again) (:mod:`mind_mem._fault_points`). Then a
 door writes a record outside the apply, and ``mm wal-replay`` runs in another
 new process. A crash after the proposal says ``applied`` is sealed with every
 apply write kept; every other crash is undone: no apply nonce is left, the
@@ -37,9 +37,9 @@ MD_POINTS = ("after_journal", "after_stamp", "after_replace", "between_ops", "po
 PG_POINTS = ("after_row_write", "between_ops", "post_checks", "after_status")
 CASES = [("markdown", p, "apply") for p in MD_POINTS] + [("postgres", p, "apply") for p in PG_POINTS]
 CASES += [("markdown", "undo_file", "undo"), ("postgres", "undo_file", "undo"), ("sealed", "undo_file", "undo")]
-CASES += [("markdown", "undo_file", "rollback"), ("postgres", "undo_file", "rollback")]  # N1: a crash inside an operator rollback
-CASES += [("sealed", "undo_file", "rollback")]  # F4: the crashed rollback's replay seals the corpus again
-CASES += [(b, p, "rollback") for b in ("markdown", "postgres") for p in ("rollback_undone", "rollback_receipt")]  # F6
+CASES += [("markdown", "undo_file", "rollback"), ("postgres", "undo_file", "rollback")]  # a crash inside an operator rollback
+CASES += [("sealed", "undo_file", "rollback")]  # the crashed rollback's replay seals the corpus again
+CASES += [(b, p, "rollback") for b in ("markdown", "postgres") for p in ("rollback_undone", "rollback_receipt")]
 R1, R2, OUTSIDE = RECORDS[0], RECORDS[1], RECORDS[3]
 NONCES = {R1: ["c1", "c3"], R2: ["c2"]}
 CORPUS, TASKS, TASK = "decisions/DECISIONS.md", "tasks/TASKS.md", "T-20261205-001"
@@ -83,7 +83,7 @@ def _replay(ws: str) -> subprocess.CompletedProcess:
 
 
 def _workspace(root: str, backend: str, monkeypatch) -> tuple[str, str | None]:
-    """A fresh workspace; ``sealed`` is the encrypted store with the corpus file the apply writes sealed at rest (N3).
+    """A fresh workspace; ``sealed`` is the encrypted store with the corpus file the apply writes sealed at rest.
 
     The proposal file stays plaintext, so the apply can write its ``applied`` line and the rollback legs commit first.
     """
@@ -111,7 +111,7 @@ def test_a_crash_at_each_point_is_settled_by_the_replay(backend, point, mode, tm
         )
         assert child.returncode == 17, f"the child never reached {point}: rc={child.returncode} {child.stderr[-2000:]}"
         assert door((ws, "cas", OUTSIDE, "after-crash"))["ack"]
-        if mode == "rollback":  # N1: the crashed rollback's journal is pending, and record-integrity says so
+        if mode == "rollback":  # the crashed rollback's journal is pending, and record-integrity says so
             from mind_mem.record_integrity import _pending_writes
 
             assert [row["kind"] for row in _pending_writes(ws)] == ["undo_journal"], "a half-done rollback is not named"
@@ -132,8 +132,8 @@ def test_a_crash_at_each_point_is_settled_by_the_replay(backend, point, mode, tm
             with open(os.path.join(snap_dir, "APPLY_RECEIPT.md"), encoding="utf-8") as handle:
                 receipt = handle.read()
             assert "Result: rolled_back" in receipt and receipt.count("RolledBack:") == 1, "the receipt does not say rolled_back once"
-            assert _proposal_status(ws, pid) == "rolled_back", "the replay did not set the proposal to rolled_back (F6)"
-        if backend == "sealed":  # F4: the window's crash left the corpus in plaintext with a marker; the replay sealed it again
+            assert _proposal_status(ws, pid) == "rolled_back", "the replay did not set the proposal to rolled_back"
+        if backend == "sealed":  # the window's crash left the corpus in plaintext with a marker; the replay sealed it again
             from mind_mem.rollback_window import _encryption_of
 
             assert _encryption_of(ws).is_encrypted(os.path.join(ws, "decisions", "DECISIONS.md")), "the corpus stayed plaintext"

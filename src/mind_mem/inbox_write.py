@@ -3,7 +3,7 @@
 
 An inbox id is ``INBOX-[<tag>-]<UTC second>-<file name>``. Two drops with the
 same file name in the same second (from two folders, or a name that only
-differs in characters the id cannot carry) mint the same id. Before this change
+differs in characters the id cannot carry) mint the same id. Up to 5.0.3
 the door ended in ``write_block``, which replaces: the first record was
 gone and both calls reported success.
 

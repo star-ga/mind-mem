@@ -3,7 +3,7 @@
 
 Postgres gives every row write an id of its own: the row's ``xmin`` (the
 transaction that wrote it), stamped by every writer, 5.0.3 code and raw SQL
-included. A Markdown file has nothing of the kind, so before this change a
+included. A Markdown file has nothing of the kind, so up to 5.0.3 a
 door that wrote a record again with the same text looked like no write at
 all, and an undo put the record back over it.
 

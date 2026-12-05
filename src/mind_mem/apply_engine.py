@@ -2382,7 +2382,7 @@ def rollback(ws, receipt_ts, reason="", strict=False):
         print(warning, file=sys.stderr)
         _log.warning("rollback_postcheck_failed", receipt_ts=receipt_ts)
 
-    # Receipt, proposal status, then the journal (F6): until the journal closes, a crash is named and the replay completes it.
+    # Receipt, proposal status, then the journal: until the journal closes, a crash is named and the replay completes it.
     if not finish_rollback(ws, snap_dir, reason):
         return False
 

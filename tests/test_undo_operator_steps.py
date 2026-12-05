@@ -1,15 +1,15 @@
 # Copyright 2026 STARGA, Inc.
-"""Operator steps and reply paths of the 5.0.4 undo: approval notes N2, DC6, DC7, DC8, N7 and N10.
+"""Operator steps and reply paths of the 5.0.4 undo: busy undo and replay, the delete door, and the reply texts.
 
-* N2 / B30: a busy undo, door writes after it, then ``mm apply-undo`` in a
+* B30: a busy undo, door writes after it, then ``mm apply-undo`` in a
   new process; the doors' legs and the retry leg each must have run.
-* DC6: the next apply's replay completes a pending undo and sets the
+* the next apply's replay completes a pending undo and sets the
   receipt and the proposal to ``rolled_back``.
-* DC7: ``wal-status`` names a journal with no readable header and shows the
+* ``wal-status`` names a journal with no readable header and shows the
   plan of a readable one; ``wal-resolve <journal> --keep-live`` closes it.
-* DC8: a record the apply removed is kept and named, never put back blind.
-* N7: the MCP Markdown delete and the HTTP delete are compare-and-set.
-* N10: an apply on the sharded store is refused before any change.
+* a record the apply removed is kept and named, never put back blind.
+* the MCP Markdown delete and the HTTP delete are compare-and-set.
+* an apply on the sharded store is refused before any change.
 The Postgres legs read ``MIND_MEM_TEST_PG_DSN`` and skip without it.
 """
 
@@ -119,7 +119,7 @@ def test_n2_busy_retry_through_mm_apply_undo_keeps_door_writes_and_reports_back(
     store = get_block_store(ws)
     assert "door-t" in lineage(store.get_by_id(R1)) and "door-o" in lineage(store.get_by_id(OTHER))
     assert "c2" not in lineage(store.get_by_id(R2)), "the retry did not undo the apply's write of R2"
-    assert _status(ws, pid) == "rolled_back" and "rolled_back" in _receipt(ws, snap)  # DC6 through the retry
+    assert _status(ws, pid) == "rolled_back" and "rolled_back" in _receipt(ws, snap)  # through the retry
 
 
 def test_dc6_the_next_apply_completes_a_pending_undo_and_reports_back(ws, monkeypatch) -> None:

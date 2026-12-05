@@ -133,7 +133,7 @@ def test_every_public_name_of_5_0_3_is_still_served() -> None:
     from mind_mem import mm_cli
     from mind_mem.mcp.server import mcp
 
-    pinned = load_parts(str(_TESTS / "fixtures" / "public_names_5_0_3"))  # parts of at most 400 lines (N12)
+    pinned = load_parts(str(_TESTS / "fixtures" / "public_names_5_0_3"))  # parts of at most 400 lines
     served = {t.name: set((t.parameters or {}).get("properties", {})) for t in asyncio.run(mcp.list_tools())}
     missing_tools = sorted(set(pinned["tools"]) - set(served))
     missing_params = sorted(f"{n}.{p}" for n, params in pinned["tools"].items() if n in served for p in params if p not in served[n])

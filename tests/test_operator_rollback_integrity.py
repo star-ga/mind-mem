@@ -2,7 +2,7 @@
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
 """An operator rollback takes back exactly what its apply landed, or refuses with a reason.
 
-Before this change ``rollback`` (MCP ``rollback_proposal``) on Postgres
+Up to 5.0.3 ``rollback`` (MCP ``rollback_proposal``) on Postgres
 left the records the apply created active and still reported success, and on
 Markdown a rollback of an older apply removed records that a later apply or
 another door wrote into the same file. Two applies in one second on one

@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""The apply ops and the extra doors of the property suite (approval note N9, ruling 504-W section 9.3).
+"""The apply ops and the extra doors of the property suite.
 
 Apply ops: ``append_list_item`` (a nonce in ``Lineage``), ``update_field``
 (the nonce is the new ``Rationale``), ``set_status`` (the nonce is its

@@ -57,7 +57,7 @@ def record_segments(text: str) -> dict[str, str]:
 
 
 class UnreadableBeforeImage(RuntimeError):
-    """Inside an apply, the live file could not be read before a write; the write did not run (DC3)."""
+    """Inside an apply, the live file could not be read before a write; the write did not run."""
 
 
 def digest_of(key: str, value: str | None) -> str:
@@ -88,12 +88,12 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
     except FileNotFoundError:
         before_text, existed = "", False
     except (OSError, ValueError) as exc:
-        if undo_journal.in_op_span():  # DC3: an apply write never runs on a before-image it could not read
+        if undo_journal.in_op_span():  # an apply write never runs on a before-image it could not read
             raise UnreadableBeforeImage(f"the apply cannot read {real} before it writes it ({exc}); nothing was written") from exc
         before_text, existed = "", os.path.exists(real)  # outside an apply: the write ids become unknown (conservative)
     before, after = record_segments(before_text), record_segments(text)
     changed = {bid for bid in before.keys() | after.keys() if before.get(bid) != after.get(bid)} | (set(stamp) & after.keys())
-    gaps_before, gaps_after = gaps(before_text), gaps(text)  # DC2: the text between records is journaled too
+    gaps_before, gaps_after = gaps(before_text), gaps(text)  # the text between records is journaled too
     moved = {key for key in gaps_before.keys() | gaps_after.keys() if gaps_before.get(key) != gaps_after.get(key)}
     if not changed and not moved and existed:
         return

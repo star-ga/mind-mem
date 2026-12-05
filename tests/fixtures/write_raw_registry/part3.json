@@ -147,7 +147,7 @@
  "src/mind_mem/rollback_finish.py::_receipt_written::open": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "the rollback's lines in its apply receipt (moved out of apply_engine.rollback, review F6)"
+  "reason": "the rollback's lines in its apply receipt (moved out of apply_engine.rollback)"
  },
  "src/mind_mem/rollback_rows.py::create_snapshot::os.rmdir": {
   "class": "NON_CORPUS",

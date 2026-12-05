@@ -514,9 +514,8 @@ class TestMutationTwin:
         """The scope bypassed: up to 5.0.3 the splice deleted and recorded nothing; since 5.0.4 the store refuses.
 
         The twin bypasses the scope exactly as the old code did. The Markdown
-        leg now deletes through the store with compare-and-set (approval note
-        N7), and the store's delete requires an open DELETE admission: the
-        second gate. So the unscoped call removes nothing and records nothing.
+        leg now deletes through the store with compare-and-set, and the store's delete requires an open DELETE
+        admission: the second gate. So the unscoped call removes nothing and records nothing.
         """
         from contextlib import nullcontext
 

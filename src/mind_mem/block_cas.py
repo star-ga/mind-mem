@@ -15,7 +15,7 @@ that digest and raises :class:`StaleBlockError` otherwise:
   from ``PostgresBlockStore.write_block``), so no writer can come between.
 * On the Markdown store the check runs inside ``MarkdownBlockStore.write_block``,
   under the file lock the write itself holds (:func:`check_file_unchanged`).
-  Before this change it ran before that lock, under the create lock only:
+  Up to 5.0.3 it ran before that lock, under the create lock only:
   a door that read a record while a failed apply's restore held the file
   lock passed the check, waited, and then wrote the failed apply's version
   back over the restore. The create lock, which ``create_block`` and every

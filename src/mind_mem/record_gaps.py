@@ -1,11 +1,11 @@
 # Copyright 2026 STARGA, Inc.
 """The text of a Markdown corpus file between its records, so an undo also takes back what an apply wrote there.
 
-Before this change the undo journal held record segments only. An
+Up to 5.0.3 the undo journal held record segments only. An
 apply file op (``insert_after_block``, ``replace_range``) can write text
 that is in no record, for example a patch with no record header after a
 ``---`` separator. Nothing journaled that text, so the undo and the
-rollback left it in place and named nothing (approval note DC2).
+rollback left it in place and named nothing.
 
 A gap is a run of lines that is in no record segment (the boundary rules of
 ``apply_writes.record_segments``). Its key is ``~gap:`` and the id of the

@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The undo journal of an apply: each record's before-image, taken at the apply's first write of it, under that write's lock.
 
-Before this change a failed apply took its before-images from copies made
+Up to 5.0.3 a failed apply took its before-images from copies made
 before its writes: the snapshot copy, the WAL-begin copy of a file, or the
 Postgres snapshot row. A door write between that copy and the apply's write
 was lost by the undo (B28, B33). The undo also compared content only, so a
@@ -163,7 +163,7 @@ def capture_file(
         return
     mirror: dict[tuple[str, str], dict[str, Any]] = state.setdefault("mirror", {})
     path = str(state["journal"])
-    where = os.path.relpath(real, os.path.realpath(str(state.get("ws") or os.path.dirname(os.path.dirname(path)))))  # DC1
+    where = os.path.relpath(real, os.path.realpath(str(state.get("ws") or os.path.dirname(os.path.dirname(path)))))
     if real not in state.setdefault("files_seen", set()):  # the apply's first write of this file
         state["files_seen"].add(real)
         _append(path, {"k": "file", "where": where, "created": not existed, "trail": trail})
@@ -304,7 +304,7 @@ def mark_sealed(snap_dir: str, status: str) -> None:
 
 
 def reopen(ws: str, journal: Journal, door: str) -> str:
-    """Before an operator rollback's first write: its journal goes back into the WAL folder, ``undo_pending``, fsynced (N1).
+    """Before an operator rollback's first write: its journal goes back into the WAL folder, ``undo_pending``, fsynced.
 
     A crash inside the rollback then leaves a pending journal that the next replay or
     ``mm apply-undo`` completes, and ``mm record-integrity`` names until it is settled.

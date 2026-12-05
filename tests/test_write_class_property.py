@@ -25,8 +25,8 @@ from write_class.harness import PASSPHRASE, RECORDS, fault_of, make_workspace, r
 _DSN = os.environ.get("MIND_MEM_TEST_PG_DSN", "")
 SEEDS = {"markdown": range(1, 21), "postgres": range(1, 21), "encrypted": range(1, 5)}
 STRESS = {"markdown": range(1000, 1400), "postgres": range(1000, 1400)}
-#: Per seed set, the least number of undos that put a record back (N9; measured, with a margin). The least number of
-#: successful operator rollbacks is every forced one of the set (F9): a seed set below either floor fails.
+#: Per seed set, the least number of undos that put a record back (measured, with a margin). The least number of
+#: successful operator rollbacks is every forced one of the set: a seed set below either floor fails.
 RESTORES = {"markdown": 6, "postgres": 6, "encrypted": 1, "markdown-stress": 120, "postgres-stress": 120}
 STATS: dict[str, dict[str, int]] = {}
 _STATS_FILE = os.environ.get("MIND_MEM_PROPERTY_STATS", "")

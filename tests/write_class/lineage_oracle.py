@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""The history checker of the write-class property suite (ruling 504-W, section 9.3).
+"""The history checker of the write-class property suite.
 
 Each test record carries a list field ``Lineage``. Every acknowledged write
 appends a unique nonce to what it read (compare-and-set), an acknowledged
@@ -16,9 +16,9 @@ to JSON and read again):
   ``outcome`` is ``committed``, ``undone`` (a failed apply whose undo ran) or
   ``pending`` (its undo did not run yet); ``kept`` names the records the undo kept.
 * ``{"kind": "rollback", "snap", "ok", "kept", "forced"}``: an operator rollback; a ``forced`` one
-  follows an apply whose records no door wrote, so it must succeed (F9).
+  follows an apply whose records no door wrote, so it must succeed.
 * ``{"kind": "retry", "snap", "ok", "kept", "reply"}``: ``mm apply-undo`` of a pending undo.
-* ``{"kind": "same", "id", "ack"}``: a same-content rewrite (a new write all the same; N9).
+* ``{"kind": "same", "id", "ack"}``: a same-content rewrite (a new write all the same).
 * ``{"kind": "door_create", "id", "ack"}``: a created record with no lineage (an inbox drop).
 * An ``apply`` event may carry ``gaps``: nonces it wrote as text between records.
 

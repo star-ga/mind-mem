@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The one undo of an apply: record by record from its undo journal, never a whole file, never a snapshot copy.
 
-Before this change five paths undid an apply, each its own way
+Up to 5.0.3 five paths undid an apply, each its own way
 (``restore_records``, ``undo_wal_entry``, ``replay_wal_entry``, the legacy
 replay, the whole-file ``MarkdownBlockStore.restore`` and the Postgres
 ``_restore_written``), and each round's repair reached only some of them.
@@ -32,9 +32,9 @@ rollback now all call :func:`undo_records`.
 Records outside the journal are never read for writing, never spliced and
 never named as reinstated. A Markdown journal names each file relative to the
 workspace; a path that leaves the workspace of the call is never written and
-is named ``outside_workspace`` (DC1). On Postgres the execute step locks each
+is named ``outside_workspace``. On Postgres the execute step locks each
 row again and checks the decision again in its one transaction; a decision
-that moved rolls it back and raises :class:`UndoWindowBusy` (DC4).
+that moved rolls it back and raises :class:`UndoWindowBusy`.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ class UndoResult:
 
 
 def _gap_decision(rec: Record, live: str | None) -> str:
-    """A gap goes back only while its live text is exactly what the apply wrote (DC2)."""
+    """A gap goes back only while its live text is exactly what the apply wrote."""
     if gap_digest(live) == gap_digest(rec.before):
         return "done"
     if rec.foreign:
@@ -101,7 +101,7 @@ def _md_decision(rec: Record, live_seg: str | None, live_wid: str) -> str:
         return "done"
     if rec.foreign:
         return "foreign_between"
-    if live_seg is None:  # DC8: an absent record has no write id, so "the apply removed it" is not told from a door's delete
+    if live_seg is None:  # an absent record has no write id, so "the apply removed it" is not told from a door's delete
         return "absent_wid_unknown" if rec.wrote == "" else "removed"
     if _digest(live_seg) != rec.wrote:
         return "changed"
@@ -119,7 +119,7 @@ def _pg_decision(rec: Record, row: dict[str, Any] | None) -> str:
         return "done"
     if rec.foreign:
         return "foreign_between"
-    if row is None:  # DC8: no xmin on an absent row; kept and named until a delete leaves a tombstone write id
+    if row is None:  # no xmin on an absent row; kept and named until a delete leaves a tombstone write id
         return "absent_wid_unknown" if rec.wrote == "" else "removed"
     if live != rec.wrote:
         return "changed"
@@ -130,7 +130,7 @@ def _pg_decision(rec: Record, row: dict[str, Any] | None) -> str:
 
 
 def resolved(ws: str, journal: Journal) -> tuple[Journal, dict[str, str], list[str]]:
-    """*journal* with each file path resolved against the real workspace *ws* (DC1).
+    """*journal* with each file path resolved against the real workspace *ws*.
 
     Returns ``(journal, kept, kept_files)``: a record or created file whose path leaves *ws* is
     dropped from the journal, never written, and named (``outside_workspace``).
@@ -159,7 +159,7 @@ def resolved(ws: str, journal: Journal) -> tuple[Journal, dict[str, str], list[s
 def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
     """Hold every lock the undo of *journal* (resolved) writes under; raise :class:`UndoWindowBusy` when one is not free in time.
 
-    On an encrypted workspace each sealed file is unsealed after its lock is held, and sealed again at exit (N3).
+    On an encrypted workspace each sealed file is unsealed after its lock is held, and sealed again at exit.
     """
     from .apply_restore_record import held_paths
     from .mind_filelock import FileLock, LockTimeout
@@ -250,7 +250,7 @@ def _execute_md(where: str, recs: list[Record], trail: int | None) -> list[str]:
 
 
 def _execute_pg(target: Any, recs: list[Record]) -> None:
-    """One transaction: lock each row again, decide again, write only a ``restore`` (DC4); else roll back and raise busy."""
+    """One transaction: lock each row again, decide again, write only a ``restore``; else roll back and raise busy."""
     import json
 
     from .block_cas import lock_row
@@ -263,7 +263,7 @@ def _execute_pg(target: Any, recs: list[Record]) -> None:
         " %s::timestamptz AS created_at, %s::timestamptz AS updated_at) b"
     )
     update = " ON CONFLICT (id) DO UPDATE SET file_path = EXCLUDED.file_path, content = EXCLUDED.content,"
-    update += " metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = EXCLUDED.updated_at"  # F10: the before time
+    update += " metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = EXCLUDED.updated_at"  # the before time
     expr = _active_from_status_sql(table="b")
     upsert = _sql(target._schema, insert + update, expr=expr)
     put_back = _sql(target._schema, insert + " ON CONFLICT (id) DO NOTHING RETURNING id", expr=expr)

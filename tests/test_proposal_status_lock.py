@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The status write of a proposal and the staging of a proposal take one lock; no ``FileLock`` doubles its suffix.
 
-Before this change ``_mark_proposal_status`` took
+Up to 5.0.3 ``_mark_proposal_status`` took
 ``FileLock(source_file + ".lock")``, whose lock file is ``<file>.lock.lock``,
 while staging takes ``FileLock(source_file)`` (lock file ``<file>.lock``).
 The two never excluded each other: a proposal staged while an apply, a

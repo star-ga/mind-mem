@@ -3,7 +3,7 @@
 
 ``update_field``, ``append_list_item``, the anchoring re-stamp and the
 relation-signal approval read a block, change it and write the whole block
-back. Before this change a record another writer changed in between was
+back. Up to 5.0.3 a record another writer changed in between was
 replaced by the stale copy and the door reported success. The Postgres legs
 read ``MIND_MEM_TEST_PG_DSN`` and skip without it.
 """
@@ -102,6 +102,16 @@ def test_an_apply_op_refuses_a_block_changed_after_its_read(ws, op) -> None:
     ok, message = _op(ws, op, storage.get_block_store(ws))  # control: no race, the op writes
     assert ok, message
     assert storage.get_block_store(ws).get_by_id(BID)["Rationale"] == "written by another writer"
+
+
+def test_a_supersede_refuses_a_successor_id_another_writer_holds(ws) -> None:
+    taken = {"_id": "D-20261204-009", "Statement": "Another writer's record.", "Date": "2026-12-04", "Status": "active", "Type": "decision"}
+    _write(ws, taken)
+    ok, message = _op(ws, {"op": "supersede_decision", "patch": _SUCCESSOR}, storage.get_block_store(ws))
+    assert not ok and "already taken" in message, message
+    old = storage.get_block_store(ws).get_by_id(BID)
+    assert old["Status"] == "active" and not old.get("SupersededBy"), "the old record was marked superseded by another writer's record"
+    assert storage.get_block_store(ws).get_by_id("D-20261204-009")["Statement"] == "Another writer's record."
 
 
 def test_a_restamp_skips_a_block_changed_after_its_read(ws, monkeypatch) -> None:
