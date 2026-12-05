@@ -3,8 +3,9 @@
 
 A child process applies a proposal of three ops (two on one record) and ends
 with ``os._exit`` at one fault point (in ``rollback`` mode the apply commits
-and the operator rollback crashes, N1; the ``sealed`` leg runs on an
-encrypted corpus sealed at rest, N3) (:mod:`mind_mem._fault_points`). Then a
+and the operator rollback crashes, N1, also after its undo and before or
+after its receipt, F6; the ``sealed`` legs run on an encrypted corpus sealed
+at rest and assert it is sealed again, N3 and F4) (:mod:`mind_mem._fault_points`). Then a
 door writes a record outside the apply, and ``mm wal-replay`` runs in another
 new process. A crash after the proposal says ``applied`` is sealed with every
 apply write kept; every other crash is undone: no apply nonce is left, the
@@ -34,6 +35,8 @@ PG_POINTS = ("after_row_write", "between_ops", "post_checks", "after_status")
 CASES = [("markdown", p, "apply") for p in MD_POINTS] + [("postgres", p, "apply") for p in PG_POINTS]
 CASES += [("markdown", "undo_file", "undo"), ("postgres", "undo_file", "undo"), ("sealed", "undo_file", "undo")]
 CASES += [("markdown", "undo_file", "rollback"), ("postgres", "undo_file", "rollback")]  # N1: a crash inside an operator rollback
+CASES += [("sealed", "undo_file", "rollback")]  # F4: the crashed rollback's replay seals the corpus again
+CASES += [(b, p, "rollback") for b in ("markdown", "postgres") for p in ("rollback_undone", "rollback_receipt")]  # F6
 R1, R2, OUTSIDE = RECORDS[0], RECORDS[1], RECORDS[3]
 NONCES = {R1: ["c1", "c3"], R2: ["c2"]}
 
@@ -63,19 +66,28 @@ def _mm(verb: str, ws: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-c", code, ws], env=_env(), capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
+def _proposal_status(ws: str, pid: str) -> str:
+    from mind_mem.apply_engine import find_proposal
+
+    return str((find_proposal(ws, pid)[0] or {}).get("Status", "")).strip()
+
+
 def _replay(ws: str) -> subprocess.CompletedProcess:
     return _mm("wal-replay", ws)
 
 
 def _workspace(root: str, backend: str, monkeypatch) -> tuple[str, str | None]:
-    """A fresh workspace; ``sealed`` is the encrypted store with its corpus sealed at rest (N3)."""
+    """A fresh workspace; ``sealed`` is the encrypted store with the corpus file the apply writes sealed at rest (N3).
+
+    The proposal file stays plaintext, so the apply can write its ``applied`` line and the rollback legs commit first.
+    """
     if backend != "sealed":
         return make_workspace(root, backend, 7, _DSN)
-    from mind_mem.block_store_encrypted import encrypt_workspace
-
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
     ws, schema = make_workspace(root, "encrypted", 7, _DSN)
-    assert encrypt_workspace(ws), "nothing was sealed"
+    em, corpus = get_block_store(ws)._em, os.path.join(ws, "decisions", "DECISIONS.md")
+    em.encrypt_file(corpus)
+    assert em.is_encrypted(corpus), "nothing was sealed"
     return ws, schema
 
 
@@ -112,7 +124,15 @@ def test_a_crash_at_each_point_is_settled_by_the_replay(backend, point, mode, tm
             (snap_dir,) = [os.path.dirname(p) for p in glob.glob(os.path.join(ws, "intelligence", "applied", "*", "APPLIED_STATE.json"))]
             assert undo_journal.load_sealed(snap_dir)[0].status == "rolled_back", "the replay did not complete the rollback"
             with open(os.path.join(snap_dir, "APPLY_RECEIPT.md"), encoding="utf-8") as handle:
-                assert "rolled_back" in handle.read(), "the receipt does not say rolled_back"
+                receipt = handle.read()
+            assert "Result: rolled_back" in receipt and receipt.count("RolledBack:") == 1, "the receipt does not say rolled_back once"
+            assert _proposal_status(ws, pid) == "rolled_back", "the replay did not set the proposal to rolled_back (F6)"
+        if backend == "sealed":  # F4: the window's crash left the corpus in plaintext with a marker; the replay sealed it again
+            from mind_mem.rollback_window import _encryption_of
+
+            assert _encryption_of(ws).is_encrypted(os.path.join(ws, "decisions", "DECISIONS.md")), "the corpus stayed plaintext"
+            marks = os.path.join(ws, ".mind-mem-wal", "unsealed")
+            assert not (os.listdir(marks) if os.path.isdir(marks) else []), "an unseal marker is left"
         for bid, nonces in NONCES.items():
             for nonce in nonces:
                 assert (nonce in final[bid]) is committed, f"{point}: nonce {nonce} of {bid} in {final[bid]}"

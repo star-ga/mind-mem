@@ -61,7 +61,10 @@ UNDO_LOCK_WAIT = 30.0
 
 
 class UndoWindowBusy(RuntimeError):
-    """The undo could not take its locks in time; nothing was written and the undo stays pending."""
+    """The undo could not take its locks in time, or (Postgres) a row moved after its plan; nothing was written.
+
+    The text says only that; each door says what stays pending (a failed apply's undo does, a refused rollback does not).
+    """
 
 
 @dataclass(frozen=True)
@@ -172,7 +175,7 @@ def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
                 held.enter_context(_write_gate(target, UNDO_LOCK_WAIT))
         except (LockTimeout, OSError) as exc:
             held.close()
-            raise UndoWindowBusy(f"the undo could not take its locks ({exc})") from exc
+            raise UndoWindowBusy(f"the undo could not take its locks ({exc}); nothing was written") from exc
         held.enter_context(held_paths(paths))
         held.enter_context(unsealed(ws, paths))
         yield
@@ -254,12 +257,13 @@ def _execute_pg(target: Any, recs: list[Record]) -> None:
     from .block_store_postgres import _active_from_status_sql, _sql
 
     insert = (
-        "INSERT INTO {s}.blocks (id, file_path, content, metadata, active)"
-        " SELECT b.id, b.file_path, b.content, b.metadata, {expr} FROM (SELECT %s AS id, %s AS file_path,"
-        " %s AS content, %s::jsonb AS metadata) b"
+        "INSERT INTO {s}.blocks (id, file_path, content, metadata, active, created_at, updated_at)"
+        " SELECT b.id, b.file_path, b.content, b.metadata, {expr}, COALESCE(b.created_at, NOW()), COALESCE(b.updated_at, NOW())"
+        " FROM (SELECT %s AS id, %s AS file_path, %s AS content, %s::jsonb AS metadata,"
+        " %s::timestamptz AS created_at, %s::timestamptz AS updated_at) b"
     )
     update = " ON CONFLICT (id) DO UPDATE SET file_path = EXCLUDED.file_path, content = EXCLUDED.content,"
-    update += " metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = NOW()"
+    update += " metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = EXCLUDED.updated_at"  # F10: the before time
     expr = _active_from_status_sql(table="b")
     upsert = _sql(target._schema, insert + update, expr=expr)
     put_back = _sql(target._schema, insert + " ON CONFLICT (id) DO NOTHING RETURNING id", expr=expr)
@@ -267,7 +271,7 @@ def _execute_pg(target: Any, recs: list[Record]) -> None:
         for rec in recs:
             row = lock_row(conn, target._schema, rec.block_id)
             if _pg_decision(rec, row) != "restore":  # another writer, with no write gate, wrote it after the plan
-                raise UndoWindowBusy(f"record {rec.block_id} changed after the undo's plan; nothing was written, the undo stays pending")
+                raise UndoWindowBusy(f"record {rec.block_id} changed after the undo's plan; nothing was written")
             if rec.before is None:
                 conn.execute(_sql(target._schema, "DELETE FROM {s}.blocks WHERE id = %s"), (rec.block_id,))
                 continue
@@ -277,6 +281,8 @@ def _execute_pg(target: Any, recs: list[Record]) -> None:
                 rec.before.get("file_path") or "",
                 rec.before.get("content"),
                 json.dumps(meta) if meta is not None else None,
+                rec.before.get("created_at"),
+                rec.before.get("updated_at"),
             )
             if row is None and conn.execute(put_back, params).fetchone() is None:
                 raise UndoWindowBusy(f"record {rec.block_id} was made again after the undo's plan; nothing was written")

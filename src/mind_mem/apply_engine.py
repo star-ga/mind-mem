@@ -46,11 +46,12 @@ from .block_store import (
 )
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
-from .mind_filelock import FileLock, LockTimeout
+from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .record_restore import orphan_removable
+from .rollback_finish import finish as finish_rollback
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -2381,53 +2382,8 @@ def rollback(ws, receipt_ts, reason="", strict=False):
         print(warning, file=sys.stderr)
         _log.warning("rollback_postcheck_failed", receipt_ts=receipt_ts)
 
-    # Update receipt under a FileLock; the redundant _safe_resolve makes the traversal guard explicit for CodeQL.
-    try:
-        receipt_path = _safe_resolve(snap_dir, "APPLY_RECEIPT.md")  # nosec — snap_dir validated; "APPLY_RECEIPT.md" is a literal constant
-    except ValueError as exc:
-        print(f"ERROR: receipt path escaped snapshot dir: {exc}", file=sys.stderr)
-        return False
-    if os.path.isfile(receipt_path):  # nosec — receipt_path validated by _safe_resolve
-        receipt_lock = FileLock(receipt_path, timeout=5.0)
-        try:
-            with receipt_lock, open(receipt_path, "a", encoding="utf-8") as f:  # nosec — receipt_path validated by _safe_resolve
-                f.write(f"\nRolledBack: {_utc_stamp()}\n")
-                f.write("Result: rolled_back\n")
-                if reason:
-                    # Same sanitization as _mark_proposal_status so a
-                    # crafted reason can't corrupt the receipt's chain
-                    # of Proposal/Status/Reason key lines.
-                    sanitized = _sanitize_reason_for_markdown(reason.strip())
-                    first, *rest = sanitized.split("\n")
-                    f.write(f"Reason: {first}\n")  # nosec — first is from sanitized (no raw user input)
-                    for line in rest:
-                        f.write(f"  {line}\n")
-        except LockTimeout as exc:
-            print(
-                f"WARNING: Could not acquire lock for rollback receipt {receipt_path}: {exc}",
-                file=sys.stderr,
-            )
-        proposal_id = _proposal_id_from_receipt(receipt_path)
-        status_persisted = True
-        if proposal_id:
-            _proposal, source_file = find_proposal(ws, proposal_id)
-            if source_file:
-                status_persisted = _mark_proposal_status(source_file, proposal_id, "rolled_back", reason=reason)
-            if _proposal:
-                _record_belief_update(ws, _proposal.get("TargetBlock", ""), 0.0, "rollback")
-        if not status_persisted:
-            print(
-                "WARNING: rollback completed on workspace but proposal status update failed "
-                "(lock contention or I/O). The file system reflects the rollback; the "
-                "Markdown status marker does not.",
-                file=sys.stderr,
-            )
-            return False
-    else:  # pragma: no cover - _rollback_refusal proved the receipt exists before the restore
-        msg = f"WARNING: APPLY_RECEIPT.md in {snap_dir} disappeared during the rollback; no rollback record was appended."
-        print(msg)
-        print(msg, file=sys.stderr)
-        _log.warning("rollback_receipt_vanished", receipt_ts=receipt_ts, snap_dir=snap_dir)
+    # Receipt, proposal status, then the journal (F6): until the journal closes, a crash is named and the replay completes it.
+    if not finish_rollback(ws, snap_dir, reason):
         return False
 
     if not postcheck_ok:

@@ -144,6 +144,11 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
+ "src/mind_mem/rollback_finish.py::_receipt_written::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the rollback's lines in its apply receipt (moved out of apply_engine.rollback, review F6)"
+ },
  "src/mind_mem/rollback_rows.py::create_snapshot::os.rmdir": {
   "class": "NON_CORPUS",
   "count": 1,

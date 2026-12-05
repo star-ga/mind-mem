@@ -141,6 +141,11 @@ All notable changes to MIND-Mem are documented in this file.
   registration forms, and does not import historical corpus or evaluation code.
   Its output is preparation evidence, not an independent evaluation or training
   approval.
+- `GET /memories` rows carry `etag`, the digest of the stored record.
+  `DELETE /memories/{id}` takes it as `If-Match`: when the record changed after
+  that read, the delete answers 409 with the id and removes nothing. With no
+  `If-Match` the delete compares with its own read. The MCP
+  `delete_memory_item` reply keeps its keys, `lines_removed` included.
 
 ### Fixed
 
@@ -252,6 +257,14 @@ All notable changes to MIND-Mem are documented in this file.
   apply, and from its check through its writes it holds the locks that a write
   of those records takes (on Markdown the file locks; on Postgres a write gate
   that every row write and delete waits for), so no door writes in between.
+  A rollback that stops after its undo and before its receipt and proposal
+  status are written stays pending: `mm wal-status` and `mm record-integrity`
+  name it, and the next replay or `mm apply-undo <workspace> <snapshot>` writes
+  the receipt and the proposal status (`rolled_back`) once. A rollback refused
+  because a record changed between its check and its write writes nothing and
+  leaves no undo pending, and its reply says so. On Postgres an undo also puts
+  back the created and updated times of each row, so `mm record-integrity`
+  finds no rewrite after a correct undo.
 - The status write of a proposal (apply, reject, rollback) takes the lock that
   staging takes. Before, it took another lock file, and a proposal staged
   during a status write was lost while its caller was told it was staged. The

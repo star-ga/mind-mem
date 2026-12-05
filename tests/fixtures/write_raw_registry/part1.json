@@ -49,11 +49,6 @@
   "count": 1,
   "reason": "apply receipts, intel state and the live config file"
  },
- "src/mind_mem/apply_engine.py::rollback::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "apply receipts, intel state and the live config file"
- },
  "src/mind_mem/apply_engine.py::stage_supersede_decision::open": {
   "class": "STAGE_APPEND",
   "count": 1,

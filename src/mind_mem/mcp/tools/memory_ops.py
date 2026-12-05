@@ -683,14 +683,12 @@ def _delete_from_store(ws: str, block_id: str, backend: str, receipt: AdmissionR
 def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: AdmissionReceipt) -> str:
     """Remove *block_id* from the Markdown corpus of record, compare-and-set (N7).
 
-    Runs inside the caller's open ``admit_delete`` scope. Up to the 5.0.4
-    approval this leg spliced the file itself under its lock, with no
-    expectation: the strict door mode could not see it. It now deletes
-    through the store with :func:`~mind_mem.block_cas.delete_unchanged` and
-    this door's own read, so ``MarkdownBlockStore.delete_block`` checks the
-    digest under the file lock, writes the deletion journal, and reports
-    the removal on *receipt* (:meth:`~mind_mem.admission.AdmissionReceipt.record_removal`).
-    A record another door changed after the read is refused and named.
+    Runs inside the caller's open ``admit_delete`` scope. Up to the 5.0.4 approval this leg spliced
+    the file itself under its lock, with no expectation: the strict door mode could not see it. It
+    now deletes through the store with :func:`~mind_mem.block_cas.delete_unchanged` and this door's
+    own read, so ``MarkdownBlockStore.delete_block`` checks the digest under the file lock, writes
+    the deletion journal, and reports the removal on *receipt* (``record_removal``). A record another
+    door changed after the read is refused and named. The reply keeps its 5.0.3 keys.
     """
     from mind_mem.block_cas import delete_unchanged, door_read
 
@@ -708,8 +706,9 @@ def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: Admissio
         return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id})
     metrics.inc("mcp_delete_memory_item")
     _log.info("mcp_delete_memory_item", block_id=block_id, file=os.path.basename(filepath), admission=receipt.entry_id)
-    payload = {"status": "deleted", "block_id": block_id, "file": os.path.basename(filepath), "admission": receipt.entry_id}
-    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **payload}, indent=2)
+    removed = receipt.removals.sole_content or ""  # the record's text, as the store's delete reported it
+    payload = {"status": "deleted", "block_id": block_id, "file": os.path.basename(filepath), "lines_removed": len(removed.split("\n"))}
+    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **payload, "admission": receipt.entry_id}, indent=2)
 
 
 @mcp_tool_observe

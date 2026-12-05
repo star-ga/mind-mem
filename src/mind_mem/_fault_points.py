@@ -11,8 +11,10 @@ The points: ``after_journal`` (the undo journal line is fsynced),
 replaced), ``after_row_write`` (a Postgres row write inside its transaction),
 ``between_ops``, ``post_checks``, ``after_status`` (the proposal says
 ``applied``, the journal is not sealed yet), ``undo_plan`` (the undo decided,
-before its first write) and ``undo_file`` (the undo put back one more file or
-one Postgres transaction).
+before its first write), ``undo_file`` (the undo put back one more file or
+one Postgres transaction), ``rollback_undone`` (an operator rollback's undo
+ran, its receipt is not written) and ``rollback_receipt`` (its receipt is
+written, its proposal status is not).
 """
 
 from __future__ import annotations
@@ -30,6 +32,8 @@ POINTS = frozenset(
         "after_status",
         "undo_plan",
         "undo_file",
+        "rollback_undone",
+        "rollback_receipt",
     }
 )
 _ARMED: Callable[[str], None] | None = None

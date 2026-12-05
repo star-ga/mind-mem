@@ -28,7 +28,8 @@ from .undo_journal import Record
 DDL = (
     "CREATE TABLE IF NOT EXISTS {s}.apply_undo ("
     " snap_id TEXT NOT NULL, block_id TEXT NOT NULL, existed BOOLEAN NOT NULL,"
-    " content TEXT, metadata JSONB, file_path TEXT, before_xmin TEXT NOT NULL DEFAULT '',"
+    " content TEXT, metadata JSONB, file_path TEXT, before_created TIMESTAMPTZ, before_updated TIMESTAMPTZ,"
+    " before_xmin TEXT NOT NULL DEFAULT '',"
     " wrote_digest TEXT NOT NULL DEFAULT '', wrote_xmin TEXT NOT NULL DEFAULT '',"
     " foreign_between BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (snap_id, block_id));"
     " ALTER TABLE {s}.snapshots ADD COLUMN IF NOT EXISTS apply_status TEXT"
@@ -72,8 +73,9 @@ def capture_before(conn: Any, schema: str, block_id: str, row: dict[str, Any] | 
     inserted = conn.execute(
         _sql(
             schema,
-            "INSERT INTO {s}.apply_undo (snap_id, block_id, existed, content, metadata, file_path, before_xmin)"
-            " VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s) ON CONFLICT (snap_id, block_id) DO NOTHING RETURNING block_id",
+            "INSERT INTO {s}.apply_undo (snap_id, block_id, existed, content, metadata, file_path, before_created, before_updated,"
+            " before_xmin) VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s)"
+            " ON CONFLICT (snap_id, block_id) DO NOTHING RETURNING block_id",
         ),
         (
             snap_id,
@@ -82,6 +84,8 @@ def capture_before(conn: Any, schema: str, block_id: str, row: dict[str, Any] | 
             (row or {}).get("content"),
             json.dumps(meta) if meta is not None else None,
             (row or {}).get("file_path"),
+            (row or {}).get("created_at"),  # F10: the undo puts the times back too, so a correct undo leaves no rewrite trace
+            (row or {}).get("updated_at"),
             xmin,
         ),
     ).fetchone()
@@ -116,12 +120,13 @@ def rows(conn: Any, schema: str, snap_id: str) -> dict[str, Record]:
     from .block_store_postgres import _sql
 
     sql = (
-        "SELECT block_id, existed, content, metadata, file_path, before_xmin, wrote_digest, wrote_xmin, foreign_between"
+        "SELECT block_id, existed, content, metadata, file_path, before_xmin, wrote_digest, wrote_xmin, foreign_between,"
+        " before_created, before_updated"
         " FROM {s}.apply_undo WHERE snap_id = %s"
     )
     out: dict[str, Record] = {}
     for r in conn.execute(_sql(schema, sql), (snap_id,)).fetchall():
-        before = {"content": r[2], "metadata": r[3], "file_path": r[4]} if r[1] else None
+        before = {"content": r[2], "metadata": r[3], "file_path": r[4], "created_at": r[9], "updated_at": r[10]} if r[1] else None
         out[str(r[0])] = Record("", str(r[0]), before, str(r[5] or ""), str(r[6] or ""), str(r[7] or ""), bool(r[8]))
     return out
 
