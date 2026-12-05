@@ -160,3 +160,26 @@ def other_delete_worker(args: tuple[str, str]) -> bool:
     workspace, block_id = args
     with get_gate(workspace).admit_delete(block_id, rationale="removed by another door during the apply", actor="other-writer"):
         return bool(get_block_store(workspace).delete_block(block_id))
+
+
+def other_cas_worker(args: tuple[str, str, str]) -> str:
+    """``(workspace, block id, rationale)``: read, then rewrite the record only if unchanged, from a second process.
+
+    Returns ``"ok"`` or ``"stale"`` (the store refused the write: the record changed after the read).
+    """
+    import os
+
+    os.environ["MIND_MEM_SCOPE"] = "admin"
+    from mind_mem.block_cas import StaleBlockError, read_for_write, write_unchanged
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    workspace, block_id, rationale = args
+    store = get_block_store(workspace)
+    block, seen = read_for_write(store, block_id)
+    try:
+        with get_gate(workspace).admit_proposal(proposal_id="OTHER-CAS", content="[]", actor="other-door"):
+            write_unchanged(store, {**block, "Rationale": rationale}, seen)
+    except StaleBlockError:
+        return "stale"
+    return "ok"

@@ -1,0 +1,107 @@
+# Copyright 2026 STARGA, Inc.
+"""A WAL crash replay puts back only the records the crashed op wrote; every other record stays.
+
+Up to the 5.0.4 review the replay of a pending entry copied the entry's
+backup over its whole target file. A record another door wrote into that file
+after the crash and before the next apply replayed the log was gone, and the
+apply that replayed it reported success.
+
+An entry now journals each record its op writes (with the digest of what it
+wrote) before the write lands, and a replay of a Markdown target puts back
+only those records that still hold what the op wrote.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import threading
+
+from test_apply_rollback_rows import _decision, _propose_mode, _seed, _stage
+
+from mind_mem import apply_engine
+from mind_mem.backup_restore import WAL
+from mind_mem.block_store import _locate_block_in_text
+from mind_mem.governance_gate import get_gate
+from mind_mem.init_workspace import init
+from mind_mem.rollback_rows import _APPLY
+from mind_mem.storage import get_block_store
+
+OP, OTHER, NEW = "D-20261201-001", "D-20261201-002", "D-20261202-001"
+
+
+def _workspace(tmp_path, monkeypatch) -> str:
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    path = str(tmp_path / "ws")
+    os.makedirs(path)
+    init(path)
+    _propose_mode(path)
+    _seed(path, [(OP, "The alpha service uses plan 1."), (OTHER, "The bravo service uses plan 2.")])
+    return path
+
+
+def _door(path: str, block: dict) -> None:
+    """Another door writes *block* (own thread, own admission: no part of any apply)."""
+
+    def run() -> None:
+        with get_gate(path).admit_proposal(proposal_id="OTHER", content="[]", actor="other-door"):
+            get_block_store(path).write_block(block)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join()
+
+
+def _crashed_op(path: str, rationale: str) -> None:
+    """An apply's op rewrites OP under a pending WAL entry, and the process dies before the entry closes."""
+    target = os.path.join(path, "decisions", "DECISIONS.md")
+    token = _APPLY.set({})
+    try:
+        WAL(path).begin("update_field", target, "{}")
+        with get_gate(path).admit_proposal(proposal_id="CRASHED", content="[]", actor="apply_engine"):
+            get_block_store(path).write_block({**get_block_store(path).get_by_id(OP), "Rationale": rationale})
+    finally:
+        _APPLY.reset(token)
+
+
+def _text(path: str, block_id: str) -> str | None:
+    with open(os.path.join(path, "decisions", "DECISIONS.md"), encoding="utf-8") as handle:
+        found = _locate_block_in_text(handle.read(), block_id)
+    return None if found is None else found[2]
+
+
+def test_a_record_another_door_wrote_before_the_replay_survives_the_next_apply(tmp_path, monkeypatch):
+    path = _workspace(tmp_path, monkeypatch)
+    target = os.path.join(path, "decisions", "DECISIONS.md")
+    with open(target, encoding="utf-8") as handle:
+        WAL(path).begin("write", target, handle.read())  # a crash leaves this entry pending
+    _door(path, _decision(NEW, "Landed by another door after the crash."))
+    proposal_id, _new_id = _stage(path, OTHER, "bravo")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        ok, message = apply_engine.apply_proposal(path, proposal_id)
+    assert ok, message
+    assert "WAL: Replayed 1 pending entry" in out.getvalue()  # the replay ran in this apply
+    assert get_block_store(path).get_by_id(NEW) is not None, "the WAL replay removed a record another door wrote"
+
+
+def test_the_replay_puts_back_the_crashed_ops_record_and_keeps_every_other_door_write(tmp_path, monkeypatch):
+    path = _workspace(tmp_path, monkeypatch)
+    seed_op = _text(path, OP)
+    _crashed_op(path, "half-done write of the crashed op")
+    _door(path, _decision(NEW, "Landed by another door after the crash."))
+    _door(path, {**get_block_store(path).get_by_id(OTHER), "Rationale": "edited by another door after the crash"})
+    assert WAL(path).replay() == 1
+    assert _text(path, OP) == seed_op, "the crashed op's write was not put back"
+    assert get_block_store(path).get_by_id(NEW) is not None
+    assert get_block_store(path).get_by_id(OTHER)["Rationale"] == "edited by another door after the crash"
+    assert WAL(path).pending_count() == 0
+
+
+def test_a_record_of_the_crashed_op_that_another_door_rewrote_after_the_crash_is_kept(tmp_path, monkeypatch):
+    path = _workspace(tmp_path, monkeypatch)
+    _crashed_op(path, "half-done write of the crashed op")
+    _door(path, {**get_block_store(path).get_by_id(OP), "Rationale": "rewritten by another door after the crash"})
+    assert WAL(path).replay() == 1
+    assert get_block_store(path).get_by_id(OP)["Rationale"] == "rewritten by another door after the crash"
