@@ -960,7 +960,7 @@ def execute_op(ws, op, *, store=None):
 
     try:
         if op_type == "append_block":
-            return _op_append_block(filepath, op, store=store, ws=ws)
+            return _op_append_block(filepath, op, store, ws=ws)
         elif op_type == "insert_after_block":
             return track_file_op(filepath, lambda: _op_insert_after_block(filepath, op))
         elif op_type == "update_field":
@@ -979,54 +979,37 @@ def execute_op(ws, op, *, store=None):
         return False, f"Op {op_type} failed: {e}"
 
 
-def _op_append_block(filepath, op, store=None, ws=None):
-    """Append a new block. With ``store``, the patch is parsed and each block is created only if its id is free; else raw file append."""
+def _op_append_block(filepath, op, store, ws=None):
+    """Append a new block: the patch is parsed and each block is created only if its id is free (the store is required)."""
     patch = op.get("patch", "")
     if not patch:
         return False, "append_block: empty patch"
 
-    if store is not None:
-        from .block_parser import parse_blocks
+    from .block_parser import parse_blocks
 
-        try:
-            blocks = parse_blocks(patch)
-        except Exception as exc:
-            return False, f"append_block: parse failed: {exc}"
-        if not blocks:
-            return False, "append_block: patch did not parse as any block"
-        for block in blocks:
-            if not block.get("_id"):
-                return False, "append_block: parsed block is missing '_id'"
-        if ws is not None:
-            from .closed_slots import ClosedSlotError, _validate_slot_payload
-
-            try:
-                active = store.get_all(active_only=True) if store is not None else parse_file(filepath)
-                _validate_slot_payload(ws, blocks, active_blocks=active)
-            except ClosedSlotError as exc:
-                return False, f"append_block: {exc}"
-        from .apply_create import create_new_blocks
-
-        refusal = create_new_blocks(store, blocks, "append_block")
-        if refusal:
-            return False, refusal
-        return True, f"append_block: wrote {len(blocks)} block(s) via BlockStore"
-
+    try:
+        blocks = parse_blocks(patch)
+    except Exception as exc:
+        return False, f"append_block: parse failed: {exc}"
+    if not blocks:
+        return False, "append_block: patch did not parse as any block"
+    for block in blocks:
+        if not block.get("_id"):
+            return False, "append_block: parsed block is missing '_id'"
     if ws is not None:
         from .closed_slots import ClosedSlotError, _validate_slot_payload
 
         try:
-            blocks = parse_blocks(patch)
-            active = parse_file(filepath)
+            active = store.get_all(active_only=True)
             _validate_slot_payload(ws, blocks, active_blocks=active)
         except ClosedSlotError as exc:
             return False, f"append_block: {exc}"
-        except Exception as exc:
-            return False, f"append_block: parse failed: {exc}"
+    from .apply_create import create_new_blocks
 
-    with open(filepath, "a", encoding="utf-8") as f:
-        f.write(f"\n{patch}\n")
-    return True, "append_block: OK"
+    refusal = create_new_blocks(store, blocks, "append_block")
+    if refusal:
+        return False, refusal
+    return True, f"append_block: wrote {len(blocks)} block(s) via BlockStore"
 
 
 def _op_insert_after_block(filepath, op):
@@ -1076,7 +1059,7 @@ def _op_insert_after_block(filepath, op):
     return True, f"insert_after_block: inserted after {target}"
 
 
-def _op_update_field(filepath, op, ws=None, store=None):
+def _op_update_field(filepath, op, ws=None, *, store):
     """Update a field value within a specific block.
 
     v3.2.2: when ``store`` is provided, the mutation routes through
@@ -1095,69 +1078,14 @@ def _op_update_field(filepath, op, ws=None, store=None):
     if not target or not field:
         return False, "update_field: missing target or field"
 
-    # v3.2.2 — prefer BlockStore path when available.
-    if store is not None:
-        block, seen = read_for_write(store, target)
-        if block is None:
-            return False, f"update_field: block {target} not found"
-        if field not in block:
-            return False, f"update_field: field '{field}' not found in block {target}"
-        old_value = str(block[field])
-        block[field] = value
-        write_unchanged(store, block, seen)
-
-        if ws:
-            try:
-                from .field_audit import FieldAuditor
-
-                FieldAuditor(ws).record_change(
-                    block_id=target,
-                    target=os.path.relpath(filepath, ws) if ws != "." else filepath,
-                    field=field,
-                    old_value=old_value,
-                    new_value=str(value),
-                    agent=op.get("agent", "apply_engine"),
-                    reason=op.get("reason", ""),
-                )
-            except Exception as exc:  # pragma: no cover — audit is best-effort
-                _log.warning(
-                    "field_audit_record_failed",
-                    target=target,
-                    field=field,
-                    error=str(exc),
-                )
-
-        return True, f"update_field: {target}.{field} = {value}"
-
-    # Legacy path — kept for callers that haven't threaded store yet.
-    with open(filepath, "r", encoding="utf-8") as f:
-        lines = f.readlines()
-
-    target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
-    field_value_pattern = re.compile(rf"^{re.escape(field)}:\s+(.*)$")
-    in_target = False
-    updated = False
-    old_value_legacy: str = ""
-
-    for i, line in enumerate(lines):
-        if target_pattern.match(line):
-            in_target = True
-            continue
-        if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
-            break
-        if in_target:
-            field_match = field_value_pattern.match(line)
-            if field_match:
-                old_value_legacy = field_match.group(1).rstrip()
-                lines[i] = f"{field}: {value}\n"
-                updated = True
-                break
-
-    if not updated:
+    block, seen = read_for_write(store, target)
+    if block is None:
+        return False, f"update_field: block {target} not found"
+    if field not in block:
         return False, f"update_field: field '{field}' not found in block {target}"
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.writelines(lines)
+    old_value = str(block[field])
+    block[field] = value
+    write_unchanged(store, block, seen)
 
     if ws:
         try:
@@ -1167,7 +1095,7 @@ def _op_update_field(filepath, op, ws=None, store=None):
                 block_id=target,
                 target=os.path.relpath(filepath, ws) if ws != "." else filepath,
                 field=field,
-                old_value=old_value_legacy,
+                old_value=old_value,
                 new_value=str(value),
                 agent=op.get("agent", "apply_engine"),
                 reason=op.get("reason", ""),
@@ -1183,7 +1111,7 @@ def _op_update_field(filepath, op, ws=None, store=None):
     return True, f"update_field: {target}.{field} = {value}"
 
 
-def _op_append_list_item(filepath, op, store=None):
+def _op_append_list_item(filepath, op, *, store):
     """Append an item to a list field within a block.
 
     v3.2.2: routes through ``store.get_by_id`` + ``store.write_block``
@@ -1198,64 +1126,21 @@ def _op_append_list_item(filepath, op, store=None):
     # Clean item — remove surrounding quotes if present.
     item_clean = item.strip().strip('"').strip("'")
 
-    # v3.2.2 — BlockStore path.
-    if store is not None:
-        block, seen = read_for_write(store, target)
-        if block is None:
-            return False, f"append_list_item: block {target} not found"
-        if list_field not in block:
-            return False, f"append_list_item: list '{list_field}' not found in {target}"
-        current = block.get(list_field)
-        if isinstance(current, list):
-            current.append(item_clean)
-            block[list_field] = current
-        elif isinstance(current, str):
-            # Single-value field being converted to a list by appending.
-            block[list_field] = [current, item_clean]
-        else:
-            block[list_field] = [item_clean]
-        write_unchanged(store, block, seen)
-        return True, f"append_list_item: added to {target}.{list_field}"
-
-    with open(filepath, "r", encoding="utf-8") as f:
-        lines = f.readlines()
-
-    target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
-    in_target = False
-    in_list = False
-    insert_at = None
-
-    for i, line in enumerate(lines):
-        if target_pattern.match(line):
-            in_target = True
-            continue
-        if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
-            break
-        if in_target:
-            # Find the list field
-            if re.match(rf"^{re.escape(list_field)}:", line):
-                in_list = True
-                insert_at = i + 1
-                continue
-            if in_list:
-                # Keep tracking list items
-                if line.startswith("- ") or line.startswith("  -"):
-                    insert_at = i + 1
-                elif line.strip() == "":
-                    insert_at = i
-                    break
-                else:
-                    # New field = end of list
-                    insert_at = i
-                    break
-
-    if insert_at is None:
+    block, seen = read_for_write(store, target)
+    if block is None:
+        return False, f"append_list_item: block {target} not found"
+    if list_field not in block:
         return False, f"append_list_item: list '{list_field}' not found in {target}"
-
-    lines.insert(insert_at, f"- {item_clean}\n")
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.writelines(lines)
+    current = block.get(list_field)
+    if isinstance(current, list):
+        current.append(item_clean)
+        block[list_field] = current
+    elif isinstance(current, str):
+        # Single-value field being converted to a list by appending.
+        block[list_field] = [current, item_clean]
+    else:
+        block[list_field] = [item_clean]
+    write_unchanged(store, block, seen)
     return True, f"append_list_item: added to {target}.{list_field}"
 
 

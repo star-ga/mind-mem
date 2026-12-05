@@ -25,7 +25,6 @@ import json
 import os
 import re as _re_mod
 import sqlite3
-import tempfile
 from typing import Any
 
 from mind_mem.admission import AdmissionReceipt, admit_read, admit_read_one
@@ -643,8 +642,14 @@ def _delete_from_store(ws: str, block_id: str, backend: str, receipt: AdmissionR
     found" while the block stayed in the store — a delete that reports
     the ID as wrong and removes nothing.
     """
+    from mind_mem.block_cas import delete_unchanged, door_read
+
     try:
-        removed = get_block_store(ws).delete_block(block_id)
+        store = get_block_store(ws)
+        outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
+        removed = bool(outcome.removed)
+        if outcome.refused:
+            raise ValueError(f"block {block_id!r} changed after it was read; nothing was removed, read it again")
     except Exception as exc:
         _log.warning("mcp_delete_memory_item_store_failed", block_id=block_id, error=str(exc))
         return json.dumps(
@@ -754,18 +759,9 @@ def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: Admissio
                 dl.flush()
                 os.fsync(dl.fileno())
 
-        dir_name = os.path.dirname(filepath)
-        fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".md.tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as tmp_f:
-                tmp_f.write(new_content)
-            os.replace(tmp_path, filepath)
-        except Exception:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
-            raise
+        from mind_mem.block_store import _atomic_write
+
+        _atomic_write(filepath, new_content)  # the corpus write primitive: write ids and an apply's journal see it
 
     # The block is gone from disk. Report it under the scope that
     # authorised it: the gate turns this ledger into the one chain record

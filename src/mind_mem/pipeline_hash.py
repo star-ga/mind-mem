@@ -272,7 +272,7 @@ def reextract_dirty_blocks(
             re-stamped without writing.
 
     Returns:
-        ``{processed, skipped, dry_run, ids}`` summary dict.
+        ``{processed, skipped, dry_run, ids, refused}``; ``refused`` names each block another writer changed after the read.
     """
     if limit is not None and limit < 1:
         raise ValueError("limit must be >= 1 when set")
@@ -295,10 +295,13 @@ def reextract_dirty_blocks(
         store = get_block_store(workspace)
     except Exception as exc:
         _log.warning("dirty_reextract_store_failed", extra={"error": str(exc)})
-        return {"processed": 0, "skipped": len(dirty_ids), "dry_run": False, "ids": []}
+        return {"processed": 0, "skipped": len(dirty_ids), "dry_run": False, "ids": [], "refused": []}
+
+    from .block_cas import StaleBlockError, read_for_write, write_unchanged
 
     processed: list[str] = []
     skipped: list[str] = []
+    refused: list[str] = []
     # Re-stamping blocks that are already in the store with a new transform
     # hash. Content is unchanged, but the rewrite is still a write, so it is
     # admitted as a batch rather than slipping past the gate.
@@ -316,12 +319,14 @@ def reextract_dirty_blocks(
     ):
         for bid in dirty_ids:
             try:
-                block = store.get_by_id(bid) if hasattr(store, "get_by_id") else None
+                block, seen = read_for_write(store, bid) if hasattr(store, "get_by_id") else (None, "")
                 if block is None:
                     skipped.append(bid)
                     continue
-                store.write_block(stamp_transform_hash(workspace, block))
+                write_unchanged(store, stamp_transform_hash(workspace, block), seen)  # a record changed since the read is refused
                 processed.append(bid)
+            except StaleBlockError:
+                refused.append(bid)  # another writer changed it after the read: named, never re-stamped over
             except Exception as exc:
                 _log.warning(
                     "dirty_reextract_failed",
@@ -334,6 +339,7 @@ def reextract_dirty_blocks(
         "skipped": len(skipped),
         "dry_run": False,
         "ids": processed,
+        "refused": refused,
     }
 
 

@@ -30,7 +30,7 @@ from .block_create import undo_landing_on_error
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
-from .rollback_rows import hold_write_gate, restore_rows_in_tx, snapshot_manifest, write_row
+from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -1473,7 +1473,7 @@ class PostgresBlockStore(PostgresCreateMixin):
             with pool.connection() as conn:
                 with conn.transaction():
                     with conn.cursor() as cur:
-                        hold_write_gate(cur, self._schema)  # a rollback's restore window holds it alone
+                        before_row_delete(cur, self._schema, block_id)  # write gate; a compare-and-set delete is checked on the locked row
                         cur.execute(sql_delete, (block_id,))
                         deleted_row = cur.fetchone()
                         if deleted_row is None:

@@ -453,10 +453,11 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     # Imported here, as ``memory_ops.delete_memory_item`` imports them:
     # the governance layer and the block store are dependencies of
     # *running* a sweep, not of importing this module.
-    from .block_store import _record_deletion
+    from .block_cas import delete_unchanged, record_digest
+    from .block_store import MarkdownBlockStore
     from .governance_gate import get_gate
 
-    removed: list[tuple[str, str]] = []
+    status = {str(b["_id"]): b.get("Status") for b in removable}
     with get_gate(ws).admit_delete_batch(
         _sweep_batch_id("signal-sweep", doomed),
         doomed,
@@ -469,37 +470,13 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
         target_file=signals_rel,
         metadata={"door": "compaction.compact_signals", "retention_days": days, "eligible": len(doomed)},
     ) as receipt:
-        with FileLock(signals_path):
-            with open(signals_path, "r", encoding="utf-8") as f:
-                content = f.read()
-
-            for b in removable:
-                block_text = _extract_block_text(content, b["_id"])
-                if block_text:
-                    content = content.replace(block_text, "")
-                    # Journal-ahead, inside the lock and before the
-                    # rewrite lands, exactly as ``MarkdownBlockStore.
-                    # delete_block`` orders it: a crash between the two
-                    # must leave a recoverable copy of content that may
-                    # be gone, never gone content with no copy.
-                    _record_deletion(ws, str(b["_id"]), block_text)
-                    removed.append((str(b["_id"]), block_text))
-                    cleaned.append(f"Removed signal {b['_id']} ({b.get('Status')})")
-
-            content = re.sub(r"\n{4,}", "\n\n\n", content)
-            with open(signals_path, "w", encoding="utf-8") as f:
-                f.write(content)
-
-        # The blocks are gone from disk. Report them under the scope that
-        # authorised it — after the rewrite and outside the file lock, at
-        # the point ``MarkdownBlockStore.delete_block`` reports its own.
-        # The journal above is recovery; this is the audit fact, and the
-        # gate turns the ledger into the one removal record when the
-        # scope closes. A signal whose text was not found removed nothing
-        # and is reported as nothing.
-        for block_id, block_text in removed:
-            receipt.record_removal(block_id, block_text)
-        _log.info("compaction_signals_removed", blocks=len(removed), admission=receipt.entry_id)
+        # Through the store's delete (journal, removal record, file lock), compare-and-set against what this sweep read:
+        # a signal another door changed since the read is kept and named, never removed under a stale decision.
+        outcome = delete_unchanged(MarkdownBlockStore(ws), {str(b["_id"]): record_digest(b) for b in removable})
+        cleaned.extend(f"Removed signal {bid} ({status[bid]})" for bid in outcome.removed)
+        cleaned.extend(f"Kept signal {bid}: it changed after the sweep read it" for bid in outcome.refused)
+        removed = outcome.removed
+        _log.info("compaction_signals_removed", blocks=len(removed), refused=len(outcome.refused), admission=receipt.entry_id)
 
     return cleaned
 

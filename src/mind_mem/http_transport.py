@@ -1332,6 +1332,7 @@ def _handle_delete_memory(
         _log.error("delete_memory_unnamed_actor", extra={"block_id": _safe_log(block_id)})
         return (500, {"error": "delete requires a named actor"})
 
+    from .block_cas import delete_unchanged, door_read
     from .block_store import CorpusEncodingError
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
@@ -1355,7 +1356,10 @@ def _handle_delete_memory(
             metadata=_request_audit_metadata(),
         ) as receipt:
             admission_id = receipt.entry_id
-            removed = store.delete_block(block_id)
+            outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
+        if outcome.refused:
+            return (409, {"error": "block changed after it was read; nothing was removed, read it again", "id": block_id})
+        removed = bool(outcome.removed)
     except (FileNotFoundError, KeyError):
         return (404, {"error": "block not found", "id": block_id})
     except CorpusEncodingError as exc:
@@ -1469,6 +1473,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             },
         )
 
+    from .block_cas import delete_unchanged, door_read
     from .block_store import CorpusEncodingError
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
@@ -1500,6 +1505,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     admission_id = ""
     #: block id -> the CorpusEncodingError that stopped its removal.
     undecodable: dict[str, Exception] = {}
+    refused: list[str] = []
     try:
         gate = get_gate(workspace)
         with gate.admit_delete_batch(
@@ -1510,19 +1516,12 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             metadata=_request_audit_metadata(),
         ) as receipt:
             admission_id = receipt.entry_id
-            # deferred: the loop is O(n²) on a Markdown corpus — each
-            # delete_block re-reads and rewrites the whole .md file.
-            # Measured on one file: 200 blocks 0.16 s, 400 0.46 s, 800
-            # 1.43 s, so ~4 min at 10k. Acceptable for a rare, twice-
-            # confirmed destructive call, and the previous shape's cost
-            # was zero only because it deleted nothing. Upgrade path: a
-            # bulk `delete_blocks(ids)` on the store protocol, splicing
-            # each file once, still reporting every removal into the one
-            # receipt so the single bulk record is unchanged.
+            # deferred: O(n²) on one Markdown file (each delete rewrites it; 800 blocks 1.43 s); upgrade path in block_cas.delete_unchanged.
             for bid in block_ids:
-                try:
-                    if store.delete_block(bid):
-                        deleted += 1
+                try:  # compare-and-set: a record changed after this read is refused and named, never removed
+                    outcome = delete_unchanged(store, {bid: door_read(store, bid)})
+                    deleted += len(outcome.removed)
+                    refused.extend(outcome.refused)
                 except GovernanceBypassError:
                     # Never swallowed. A store refusing a block this
                     # scope was supposed to cover means the receipt and
@@ -1543,9 +1542,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                     )
                     continue
                 except Exception as block_exc:
-                    # One bad block must not abort the wipe — record the
-                    # failure at debug so the operator can investigate
-                    # individual failures without losing the bulk-clear.
+                    # One bad block must not abort the wipe; recorded at debug for the operator.
                     _log.debug(
                         "clear_block_skip",
                         extra={"block_id": _safe_log(bid), "error": _safe_log(block_exc)},
@@ -1566,7 +1563,9 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             "rationale": _safe_log(rationale, max_len=120),
         },
     )
-    out: dict[str, Any] = {"ok": bool(not undecodable), "deleted": deleted, "rationale": rationale, "admission": admission_id}
+    out: dict[str, Any] = {"ok": not (undecodable or refused), "deleted": deleted, "rationale": rationale, "admission": admission_id}
+    if refused:
+        out["refused"] = sorted(refused)  # changed after the clear read them: kept, named
     if unidentified:
         out["unreachable"] = unidentified
     if undecodable:

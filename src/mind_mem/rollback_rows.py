@@ -227,12 +227,22 @@ def keep_before_image(conn: Any, schema: str, block_id: str) -> None:
 
 
 def before_row_write(conn: Any, schema: str, block_id: str) -> None:
-    """Inside ``PostgresBlockStore.write_block``: refuse a stale read-change-write, then keep the before-image."""
-    from .block_cas import check_row_unchanged
+    """Inside ``PostgresBlockStore.write_block``: refuse a write that misses its expectation (row locked), then keep the before-image."""
+    from .block_cas import check_row_expect, current_expectation, lock_row
 
     hold_write_gate(conn, schema)
-    check_row_unchanged(conn, schema, block_id)
+    if current_expectation(block_id) is not None:
+        check_row_expect(lock_row(conn, schema, block_id), block_id)
     keep_before_image(conn, schema, block_id)
+
+
+def before_row_delete(cur: Any, schema: str, block_id: str) -> None:
+    """Inside ``PostgresBlockStore.delete_block``: hold the write gate, then refuse a delete that misses its expectation (row locked)."""
+    from .block_cas import check_row_expect, current_expectation, lock_row
+
+    hold_write_gate(cur, schema)  # a rollback's restore window holds it alone
+    if current_expectation(block_id) is not None:
+        check_row_expect(lock_row(cur.connection, schema, block_id), block_id)
 
 
 def write_row(conn: Any, schema: str, block_id: str, sql: Any, params: Any) -> None:

@@ -23,6 +23,12 @@ that digest and raises :class:`StaleBlockError` otherwise:
 
 The digest covers every content field, lists and maps included
 (:func:`record_digest`).
+
+One expectation type serves every door (5.0.4): :data:`ABSENT` for a
+create-only write (``create_block``) or the digest the door read
+(:func:`write_unchanged`, :func:`delete_unchanged`). The store checks it
+inside the write or the delete, under that operation's own lock
+(:func:`check_file_expect`, :func:`check_row_expect`).
 """
 
 from __future__ import annotations
@@ -34,11 +40,14 @@ import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 from typing import Any
 
-from .block_create import BlockStoreError
+from .block_create import BlockExistsError, BlockStoreError
 
 _EXPECT: ContextVar[tuple[str, str] | None] = ContextVar("mind_mem_cas_expect", default=None)
+#: The expectation of a create-only write: no record is stored under the id.
+ABSENT = "<absent>"
 _LOCAL = threading.Lock()
 
 
@@ -67,6 +76,11 @@ def record_digest(block: Mapping[str, Any]) -> str:
     """The digest of every content field of *block*."""
     text = json.dumps(record_fields(block), sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def door_read(store: Any, block_id: str) -> str | None:
+    """The digest a delete door reads before :func:`delete_unchanged`; ``None`` for a store with no read (a test double)."""
+    return read_for_write(store, block_id)[1] if callable(getattr(store, "get_by_id", None)) else None
 
 
 def read_for_write(store: Any, block_id: str) -> tuple[dict[str, Any] | None, str]:
@@ -134,31 +148,103 @@ def write_unchanged(store: Any, block: dict[str, Any], seen: str) -> str:
         _EXPECT.reset(token)
 
 
-def check_file_unchanged(store: Any, path: str, block_id: str) -> None:
-    """Inside a Markdown write, under the file lock of *path*: refuse when the record no longer has the digest the door read."""
+@contextmanager
+def expecting(block_id: str, expect: str) -> Iterator[None]:
+    """The next write or delete of *block_id* in this context is checked against *expect* (:data:`ABSENT` or a digest)."""
+    token = _EXPECT.set((str(block_id), expect))
+    try:
+        yield
+    finally:
+        _EXPECT.reset(token)
+
+
+def current_expectation(block_id: str) -> str | None:
+    """The expectation set for *block_id* in this context, or ``None``."""
     expect = _EXPECT.get()
-    if expect is None or expect[0] != block_id:
+    return expect[1] if expect is not None and expect[0] == str(block_id) else None
+
+
+def _check(block_id: str, expect: str, stored: Mapping[str, Any] | None) -> None:
+    if expect == ABSENT:
+        if stored is not None:
+            raise BlockExistsError(block_id)
+    elif stored is None or record_digest(stored) != expect:
+        raise StaleBlockError(block_id)
+
+
+def check_file_expect(store: Any, path: str, block_id: str) -> None:
+    """Inside a Markdown write or delete, under the file lock of *path*: refuse when the record does not meet the expectation."""
+    expect = current_expectation(block_id)
+    if expect is None:
         return
     from .block_parser import get_by_id, parse_file
 
     stored = get_by_id(parse_file(path), block_id) if os.path.isfile(path) else None
     if stored is None:  # a record the store holds in another of its files
         stored = store.get_by_id(block_id)
-    if stored is None or record_digest(stored) != expect[1]:
-        raise StaleBlockError(block_id)
+    _check(block_id, expect, stored)
 
 
-def check_row_unchanged(conn: Any, schema: str, block_id: str) -> None:
-    """Inside a Postgres write: lock the row and refuse when it no longer has the digest the door read."""
-    expect = _EXPECT.get()
-    if expect is None or expect[0] != block_id:
-        return
+def lock_row(conn: Any, schema: str, block_id: str) -> dict[str, Any] | None:
+    """Lock the row *block_id* (``FOR UPDATE``) in the caller's transaction and return it with its ``row_xmin``; ``None`` if absent."""
     import psycopg
 
-    from .block_store_postgres import _row_to_block, _sql
+    from .block_store_postgres import _sql
 
-    sql = _sql(schema, "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks WHERE id = %s FOR UPDATE")
+    sql = _sql(
+        schema,
+        "SELECT id, file_path, content, metadata, created_at, updated_at, active, xmin::text AS row_xmin"
+        " FROM {s}.blocks WHERE id = %s FOR UPDATE",
+    )
     with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
         row = cur.execute(sql, (block_id,)).fetchone()
-    if row is None or record_digest(_row_to_block(dict(row))) != expect[1]:
-        raise StaleBlockError(block_id)
+    return None if row is None else dict(row)
+
+
+def check_row_expect(row: Mapping[str, Any] | None, block_id: str) -> None:
+    """Inside a Postgres write or delete, on the row locked by :func:`lock_row`: refuse when it does not meet the expectation."""
+    expect = current_expectation(block_id)
+    if expect is None:
+        return
+    from .block_store_postgres import _row_to_block
+
+    stored = None if row is None else _row_to_block({k: v for k, v in row.items() if k != "row_xmin"})
+    _check(block_id, expect, stored)
+
+
+@dataclass(frozen=True)
+class DeleteResult:
+    """What :func:`delete_unchanged` did: ids removed, ids refused (changed since the read), ids already absent."""
+
+    removed: tuple[str, ...] = ()
+    refused: tuple[str, ...] = ()
+    missing: tuple[str, ...] = field(default=())
+
+
+def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult:
+    """Delete each id of *seen* only if its stored record still has the digest the door read. Never skips with no word.
+
+    The caller holds the DELETE admission that covers the ids. The check runs
+    inside ``delete_block``, under its own lock (file lock, row lock). A
+    refused id stays as the other writer left it and is named in ``refused``.
+
+    shortcut: one ``delete_block`` per id (a Markdown file is spliced once per
+    id); upgrade to one splice per file when a door deletes thousands at once.
+    """
+    removed: list[str] = []
+    refused: list[str] = []
+    missing: list[str] = []
+    for block_id, digest in seen.items():
+        if digest == "":  # the door read no record: nothing to delete
+            missing.append(str(block_id))
+            continue
+        try:  # None: a store with no read; its delete has no expectation (:func:`door_read`)
+            with expecting(str(block_id), digest) if digest is not None else nullcontext():
+                (removed if store.delete_block(str(block_id)) else missing).append(str(block_id))
+        except StaleBlockError:
+            refused.append(str(_refused(str(block_id)).block_id))
+        except BlockStoreError as exc:
+            if not isinstance(exc.__cause__, StaleBlockError):
+                raise
+            refused.append(str(_refused(str(block_id)).block_id))
+    return DeleteResult(tuple(removed), tuple(refused), tuple(missing))

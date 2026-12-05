@@ -20,7 +20,7 @@ from typing import Any, Optional, Protocol, runtime_checkable
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .apply_watch import note_door_write
 from .apply_writes import note_file_write
-from .block_cas import check_file_unchanged
+from .block_cas import check_file_expect
 from .block_create import (  # noqa: F401  (the mixins are re-exported for the backend modules)
     BlockStoreError,
     InnerCreateMixin,
@@ -1090,7 +1090,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
 
         with FileLock(target):
             existing_text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
-            check_file_unchanged(self, target, str(block_id))  # a compare-and-set write is checked under this lock
+            check_file_expect(self, target, str(block_id))  # a create-only or compare-and-set write is checked under this lock
 
             loc = _locate_block_in_text(existing_text, block_id)
             if loc is not None:
@@ -1112,9 +1112,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             _atomic_write(target, new_text)
             note_door_write(self._workspace, target, str(block_id))  # an apply that wrote this record is told
 
-        # Any write may have added a previously-missing .md file
-        # (first block into a new-entity-type file), so invalidate
-        # the discovery cache.
+        # Any write may have added a previously-missing .md file (a new entity type): invalidate the discovery cache.
         self.invalidate_cache()
         _log.info("block_store_write", block_id=block_id, file=os.path.relpath(target, self._workspace))
         return str(block_id)
@@ -1148,6 +1146,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 loc = _locate_block_in_text(text, block_id)
                 if loc is None:
                     continue
+                check_file_expect(self, target, str(block_id))  # a compare-and-set delete is checked under this lock
                 start, end, removed = loc
                 lines = text.split("\n")
                 new_lines = lines[:start] + lines[end:]

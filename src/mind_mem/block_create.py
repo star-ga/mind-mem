@@ -138,7 +138,9 @@ def create_block(store: Any, block: dict[str, Any]) -> str:
     block_id = str(block.get("_id") or "")
     if not block_id:
         raise ValueError("block is missing '_id'; cannot write")
-    with _FALLBACK_LOCK:
+    from .block_cas import ABSENT, expecting
+
+    with _FALLBACK_LOCK, expecting(block_id, ABSENT):  # a real store checks ABSENT again under its own write lock
         if store.get_by_id(block_id) is not None:
             raise BlockExistsError(block_id)
         return str(store.write_block(block))
@@ -302,6 +304,12 @@ def land_batch(
 # ---------------------------------------------------------------------------
 
 
+def _expect_absent(block_id: str) -> AbstractContextManager[None]:
+    from .block_cas import ABSENT, expecting
+
+    return expecting(block_id, ABSENT)
+
+
 class MarkdownCreateMixin:
     """``create_block`` for the Markdown backend: check and write under one lock."""
 
@@ -320,7 +328,8 @@ class MarkdownCreateMixin:
                 text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
                 if _locate_block_in_text(text, block_id) is not None:
                     raise BlockExistsError(block_id)
-                return str(self.write_block(block))  # type: ignore[attr-defined]
+                with _expect_absent(block_id):  # checked again by write_block under the file lock
+                    return str(self.write_block(block))  # type: ignore[attr-defined]
 
 
 class PostgresCreateMixin:
