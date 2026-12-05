@@ -1317,8 +1317,8 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         new_blocks[0]["Supersedes"] = target
         from .apply_create import create_new_blocks
 
-        refusal = ensure_unchanged(store, target, seen) or create_new_blocks(store, new_blocks, "supersede_decision")  # stale: no write
-        if refusal:
+        ensure_unchanged(store, target, seen)  # a stale read raises here, before any write
+        if refusal := create_new_blocks(store, new_blocks, "supersede_decision"):
             return False, refusal
         write_unchanged(store, old, seen)
         return True, f"supersede_decision: superseded {target} → {successor_id}"

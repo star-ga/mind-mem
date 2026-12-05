@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The text of a Markdown corpus file between its records, so an undo also takes back what an apply wrote there.
 
-Up to the 5.0.4 approval the undo journal held record segments only. An
+Before this change the undo journal held record segments only. An
 apply file op (``insert_after_block``, ``replace_range``) can write text
 that is in no record, for example a patch with no record header after a
 ``---`` separator. Nothing journaled that text, so the undo and the

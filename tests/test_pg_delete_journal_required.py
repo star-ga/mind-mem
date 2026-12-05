@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """A Postgres delete whose journal write fails fails, and the row stays.
 
-Up to the 5.0.4 review the journal insert of ``PostgresBlockStore.delete_block``
+Before this change the journal insert of ``PostgresBlockStore.delete_block``
 ran in a SAVEPOINT that swallowed any error at debug level: the row was gone,
 its content was journaled nowhere, and the delete reported success. The first
 test drives the real ``delete_block`` against the stand-in driver of

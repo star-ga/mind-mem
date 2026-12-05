@@ -3,7 +3,7 @@
 
 ``_mark_proposal_status`` takes ``FileLock(source_file)``, the lock that
 staging (``stage_supersede_decision``) and every other writer of a proposal
-file take. Up to the 5.0.4 review it took ``FileLock(source_file + ".lock")``,
+file take. Before this change it took ``FileLock(source_file + ".lock")``,
 whose lock file is ``<file>.lock.lock``: the two never excluded each other,
 and a proposal staged during a status write was lost while its caller was
 told it was staged. The names stay importable from ``apply_engine``.

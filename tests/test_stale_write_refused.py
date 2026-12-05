@@ -3,7 +3,7 @@
 
 ``update_field``, ``append_list_item``, the anchoring re-stamp and the
 relation-signal approval read a block, change it and write the whole block
-back. Up to the 5.0.4 review a record another writer changed in between was
+back. Before this change a record another writer changed in between was
 replaced by the stale copy and the door reported success. The Postgres legs
 read ``MIND_MEM_TEST_PG_DSN`` and skip without it.
 """

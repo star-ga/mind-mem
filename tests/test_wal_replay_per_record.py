@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """A crash replay undoes a dead apply record by record from its journal; a 5.0.3 entry is never written back automatically.
 
-Up to the 5.0.4 review a crash replay copied a pending entry's backup over its
+Before this change a crash replay copied a pending entry's backup over its
 whole target file, so a record another door wrote after the crash was gone.
 Since 5.0.4 an apply journals each record's before-image at its first write
 of it (``undo_journal``), and the replay (``WAL.replay``, under the apply

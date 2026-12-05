@@ -120,7 +120,8 @@ def held_now(store: Any, block_id: str) -> dict[str, Any] | None:
     refresh = getattr(store, "invalidate_cache", None)
     if callable(refresh):
         refresh()
-    return store.get_by_id(block_id)
+    found: dict[str, Any] | None = store.get_by_id(block_id)
+    return found
 
 
 def create_block(store: Any, block: dict[str, Any]) -> str:

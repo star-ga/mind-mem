@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The Postgres deletion journal keeps every deletion of an id, and its migration changes no row.
 
-Up to the 5.0.4 review ``<schema>.deleted_blocks`` was keyed by ``block_id``
+Before this change ``<schema>.deleted_blocks`` was keyed by ``block_id``
 and ``delete_block`` wrote ``ON CONFLICT DO NOTHING``: an id deleted, created
 again and deleted a second time kept only the first content. Reads
 ``MIND_MEM_TEST_PG_DSN`` and skips without it.

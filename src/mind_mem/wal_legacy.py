@@ -3,7 +3,7 @@
 
 Up to 5.0.3 a crash replay copied the entry's backup over its whole target
 file, so a record another door wrote into that file after the crash was gone.
-The 5.0.4 review rounds tried heuristics (a door mark, a 30-second window);
+Earlier designs tried heuristics (a door mark, a 30-second window);
 a writer that did not mark the entry (5.0.3 code still running, a raw
 writer) defeated them (B25 residual).
 

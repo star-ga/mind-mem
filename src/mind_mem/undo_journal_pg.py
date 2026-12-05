@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The Postgres half of the apply undo journal: one ``apply_undo`` row per record, written in the write's own transaction.
 
-Up to the 5.0.4 review the before-image of a row came from
+Before this change the before-image of a row came from
 ``keep_before_image``, which inserted into ``snapshot_blocks`` with ``ON
 CONFLICT DO NOTHING``. ``PostgresBlockStore.snapshot`` had already copied
 every row of the files the apply touches into that table, so for such a row

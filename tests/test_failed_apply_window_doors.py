@@ -2,7 +2,7 @@
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
 """Doors that act inside a failed apply's restore window, each from a second process.
 
-Four repairs of the 5.0.4 review, round 7:
+Four repairs, each with its door:
 
 * A Markdown compare-and-set door that read a record inside the window passed
   its digest check before the file lock, waited for that lock, and then wrote

@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The Postgres deletion journal keeps every deletion, also of an id deleted before.
 
-Up to the 5.0.4 review ``<schema>.deleted_blocks`` had ``block_id`` as its
+Before this change ``<schema>.deleted_blocks`` had ``block_id`` as its
 primary key, and ``delete_block`` wrote ``ON CONFLICT DO NOTHING``: when an
 id was deleted, created again and deleted a second time, the second content
 was not journaled, and nothing said so. The Markdown journal appends, so it

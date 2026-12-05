@@ -1,6 +1,6 @@
 # Copyright 2026 STARGA, Inc.
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
-"""The undo design changes of the 5.0.4 approval: DC1 to DC4, N3, N6 and N11, each with the scenario that lost or hid a write.
+"""The undo journal rules DC1 to DC4, N3, N6 and N11, each with the scenario that lost or hid a write.
 
 * DC1: the journal names files relative to the workspace, so a rollback in a
   copied folder changes only the copy; a path that leaves the workspace is

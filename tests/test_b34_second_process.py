@@ -6,7 +6,7 @@ process then holds ONE lock only: on Postgres the database apply lock (an
 apply in another workspace folder on the same schema), on Markdown the
 workspace apply lock. ``mm wal-replay`` in a third process must exit 1 and
 change nothing; once the holder lets go, the replay undoes the dead apply.
-Up to the 5.0.4 approval the B34 test held the lock in a thread and covered
+Before this change the test held the lock in a thread and covered
 Markdown only, so a replay that took the workspace lock alone stayed green
 (mutant MB34db). The Postgres leg reads ``MIND_MEM_TEST_PG_DSN``.
 """

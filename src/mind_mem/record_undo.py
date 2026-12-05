@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The one undo of an apply: record by record from its undo journal, never a whole file, never a snapshot copy.
 
-Up to the 5.0.4 review five paths undid an apply, each its own way
+Before this change five paths undid an apply, each its own way
 (``restore_records``, ``undo_wal_entry``, ``replay_wal_entry``, the legacy
 replay, the whole-file ``MarkdownBlockStore.restore`` and the Postgres
 ``_restore_written``), and each round's repair reached only some of them.

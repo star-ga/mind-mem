@@ -10,7 +10,10 @@ door writes a record outside the apply, and ``mm wal-replay`` runs in another
 new process. A crash after the proposal says ``applied`` is sealed with every
 apply write kept; every other crash is undone: no apply nonce is left, the
 door's write is kept, the sentinel record is byte-identical, and no journal
-stays pending. Every point is run, none is sampled. The Postgres legs read
+stays pending. Every point is run, none is sampled. A second test crashes a
+rollback between its two files and has a door write the record still to be
+restored: the step that completes the rollback keeps that record and names it
+in its reply and in the receipt. The Postgres legs read
 ``MIND_MEM_TEST_PG_DSN`` and skip without it.
 """
 
@@ -39,18 +42,19 @@ CASES += [("sealed", "undo_file", "rollback")]  # F4: the crashed rollback's rep
 CASES += [(b, p, "rollback") for b in ("markdown", "postgres") for p in ("rollback_undone", "rollback_receipt")]  # F6
 R1, R2, OUTSIDE = RECORDS[0], RECORDS[1], RECORDS[3]
 NONCES = {R1: ["c1", "c3"], R2: ["c2"]}
+CORPUS, TASKS, TASK = "decisions/DECISIONS.md", "tasks/TASKS.md", "T-20261205-001"
 
 
-def _stage(ws: str) -> str:
-    ops = [(R1, "c1"), (R2, "c2"), (R1, "c3")]
+def _stage(ws: str, ops: tuple[tuple[str, str, str], ...] = ((CORPUS, R1, "c1"), (CORPUS, R2, "c2"), (CORPUS, R1, "c3"))) -> str:
+    """Stage one proposal of ``append_list_item`` ops, each ``(file, target, nonce)``; returns its id."""
     pid = "P-20261205-777"
-    full = [{"op": "append_list_item", "file": "decisions/DECISIONS.md", "target": t, "list": "Lineage", "item": i} for t, i in ops]
+    full = [{"op": "append_list_item", "file": f, "target": t, "list": "Lineage", "item": i} for f, t, i in ops]
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": R1, "Ops": full})
     lines = [f"[{pid}]", f"ProposalId: {pid}", "Type: edit", f"TargetBlock: {R1}", "Risk: low", "Status: staged", "Evidence:"]
     lines += ["- crash points", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:"]
-    for target, item in ops:
-        lines += ["- op: append_list_item", "  file: decisions/DECISIONS.md", f"  target: {target}", "  list: Lineage", f"  item: {item}"]
-    lines += ["FilesTouched:", "- decisions/DECISIONS.md", "Sources:", "- crash points", "", "---", ""]
+    for where, target, item in ops:
+        lines += ["- op: append_list_item", f"  file: {where}", f"  target: {target}", "  list: Lineage", f"  item: {item}"]
+    lines += ["FilesTouched:", *sorted({f"- {where}" for where, _t, _i in ops}), "Sources:", "- crash points", "", "---", ""]
     with open(os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md"), "a", encoding="utf-8") as handle:
         handle.write("\n" + "\n".join(lines))
     return pid
@@ -61,9 +65,11 @@ def _env() -> dict[str, str]:
     return {**os.environ, "PYTHONPATH": os.pathsep.join([src, HERE]), "MIND_MEM_SCOPE": "admin"}
 
 
-def _mm(verb: str, ws: str) -> subprocess.CompletedProcess:
-    code = f"import sys; from mind_mem import mm_cli; sys.exit(mm_cli.main([{verb!r}, sys.argv[1]]))"
-    return subprocess.run([sys.executable, "-c", code, ws], env=_env(), capture_output=True, text=True, encoding="utf-8", timeout=120)
+def _mm(verb: str, ws: str, *more: str) -> subprocess.CompletedProcess:
+    code = f"import sys; from mind_mem import mm_cli; sys.exit(mm_cli.main([{verb!r}, *sys.argv[1:]]))"
+    return subprocess.run(
+        [sys.executable, "-c", code, ws, *more], env=_env(), capture_output=True, text=True, encoding="utf-8", timeout=120
+    )
 
 
 def _proposal_status(ws: str, pid: str) -> str:
@@ -140,6 +146,64 @@ def test_a_crash_at_each_point_is_settled_by_the_replay(backend, point, mode, tm
         assert _snapshot(ws) == (sentinel, files), "a record or file outside the apply changed"
         assert undo_journal.pending(ws) == [], "a journal is still pending after the replay"
         getattr(store, "close", lambda: None)()
+    finally:
+        if schema:
+            import psycopg
+
+            with psycopg.connect(_DSN, autocommit=True) as conn:
+                conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+
+
+@pytest.mark.parametrize("backend,settle", [(b, s) for b in ("markdown", "postgres") for s in ("wal-replay", "apply-undo")])
+def test_a_crashed_rollback_keeps_and_names_a_record_a_door_wrote_before_it_completed(backend, settle, tmp_path, monkeypatch) -> None:
+    """The rollback crashes after its first file; a door writes the task record; the completing step keeps and names it.
+
+    On Markdown the crash comes before the task file is restored, so the door
+    writes a record whose restore is still pending. On Postgres every row is
+    restored in one step before the crash point, so the door writes after
+    the restore; the completing step keeps and names that record too.
+    """
+    import glob
+
+    from mind_mem.block_create import create_block
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.rollback_finish import AFTER_CRASH
+
+    if backend == "postgres" and not _DSN:
+        pytest.skip("MIND_MEM_TEST_PG_DSN not set; no Postgres available")
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    ws, schema = _workspace(str(tmp_path), backend, monkeypatch)
+    try:
+        with get_gate(ws).admit_proposal(proposal_id="SEED-T", content="[]", actor="seed"):
+            create_block(
+                get_block_store(ws), {"_id": TASK, "Title": "a task", "Status": "open", "Date": "2026-12-05", "Lineage": ["seed-t"]}
+            )
+        pid = _stage(ws, ((CORPUS, R1, "k1"), (TASKS, TASK, "k2")))
+        child = subprocess.run(
+            [sys.executable, CHILD, ws, "undo_file", pid, "rollback"],
+            env=_env(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+        assert child.returncode == 17, f"the child never reached undo_file: rc={child.returncode} {child.stderr[-2000:]}"
+        assert "k1" not in lineage(get_block_store(ws).get_by_id(R1)), "positive control: the first file was not restored"
+        pending = "k2" in lineage(get_block_store(ws).get_by_id(TASK))
+        assert pending is (backend == "markdown"), f"{backend}: the task record's restore pending is {pending}"
+        assert door((ws, "cas", TASK, "after-crash"))["ack"]
+        (snap_dir,) = [os.path.dirname(p) for p in glob.glob(os.path.join(ws, "intelligence", "applied", "*", "APPLIED_STATE.json"))]
+        done = _mm(settle, ws) if settle == "wal-replay" else _mm(settle, ws, os.path.basename(snap_dir))
+        named = f"; kept, because another writer wrote them: {TASK}"
+        assert done.returncode == 0 and f"completed{named}" in done.stdout, done.stdout + done.stderr[-2000:]
+        with open(os.path.join(snap_dir, "APPLY_RECEIPT.md"), encoding="utf-8") as handle:
+            receipt = handle.read()
+        assert f"Reason: {AFTER_CRASH}{named}" in receipt, receipt[-1500:]
+        assert "Result: rolled_back" in receipt and receipt.count("RolledBack:") == 1, receipt[-1500:]
+        assert _proposal_status(ws, pid) == "rolled_back" and undo_journal.pending(ws) == []
+        kept = lineage(get_block_store(ws).get_by_id(TASK))
+        assert "after-crash" in kept and ("k2" in kept) is pending, f"the completing step wrote over the door's record: {kept}"
+        assert "k1" not in lineage(get_block_store(ws).get_by_id(R1))
     finally:
         if schema:
             import psycopg

@@ -2,7 +2,7 @@
 """Operator steps for what a crash or a busy undo left: ``wal-replay``, ``wal-status``, ``wal-resolve``, ``apply-undo``.
 
 Every step that can write runs under the workspace apply lock and the
-database apply lock, or refuses (B34: up to the 5.0.4 review ``wal-replay``
+database apply lock, or refuses (B34: before this change ``wal-replay``
 ran with no apply lock, so a replay in one process could undo the pending op
 of an apply running in another).
 

@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The undo journal of an apply: each record's before-image, taken at the apply's first write of it, under that write's lock.
 
-Up to the 5.0.4 review a failed apply took its before-images from copies made
+Before this change a failed apply took its before-images from copies made
 before its writes: the snapshot copy, the WAL-begin copy of a file, or the
 Postgres snapshot row. A door write between that copy and the apply's write
 was lost by the undo (B28, B33). The undo also compared content only, so a

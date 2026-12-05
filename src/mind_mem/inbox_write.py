@@ -3,8 +3,8 @@
 
 An inbox id is ``INBOX-[<tag>-]<UTC second>-<file name>``. Two drops with the
 same file name in the same second (from two folders, or a name that only
-differs in characters the id cannot carry) mint the same id. Up to the 5.0.4
-review the door ended in ``write_block``, which replaces: the first record was
+differs in characters the id cannot carry) mint the same id. Before this change
+the door ended in ``write_block``, which replaces: the first record was
 gone and both calls reported success.
 
 :func:`land_inbox_block` creates the block only if its id is free. When a

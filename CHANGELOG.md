@@ -264,7 +264,9 @@ All notable changes to MIND-Mem are documented in this file.
   because a record changed between its check and its write writes nothing and
   leaves no undo pending, and its reply says so. On Postgres an undo also puts
   back the created and updated times of each row, so `mm record-integrity`
-  finds no rewrite after a correct undo.
+  finds no rewrite after a correct undo when no other writer wrote a row after
+  the apply. A row that another writer rewrote is kept, and the survey still
+  shows it as rewritten, because it was.
 - The status write of a proposal (apply, reject, rollback) takes the lock that
   staging takes. Before, it took another lock file, and a proposal staged
   during a status write was lost while its caller was told it was staged. The

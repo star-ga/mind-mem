@@ -2,7 +2,7 @@
 """A second landing under a content-addressed id keeps the stored record; a message never replaces one.
 
 An ingest event and an imported record take an id derived from their content.
-Up to the 5.0.4 review a producer retry, a WAL replay or a re-import wrote the
+Before this change a producer retry, a WAL replay or a re-import wrote the
 id again with an upsert: the stored record was replaced and a field an
 operator had added since was dropped, with a success reply. An agent message
 id (``MSG-<second>-<8 hex>``) was written the same way. The Postgres legs read

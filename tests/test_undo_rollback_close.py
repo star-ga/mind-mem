@@ -1,6 +1,6 @@
 # Copyright 2026 STARGA, Inc.
 # ruff: noqa: F811  (each test takes the imported "ws" fixture as its argument)
-"""Fixes of the 5.0.4 blind review: B2, F5, F6, F7 and F10, each with the scenario the review measured.
+"""The close of an undo and of an operator rollback, each with the scenario that once lost or hid a write.
 
 * B2: a gap (text between records) that another writer changed after the
   apply wrote it is kept and named by the undo; the other writer's line
@@ -10,11 +10,15 @@
   so, and the next replay writes nothing.
 * F6: a rollback that stops after its undo and before its receipt is named
   by ``mm record-integrity`` until ``mm apply-undo`` completes it; the
-  receipt and the proposal then say ``rolled_back`` once.
+  receipt and the proposal then say ``rolled_back`` once. A receipt lock
+  that another process holds during the rollback keeps the journal pending
+  in the same way, and the next replay writes the receipt.
 * F8: the MCP ``delete_memory_item`` reply keeps its 5.0.3 keys,
   ``lines_removed`` included, now that it deletes through the store.
 * F10: after a correct rollback ``mm record-integrity`` finds nothing on
-  Postgres too: the undo puts the row's times back with its content.
+  Postgres too: the undo puts the row's times back with its content. This
+  holds when no other writer wrote a row after the apply; a row another
+  writer rewrote is kept and the survey still shows it as rewritten.
 The Postgres legs read ``MIND_MEM_TEST_PG_DSN`` and skip without it.
 """
 
@@ -23,9 +27,11 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import subprocess
+import sys
 
 import pytest
-from test_undo_journal_crash_points import _mm, _stage
+from test_undo_journal_crash_points import _env, _mm, _stage
 from test_undo_operator_steps import _DSN, R1, R2, _receipt, _status, ws  # noqa: F401  (ws is a fixture)
 from write_class.harness import lineage
 
@@ -47,7 +53,7 @@ def _committed(path: str, monkeypatch) -> tuple[str, str]:
 
 def _rollback(path: str, snap: str) -> tuple[bool, str]:
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        ok = apply_engine.rollback(path, snap, reason="review fixes")
+        ok = apply_engine.rollback(path, snap, reason="rollback close")
     return bool(ok), out.getvalue()
 
 
@@ -118,7 +124,7 @@ def test_f6_a_rollback_stopped_after_its_undo_is_named_until_apply_undo_complete
     _fault_points.arm(stop)
     try:
         with contextlib.redirect_stdout(io.StringIO()), pytest.raises(Stopped):
-            apply_engine.rollback(ws, snap, reason="review fixes")
+            apply_engine.rollback(ws, snap, reason="rollback close")
     finally:
         _fault_points.arm(None)
     assert "c2" not in lineage(get_block_store(ws).get_by_id(R2)), "positive control: the rollback's undo did not run"
@@ -130,6 +136,33 @@ def test_f6_a_rollback_stopped_after_its_undo_is_named_until_apply_undo_complete
     assert _pending_writes(ws) == [] and undo_journal.pending(ws) == []
     sealed, _why = undo_journal.load_sealed(os.path.join(ws, "intelligence", "applied", snap))
     assert sealed is not None and sealed.status == "rolled_back", sealed
+
+
+def test_f6_a_receipt_lock_held_by_another_process_keeps_the_rollback_pending_until_the_replay(ws, monkeypatch) -> None:
+    pid, snap = _committed(ws, monkeypatch)
+    receipt = os.path.join(ws, "intelligence", "applied", snap, "APPLY_RECEIPT.md")
+    hold = "import sys\nfrom mind_mem.mind_filelock import FileLock\n"
+    hold += "with FileLock(sys.argv[1], timeout=5):\n    print('held', flush=True)\n    sys.stdin.read()"  # held until stdin closes
+    holder = subprocess.Popen(
+        [sys.executable, "-c", hold, receipt], env=_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8"
+    )
+    try:
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "held", "positive control: the lock was not taken"
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            _rollback(ws, snap)
+    finally:
+        holder.communicate(timeout=60)
+    assert "Could not acquire lock for rollback receipt" in err.getvalue(), err.getvalue()[-1500:]
+    assert "c2" not in lineage(get_block_store(ws).get_by_id(R2)), "positive control: the rollback's undo did not run"
+    assert "rolled_back" not in _receipt(ws, snap), "the receipt was written while another process held its lock"
+    assert len(undo_journal.pending(ws)) == 1, "the journal closed while the receipt still says applied"
+    integrity = _mm("record-integrity", ws)
+    assert integrity.returncode == 1, "a rollback with no receipt line was reported clean: " + integrity.stdout[-1500:]
+    replay = _mm("wal-replay", ws)
+    assert replay.returncode == 0 and "settled 1" in replay.stdout, replay.stdout + replay.stderr[-1500:]
+    assert "Result: rolled_back" in _receipt(ws, snap) and _receipt(ws, snap).count("RolledBack:") == 1
+    assert _status(ws, pid) == "rolled_back" and undo_journal.pending(ws) == []
+    assert _mm("record-integrity", ws).returncode == 0
 
 
 def test_f10_record_integrity_finds_nothing_after_a_correct_rollback(ws, monkeypatch) -> None:

@@ -230,7 +230,7 @@ def attach_provenance(
     return out
 
 
-def extract_provenance(block: dict[str, Any]) -> dict[str, str]:
+def extract_provenance(block: Mapping[str, Any]) -> dict[str, str]:
     """Return the provenance present on *block* as a snake_case dict.
 
     Only fields that are present and non-blank are included; a block

@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """Record utilities of the Markdown store: record ids, one record's text, splicing one record in or out.
 
-Up to the 5.0.4 review this module also rebuilt files from snapshot or WAL
+Before this change this module also rebuilt files from snapshot or WAL
 copies (``merge_records``, ``restore_records``, ``undo_wal_entry``,
 ``replay_wal_entry``). Those paths are replaced by the one undo
 (:mod:`mind_mem.record_undo`), which takes before-images from the apply's

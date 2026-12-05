@@ -2,7 +2,7 @@
 # ruff: noqa: F811  (each test takes the imported "folders" fixture as its argument)
 """A failed apply's orphan sweeps remove only the files that the apply itself created.
 
-Up to the 5.0.4 review a failed apply removed every file that was not there
+Before this change a failed apply removed every file that was not there
 before it ran. Two files another process created meanwhile went too:
 
 * the lock file of ``intelligence/SIGNALS.md`` while that process held it:

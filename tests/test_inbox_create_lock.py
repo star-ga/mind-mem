@@ -4,7 +4,7 @@
 ``MarkdownCreateMixin.create_block`` checks that the id is free and writes
 under ``FileLock(<file>.create)``. Without that lock two drops both find the
 id free, and the second ``write_block`` replaces the first record while both
-calls report success (the review measured 5 of 6 drops lost with the lock
+calls report success (5 of 6 drops were lost in a measurement with the lock
 removed). The test widens the window between the check and the write, so the
 lock is the only thing that keeps both records.
 """

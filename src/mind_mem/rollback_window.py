@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The locks an undo holds from its plan through its writes, and the Postgres write gate.
 
-Up to the 5.0.4 review an operator rollback checked for later writes and
+Before this change an operator rollback checked for later writes and
 then restored, with no lock between the two steps, and took its paths from
 the snapshot manifest. Since 5.0.4 every undo (``record_undo.undo_records``)
 holds the file lock of every file in the apply's undo journal, and on

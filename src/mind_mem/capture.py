@@ -497,7 +497,7 @@ def land_signals(
                 provenance=provenance,
             )
 
-        blocks = land_batch(store, signals, plan, scope, readback=(readback := {}))
+        blocks = land_batch(store, signals, plan, scope, readback=(readback := dict[str, str]()))
         digests = tuple((str(block["_id"]), readback[str(block["_id"])]) for block in blocks)
     return SignalLanding(tuple(blocks), tuple(duplicates), digests)
 
