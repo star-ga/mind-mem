@@ -7600,28 +7600,3 @@ Acceptance: swapped or missing signature legs, a wrong model or manifest, an unk
 Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory above is the same first step. A wider digest comes only as a versioned profile of the compiler-owned profile registry, consumed through the existing evidence interfaces, and this work waits for that registry. A migration keeps tenant isolation, canonical ordering and access controls. Its append-only links are tested for atomic updates, crash recovery, backup and restore, tamper detection and independent parity, and the report also gives retrieval overhead and shows no loss of accuracy.
 
 Renewal links (2026-12-05): the inventory also covers content addressing, snapshot and audit-chain digests and retrieval provenance. Original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
-
-## Evidence-linked polynomial mathematics records (2026-12-05)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Generic public engineering only: review existing evidence-linked knowledge records for exact coefficient domains, normalized polynomial identities, parameter ranges and endpoint conventions, theorem assumptions, source versions and independent proof receipts. Store counterexamples, rejected and conditional claims without promoting by recall or confidence; test stale assumption invalidation, exact provenance and access separation. No duplicate theorem authority or disclosure of private research.
-
-Review actual interfaces, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale and concrete prerequisites; preserve current priorities and compiler-first, owner, security and release gates. Only eligible authorized native work Pure MIND. Independently test/debug/verify before promotion. Documentation only; no expenditure, deployment, training or publication authorized.
-
-
-## Evidence-linked algebraic knowledge records (2026-12-05)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Generic public engineering: review existing scientific knowledge records for algebraic carrier/operation identity, scope of laws, guarded assumptions, versioned representations, exact counterexamples and independently issued verification receipts. Keep distinct mathematical and machine-level properties; memory confidence cannot authorize a rewrite. Test stale law, mismatched representation, invalidated guard and source replay. No private project detail, new theorem authority or duplicate registry.
-
-
-## MVEG — MIND Verified Engineering Gate (2026-12-05)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Merge with existing verification and characterization work, not a new framework. Independent acceptance authority and frozen behavioral obligations; candidate agents cannot silently weaken tests, thresholds, exclusions or gate policy. All eligible new implementation/tests/tooling Pure MIND.
-
-Retain independently reviewed minimized regression lessons and counterexamples with exact fixture/contract/source revision, outcome, provenance and invalidation/expiry. Do not retain sensitive raw payloads or hidden acceptance fixtures in candidate-accessible memory; no gate authority or automatic policy rewrite. Reuse existing retention and privacy controls; test stale lessons, unauthorized access and leakage into held-out evaluation.
-
