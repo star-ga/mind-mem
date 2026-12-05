@@ -172,29 +172,75 @@ All notable changes to MIND-Mem are documented in this file.
 - Roadmap publication status distinguishes the published 5.0.3 release from
   subsequent integration work.
 - Governed records keep their own identity when many writers share one store.
-  Proposals, captured signals, contradiction and drift findings, session
-  summaries, skill mutations, inbox drops (text, PDF, image, audio) and
-  dream-cycle entities claim an id with a create-only write (or under the file
-  lock that serialises the id counter): a writer that finds its id taken moves
-  to the next id, or is told the id is taken, and never replaces the record
-  that is there, across processes and threads, and for the Postgres store
-  across workspace folders and hosts that share one database. When a day has
-  no free signal id left, the write fails with an error instead of reporting
-  success. `mm migrate-store` creates each row only under a free id: a
-  destination id that holds the same content is left as it is, and one that
-  holds other content is skipped, named in the receipt, and the command exits 1.
-- An applied decision is created the same way. Applies on one database run one
-  at a time (a Postgres advisory lock), so when two workspace folders stage the
-  same decision id, the second apply is refused before any snapshot, names the
-  id, and changes nothing. On the Postgres store a failed apply puts back only
-  the rows that apply wrote, and every other row, also one that another folder
-  wrote during the apply, stays byte-identical; before, a rollback there
-  deleted every row of the store.
-- Every door above reads its record back by its id before it reports success
-  (one shared check of every scalar field), and the `propose_update`,
-  `propose_edge`, `propose_entity_merge` and `approve_apply` replies name each
+  Proposals from `propose_update`, `propose_edge` and `propose_entity_merge`,
+  captured signals, contradiction and drift findings, session summaries, skill
+  mutations, inbox drops (text, PDF, image, audio) and dream-cycle entities
+  claim an id with a create-only write (or under the file lock that serialises
+  the id counter): a writer that finds its id taken moves to the next id, or is
+  told the id is taken, and never replaces the record that is there, across
+  processes and threads, and for the Postgres store across workspace folders
+  and hosts that share one database. A retry of an inbox drop that finds its id
+  taken by the same drop returns that id instead of storing the drop again. An
+  agent message is written with the create-only write: a message id that
+  another record holds is refused with an error. When a day has no free signal
+  id left, the write fails with an error instead of reporting success.
+  `mm migrate-store` creates each row only under a free id: a destination id
+  that holds the same content (every field, lists included) is left as it is,
+  and one that holds other content is skipped, named in the receipt, and the
+  command exits 1.
+- An ingest event (`ingest-serve`, also a WAL replay) and an imported record
+  take an id derived from their content. When a record already holds that id,
+  it is kept as it is, fields an operator added since included: the drain
+  result lists the id under `duplicates`, and a re-import does not count it as
+  imported. The inbox archive moves a processed drop under a name no other file
+  holds (`notes.txt`, then `notes-2.txt` ...), so two drops with one name in
+  one second keep both originals and both error notes.
+- An applied decision is created the same way. Applies on one Postgres database
+  run one at a time (an advisory lock; the sharded store is not locked), and
+  applies in one workspace folder run one at a time (the workspace lock), so
+  when two workspace folders stage the same decision id, the second apply is
+  refused before any snapshot, names the id, and changes nothing. Each apply's
+  snapshot takes an id that no other apply holds, in its folder and on its
+  Postgres schema (`<UTC second>`, or `<UTC second>-<n>` for a later apply in
+  the same second); `rollback` and `rollback_proposal` accept both forms. On
+  the Postgres store a failed apply puts back only the rows that apply wrote,
+  and every other row, also one that another folder wrote during the apply,
+  stays byte-identical; before, a rollback there deleted every row of the
+  store.
+- An operator rollback (`rollback`, MCP `rollback_proposal`, REST
+  `/v1/rollback_proposal`) takes back only what its apply left. A successful
+  apply writes `APPLIED_STATE.json` into its snapshot: the ids it landed with a
+  digest of each and, on the Markdown store, a digest of each file the restore
+  rewrites or removes. On Postgres the rollback deletes the rows the apply
+  created and puts back the before-image of each row it rewrote; every other
+  row stays. Before, the rows the apply created stayed active there while the
+  rollback reported success. The rollback is refused with its reason, and
+  changes nothing, when a record the apply landed, or on Markdown a file the
+  restore rewrites or removes, changed after the apply (a later apply or
+  another door wrote it); when the apply changed nothing; and when the
+  snapshot has no `APPLIED_STATE.json` (a snapshot taken before 5.0.4; restore
+  it by hand). On Markdown an older apply on the same file can be rolled back
+  once the later apply is rolled back. A rollback waits for the same workspace
+  and database locks as an apply.
+- `update_field`, `append_list_item` and `supersede_decision` inside an apply,
+  the `mm anchor` re-stamp and the relation-signal approval write a block only
+  while the stored record still has the digest (every field, lists included)
+  of the record they read. When another writer changed it in between, the write
+  is refused: the apply fails and rolls back, the re-stamp skips the id, and
+  the approval reports an error for that signal. On Postgres the check runs on
+  the locked row inside the write's own transaction. On Markdown the check and
+  the write run under the block file's create lock; a writer that does not take
+  that lock can still land between the check and the write.
+- The doors that create the records above (except ingest events and agent
+  messages), the new decisions of an apply and `mm migrate-store` read each
+  record back by its id before they report success (one shared check of every
+  scalar field; `mm migrate-store` compares every field). Slot proposals
+  (`propose_slot_update`), `lint_autofix`, quarantine release proposals, the
+  fields an apply rewrites and an operator rollback are not read back. The
+  `propose_update`, `propose_edge` and `propose_entity_merge` replies name the
   record with its digest (`block_id` or `proposal_id`, `record_digest`,
-  `verified`). The same proposal sent twice stores one record and the second
+  `verified`), and the `approve_apply` reply names each record the apply
+  created. The same proposal sent twice stores one record and the second
   reply says `duplicate`; a retry with a different rationale, or a statement
   that differs within its first 500 characters, is a new record. The same holds
   for typed-edge proposals (another confidence or validity window is a new
@@ -207,6 +253,12 @@ All notable changes to MIND-Mem are documented in this file.
   lists the days and ids in a store that show signs of an earlier replaced
   record, from the audit trail and from the store's stored created and updated
   times. Existing stores open unchanged and no id is reused.
+- Known limits of this release: reads through a Postgres read replica are not
+  tested, so under replication lag a read-back or a duplicate check that reads
+  the replica can see a stale view; and on the Markdown store a failed apply
+  still restores the files it touched whole, so a record that another door
+  writes into one of those files while the apply runs is withdrawn (the
+  RESTORE record names it).
 
 ## [5.0.3] - 2026-09-14
 
