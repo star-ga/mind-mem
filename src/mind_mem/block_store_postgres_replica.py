@@ -40,7 +40,7 @@ from typing import Any, cast
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_provenance import extract_provenance
-from .block_store import BlockStore, PrimaryCreateMixin
+from .block_store import BlockStore, PrimaryCreateMixin, undo_landing_on_error
 from .block_store_postgres import PostgresBlockStore
 from .observability import get_logger, metrics
 
@@ -181,6 +181,7 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
 
     # ─── Write surface → primary ─────────────────────────────────────
 
+    @undo_landing_on_error
     def write_block(self, block: dict[str, Any], *, embedding: list[float] | None = None) -> str:
         # Enforced here as well as on the primary: this adapter is a
         # BlockStore in its own right, so a caller holding only the replica

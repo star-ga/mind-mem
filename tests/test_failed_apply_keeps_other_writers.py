@@ -204,3 +204,25 @@ def test_a_record_a_direct_file_op_of_the_apply_inserted_goes_back(folders, monk
     assert "D-20261205-077" not in _rows(path) and new_id not in _rows(path), "the failed apply's file-op record stayed"
     with open(os.path.join(path, "decisions", "DECISIONS.md"), "rb") as handle:
         assert handle.read() == before
+
+
+_WRITE_BLOCKS = {
+    "src/mind_mem/block_store.py": "MarkdownBlockStore",
+    "src/mind_mem/block_store_postgres.py": "PostgresBlockStore",
+    "src/mind_mem/block_store_encrypted.py": "EncryptedBlockStore",
+    "src/mind_mem/block_store_postgres_replica.py": "ReplicatedPostgresBlockStore",
+    "src/mind_mem/storage/sharded_pg.py": "ShardedPostgresBlockStore",
+}
+
+
+@pytest.mark.parametrize("rel", sorted(_WRITE_BLOCKS))
+def test_every_store_write_takes_back_the_landing_of_a_refused_write(rel):
+    """Each ``write_block`` that admits (the wrappers admit too) is wrapped by ``undo_landing_on_error``."""
+    import ast
+
+    root = os.path.join(os.path.dirname(__file__), "..")
+    with open(os.path.join(root, rel), encoding="utf-8") as handle:
+        tree = ast.parse(handle.read())
+    cls = next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == _WRITE_BLOCKS[rel])
+    method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "write_block")
+    assert "undo_landing_on_error" in {getattr(d, "id", "") for d in method.decorator_list}, f"{rel}: write_block is not wrapped"

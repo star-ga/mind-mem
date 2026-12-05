@@ -180,7 +180,12 @@ All notable changes to MIND-Mem are documented in this file.
   told the id is taken, and never replaces the record that is there, across
   processes and threads, and for the Postgres store across workspace folders
   and hosts that share one database. A retry of an inbox drop that finds its id
-  taken by the same drop returns that id instead of storing the drop again. An
+  taken by the same drop returns that id instead of storing the drop again, also
+  when several processes send the same drop at once: the create-only write is
+  the claim, and the holder is read again past the Markdown store's cached file
+  list. The first switch of the audit chain database to WAL mode by several
+  processes at once is tried again instead of failing with "database is
+  locked". An
   agent message is written with the create-only write: a message id that
   another record holds is refused with an error. When a day has no free signal
   id left, the write fails with an error instead of reporting success.
@@ -202,11 +207,18 @@ All notable changes to MIND-Mem are documented in this file.
   refused before any snapshot, names the id, and changes nothing. Each apply's
   snapshot takes an id that no other apply holds, in its folder and on its
   Postgres schema (`<UTC second>`, or `<UTC second>-<n>` for a later apply in
-  the same second); `rollback` and `rollback_proposal` accept both forms. On
-  the Postgres store a failed apply puts back only the rows that apply wrote,
-  and every other row, also one that another folder wrote during the apply,
-  stays byte-identical; before, a rollback there deleted every row of the
-  store.
+  the same second); `rollback` and `rollback_proposal` accept both forms. A
+  failed apply puts back only the records that apply wrote, and every other
+  record, also one that another folder or door wrote during the apply, stays
+  byte-identical. On the Postgres store the restore touches only the rows the
+  apply wrote; before, a rollback there deleted every row of the store. On the
+  Markdown store the restore rebuilds each file of the apply's snapshot from
+  its copy and keeps each record another door added, changed or removed in it
+  meanwhile; the failed op's WAL copy is undone the same way, and a new file
+  that holds another door's record is kept. The apply's own direct file edits
+  (`insert_after_block`, `replace_range`) go back record by record. A write
+  that the store refuses is not counted as landed, and the RESTORE record of a
+  failed apply on Markdown names only the records that apply withdrew.
 - An operator rollback (`rollback`, MCP `rollback_proposal`, REST
   `/v1/rollback_proposal`) takes back only what its apply left. A successful
   apply writes `APPLIED_STATE.json` into its snapshot: the ids it landed with a
@@ -227,10 +239,14 @@ All notable changes to MIND-Mem are documented in this file.
   while the stored record still has the digest (every field, lists included)
   of the record they read. When another writer changed it in between, the write
   is refused: the apply fails and rolls back, the re-stamp skips the id, and
-  the approval reports an error for that signal. On Postgres the check runs on
-  the locked row inside the write's own transaction. On Markdown the check and
-  the write run under the block file's create lock; a writer that does not take
-  that lock can still land between the check and the write.
+  the approval reports an error for that signal. `supersede_decision` checks
+  its target before it creates the successor, so a stale read stops it before
+  any write. The rollback of that apply keeps the other writer's record as that
+  writer left it, also when the apply had written the record earlier. On
+  Postgres the check runs on the locked row inside the write's own transaction.
+  On Markdown the check and the write run under the block file's create lock; a
+  writer that does not take that lock can still land between the check and the
+  write.
 - The doors that create the records above (except ingest events and agent
   messages), the new decisions of an apply and `mm migrate-store` read each
   record back by its id before they report success (one shared check of every
@@ -255,10 +271,10 @@ All notable changes to MIND-Mem are documented in this file.
   times. Existing stores open unchanged and no id is reused.
 - Known limits of this release: reads through a Postgres read replica are not
   tested, so under replication lag a read-back or a duplicate check that reads
-  the replica can see a stale view; and on the Markdown store a failed apply
-  still restores the files it touched whole, so a record that another door
-  writes into one of those files while the apply runs is withdrawn (the
-  RESTORE record names it).
+  the replica can see a stale view; a record that a failed apply wrote and that
+  another door then rewrote without a stale refusal goes back to its state
+  before the apply; a crash replay of the WAL still restores whole files; and on
+  Postgres the RESTORE record does not name the rows a failed apply withdrew.
 
 ## [5.0.3] - 2026-09-14
 
