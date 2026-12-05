@@ -7693,3 +7693,11 @@ Status: PROPOSED / NOT_RUN — owner-review intake. Public source: https://arxiv
 Generic public engineering: review existing scientific knowledge records for algebraic carrier/operation identity, scope of laws, guarded assumptions, versioned representations, exact counterexamples and independently issued verification receipts. Keep distinct mathematical and machine-level properties; memory confidence cannot authorize a rewrite. Test stale law, mismatched representation, invalidated guard and source replay. No private project detail, new theorem authority or duplicate registry.
 
 Worker: inspect HEAD and contracts, record ADOPT / MERGE / DEFER / REJECT with concrete gap, evidence, rationale, owner and prerequisites. Existing priorities, compiler-first, scientific, security, confidentiality, budget and release gates prevail. Eligible native work Pure MIND; independently test/debug/verify and commit. NOT_RUN alone is not a blocker. Documentation only; no spending, training, deployment or publication authorized.
+
+## MVEG — MIND Verified Engineering Gate (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Merge with existing verification and characterization work, not a new framework. Independent acceptance authority and frozen behavioral obligations; candidate agents cannot silently weaken tests, thresholds, exclusions or gate policy. All eligible new implementation/tests/tooling Pure MIND.
+
+Retain independently reviewed minimized regression lessons and counterexamples with exact fixture/contract/source revision, outcome, provenance and invalidation/expiry. Do not retain sensitive raw payloads or hidden acceptance fixtures in candidate-accessible memory; no gate authority or automatic policy rewrite. Reuse existing retention and privacy controls; test stale lessons, unauthorized access and leakage into held-out evaluation.
+
+Worker: inspect HEAD, reconcile current owners and contracts, record ADOPT/MERGE/DEFER/REJECT, exact blocker/owner/unblock condition; implement eligible authorized work, compile/test/debug/independently verify and commit. Existing compiler-first, security, proof and release gates prevail. No new spend, training, deployment, publication or public CLI instructions authorized.
