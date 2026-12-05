@@ -206,6 +206,21 @@ def add_commands(sub: Any) -> None:
     up.add_argument("snapshot")
 
 
+def _mm_run(args: Any) -> int:
+    """An ``mm`` verb of this module: the exit status of :func:`run_command`."""
+    try:
+        return 0 if run_command(args) else 2
+    except SystemExit as exc:
+        return int(exc.code or 0)
+
+
+def add_mm_commands(sub: Any) -> None:
+    """The same operator commands as ``mm`` verbs: ``mm wal-replay``, ``mm wal-status``, ``mm wal-resolve``, ``mm apply-undo``."""
+    add_commands(sub)
+    for name in ("wal-replay", "wal-status", "wal-resolve", "apply-undo"):
+        sub.choices[name].set_defaults(func=_mm_run, command=name)
+
+
 def run_command(args: Any) -> bool:
     """Run an operator command; False when *args* names none of them."""
     if not getattr(args, "workspace", None):

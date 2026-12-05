@@ -25,6 +25,10 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm dead-ends` | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | `mm review` | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
 | `mm record-integrity` | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
+| `mm wal-replay` | Settle pending WAL entries and undo journals (under the apply locks) |
+| `mm wal-status` | Show pending entries |
+| `mm wal-resolve` | Settle one refused WAL entry |
+| `mm apply-undo` | Retry the pending undo of a failed apply |
 | `mm status` | Print workspace status as JSON. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | `mm usage` | Model-call token counts per day (local ledger; no egress). |

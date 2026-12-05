@@ -29,6 +29,10 @@ Conventions that hold for every command:
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
 | [`mm record-integrity`](#mm-record-integrity) | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
+| [`mm wal-replay`](#mm-wal-replay) | Settle pending WAL entries and undo journals (under the apply locks) |
+| [`mm wal-status`](#mm-wal-status) | Show pending entries |
+| [`mm wal-resolve`](#mm-wal-resolve) | Settle one refused WAL entry |
+| [`mm apply-undo`](#mm-apply-undo) | Retry the pending undo of a failed apply |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
@@ -265,6 +269,82 @@ Example:
 
 ```bash
 mm record-integrity . --json
+```
+
+## mm wal-replay
+
+Settle pending WAL entries and undo journals (under the apply locks)
+
+```text
+mm wal-replay <workspace>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | Workspace path |
+
+Example:
+
+```bash
+mm wal-replay .
+```
+
+## mm wal-status
+
+Show pending entries
+
+```text
+mm wal-status <workspace>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | Workspace path |
+
+Example:
+
+```bash
+mm wal-status .
+```
+
+## mm wal-resolve
+
+Settle one refused WAL entry
+
+```text
+mm wal-resolve <workspace> <entry> [--keep-live] [--restore RESTORE]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | - |
+| `<entry>` | - |
+| `--keep-live` | - |
+| `--restore` | id=<live digest>[,...] |
+
+Example:
+
+```bash
+mm wal-resolve . <entry-id> --keep-live
+```
+
+## mm apply-undo
+
+Retry the pending undo of a failed apply
+
+```text
+mm apply-undo <workspace> <snapshot>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | - |
+| `<snapshot>` | - |
+
+Example:
+
+```bash
+mm apply-undo . <snapshot-id>
 ```
 
 ## mm status

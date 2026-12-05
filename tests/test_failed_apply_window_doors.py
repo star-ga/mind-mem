@@ -158,7 +158,7 @@ def test_a_window_that_cannot_take_its_locks_restores_nothing_and_keeps_the_snap
     assert not ok and "undo did NOT run" in message, message
     assert get_block_store(path).get_by_id(TARGET)["Status"] == "superseded", "a restore ran without its window"
     assert restore_rows(path, RESTORE_VERB) == [], "a RESTORE record was written for a restore that did not run"
-    snap_id = message.split("mm apply-undo ", 1)[1].split("`", 1)[0]
+    snap_id = message.split("mm apply-undo ", 1)[1].split("`", 1)[0].split(" ")[-1]
     snap_dir = os.path.join(path, "intelligence", "applied", snap_id)
     assert os.path.isdir(snap_dir), "the snapshot for the retry is gone"
     assert apply_engine._receipt_result(os.path.join(snap_dir, "APPLY_RECEIPT.md")) == "restore_pending"

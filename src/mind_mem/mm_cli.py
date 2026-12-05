@@ -4783,11 +4783,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_dead.add_argument("--path", action="append", default=[], help="File the action would touch (repeatable).")
     p_dead.set_defaults(func=_cmd_dead_ends)
 
-    # review, record-integrity
     from mind_mem.record_integrity import add_integrity_parser
     from mind_mem.review_cli import add_review_parser
+    from mind_mem.wal_resolve import add_mm_commands  # wal-replay, wal-status, wal-resolve, apply-undo
 
-    for _register in (add_review_parser, add_integrity_parser):
+    for _register in (add_review_parser, add_integrity_parser, add_mm_commands):
         _register(sub)
 
     # status

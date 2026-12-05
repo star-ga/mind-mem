@@ -10,7 +10,7 @@ RESTORE admission scope with the plan's ids, execute, close.
   write failed. When the undo cannot take its locks in time nothing is
   written: the journal stays ``undo_pending``, the receipt says
   ``restore_pending``, the proposal is ``deferred``, and the reply names
-  ``mm apply-undo <snapshot>`` and the automatic retry at the next apply.
+  ``mm apply-undo <workspace> <snapshot>`` and the automatic retry at the next apply.
 * :func:`retry_undo` (``best_effort``): ``mm apply-undo`` and the next apply.
   A completed retry sets the receipt and the proposal to ``rolled_back``.
 * :func:`replay_pending` (``best_effort``): a journal found ``running`` under
@@ -117,9 +117,10 @@ def _undo(
 
 def busy_reply(snap_dir: str, busy: Exception) -> str:
     snap = os.path.basename(os.path.normpath(snap_dir))
+    ws = os.path.dirname(os.path.dirname(os.path.dirname(os.path.normpath(snap_dir))))  # <ws>/intelligence/applied/<snap>
     return (
         f"Apply failed and its undo did NOT run: {busy}. The apply's writes are still in place; the undo is pending and"
-        f" runs at the next apply in this workspace, or now with `mm apply-undo {snap}`"
+        f" runs at the next apply in this workspace, or now with `mm apply-undo {ws} {snap}`"
     )
 
 
@@ -180,7 +181,7 @@ def undo_failed_apply(
         _close(path, snap_dir, UNDO_PENDING)
         if receipt_path:
             update_receipt(receipt_path, [f"RESTORE NOT RUN: {busy}"], delta, "restore_pending")
-        why = f"its failed apply's undo is pending; run mm apply-undo {os.path.basename(snap_dir)}"
+        why = f"its failed apply's undo is pending; run mm apply-undo <workspace> {os.path.basename(snap_dir)}"
         _mark_proposal_status(str(state.get("source_file") or ""), str(state.get("proposal_id") or ""), "deferred", reason=why)
         return False, busy_reply(snap_dir, busy)
     _close(path, snap_dir, UNDONE)
