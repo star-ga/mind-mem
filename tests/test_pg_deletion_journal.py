@@ -89,3 +89,14 @@ def test_the_migration_of_an_existing_journal_changes_no_row(pg):
     _write_then_delete(path, "FIRST content of the record.")
     _write_then_delete(path, "SECOND content of the record.")
     assert len(_journal(conn, schema)) == 4
+
+
+def test_a_journal_created_after_the_migration_ran_has_the_two_column_key(pg):
+    path, schema, conn = pg
+    conn.execute(f"DROP TABLE {schema}.deleted_blocks")  # the migration is already recorded: only the DDL can key the new table
+    init(path, backend="postgres", dsn=_DSN, schema=schema)
+    get_block_store(path)._ensure_schema()
+    assert _key_columns(conn, schema) == 2
+    _write_then_delete(path, "FIRST content of the record.")
+    _write_then_delete(path, "SECOND content of the record.")
+    assert [r[1].count("SECOND") for r in _journal(conn, schema)] == [0, 1]
