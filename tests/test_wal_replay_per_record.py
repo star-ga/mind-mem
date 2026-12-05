@@ -248,7 +248,7 @@ def test_a_refused_503_entry_is_named_by_the_integrity_survey_and_by_every_apply
 
 
 def test_the_wal_folder_ignores_itself_in_git(ws, tmp_path) -> None:
-    """Ruling 504-W decision 8: write ids, undo journals and WAL entries are local state; a workspace in git never commits them."""
+    """Write ids, undo journals and WAL entries are local state; a workspace in git never commits them."""
     import shutil
     import subprocess
 

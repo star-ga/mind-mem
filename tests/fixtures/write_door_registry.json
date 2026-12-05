@@ -147,7 +147,7 @@
  "src/mind_mem/block_store_postgres_replica.py::ReplicatedPostgresBlockStore._run_on_replica::getattr(?)": {
   "class": "DELEGATE",
   "count": 3,
-  "reason": "the replica adapter forwards a named store method to the primary or a replica; the expectation is a context variable and passes through (N4: listed by name)"
+  "reason": "the replica adapter forwards a named store method to the primary or a replica; the expectation is a context variable and passes through"
  },
  "src/mind_mem/block_store_postgres_replica.py::ReplicatedPostgresBlockStore.delete_block::delete_block": {
   "class": "DELEGATE",
@@ -242,7 +242,7 @@
  "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_corpus::delete_unchanged": {
   "class": "CAS",
   "count": 1,
-  "reason": "MCP delete_memory_item, Markdown leg: delete_unchanged with the door own read (N7); the store checks it under the file lock"
+  "reason": "MCP delete_memory_item, Markdown leg: delete_unchanged with the door own read; the store checks it under the file lock"
  },
  "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_store::delete_unchanged": {
   "class": "CAS",

@@ -190,7 +190,7 @@ def test_f8_the_mcp_delete_reply_keeps_its_5_0_3_keys(ws) -> None:
     target = os.path.join(ws, CORPUS)
     with open(target, encoding="utf-8") as handle:
         start, end, _text = _locate_block_in_text(handle.read(), R1)
-    with get_gate(ws).admit_delete(R1, rationale="f8", actor="mcp-test") as receipt:
+    with get_gate(ws).admit_delete(R1, rationale="undo-window", actor="mcp-test") as receipt:
         reply = json.loads(memory_ops._delete_from_corpus(ws, R1, target, receipt))
     assert list(reply) == ["_schema_version", "status", "block_id", "file", "lines_removed", "admission"], reply
     assert reply["lines_removed"] == end - start > 1, (reply, start, end)  # the 5.0.3 count: the lines the record held

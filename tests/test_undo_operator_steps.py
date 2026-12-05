@@ -10,6 +10,7 @@
 * a record the apply removed is kept and named, never put back blind.
 * the MCP Markdown delete and the HTTP delete are compare-and-set.
 * an apply on the sharded store is refused before any change.
+* a keep-live resolve that finds its journal already settled refuses and keeps the resolved journal.
 The Postgres legs read ``MIND_MEM_TEST_PG_DSN`` and skip without it.
 """
 
@@ -190,11 +191,11 @@ def test_n7_mcp_markdown_delete_is_compare_and_set(ws, monkeypatch) -> None:
 
     target = os.path.join(ws, "decisions", "DECISIONS.md")
     monkeypatch.setattr(block_cas, "door_read", lambda store, bid: "0" * 32)  # the door read an older record
-    with get_gate(ws).admit_delete(R1, rationale="n7", actor="mcp-test") as receipt:
+    with get_gate(ws).admit_delete(R1, rationale="undo-window", actor="mcp-test") as receipt:
         reply = memory_ops._delete_from_corpus(ws, R1, target, receipt)
     assert "changed after it was read" in reply and get_block_store(ws).get_by_id(R1) is not None, reply
     monkeypatch.undo()
-    with get_gate(ws).admit_delete(R1, rationale="n7", actor="mcp-test") as receipt:
+    with get_gate(ws).admit_delete(R1, rationale="undo-window", actor="mcp-test") as receipt:
         assert '"deleted"' in memory_ops._delete_from_corpus(ws, R1, target, receipt)
     assert get_block_store(ws).get_by_id(R1) is None
 
@@ -217,3 +218,21 @@ def test_n7_http_delete_takes_if_match_from_the_listed_etag(ws) -> None:
         assert http_transport._handle_delete_memory(ws, R1)[0] == 200
     finally:
         http_transport._IF_MATCH.reset(token)
+
+
+def test_a_keep_live_resolve_of_a_journal_another_step_settled_keeps_the_resolved_journal(tmp_path) -> None:
+    ws = str(tmp_path)
+    path = undo_journal.journal_path(ws, "tok1")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as handle:
+        handle.write('{"k": "header", "snap_id": "s1", "ws": "."}\n{"k": "status", "status": "undo_pending"}\n')
+    name = os.path.basename(path)
+    assert wal_resolve.wal_resolve(ws, name, keep_live=True)[0] is True
+    kept = os.path.join(os.path.dirname(path), "resolved", name, "journal.jsonl")
+    with open(kept) as handle:
+        before = handle.read()
+    # the race: the outer check saw the journal, another step settled it before this step took the locks
+    ok, message = wal_resolve._locked(ws, lambda: wal_resolve._resolve_journal(ws, path))
+    assert ok and message[0] is False and "no pending undo journal" in message[1], (ok, message)
+    with open(kept) as handle:
+        assert handle.read() == before, "the second resolve overwrote the resolved journal with a stub"

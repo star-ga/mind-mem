@@ -157,12 +157,12 @@
  "src/mind_mem/rollback_window.py::unsealed::open": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext (N3), so the next window seals it after a crash"
+  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext, so the next window seals it after a crash"
  },
  "src/mind_mem/rollback_window.py::unsealed::os.remove": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext (N3), so the next window seals it after a crash"
+  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext, so the next window seals it after a crash"
  },
  "src/mind_mem/schema_version.py::_migrate_v1_to_v2::open": {
   "class": "NON_CORPUS",
@@ -272,7 +272,7 @@
  "src/mind_mem/undo_journal.py::close_rollback::shutil.move": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write (N1)"
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write"
  },
  "src/mind_mem/undo_journal.py::mark_sealed::open": {
   "class": "NON_CORPUS",
@@ -287,12 +287,12 @@
  "src/mind_mem/undo_journal.py::reopen::open": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write (N1)"
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write"
  },
  "src/mind_mem/undo_journal.py::reopen::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write (N1)"
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write"
  },
  "src/mind_mem/undo_journal.py::seal::open": {
   "class": "NON_CORPUS",
@@ -342,7 +342,7 @@
  "src/mind_mem/wal_resolve.py::_resolve_journal::shutil.move": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "wal-resolve --keep-live moves a pending undo journal to .mind-mem-wal/resolved (kept, not deleted) (DC7)"
+  "reason": "wal-resolve --keep-live moves a pending undo journal to .mind-mem-wal/resolved (kept, not deleted)"
  },
  "src/mind_mem/wal_resolve.py::_resolved::open": {
   "class": "NON_CORPUS",
