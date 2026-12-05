@@ -7754,3 +7754,12 @@ Status: PROPOSED / NOT_RUN — owner-review intake. Public references: https://h
 Generic public engineering only: review existing evidence-linked knowledge records for exact coefficient domains, normalized polynomial identities, parameter ranges and endpoint conventions, theorem assumptions, source versions and independent proof receipts. Store counterexamples, rejected and conditional claims without promoting by recall or confidence; test stale assumption invalidation, exact provenance and access separation. No duplicate theorem authority or disclosure of private research.
 
 Review actual interfaces, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale and concrete prerequisites; preserve current priorities and compiler-first, owner, security and release gates. Only eligible authorized native work Pure MIND. Independently test/debug/verify before promotion. Documentation only; no expenditure, deployment, training or publication authorized.
+
+
+## Evidence-linked algebraic knowledge records (2026-12-05)
+
+Status: PROPOSED / NOT_RUN — owner-review intake. Public source: https://arxiv.org/abs/2512.05421v3. Verify revision, rights, attribution, assumptions and proof scope; no external theorem automatically admitted.
+
+Generic public engineering: review existing scientific knowledge records for algebraic carrier/operation identity, scope of laws, guarded assumptions, versioned representations, exact counterexamples and independently issued verification receipts. Keep distinct mathematical and machine-level properties; memory confidence cannot authorize a rewrite. Test stale law, mismatched representation, invalidated guard and source replay. No private project detail, new theorem authority or duplicate registry.
+
+Worker: inspect HEAD and contracts, record ADOPT / MERGE / DEFER / REJECT with concrete gap, evidence, rationale, owner and prerequisites. Existing priorities, compiler-first, scientific, security, confidentiality, budget and release gates prevail. Eligible native work Pure MIND; independently test/debug/verify and commit. NOT_RUN alone is not a blocker. Documentation only; no spending, training, deployment or publication authorized.
