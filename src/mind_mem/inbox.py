@@ -48,7 +48,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import threading
 import time
 from dataclasses import dataclass
@@ -588,17 +587,7 @@ _HANDLERS: dict[str, Callable[[str, str], str]] = {
 # ---------------------------------------------------------------------------
 
 
-def _move_to_staging(file_path: str, staging_root: str, error_text: str | None = None) -> str:
-    """Move *file_path* under *staging_root*/<ts>/. Returns the new path."""
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    target_dir = os.path.join(staging_root, ts)
-    os.makedirs(target_dir, exist_ok=True)
-    target = os.path.join(target_dir, os.path.basename(file_path))
-    shutil.move(file_path, target)
-    if error_text is not None:
-        with open(target + ".error.txt", "w", encoding="utf-8") as fh:
-            fh.write(error_text)
-    return target
+from .inbox_archive import move_to_staging as _move_to_staging  # noqa: E402  (moved; never replaces an archived file)
 
 
 def _stage_sidecar(media_path: str, processed_dir: str) -> None:

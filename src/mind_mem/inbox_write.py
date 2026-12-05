@@ -9,7 +9,8 @@ gone and both calls reported success.
 
 :func:`land_inbox_block` creates the block only if its id is free. When a
 record with the same source and text already holds the id, the call is a
-retry and returns that id. When another record holds it, the block takes the
+retry and returns that id, also when that retry landed it while this call
+was creating it. When another record holds it, the block takes the
 next free id (``-2``, ``-3`` ...). Every landed block is read back before the
 id is returned. When no free id is left, the call raises.
 """
@@ -55,6 +56,8 @@ def land_inbox_block(workspace: str, file_path: str, block: dict[str, Any], *, c
             ):
                 create_verified(store, stamped)
         except BlockExistsError:
+            if _same_drop(store.get_by_id(block_id), stamped):
+                return block_id  # the same drop, landed by a retry that ran at the same time
             continue
         return block_id
     raise BlockStoreError(f"inbox: {base_id} and its next {MAX_INBOX_IDS - 1} ids are all taken; {file_path!r} was not written")
