@@ -1337,59 +1337,46 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         except ClosedSlotError as exc:
             return False, f"supersede_decision: {exc}"
 
-    # Build the complete new file content in memory, then write atomically.
-    # Reading the file once here avoids two separate read-modify-write cycles.
-    with open(filepath, "r", encoding="utf-8") as fh:
-        lines = fh.readlines()
+    # An apply file op: read and write under the file lock, through the store's write (journaled, write ids stamped).
+    with FileLock(filepath):
+        with open(filepath, "r", encoding="utf-8") as fh:
+            lines = fh.readlines()
 
-    # Mark the old block's Status field as superseded and point it at its
-    # successor. The whole target block is scanned (not stopped at Status)
-    # so an existing SupersededBy is updated in place rather than
-    # duplicated.
-    successor_id = _first_block_id(new_block)
-    target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
-    in_target = False
-    status_line = None
-    superseded_by_line = None
-    for i, line in enumerate(lines):
-        if target_pattern.match(line):
-            in_target = True
-            continue
-        if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
-            break
-        if in_target:
-            if status_line is None and re.match(r"^Status:\s+", line):
-                status_line = i
-            elif superseded_by_line is None and re.match(r"^SupersededBy:\s*", line):
-                superseded_by_line = i
+        # Mark the old block's Status field as superseded and point it at its
+        # successor. The whole target block is scanned (not stopped at Status)
+        # so an existing SupersededBy is updated in place rather than
+        # duplicated.
+        successor_id = _first_block_id(new_block)
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        in_target = False
+        status_line = None
+        superseded_by_line = None
+        for i, line in enumerate(lines):
+            if target_pattern.match(line):
+                in_target = True
+                continue
+            if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
+                break
+            if in_target:
+                if status_line is None and re.match(r"^Status:\s+", line):
+                    status_line = i
+                elif superseded_by_line is None and re.match(r"^SupersededBy:\s*", line):
+                    superseded_by_line = i
 
-    if status_line is None:
-        return False, f"supersede_decision step 1: 'Status' field not found in block {target}"
+        if status_line is None:
+            return False, f"supersede_decision step 1: 'Status' field not found in block {target}"
 
-    lines[status_line] = "Status: superseded\n"
-    if successor_id:
-        if superseded_by_line is not None:
-            lines[superseded_by_line] = f"SupersededBy: {successor_id}\n"
-        else:
-            lines.insert(status_line + 1, f"SupersededBy: {successor_id}\n")
-        new_block = _with_supersedes_field(new_block, target)
+        lines[status_line] = "Status: superseded\n"
+        if successor_id:
+            if superseded_by_line is not None:
+                lines[superseded_by_line] = f"SupersededBy: {successor_id}\n"
+            else:
+                lines.insert(status_line + 1, f"SupersededBy: {successor_id}\n")
+            new_block = _with_supersedes_field(new_block, target)
 
-    # Append new block at the end
-    new_content = "".join(lines).rstrip("\n") + f"\n\n{new_block}\n"
-
-    # Atomic write via temp file + rename
-    tmp = filepath + ".supersede_tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(new_content)
-        os.replace(tmp, filepath)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
+        # Append new block at the end
+        new_content = "".join(lines).rstrip("\n") + f"\n\n{new_block}\n"
+        _atomic_write(filepath, new_content)
     return True, f"supersede_decision: {target} -> superseded, new block appended"
 
 

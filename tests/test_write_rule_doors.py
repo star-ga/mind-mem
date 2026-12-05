@@ -171,3 +171,35 @@ def test_write_unchanged_raises_on_a_removed_record(ws) -> None:
     with get_gate(ws).admit_proposal(proposal_id="P-W", content="[]", actor="t"), pytest.raises(StaleBlockError):
         write_unchanged(store, {**block, "Statement": "stale"}, seen)
     assert _stored(ws) is None
+
+
+def test_the_archive_sweep_keeps_a_record_changed_after_its_read(tmp_path, monkeypatch) -> None:
+    """The archive sweep read the corpus, a door reopened a superseded decision, and the sweep archived it all the same."""
+    from mind_mem import compaction
+
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    path = str(tmp_path / "md")
+    os.makedirs(path)
+    init(path)
+    old, moved = "D-20240101-007", "D-20240101-008"
+    decisions = os.path.join(path, "decisions", "DECISIONS.md")
+    with open(decisions, "a", encoding="utf-8") as handle:
+        for bid in (old, moved):
+            handle.write(f"\n[{bid}]\nDate: 2024-01-01\nStatus: superseded\nStatement: decision {bid}\n\n---\n")
+    real = compaction.parse_file
+
+    def parse_then_race(p):
+        blocks = real(p)
+        if p == decisions:
+            with open(p, encoding="utf-8") as handle:
+                text = handle.read()
+            with open(p, "w", encoding="utf-8") as handle:
+                handle.write(text.replace(f"Statement: decision {old}", "Statement: reopened by the operator"))
+        return blocks
+
+    monkeypatch.setattr(compaction, "parse_file", parse_then_race)
+    actions = compaction.archive_completed_blocks(path, days=30)
+    assert any(old in a and "Kept" in a for a in actions) and any(moved in a and "Archived" in a for a in actions), actions
+    with open(decisions, encoding="utf-8") as handle:
+        text = handle.read()
+    assert "reopened by the operator" in text and f"[{moved}]" not in text

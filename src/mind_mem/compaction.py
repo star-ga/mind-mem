@@ -43,7 +43,9 @@ import re
 import shutil
 from datetime import datetime, timedelta
 
-from .block_parser import parse_file
+from .block_cas import record_digest
+from .block_parser import parse_blocks, parse_file
+from .block_store import _atomic_write
 from .enums import IngestTier, TaskStatus
 
 # Aliased: this module already defines its own ARCHIVE_VERB ("MIGRATE") for
@@ -252,7 +254,11 @@ def _archive_one_file(
         with open(path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        # Build archive content
+        # Archive only a block still as the sweep read it (compare-and-set under this lock); a changed one is kept, named.
+        current = {str(c.get("_id")): record_digest(c) for c in parse_blocks(content)}
+        changed = [b for b in to_archive if current.get(str(b["_id"])) != record_digest(b)]
+        to_archive = [b for b in to_archive if b not in changed]
+        moved.extend(f"Kept {b['_id']}: it changed after the sweep read it" for b in changed)
         archive_lines = []
         for b in to_archive:
             # Extract the raw text for this block from the file
@@ -265,9 +271,9 @@ def _archive_one_file(
             return moved
 
         os.makedirs(os.path.dirname(archive_path), exist_ok=True)
-        with open(archive_path, "a", encoding="utf-8") as f:
-            for text in archive_lines:
-                f.write(f"\n{text}\n---\n")
+        with FileLock(archive_path):  # both corpus files through the store's write: write ids stamped, apply journal fed
+            prior = open(archive_path, encoding="utf-8").read() if os.path.isfile(archive_path) else ""
+            _atomic_write(archive_path, prior + "".join(f"\n{text}\n---\n" for text in archive_lines))
 
         # Remove archived blocks from source
         new_content = content
@@ -279,10 +285,7 @@ def _archive_one_file(
         # Clean up excessive blank lines
         new_content = re.sub(r"\n{4,}", "\n\n\n", new_content)
 
-        tmp_path = path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(new_content)
-        os.replace(tmp_path, path)
+        _atomic_write(path, new_content)
 
     # The blocks are out of the file of record. Report them under the scope
     # that authorised it — after the rewrite and outside the file lock, at
@@ -299,8 +302,7 @@ def _archive_one_file(
                 detail={"from_file": source_rel, "to_file": archive_rel},
             )
 
-    for b in to_archive:
-        moved.append(f"Archived {b['_id']} ({b.get('Status')}) -> {archive_rel}")
+    moved.extend(f"Archived {b['_id']} ({b.get('Status')}) -> {archive_rel}" for b in to_archive)
     return moved
 
 
