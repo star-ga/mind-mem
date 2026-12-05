@@ -270,3 +270,24 @@ def hold_lock_worker(args: tuple[str, str, float]) -> str:
         while not os.path.exists(os.path.join(marks, "go")) and time.monotonic() < end:
             time.sleep(0.05)
     return "released"
+
+
+def reextract_worker(args: tuple[str, str, str]) -> dict:
+    """``(workspace, block id, marker folder)``: re-extract *block id* (a door); write ``read`` after its read, then go on."""
+    import os
+    import time
+
+    from mind_mem import pipeline_hash
+
+    path, block_id, marks = args
+    os.environ["MIND_MEM_SCOPE"] = "admin"
+    real = pipeline_hash.stamp_transform_hash
+    pipeline_hash.pipeline_dirty_blocks = lambda _ws: [block_id]
+
+    def stamp_after_read(workspace, block):
+        open(os.path.join(marks, "read"), "w", encoding="utf-8").close()
+        time.sleep(1.0)  # the write that follows waits for the lock the undo window holds
+        return real(workspace, block)
+
+    pipeline_hash.stamp_transform_hash = stamp_after_read
+    return pipeline_hash.reextract_dirty_blocks(path)
