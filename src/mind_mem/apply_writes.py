@@ -104,6 +104,20 @@ def kept_ids() -> list[str]:
     return sorted((_state() or {}).get("kept", ()))
 
 
+def with_pending_note(ws: str, message: str) -> str:
+    """*message*, naming each refused 5.0.3 WAL entry and pending undo journal of *ws* (loud until the operator settles it)."""
+    from .record_integrity import _pending_writes
+
+    try:
+        rows = _pending_writes(ws)
+    except (OSError, ValueError) as exc:  # the reply says the check could not run; it never claims nothing is pending
+        return f"{message}; pending write-ahead entries could not be read ({exc})"
+    if not rows:
+        return message
+    named = ", ".join(str(row.get("entry")) for row in rows[:_MAX_NAMED])
+    return f"{message}; still pending, settle with mm wal-status and mm wal-resolve or mm apply-undo: {named}"
+
+
 def with_kept_note(message: str) -> str:
     """*message*, naming each record a failed apply's undo left as another writer wrote it."""
     kept = kept_ids()

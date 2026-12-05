@@ -200,3 +200,42 @@ def test_wal_replay_refuses_while_an_apply_holds_the_lock(ws) -> None:
         thread.join()
     assert not ok and "apply lock" in message
     assert _get(ws, OP)["Rationale"] == "a running apply's op", "the replay undid the running apply's op"
+
+
+def test_a_refused_503_entry_is_named_by_the_integrity_survey_and_by_every_apply_reply(ws, capsys) -> None:
+    """E3: loud until settled. ``mm record-integrity`` exits 1 and names it; the next apply's reply names it."""
+    import contextlib
+    import io
+
+    from test_apply_rollback_rows import _stage
+
+    from mind_mem import mm_cli
+    from mind_mem.apply_engine import apply_proposal
+
+    wal, entry_id, _target = _legacy_entry(ws, change=True)
+    wal.replay()
+    capsys.readouterr()
+    assert mm_cli.main(["record-integrity", ws, "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert [row["entry"] for row in report["pending_writes"]] == [entry_id], report["pending_writes"]
+    pid, _new = _stage(ws, OTHER, "delta")
+    with contextlib.redirect_stdout(io.StringIO()):
+        ok, message = apply_proposal(ws, pid)
+    assert ok and entry_id in message and "mm wal-status" in message, message
+    ok, _message = wal_resolve.wal_resolve(ws, entry_id, keep_live=True)
+    assert ok and mm_cli.main(["record-integrity", ws, "--json"]) == 0  # control: settled, the survey is quiet again
+
+
+def test_the_wal_folder_ignores_itself_in_git(ws, tmp_path) -> None:
+    """Ruling 504-W decision 8: write ids, undo journals and WAL entries are local state; a workspace in git never commits them."""
+    import shutil
+    import subprocess
+
+    WAL(ws)
+    with open(os.path.join(ws, ".mind-mem-wal", ".gitignore"), encoding="utf-8") as handle:
+        assert handle.read().splitlines()[-1] == "*"
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    subprocess.run(["git", "init", "-q", ws], check=True)
+    out = subprocess.run(["git", "-C", ws, "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True, check=True)
+    assert ".mind-mem-wal" not in out.stdout and "decisions/DECISIONS.md" in out.stdout, out.stdout

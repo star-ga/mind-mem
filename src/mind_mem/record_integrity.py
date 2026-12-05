@@ -127,7 +127,15 @@ def survey(workspace: str) -> dict[str, Any]:
         "candidates": len(findings),
         "days": dict(sorted(days.items())),
         "findings": findings,
+        "pending_writes": _pending_writes(workspace),
     }
+
+
+def _pending_writes(workspace: str) -> list[dict[str, Any]]:
+    """Refused 5.0.3 WAL entries and pending undo journals (``mm wal-status``): loud until the operator settles them."""
+    from .wal_resolve import wal_status
+
+    return [row for row in wal_status(workspace) if row.get("kind") == "undo_journal" or row.get("refused")]
 
 
 def _print(report: dict[str, Any]) -> None:
@@ -135,6 +143,8 @@ def _print(report: dict[str, Any]) -> None:
     print(f"  blocks read: {report['blocks_read']}; audit write scopes read: {report['audit_scopes_read']}")
     if not report["store_keeps_times"]:
         print("  note: this store keeps no created/updated times; only the audit trail was compared")
+    for row in report.get("pending_writes", []):
+        print(f"  pending, settle with mm wal-status / mm wal-resolve / mm apply-undo: {row.get('kind')} {row.get('entry')}")
     if not report["candidates"]:
         print("  no record shows signs of replacement")
         return
@@ -158,7 +168,7 @@ def cmd_record_integrity(args: argparse.Namespace) -> int:
         print(json.dumps(report, indent=2))
     else:
         _print(report)
-    return 1 if report["candidates"] else 0
+    return 1 if report["candidates"] or report["pending_writes"] else 0
 
 
 def add_integrity_parser(subparsers: Any) -> argparse.ArgumentParser:
@@ -168,7 +178,8 @@ def add_integrity_parser(subparsers: Any) -> argparse.ArgumentParser:
         help="Read-only survey of days and ids where a stored record shows signs of having been replaced.",
         description=(
             "Compare each block's stored created and updated times, and the audit trail's write scopes, to find "
-            "ids that were rewritten or landed more than once. Read-only. Exits 1 when candidates are found."
+            "ids that were rewritten or landed more than once, and name every write-ahead entry or undo still pending. "
+            "Read-only. Exits 1 when candidates are found or a write is pending."
         ),
     )
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")

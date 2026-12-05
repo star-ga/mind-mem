@@ -43,6 +43,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .observability import get_logger
+from .write_ids import ensure_wal_dir
 
 _log = get_logger("undo_journal")
 _WAL_DIR = ".mind-mem-wal"
@@ -108,7 +109,7 @@ def open_journal(ws: str, snap_id: str) -> None:
     state = _state()
     if state is None:
         return
-    os.makedirs(os.path.join(os.path.realpath(ws), _WAL_DIR), exist_ok=True)
+    ensure_wal_dir(os.path.join(os.path.realpath(ws), _WAL_DIR))
     token = f"apply-{os.getpid()}-{snap_id}"
     path = journal_path(ws, token)
     header = {"k": "head", "token": token, "ws": os.path.realpath(ws), "snap_id": snap_id, "pid": os.getpid(), "start": _now()}

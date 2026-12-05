@@ -19,6 +19,7 @@ import shutil
 from datetime import datetime
 
 from .observability import get_logger
+from .write_ids import ensure_wal_dir
 
 _log = get_logger("backup_restore")
 
@@ -35,7 +36,7 @@ class WAL:
     def __init__(self, workspace: str) -> None:
         self.workspace = os.path.realpath(workspace)
         self.wal_dir = os.path.join(self.workspace, ".mind-mem-wal")
-        os.makedirs(self.wal_dir, exist_ok=True)
+        ensure_wal_dir(self.wal_dir)  # with a .gitignore of '*'
 
     _counter = 0  # Monotonic counter to avoid timestamp collisions on Windows
 

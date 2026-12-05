@@ -1059,6 +1059,11 @@
   "count": 2,
   "reason": "per-op WAL entry and its copy under .mind-mem-wal (the corpus file is only read)"
  },
+ "src/mind_mem/write_ids.py::ensure_wal_dir::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the .gitignore of the workspace WAL folder (created once)"
+ },
  "src/mind_mem/write_ids.py::stamp::open": {
   "class": "NON_CORPUS",
   "count": 1,

@@ -31,7 +31,7 @@ from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
-from .apply_writes import with_kept_note
+from .apply_writes import with_kept_note, with_pending_note
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -2165,7 +2165,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         # all handled inside the scope; the exception exists to end the scope
         # truthfully, not to signal unfinished cleanup. Nothing above this line
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
-        return False, with_kept_note(aborted.message)  # names each record left as another door wrote it
+        return False, with_pending_note(ws, with_kept_note(aborted.message))  # kept records, then pending entries, named
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff
@@ -2184,7 +2184,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     _record_belief_update(ws, proposal.get("TargetBlock", ""), 1.0, "approve_apply")
     print(f"\n═══ APPLIED: {proposal_id} ═══")
     print(f"Receipt: {receipt_path}")
-    return True, f"Applied successfully. Receipt: {receipt_path}"
+    return True, with_pending_note(ws, f"Applied successfully. Receipt: {receipt_path}")
 
 
 def _record_belief_update(ws: str, block_id: str, observation: float, source: str) -> None:

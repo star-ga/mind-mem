@@ -38,6 +38,15 @@ _WID_DIR = "wid"
 _MAX_DEPTH = 8
 
 
+def ensure_wal_dir(folder: str) -> None:
+    """Make the workspace WAL folder *folder* with a ``.gitignore`` of ``*``: a workspace kept in git never commits it."""
+    os.makedirs(folder, exist_ok=True)
+    ignore = os.path.join(folder, ".gitignore")
+    if not os.path.exists(ignore):
+        with open(ignore, "w", encoding="utf-8") as handle:
+            handle.write("# mind-mem write-ahead entries, undo journals and write ids: local state, never committed\n*\n")
+
+
 def new_id() -> str:
     """A new write id: 128 random bits as hex."""
     return uuid.uuid4().hex
