@@ -7729,3 +7729,11 @@ Worker: inspect HEAD, reconcile overlap, record ADOPT / MERGE / DEFER / REJECT w
 Status: PROPOSED / NOT_RUN. Public research source: https://github.com/openai/math/tree/231fff3d84657fd4e36282e32c099d048bbe6b68. Source claims only. Extend existing evidence-linked math/topology and versioned memory records, not a parallel registry: immutable source revision/path/hash, independent derivation IDs, statement/assumption and receipt references, observed versus reviewed cursor, supersession/withdrawal tombstones and dependency impact. Keep historical snapshots addressable and proof-status authority with MIND Math. Test duplicate/reordered updates, stale assumptions, one-path withdrawal, interrupted sync and unauthorized mutation. No upstream proofs automatically admitted.
 
 Review ADOPT / MERGE / DEFER / REJECT against existing contracts and concrete gaps; all eligible native implementation Pure MIND. Preserve existing priorities, compiler/proof gates, licensing and governance; no new spending, training, release or deployment authorized.
+
+## DRFC — Dendritic Resonance Field Computing (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Research source: https://doi.org/10.1038/s41467-026-77929-8 ; reference https://github.com/BICLab/Dendritic-Foundation-Model/tree/ff6d6a3feac0eafd3fb26441087c2e7db6724d8f . Audit rights, scope and dependencies; independent Pure-MIND implementation only.
+
+Extend ARMR governed source-backed memory with opaque versioned compartment references, exact source fallback, epoch/ACL/TTL/tombstone validation and accepted-only checkpoint receipts. Neural compartment state is lossy, not authoritative memory; no second store or raw private tensor export. Test stale topology, revoked source, conflict, rollback and replay.
+
+Worker: inventory HEAD and existing contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze fixtures and independently verify eligible authorized work, test/debug and commit. Existing priorities, compiler, security, architecture and release gates prevail. No training, spend, deployment or publication authorized; no claimed upstream performance transfer.
