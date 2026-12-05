@@ -336,6 +336,7 @@ def run(ws: str, pool: Any, seed: int, marks: str, monkeypatch: Any) -> tuple[li
         with contextlib.redirect_stdout(io.StringIO()):
             rolled = apply_engine.rollback(ws, ts, reason="property suite rollback")
         state.history.append({"kind": "rollback", "snap": f"s{seed}", "ok": bool(rolled), "kept": []})
+    state.collect()  # doors the retry's or the rollback's undo window started (they waited for its locks)
     if outcome != "pending":
         state.doors("after")
     monkeypatch.setattr(apply_engine, "check_preconditions", real_check)
