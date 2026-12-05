@@ -86,6 +86,7 @@ import threading
 import time
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
@@ -93,6 +94,7 @@ from typing import Any, Callable
 
 from . import audit_context as _audit_ctx
 from .admission import admit_read
+from .block_cas import record_digest
 from .protection import AUTH_HEADER
 from .token_expiry import active_token_values
 
@@ -759,6 +761,7 @@ def _summarise(block: dict[str, Any]) -> dict[str, Any]:
     """
     return {
         "id": block.get("_id"),
+        "etag": record_digest(block),  # send it back as If-Match on DELETE /memories/{id} (compare-and-set, N7)
         "type": _first_field(block, _SUMMARY_TYPE_FIELDS),
         # No store emits a category field; the category *distiller* files
         # blocks into ``categories/<name>.md`` without stamping the block.
@@ -1142,6 +1145,8 @@ def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> 
 
 _BLOCK_ID_MAX = 256
 
+#: The ``If-Match`` header of the request being served (the expectation of ``DELETE /memories/{id}``).
+_IF_MATCH: ContextVar[str | None] = ContextVar("mind_mem_http_if_match", default=None)
 #: Rationale recorded for a ``DELETE /memories/{id}`` that carried none.
 #: The route takes no body, so the record names the door rather than
 #: claiming a reason nobody gave. Kept as a constant so the audit record
@@ -1302,14 +1307,12 @@ def _handle_delete_memory(
     none — and ``None`` is what the gate already spreads as ``metadata or
     {}``, so an unattributed delete writes the entry it always wrote.
 
-    There is **no existence pre-check**. Resolving the target before
-    opening the scope answered "is this id real?" to a caller the gate
-    had not yet authorised, and left no record of the question; inside a
-    covering scope the store returns ``False`` for an id that is not
-    there, which is the same 404 with an authorisation row behind it.
-    That is what :func:`~mind_mem.admission.require_delete_admission`
-    bought — "authorised" and "present" are told apart by the gate, never
-    by a probe.
+    There is **no existence pre-check**: inside a covering scope the store
+    returns ``False`` for an absent id, the same 404 with an authorisation
+    row behind it (:func:`~mind_mem.admission.require_delete_admission`).
+    The delete is compare-and-set: its expectation is the request's
+    ``If-Match`` (the ``etag`` of ``GET /memories``), else this door's own
+    read. A record that does not hold it answers 409 and names the id.
 
     Args:
         actor: Identity to attribute the deletion to. The dispatcher
@@ -1356,18 +1359,16 @@ def _handle_delete_memory(
             metadata=_request_audit_metadata(),
         ) as receipt:
             admission_id = receipt.entry_id
-            outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
+            seen = (_IF_MATCH.get() or "").strip().strip('"') or door_read(store, block_id)
+            outcome = delete_unchanged(store, {block_id: seen})  # removes only what the client or this door read
         if outcome.refused:
             return (409, {"error": "block changed after it was read; nothing was removed, read it again", "id": block_id})
         removed = bool(outcome.removed)
     except (FileNotFoundError, KeyError):
         return (404, {"error": "block not found", "id": block_id})
     except CorpusEncodingError as exc:
-        # Anticipated and answered by name. Before this branch existed the
-        # decode error fell through to the generic handler below and every
-        # Windows CI row answered 500 to `DELETE /memories/<missing-id>`,
-        # because the workspace fixture had written an em dash through the
-        # locale codepage and `delete_block` scans the corpus.
+        # Anticipated and answered by name: a decode error used to fall through to the generic 500 below
+        # (a Windows fixture wrote an em dash through the locale codepage, and `delete_block` scans the corpus).
         _log.error(
             "delete_memory_corpus_encoding",
             extra={"error": _safe_log(exc), "block_id": _safe_log(block_id), "file": _safe_log(exc.path)},
@@ -1383,13 +1384,8 @@ def _handle_delete_memory(
         )
         return (403, {"error": "delete refused by governance", "id": block_id})
     except Exception as exc:
-        # ``exc_info`` on purpose: this is the one branch that answers 500 for
-        # a reason the code did not anticipate, and the stdlib formatter does
-        # not render ``extra``, so a bare event name is what reached the log
-        # -- which is all the Windows CI rows had to say about
-        # ``DELETE /memories/<missing>`` answering 500 where every other row
-        # answers 404. The traceback goes to the server log only; the
-        # response body is unchanged and names nothing.
+        # ``exc_info`` on purpose: the one branch that answers 500 for a reason not anticipated; the stdlib
+        # formatter drops ``extra``. The traceback goes to the server log only; the body names nothing.
         _log.error(
             "delete_memory_failed",
             exc_info=True,
@@ -2362,6 +2358,7 @@ def build_handler(
             # before auth had run, so the resolved identity is pushed here
             # rather than backfilled into a frame that already exists.
             with _audit_ctx.log_scope(agent=actor):
+                _IF_MATCH.set(self.headers.get("If-Match"))
                 if route.takes == "workspace":
                     status, body = route.handler(workspace, **attribution)
                 elif route.takes == "params":

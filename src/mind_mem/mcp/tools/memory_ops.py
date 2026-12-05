@@ -34,7 +34,6 @@ from mind_mem.mind_ffi import get_mind_dir
 from mind_mem.mind_ffi import is_available as mind_kernel_available
 from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
-from mind_mem.mind_filelock import FileLock
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
 
@@ -682,107 +681,35 @@ def _delete_from_store(ws: str, block_id: str, backend: str, receipt: AdmissionR
 
 
 def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: AdmissionReceipt) -> str:
-    """Splice *block_id* out of the Markdown corpus of record.
+    """Remove *block_id* from the Markdown corpus of record, compare-and-set (N7).
 
-    Runs inside the caller's open ``admit_delete`` scope. Unlike the store
-    leg this one edits the file itself, so it owes the *second* half of
-    the delete contract directly: once the atomic replace lands, the
-    block is gone and
-    :meth:`~mind_mem.admission.AdmissionReceipt.record_removal` reports
-    what died, at the same point in the sequence
-    ``MarkdownBlockStore.delete_block`` reports it — after the replace,
-    outside the file lock. Without that call the scope would close with an
-    empty ledger and the chain would carry an authorisation for a death it
-    never recorded.
+    Runs inside the caller's open ``admit_delete`` scope. Up to the 5.0.4
+    approval this leg spliced the file itself under its lock, with no
+    expectation: the strict door mode could not see it. It now deletes
+    through the store with :func:`~mind_mem.block_cas.delete_unchanged` and
+    this door's own read, so ``MarkdownBlockStore.delete_block`` checks the
+    digest under the file lock, writes the deletion journal, and reports
+    the removal on *receipt* (:meth:`~mind_mem.admission.AdmissionReceipt.record_removal`).
+    A record another door changed after the read is refused and named.
     """
-    with FileLock(filepath):
-        with open(filepath, "r", encoding="utf-8") as f:
-            content = f.read()
+    from mind_mem.block_cas import delete_unchanged, door_read
 
-        lines = content.split("\n")
-        block_start: int | None = None
-        block_end: int | None = None
-        block_header = f"[{block_id}]"
-
-        for i, line in enumerate(lines):
-            if line.strip() == block_header:
-                block_start = i
-            elif block_start is not None and block_end is None:
-                if line.startswith("[") and line.strip().endswith("]") and _re_mod.match(r"^\[[A-Z]+-", line.strip()):
-                    block_end = i
-                # ``startswith``, not ``strip() == ``: block_parser's own
-                # separator rule, and the one block_store._locate_block_in_text
-                # uses. An INDENTED ``---`` is a value escaped by
-                # block_store._neutralise_value, not a boundary.
-                elif line.startswith("---"):
-                    preceding_blank = (i == 0) or (lines[i - 1].strip() == "")
-                    if preceding_blank:
-                        block_end = i + 1
-
-        if block_start is None:
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "error": f"Block {block_id} not found in {os.path.basename(filepath)}",
-                    "block_id": block_id,
-                }
-            )
-
-        if block_end is None:
-            block_end = len(lines)
-
-        deleted_content = "\n".join(lines[block_start:block_end])
-        new_lines = lines[:block_start] + lines[block_end:]
-        new_content = "\n".join(new_lines)
-
-        from datetime import datetime, timezone
-
-        deleted_log = os.path.join(ws, "memory", "deleted_blocks.jsonl")
-        os.makedirs(os.path.dirname(deleted_log), exist_ok=True)
-        # Audit S-11: concurrent delete_memory_item invocations were
-        # interleaving append() bytes from two records, producing
-        # invalid JSONL that broke recovery. Use the project's
-        # FileLock (BSD flock / msvcrt) plus an O_APPEND open so the
-        # kernel-level append is atomic per write() syscall AND
-        # serialized across processes. The combination is needed
-        # because POSIX only guarantees atomicity for writes <
-        # PIPE_BUF on O_APPEND, and deleted content can be >4K.
-        entry = {
-            "block_id": block_id,
-            "deleted_at": datetime.now(timezone.utc).isoformat(),
-            "content": deleted_content,
-        }
-        line = json.dumps(entry, default=str) + "\n"
-        with FileLock(deleted_log):  # the lock block_store._record_deletion takes
-            with open(deleted_log, "a", encoding="utf-8") as dl:
-                dl.write(line)
-                dl.flush()
-                os.fsync(dl.fileno())
-
-        from mind_mem.block_store import _atomic_write
-
-        _atomic_write(filepath, new_content)  # the corpus write primitive: write ids and an apply's journal see it
-
-    # The block is gone from disk. Report it under the scope that
-    # authorised it: the gate turns this ledger into the one chain record
-    # naming what died when the scope closes. The local journal above is
-    # recovery; this is the audit fact.
-    receipt.record_removal(block_id, deleted_content)
-
+    try:
+        store = get_block_store(ws)
+        outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
+    except Exception as exc:
+        _log.warning("mcp_delete_memory_item_corpus_failed", block_id=block_id, error=str(exc))
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": f"Delete failed: {exc}", "block_id": block_id})
+    if outcome.refused:
+        error = f"Block {block_id} changed after it was read; nothing was removed, read it again"
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id})
+    if not outcome.removed:
+        error = f"Block {block_id} not found in {os.path.basename(filepath)}"
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id})
     metrics.inc("mcp_delete_memory_item")
     _log.info("mcp_delete_memory_item", block_id=block_id, file=os.path.basename(filepath), admission=receipt.entry_id)
-
-    return json.dumps(
-        {
-            "_schema_version": MCP_SCHEMA_VERSION,
-            "status": "deleted",
-            "block_id": block_id,
-            "file": os.path.basename(filepath),
-            "lines_removed": block_end - block_start,
-            "admission": receipt.entry_id,
-        },
-        indent=2,
-    )
+    payload = {"status": "deleted", "block_id": block_id, "file": os.path.basename(filepath), "admission": receipt.entry_id}
+    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **payload}, indent=2)
 
 
 @mcp_tool_observe

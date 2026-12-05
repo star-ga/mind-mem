@@ -128,10 +128,12 @@ def test_a_store_with_a_replaced_id_opens_unchanged_and_never_reuses_an_id(ws) -
 
 
 def test_every_public_name_of_5_0_3_is_still_served() -> None:
+    from write_class.fixture_parts import load_parts
+
     from mind_mem import mm_cli
     from mind_mem.mcp.server import mcp
 
-    pinned = json.loads((_TESTS / "fixtures" / "public_names_5_0_3.json").read_text(encoding="utf-8"))
+    pinned = load_parts(str(_TESTS / "fixtures" / "public_names_5_0_3"))  # parts of at most 400 lines (N12)
     served = {t.name: set((t.parameters or {}).get("properties", {})) for t in asyncio.run(mcp.list_tools())}
     missing_tools = sorted(set(pinned["tools"]) - set(served))
     missing_params = sorted(f"{n}.{p}" for n, params in pinned["tools"].items() if n in served for p in params if p not in served[n])

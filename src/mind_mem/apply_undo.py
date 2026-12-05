@@ -272,7 +272,7 @@ def _commit_point(header: dict[str, Any]) -> tuple[str, str]:
     return (APPLIED, "") if str(block.get("Status", "")).strip() == "applied" else (NOT_APPLIED, "")
 
 
-def _replay_one(ws: str, path: str, journal: Journal) -> str | None:
+def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str | None:
     """Settle one journal of a dead apply or a crashed rollback; ``None`` when settled, else why it stays pending."""
     if journal.header.get("ws") and os.path.realpath(str(journal.header["ws"])) != os.path.realpath(ws):
         return "journal of another workspace folder"
@@ -297,19 +297,23 @@ def _replay_one(ws: str, path: str, journal: Journal) -> str | None:
         if journal.status != UNDO_PENDING:
             undo_journal.set_status(path, UNDO_PENDING, reason=str(exc))
         return f"the undo failed ({exc.__class__.__name__}: {exc})"
-    _finish(ws, path, journal, result)
+    notes.append(_finish(ws, path, journal, result))  # names each record the undo kept
     return None
 
 
-def replay_pending(ws: str) -> tuple[int, list[str]]:
-    """Under the apply locks: settle every journal left by a dead apply. Returns ``(settled, still pending with why)``."""
+def replay_pending(ws: str, notes: list[str] | None = None) -> tuple[int, list[str]]:
+    """Under the apply locks: settle every journal left by a dead apply. Returns ``(settled, still pending with why)``.
+
+    *notes*, when given, gets one line per undone journal naming the records its undo kept.
+    """
+    notes = [] if notes is None else notes
     settled, pending = 0, []
     for path in undo_journal.pending(ws):
         journal = undo_journal.load(path)
         if journal is None:
             pending.append(f"{os.path.basename(path)}: unreadable header")
             continue
-        why = _replay_one(ws, path, journal)
+        why = _replay_one(ws, path, journal, notes)
         if why is None:
             settled += 1
         else:

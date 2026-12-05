@@ -1,0 +1,7 @@
+{
+ "src/mind_mem/write_ids.py::stamp::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+ }
+}

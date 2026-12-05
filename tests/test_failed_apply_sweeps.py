@@ -51,6 +51,7 @@ def _wait_for(path: str, seconds: float = 60.0) -> None:
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
 def test_a_lock_file_another_process_holds_is_not_swept(folders, doors, tmp_path, monkeypatch):
+    """N2 ``lock1``/``lock2``: both door legs must run (each answers "ok"); a door helper that fails is a red test, not a pass."""
     path, marks = folders[0], str(tmp_path / "marks")
     os.makedirs(marks)
     lock = os.path.join(path, "intelligence", "SIGNALS.md.lock")
@@ -72,6 +73,41 @@ def test_a_lock_file_another_process_holds_is_not_swept(folders, doors, tmp_path
     assert held["door"].get(timeout=60) == "ok" and second.get(timeout=60) == "ok"
     store = get_block_store(path)
     assert store.get_by_id(HELD) is not None and store.get_by_id(NEXT) is not None, "a door's record was replaced"
+
+
+@pytest.mark.parametrize("folders", ["markdown"], indirect=True)
+def test_lockctrl_a_planted_sweep_of_the_held_lock_file_is_seen(folders, doors, tmp_path, monkeypatch):
+    """N2 positive control (``lockctrl``): with the pre-5.0.4 sweep planted, the lock-file check above would go red.
+
+    The door leg must run here too: door A, which held the lock, still answers "ok" once it may go on.
+    """
+    from mind_mem import record_undo
+
+    path, marks = folders[0], str(tmp_path / "marks")
+    os.makedirs(marks)
+    lock = os.path.join(path, "intelligence", "SIGNALS.md.lock")
+    real = record_undo._created_files
+
+    def old_sweep(journal):  # the planted defect: every file not there before the apply goes, the held lock file too
+        out = real(journal)
+        if os.path.exists(lock):
+            os.remove(lock)
+        return out
+
+    monkeypatch.setattr(record_undo, "_created_files", old_sweep)
+    proposal_id, _new_id = _stage(path, TARGET, "alpha")
+    held = {}
+
+    def door_holds_the_lock():
+        held["door"] = doors.apply_async(signal_door_worker, ((path, HELD, marks, True),))
+        _wait_for(os.path.join(marks, HELD + ".ready"))
+
+    _post_check_fails_after(monkeypatch, door_holds_the_lock)
+    ok, message = _apply(path, proposal_id)
+    assert not ok, message
+    assert not os.path.exists(lock), "the planted sweep did not remove the lock file: the check above could never fail"
+    open(os.path.join(marks, "go"), "w", encoding="utf-8").close()
+    assert held["door"].get(timeout=60) == "ok"  # the door leg ran
 
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)

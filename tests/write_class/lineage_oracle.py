@@ -17,6 +17,9 @@ to JSON and read again):
   ``pending`` (its undo did not run yet); ``kept`` names the records the undo kept.
 * ``{"kind": "rollback", "snap", "ok", "kept"}``: an operator rollback.
 * ``{"kind": "retry", "snap", "ok", "kept", "reply"}``: ``mm apply-undo`` of a pending undo.
+* ``{"kind": "same", "id", "ack"}``: a same-content rewrite (a new write all the same; N9).
+* ``{"kind": "door_create", "id", "ack"}``: a created record with no lineage (an inbox drop).
+* An ``apply`` event may carry ``gaps``: nonces it wrote as text between records.
 
 :func:`check` returns every violation as text; an empty list is a pass.
 """
@@ -73,6 +76,7 @@ def check(history: Sequence[Mapping[str, Any]], final: Mapping[str, Sequence[str
                     out.append(f"rollback of {snap} left its nonce {nonce} in {bid}")
                 elif state["outcome"] == "undone" and present and bid not in state["kept"]:
                     out.append(f"silent leftover: undone apply {snap} left nonce {nonce} in {bid}, not named kept")
+    out += _same_and_creates(history, final)
     for ev in history:  # part 5: each kept record is named in the reply the caller got
         reply = str(ev.get("reply") or "")
         if ev["kind"] in ("apply", "retry") and reply:
@@ -88,3 +92,35 @@ def check_untouched(before: Mapping[str, str], after: Mapping[str, str]) -> list
 def check_files(before: set[str], after: set[str], created: set[str] = frozenset()) -> list[str]:  # type: ignore[assignment]
     """Part 4: no file outside the apply's own creations was removed."""
     return [f"file removed: {name}" for name in sorted(before - after - set(created))]
+
+
+def _same_and_creates(history: Sequence[Mapping[str, Any]], final: Mapping[str, Sequence[str] | None]) -> list[str]:
+    """A same-content rewrite after a committed apply blocks its rollback (B31); an acknowledged create is never lost."""
+    out: list[str] = []
+    applied: dict[str, set[str]] = {}
+    for ev in history:
+        if ev["kind"] == "apply" and ev.get("outcome") == "committed":
+            applied[str(ev["snap"])] = set(ev["nonces"])
+        elif ev["kind"] == "same" and ev.get("ack"):
+            for snap, ids in applied.items():
+                if str(ev["id"]) in ids:
+                    applied[snap] = ids | {f"same:{ev['id']}"}
+        elif ev["kind"] == "rollback" and ev.get("ok"):
+            rewritten = sorted(i for i in applied.get(str(ev["snap"]), ()) if i.startswith("same:"))
+            out += [f"rollback of {ev['snap']} undid a same-content rewrite of {i[5:]}" for i in rewritten]
+        elif ev["kind"] == "door_create" and ev.get("ack") and final.get(str(ev["id"]), ()) is None:
+            out.append(f"lost write: door-created record {ev['id']} is gone")
+    return out
+
+
+def check_gaps(history: Sequence[Mapping[str, Any]], text: str) -> list[str]:
+    """Gap nonces (text an apply wrote between records): kept after a commit, gone after an undo unless a reply named the file."""
+    out: list[str] = []
+    for snap, state in sorted(_apply_states(history).items()):
+        for nonce in next((ev.get("gaps") or () for ev in history if ev["kind"] == "apply" and ev.get("snap") == snap), ()):
+            present, named = nonce in text, any("text after" in str(k) for k in state["kept"])
+            if state["outcome"] == "committed" and not present:
+                out.append(f"lost write: committed apply {snap} gap text {nonce} is gone")
+            elif state["outcome"] in ("rolled_back", "undone") and present and not named:
+                out.append(f"silent leftover: {state['outcome']} apply {snap} left gap text {nonce}, no file named")
+    return out

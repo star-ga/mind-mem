@@ -1,17 +1,13 @@
 # Copyright 2026 STARGA, Inc.
 """An apply rollback puts back only the rows that the apply wrote.
 
-Up to 5.0.3 the Postgres restore ran ``DELETE FROM blocks`` and then
-re-inserted the rows of the snapshot. The apply takes a minimal snapshot (the
-files it touches), so a failed apply on Postgres emptied the whole store,
-and two applies at once on one schema lost every record.
+Up to 5.0.3 a failed apply on Postgres emptied the whole store (``DELETE FROM
+blocks``, then the rows of a minimal snapshot), and two applies at once on one
+schema lost every record. This module holds:
 
-This module holds:
-
-* :func:`run_apply` runs one apply under a database-wide apply lock (a
-  Postgres advisory lock, which the server releases when the holder dies),
-  so two workspace folders on one schema apply one after the other, and the
-  second sees the ids the first created before it takes a snapshot.
+* :func:`run_apply` runs one apply under a database-wide apply lock (an
+  advisory lock the server releases when the holder dies), so two folders on
+  one schema apply one after the other. The sharded store has none: refused.
 * :func:`before_row_write` / :func:`before_row_delete`: inside every row
   write and delete, the write gate, the row lock, the door's expectation
   check and, inside an op of an apply, the undo journal capture
@@ -102,17 +98,27 @@ def _postgres_target(store: Any) -> Any:
     return None
 
 
+def _sharded(store: Any) -> bool:
+    """Whether *store*, or a store it wraps, is the sharded Postgres store (by class name: it has no production importer)."""
+    for _ in range(4):
+        if any(cls.__name__ == "ShardedPostgresBlockStore" for cls in type(store).__mro__):
+            return True
+        store = getattr(store, "_primary", None) or getattr(store, "_inner", None)
+    return False
+
+
 @contextmanager
 def _database_apply_lock(store: Any, wait: float) -> Iterator[None]:
     """Hold the apply lock of the database under *store*; no lock for a file store.
 
-    shortcut: the sharded store is not unwrapped (one lock per shard would be
-    needed); upgrade when the sharded store gets an apply path of its own.
+    The sharded store has no apply lock (one per shard would be needed): refused before any change (N10).
     """
     import time
 
     from .mind_filelock import LockTimeout
 
+    if _sharded(store):
+        raise LockTimeout("the sharded store has no apply lock")
     target = _postgres_target(store)
     if target is None:
         yield

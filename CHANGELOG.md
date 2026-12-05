@@ -201,7 +201,7 @@ All notable changes to MIND-Mem are documented in this file.
   holds (`notes.txt`, then `notes-2.txt` ...), so two drops with one name in
   one second keep both originals and both error notes.
 - An applied decision is created the same way. Applies on one Postgres database
-  run one at a time (an advisory lock; the sharded store is not locked), and
+  run one at a time (an advisory lock), and
   applies in one workspace folder run one at a time (the workspace lock), so
   when two workspace folders stage the same decision id, the second apply is
   refused before any snapshot, names the id, and changes nothing. Each apply's

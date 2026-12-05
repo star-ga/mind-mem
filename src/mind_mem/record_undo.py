@@ -16,7 +16,9 @@ rollback now all call :func:`undo_records`.
    * live is what the apply wrote (same digest, same write id) and no other
      writer wrote it between two writes of the apply: restore;
    * anything else: keep, with a reason (``changed``, ``removed``,
-     ``rewritten_same_content``, ``foreign_between``, ``wid_unknown``).
+     ``rewritten_same_content``, ``foreign_between``, ``wid_unknown``,
+     ``absent_wid_unknown``: the apply removed the record, and with no
+     tombstone write id a door's later create and delete look the same).
 
 2. Mode ``best_effort`` (failed apply, busy retry, crash replay) restores
    what it can. Mode ``all_or_none`` (operator rollback) refuses and writes
@@ -96,8 +98,8 @@ def _md_decision(rec: Record, live_seg: str | None, live_wid: str) -> str:
         return "done"
     if rec.foreign:
         return "foreign_between"
-    if live_seg is None:
-        return "restore" if rec.wrote == "" else "removed"  # the apply removed it and no writer made it again
+    if live_seg is None:  # DC8: an absent record has no write id, so "the apply removed it" is not told from a door's delete
+        return "absent_wid_unknown" if rec.wrote == "" else "removed"
     if _digest(live_seg) != rec.wrote:
         return "changed"
     if not live_wid or not rec.wrote_wid:
@@ -114,8 +116,8 @@ def _pg_decision(rec: Record, row: dict[str, Any] | None) -> str:
         return "done"
     if rec.foreign:
         return "foreign_between"
-    if row is None:
-        return "restore" if rec.wrote == "" else "removed"  # the apply removed it and no writer made it again
+    if row is None:  # DC8: no xmin on an absent row; kept and named until a delete leaves a tombstone write id
+        return "absent_wid_unknown" if rec.wrote == "" else "removed"
     if live != rec.wrote:
         return "changed"
     xmin = str(row.get("row_xmin") or "")

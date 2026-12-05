@@ -674,16 +674,13 @@ class TestMutationTwin:
         assert bid in open(path, encoding="utf-8").read(), "the partial purge, reported as a whole one"
         assert bid in _served_ids(workspace), "still served, after a wipe that reported success"
 
-        # The by-id door is the half that reaches it anyway, because
-        # ``delete_block`` resolves an id through the prefix map and not
-        # through the discovery walk — which is what ``_handle_clear``'s
-        # docstring always claimed. Until 5.0.2 the door contradicted it:
-        # an existence pre-check read this blind store *before* the gate
-        # and answered 404 for a block sitting in a file it could name.
-        # Removing that probe is what makes this a 200.
+        # The by-id door deletes compare-and-set since 5.0.4: it removes only
+        # what its own read saw. Its read is the blind store, so the store's
+        # check under the file lock finds a record the read called absent:
+        # 409, named, and nothing removed (fail closed), never a blind delete.
         status, body = _handle_delete_memory(workspace, bid, actor="alice")
-        assert status == 200, f"the by-id door could not reach a block the prefix map resolves: {body}"
-        assert bid not in open(path, encoding="utf-8").read(), "200 and still there would be a different bug"
+        assert status == 409 and body.get("id") == bid, f"the by-id door deleted a block its own read could not see: {body}"
+        assert bid in open(path, encoding="utf-8").read(), "refused and gone would be a different bug"
 
     def test_dropping_the_dir_walk_reproduces_the_readable_but_unserved_blocks(
         self, workspace_unnamed: str, monkeypatch: pytest.MonkeyPatch

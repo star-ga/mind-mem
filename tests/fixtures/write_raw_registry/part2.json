@@ -1,0 +1,382 @@
+{
+ "src/mind_mem/encryption.py::_replace_corpus_file::os.fdopen": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
+ },
+ "src/mind_mem/encryption.py::_replace_corpus_file::os.replace": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
+ },
+ "src/mind_mem/encryption.py::_replace_corpus_file::os.unlink": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
+ },
+ "src/mind_mem/encryption.py::_write_key_material::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "key material, salt and directory fsync of the key folder"
+ },
+ "src/mind_mem/encryption.py::_write_key_material::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "key material, salt and directory fsync of the key folder"
+ },
+ "src/mind_mem/encryption.py::_write_key_material::os.write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "key material, salt and directory fsync of the key folder"
+ },
+ "src/mind_mem/evidence_objects.py::EvidenceChain._append_to_file::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/evidence_objects.py::EvidenceChain.export_jsonl::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/evidence_recovery.py::_copy_file::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/evidence_recovery.py::_fsync_directory::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/evidence_recovery.py::_remove_uncommitted_archive::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/evidence_recovery.py::recover_chain::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/evidence_recovery.py::recover_chain::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/evidence_recovery.py::recover_chain::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._quarantine::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/federation_connect.py::_write_config::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/federation_connect.py::_write_config::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/federation_connect.py::_write_config::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/governance_bench.py::GovernanceBench.save_results::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/hash_chain_v2.py::HashChainV2.export_jsonl::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/hash_chain_v2.py::convert_from_v1._clear_staging::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/hash_chain_v2.py::convert_from_v1::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/hash_chain_v2.py::write_head::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/hash_chain_v2.py::write_head::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/hash_chain_v2.py::write_head::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/importers/quarantine.py::propose_import_release::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends a staged proposal to the proposals file"
+ },
+ "src/mind_mem/inbox_archive.py::claim_name::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "inbox drop files moved to staging (input files, not records)"
+ },
+ "src/mind_mem/inbox_archive.py::move_to_staging::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "inbox drop files moved to staging (input files, not records)"
+ },
+ "src/mind_mem/inbox_archive.py::move_to_staging::shutil.move": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "inbox drop files moved to staging (input files, not records)"
+ },
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.advance::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ingestion pipeline's own WAL and checkpoint files"
+ },
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.advance::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ingestion pipeline's own WAL and checkpoint files"
+ },
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.append::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ingestion pipeline's own WAL and checkpoint files"
+ },
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.truncate::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ingestion pipeline's own WAL and checkpoint files"
+ },
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.truncate::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ingestion pipeline's own WAL and checkpoint files"
+ },
+ "src/mind_mem/init_workspace.py::init::open": {
+  "class": "NON_CORPUS",
+  "count": 3,
+  "reason": "init scaffold of a workspace: templates copied only where no file exists, config"
+ },
+ "src/mind_mem/init_workspace.py::init::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "init scaffold of a workspace: templates copied only where no file exists, config"
+ },
+ "src/mind_mem/intel_scan.py::_finalize_report::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "intelligence reports, state and derived snapshot files"
+ },
+ "src/mind_mem/intel_scan.py::_generate_proposals::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends staged proposals to the proposals file"
+ },
+ "src/mind_mem/intel_scan.py::generate_snapshot::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "intelligence reports, state and derived snapshot files"
+ },
+ "src/mind_mem/intel_scan.py::save_intel_state::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "intelligence reports, state and derived snapshot files"
+ },
+ "src/mind_mem/intel_scan.py::save_intel_state::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "intelligence reports, state and derived snapshot files"
+ },
+ "src/mind_mem/intel_scan.py::write_derived::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "intelligence reports, state and derived snapshot files"
+ },
+ "src/mind_mem/intent_router.py::IntentRouter._save_stats::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/interaction_signals.py::SignalStore.observe::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/ledger_anchor.py::AnchorHistory.record::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/lint_autofix.py::lint_autofix::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends a staged proposal to the proposals file"
+ },
+ "src/mind_mem/llm_noise_profile.py::LLMNoiseProfiler.save::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/llm_noise_profile.py::LLMNoiseProfiler.save::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/maintenance_migrate.py::migrate_maintenance::shutil.move": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "moves maintenance files into maintenance/ (not block records)"
+ },
+ "src/mind_mem/mcp/tools/core.py::export_core::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "MCP tool outputs: core export, decrypt audit log, model keys and signatures"
+ },
+ "src/mind_mem/mcp/tools/encryption.py::_append_decrypt_audit::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "MCP tool outputs: core export, decrypt audit log, model keys and signatures"
+ },
+ "src/mind_mem/mcp/tools/model.py::_write_private_key::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "MCP tool outputs: core export, decrypt audit log, model keys and signatures"
+ },
+ "src/mind_mem/mcp/tools/model.py::_write_private_key::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "MCP tool outputs: core export, decrypt audit log, model keys and signatures"
+ },
+ "src/mind_mem/mcp/tools/model.py::_write_private_key::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "MCP tool outputs: core export, decrypt audit log, model keys and signatures"
+ },
+ "src/mind_mem/mcp/tools/model.py::sign_model_tool::.write_bytes": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "MCP tool outputs: core export, decrypt audit log, model keys and signatures"
+ },
+ "src/mind_mem/memory_index.py::_write_if_changed::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived MEMORY index file"
+ },
+ "src/mind_mem/memory_index.py::_write_if_changed::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived MEMORY index file"
+ },
+ "src/mind_mem/mind_filelock.py::FileLock._acquire_file_lock::os.write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the lock file itself (pid and owner token)"
+ },
+ "src/mind_mem/mind_filelock.py::FileLock._break_stale::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "lock claim files"
+ },
+ "src/mind_mem/mind_filelock.py::FileLock._break_stale::os.write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the lock file itself (pid and owner token)"
+ },
+ "src/mind_mem/mind_filelock.py::FileLock._mark_released::os.write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the lock file itself (pid and owner token)"
+ },
+ "src/mind_mem/mind_filelock.py::FileLock._try_create_claim::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "lock claim files"
+ },
+ "src/mind_mem/mind_filelock.py::FileLock._unlink_if_ours::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "lock claim files"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_audit_model::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_compliance_redact::open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator --in-place redaction of the file named on the command line"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_export::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_install_model::open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_install_model::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_install_model::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_mic_convert::open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_migrate_store::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_cmd_sign_model::.write_bytes": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_write_private_key::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ }
+}

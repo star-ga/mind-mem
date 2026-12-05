@@ -1,0 +1,387 @@
+{
+ "src/mind_mem/agent_bridge.py::VaultBridge.write::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes into an external vault folder, not this workspace's corpus"
+ },
+ "src/mind_mem/agent_bridge.py::VaultBridge.write::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes into an external vault folder, not this workspace's corpus"
+ },
+ "src/mind_mem/append_only.py::ensure_append_only::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a ledger to probe or set its append-only flag"
+ },
+ "src/mind_mem/append_only.py::is_append_only::os.open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "opens a ledger to probe or set its append-only flag"
+ },
+ "src/mind_mem/apply_engine.py::_cleanup_orphan_files::os.remove": {
+  "class": "UNDO",
+  "count": 1,
+  "reason": "created-file rule of a failed apply: removes only an empty file the apply created"
+ },
+ "src/mind_mem/apply_engine.py::_live_config_kept::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/apply_engine.py::_live_config_kept::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/apply_engine.py::_live_config_kept::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/apply_engine.py::_save_intel_state::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/apply_engine.py::_save_intel_state::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/apply_engine.py::rollback::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/apply_engine.py::stage_supersede_decision::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends a staged proposal to intelligence/proposed (proposal file, not a record of the corpus)"
+ },
+ "src/mind_mem/apply_engine.py::update_receipt::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/apply_engine.py::write_receipt::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply receipts, intel state and the live config file"
+ },
+ "src/mind_mem/audit_chain.py::AuditChain.append::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/audit_chain.py::AuditChain.export::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/backup_restore.py::backup_workspace::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "backup archive or JSONL export file the operator names (the corpus is only read)"
+ },
+ "src/mind_mem/backup_restore.py::backup_workspace::tarfile.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the backup archive the operator asked for, outside the corpus"
+ },
+ "src/mind_mem/backup_restore.py::export_jsonl::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "backup archive or JSONL export file the operator names (the corpus is only read)"
+ },
+ "src/mind_mem/backup_restore.py::restore_workspace::open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "archive restore by the operator (--force to overwrite)"
+ },
+ "src/mind_mem/backup_restore.py::restore_workspace::shutil.copyfileobj": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "archive restore with --force (backup_restore.restore_workspace): an explicit operator rewind of whole files"
+ },
+ "src/mind_mem/baseline_snapshot.py::freeze_baseline::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/bench/ab_agent.py::make_reference_fix_agent.run::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/ab_agent.py::make_reference_fix_agent.run::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/ab_arms.py::_link_or_copy::os.symlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arm folders built from fixtures, never a workspace corpus"
+ },
+ "src/mind_mem/bench/ab_arms.py::_link_or_copy::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/ab_cli.py::_write::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/ab_cli.py::cmd_selfcheck::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/ab_harness.py::_discard::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/ab_harness.py::_fresh_arena::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/eval_adapters.py::MindMemAdapter.init::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/eval_adapters.py::MindMemAdapter.teardown::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/longmemeval_suite.py::main::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/longmemeval_suite.py::write_ndjson::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/repo_task_cli.py::main::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/repo_task_validation.py::_arm::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/repo_task_validation.py::apply_test_patch::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/bench/repo_task_validation.py::validate::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "benchmark arenas, seed workspaces and score files"
+ },
+ "src/mind_mem/block_store.py::MarkdownBlockStore.restore::os.rename": {
+  "class": "OPERATOR_REWIND",
+  "count": 2,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::MarkdownBlockStore.restore::os.unlink": {
+  "class": "OPERATOR_REWIND",
+  "count": 4,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.copy2": {
+  "class": "OPERATOR_REWIND",
+  "count": 3,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.copytree": {
+  "class": "OPERATOR_REWIND",
+  "count": 2,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.rmtree": {
+  "class": "OPERATOR_REWIND",
+  "count": 4,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::_atomic_write::os.fdopen": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
+ },
+ "src/mind_mem/block_store.py::_atomic_write::os.replace": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
+ },
+ "src/mind_mem/block_store.py::_atomic_write::os.unlink": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
+ },
+ "src/mind_mem/block_store.py::_build_manifest::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "snapshot manifest inside the snapshot folder"
+ },
+ "src/mind_mem/block_store.py::_carry_ledgers_into::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "copies ledger files into a snapshot folder"
+ },
+ "src/mind_mem/block_store.py::_record_deletion::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "deletion journal memory/deleted_blocks.jsonl (append)"
+ },
+ "src/mind_mem/block_store.py::_safe_copy::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "copies a corpus file INTO a snapshot folder (the source is only read)"
+ },
+ "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore._parse_maybe_encrypted::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "temporary plaintext file for one parse, removed after"
+ },
+ "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore._parse_maybe_encrypted::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "temporary plaintext file for one parse, removed after"
+ },
+ "src/mind_mem/block_store_postgres.py::PostgresBlockStore.snapshot::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "snapshot manifest inside the snapshot folder"
+ },
+ "src/mind_mem/category_distiller.py::CategoryDistiller._write_category_file::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived category summaries under categories/"
+ },
+ "src/mind_mem/category_distiller.py::CategoryDistiller._write_category_file::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived category summaries under categories/"
+ },
+ "src/mind_mem/category_distiller.py::CategoryDistiller.distill::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived category summaries under categories/"
+ },
+ "src/mind_mem/category_distiller.py::CategoryDistiller.distill::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived category summaries under categories/"
+ },
+ "src/mind_mem/client_config_io.py::atomic_write_text::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/client_config_io.py::atomic_write_text::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/client_config_io.py::atomic_write_text::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/client_config_io.py::backup_file::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/client_mcp.py::_uninstall_one::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/closed_slots.py::stage_slot_update::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends a staged proposal to the proposals file"
+ },
+ "src/mind_mem/compaction.py::cleanup_daily_logs::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "daily log files memory/YYYY-MM-DD.md into a yearly archive under the log's file lock (logs, not block records)"
+ },
+ "src/mind_mem/compaction.py::cleanup_daily_logs::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "daily log files memory/YYYY-MM-DD.md into a yearly archive under the log's file lock (logs, not block records)"
+ },
+ "src/mind_mem/compaction.py::cleanup_snapshots::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes old snapshot folders under intelligence/applied"
+ },
+ "src/mind_mem/compiled_truth.py::_write_compiled_page::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived compiled-truth page under entities/compiled, rebuilt from evidence"
+ },
+ "src/mind_mem/conflict_resolver.py::generate_resolution_proposals::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends a staged proposal to the proposals file"
+ },
+ "src/mind_mem/context_core.py::build_core::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/context_core.py::build_core::tarfile.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a context core archive written to the path the caller names, not the corpus"
+ },
+ "src/mind_mem/core_export.py::write_okf_bundle::.write_text": {
+  "class": "NON_CORPUS",
+  "count": 3,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/dream_cycle.py::pass_integrity_summary::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "dream-cycle integrity report file"
+ },
+ "src/mind_mem/encryption.py::EncryptionManager.rotate_key::open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator encrypt, decrypt or key rotation of whole files"
+ },
+ "src/mind_mem/encryption.py::EncryptionManager.rotate_key::os.remove": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator encrypt, decrypt or key rotation of whole files"
+ },
+ "src/mind_mem/encryption.py::EncryptionManager.rotate_key::os.replace": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator encrypt, decrypt or key rotation of whole files"
+ },
+ "src/mind_mem/encryption.py::_discard_previous_salt::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "key material, salt and directory fsync of the key folder"
+ },
+ "src/mind_mem/encryption.py::_fsync_dir::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "key material, salt and directory fsync of the key folder"
+ }
+}

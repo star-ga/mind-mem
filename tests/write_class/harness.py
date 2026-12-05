@@ -30,17 +30,22 @@ from typing import Any
 RECORDS = ("D-20261205-401", "D-20261205-402", "D-20261205-403", "D-20261205-404")
 SENTINEL = "D-20261205-409"
 MISSING = "D-20261205-499"
-FAULTS = ("none", "none", "op_fail", "post_fail", "status_fail", "busy")
+FAULTS = ("none", "none", "op_fail", "post_fail", "status_fail", "busy", "crash")
 #: The test passphrase of the encrypted leg (door processes were started before the test set it).
 PASSPHRASE = "property-suite-passphrase"
 WINDOWS = ("before", "between_ops", "post_checks", "undo_window", "after")
 
 
 def lineage(block: dict[str, Any] | None) -> list[str] | None:
+    """The nonces a record holds: its ``Lineage`` and ``History`` items, and an apply nonce as its ``Rationale``."""
     if block is None:
         return None
-    raw = block.get("Lineage") or []
-    return [str(x).strip() for x in (raw if isinstance(raw, list) else [raw])]
+    out = []
+    for name in ("Lineage", "History"):
+        raw = block.get(name) or []
+        out += [str(x).strip() for x in (raw if isinstance(raw, list) else [raw])]
+    rationale = str(block.get("Rationale") or "")
+    return out + ([rationale] if rationale.startswith("a") and "x" in rationale and rationale[1:].replace("x", "").isdigit() else [])
 
 
 def door(args: tuple[str, str, str, str]) -> dict[str, Any]:
@@ -48,11 +53,13 @@ def door(args: tuple[str, str, str, str]) -> dict[str, Any]:
     os.environ["MIND_MEM_SCOPE"] = "admin"
     os.environ.setdefault("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
     from mind_mem.storage import get_block_store
+    from write_class.harness_ops import extra_door
 
     ws, action, bid, nonce = args
     store = get_block_store(ws)
     try:
-        return _door(store, ws, action, bid, nonce)
+        extra = action in ("create", "reextract", "inbox")
+        return extra_door(store, ws, action, bid, nonce) if extra else _door(store, ws, action, bid, nonce)
     finally:
         getattr(store, "close", lambda: None)()  # a Postgres pool per schema: closed, so many seeds fit max_connections
 
@@ -133,36 +140,23 @@ def make_workspace(root: str, backend: str, seed: int, dsn: str) -> tuple[str, s
     return path, schema
 
 
-def stage(ws: str, rng: random.Random, seed: int, fault: str) -> tuple[str, dict[str, list[str]]]:
-    """Write a staged proposal of 1 to 4 ``append_list_item`` ops (two may hit one record); returns its id and nonces."""
+def stage(ws: str, rng: random.Random, seed: int, fault: str, plain: bool = True) -> tuple[str, dict[str, list[str]], list[str]]:
+    """Write a staged proposal of 1 to 4 ops (:mod:`write_class.harness_ops`); returns its id, nonces and gap nonces."""
     from mind_mem.apply_engine import compute_fingerprint
+    from write_class.harness_ops import build_ops, render_ops
 
-    ops: list[dict[str, str]] = []
-    nonces: dict[str, list[str]] = {}
-    for i in range(rng.randint(1, 4)):
-        bid = rng.choice(RECORDS[:3])
-        nonce = f"a{seed}x{i}"
-        ops.append({"op": "append_list_item", "file": "decisions/DECISIONS.md", "target": bid, "list": "Lineage", "item": nonce})
-        nonces.setdefault(bid, []).append(nonce)
+    ops, nonces, gaps = build_ops(rng, seed, RECORDS, plain, fault == "crash")
     if fault == "op_fail":
         missing = {"op": "append_list_item", "file": "decisions/DECISIONS.md", "target": MISSING, "list": "Lineage", "item": "x"}
         ops.insert(rng.randint(0, len(ops)), missing)
-    pid = f"P-20261205-{seed % 1000:03d}"
-    fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": ops[0]["target"], "Ops": ops})
-    lines = [f"[{pid}]", f"ProposalId: {pid}", "Type: edit", f"TargetBlock: {ops[0]['target']}", "Risk: low", "Status: staged"]
-    lines += ["Evidence:", "- property suite", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:"]
-    for op in ops:
-        lines += [
-            f"- op: {op['op']}",
-            f"  file: {op['file']}",
-            f"  target: {op['target']}",
-            f"  list: {op['list']}",
-            f"  item: {op['item']}",
-        ]
+    pid, target = _pid(seed), next((op["target"] for op in ops if op.get("target")), RECORDS[0])
+    fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": target, "Ops": ops})
+    lines = [f"[{pid}]", f"ProposalId: {pid}", "Type: edit", f"TargetBlock: {target}", "Risk: low", "Status: staged"]
+    lines += ["Evidence:", "- property suite", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:", *render_ops(ops)]
     lines += ["FilesTouched:", "- decisions/DECISIONS.md", "Sources:", "- property suite", "", "---", ""]
     with open(os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md"), "a", encoding="utf-8") as handle:
         handle.write("\n" + "\n".join(lines))
-    return pid, nonces
+    return pid, nonces, gaps
 
 
 class _Holder:
@@ -243,7 +237,7 @@ class _Run:
     def _actions(self) -> list[tuple[str, str, str, str]]:
         out = []
         for _ in range(self.rng.randint(1, 2)):
-            action = self.rng.choice(("cas", "cas", "cas", "same", "delete"))
+            action = self.rng.choice(("cas", "cas", "cas", "same", "delete", "create", "reextract", "inbox"))
             if action == "delete" and (self.deleted or self.rng.random() < 0.5):
                 action = "cas"
             self.deleted |= action == "delete"
@@ -269,14 +263,18 @@ def run(ws: str, pool: Any, seed: int, marks: str, monkeypatch: Any) -> tuple[li
     """One seeded run on *ws*; returns ``(history, final lineages, violations)``."""
     from mind_mem import _fault_points, apply_engine, apply_undo, record_undo, wal_resolve
     from mind_mem.storage import get_block_store
-    from write_class.lineage_oracle import check, check_files, check_untouched
 
     rng = random.Random(seed)
     fault = rng.choice(FAULTS)
     state = _Run(ws, pool, rng, seed, marks)
+    state.deleted = fault == "crash"  # a crash run's fault point must be reached: no door deletes an op's record
     state.doors("before")
-    pid, nonces = stage(ws, rng, seed, fault)
+    postgres = type(get_block_store(ws)).__name__ == "PostgresBlockStore"
+    pid, nonces, gaps = stage(ws, rng, seed, fault, plain=not postgres)
     untouched, files = _snapshot(ws)
+    if fault == "crash":
+        event = {"kind": "apply", "snap": f"s{seed}", "nonces": nonces, "gaps": gaps}
+        return _settle(ws, state, seed, event, rng, postgres, (untouched, files))
     real_undo, real_plan, real_check = apply_undo._undo, record_undo.plan, apply_engine.check_preconditions
     holder = _Holder(ws, pool, marks) if fault == "busy" else None
 
@@ -341,10 +339,42 @@ def run(ws: str, pool: Any, seed: int, marks: str, monkeypatch: Any) -> tuple[li
     if outcome != "pending":
         state.doors("after")
     monkeypatch.setattr(apply_engine, "check_preconditions", real_check)
+    state.history[[e["kind"] for e in state.history].index("apply")]["gaps"] = gaps
+    restores = sum(1 for result in state.undone if result.restored or result.withdrawn)
+    meta = {"seed": seed, "fault": fault, "windows": sorted(state.windows), "ok": ok, "restores": restores}
+    return _verdict(ws, state, meta, (untouched, files))
+
+
+def _settle(ws: str, state: _Run, seed: int, event: dict[str, Any], rng: random.Random, postgres: bool, before: tuple) -> tuple:
+    """A crash run: the apply dies at a fault point in a child, doors write, a replay worker settles it."""
+    from write_class.harness_crash import crash_apply
+
+    event.update(crash_apply(ws, _pid(seed), rng, postgres, state.doors))
+    state.collect()
+    state.history.append(event)
+    meta = {"seed": seed, "fault": "crash", "point": event["point"], "restores": int(event["outcome"] == "undone")}
+    return _verdict(ws, state, meta, before)
+
+
+def _pid(seed: int) -> str:
+    return f"P-20261205-{seed % 1000:03d}"
+
+
+def _verdict(ws: str, state: _Run, meta: dict[str, Any], before: tuple) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
+    """The final lineages of every record the run touched, and every violation of the history checker."""
+    from mind_mem.storage import get_block_store
+    from write_class.lineage_oracle import check, check_files, check_gaps, check_untouched
+
     store = get_block_store(ws)
-    final = {bid: lineage(store.get_by_id(bid)) for bid in RECORDS}
+    ids = set(RECORDS) | {str(e["id"]) for e in state.history if e.get("id")}
+    ids |= {bid for e in state.history if e["kind"] == "apply" for bid in e["nonces"]}
+    final = {bid: lineage(store.get_by_id(bid)) for bid in sorted(ids)}
     after_untouched, after_files = _snapshot(ws)
     getattr(store, "close", lambda: None)()
-    violations = check(state.history, final) + check_untouched(untouched, after_untouched) + check_files(files, after_files)
-    meta = {"seed": seed, "fault": fault, "windows": sorted(state.windows), "ok": ok}
+    corpus = os.path.join(ws, "decisions", "DECISIONS.md")
+    with open(corpus, "rb") as handle:
+        text = handle.read().decode("utf-8", "replace")
+    violations = check(state.history, final) + check_untouched(before[0], after_untouched) + check_files(before[1], after_files)
+    violations += check_gaps(state.history, text)
+    meta["rollbacks_ok"] = sum(1 for e in state.history if e["kind"] == "rollback" and e.get("ok"))
     return [meta, *state.history], final, violations

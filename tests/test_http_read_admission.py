@@ -755,7 +755,8 @@ def test_every_summary_carries_the_block_id(seed_template: str) -> None:
         assert summary["id"], f"summary carries no id: {summary}"
         assert summary["subject"], f"summary carries no subject: {summary}"
         assert summary["timestamp"], f"summary carries no timestamp: {summary}"
-    assert set(body["memories"][0]) == {"id", "type", "category", "subject", "timestamp"}, "the wire shape changed"
+    wire = {"id", "etag", "type", "category", "subject", "timestamp"}  # etag: the If-Match of DELETE /memories/{id} (5.0.4)
+    assert set(body["memories"][0]) == wire, "the wire shape changed"
 
 
 def test_active_only_false_does_not_widen_the_listing(seed_template: str) -> None:

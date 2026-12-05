@@ -1,0 +1,249 @@
+{
+ "tools": {
+  "add_block_edge": [
+   "dst",
+   "kind",
+   "src",
+   "weight"
+  ],
+  "agent_inject": [
+   "agent",
+   "limit",
+   "query",
+   "scoring_instant"
+  ],
+  "anchor_history": [
+   "limit"
+  ],
+  "anchor_root": [
+   "block_height",
+   "chain",
+   "tx_hash"
+  ],
+  "approve_apply": [
+   "dry_run",
+   "proposal_id"
+  ],
+  "approve_edge": [
+   "proposal_id"
+  ],
+  "approve_entity_merge": [
+   "proposal_id"
+  ],
+  "arch_baseline": [
+   "fixture",
+   "repo"
+  ],
+  "arch_check_rules": [
+   "fixture",
+   "mode",
+   "repo",
+   "rules"
+  ],
+  "arch_delta": [
+   "after",
+   "before",
+   "repo"
+  ],
+  "arch_history": [
+   "days",
+   "repo",
+   "verify"
+  ],
+  "arch_metric_explain": [
+   "fixture",
+   "metric"
+  ],
+  "arch_session_end": [
+   "fixture",
+   "repo"
+  ],
+  "arch_session_start": [
+   "agent_id",
+   "commit_sha",
+   "fixture",
+   "repo"
+  ],
+  "audit_model_tool": [
+   "allow_publisher",
+   "include_manifest",
+   "path"
+  ],
+  "block_lineage": [
+   "block_id",
+   "kind_filter",
+   "max_depth",
+   "node_cap"
+  ],
+  "build_core": [
+   "filename",
+   "namespace",
+   "version"
+  ],
+  "calibration_feedback": [
+   "block_ids_not_useful",
+   "block_ids_useful",
+   "feedback_type",
+   "query_id"
+  ],
+  "calibration_stats": [],
+  "category_summary": [
+   "limit",
+   "topic"
+  ],
+  "chat_with_memory": [
+   "generator",
+   "limit",
+   "on_invalid",
+   "question",
+   "require_in_evidence",
+   "semantic_required"
+  ],
+  "check_dead_ends": [
+   "command",
+   "intent",
+   "paths",
+   "tool"
+  ],
+  "check_guardrails": [
+   "command",
+   "intent",
+   "paths",
+   "tool"
+  ],
+  "compact": [
+   "archive_days",
+   "dry_run",
+   "signal_days",
+   "snapshot_days"
+  ],
+  "compile_truth_walkthrough": [
+   "active_only",
+   "limit",
+   "topic"
+  ],
+  "compiled_truth": [
+   "action",
+   "confidence",
+   "entity_id",
+   "entity_type",
+   "observation",
+   "source"
+  ],
+  "compiled_truth_add_evidence": [
+   "confidence",
+   "entity_id",
+   "entity_type",
+   "observation",
+   "source"
+  ],
+  "compiled_truth_contradictions": [
+   "entity_id"
+  ],
+  "compiled_truth_load": [
+   "entity_id"
+  ],
+  "core": [
+   "action",
+   "filename",
+   "namespace",
+   "verify",
+   "version"
+  ],
+  "decrypt_file": [
+   "file_path"
+  ],
+  "delete_memory_item": [
+   "block_id",
+   "rationale"
+  ],
+  "dream_cycle": [
+   "auto_repair",
+   "lookback_days",
+   "stale_days"
+  ],
+  "encrypt_file": [
+   "file_path"
+  ],
+  "entity_add_observation": [
+   "entity",
+   "fact"
+  ],
+  "entity_observations": [
+   "entity"
+  ],
+  "export_core": [
+   "format",
+   "name"
+  ],
+  "export_memory": [
+   "format",
+   "include_metadata",
+   "max_blocks"
+  ],
+  "find_similar": [
+   "block_id",
+   "kind",
+   "limit"
+  ],
+  "get_block": [
+   "block_id",
+   "namespace"
+  ],
+  "get_mind_kernel": [
+   "name"
+  ],
+  "governance_health_bench": [],
+  "graph": [
+   "action",
+   "block_id",
+   "confidence",
+   "depth",
+   "direction",
+   "entity",
+   "limit",
+   "object",
+   "predicate",
+   "source_block_id",
+   "subject"
+  ],
+  "graph_add_edge": [
+   "confidence",
+   "object",
+   "predicate",
+   "source_block_id",
+   "subject"
+  ],
+  "graph_query": [
+   "depth",
+   "direction",
+   "entity",
+   "limit",
+   "predicate",
+   "resolve_same_as"
+  ],
+  "graph_stats": [],
+  "hybrid_search": [
+   "active_only",
+   "explain",
+   "limit",
+   "query",
+   "scoring_instant"
+  ],
+  "index_stats": [],
+  "intent_classify": [
+   "query"
+  ],
+  "kernels": [
+   "action",
+   "name"
+  ],
+  "lint": [
+   "rule"
+  ],
+  "lint_autofix": [
+   "finding_id"
+  ],
+  "list_contradictions": []
+ }
+}

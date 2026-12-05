@@ -9,6 +9,11 @@
   "count": 1,
   "reason": "compare-and-set against the door read"
  },
+ "src/mind_mem/api/grpc_server.py::handle_governance::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
  "src/mind_mem/apply_engine.py::_op_append_block::create_new_blocks": {
   "class": "CREATE",
   "count": 1,
@@ -54,6 +59,11 @@
   "count": 1,
   "reason": "explicit whole-snapshot rewind under a RESTORE admission"
  },
+ "src/mind_mem/bench/ab_report.py::group_summaries::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
  "src/mind_mem/bench/ab_seed.py::write_seed::create_block": {
   "class": "CREATE",
   "count": 1,
@@ -94,6 +104,11 @@
   "count": 1,
   "reason": "create mixin delegates to the inner or primary store"
  },
+ "src/mind_mem/block_create.py::create_block::create_block": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create_block looks up the store native create_block (getattr with a literal name) before its fallback"
+ },
  "src/mind_mem/block_create.py::create_block::write_block": {
   "class": "PRIMITIVE",
   "count": 1,
@@ -129,6 +144,11 @@
   "count": 1,
   "reason": "wrapper passes the call and its context expectation to the inner store"
  },
+ "src/mind_mem/block_store_postgres_replica.py::ReplicatedPostgresBlockStore._run_on_replica::getattr(?)": {
+  "class": "DELEGATE",
+  "count": 3,
+  "reason": "the replica adapter forwards a named store method to the primary or a replica; the expectation is a context variable and passes through (N4: listed by name)"
+ },
  "src/mind_mem/block_store_postgres_replica.py::ReplicatedPostgresBlockStore.delete_block::delete_block": {
   "class": "DELEGATE",
   "count": 1,
@@ -159,10 +179,20 @@
   "count": 1,
   "reason": "compare-and-set against the door read"
  },
+ "src/mind_mem/compliance/detectors.py::load_external_detector::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
  "src/mind_mem/dream_cycle.py::_create_entity_block::create_or_none": {
   "class": "CREATE",
   "count": 1,
   "reason": "create-only primitive"
+ },
+ "src/mind_mem/event_fanout.py::LoggingPublisher.publish::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
  "src/mind_mem/graph_ingest.py::approve_relation_signals::write_unchanged": {
   "class": "CAS",
@@ -173,6 +203,11 @@
   "class": "CAS",
   "count": 1,
   "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/http_transport.py::_handle_consolidate::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
  "src/mind_mem/http_transport.py::_handle_delete_memory::delete_unchanged": {
   "class": "CAS",
@@ -199,15 +234,35 @@
   "count": 1,
   "reason": "create-only primitive"
  },
- "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_corpus::_atomic_write": {
+ "src/mind_mem/mcp/infra/__init__.py::__getattr__::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_corpus::delete_unchanged": {
   "class": "CAS",
   "count": 1,
-  "reason": "reads and splices the record under one file lock"
+  "reason": "MCP delete_memory_item, Markdown leg: delete_unchanged with the door own read (N7); the store checks it under the file lock"
  },
  "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_store::delete_unchanged": {
   "class": "CAS",
   "count": 1,
   "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/mind_ffi.py::MindMemKernel.__init__::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/observability.py::StructuredLogger.__init__::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/observation_axis.py::AxisWeights.__post_init__::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
  "src/mind_mem/opencode_config.py::install_opencode_mcp::_atomic_write": {
   "class": "NON_CORPUS",
@@ -223,6 +278,31 @@
   "class": "UNDO",
   "count": 1,
   "reason": "the one undo executor, under the undo window locks"
+ },
+ "src/mind_mem/resume_brief.py::render_resume_brief::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/served_ledger.py::ServedRun.to_row::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/served_ledger.py::ServedRunV2.to_row::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/served_ledger.py::_hashed_values::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/skill_opt/fleet_bridge.py::FleetBridge._ensure_init::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
  "src/mind_mem/skill_opt/validator.py::submit_to_governance::land_batch": {
   "class": "CREATE",
@@ -244,9 +324,19 @@
   "count": 1,
   "reason": "wrapper passes the call and its context expectation to the inner store"
  },
+ "src/mind_mem/streaming.py::StreamGateSnapshot.as_dict::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
  "src/mind_mem/wal_resolve.py::_restore_named::_atomic_write": {
   "class": "UNDO",
   "count": 1,
   "reason": "operator wal-resolve: compare-and-set against the digest the operator read, under the file lock"
+ },
+ "src/mind_mem/wal_resolve.py::run_command::restore": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the --restore option value of mm wal-resolve (argparse attribute), not the store method"
  }
 }

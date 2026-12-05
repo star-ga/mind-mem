@@ -1,0 +1,387 @@
+{
+ "src/mind_mem/mm_cli.py::_write_private_key::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::_write_private_key::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::config_set::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/mm_cli.py::config_set::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/model_gate.py::_atomic_write_json::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/model_gate.py::_atomic_write_json::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/model_gate.py::_atomic_write_json::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/model_signing.py::sign_model::.write_bytes": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/model_signing.py::sign_model::.write_text": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/namespaces.py::SharedLedger.append_fact::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "shared ledger and ACL files of a multi-agent workspace"
+ },
+ "src/mind_mem/namespaces.py::init_multi_agent_workspace::open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "shared ledger and ACL files of a multi-agent workspace"
+ },
+ "src/mind_mem/online_trainer.py::_write_cursor::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/online_trainer.py::_write_cursor::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/online_trainer.py::_write_cursor::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/online_trainer.py::run_harvest_job::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/proposal_status.py::_mark_proposal_status::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "the proposal's own Status line (the apply commit record), never journaled"
+ },
+ "src/mind_mem/proposal_status.py::_mark_proposal_status::os.replace": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "the proposal's own Status line (the apply commit record), never journaled"
+ },
+ "src/mind_mem/recall_vector.py::VectorBackend._index_sqlite_vec::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_vector.py::VectorBackend._index_sqlite_vec::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_vector.py::save_local_index::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/record_undo.py::_created_files::os.remove": {
+  "class": "UNDO",
+  "count": 1,
+  "reason": "created-file rule of record_undo: removes only a file the apply created that holds no record"
+ },
+ "src/mind_mem/retrieval_receipts.py::_fsync_directory::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/retrieval_receipts.py::_read_package_path::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/retrieval_receipts.py::_read_stable::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/retrieval_receipts.py::write_receipt::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/retrieval_receipts.py::write_receipt::os.link": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a retrieval receipt file, created link-or-fail so no receipt is replaced"
+ },
+ "src/mind_mem/retrieval_receipts.py::write_receipt::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/review_preview.py::_remove_sandbox::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 3,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/review_preview.py::_seed::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/rollback_rows.py::create_snapshot::os.rmdir": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "an empty snapshot folder whose id another folder on the schema holds"
+ },
+ "src/mind_mem/rollback_window.py::unsealed::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext (N3), so the next window seals it after a crash"
+ },
+ "src/mind_mem/rollback_window.py::unsealed::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext (N3), so the next window seals it after a crash"
+ },
+ "src/mind_mem/schema_version.py::_migrate_v1_to_v2::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/schema_version.py::_migrate_v2_to_v21::open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/self_update.py::_write_state::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/self_update.py::_write_state::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/served_ledger.py::_write_head::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/served_ledger.py::_write_head::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/served_ledger.py::_write_head::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/served_ledger.py::_write_row::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
+ "src/mind_mem/session_summarizer.py::write_summary::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived session summary file"
+ },
+ "src/mind_mem/skill_bundle.py::install_skill::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/skill_bundle.py::install_skill::shutil.copyfile": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/skill_bundle.py::install_skill::shutil.rmtree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/snapshot_orphans.py::_cleanup_orphans_from_manifest::os.remove": {
+  "class": "UNDO",
+  "count": 1,
+  "reason": "orphan cleanup after an explicit rewind: files the snapshot manifest says did not exist"
+ },
+ "src/mind_mem/spec/export_asyncapi.py::write_spec::.write_text": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "generated OpenAPI and AsyncAPI documents"
+ },
+ "src/mind_mem/spec/export_openapi.py::write_spec::.write_text": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "generated OpenAPI and AsyncAPI documents"
+ },
+ "src/mind_mem/spec_binding.py::SpecBindingManager._persist::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/spec_binding.py::SpecBindingManager._persist::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/spec_binding.py::record_arming::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/spec_binding.py::record_arming::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/trajectory.py::write_trajectory::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/undo_journal.py::_append::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
+ },
+ "src/mind_mem/undo_journal.py::close_rollback::shutil.move": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write (N1)"
+ },
+ "src/mind_mem/undo_journal.py::mark_sealed::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
+ },
+ "src/mind_mem/undo_journal.py::mark_sealed::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
+ },
+ "src/mind_mem/undo_journal.py::reopen::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write (N1)"
+ },
+ "src/mind_mem/undo_journal.py::reopen::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder; an operator rollback reopens it as undo_pending before its first write (N1)"
+ },
+ "src/mind_mem/undo_journal.py::seal::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
+ },
+ "src/mind_mem/undo_journal.py::seal::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
+ },
+ "src/mind_mem/undo_journal.py::seal::shutil.move": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
+ },
+ "src/mind_mem/usage_meter.py::_write_ledger::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/usage_meter.py::_write_ledger::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/usage_meter.py::_write_ledger::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/validate_py.py::Validator.run::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/wal_legacy.py::_rewrite::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "rewrites a WAL entry file under .mind-mem-wal"
+ },
+ "src/mind_mem/wal_legacy.py::_rewrite::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "rewrites a WAL entry file under .mind-mem-wal"
+ },
+ "src/mind_mem/wal_resolve.py::_resolve_journal::shutil.move": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "wal-resolve --keep-live moves a pending undo journal to .mind-mem-wal/resolved (kept, not deleted) (DC7)"
+ },
+ "src/mind_mem/wal_resolve.py::_resolved::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "moves a settled WAL entry and its copy into .mind-mem-wal/resolved"
+ },
+ "src/mind_mem/wal_resolve.py::_resolved::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "moves a settled WAL entry and its copy into .mind-mem-wal/resolved"
+ },
+ "src/mind_mem/wal_resolve.py::_resolved::shutil.move": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "moves a settled WAL entry and its copy into .mind-mem-wal/resolved"
+ },
+ "src/mind_mem/write_ahead_log.py::WAL.begin::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "per-op WAL entry and its copy under .mind-mem-wal (the corpus file is only read)"
+ },
+ "src/mind_mem/write_ahead_log.py::WAL.begin::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "per-op WAL entry and its copy under .mind-mem-wal (the corpus file is only read)"
+ },
+ "src/mind_mem/write_ahead_log.py::WAL.commit::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "per-op WAL entry and its copy under .mind-mem-wal (the corpus file is only read)"
+ },
+ "src/mind_mem/write_ahead_log.py::WAL.commit::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "per-op WAL entry and its copy under .mind-mem-wal (the corpus file is only read)"
+ },
+ "src/mind_mem/write_ids.py::ensure_wal_dir::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the .gitignore of the workspace WAL folder (created once)"
+ },
+ "src/mind_mem/write_ids.py::stamp::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+ }
+}

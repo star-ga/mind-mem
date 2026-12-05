@@ -121,7 +121,8 @@ class WAL:
         """
         from .apply_undo import replay_pending
 
-        settled, still = replay_pending(self.workspace)
+        self.notes: list[str] = []
+        settled, still = replay_pending(self.workspace, self.notes)
         for why in still:
             _log.error("undo_journal_pending", reason=why)
         replayed, failed = settled, len(still)

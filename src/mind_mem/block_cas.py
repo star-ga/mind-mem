@@ -262,16 +262,13 @@ def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult
     refused: list[str] = []
     missing: list[str] = []
     for block_id, digest in seen.items():
-        if digest == "":  # the door read no record: nothing to delete
-            missing.append(str(block_id))
-            continue
-        try:  # None: a store with no read; its delete has no expectation (:func:`door_read`)
-            with expecting(str(block_id), digest) if digest is not None else nullcontext():
+        try:  # None: a store with no read; "": the door read no record, so the store checks it is still absent
+            with expecting(str(block_id), ABSENT if digest == "" else digest) if digest is not None else nullcontext():
                 (removed if store.delete_block(str(block_id)) else missing).append(str(block_id))
-        except StaleBlockError:
+        except (StaleBlockError, BlockExistsError):  # changed, or made again, after the door's read
             refused.append(str(_refused(str(block_id)).block_id))
         except BlockStoreError as exc:
-            if not isinstance(exc.__cause__, StaleBlockError):
+            if not isinstance(exc.__cause__, (StaleBlockError, BlockExistsError)):
                 raise
             refused.append(str(_refused(str(block_id)).block_id))
     return DeleteResult(tuple(removed), tuple(refused), tuple(missing))

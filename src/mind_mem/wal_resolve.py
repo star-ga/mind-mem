@@ -56,12 +56,11 @@ def wal_replay(ws: str) -> tuple[bool, str]:
     from .undo_journal import pending as journals
 
     left = len(journals(ws))
+    named = "".join(f"; {note}" for note in getattr(wal, "notes", ()) if "kept" in note)  # each record an undo kept
     if pending or unreadable or left:
-        return (
-            False,
-            f"settled {replayed}; still pending: {pending} entry(ies), {left} undo journal(s), {unreadable} unreadable — see wal-status",
-        )
-    return True, f"settled {replayed}; nothing is pending"
+        still = f"still pending: {pending} entry(ies), {left} undo journal(s), {unreadable} unreadable — see wal-status"
+        return False, f"settled {replayed}{named}; {still}"
+    return True, f"settled {replayed}{named}; nothing is pending"
 
 
 def _entries(ws: str) -> list[tuple[str, dict[str, Any]]]:
@@ -111,10 +110,24 @@ def wal_status(ws: str) -> list[dict[str, Any]]:
         rows.append(row)
     for path in pending(ws):
         journal = load(path)
-        if journal is not None:
-            rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": journal.status, "snapshot": journal.snap_id,
-                         "records": sorted(bid for _w, bid in journal.records)})  # fmt: skip
+        if journal is None:  # DC7: named, never left out; settle with wal-resolve <journal> --keep-live
+            rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": "unreadable"})
+            continue
+        rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": journal.status, "snapshot": journal.snap_id,
+                     "door": journal.header.get("door", "apply"), "plan": _plan(ws, journal)})  # fmt: skip
     return rows
+
+
+def _plan(ws: str, journal: Any) -> dict[str, str]:
+    """What an undo of *journal* would decide now, per record (read only, no lock: the live state can move)."""
+    from .apply_undo import _target, _with_rows
+    from .record_undo import plan, resolved
+
+    try:
+        full, outside, _files = resolved(ws, _with_rows(ws, journal))
+        return {**{bid: d for (_w, bid), d in plan(ws, full, _target(ws)).items()}, **outside}
+    except Exception as exc:  # shown, never hidden: wal-status reads only
+        return {"error": f"{exc.__class__.__name__}: {exc}"}
 
 
 def _resolved(entry_path: str, entry: dict[str, Any]) -> None:
@@ -162,8 +175,29 @@ def _restore_named(ws: str, entry_path: str, entry: dict[str, Any], want: dict[s
     return True, f"put back {', '.join(sorted(want))} from the copy; entry closed"
 
 
+def _resolve_journal(ws: str, path: str) -> tuple[bool, str]:
+    """``wal-resolve <journal> --keep-live`` (DC7): close a pending undo journal with no write; it moves to ``resolved/``."""
+    from .undo_journal import pending, set_status
+
+    if path not in pending(ws):  # loaded under the locks: another step may have settled it
+        return False, f"no pending undo journal {os.path.basename(path)!r}"
+    set_status(path, "resolved_keep_live")
+    dest = os.path.join(os.path.dirname(path), "resolved", os.path.basename(path))
+    os.makedirs(dest, exist_ok=True)
+    shutil.move(path, os.path.join(dest, "journal.jsonl"))
+    return True, f"journal {os.path.basename(path)} closed; every record is kept as it is now; the journal is under resolved/"
+
+
 def wal_resolve(ws: str, entry_id: str, *, keep_live: bool = False, restore: dict[str, str] | None = None) -> tuple[bool, str]:
-    """``wal-resolve``: settle one refused per-op entry, under the apply locks."""
+    """``wal-resolve``: settle one refused per-op entry, or close one pending undo journal (``--keep-live``), under the apply locks."""
+    from .undo_journal import pending
+
+    journals = [p for p in pending(ws) if os.path.basename(p) == entry_id]
+    if journals:
+        if not keep_live or restore:
+            return False, "an undo journal settles with --keep-live (no write) or with mm apply-undo"
+        ok, result = _locked(ws, lambda: _resolve_journal(ws, journals[0]))
+        return result if ok else (False, str(result))
     found = [(path, entry) for path, entry in _entries(ws) if str(entry.get("id")) == entry_id]
     if not found:
         return False, f"no pending entry {entry_id!r}"

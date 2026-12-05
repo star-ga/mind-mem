@@ -46,3 +46,24 @@ def test_a_rollback_that_leaves_its_nonce_and_an_unnamed_kept_record_are_red() -
 def test_untouched_and_file_checks() -> None:
     assert check_untouched({"X": "a"}, {"X": "a"}) == [] and check_untouched({"X": "a"}, {"X": "b"}) == ["untouched record X changed"]
     assert check_files({"a.md", "b.md"}, {"a.md"}) == ["file removed: b.md"] and check_files({"a.md"}, set(), {"a.md"}) == []
+
+
+def test_a_rollback_after_a_same_content_rewrite_is_a_violation() -> None:
+    """N9: a same-content door write after a committed apply must block its rollback (B31)."""
+    from write_class.lineage_oracle import check
+
+    apply = {"kind": "apply", "snap": "s1", "nonces": {"D-1": ["a1"]}, "outcome": "committed", "kept": []}
+    same = {"kind": "same", "id": "D-1", "ack": True}
+    rollback = {"kind": "rollback", "snap": "s1", "ok": True, "kept": []}
+    assert any("same-content" in v for v in check([apply, same, rollback], {"D-1": []}))
+    assert not check([apply, same, {**rollback, "ok": False}], {"D-1": ["a1"]})
+
+
+def test_a_lost_door_create_and_a_gap_leftover_are_violations() -> None:
+    from write_class.lineage_oracle import check, check_gaps
+
+    assert check([{"kind": "door_create", "id": "IMP-1", "ack": True}], {"IMP-1": None})
+    undone = {"kind": "apply", "snap": "s2", "nonces": {}, "gaps": ["g7"], "outcome": "undone", "kept": []}
+    assert check_gaps([undone], "text with g7 left") and not check_gaps([undone], "clean text")
+    named = {**undone, "kept": ["decisions/DECISIONS.md (text after D-1)"]}
+    assert not check_gaps([named], "text with g7 left")

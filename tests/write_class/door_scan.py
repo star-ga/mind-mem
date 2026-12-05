@@ -15,21 +15,45 @@ NAMES = frozenset(
 CLASSES = frozenset({"CREATE", "CAS", "DELEGATE", "UNDO", "OPERATOR_REWIND", "PRIMITIVE", "APPLY_FILE_OP", "NON_CORPUS"})
 
 
-def _visit(node: ast.AST, qual: str, rel: str, out: Counter) -> None:
+DOORS = ATTRS | NAMES
+
+
+def _door_ref(node: ast.AST, aliases: dict[str, str]) -> str | None:
+    """The door a node names: an attribute or a name (call or not, module-qualified or not), an import alias, or a ``getattr``.
+
+    A ``getattr`` whose name is not a string literal is ``getattr(?)``: it fails unless the registry lists it (N4).
+    """
+    if isinstance(node, ast.Attribute) and node.attr in DOORS:
+        return node.attr
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and (node.id in NAMES or node.id in aliases):
+        return aliases.get(node.id, node.id)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) > 1:
+        name = node.args[1]
+        if not (isinstance(name, ast.Constant) and isinstance(name.value, str)):
+            return "getattr(?)"
+        return name.value if name.value in DOORS else None
+    return None
+
+
+def _aliases(tree: ast.AST) -> dict[str, str]:
+    """``{alias: door}`` for every ``import ... as`` of a door name in the module."""
+    out = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            out.update({a.asname: a.name for a in node.names if a.asname and a.name in DOORS})
+    return out
+
+
+def _visit(node: ast.AST, qual: str, rel: str, out: Counter, aliases: dict[str, str] | None = None) -> None:
+    aliases = _aliases(node) if aliases is None else aliases
     for child in ast.iter_child_nodes(node):
         inner = qual
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             inner = f"{qual}.{child.name}" if qual else child.name
-        if isinstance(child, ast.Call):
-            fn = child.func
-            name = None
-            if isinstance(fn, ast.Attribute) and fn.attr in ATTRS:
-                name = fn.attr
-            elif isinstance(fn, ast.Name) and fn.id in NAMES:
-                name = fn.id
-            if name:
-                out[f"{rel}::{qual or '<module>'}::{name}"] += 1
-        _visit(child, inner, rel, out)
+        name = _door_ref(child, aliases)
+        if name:
+            out[f"{rel}::{qual or '<module>'}::{name}"] += 1
+        _visit(child, inner, rel, out, aliases)
 
 
 def scan(root: str) -> dict[str, int]:
@@ -47,14 +71,15 @@ def scan(root: str) -> dict[str, int]:
 
 
 RAW_CLASSES = frozenset({"CORPUS_PRIMITIVE", "APPLY_FILE_OP", "STAGE_APPEND", "OPERATOR_REWIND", "UNDO", "NON_CORPUS"})
-_OS = frozenset({"replace", "rename", "remove", "unlink"})
-_SHUTIL = frozenset({"copy", "copy2", "copyfile", "copytree", "move", "rmtree"})
+_OS = frozenset({"replace", "rename", "remove", "unlink", "link", "symlink", "write", "rmdir"})
+_SHUTIL = frozenset({"copy", "copy2", "copyfile", "copytree", "move", "rmtree", "copyfileobj"})
 _PATH = frozenset({"write_text", "write_bytes", "unlink"})
 
 
-def _open_writes(call: ast.Call) -> bool:
-    """``open(...)`` / ``io.open`` / ``os.fdopen`` in a write mode (w, a, x or +), or with a mode that is not a literal."""
-    mode = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "mode"), None)
+def _open_writes(call: ast.Call, at: int = 1) -> bool:
+    """``open(...)`` / ``io.open`` / ``os.fdopen`` (mode at argument 1) or ``Path.open`` (mode at argument 0) in a write mode
+    (w, a, x or +), or with a mode that is not a literal."""
+    mode = call.args[at] if len(call.args) > at else next((k.value for k in call.keywords if k.arg == "mode"), None)
     if mode is None:
         return False
     if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
@@ -71,6 +96,12 @@ def _raw_callee(call: ast.Call) -> str | None:
     base = fn.value.id if isinstance(fn.value, ast.Name) else ""
     if fn.attr in ("open", "fdopen") and base in ("io", "os", "codecs"):
         return f"{base}.{fn.attr}" if _open_writes(call) else None
+    if fn.attr == "open" and base in ("tarfile", "gzip", "bz2", "lzma", "zipfile"):
+        return f"{base}.open" if _open_writes(call) else None
+    if fn.attr == "open":  # Path.open (N4): a literal write mode, or a mode= keyword
+        first = call.args[0] if call.args else None
+        literal = isinstance(first, ast.Constant) and isinstance(first.value, str)
+        return ".open" if (literal or any(k.arg == "mode" for k in call.keywords)) and _open_writes(call, at=0) else None
     if base == "os" and fn.attr in _OS:
         return f"os.{fn.attr}"
     if base == "shutil" and fn.attr in _SHUTIL:
