@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import threading
 
@@ -105,3 +106,41 @@ def test_a_record_of_the_crashed_op_that_another_door_rewrote_after_the_crash_is
     _door(path, {**get_block_store(path).get_by_id(OP), "Rationale": "rewritten by another door after the crash"})
     assert WAL(path).replay() == 1
     assert get_block_store(path).get_by_id(OP)["Rationale"] == "rewritten by another door after the crash"
+
+
+def _as_503_wrote_it(path: str) -> str:
+    """Rewrite the one pending entry as 5.0.3 wrote it: no record list. Returns its file."""
+    folder = WAL(path).wal_dir
+    (name,) = [n for n in os.listdir(folder) if n.endswith(".json")]
+    with open(os.path.join(folder, name), encoding="utf-8") as handle:
+        entry = json.load(handle)
+    entry.pop("records")
+    entry["content"] = json.dumps({"op": "update_field", "target": OP, "field": "Rationale"})
+    with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+        json.dump(entry, handle)
+    return os.path.join(folder, name)
+
+
+def test_a_503_entry_goes_back_the_old_way_when_no_other_door_wrote_its_file(tmp_path, monkeypatch):
+    path = _workspace(tmp_path, monkeypatch)
+    target = os.path.join(path, "decisions", "DECISIONS.md")
+    with open(target, "rb") as handle:
+        seed = handle.read()
+    _crashed_op(path, "half-done write of the crashed op")
+    _as_503_wrote_it(path)
+    assert WAL(path).replay() == 1
+    with open(target, "rb") as handle:
+        assert handle.read() == seed, "the 5.0.3 entry was counted as replayed, but its op's record did not go back"
+    assert WAL(path).pending_count() == 0
+
+
+def test_a_503_entry_is_refused_with_its_reason_when_another_door_wrote_its_file(tmp_path, monkeypatch):
+    path = _workspace(tmp_path, monkeypatch)
+    _crashed_op(path, "half-done write of the crashed op")
+    entry_file = _as_503_wrote_it(path)
+    _door(path, _decision(NEW, "Landed by another door after the crash."))
+    assert WAL(path).replay() == 0
+    with open(entry_file, encoding="utf-8") as handle:
+        assert NEW in json.load(handle)["replay_refused"], "the refusal names no reason"
+    assert WAL(path).pending_count() == 1, "the refused entry was closed"
+    assert get_block_store(path).get_by_id(NEW) is not None, "a whole-file restore removed another door's record"

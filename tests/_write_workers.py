@@ -118,6 +118,14 @@ def entity_merge_worker(args: tuple[str, str, Any]) -> tuple[str, str, str]:
         kg.close()
 
 
+def warm_worker() -> bool:
+    """Import the store and the gate once, so the first door write of a test starts at once."""
+    import mind_mem.governance_gate  # noqa: F401
+    import mind_mem.storage  # noqa: F401
+
+    return True
+
+
 def other_writer_worker(args: tuple[str, dict[str, Any]]) -> None:
     """``(workspace, block)``: write *block* from a second process, under its own admission (another door)."""
     import os
@@ -182,4 +190,43 @@ def other_cas_worker(args: tuple[str, str, str]) -> str:
             write_unchanged(store, {**block, "Rationale": rationale}, seen)
     except StaleBlockError:
         return "stale"
+    return "ok"
+
+
+def signal_door_worker(args: tuple[str, str, str, bool]) -> str:
+    """``(workspace, signal id, marker folder, pause)``: write one signal record from a second process; ``"ok"`` or the error.
+
+    With *pause* the door holds the file lock of ``intelligence/SIGNALS.md``,
+    writes ``<id>.ready`` and lands its write only after ``go`` appears; else
+    it writes ``<id>.trying`` just before its write.
+    """
+    import os
+    import time
+
+    os.environ["MIND_MEM_SCOPE"] = "admin"
+    from mind_mem import block_store
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    workspace, block_id, marks, pause = args
+    real = block_store._atomic_write
+
+    def paused(path: str, text: str) -> None:
+        if path.endswith("SIGNALS.md"):
+            open(os.path.join(marks, block_id + ".ready"), "w").close()
+            end = time.monotonic() + 60
+            while not os.path.exists(os.path.join(marks, "go")) and time.monotonic() < end:
+                time.sleep(0.05)
+        real(path, text)
+
+    if pause:
+        block_store._atomic_write = paused
+    else:
+        open(os.path.join(marks, block_id + ".trying"), "w").close()
+    block = {"_id": block_id, "Statement": f"signal of door {block_id}", "Date": "2026-12-04", "Status": "pending", "Type": "signal"}
+    try:
+        with get_gate(workspace).admit_proposal(proposal_id="DOOR-" + block_id, content="[]", actor="door-" + block_id):
+            get_block_store(workspace).write_block({**block, "Source": "test", "Sources": ["test"]})
+    except Exception as exc:  # the caller asserts on the text
+        return repr(exc)
     return "ok"

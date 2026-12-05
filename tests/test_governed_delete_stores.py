@@ -150,12 +150,12 @@ class _ConformingStore:
 
 
 class _FakeCursor:
-    """The two statements ``PostgresBlockStore.delete_block`` issues."""
+    """The three statements ``PostgresBlockStore.delete_block`` issues (write gate, delete, journal)."""
 
     def __init__(self, rows: dict[str, str], journal: list[tuple[str, str]]) -> None:
         self._rows = rows
         self._journal = journal
-        self._last: tuple[str, str] | None = None
+        self._last: tuple[Any, ...] | None = None
 
     def __enter__(self) -> "_FakeCursor":
         return self
@@ -164,11 +164,10 @@ class _FakeCursor:
         return False
 
     def execute(self, sql: Any, params: tuple = ()) -> None:
-        # psycopg composes SQL into a ``Composed`` object, not a str; its
-        # repr carries the literal fragments, which is all this double
-        # needs to tell the two statements apart.
-        sql = sql if isinstance(sql, str) else str(sql)
-        if "DELETE FROM" in sql:
+        sql = sql if isinstance(sql, str) else str(sql)  # a psycopg ``Composed``: its repr carries the literal text
+        if "pg_try_advisory_xact_lock_shared" in sql:  # the write gate: no rollback holds it here
+            self._last = (True,)
+        elif "DELETE FROM" in sql:
             bid = str(params[0])
             self._last = (bid, self._rows.pop(bid)) if bid in self._rows else None
         elif "INSERT INTO" in sql:
@@ -177,7 +176,7 @@ class _FakeCursor:
         else:  # pragma: no cover - the delete path issues nothing else
             raise AssertionError(f"unexpected SQL in the delete path: {sql!r}")
 
-    def fetchone(self) -> tuple[str, str] | None:
+    def fetchone(self) -> tuple[Any, ...] | None:
         return self._last
 
 

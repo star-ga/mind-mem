@@ -99,3 +99,25 @@ def test_no_file_lock_in_src_doubles_its_lock_suffix():
 def test_the_control_finds_a_doubled_suffix():
     call = ast.parse('FileLock(source_file + ".lock", timeout=5.0)').body[0].value
     assert _doubled_suffix(call) and not _doubled_suffix(ast.parse("FileLock(source_file)").body[0].value)
+
+
+def test_a_deletion_journal_append_waits_for_the_journal_lock(tmp_path):
+    """``_record_deletion`` takes the lock that ``memory_ops.delete_memory_item`` holds on the journal."""
+    from mind_mem.block_store import _record_deletion
+    from mind_mem.mind_filelock import FileLock
+
+    ws = str(tmp_path)
+    journal = os.path.join(ws, "memory", "deleted_blocks.jsonl")
+    os.makedirs(os.path.dirname(journal))
+    held = FileLock(journal)
+    held.acquire()
+    append = threading.Thread(target=_record_deletion, args=(ws, "D-20261201-001", "deleted content"))
+    append.start()
+    try:
+        append.join(0.5)
+        assert append.is_alive() and not os.path.exists(journal), "the journal append did not wait for the journal lock"
+    finally:
+        held.release()
+    append.join(15)
+    with open(journal, encoding="utf-8") as handle:
+        assert "D-20261201-001" in handle.read()
