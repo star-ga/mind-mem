@@ -27,6 +27,8 @@ from test_failed_apply_keeps_later_writes import _post_check_fails_after
 
 from mind_mem import apply_engine
 from mind_mem.apply_created import note_created
+from mind_mem.backup_restore import WAL
+from mind_mem.governance_gate import get_gate
 from mind_mem.init_workspace import init
 from mind_mem.rollback_rows import _APPLY
 from mind_mem.storage import get_block_store
@@ -109,3 +111,27 @@ def test_inside_an_apply_the_sweep_removes_only_the_files_the_apply_created(tmp_
     assert not os.path.exists(own), "the sweep did not remove the file the apply created"
     assert os.path.exists(other) and os.path.exists(other + ".lock")
     assert os.path.exists(os.path.join(ws, "memory", "deleted_blocks.jsonl"))
+
+
+def test_the_files_an_apply_writes_into_being_are_noted_and_swept(tmp_path, monkeypatch):
+    """Both doors of an apply that create a file note it: a store write (a new corpus file) and an op whose WAL entry began first."""
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    ws = str(tmp_path / "ws")
+    init(ws)
+    before = apply_engine._list_workspace_files(ws)
+    stored, raw = os.path.join(ws, "memory", "IMPORTED.md"), os.path.join(ws, "decisions", "RAW.md")
+    assert not os.path.exists(stored) and not os.path.exists(raw)
+    token = _APPLY.set({})
+    try:
+        with get_gate(ws).admit_proposal(proposal_id="P-OWN", content="[]", actor="apply_engine"):  # the apply's scope
+            block = {"_id": "IMP-20261201-001", "Statement": "imported by the apply", "Date": "2026-12-01", "Status": "active"}
+            get_block_store(ws).write_block(block)
+            entry = WAL(ws).begin("append_block", raw, "{}")
+            with open(raw, "a", encoding="utf-8") as handle:  # an op that writes a file that is not there yet
+                handle.write("notes the op wrote\n")
+            WAL(ws).commit(entry)
+            apply_engine._cleanup_orphan_files(ws, before)
+    finally:
+        _APPLY.reset(token)
+    assert not os.path.exists(stored), "a corpus file the apply's store write created stayed"
+    assert not os.path.exists(raw), "a file the apply's op created stayed"
