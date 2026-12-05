@@ -212,17 +212,18 @@ class _Holder:
 
 
 def _snapshot(ws: str) -> tuple[dict[str, str], set[str]]:
-    from mind_mem.apply_undo import _target
     from mind_mem.apply_writes import record_segments
     from mind_mem.storage import get_block_store
 
     corpus = os.path.join(ws, "decisions", "DECISIONS.md")
-    if _target(ws) is None and os.path.isfile(corpus):  # Markdown: the record's own bytes in its file
-        with open(corpus, encoding="utf-8") as handle:
-            text = str(record_segments(handle.read()).get(SENTINEL))
-    else:  # Postgres: every stored field but the update time
+    with open(corpus, "rb") if os.path.isfile(corpus) else contextlib.nullcontext(None) as handle:
+        raw = handle.read() if handle is not None else b""
+    plain = type(get_block_store(ws)).__name__ == "MarkdownBlockStore"
+    if plain and raw:  # Markdown: the record's own bytes in its file
+        text = str(record_segments(raw.decode("utf-8")).get(SENTINEL))
+    else:  # Postgres or encrypted: every stored field but the update time (a sealed file's bytes differ per seal)
         block = get_block_store(ws).get_by_id(SENTINEL) or {}
-        text = json.dumps({k: v for k, v in block.items() if k != "_updated_at"}, sort_keys=True, default=str)
+        text = json.dumps({k: v for k, v in block.items() if k not in ("_updated_at", "_line")}, sort_keys=True, default=str)
     files = {os.path.relpath(os.path.join(d, f), ws) for d, _s, fs in os.walk(os.path.join(ws, "decisions")) for f in fs}
     return {SENTINEL: text}, files
 

@@ -24,6 +24,8 @@ from collections.abc import Iterable
 from typing import Any
 
 from ._fault_points import fire
+from .record_gaps import digest as gap_digest
+from .record_gaps import gaps, is_gap
 
 _HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 _NEXT = re.compile(r"^\[[A-Z]+-")
@@ -54,6 +56,15 @@ def record_segments(text: str) -> dict[str, str]:
     return out
 
 
+class UnreadableBeforeImage(RuntimeError):
+    """Inside an apply, the live file could not be read before a write; the write did not run (DC3)."""
+
+
+def digest_of(key: str, value: str | None) -> str:
+    """The digest of a record segment, or of a gap's exact text (:mod:`mind_mem.record_gaps`)."""
+    return gap_digest(value) if is_gap(key) else _digest(value)
+
+
 def _digest(segment: str | None) -> str:
     """The digest of one record's text: trailing blank and ``---`` lines left out; ``""`` for an absent record."""
     if segment is None:
@@ -76,15 +87,21 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
             before_text, existed = handle.read(), True
     except FileNotFoundError:
         before_text, existed = "", False
-    except (OSError, ValueError):  # unreadable: the write ids of its records become unknown (conservative)
-        before_text, existed = "", os.path.exists(real)
+    except (OSError, ValueError) as exc:
+        if undo_journal.in_op_span():  # DC3: an apply write never runs on a before-image it could not read
+            raise UnreadableBeforeImage(f"the apply cannot read {real} before it writes it ({exc}); nothing was written") from exc
+        before_text, existed = "", os.path.exists(real)  # outside an apply: the write ids become unknown (conservative)
     before, after = record_segments(before_text), record_segments(text)
     changed = {bid for bid in before.keys() | after.keys() if before.get(bid) != after.get(bid)} | (set(stamp) & after.keys())
-    if not changed and existed:
+    gaps_before, gaps_after = gaps(before_text), gaps(text)  # DC2: the text between records is journaled too
+    moved = {key for key in gaps_before.keys() | gaps_after.keys() if gaps_before.get(key) != gaps_after.get(key)}
+    if not changed and not moved and existed:
         return
     new_wids = {bid: write_ids.new_id() for bid in sorted(changed & after.keys())}
     trail = len(before_text) - len(before_text.rstrip("\n"))
-    undo_journal.capture_file(real, existed, before, after, write_ids.read(real), new_wids, trail)  # (1) journal line, fsynced
+    journaled = {**new_wids, **{key: "" for key in moved}}
+    live = write_ids.read(real)
+    undo_journal.capture_file(real, existed, {**before, **gaps_before}, {**after, **gaps_after}, live, journaled, trail)  # (1) fsynced
     fire("after_journal")
     write_ids.stamp(real, new_wids, changed - after.keys())  # (2) write ids; (3) the caller replaces the file
     fire("after_stamp")

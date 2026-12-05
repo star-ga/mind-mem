@@ -28,7 +28,11 @@ rollback now all call :func:`undo_records`.
    only whitespace; otherwise it is kept and named.
 
 Records outside the journal are never read for writing, never spliced and
-never named as reinstated.
+never named as reinstated. A Markdown journal names each file relative to the
+workspace; a path that leaves the workspace of the call is never written and
+is named ``outside_workspace`` (DC1). On Postgres the execute step locks each
+row again and checks the decision again in its one transaction; a decision
+that moved rolls it back and raises :class:`UndoWindowBusy` (DC4).
 """
 
 from __future__ import annotations
@@ -36,15 +40,20 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ._fault_points import fire
 from .observability import get_logger
+from .record_gaps import digest as gap_digest
+from .record_gaps import gaps, is_gap
+from .record_gaps import name as gap_name
+from .record_gaps import splice as splice_gap
 from .undo_journal import Journal, Record
 
 _log = get_logger("record_undo")
 BEST_EFFORT, ALL_OR_NONE = "best_effort", "all_or_none"
+OUTSIDE = "outside_workspace"
 #: Seconds the undo waits for each lock of its window.
 UNDO_LOCK_WAIT = 30.0
 
@@ -69,9 +78,20 @@ class UndoResult:
         return sorted(set(self.restored) | set(self.withdrawn))
 
 
+def _gap_decision(rec: Record, live: str | None) -> str:
+    """A gap goes back only while its live text is exactly what the apply wrote (DC2)."""
+    if gap_digest(live) == gap_digest(rec.before):
+        return "done"
+    if rec.foreign:
+        return "foreign_between"
+    return "restore" if gap_digest(live) == rec.wrote else "changed"
+
+
 def _md_decision(rec: Record, live_seg: str | None, live_wid: str) -> str:
     from .apply_writes import _digest
 
+    if is_gap(rec.block_id):
+        return _gap_decision(rec, live_seg)
     if _digest(live_seg) == _digest(rec.before):
         return "done"
     if rec.foreign:
@@ -104,12 +124,41 @@ def _pg_decision(rec: Record, row: dict[str, Any] | None) -> str:
     return "restore" if xmin == rec.wrote_wid else "rewritten_same_content"
 
 
+def resolved(ws: str, journal: Journal) -> tuple[Journal, dict[str, str], list[str]]:
+    """*journal* with each file path resolved against the real workspace *ws* (DC1).
+
+    Returns ``(journal, kept, kept_files)``: a record or created file whose path leaves *ws* is
+    dropped from the journal, never written, and named (``outside_workspace``).
+    """
+    root = os.path.realpath(ws)
+
+    def full(where: str) -> str | None:
+        path = os.path.realpath(os.path.join(root, where))
+        return path if path.startswith(root + os.sep) else None
+
+    records: dict[tuple[str, str], Record] = {}
+    kept: dict[str, str] = {}
+    for (where, bid), rec in journal.records.items():
+        path = full(where) if where else ""
+        if path is None:
+            kept[gap_name(where, bid) if is_gap(bid) else bid] = OUTSIDE
+            continue
+        records[(path, bid)] = replace(rec, where=path) if path else rec
+    created = {c: full(c) for c in journal.created_files}
+    trails = {path: n for path, n in ((full(w), n) for w, n in journal.trails.items()) if path}
+    out = replace(journal, records=records, created_files=frozenset(p for p in created.values() if p), trails=trails)
+    return out, kept, sorted(c for c, p in created.items() if p is None)
+
+
 @contextmanager
 def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
-    """Hold every lock the undo of *journal* writes under; raise :class:`UndoWindowBusy` when one is not free in time."""
+    """Hold every lock the undo of *journal* (resolved) writes under; raise :class:`UndoWindowBusy` when one is not free in time.
+
+    On an encrypted workspace each sealed file is unsealed after its lock is held, and sealed again at exit (N3).
+    """
     from .apply_restore_record import held_paths
     from .mind_filelock import FileLock, LockTimeout
-    from .rollback_window import _write_gate
+    from .rollback_window import _write_gate, unsealed
 
     paths = sorted({where for where, _bid in journal.records if where} | set(journal.created_files))
     with ExitStack() as held:
@@ -123,6 +172,7 @@ def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
             held.close()
             raise UndoWindowBusy(f"the undo could not take its locks ({exc})") from exc
         held.enter_context(held_paths(paths))
+        held.enter_context(unsealed(ws, paths))
         yield
 
 
@@ -151,7 +201,8 @@ def plan(ws: str, journal: Journal, target: Any) -> dict[tuple[str, str], str]:
                 for rec in recs:
                     out[("", rec.block_id)] = _pg_decision(rec, lock_row(conn, target._schema, rec.block_id))
             continue
-        segments, wids = record_segments(_read(where)), write_ids.read(where)
+        text = _read(where)
+        segments, wids = {**record_segments(text), **gaps(text)}, write_ids.read(where)
         for rec in recs:
             out[(where, rec.block_id)] = _md_decision(rec, segments.get(rec.block_id), wids.get(rec.block_id, ""))
     return out
@@ -172,34 +223,49 @@ def _withdraw(text: str, block_id: str) -> str:
     return out if not out or out.endswith("\n") else out + "\n"
 
 
-def _execute_md(where: str, recs: list[Record], trail: int | None) -> None:
+def _execute_md(where: str, recs: list[Record], trail: int | None) -> list[str]:
+    """Put back the records, then the gaps, of one file; returns the gaps that have no place in it any more."""
     from .block_store import _atomic_write
     from .record_restore import _splice
 
     text = _read(where)
-    for rec in recs:
+    records = [rec for rec in recs if not is_gap(rec.block_id)]
+    for rec in records:
         text = _splice(text, rec.block_id, rec.before) if rec.before is not None else _withdraw(text, rec.block_id)
-    if trail is not None and any(rec.before is None for rec in recs) and text.strip():
+    unplaced = []
+    for rec in recs:
+        if is_gap(rec.block_id):
+            spliced = splice_gap(text, rec.block_id, rec.before)
+            unplaced += [rec.block_id] if spliced is None else []
+            text = text if spliced is None else spliced
+    if trail is not None and any(rec.before is None for rec in records) and text.strip():
         text = text.rstrip("\n") + "\n" * trail  # a withdrawn append leaves the separator it added: whitespace only
     _atomic_write(where, text)  # the window holds this file's lock
+    return unplaced
 
 
 def _execute_pg(target: Any, recs: list[Record]) -> None:
+    """One transaction: lock each row again, decide again, write only a ``restore`` (DC4); else roll back and raise busy."""
     import json
 
+    from .block_cas import lock_row
     from .block_store_postgres import _active_from_status_sql, _sql
 
-    upsert = _sql(
-        target._schema,
+    insert = (
         "INSERT INTO {s}.blocks (id, file_path, content, metadata, active)"
         " SELECT b.id, b.file_path, b.content, b.metadata, {expr} FROM (SELECT %s AS id, %s AS file_path,"
         " %s AS content, %s::jsonb AS metadata) b"
-        " ON CONFLICT (id) DO UPDATE SET file_path = EXCLUDED.file_path, content = EXCLUDED.content,"
-        " metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = NOW()",
-        expr=_active_from_status_sql(table="b"),
     )
+    update = " ON CONFLICT (id) DO UPDATE SET file_path = EXCLUDED.file_path, content = EXCLUDED.content,"
+    update += " metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = NOW()"
+    expr = _active_from_status_sql(table="b")
+    upsert = _sql(target._schema, insert + update, expr=expr)
+    put_back = _sql(target._schema, insert + " ON CONFLICT (id) DO NOTHING RETURNING id", expr=expr)
     with target._get_pool().connection() as conn, conn.transaction():
         for rec in recs:
+            row = lock_row(conn, target._schema, rec.block_id)
+            if _pg_decision(rec, row) != "restore":  # another writer, with no write gate, wrote it after the plan
+                raise UndoWindowBusy(f"record {rec.block_id} changed after the undo's plan; nothing was written, the undo stays pending")
             if rec.before is None:
                 conn.execute(_sql(target._schema, "DELETE FROM {s}.blocks WHERE id = %s"), (rec.block_id,))
                 continue
@@ -210,7 +276,10 @@ def _execute_pg(target: Any, recs: list[Record]) -> None:
                 rec.before.get("content"),
                 json.dumps(meta) if meta is not None else None,
             )
-            conn.execute(upsert, params)
+            if row is None and conn.execute(put_back, params).fetchone() is None:
+                raise UndoWindowBusy(f"record {rec.block_id} was made again after the undo's plan; nothing was written")
+            if row is not None:
+                conn.execute(upsert, params)
 
 
 def _created_files(journal: Journal) -> tuple[list[str], list[str]]:
@@ -240,16 +309,24 @@ def undo_records(
 ) -> UndoResult:
     """Undo the apply of *journal* (module text). *scope* opens the RESTORE admission with the plan, before any write.
 
-    Raises :class:`UndoWindowBusy` when a lock is not free in time; nothing was written then.
+    Raises :class:`UndoWindowBusy` when a lock is not free in time, or (Postgres) when a row moved
+    after the plan; nothing was written then.
     """
+    journal, kept, outside_files = resolved(ws, journal)
+    root = os.path.realpath(ws)
+
+    def named(key: tuple[str, str]) -> str:
+        return gap_name(os.path.relpath(key[0], root), key[1]) if is_gap(key[1]) else key[1]
+
     with window(ws, journal, target):
         decisions = plan(ws, journal, target)
+        fire("undo_plan")
         restore = [journal.records[k] for k, d in sorted(decisions.items()) if d == "restore"]
-        kept = {k[1]: d for k, d in sorted(decisions.items()) if d not in ("restore", "done")}
-        done = tuple(sorted(k[1] for k, d in decisions.items() if d == "done"))
-        restored = tuple(sorted(r.block_id for r in restore if r.before is not None))
-        withdrawn = tuple(sorted(r.block_id for r in restore if r.before is None))
-        preview = UndoResult(restored, withdrawn, kept, (), mode == ALL_OR_NONE and bool(kept), done)
+        kept.update({named(k): d for k, d in sorted(decisions.items()) if d not in ("restore", "done")})
+        done = tuple(sorted(k[1] for k, d in decisions.items() if d == "done" and not is_gap(k[1])))
+        restored = tuple(sorted(r.block_id for r in restore if r.before is not None and not is_gap(r.block_id)))
+        withdrawn = tuple(sorted(r.block_id for r in restore if r.before is None and not is_gap(r.block_id)))
+        preview = UndoResult(restored, withdrawn, kept, tuple(outside_files), mode == ALL_OR_NONE and bool(kept), done)
         if preview.refused:
             return preview
         with scope(preview) if scope is not None else nullcontext():
@@ -257,9 +334,13 @@ def undo_records(
             for rec in restore:
                 by_file.setdefault(rec.where, []).append(rec)
             for where, recs in sorted(by_file.items()):
-                _execute_pg(target, recs) if where == "" else _execute_md(where, recs, journal.trails.get(where))
+                if where == "":
+                    _execute_pg(target, recs)
+                else:
+                    kept.update({named((where, g)): "gap_unplaced" for g in _execute_md(where, recs, journal.trails.get(where))})
                 fire("undo_file")
             _removed, kept_files = _created_files(journal)
+            kept_files = sorted(kept_files + outside_files)
     if kept or kept_files:
         _log.warning("undo_kept_records", snap_id=journal.snap_id, kept=sorted(kept), kept_files=kept_files)
     return UndoResult(restored, withdrawn, kept, tuple(kept_files), False, done)

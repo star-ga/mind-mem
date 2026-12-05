@@ -342,6 +342,7 @@ class PostgresCreateMixin:
     def _insert_new(self, block: dict[str, Any]) -> str:
         from .admissibility import is_admissible_status
         from .block_store_postgres import _block_to_row, _sql
+        from .rollback_rows import hold_write_gate
         from .undo_journal_pg import capture_after, capture_before
 
         self._ensure_schema()  # type: ignore[attr-defined]
@@ -355,12 +356,12 @@ class PostgresCreateMixin:
         params = (block_id, file_path, content, metadata_json, is_admissible_status(block.get("Status")))
         pool = self._get_pool()  # type: ignore[attr-defined]
         try:
-            with pool.connection() as conn:
-                with conn.transaction():
-                    row = conn.execute(sql, params).fetchone()
-                    if row is not None:  # inside an op of an apply: journaled as created (before-image ABSENT)
-                        capture_before(conn, self._schema, block_id, None)  # type: ignore[attr-defined]
-                        capture_after(conn, self._schema, block_id)  # type: ignore[attr-defined]
+            with pool.connection() as conn, conn.transaction():
+                hold_write_gate(conn, self._schema)  # type: ignore[attr-defined]  # N6: waits while an undo holds the gate
+                row = conn.execute(sql, params).fetchone()
+                if row is not None:  # inside an op of an apply: journaled as created (before-image ABSENT)
+                    capture_before(conn, self._schema, block_id, None)  # type: ignore[attr-defined]
+                    capture_after(conn, self._schema, block_id)  # type: ignore[attr-defined]
         except Exception as exc:
             raise BlockStoreError(f"create_block failed for {block_id!r}: {exc}") from exc
         if row is None:

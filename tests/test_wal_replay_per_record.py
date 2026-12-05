@@ -60,9 +60,15 @@ def _get(path: str, bid: str) -> dict:
     return get_block_store(path).get_by_id(bid)
 
 
-def _crashed_apply(path: str, rationale: str) -> None:
-    """An apply's op rewrites OP (journaled), and the process dies before the commit point."""
-    token = _APPLY.set({"ws": path, "snap_id": SNAP})
+def _crashed_apply(path: str, rationale: str) -> str:
+    """An apply of a staged proposal rewrites OP (journaled), and the process dies before the commit point; returns its source."""
+    from test_apply_rollback_rows import _stage
+
+    from mind_mem.apply_engine import find_proposal
+
+    pid, _new = _stage(path, OTHER, "crashed")
+    source = find_proposal(path, pid)[1]
+    token = _APPLY.set({"ws": path, "snap_id": SNAP, "proposal_id": pid, "source_file": source})
     try:
         open_journal(path, SNAP)
         begin_op(0)
@@ -71,6 +77,21 @@ def _crashed_apply(path: str, rationale: str) -> None:
     finally:
         end_op()
         _APPLY.reset(token)
+    return source
+
+
+def test_a_journal_whose_commit_point_cannot_be_read_is_not_guessed(ws) -> None:
+    """DC5: a missing proposal source keeps the journal pending and named; the replay undoes nothing until it can read it."""
+    from mind_mem.record_integrity import _pending_writes
+
+    source = _crashed_apply(ws, "the crashed op's text")
+    os.replace(source, source + ".away")
+    assert WAL(ws).replay() == 0
+    assert _get(ws, OP)["Rationale"] == "the crashed op's text", "the replay guessed 'not applied' and undid the apply"
+    assert [row["kind"] for row in _pending_writes(ws)] == ["undo_journal"]
+    os.replace(source + ".away", source)
+    assert WAL(ws).replay() == 1 and _pending_writes(ws) == []
+    assert _get(ws, OP)["Rationale"] != "the crashed op's text"
 
 
 def test_the_replay_puts_back_the_crashed_ops_record_and_keeps_every_other_door_write(ws) -> None:

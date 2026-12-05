@@ -120,7 +120,7 @@ def test_the_undo_removes_a_file_the_apply_created_and_nothing_it_did_not(tmp_pa
     ws = str(tmp_path / "ws")
     init(ws)
     created, journal = _journaled_create(ws)
-    assert os.path.realpath(created) in journal.created_files
+    assert os.path.relpath(os.path.realpath(created), os.path.realpath(ws)) in journal.created_files  # DC1: relative
     result = undo_records(ws, journal, BEST_EFFORT)
     assert result.withdrawn == ("IMP-20261201-001",)
     assert not os.path.exists(created), "the file the apply created stayed"

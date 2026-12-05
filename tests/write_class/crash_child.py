@@ -1,8 +1,9 @@
 # Copyright 2026 STARGA, Inc.
 """Child process of the crash-point tests: apply one proposal and end with ``os._exit(17)`` at the named fault point.
 
-``python crash_child.py <workspace> <point> <proposal id> <apply|undo>``. In
-``undo`` mode the post-check fails, so the crash lands inside the undo. The
+``python crash_child.py <workspace> <point> <proposal id> <apply|undo|rollback>``.
+In ``undo`` mode the post-check fails, so the crash lands inside the undo. In
+``rollback`` mode the apply commits and the operator rollback crashes. The
 op-level points count only inside an op span, so a receipt or snapshot write
 does not trigger them. Exit 17: crashed at the point; exit 0: never reached.
 """
@@ -34,9 +35,13 @@ def main() -> None:
         return (mode != "undo" or len(calls) == 1), ["crash child checks"]
 
     apply_engine.check_preconditions = checks
-    _fault_points.arm(crash)
+    _fault_points.arm(crash if mode != "rollback" else None)
     with contextlib.redirect_stdout(io.StringIO()):
         result = apply_engine.apply_proposal(ws, proposal_id)
+        if mode == "rollback" and result[0]:
+            _fault_points.arm(crash)
+            ts = os.path.basename(os.path.dirname(result[1].split("Receipt: ", 1)[1].split(";")[0].strip()))
+            result = (apply_engine.rollback(ws, ts, reason="crash points"), result[1])
     print(f"point not reached; apply returned {result}", file=sys.stderr, flush=True)
     os._exit(0)
 

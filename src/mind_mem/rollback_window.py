@@ -9,12 +9,15 @@ Postgres the write gate alone (:func:`_write_gate`; every row write and
 delete holds it shared), from its plan through its writes.
 :func:`restore_window` takes those paths from the sealed journal of a
 snapshot, for a caller that needs the window without an undo.
+:func:`unsealed` holds the sealed files of an encrypted workspace in
+plaintext inside the window, so a retry or a replay can read them (N3).
 """
 
 from __future__ import annotations
 
+import os
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
@@ -43,7 +46,7 @@ def _write_gate(target: Any, wait: float) -> Iterator[None]:
 def restore_window(ws: str, snap_dir: str) -> Iterator[str | None]:
     """Hold the locks of the undo of *snap_dir*'s apply (paths from its sealed journal); yields a refusal when one is not free."""
     from .apply_undo import _target, _with_rows
-    from .record_undo import UndoWindowBusy, window
+    from .record_undo import UndoWindowBusy, resolved, window
     from .undo_journal import load_sealed
 
     journal, why = load_sealed(snap_dir)
@@ -51,7 +54,47 @@ def restore_window(ws: str, snap_dir: str) -> Iterator[str | None]:
         yield why
         return
     try:
-        with window(ws, _with_rows(ws, journal), _target(ws)):
+        with window(ws, resolved(ws, _with_rows(ws, journal))[0], _target(ws)):
             yield None
     except UndoWindowBusy as exc:
         yield f"another door holds a lock on what the rollback restores ({exc})"
+
+
+def _encryption_of(ws: str) -> Any:
+    """The encryption manager of the workspace store (through its wrappers), or ``None`` for a plain store."""
+    from .apply_engine import _store_for
+
+    store = _store_for(ws)
+    for _ in range(4):
+        if store is None or getattr(store, "_em", None) is not None:
+            return None if store is None else store._em
+        store = getattr(store, "_primary", None) or getattr(store, "_inner", None)
+    return None
+
+
+def _mark(ws: str, path: str) -> str:
+    """A marker that *path* was sealed when an undo window unsealed it: a crash in the window leaves it, the next window seals."""
+    import hashlib
+
+    name = hashlib.sha256(os.path.realpath(path).encode("utf-8")).hexdigest()[:32]
+    return os.path.join(os.path.realpath(ws), ".mind-mem-wal", "unsealed", name)
+
+
+@contextmanager
+def unsealed(ws: str, paths: Iterable[str]) -> Iterator[None]:
+    """Inside the undo window (its locks held and marked): each sealed file of *paths* in plaintext, sealed again at exit."""
+    em = _encryption_of(ws)
+    marks = {p: _mark(ws, p) for p in paths} if em is not None else {}
+    sealed = [p for p, mark in marks.items() if os.path.isfile(p) and (em.is_encrypted(p) or os.path.exists(mark))]
+    try:
+        for path in sealed:
+            os.makedirs(os.path.dirname(marks[path]), exist_ok=True)
+            open(marks[path], "w", encoding="utf-8").close()
+            em.decrypt_file_in_place(path)  # its lock is the window's: encryption takes it through the held-aware file_lock
+        yield
+    finally:
+        for path in sealed:
+            if os.path.isfile(path):
+                em.encrypt_file(path)
+            if os.path.exists(marks[path]):
+                os.remove(marks[path])

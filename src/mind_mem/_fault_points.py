@@ -10,8 +10,9 @@ The points: ``after_journal`` (the undo journal line is fsynced),
 ``after_stamp`` (the write ids are stamped), ``after_replace`` (the file is
 replaced), ``after_row_write`` (a Postgres row write inside its transaction),
 ``between_ops``, ``post_checks``, ``after_status`` (the proposal says
-``applied``, the journal is not sealed yet) and ``undo_file`` (the undo put
-back one more file or one Postgres transaction).
+``applied``, the journal is not sealed yet), ``undo_plan`` (the undo decided,
+before its first write) and ``undo_file`` (the undo put back one more file or
+one Postgres transaction).
 """
 
 from __future__ import annotations
@@ -19,7 +20,17 @@ from __future__ import annotations
 from collections.abc import Callable
 
 POINTS = frozenset(
-    {"after_journal", "after_stamp", "after_replace", "after_row_write", "between_ops", "post_checks", "after_status", "undo_file"}
+    {
+        "after_journal",
+        "after_stamp",
+        "after_replace",
+        "after_row_write",
+        "between_ops",
+        "post_checks",
+        "after_status",
+        "undo_plan",
+        "undo_file",
+    }
 )
 _ARMED: Callable[[str], None] | None = None
 

@@ -9,7 +9,9 @@ same-content write by another door, or a door write between two writes of
 the apply to one record, was undone too (B31, B32).
 
 For each record R the apply writes, keyed by ``(where, id)`` (``where`` is the
-file's real path on Markdown and ``""`` for a Postgres row), the journal holds:
+file's path relative to the workspace on Markdown, so an undo in a copied
+folder never writes the original one, and ``""`` for a Postgres row), the
+journal holds:
 
 * ``before``: R's text (Markdown) or row (Postgres), or ``None`` when absent,
   read from the live record at the apply's FIRST write of R, under that
@@ -154,23 +156,25 @@ def capture_file(
     trail: int = 0,
 ) -> None:
     """Under the file lock, before the stamp and the replace: journal each changed record of *real* (fsynced)."""
-    from .apply_writes import _digest
+    from .apply_writes import digest_of
 
     state = _state()
     if not in_op_span() or state is None:
         return
     mirror: dict[tuple[str, str], dict[str, Any]] = state.setdefault("mirror", {})
     path = str(state["journal"])
+    where = os.path.relpath(real, os.path.realpath(str(state.get("ws") or os.path.dirname(os.path.dirname(path)))))  # DC1
     if real not in state.setdefault("files_seen", set()):  # the apply's first write of this file
         state["files_seen"].add(real)
-        _append(path, {"k": "file", "where": real, "created": not existed, "trail": trail})
+        _append(path, {"k": "file", "where": where, "created": not existed, "trail": trail})
     for bid in sorted(new_wids.keys() | (before.keys() - after.keys())):
         key = (real, bid)
-        line: dict[str, Any] = {"k": "cap", "where": real, "id": bid, "wrote": _digest(after.get(bid)), "wrote_wid": new_wids.get(bid, "")}
+        line: dict[str, Any] = {"k": "cap", "where": where, "id": bid, "wrote": digest_of(bid, after.get(bid))}
+        line["wrote_wid"] = new_wids.get(bid, "")
         prior = mirror.get(key)
         if prior is None:
             line.update(first=True, before=before.get(bid), before_wid=live_wids.get(bid, ""))
-        elif live_wids.get(bid, "") != prior["wrote_wid"] or _digest(before.get(bid)) != prior["wrote"]:
+        elif live_wids.get(bid, "") != prior["wrote_wid"] or digest_of(bid, before.get(bid)) != prior["wrote"]:
             line["foreign"] = True  # another writer wrote the record between two writes of this apply (B32)
         _append(path, line)
         mirror[key] = {"wrote": line["wrote"], "wrote_wid": line["wrote_wid"]}
@@ -209,7 +213,7 @@ def load(path: str) -> Journal | None:
             if line.get("created", True):
                 created.add(str(line.get("where")))
         elif kind == "cap":
-            key = (str(line["where"]), str(line["id"]))
+            key = (str(line["where"]), str(line.get("id", line.get("block_id"))))
             old = records.get(key)
             if old is None:
                 records[key] = Record(
@@ -297,3 +301,39 @@ def mark_sealed(snap_dir: str, status: str) -> None:
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(data, handle, sort_keys=True, default=str)
     os.replace(tmp, path)
+
+
+def reopen(ws: str, journal: Journal, door: str) -> str:
+    """Before an operator rollback's first write: its journal goes back into the WAL folder, ``undo_pending``, fsynced (N1).
+
+    A crash inside the rollback then leaves a pending journal that the next replay or
+    ``mm apply-undo`` completes, and ``mm record-integrity`` names until it is settled.
+    Only the Markdown records are written; the Postgres rows stay in ``apply_undo``.
+    """
+    folder = os.path.join(os.path.realpath(ws), _WAL_DIR)
+    ensure_wal_dir(folder)
+    token = f"{door}-{os.getpid()}-{journal.snap_id}"
+    path = journal_path(ws, token)
+    lines: list[dict[str, Any]] = [{**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door}]
+    for where in sorted(set(journal.trails) | set(journal.created_files)):
+        lines.append({"k": "file", "where": where, "created": where in journal.created_files, "trail": journal.trails.get(where, 0)})
+    for rec in journal.records.values():
+        if rec.where:
+            fields = {k: v for k, v in vars(rec).items() if k not in ("where", "block_id")}
+            lines.append({"k": "cap", "where": rec.where, "id": rec.block_id, "first": True, **fields})
+    lines.append({"k": "status", "status": UNDO_PENDING, "at": _now(), "door": door})
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(line, sort_keys=True, default=str) + "\n" for line in lines))
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
+    return path
+
+
+def close_rollback(path: str, snap_dir: str, status: str) -> None:
+    """Close a rollback's journal: the sealed state says *status*; the journal moves into the snapshot (kept, not deleted)."""
+    set_status(path, UNDONE if status == "rolled_back" else status)
+    if status == "rolled_back":
+        mark_sealed(snap_dir, status)
+    shutil.move(path, os.path.join(snap_dir, f"ROLLBACK_JOURNAL-{os.path.basename(path)}"))
