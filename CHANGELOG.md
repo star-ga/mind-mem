@@ -208,69 +208,50 @@ All notable changes to MIND-Mem are documented in this file.
   snapshot takes an id that no other apply holds, in its folder and on its
   Postgres schema (`<UTC second>`, or `<UTC second>-<n>` for a later apply in
   the same second); `rollback` and `rollback_proposal` accept both forms. A
-  failed apply puts back only the records that apply wrote, and every other
-  record, also one that another folder or door wrote during the apply, stays
-  byte-identical. On the Postgres store the restore touches only the rows the
-  apply wrote; before, a rollback there deleted every row of the store. On the
-  Markdown store the restore rebuilds each file of the apply's snapshot from
-  its copy and keeps each record another door added, changed or removed in it
-  meanwhile; the failed op's WAL copy is undone the same way, and a new file
-  that holds another door's record is kept. The apply's own direct file edits
-  (`insert_after_block`, `replace_range`) go back record by record. A write
-  that the store refuses is not counted as landed, and the RESTORE record of a
-  failed apply on Markdown names only the records that apply withdrew. Each
-  write of an apply notes the digest of the record as it left it; a record the
-  failed apply wrote that another door then wrote again or removed keeps that
-  door's write, and the reply and the RESTORE record (`kept_later_writes`) name
-  it. This holds also when the other door wrote the same content again: on
-  Postgres the restore compares the transaction that wrote the row, and on
-  Markdown the other door's `write_block` reports its write to the running
-  apply. From the read of those records through the restore, the failed apply
-  holds the locks that a write of them takes (on Markdown the file locks; on
-  Postgres the write gate), so a door that writes meanwhile waits and the
-  RESTORE record names every record the restore kept. When those locks are not
-  free within 30 s, nothing is restored: the reply says so, the receipt reads
-  `restore_pending`, the proposal `deferred`, and the snapshot is kept for a
-  retry with `restore_snapshot`; before, the restore ran without the locks and
-  its RESTORE record could miss a name. On Postgres the RESTORE
-  record names the rows the restore removed (`withdrawn_block_ids`) and put
-  back (`reinstated_block_ids`, `reinstated_count`). The orphan sweeps of a
-  failed apply remove only the files that the apply itself created, and never
-  a lock file or the deletion journal: before, a lock file another process held
-  and a deletion journal another door's first deletion created were removed.
-  A crash replay of the WAL puts back only the records the crashed op
-  wrote, that still hold what it wrote and that no other door wrote after it;
-  every other record of the file stays. A door that wrote the same content
-  again is seen too: the entry names the crashed apply's watch, to which the
-  other door's `write_block` reports its write. A pending WAL entry written by
-  5.0.3 lists no records: its file goes back from the entry's copy, as in
-  5.0.3, only when no door wrote the file after the entry began, that is when
-  every record that its op does not name is as the copy holds it, no write of
-  the file has marked the entry (each write of a `.md` file through the
-  store's atomic write marks every pending 5.0.3 entry of that file, also when
-  it rewrites a record of the crashed op), and the file was last written
-  within 30 s of the entry's start. Otherwise the replay refuses it, writes
-  the reason, which names the file, into the entry (`replay_refused`), keeps
-  it pending and does not count it as replayed.
+  failed apply, its retry, a crash replay and an operator rollback undo an
+  apply in one way on both stores. Each record goes back to the state it had
+  just before the apply first wrote it, and only if it still holds exactly what
+  the apply wrote, with no other write since the apply's first write of it.
+  Every other record stays as it is. The reply and the RESTORE record name each
+  record that was kept, with the reason (`changed`, `removed`,
+  `rewritten_same_content`, `foreign_between`, `wid_unknown`); the RESTORE
+  record has the same form on both stores. The apply journals each record as
+  it stood at its first write of it, under that write's lock (on Markdown a
+  line written and synced before the file is replaced; on Postgres a row in the
+  write's own transaction). A record write gets a new write id (on Postgres
+  the row's transaction id, on Markdown a random id kept beside the file), so a
+  write of the same content is a new write. The undo never copies a file and
+  never takes a record from a snapshot copy. The orphan sweeps of a failed
+  apply remove only a file that the apply itself created and that then holds
+  no record, and never a lock file or the deletion journal.
+  When a failed apply cannot take its locks in time, nothing is restored. The
+  undo stays pending and runs again at the next apply in the workspace or with
+  `mm apply-undo <workspace> <snapshot>`. It keeps every write made after the
+  failure. The receipt reads `restore_pending` and the proposal `deferred`
+  until it ran.
+  `restore_snapshot` now undoes only an apply that its snapshot records (a
+  pending undo); for any other snapshot it refuses and names the explicit
+  rewind (`rewind_snapshot`, or `store.restore` under a RESTORE admission).
+  The commit point of an apply is its proposal's `applied` status line: a
+  crash after it keeps the apply, a crash before it is undone by the replay.
+  `mm wal-replay` takes the workspace and database apply locks, or refuses.
+  A pending write-ahead entry written by 5.0.3 is never written back
+  automatically. It closes with no write when its file still equals its copy
+  record by record. Otherwise it stays pending with the differing records
+  named, and `mm wal-status` and `mm wal-resolve` show and settle it
+  (`--keep-live`, or `--restore <id>=<live digest>`, a compare-and-set).
+  `mm record-integrity` and every apply reply name each such entry and each
+  pending undo until it is settled.
 - An operator rollback (`rollback`, MCP `rollback_proposal`, REST
-  `/v1/rollback_proposal`) takes back only what its apply left. A successful
-  apply writes `APPLIED_STATE.json` into its snapshot: the ids it landed with a
-  digest of each and, on the Markdown store, a digest of each file the restore
-  rewrites or removes. On Postgres the rollback deletes the rows the apply
-  created and puts back the before-image of each row it rewrote; every other
-  row stays. Before, the rows the apply created stayed active there while the
-  rollback reported success. The rollback is refused with its reason, and
-  changes nothing, when a record the apply landed, or on Markdown a file the
-  restore rewrites or removes, changed after the apply (a later apply or
-  another door wrote it); when the apply changed nothing; and when the
-  snapshot has no `APPLIED_STATE.json` (a snapshot taken before 5.0.4; restore
-  it by hand). On Markdown an older apply on the same file can be rolled back
-  once the later apply is rolled back. A rollback waits for the same workspace
-  and database locks as an apply, and from its check through its restore it
-  holds the locks that a write of what it restores takes (on Markdown the file
-  locks; on Postgres a write gate that every row write and delete waits for),
-  so no door writes in between; a file another door creates meanwhile is not
-  removed.
+  `/v1/rollback_proposal`) is all or nothing. If any record that the apply
+  wrote has changed since, also to the same content, the rollback is refused,
+  names the records and changes nothing. It is also refused when the apply
+  changed nothing and when the snapshot does not record its apply (a snapshot
+  taken before 5.0.4). An unrelated record in the same file no longer blocks a
+  rollback. A rollback waits for the same workspace and database locks as an
+  apply, and from its check through its writes it holds the locks that a write
+  of those records takes (on Markdown the file locks; on Postgres a write gate
+  that every row write and delete waits for), so no door writes in between.
 - The status write of a proposal (apply, reject, rollback) takes the lock that
   staging takes. Before, it took another lock file, and a proposal staged
   during a status write was lost while its caller was told it was staged. The
@@ -280,6 +261,14 @@ All notable changes to MIND-Mem are documented in this file.
   place and no row changes. A Postgres delete whose journal write fails now
   fails, and the row stays; before, the error was dropped and the deleted
   content was journaled nowhere.
+- Every door of mind-mem that changes a record writes create-only or
+  compare-and-set. The check runs inside the store's write, under the write's
+  own lock (the file lock on Markdown, the row lock on Postgres). A door whose
+  read is out of date gets a refusal that names the record: re-extract lists it
+  under `refused`, `DELETE /memories/{id}` answers 409, `POST /clear` and the
+  MCP `delete_memory_item` tool name it, and the signal and archive sweeps keep
+  and name it. `write_block` and `delete_block` called directly with no
+  expectation keep their documented replace and remove behavior.
 - `update_field`, `append_list_item` and `supersede_decision` inside an apply,
   the `mm anchor` re-stamp and the relation-signal approval write a block only
   while the stored record still has the digest (every field, lists included)
