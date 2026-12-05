@@ -70,7 +70,9 @@ def verified_records(ws: str, proposal: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for op in proposal.get("Ops", []):
         if op.get("op") in ("append_block", "supersede_decision"):
-            for block in parse_blocks(op.get("new_block") or op.get("patch") or ""):
+            for i, block in enumerate(parse_blocks(op.get("new_block") or op.get("patch") or "")):
+                if op.get("op") == "supersede_decision" and i == 0 and op.get("target"):
+                    block = {**block, "Supersedes": str(op["target"])}  # the op points the successor at what it retired
                 if block.get("_id"):
                     out.append({"block_id": str(block["_id"]), "record_digest": verify_readback(store, block), "verified": True})
     return out
