@@ -4,13 +4,16 @@
 One run: a fresh workspace (Markdown, encrypted Markdown or a Postgres
 schema) with four ``Lineage`` records and one sentinel record. Door workers
 are separate processes (a ``spawn`` pool), so the file locks and row locks
-they meet are real. The apply runs in the test process with one fault chosen
-by the seed: none, an op failure at op k, a post-check failure, a status-write
-failure, or a busy undo window (another process or session holds a lock the
-undo needs, then ``mm apply-undo`` retries). Door writes land in the windows
-the seed picks: before the apply, between its ops, during the post-checks,
-inside the undo window (they wait for its locks), and after it. A committed
-apply may get a same-content door write and then an operator rollback.
+they meet are real. The apply runs in the test process with one fault, by
+``seed % 8`` so every 8 seeds run each one (F9): none, an op failure at op k,
+a post-check failure, a status-write failure, a busy undo window (another
+process or session holds a lock the undo needs, then ``mm apply-undo``
+retries), a crash, or a forced rollback (no door writes the apply's records
+between its ops or in its post-checks, so the rollback must succeed). Door
+writes land in the windows the seed picks: before the apply, between its
+ops, during the post-checks, inside the undo window (they wait for its
+locks), and after it. A committed apply may get a same-content door write
+and then an operator rollback.
 
 :func:`run` returns ``(history, final lineages, violations)`` with the
 violations of :mod:`write_class.lineage_oracle`.
@@ -30,10 +33,19 @@ from typing import Any
 RECORDS = ("D-20261205-401", "D-20261205-402", "D-20261205-403", "D-20261205-404")
 SENTINEL = "D-20261205-409"
 MISSING = "D-20261205-499"
-FAULTS = ("none", "none", "op_fail", "post_fail", "status_fail", "busy", "crash")
+FAULTS = ("none", "rollback", "op_fail", "post_fail", "busy", "status_fail", "crash", "rollback")
 #: The test passphrase of the encrypted leg (door processes were started before the test set it).
 PASSPHRASE = "property-suite-passphrase"
 WINDOWS = ("before", "between_ops", "post_checks", "undo_window", "after")
+
+
+def fault_of(seed: int) -> str:
+    return FAULTS[seed % len(FAULTS)]
+
+
+def same_target(rng: random.Random, nonces: dict[str, list[str]]) -> str:
+    """The record of a same-content door write after a commit: one the apply wrote; any test record for a gap-only proposal (B1)."""
+    return rng.choice(sorted(nonces) or list(RECORDS[:3]))
 
 
 def lineage(block: dict[str, Any] | None) -> list[str] | None:
@@ -106,6 +118,7 @@ def _decision(bid: str) -> dict[str, Any]:
         "Tags": "seed",
         "Sources": ["seed"],
         "Lineage": [f"seed-{bid[-3:]}"],
+        "History": [f"seed-h{bid[-3:]}"],  # a set_status op appends its nonce here; with no History list it always failed
     }
 
 
@@ -264,10 +277,10 @@ def run(ws: str, pool: Any, seed: int, marks: str, monkeypatch: Any) -> tuple[li
     from mind_mem import _fault_points, apply_engine, apply_undo, record_undo, wal_resolve
     from mind_mem.storage import get_block_store
 
-    rng = random.Random(seed)
-    fault = rng.choice(FAULTS)
+    rng, fault = random.Random(seed), fault_of(seed)
     state = _Run(ws, pool, rng, seed, marks)
-    state.deleted = fault == "crash"  # a crash run's fault point must be reached: no door deletes an op's record
+    state.deleted = fault in ("crash", "rollback")  # a crash's fault point is reached, a forced rollback's apply commits
+    state.windows -= {"between_ops", "post_checks"} if fault == "rollback" else set()
     state.doors("before")
     postgres = type(get_block_store(ws)).__name__ == "PostgresBlockStore"
     pid, nonces, gaps = stage(ws, rng, seed, fault, plain=not postgres)
@@ -328,13 +341,16 @@ def run(ws: str, pool: Any, seed: int, marks: str, monkeypatch: Any) -> tuple[li
         retried, reply = wal_resolve.apply_undo(ws, snap)
         kept = sorted(state.undone[-1].kept) if state.undone else []
         state.history.append({"kind": "retry", "snap": snap, "ok": retried, "kept": kept, "reply": reply})
-    elif outcome == "committed" and rng.random() < 0.7:
-        if rng.random() < 0.5:
-            state.history.append(door((ws, "same", rng.choice(sorted(nonces)), "same")))
+    elif outcome == "committed" and (fault == "rollback" or rng.random() < 0.7):
+        if fault != "rollback" and rng.random() < 0.5:
+            state.history.append(door((ws, "same", same_target(rng, nonces), "same")))
         ts = os.path.basename(os.path.dirname(message.split("Receipt: ", 1)[1].strip()))
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
             rolled = apply_engine.rollback(ws, ts, reason="property suite rollback")
-        state.history.append({"kind": "rollback", "snap": f"s{seed}", "ok": bool(rolled), "kept": []})
+        event = {"kind": "rollback", "snap": f"s{seed}", "ok": bool(rolled), "kept": [], "forced": fault == "rollback"}
+        state.history.append({**event, "reply": "" if rolled else said.getvalue()[-600:]})
+    elif fault == "rollback":  # a forced rollback's apply must commit (no door deletes, no fault): the oracle names it
+        state.history.append({"kind": "rollback", "snap": f"s{seed}", "ok": False, "kept": [], "forced": True, "reply": message})
     state.collect()  # doors the retry's or the rollback's undo window started (they waited for its locks)
     if outcome != "pending":
         state.doors("after")

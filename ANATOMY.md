@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1901 | **Est. tokens:** ~5,421,110
-**Generated:** 2026-12-05 20:58 UTC
+**Files:** 1902 | **Est. tokens:** ~5,421,495
+**Generated:** 2026-12-05 21:04 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 861 | ~2,456,044 |
+| `tests/` | 862 | ~2,456,429 |
 | `tests/fixtures/` | 9 | ~19,824 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1673,6 +1673,7 @@
 - `test_hook_installer_registry.py` (~5324 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_http_auth_fail_closed.py` (~1884 tok, huge) — v3.7.0 H4: HTTP / REST auth must fail CLOSED by default.
 - `test_http_auth_optin_not_honoured_when_auth_configured.py` (~1049 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_http_memories_etag.py` (~385 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_http_read_admission.py` (~10551 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_http_transport_audit_headers.py` (~6628 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_http_transport.py` (~6043 tok, huge) — Tests for the v3.9 HTTP transport adapter.

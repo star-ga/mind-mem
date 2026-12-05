@@ -3,7 +3,10 @@
 
 Default run: 20 seeds on Markdown and on Postgres, 4 seeds on encrypted
 Markdown. ``-m stress``: 400 seeds on each of Markdown and Postgres. Each
-failure names its seed and the JSON file of its history. The oracle is
+failure names its seed and the JSON file of its history. A seed set that ran
+in pieces (``-k``, one process each) is checked against its floor by a last
+run of the floor test with the same ``MIND_MEM_PROPERTY_STATS`` file, which
+every seed appends its counts to. The oracle is
 :mod:`write_class.lineage_oracle` (no lost write, no silent leftover,
 untouched records stay byte-identical, no stray file removal, replies name
 every kept record). The Postgres legs read ``MIND_MEM_TEST_PG_DSN`` and skip
@@ -17,15 +20,16 @@ import multiprocessing
 import os
 
 import pytest
-from write_class.harness import PASSPHRASE, make_workspace, run
+from write_class.harness import PASSPHRASE, RECORDS, fault_of, make_workspace, run, same_target
 
 _DSN = os.environ.get("MIND_MEM_TEST_PG_DSN", "")
 SEEDS = {"markdown": range(1, 21), "postgres": range(1, 21), "encrypted": range(1, 5)}
 STRESS = {"markdown": range(1000, 1400), "postgres": range(1000, 1400)}
-#: Per seed set, the least number of successful operator rollbacks and of undos that put a record back (N9):
-#: a schedule that refuses every rollback or restores nothing tests nothing, so a set below its floor fails.
-FLOORS = {"markdown": (1, 4), "postgres": (1, 4), "encrypted": (0, 1), "markdown-stress": (10, 80), "postgres-stress": (10, 80)}
+#: Per seed set, the least number of undos that put a record back (N9; measured, with a margin). The least number of
+#: successful operator rollbacks is every forced one of the set (F9): a seed set below either floor fails.
+RESTORES = {"markdown": 6, "postgres": 6, "encrypted": 1, "markdown-stress": 120, "postgres-stress": 120}
 STATS: dict[str, dict[str, int]] = {}
+_STATS_FILE = os.environ.get("MIND_MEM_PROPERTY_STATS", "")
 
 
 @pytest.fixture(scope="module")
@@ -60,11 +64,12 @@ def _one(backend: str, seed: int, pool, tmp_path, monkeypatch) -> None:
     finally:
         _drop(schema)
     meta = history[0]
-    stats = STATS.setdefault(backend + ("-stress" if seed >= 1000 else ""), {"seeds": 0, "rollbacks_ok": 0, "restores": 0, "crash": 0})
-    stats["seeds"] += 1
-    stats["rollbacks_ok"] += int(meta.get("rollbacks_ok", 0))
-    stats["restores"] += int(meta.get("restores", 0))
-    stats["crash"] += int(meta.get("fault") == "crash")
+    name = backend + ("-stress" if seed >= 1000 else "")
+    row = {"set": name, "seed": seed, "rollbacks_ok": int(meta.get("rollbacks_ok", 0)), "restores": int(meta.get("restores", 0))}
+    _add(STATS.setdefault(name, {}), row)
+    if _STATS_FILE:
+        with open(_STATS_FILE, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
     if violations:
         out = tmp_path / f"history-{backend}-{seed}.json"
         out.write_text(json.dumps({"history": history, "final": final, "violations": violations}, indent=2), encoding="utf-8")
@@ -82,13 +87,43 @@ def test_no_lost_write_and_no_silent_leftover_stress(backend, seed, pool, tmp_pa
     _one(backend, seed, pool, tmp_path, monkeypatch)
 
 
+def _add(stats: dict[str, int], row: dict) -> None:
+    for key in ("rollbacks_ok", "restores"):
+        stats[key] = stats.get(key, 0) + row[key]
+    stats["seeds"] = stats.get("seeds", 0) + 1
+
+
+def _from_file(name: str, seeds: range) -> dict[str, int]:
+    """The counts of seed set *name* from the stats file of a run in pieces (the last row of each seed)."""
+    rows: dict[int, dict] = {}
+    with open(_STATS_FILE, encoding="utf-8") as handle:
+        for line in handle:
+            row = json.loads(line)
+            if row["set"] == name and row["seed"] in seeds:
+                rows[row["seed"]] = row
+    stats: dict[str, int] = {}
+    for row in rows.values():
+        _add(stats, row)
+    return stats
+
+
 def _floor(name: str, seeds: range) -> None:
     stats = STATS.get(name, {})
+    if stats.get("seeds", 0) < len(seeds) and _STATS_FILE and os.path.isfile(_STATS_FILE):
+        stats = _from_file(name, seeds)
     if stats.get("seeds", 0) < len(seeds):
         pytest.skip(f"the whole {name} seed set did not run in this session ({stats.get('seeds', 0)} of {len(seeds)})")
-    rollbacks, restores = FLOORS[name]
-    print(f"seed set {name}: {stats}")
-    assert stats["rollbacks_ok"] >= rollbacks and stats["restores"] >= restores, f"{name} is below its floor {FLOORS[name]}: {stats}"
+    floor = (sum(1 for s in seeds if fault_of(s) == "rollback"), RESTORES[name])
+    print(f"seed set {name}: {stats}, floor {floor}")
+    assert floor[0] > 0, f"{name} has no forced rollback: its floor tests nothing"
+    assert stats["rollbacks_ok"] >= floor[0] and stats["restores"] >= floor[1], f"{name} is below its floor {floor}: {stats}"
+
+
+def test_a_gap_only_proposal_still_gets_a_same_content_target() -> None:
+    """B1: a staged proposal of gap ops only has no record nonces; the same-content door write picks a test record."""
+    import random
+
+    assert same_target(random.Random(1082), {}) in RECORDS[:3]
 
 
 @pytest.mark.parametrize("backend", sorted(SEEDS))

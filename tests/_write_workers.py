@@ -157,17 +157,23 @@ def inbox_drop_worker(args: tuple[str, str, Any]) -> str:
         return str(inbox.ingest_text_file(workspace, path))
 
 
-def other_delete_worker(args: tuple[str, str]) -> bool:
-    """``(workspace, block id)``: delete the record from a second process, under its own delete admission."""
+def other_delete_worker(args: tuple[str, ...]) -> bool:
+    """``(workspace, block id[, marks])``: delete the record from a second process, under its own delete admission.
+
+    With *marks*, the file ``marks/deleting`` says the worker is about to call ``delete_block`` (its admission is open).
+    """
     import os
 
     os.environ["MIND_MEM_SCOPE"] = "admin"
     from mind_mem.governance_gate import get_gate
     from mind_mem.storage import get_block_store
 
-    workspace, block_id = args
+    workspace, block_id, *marks = args
     with get_gate(workspace).admit_delete(block_id, rationale="removed by another door during the apply", actor="other-writer"):
-        return bool(get_block_store(workspace).delete_block(block_id))
+        store = get_block_store(workspace)
+        if marks:
+            open(os.path.join(marks[0], "deleting"), "w", encoding="utf-8").close()
+        return bool(store.delete_block(block_id))
 
 
 def other_cas_worker(args: tuple[str, str, str]) -> str:

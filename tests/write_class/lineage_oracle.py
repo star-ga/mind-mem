@@ -15,7 +15,8 @@ to JSON and read again):
 * ``{"kind": "apply", "snap", "nonces": {id: [nonce, ...]}, "outcome", "kept", "reply"}``:
   ``outcome`` is ``committed``, ``undone`` (a failed apply whose undo ran) or
   ``pending`` (its undo did not run yet); ``kept`` names the records the undo kept.
-* ``{"kind": "rollback", "snap", "ok", "kept"}``: an operator rollback.
+* ``{"kind": "rollback", "snap", "ok", "kept", "forced"}``: an operator rollback; a ``forced`` one
+  follows an apply whose records no door wrote, so it must succeed (F9).
 * ``{"kind": "retry", "snap", "ok", "kept", "reply"}``: ``mm apply-undo`` of a pending undo.
 * ``{"kind": "same", "id", "ack"}``: a same-content rewrite (a new write all the same; N9).
 * ``{"kind": "door_create", "id", "ack"}``: a created record with no lineage (an inbox drop).
@@ -76,6 +77,7 @@ def check(history: Sequence[Mapping[str, Any]], final: Mapping[str, Sequence[str
                     out.append(f"rollback of {snap} left its nonce {nonce} in {bid}")
                 elif state["outcome"] == "undone" and present and bid not in state["kept"]:
                     out.append(f"silent leftover: undone apply {snap} left nonce {nonce} in {bid}, not named kept")
+    out += [f"forced rollback of {ev['snap']} was refused: {ev.get('reply')}" for ev in history if ev.get("forced") and not ev["ok"]]
     out += _same_and_creates(history, final)
     for ev in history:  # part 5: each kept record is named in the reply the caller got
         reply = str(ev.get("reply") or "")

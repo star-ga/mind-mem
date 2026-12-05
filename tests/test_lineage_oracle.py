@@ -67,3 +67,13 @@ def test_a_lost_door_create_and_a_gap_leftover_are_violations() -> None:
     assert check_gaps([undone], "text with g7 left") and not check_gaps([undone], "clean text")
     named = {**undone, "kept": ["decisions/DECISIONS.md (text after D-1)"]}
     assert not check_gaps([named], "text with g7 left")
+
+
+def test_a_refused_forced_rollback_is_a_violation() -> None:
+    """F9: a forced rollback follows an apply no door wrote, so its refusal (or an apply that did not commit) is named."""
+    from write_class.lineage_oracle import check
+
+    apply = {"kind": "apply", "snap": "s8", "nonces": {"D-1": ["a8"]}, "outcome": "committed", "kept": []}
+    forced = {"kind": "rollback", "snap": "s8", "ok": False, "kept": [], "forced": True, "reply": "refused"}
+    assert any("forced rollback of s8 was refused" in v for v in check([apply, forced], {"D-1": ["a8"]}))
+    assert not check([apply, {**forced, "ok": True}], {"D-1": []}) and not check([apply, {**forced, "forced": False}], {"D-1": ["a8"]})

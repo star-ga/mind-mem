@@ -93,15 +93,19 @@ def test_a_compare_and_set_door_that_read_inside_the_window_is_refused(folders, 
 
 
 @pytest.mark.parametrize("folders", ["markdown", "postgres"], indirect=True)
-def test_a_delete_inside_the_window_waits_for_the_restore(folders, doors, monkeypatch):
-    path = folders[0]
+def test_a_delete_inside_the_window_waits_for_the_restore(folders, doors, tmp_path, monkeypatch):
+    path, marks = folders[0], str(tmp_path / "marks")
+    os.makedirs(marks)
     proposal_id, _new_id = _stage(path, TARGET, "alpha")
     seen = {}
 
-    def door():
-        seen["delete"] = doors.apply_async(other_delete_worker, ((path, TARGET),))
-        seen["delete"].wait(3)
-        seen["landed_in_window"] = seen["delete"].ready()
+    def door():  # measured on the row, from the moment the delete is called: a loaded host cannot pass it by being slow
+        seen["delete"] = doors.apply_async(other_delete_worker, ((path, TARGET, marks),))
+        _wait_for(os.path.join(marks, "deleting"))
+        end = time.monotonic() + 3.0
+        while time.monotonic() < end and not seen["delete"].ready() and get_block_store(path).get_by_id(TARGET) is not None:
+            time.sleep(0.05)
+        seen["landed_in_window"] = seen["delete"].ready() or get_block_store(path).get_by_id(TARGET) is None
 
     _in_the_window(monkeypatch, door)
     ok, message = _apply(path, proposal_id)
