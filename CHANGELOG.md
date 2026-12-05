@@ -218,7 +218,13 @@ All notable changes to MIND-Mem are documented in this file.
   that holds another door's record is kept. The apply's own direct file edits
   (`insert_after_block`, `replace_range`) go back record by record. A write
   that the store refuses is not counted as landed, and the RESTORE record of a
-  failed apply on Markdown names only the records that apply withdrew.
+  failed apply on Markdown names only the records that apply withdrew. Each
+  write of an apply notes the digest of the record as it left it; a record the
+  failed apply wrote that another door then wrote again or removed keeps that
+  door's write, and the reply and the RESTORE record (`kept_later_writes`) name
+  it. A crash replay of the WAL puts back only the records the crashed op
+  wrote and that still hold what it wrote; every other record of the file
+  stays.
 - An operator rollback (`rollback`, MCP `rollback_proposal`, REST
   `/v1/rollback_proposal`) takes back only what its apply left. A successful
   apply writes `APPLIED_STATE.json` into its snapshot: the ids it landed with a
@@ -233,7 +239,18 @@ All notable changes to MIND-Mem are documented in this file.
   snapshot has no `APPLIED_STATE.json` (a snapshot taken before 5.0.4; restore
   it by hand). On Markdown an older apply on the same file can be rolled back
   once the later apply is rolled back. A rollback waits for the same workspace
-  and database locks as an apply.
+  and database locks as an apply, and from its check through its restore it
+  holds the locks that a write of what it restores takes (on Markdown the file
+  locks; on Postgres a write gate that every row write and delete waits for),
+  so no door writes in between; a file another door creates meanwhile is not
+  removed.
+- The status write of a proposal (apply, reject, rollback) takes the lock that
+  staging takes. Before, it took another lock file, and a proposal staged
+  during a status write was lost while its caller was told it was staged. The
+  rollback receipt and the deletion journal also take the lock their other
+  writers take. The Postgres deletion journal keeps every deletion of an id
+  (key `(block_id, deleted_at)`); an existing journal moves to the new key in
+  place and no row changes.
 - `update_field`, `append_list_item` and `supersede_decision` inside an apply,
   the `mm anchor` re-stamp and the relation-signal approval write a block only
   while the stored record still has the digest (every field, lists included)
@@ -271,10 +288,8 @@ All notable changes to MIND-Mem are documented in this file.
   times. Existing stores open unchanged and no id is reused.
 - Known limits of this release: reads through a Postgres read replica are not
   tested, so under replication lag a read-back or a duplicate check that reads
-  the replica can see a stale view; a record that a failed apply wrote and that
-  another door then rewrote without a stale refusal goes back to its state
-  before the apply; a crash replay of the WAL still restores whole files; and on
-  Postgres the RESTORE record does not name the rows a failed apply withdrew.
+  the replica can see a stale view; and on Postgres the RESTORE record does not
+  name the rows a failed apply withdrew.
 
 ## [5.0.3] - 2026-09-14
 
