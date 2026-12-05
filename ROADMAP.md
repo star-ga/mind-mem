@@ -7714,3 +7714,12 @@ Status: BACKLOG / NOT_RUN. Reference: https://arxiv.org/abs/2612.06276 ; https:/
 Extend existing source-backed retrieval, consolidation and exact fallback for recoverable retention. Maintain authorized content/version/source-span references, provenance, access/retention/tombstones and deterministic exact recovery; route promotion is an external consumer, not durable neural state. Test stale/revoked/deleted source, missing raw history, conflicting evidence, deterministic replay and coverage/utilization. Compare plain authorized retrieval at equal quality, include I/O/cost; no unlimited lossless recall or separate store.
 
 Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; existing priorities and compiler/security/release gates prevail. Eligible native work Pure MIND; independent oracle and test/debug/verification before promotion. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
+
+
+## Governed capability filesystem — MCPFS research extension (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Reference: https://github.com/openai/mcpfs . Pin revision, license and dependency rights; demonstration results are not native results.
+
+Own authorized memory resource projection via existing MCP and record contracts: stable scoped content/version references, bounded lazy reads, exact vs normalized bytes and source lineage, per-handle immutable observation where supported, rights/retention/deletion and revocation checks on each read. No new store or write-through file side effect; no mandatory private raw persistence. Compare plain authorized retrieval vs progressive projection at matched quality/cost; test stale/revoked/deleted handle, partial read and tenant isolation.
+
+Worker: inspect HEAD, reconcile overlap, record ADOPT / MERGE / DEFER / REJECT with evidence, owner and prerequisites; existing compiler, security, release and budget gates prevail. All new implementation, tests, verification, tooling, adapters and shims Pure MIND; independent references only. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
