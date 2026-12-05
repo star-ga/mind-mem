@@ -3050,6 +3050,8 @@ raw fusion rank.
     mind-mem's interest is the one-class + conformal *pairing*.
   - **Scope.** Idea only: no code, no dependency.
 
+A truth score and a recall confidence are heuristic scores. They are never stored or shown as a calibrated predictive probability. A posterior of another product is held only as an opaque reference with its calibration scope.
+
 ## Divergent recall-path work on a long-lived research branch (opened 2026-07-22)
 
 **Operational note, not a feature.** A long-lived branch is carrying recall-path
@@ -7629,6 +7631,8 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 
 Owned work: actionable extension of existing model-signing, provenance and federation hardening work. Inventory model_signing.py, signed manifest and peer write paths, key storage/rotation, encryption and long-lived confidential data; distinguish actual deployment from source capability. Preserve canonical manifest bytes and SHA-256 identities. Introduce versioned authentication using existing approved MIND signature interfaces (ML-DSA-87 AND SLH-DSA-SHAKE-256s production profile subject to owner qualification); no bespoke crypto, duplicate signature stack or dependency on retired projects. Preserve legacy Ed25519 verification solely under explicitly scoped historical compatibility policy; do not promote historical signatures to current production trust or silently fall back. Bind model digest, manifest schema, signer, tenant/peer, role, epoch and purpose; test swapped/missing legs, wrong model/manifest, unknown/revoked keys, replay, malformed inputs and unsigned downgrade. Review key establishment and transport independently with existing protocol owners; do not claim signatures provide confidentiality. Measure signing/verification cost, manifest size, ingestion overhead and compatibility. Work starts from the existing implementation, which is inspected and reused; eligible owned work is implemented, tested, debugged and independently verified before it lands. Precise prerequisites are recorded and independent tasks continue; compiler-first, owner, security, budget and release gates prevail. No deployment or live key rotation authorized.
 
+Renewal links (2026-12-05): the inventory also covers content addressing, snapshot and audit-chain digests and retrieval provenance. Original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
+
 ## Evidence-linked mathematical knowledge and learning records (2026-12-03, Proposed)
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
@@ -7671,80 +7675,6 @@ Scope: Pure MIND migration and compiler-owned crypto qualification are prerequis
 - [ ] Inventory snapshot, content-addressing, audit-chain and retrieval provenance digests; consume versioned SHA-512 profiles through existing evidence interfaces.
 - [ ] Preserve old SHA-256 identities, tenant isolation, canonical ordering and access controls. Qualify append-only migration links, atomic updates, crash recovery, backup/restore and mixed-version replay; no silent rehash or truncation.
 - [ ] Gate tamper detection, algorithm confusion, rollback and independent parity; measure storage and retrieval overhead without weakening accuracy or security. No production migration authorized.
-
-
-## Cryptographic agility and evidence continuity (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Extend existing PQC and SHA-512 qualification, not a parallel crypto engine. New implementation and tests Pure MIND; existing owner/security/release gates prevail. No production migration authorized.
-
-Inventory content addressing, snapshot/audit-chain and retrieval provenance dependencies. Preserve original IDs and exact source fallback; consume qualified evidence renewal links, support mixed-version reads and explicitly authorized writes. Test stale cache, interrupted renewal, tombstones/retention, wrong tenant and compromised-before-renewal records. Do not replace encryption or create a second evidence engine.
-
-
-## Evidence-linked topological mathematics records (2026-12-05)
-
-Status: PROPOSED / NOT_RUN — owner-review intake. Public research reference: https://www.alphaxiv.org/pdf/2612.exotic-four-spheres-khovanov-homology; verify source, rights and exact theorem scope before adoption. External claims not admitted.
-
-Generic public-safe engineering: review existing source-linked scientific knowledge records for coefficient rings, grades, orientations, invariants, statement scope and independently issued verification receipts. Keep hypotheses and rejected or superseded results, preserve citation and access boundaries; no proof authority inferred from memory recall or graph similarity. Test stale source invalidation, exact provenance replay and authorization. No private project data, research plans or commercial code.
-
-Worker: inspect HEAD and existing contracts, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale, owner and prerequisites; preserve existing priorities and gates. Implement only eligible authorized Pure-MIND work, test/debug/independently verify and commit. NOT_RUN alone is not a blocker. No private disclosure, new spend, training, deployment or publication authorized. Documentation only.
-
-
-## Machine-native program synthesis and verified evolution (2026-12-05)
-
-Status: proposed / NOT_RUN. Research intake; no implementation or release claim.
-
-Own generic counterexample and constraint provenance: content-addressed minimized reproducer, contract/operation version, test result, source lineage, access/retention and revocation. Store proposed versus independently accepted constraints separately; replay exact failure and invalidate stale evidence on version changes. Test deduplication, false attribution and access boundaries; memory retrieval is not proof or execution authority.
-
-Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with rationale and prerequisites; preserve active priorities and existing approval gates. Eligible native work Pure MIND; independently verify before promotion. No training, spend, deployment or publication authorized.
-
-
-## Deterministic epistemic intelligence — EpICL research (2026-12-05)
-
-Status: PROPOSED / NOT_RUN. Reference: https://arxiv.org/abs/2612.04473 ; https://github.com/ElSacho/EpICL . Tabular findings do not establish generalization. Pin source/version and code/data/weight rights separately.
-
-Extend existing epistemic status and truth-score interoperability, not a replacement scoring system. Store governed posterior references, context/model/algorithm/calibration digests, assumptions, latent vs predictive scope, sample lineage, revocation and retention; separate heuristic truth scores from calibrated predictive probabilities. Test stale evidence, source corrections, incompatible scopes, deduplication and access; no memory recall as proof.
-
-Worker: inspect HEAD, reconcile overlapping contracts, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; preserve existing priorities and compiler/security/release gates. Eligible native work Pure MIND; independently verify, test/debug and commit eligible authorized work only. No new training, spending, deployment or publication authorized.
-
-
-## Adaptive memory routing — Ark research extension (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Reference: https://arxiv.org/abs/2612.06276 ; https://github.com/goombalab/ark . Pin upstream revision and artifact rights before reuse; reported results are not native results.
-
-Extend existing source-backed retrieval, consolidation and exact fallback for recoverable retention. Maintain authorized content/version/source-span references, provenance, access/retention/tombstones and deterministic exact recovery; route promotion is an external consumer, not durable neural state. Test stale/revoked/deleted source, missing raw history, conflicting evidence, deterministic replay and coverage/utilization. Compare plain authorized retrieval at equal quality, include I/O/cost; no unlimited lossless recall or separate store.
-
-Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; existing priorities and compiler/security/release gates prevail. Eligible native work Pure MIND; independent oracle and test/debug/verification before promotion. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
-
-
-## Governed capability filesystem — MCPFS research extension (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Reference: https://github.com/openai/mcpfs . Pin revision, license and dependency rights; demonstration results are not native results.
-
-Own authorized memory resource projection via existing MCP and record contracts: stable scoped content/version references, bounded lazy reads, exact vs normalized bytes and source lineage, per-handle immutable observation where supported, rights/retention/deletion and revocation checks on each read. No new store or write-through file side effect; no mandatory private raw persistence. Compare plain authorized retrieval vs progressive projection at matched quality/cost; test stale/revoked/deleted handle, partial read and tenant isolation.
-
-Worker: inspect HEAD, reconcile overlap, record ADOPT / MERGE / DEFER / REJECT with evidence, owner and prerequisites; existing compiler, security, release and budget gates prevail. All new implementation, tests, verification, tooling, adapters and shims Pure MIND; independent references only. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
-
-## OMR-1/5 — revision-linked mathematical evidence (2026-12-05)
-
-Status: PROPOSED / NOT_RUN. Public research source: https://github.com/openai/math/tree/231fff3d84657fd4e36282e32c099d048bbe6b68. Source claims only. Extend existing evidence-linked math/topology and versioned memory records, not a parallel registry: immutable source revision/path/hash, independent derivation IDs, statement/assumption and receipt references, observed versus reviewed cursor, supersession/withdrawal tombstones and dependency impact. Keep historical snapshots addressable and proof-status authority with MIND Math. Test duplicate/reordered updates, stale assumptions, one-path withdrawal, interrupted sync and unauthorized mutation. No upstream proofs automatically admitted.
-
-Review ADOPT / MERGE / DEFER / REJECT against existing contracts and concrete gaps; all eligible native implementation Pure MIND. Preserve existing priorities, compiler/proof gates, licensing and governance; no new spending, training, release or deployment authorized.
-
-## DRFC — Dendritic Resonance Field Computing (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Research source: https://doi.org/10.1038/s41467-026-77929-8 ; reference https://github.com/BICLab/Dendritic-Foundation-Model/tree/ff6d6a3feac0eafd3fb26441087c2e7db6724d8f . Audit rights, scope and dependencies; independent Pure-MIND implementation only.
-
-Extend ARMR governed source-backed memory with opaque versioned compartment references, exact source fallback, epoch/ACL/TTL/tombstone validation and accepted-only checkpoint receipts. Neural compartment state is lossy, not authoritative memory; no second store or raw private tensor export. Test stale topology, revoked source, conflict, rollback and replay.
-
-Worker: inventory HEAD and existing contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze fixtures and independently verify eligible authorized work, test/debug and commit. Existing priorities, compiler, security, architecture and release gates prevail. No training, spend, deployment or publication authorized; no claimed upstream performance transfer.
-
-## EMTR — Earth–Moon Temporal Resonance research extension (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Literature-based TPRC/DRFC extension, not new observational evidence. Public references: https://doi.org/10.1002/2017JA024018 ; https://doi.org/10.1029/2024GL110129 ; https://spdf.gsfc.nasa.gov/research/lunasox/Data_browser.html . Pin versions and rights. Transient ULF temporal conversion is a hypothesis only; no reverse-time or intentional-origin claim.
-
-MERGE into existing evidence-linked scientific memory: immutable authorized source/dataset/event/model/review references, calibration and revision lineage, invalidation and null/inconclusive observations. Preserve source rights and bounded access, no duplicate scientific registry or inferred claim promotion.
-
-Worker: inventory HEAD and contracts; record ADOPT/MERGE/DEFER/REJECT, exact blockers and owner; independently verify eligible authorized Pure-MIND work, test/debug and commit. Existing gates prevail. No training, spend, physical experiments, deployment or publication authorized.
 
 
 ## Evidence-linked polynomial mathematics records (2026-12-05)
