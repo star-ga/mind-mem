@@ -175,6 +175,7 @@ def send_message(
     """
     # Lazy imports — storage/index factories are heavy; keep module import
     # cheap so test collection that only touches block-building stays fast.
+    from .block_create import create_block
     from .governance_gate import get_gate
     from .pipeline_hash import stamp_transform_hash
     from .storage import get_block_store
@@ -196,7 +197,8 @@ def send_message(
         actor=f"agent:{sender}" if sender else "agent",
         metadata={"to": to, "subject": subject or ""},
     ):
-        written_id = store.write_block(stamped)
+        create_block(store, stamped)  # create-only: a message never replaces a record under its id
+        written_id = block_id
 
     if reindex:
         # Only the markdown corpus needs an explicit index rebuild for the
