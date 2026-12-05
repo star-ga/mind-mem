@@ -36,6 +36,8 @@ from typing import Any
 from .block_cas import record_digest
 
 STATE_FILE = "APPLIED_STATE.json"
+#: Seconds a rollback waits for the workspace apply lock.
+ROLLBACK_LOCK_WAIT = 30.0
 _KEPT_LIVE = ("mind-mem.json", ".spec_binding.json")  # a restore keeps these live (apply_engine._live_config_kept)
 
 
@@ -144,7 +146,7 @@ def holding_apply_locks(fn: Callable[..., bool]) -> Callable[..., bool]:
 
         with ExitStack() as held:
             try:
-                held.enter_context(FileLock(_get_workspace_lock_path(os.path.realpath(ws)), timeout=30.0))
+                held.enter_context(FileLock(_get_workspace_lock_path(os.path.realpath(ws)), timeout=ROLLBACK_LOCK_WAIT))
                 held.enter_context(_database_apply_lock(_store_for(os.path.realpath(ws)), APPLY_LOCK_WAIT))
             except (LockTimeout, OSError) as exc:
                 print(f"ERROR: refusing rollback: an apply holds the lock ({exc})")

@@ -147,3 +147,17 @@ def test_two_applies_in_one_second_get_two_snapshots_and_roll_back_apart(folders
     assert _status(path_a, first) is None and _status(path_a, TARGET) == "active"
     if len(folders) == 2:  # Postgres: the other folder's apply stands
         assert _status(path_b, second) == "active" and _status(path_b, OTHER) == "superseded"
+
+
+@pytest.mark.parametrize("folders", ["markdown"], indirect=True)
+def test_a_rollback_waits_for_a_running_apply_and_then_refuses(folders, monkeypatch) -> None:
+    from mind_mem import apply_state
+    from mind_mem.mind_filelock import FileLock
+
+    path = folders[0]
+    ts, new_id = _applied(path, TARGET, "alpha")
+    monkeypatch.setattr(apply_state, "ROLLBACK_LOCK_WAIT", 0.5)
+    with FileLock(apply_engine._get_workspace_lock_path(os.path.realpath(path)), timeout=5.0):  # an apply is running
+        ok, out = _rollback(path, ts)
+    assert not ok and "an apply holds the lock" in out, out
+    assert _status(path, new_id) == "active"
