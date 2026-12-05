@@ -28,6 +28,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
+from ._fault_points import fire
+
 #: Seconds an apply waits for another apply on the same database.
 APPLY_LOCK_WAIT = 120.0
 #: Seconds a row write or delete waits while an operator rollback holds the write gate.
@@ -146,9 +148,10 @@ def run_apply(store: Any, apply: Callable[[], tuple[bool, str]], *, wait: float 
 
 def before_row_write(conn: Any, schema: str, block_id: str) -> None:
     """Inside ``PostgresBlockStore.write_block``: write gate, row lock, expectation check, then the apply's journal capture."""
-    from .block_cas import check_row_expect, current_expectation, lock_row
+    from .block_cas import check_row_expect, current_expectation, lock_row, refuse_unconditional
     from .undo_journal_pg import _snap_id, capture_before
 
+    refuse_unconditional(block_id)
     hold_write_gate(conn, schema)
     if current_expectation(block_id) is not None or _snap_id() is not None:
         row = lock_row(conn, schema, block_id)
@@ -158,10 +161,11 @@ def before_row_write(conn: Any, schema: str, block_id: str) -> None:
 
 def before_row_delete(cur: Any, schema: str, block_id: str) -> None:
     """Inside ``PostgresBlockStore.delete_block``: write gate, row lock, expectation check, journal capture (the delete leaves ABSENT)."""
-    from .block_cas import check_row_expect, current_expectation, lock_row
+    from .block_cas import check_row_expect, current_expectation, lock_row, refuse_unconditional
     from .block_store_postgres import _sql
     from .undo_journal_pg import _snap_id, capture_before
 
+    refuse_unconditional(block_id)
     hold_write_gate(cur, schema)  # a rollback's restore window holds it alone
     snap_id = _snap_id()
     if current_expectation(block_id) is None and snap_id is None:
@@ -181,6 +185,7 @@ def write_row(conn: Any, schema: str, block_id: str, sql: Any, params: Any) -> N
     before_row_write(conn, schema, block_id)
     conn.execute(sql, params)
     capture_after(conn, schema, block_id)
+    fire("after_row_write")  # inside the write's transaction: a crash here lands nothing
 
 
 def write_gate_key(schema: str) -> str:

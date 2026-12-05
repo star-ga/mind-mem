@@ -17,6 +17,7 @@ import warnings
 from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
+from ._fault_points import fire
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .apply_writes import note_file_write
 from .block_cas import check_file_expect
@@ -589,6 +590,7 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
         os.replace(tmp_path, path)
+        fire("after_replace")
     except Exception:
         try:
             os.unlink(tmp_path)

@@ -39,6 +39,7 @@ from contextlib import AbstractContextManager, ExitStack, contextmanager, nullco
 from dataclasses import dataclass, field
 from typing import Any
 
+from ._fault_points import fire
 from .observability import get_logger
 from .undo_journal import Journal, Record
 
@@ -257,6 +258,7 @@ def undo_records(
                 by_file.setdefault(rec.where, []).append(rec)
             for where, recs in sorted(by_file.items()):
                 _execute_pg(target, recs) if where == "" else _execute_md(where, recs, journal.trails.get(where))
+                fire("undo_file")
             _removed, kept_files = _created_files(journal)
     if kept or kept_files:
         _log.warning("undo_kept_records", snap_id=journal.snap_id, kept=sorted(kept), kept_files=kept_files)

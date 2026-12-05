@@ -161,6 +161,35 @@ def current_expectation(block_id: str) -> str | None:
     return expect[1] if expect is not None and expect[0] == str(block_id) else None
 
 
+#: Set to ``1`` (by the door tests, :func:`strict_doors`): a store write or delete with no expectation raises.
+STRICT_ENV = "MIND_MEM_STRICT_DOORS"
+
+
+class UnconditionalWriteError(BlockStoreError):
+    """Strict door mode: a write or delete carried no expectation (neither create-only nor compare-and-set)."""
+
+    def __init__(self, block_id: str) -> None:
+        super().__init__(f"block {block_id!r}: a write or delete with no expectation in strict door mode")
+        self.block_id = block_id
+
+
+@contextmanager
+def strict_doors() -> Iterator[None]:
+    """Strict door mode for this process and its children: every unconditional store write or delete raises."""
+    old = os.environ.get(STRICT_ENV)
+    os.environ[STRICT_ENV] = "1"
+    try:
+        yield
+    finally:
+        os.environ.pop(STRICT_ENV) if old is None else os.environ.__setitem__(STRICT_ENV, old)
+
+
+def refuse_unconditional(block_id: str) -> None:
+    """In strict door mode, raise :class:`UnconditionalWriteError` when *block_id*'s write or delete has no expectation."""
+    if current_expectation(block_id) is None and os.environ.get(STRICT_ENV) == "1":
+        raise UnconditionalWriteError(block_id)
+
+
 def _check(block_id: str, expect: str, stored: Mapping[str, Any] | None) -> None:
     if expect == ABSENT:
         if stored is not None:
@@ -171,6 +200,7 @@ def _check(block_id: str, expect: str, stored: Mapping[str, Any] | None) -> None
 
 def check_file_expect(store: Any, path: str, block_id: str) -> None:
     """Inside a Markdown write or delete, under the file lock of *path*: refuse when the record does not meet the expectation."""
+    refuse_unconditional(block_id)
     expect = current_expectation(block_id)
     if expect is None:
         return

@@ -25,6 +25,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Optional
 
+from ._fault_points import fire
+
 # Import block parser from same directory
 from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks
@@ -2119,6 +2121,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: op failure"], delta, f"Op {i} failed: {msg}")
                     raise ApplyAborted(i, reply, stage=STAGE_OP)
 
+                fire("between_ops")
                 # Track actually modified files for accurate rollback scope
                 if filepath:
                     actually_modified_files.add(filepath)
@@ -2138,6 +2141,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
             # shape structurally, so the next branch added here cannot quietly
             # put a rollback back outside the scope.
             print("\n--- Post-checks ---")
+            fire("post_checks")
             ok, post_report = check_preconditions(ws)
             for r in post_report:
                 print(f"  {r}")
@@ -2167,6 +2171,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                 why = f"Proposal status could not be recorded as applied in {source_file}; rolled back"
                 _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: proposal status could not be recorded"], delta, why)
                 raise ApplyAborted(None, reply, stage=STAGE_STATUS)
+            fire("after_status")
             commit_apply(snap_dir)  # the commit point passed: the journal is sealed into the snapshot, never undone by a replay
     except ApplyAborted as aborted:
         # The rollback, the receipt, the proposal status and the WAL entry were

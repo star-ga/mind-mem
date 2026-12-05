@@ -23,6 +23,8 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+from ._fault_points import fire
+
 _HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 _NEXT = re.compile(r"^\[[A-Z]+-")
 #: Ids named in a reply; the RESTORE record holds them all.
@@ -83,7 +85,9 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
     new_wids = {bid: write_ids.new_id() for bid in sorted(changed & after.keys())}
     trail = len(before_text) - len(before_text.rstrip("\n"))
     undo_journal.capture_file(real, existed, before, after, write_ids.read(real), new_wids, trail)  # (1) journal line, fsynced
+    fire("after_journal")
     write_ids.stamp(real, new_wids, changed - after.keys())  # (2) write ids; (3) the caller replaces the file
+    fire("after_stamp")
 
 
 def note_kept(ids: Iterable[str]) -> list[str]:
