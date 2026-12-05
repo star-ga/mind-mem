@@ -1,0 +1,242 @@
+{
+ "src/mind_mem/agent_messaging.py::send_message::create_block": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/anchoring.py::restamp_unanchored::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/apply_engine.py::_op_append_block::create_new_blocks": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/apply_engine.py::_op_append_list_item::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/apply_engine.py::_op_insert_after_block::_atomic_write": {
+  "class": "APPLY_FILE_OP",
+  "count": 1,
+  "reason": "apply file op under FileLock, journaled by the capture hook"
+ },
+ "src/mind_mem/apply_engine.py::_op_replace_range::_atomic_write": {
+  "class": "APPLY_FILE_OP",
+  "count": 1,
+  "reason": "apply file op under FileLock, journaled by the capture hook"
+ },
+ "src/mind_mem/apply_engine.py::_op_supersede_decision::create_new_blocks": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/apply_engine.py::_op_supersede_decision::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/apply_engine.py::_op_update_field::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/apply_engine.py::rewind_snapshot::restore": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission"
+ },
+ "src/mind_mem/bench/ab_seed.py::write_seed::create_block": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/bench/eval_adapters.py::_seed_governed::create_block": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/block_cas.py::delete_unchanged::delete_block": {
+  "class": "PRIMITIVE",
+  "count": 1,
+  "reason": "the compare-and-set primitive sets the expectation the store checks under its lock"
+ },
+ "src/mind_mem/block_cas.py::write_unchanged::write_block": {
+  "class": "PRIMITIVE",
+  "count": 1,
+  "reason": "the compare-and-set primitive sets the expectation the store checks under its lock"
+ },
+ "src/mind_mem/block_create.py::InnerCreateMixin.create_block::create_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "create mixin delegates to the inner or primary store"
+ },
+ "src/mind_mem/block_create.py::MarkdownCreateMixin.create_block::write_block": {
+  "class": "PRIMITIVE",
+  "count": 1,
+  "reason": "the create primitive: write_block under the ABSENT expectation"
+ },
+ "src/mind_mem/block_create.py::PrimaryCreateMixin.create_block::create_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "create mixin delegates to the inner or primary store"
+ },
+ "src/mind_mem/block_create.py::ShardedCreateMixin.create_block::create_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "create mixin delegates to the inner or primary store"
+ },
+ "src/mind_mem/block_create.py::create_block::write_block": {
+  "class": "PRIMITIVE",
+  "count": 1,
+  "reason": "the create primitive: write_block under the ABSENT expectation"
+ },
+ "src/mind_mem/block_create.py::create_verified::create_block": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only then read back"
+ },
+ "src/mind_mem/block_store.py::MarkdownBlockStore.delete_block::_atomic_write": {
+  "class": "PRIMITIVE",
+  "count": 1,
+  "reason": "the store write or delete itself, under its file lock"
+ },
+ "src/mind_mem/block_store.py::MarkdownBlockStore.write_block::_atomic_write": {
+  "class": "PRIMITIVE",
+  "count": 1,
+  "reason": "the store write or delete itself, under its file lock"
+ },
+ "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore.delete_block::delete_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore.restore::restore": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore.write_block::write_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/block_store_postgres_replica.py::ReplicatedPostgresBlockStore.delete_block::delete_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/block_store_postgres_replica.py::ReplicatedPostgresBlockStore.restore::restore": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/block_store_postgres_replica.py::ReplicatedPostgresBlockStore.write_block::write_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/capture.py::land_signals::land_batch": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/compaction.py::compact_signals::delete_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/dream_cycle.py::_create_entity_block::create_or_none": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/graph_ingest.py::approve_relation_signals::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/http_transport.py::_handle_clear::delete_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/http_transport.py::_handle_delete_memory::delete_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/importers/engine.py::_write_batch::create_or_none": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/ingest_landing.py::land_once::create_block": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/ingestion_pipeline.py::_write_admitted::land_once": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/intel_scan.py::_write_findings::land_batch": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_corpus::_atomic_write": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "reads and splices the record under one file lock"
+ },
+ "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_store::delete_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/opencode_config.py::install_opencode_mcp::_atomic_write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "an editor config file, not a corpus file"
+ },
+ "src/mind_mem/pipeline_hash.py::reextract_dirty_blocks::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the door read"
+ },
+ "src/mind_mem/record_undo.py::_execute_md::_atomic_write": {
+  "class": "UNDO",
+  "count": 1,
+  "reason": "the one undo executor, under the undo window locks"
+ },
+ "src/mind_mem/skill_opt/validator.py::submit_to_governance::land_batch": {
+  "class": "CREATE",
+  "count": 1,
+  "reason": "create-only primitive"
+ },
+ "src/mind_mem/storage/sharded_pg.py::ShardedPostgresBlockStore.delete_block::delete_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/storage/sharded_pg.py::ShardedPostgresBlockStore.restore::restore": {
+  "class": "DELEGATE",
+  "count": 2,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/storage/sharded_pg.py::ShardedPostgresBlockStore.write_block::write_block": {
+  "class": "DELEGATE",
+  "count": 1,
+  "reason": "wrapper passes the call and its context expectation to the inner store"
+ },
+ "src/mind_mem/wal_resolve.py::_restore_named::_atomic_write": {
+  "class": "UNDO",
+  "count": 1,
+  "reason": "operator wal-resolve: compare-and-set against the digest the operator read, under the file lock"
+ }
+}
