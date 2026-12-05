@@ -7671,3 +7671,10 @@ Scope: Pure MIND migration and compiler-owned crypto qualification are prerequis
 - [ ] Inventory snapshot, content-addressing, audit-chain and retrieval provenance digests; consume versioned SHA-512 profiles through existing evidence interfaces.
 - [ ] Preserve old SHA-256 identities, tenant isolation, canonical ordering and access controls. Qualify append-only migration links, atomic updates, crash recovery, backup/restore and mixed-version replay; no silent rehash or truncation.
 - [ ] Gate tamper detection, algorithm confusion, rollback and independent parity; measure storage and retrieval overhead without weakening accuracy or security. No production migration authorized.
+
+
+## Cryptographic agility and evidence continuity (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Extend existing PQC and SHA-512 qualification, not a parallel crypto engine. New implementation and tests Pure MIND; existing owner/security/release gates prevail. No production migration authorized.
+
+Inventory content addressing, snapshot/audit-chain and retrieval provenance dependencies. Preserve original IDs and exact source fallback; consume qualified evidence renewal links, support mixed-version reads and explicitly authorized writes. Test stale cache, interrupted renewal, tombstones/retention, wrong tenant and compromised-before-renewal records. Do not replace encryption or create a second evidence engine.
