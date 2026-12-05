@@ -12,6 +12,22 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
+
+def _bash_actually_works() -> bool:
+    """True only if `bash` runs a command; on Windows a bare `bash` can be the WSL launcher."""
+    try:
+        r = subprocess.run(
+            ["bash", "-c", "echo mm_bash_ok"], capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace", check=False
+        )  # noqa: S603, S607
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0 and "mm_bash_ok" in (r.stdout or "")
+
+
+pytestmark = pytest.mark.skipif(not _bash_actually_works(), reason="no usable bash (on Windows a bare `bash` is the WSL launcher)")
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_author_identity.sh"
 ENV = {
     **os.environ,

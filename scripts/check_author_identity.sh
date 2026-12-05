@@ -124,7 +124,7 @@ case "$mode" in
     # (and its status checked) BEFORE anything is inspected. Without this, a bad
     # BASE in CI -- a force-push, a rebased base, a branch deleted and recreated
     # -- makes this gate print success while checking nothing at all.
-    if ! log_out="$(git log --format="%H%x01%P%x01%an%x01%ae%x01%cn%x01%ce" "${revargs[@]}" 2>&1)"; then
+    if ! log_out="$(git log --format="%H%x1f%P%x1f%an%x1f%ae%x1f%cn%x1f%ce" "${revargs[@]}" 2>&1)"; then
       printf 'identity guard: cannot resolve range %s -- refusing to report success.\n' "$range" >&2
       printf '%s\n' "$log_out" >&2
       exit 1
@@ -144,7 +144,8 @@ case "$mode" in
     # checked; the AUTHOR field — the one that carries the personal identity —
     # still is. The real fix for that path is to land via `git push` rather than
     # the merge button; this check makes a regression visible either way.
-    while IFS=$'\x01' read -r sha parents a_name a_email c_name c_email; do
+    # \x1f, not \x01: bash 3.2 (macOS) does not split on \x01 (it is bash's internal escape byte).
+    while IFS=$'\x1f' read -r sha parents a_name a_email c_name c_email; do
       [ -n "$sha" ] || continue
       inspected=$((inspected + 1))
       is_merge=0
