@@ -14,7 +14,7 @@ Optional features (vector search, cross-encoder reranking, LLM integration) may 
 ## Consequences
 
 ### Positive
-- Works everywhere Python 3.10+ is installed
+- Works everywhere Python 3.11+ is installed
 - No dependency conflicts with host projects
 - Fast installation (nothing to download)
 - No supply chain attack surface in core

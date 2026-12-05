@@ -2,7 +2,7 @@
 
 This guide covers migrating from `mem-os` (archived at `star-ga/mem-os`) to its successor `mind-mem` (`star-ga/mind-mem`, v1.5.1). The workspace data format is compatible -- no data loss occurs during migration.
 
-**Requirements:** Python 3.10+, FastMCP 2.0+ (for MCP server).
+**Requirements:** Python 3.11+, FastMCP 2.0+ (for MCP server).
 
 ---
 

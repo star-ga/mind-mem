@@ -6,7 +6,7 @@
 #                  curl -sSL https://install.mind-mem.sh | bash -s -- --venv
 #
 # Flow:
-#   1. Detect Python 3.10+
+#   1. Detect Python 3.11+
 #   2. Optionally create a venv (--venv / MIND_MEM_VENV=1)
 #   3. pip install mind-mem from PyPI (or TestPyPI with --test)
 #   4. Bootstrap a workspace at ~/.mind-mem/workspace
@@ -79,15 +79,15 @@ done
 
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
     err "Python interpreter not found: $PYTHON"
-    err "Install Python 3.10+ from python.org or your package manager, then re-run."
+    err "Install Python 3.11+ from python.org or your package manager, then re-run."
     exit 1
 fi
 
 PYVER="$("$PYTHON" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 PYMAJ="${PYVER%.*}"
 PYMIN="${PYVER#*.}"
-if [ "$PYMAJ" -lt 3 ] || { [ "$PYMAJ" -eq 3 ] && [ "$PYMIN" -lt 10 ]; }; then
-    err "Python 3.10+ required (found $PYVER via $PYTHON)"
+if [ "$PYMAJ" -lt 3 ] || { [ "$PYMAJ" -eq 3 ] && [ "$PYMIN" -lt 11 ]; }; then
+    err "Python 3.11+ required (found $PYVER via $PYTHON)"
     exit 1
 fi
 ok "Python $PYVER via $PYTHON"

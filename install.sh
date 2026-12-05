@@ -21,7 +21,7 @@ err()   { echo -e "${RED}[mind-mem]${NC} $*" >&2; }
 
 ensure_python3() {
   if ! command -v python3 &>/dev/null; then
-    err "python3 is required but not found. Install Python 3.10+ first."
+    err "python3 is required but not found. Install Python 3.11+ first."
     exit 1
   fi
   local ver
@@ -29,8 +29,8 @@ ensure_python3() {
   local major minor
   major=$(echo "$ver" | cut -d. -f1)
   minor=$(echo "$ver" | cut -d. -f2)
-  if [ "$major" -lt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -lt 10 ]; }; then
-    err "Python 3.10+ required (found $ver)"
+  if [ "$major" -lt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -lt 11 ]; }; then
+    err "Python 3.11+ required (found $ver)"
     exit 1
   fi
   ok "Python $ver"

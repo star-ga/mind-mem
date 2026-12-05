@@ -115,7 +115,7 @@ from the safetensors release until those controls are implemented.
 
 ## Runtime requirements
 
-- Python 3.10+ with `transformers`, `peft`, `bitsandbytes`, `accelerate`,
+- Python 3.11+ with `transformers`, `peft`, `bitsandbytes`, `accelerate`,
   `trl`, `datasets`, and `torch` for training.
 - A suitable GPU and disk budget for the selected base and checkpoint.
 - A local `llama.cpp` checkout with `convert_hf_to_gguf.py` and its quantizer

@@ -31,20 +31,20 @@ or dropped fails this page instead of silently outdating it.
 ## CI Matrix
 
 The `test` job in `ci.yml` runs every supported Python on Ubuntu, and the oldest
-and newest (3.10 and 3.14) on macOS and Windows — the two ends where interpreter
+and newest (3.11 and 3.14) on macOS and Windows — the two ends where interpreter
 and stdlib behaviour diverges; Ubuntu still covers the versions in between. That
-is **9 CI jobs** (the number is derived from the matrix and its `exclude:` list,
+is **8 CI jobs** (the number is derived from the matrix and its `exclude:` list,
 not typed here). Runner images are pinned (`ubuntu-24.04`, `macos-26`,
 `windows-2025`) rather than `-latest`, so the platform a green row proved cannot
 move under an unchanged workflow. **No row is advisory**: the `continue-on-error`
 carve-out that used to forgive the 3.14 rows is gone, so a red row fails the run
 instead of being filed as an advisory.
 
-| OS | Python 3.10 | Python 3.11 | Python 3.12 | Python 3.13 | Python 3.14 |
-|----|:-----------:|:-----------:|:-----------:|:-----------:|:-----------:|
-| Ubuntu | x | x | x | x | x |
-| macOS | x |   |   |   | x |
-| Windows | x |   |   |   | x |
+| OS | Python 3.11 | Python 3.12 | Python 3.13 | Python 3.14 |
+|----|:-----------:|:-----------:|:-----------:|:-----------:|
+| Ubuntu | x | x | x | x |
+| macOS | x |   |   | x |
+| Windows | x |   |   | x |
 
 Coverage (`--cov`) is instrumented on the `ubuntu-24.04` / 3.12 row only; the
 other rows run the same selector without instrumentation to stay inside the

@@ -31,7 +31,7 @@ ruff format --check . --exclude benchmarks --exclude train
 
 ## Code Style
 
-- Python 3.10+ with type hints
+- Python 3.11+ with type hints
 - Formatting: `ruff format`
 - Linting: `ruff check`
 - Zero external dependencies in core (stdlib only)

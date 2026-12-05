@@ -1443,7 +1443,7 @@ class TestNewLegsAreLoadBearing:
 
     def test_the_job_count_is_derived_not_declared(self):
         auth = cda.Authorities(**{**real_auth_kwargs(), "ci_operating_systems": ("ubuntu-latest",)})
-        assert auth.ci_jobs == 5
+        assert auth.ci_jobs == 4
         assert scan("- Total: 15 CI jobs", auth=auth) != []
 
     def test_the_trained_flag_authority_is_load_bearing(self):
@@ -1694,7 +1694,7 @@ class TestPythonSupportClaims:
         """Move the floor and the nine live surfaces go red."""
         auth = cda.Authorities(**real_auth_kwargs())
         assert cda.scan_docs(auth, ROOT) == []
-        mutated = cda.Authorities(**{**real_auth_kwargs(), "python_floor": "3.11"})
+        mutated = cda.Authorities(**{**real_auth_kwargs(), "python_floor": "3.12"})
         findings = cda.scan_docs(mutated, ROOT)
         assert len(findings) >= 5
         assert {f.kind for f in findings} == {"python_support"}

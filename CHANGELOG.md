@@ -4,6 +4,10 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Python 3.10 (end of life) is no longer supported; the minimum is 3.11.
+
 ### Added
 
 - Reproducible benchmark kit `benchmarks/public_release/` +

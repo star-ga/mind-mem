@@ -80,7 +80,7 @@ Output:
 | **Deterministic**       | No ML in the retrieval core. Q16.16 fixed-point encoding in the audit-hash preimage. The same preimage produces the same hash. |
 | **Local-first**         | The default retrieval path stores data locally. External storage and model providers are optional and must be configured. |
 | **No vendor lock-in**   | Plain Markdown files. Move to any system, any time.                               |
-| **Zero infrastructure** | Core requires only Python 3.10+ stdlib. Postgres, Redis, Docker, and GPU are opt-in extras. |
+| **Zero infrastructure** | Core requires only Python 3.11+ stdlib. Postgres, Redis, Docker, and GPU are opt-in extras. |
 | **100% NIAH**           | 250/250 Needle In A Haystack retrieval, every needle/depth/size — full-matrix repro package committed, first-party verified; no independent reproduction yet ([EVIDENCE.md](EVIDENCE.md) row 1). |
 
 ---
@@ -1857,7 +1857,7 @@ MIND-Mem makes **zero network calls** from its core. No telemetry, no phoning ho
 
 ## Requirements
 
-- **Python 3.10+**
+- **Python 3.11+**
 - **No external packages** — stdlib only for core functionality
 
 ### Optional Dependencies
