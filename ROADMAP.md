@@ -7678,3 +7678,12 @@ Scope: Pure MIND migration and compiler-owned crypto qualification are prerequis
 Status: BACKLOG / NOT_RUN. Extend existing PQC and SHA-512 qualification, not a parallel crypto engine. New implementation and tests Pure MIND; existing owner/security/release gates prevail. No production migration authorized.
 
 Inventory content addressing, snapshot/audit-chain and retrieval provenance dependencies. Preserve original IDs and exact source fallback; consume qualified evidence renewal links, support mixed-version reads and explicitly authorized writes. Test stale cache, interrupted renewal, tombstones/retention, wrong tenant and compromised-before-renewal records. Do not replace encryption or create a second evidence engine.
+
+
+## Evidence-linked topological mathematics records (2026-12-05)
+
+Status: PROPOSED / NOT_RUN — owner-review intake. Public research reference: https://www.alphaxiv.org/pdf/2612.exotic-four-spheres-khovanov-homology; verify source, rights and exact theorem scope before adoption. External claims not admitted.
+
+Generic public-safe engineering: review existing source-linked scientific knowledge records for coefficient rings, grades, orientations, invariants, statement scope and independently issued verification receipts. Keep hypotheses and rejected or superseded results, preserve citation and access boundaries; no proof authority inferred from memory recall or graph similarity. Test stale source invalidation, exact provenance replay and authorization. No private project data, research plans or commercial code.
+
+Worker: inspect HEAD and existing contracts, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale, owner and prerequisites; preserve existing priorities and gates. Implement only eligible authorized Pure-MIND work, test/debug/independently verify and commit. NOT_RUN alone is not a blocker. No private disclosure, new spend, training, deployment or publication authorized. Documentation only.
