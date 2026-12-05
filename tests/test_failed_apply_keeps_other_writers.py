@@ -21,17 +21,18 @@ import multiprocessing
 import os
 
 import pytest
-from _write_workers import inbox_drop_worker, other_writer_worker
-from test_apply_rollback_rows import _apply, _decision, _rows, _stage, folders  # noqa: F401  (a fixture)
+from _write_workers import inbox_drop_worker, other_delete_worker, other_writer_worker
+from test_apply_rollback_rows import _apply, _decision, _rows, _seed, _stage, folders  # noqa: F401  (a fixture)
 
 from mind_mem import apply_create, apply_engine
 from mind_mem.admission import current_admission
 from mind_mem.block_cas import StaleBlockError, read_for_write, write_unchanged
+from mind_mem.block_create import create_block
 from mind_mem.governance_gate import get_gate
 from mind_mem.record_restore import _segment
 from mind_mem.storage import get_block_store
 
-TARGET, OTHER, LANDED = "D-20261201-001", "D-20261201-002", "D-20261202-001"
+TARGET, OTHER, LANDED, GONE = "D-20261201-001", "D-20261201-002", "D-20261202-001", "D-20261130-001"
 EDIT = "edited by the other writer during the apply"
 
 
@@ -122,6 +123,8 @@ def test_a_refused_write_leaves_no_landing(folders):
         else:  # Markdown: write_block refuses after the admission (no corpus file for the prefix)
             with pytest.raises(ValueError):
                 store.write_block(_decision("ZZ-20261201-001", "No corpus file holds this prefix."))
+            with pytest.raises(ValueError):  # a create-only write refused after its claim
+                create_block(store, _decision("ZZ-20261201-002", "No corpus file holds this prefix."))
         assert current_admission().landings.block_ids == (), "a refused write stayed in the ledger as a landing"
 
 
@@ -141,19 +144,22 @@ def _post_check_then(monkeypatch, other) -> None:
 @pytest.mark.parametrize("folders", ["markdown", "postgres"], indirect=True)
 def test_a_record_another_door_writes_into_the_same_file_during_the_apply_survives_the_rollback(folders, second_process, monkeypatch):
     path = folders[0]
+    _seed(path, [(GONE, "A decision another door removes while the apply runs.")])
     proposal_id, new_id = _stage(path, TARGET, "alpha")
     before, seen = _rows(path, rewritten=TARGET), {}
     pool = second_process[0]
 
-    def other() -> None:  # a new record and an edit of a record the apply does not touch, in the apply's file
+    def other() -> None:  # a new record, an edit and a removal of records the apply does not touch, in the apply's file
         pool.apply(other_writer_worker, ((path, _decision(LANDED, "Landed by another door while the apply ran.")),))
         pool.apply(other_writer_worker, ((path, {**_decision(OTHER, "The bravo service uses plan 2."), "Rationale": EDIT}),))
-        seen.update({bid: _raw(path, bid) for bid in (LANDED, OTHER)})
+        assert pool.apply(other_delete_worker, ((path, GONE),))
+        seen.update({bid: _raw(path, bid) for bid in (LANDED, OTHER, GONE)})
 
     _post_check_then(monkeypatch, other)
     ok, message = _apply(path, proposal_id)
     assert not ok and "Post-checks failed" in message, message
-    assert {bid: _raw(path, bid) for bid in (LANDED, OTHER)} == seen, "the rollback undid another door's write"
+    assert {bid: _raw(path, bid) for bid in (LANDED, OTHER, GONE)} == seen, "the rollback undid another door's write"
+    assert seen[GONE] is None, "control: the other door's removal ran"
     after = _rows(path, rewritten=TARGET)
     assert new_id not in after and after[TARGET] == before[TARGET], "the apply's own writes were not taken back"
 
@@ -171,3 +177,25 @@ def test_a_file_another_door_creates_during_the_apply_survives_the_rollback(fold
     assert not _apply(path, proposal_id)[0]
     assert get_block_store(path).get_by_id(landed[0]) is not None, "the rollback removed the file another door created"
     assert new_id not in _rows(path)
+
+
+@pytest.mark.parametrize("folders", ["markdown"], indirect=True)
+def test_a_record_a_direct_file_op_of_the_apply_inserted_goes_back(folders, monkeypatch):
+    path = folders[0]
+    proposal_id, new_id = _stage(path, TARGET, "alpha")
+    with open(os.path.join(path, "decisions", "DECISIONS.md"), "rb") as handle:
+        before = handle.read()
+    real_exec = apply_engine.execute_op
+    inserted = "[D-20261205-077]\nStatement: Inserted by a direct file op of the apply.\nStatus: active\n"
+
+    def insert_then_op(ws, op, *, store=None):  # a two-op proposal: a direct file op, then the supersede
+        if op.get("op") == "supersede_decision":
+            assert real_exec(ws, {"op": "insert_after_block", "file": op["file"], "target": TARGET, "patch": inserted}, store=store)[0]
+        return real_exec(ws, op, store=store)
+
+    monkeypatch.setattr(apply_engine, "execute_op", insert_then_op)
+    _post_check_then(monkeypatch, lambda: None)
+    assert not _apply(path, proposal_id)[0]
+    assert "D-20261205-077" not in _rows(path) and new_id not in _rows(path), "the failed apply's file-op record stayed"
+    with open(os.path.join(path, "decisions", "DECISIONS.md"), "rb") as handle:
+        assert handle.read() == before

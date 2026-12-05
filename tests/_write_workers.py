@@ -147,3 +147,16 @@ def inbox_drop_worker(args: tuple[str, str, Any]) -> str:
     barrier.wait()
     with mock.patch.object(inbox, "datetime", Frozen):
         return str(inbox.ingest_text_file(workspace, path))
+
+
+def other_delete_worker(args: tuple[str, str]) -> bool:
+    """``(workspace, block id)``: delete the record from a second process, under its own delete admission."""
+    import os
+
+    os.environ["MIND_MEM_SCOPE"] = "admin"
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    workspace, block_id = args
+    with get_gate(workspace).admit_delete(block_id, rationale="removed by another door during the apply", actor="other-writer"):
+        return bool(get_block_store(workspace).delete_block(block_id))
