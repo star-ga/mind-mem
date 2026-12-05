@@ -97,7 +97,8 @@ def test_an_apply_op_refuses_a_block_changed_after_its_read(ws, op) -> None:
     stored = storage.get_block_store(ws).get_by_id(BID)
     assert stored["Rationale"] == "written by another writer" and stored["Statement"] == "The alpha service uses plan 1."
     if op["op"] == "supersede_decision":
-        return  # the successor already landed; the apply's own restore takes it back (test_apply_rollback_rows)
+        assert storage.get_block_store(ws).get_by_id("D-20261204-009") is None, "the successor was written before the refusal"
+        return
     ok, message = _op(ws, op, storage.get_block_store(ws))  # control: no race, the op writes
     assert ok, message
     assert storage.get_block_store(ws).get_by_id(BID)["Rationale"] == "written by another writer"

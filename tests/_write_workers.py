@@ -116,3 +116,34 @@ def entity_merge_worker(args: tuple[str, str, Any]) -> tuple[str, str, str]:
         return "refused", "", str(exc)
     finally:
         kg.close()
+
+
+def other_writer_worker(args: tuple[str, dict[str, Any]]) -> None:
+    """``(workspace, block)``: write *block* from a second process, under its own admission (another door)."""
+    import os
+
+    os.environ["MIND_MEM_SCOPE"] = "admin"
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    workspace, block = args
+    with get_gate(workspace).admit_proposal(proposal_id="OTHER", content="[]", actor="other-writer"):
+        get_block_store(workspace).write_block(block)
+
+
+def inbox_drop_worker(args: tuple[str, str, Any]) -> str:
+    """``(workspace, file, barrier)`` -> the id ``ingest_text_file`` returned, all workers in one frozen second."""
+    import datetime as dt
+    from unittest import mock
+
+    from mind_mem import inbox
+
+    class Frozen(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            return dt.datetime(2026, 12, 4, 12, 0, 0, tzinfo=tz or dt.timezone.utc)
+
+    workspace, path, barrier = args
+    barrier.wait()
+    with mock.patch.object(inbox, "datetime", Frozen):
+        return str(inbox.ingest_text_file(workspace, path))

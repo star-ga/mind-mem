@@ -79,3 +79,37 @@ def test_an_exhausted_id_space_fails_loudly_and_replaces_nothing(workspace, tmp_
     with pytest.raises(BlockStoreError, match="all taken"):
         inbox.ingest_text_file(workspace, _drop(tmp_path, "three", "Charlie notes."))
     assert get_block_store(workspace).get_by_id("INBOX-20261204T120000Z-notes")["Statement"] == "Alpha notes."
+
+
+def test_a_retry_whose_store_listed_files_before_the_inbox_existed_returns_the_held_id(workspace, tmp_path, monkeypatch) -> None:
+    from mind_mem import storage
+
+    path = _drop(tmp_path, "one", "Alpha notes: one drop, retried by a process that looked early.")
+    early = get_block_store(workspace)
+    assert early.get_by_id("INBOX-none") is None  # lists the corpus files while memory/INBOX.md does not exist
+    first = inbox.ingest_text_file(workspace, path)
+    assert early.get_by_id(first) is None, "control: the early store must not see the landed record"
+    monkeypatch.setattr(storage, "get_block_store", lambda _ws: early)
+    assert inbox.ingest_text_file(workspace, path) == first
+    monkeypatch.undo()
+    ids = [b["_id"] for b in get_block_store(workspace).get_all(active_only=False) if str(b["_id"]).startswith("INBOX-")]
+    assert ids == [first], "the retry stored the drop a second time"
+
+
+def test_six_processes_sending_the_same_drop_store_it_once(tmp_path, monkeypatch) -> None:
+    import multiprocessing
+
+    from _write_workers import inbox_drop_worker
+
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    workspace = str(tmp_path / "ws")
+    os.makedirs(workspace)
+    init(workspace)
+    path = _drop(tmp_path, "one", "ONE document, sent by six retries at once.")
+    ctx = multiprocessing.get_context("spawn")
+    with ctx.Manager() as manager:
+        barrier = manager.Barrier(6)
+        with ctx.Pool(6) as pool:
+            returned = pool.map(inbox_drop_worker, [(workspace, path, barrier)] * 6)
+    ids = [b["_id"] for b in get_block_store(workspace).get_all(active_only=False) if str(b["_id"]).startswith("INBOX-")]
+    assert set(returned) == {"INBOX-20261204T120000Z-notes"} and ids == ["INBOX-20261204T120000Z-notes"], (returned, ids)

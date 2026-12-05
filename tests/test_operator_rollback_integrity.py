@@ -161,3 +161,26 @@ def test_a_rollback_waits_for_a_running_apply_and_then_refuses(folders, monkeypa
         ok, out = _rollback(path, ts)
     assert not ok and "an apply holds the lock" in out, out
     assert _status(path, new_id) == "active"
+
+
+@pytest.mark.parametrize("folders", ["markdown"], indirect=True)
+def test_the_mcp_door_rolls_back_a_snapshot_id_with_a_suffix(folders, monkeypatch) -> None:
+    """Two applies in one second: the MCP ``rollback_proposal`` door takes the ``<ts>-2`` id of the second one."""
+    import asyncio
+
+    from mind_mem.mcp.server import mcp
+
+    frozen = datetime.datetime(2026, 12, 4, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    monkeypatch.setattr(apply_engine, "_utc_now", lambda: frozen)
+    path = folders[0]
+    _ts_a, first = _applied(path, TARGET, "alpha")
+    ts_b, second = _applied(path, OTHER, "bravo")
+    assert ts_b == "20261204-120000-2"
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", path)
+    door = {tool.name: tool.fn for tool in asyncio.run(mcp.list_tools())}["rollback_proposal"]
+    refused = json.loads(door("20261204-120000-100", "operator rollback through the MCP door"))
+    assert "Invalid receipt timestamp" in refused.get("error", ""), refused
+    reply = json.loads(door(ts_b, "operator rollback through the MCP door"))
+    assert reply.get("status") == "rolled_back", reply
+    assert _status(path, second) is None and _status(path, OTHER) == "active"
+    assert _status(path, first) == "active" and _status(path, TARGET) == "superseded"

@@ -43,6 +43,7 @@ from datetime import datetime, timezone
 from typing import Iterator, Optional
 
 from .preimage import preimage
+from .sqlite_wal import enable_wal
 
 # Genesis sentinel — 128 zeros (SHA3-512 produces 128 hex chars)
 GENESIS_HASH: str = "0" * 128
@@ -351,9 +352,8 @@ class HashChainV2:
     # ------------------------------------------------------------------
 
     def _connect(self) -> sqlite3.Connection:
-        # isolation_level="DEFERRED" keeps explicit transaction control
-        # (autocommit via None silently defeats BEGIN EXCLUSIVE / BEGIN IMMEDIATE).
-        # timeout=30s avoids immediate OperationalError on transient locks.
+        # isolation_level="DEFERRED" keeps explicit transaction control (autocommit via None
+        # defeats BEGIN EXCLUSIVE / IMMEDIATE); timeout=30s waits out transient locks.
         if self._readonly:
             # URI form with mode=ro opens the DB read-only without
             # creating it and without acquiring a write lock. We do
@@ -366,7 +366,7 @@ class HashChainV2:
             conn = sqlite3.connect(self._db_path, timeout=30.0, isolation_level="DEFERRED")
         conn.row_factory = sqlite3.Row
         if not self._readonly:
-            conn.execute("PRAGMA journal_mode=WAL")
+            enable_wal(conn)  # a first switch by several processes at once is retried, not refused
             conn.execute("PRAGMA busy_timeout=30000")
         return conn
 
