@@ -178,10 +178,12 @@ class TestIntelScanGateProbesWhatItRuns:
 
 
 def _snapshot_workspace(ws: str, receipt_ts: str, with_receipt: bool = True) -> str:
+    from _applied_state import applied_snapshot
+
     from mind_mem.init_workspace import init
 
     init(ws)
-    snap_dir = create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"])
+    snap_dir = applied_snapshot(create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"]))
     if with_receipt:
         with open(os.path.join(snap_dir, "APPLY_RECEIPT.md"), "w", encoding="utf-8") as fh:
             fh.write(f"[AR-{receipt_ts}]\nProposal: P-20260829-002\nResult: applied\n")

@@ -380,6 +380,7 @@ def approve_relation_signals(
 
     Returns ``{"applied": [...], "errors": {signal_id: reason}}``.
     """
+    from .block_cas import record_digest, write_unchanged
     from .block_store import MarkdownBlockStore
     from .governance_gate import GovernanceBypassError, GovernanceGate, get_gate
 
@@ -412,10 +413,8 @@ def approve_relation_signals(
                 kg = KnowledgeGraph(default_db_path(workspace))
             assert store is not None  # nosec B101 — built beside the gate, one line above
             approved_block = {**block, "Status": APPLIED_STATUS}
-            # The signal's extraction-time schema id, when it carries one.
-            # ``add_edge`` preserves a stamp it is handed and mints the
-            # live one only when there is none, so a pre-stamping signal
-            # still lands with a readable generation.
+            # The signal's extraction-time schema id, when it carries one: ``add_edge`` keeps a
+            # stamp it is handed and mints the live one only when there is none.
             edge_metadata: dict[str, Any] = {"origin": EDGE_ORIGIN, "signal_id": sig_id}
             if rel.get("schema_version"):
                 edge_metadata[SCHEMA_METADATA_KEY] = rel["schema_version"]
@@ -447,7 +446,7 @@ def approve_relation_signals(
                         valid_from=valid_from,
                         metadata=edge_metadata,
                     )
-                    store.write_block(approved_block)
+                    write_unchanged(store, approved_block, record_digest(block))  # StaleBlockError is a ValueError
             except GovernanceBypassError as exc:
                 # Refused authorisation: no edge, no status change. Reported
                 # per signal rather than raised, because this function's

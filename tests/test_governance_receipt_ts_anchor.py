@@ -19,7 +19,7 @@ def _gate_pattern():
     from mind_mem.mcp.tools import governance
 
     src = __import__("inspect").getsource(governance)
-    m = re.search(r're\.match\(r"(\^\\d\{8\}-\\d\{6\}(?:\$|\\Z))"', src)
+    m = re.search(r're\.match\(r"(\^\\d\{8\}-\\d\{6\}(?:\(\?:-\\d\{1,2\}\)\?)?(?:\$|\\Z))"', src)
     assert m, "the receipt_ts gate regex was not found; this test is anchored on it"
     return m.group(1)
 
@@ -31,8 +31,9 @@ class TestTheGateAnchorsAtEndOfString:
     def test_the_legitimate_value_still_passes(self):
         """Positive control: the rejection above is about the newline."""
         assert re.match(_gate_pattern(), "20260906-123456") is not None
+        assert re.match(_gate_pattern(), "20260906-123456-2") is not None  # a second apply in one second
 
-    @pytest.mark.parametrize("bad", ["2026090-123456", "20260906-12345", "20260906_123456", ""])
+    @pytest.mark.parametrize("bad", ["2026090-123456", "20260906-12345", "20260906_123456", "", "20260906-123456-100", "20260906-123456-"])
     def test_malformed_values_are_still_rejected(self, bad):
         assert re.match(_gate_pattern(), bad) is None
 
@@ -41,5 +42,5 @@ class TestTheGateAnchorsAtEndOfString:
         from mind_mem import apply_engine
 
         engine_src = __import__("inspect").getsource(apply_engine)
-        assert r'r"^\d{8}-\d{6}\Z"' in engine_src, "engine-side anchor changed; re-check both"
+        assert r'r"^\d{8}-\d{6}(?:-\d{1,2})?\Z"' in engine_src, "engine-side anchor changed; re-check both"
         assert _gate_pattern().endswith(r"\Z"), "the MCP gate is looser than the engine gate"

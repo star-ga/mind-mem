@@ -818,9 +818,9 @@ class RollbackProposalRequest(BaseModel):
     receipt_ts: str = Field(
         ...,
         min_length=15,
-        max_length=15,
-        pattern=r"^\d{8}-\d{6}$",
-        description="Receipt timestamp in format YYYYMMDD-HHMMSS",
+        max_length=18,
+        pattern=r"^\d{8}-\d{6}(-\d{1,2})?$",
+        description="Receipt timestamp in format YYYYMMDD-HHMMSS, or YYYYMMDD-HHMMSS-N for a second apply in one second",
     )
     reason: str = Field(
         ...,

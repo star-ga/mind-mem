@@ -34,33 +34,67 @@ from typing import Any
 
 #: Seconds an apply waits for another apply on the same database.
 APPLY_LOCK_WAIT = 120.0
+#: Snapshot ids tried per apply (the second, then ``-2`` .. ``-<n>``).
+MAX_SNAPSHOT_IDS = 99
 
 _ROWS: ContextVar[frozenset[str] | None] = ContextVar("mind_mem_rollback_rows", default=None)
 _APPLY: ContextVar[dict[str, str] | None] = ContextVar("mind_mem_apply_running", default=None)
 
 
 def create_snapshot(ws: str, ts: str, files_touched: Sequence[str] | None = None) -> str:
-    """Create a pre-apply snapshot for rollback. Returns the snap_dir path.
+    """Create a pre-apply snapshot for rollback under a snapshot id no other apply holds. Returns the snap_dir path.
 
-    Routes through the configured BlockStore so Postgres-backed
-    deployments snapshot via SQL instead of the on-disk copy tree.
+    The id is *ts*, or ``<ts>-2``, ``<ts>-3`` ... when another apply holds it:
+    in this workspace (the folder is created only if absent) or, on Postgres,
+    in any folder on the schema (the ``snapshots`` row is inserted only if
+    absent). A second apply in the same second never replaces the first
+    one's snapshot. Routes through the configured BlockStore.
     """
     from . import apply_engine
 
-    snap_dir = os.path.join(ws, "intelligence/applied", ts)
-    state = _APPLY.get()
-    if state is not None:  # the writes of this apply keep their before-images under this snapshot
-        state["snap_id"] = os.path.basename(snap_dir)
-    apply_engine._store_for(ws).snapshot(snap_dir, files_touched=list(files_touched) if files_touched else None)
-    return snap_dir
+    store = apply_engine._store_for(ws)
+    applied = os.path.join(ws, "intelligence/applied")
+    os.makedirs(applied, exist_ok=True)
+    for n in range(1, MAX_SNAPSHOT_IDS + 1):
+        snap_id = ts if n == 1 else f"{ts}-{n}"
+        snap_dir = os.path.join(applied, snap_id)
+        try:
+            os.mkdir(snap_dir)
+        except FileExistsError:
+            continue
+        if not _claim_snapshot_row(store, snap_id):
+            os.rmdir(snap_dir)  # another folder on the schema holds this id
+            continue
+        state = _APPLY.get()
+        if state is not None:  # the writes of this apply keep their before-images under this snapshot
+            state["snap_id"] = snap_id
+        store.snapshot(snap_dir, files_touched=list(files_touched) if files_touched else None)
+        return snap_dir
+    raise RuntimeError(f"no free snapshot id for {ts} after {MAX_SNAPSHOT_IDS} tries")
+
+
+def _claim_snapshot_row(store: Any, snap_id: str) -> bool:
+    """Insert the ``snapshots`` row of *snap_id* only if absent (Postgres); ``True`` for a file store."""
+    target = _postgres_target(store)
+    if target is None:
+        return True
+    from .block_store_postgres import _sql
+
+    target._ensure_schema()
+    sql = _sql(
+        target._schema,
+        "INSERT INTO {s}.snapshots (snap_id, manifest) VALUES (%s, '{{}}'::jsonb) ON CONFLICT (snap_id) DO NOTHING RETURNING snap_id",
+    )
+    with target._get_pool().connection() as conn, conn.transaction():
+        return conn.execute(sql, (snap_id,)).fetchone() is not None
 
 
 def rows_written_by_apply(receipt: Any) -> frozenset[str] | None:
-    """The ids a running apply wrote, or ``None`` when no apply runs (an operator restore)."""
+    """The ids a running apply wrote; outside an apply, the limit already set (``None``: no limit)."""
     from .admission import PROPOSAL
 
     if _APPLY.get() is None:
-        return None
+        return _ROWS.get()  # an operator rollback keeps the limit its caller set (the ids its apply landed)
     if receipt is None or receipt.kind != PROPOSAL:
         return frozenset()  # the apply failed before its proposal scope opened: it wrote nothing
     return frozenset(receipt.landings.block_ids)
@@ -153,6 +187,14 @@ def keep_before_image(conn: Any, schema: str, block_id: str) -> None:
         ),
         (snap_id, block_id),
     )
+
+
+def before_row_write(conn: Any, schema: str, block_id: str) -> None:
+    """Inside ``PostgresBlockStore.write_block``: refuse a stale read-change-write, then keep the before-image."""
+    from .block_cas import check_row_unchanged
+
+    check_row_unchanged(conn, schema, block_id)
+    keep_before_image(conn, schema, block_id)
 
 
 def snapshot_manifest(files: list[str], snap_id: str, files_touched: Sequence[str] | None) -> dict[str, Any]:

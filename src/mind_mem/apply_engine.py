@@ -27,7 +27,9 @@ from typing import Any, Final, Optional
 
 # Import block parser from same directory
 from .admission import GovernanceBypassError, current_admission
+from .apply_state import holding_apply_locks, later_write_refusal, record_applied_state
 from .backup_restore import WAL
+from .block_cas import read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
 from .block_store import (
     SNAPSHOT_FILES,
@@ -1092,14 +1094,14 @@ def _op_update_field(filepath, op, ws=None, store=None):
 
     # v3.2.2 — prefer BlockStore path when available.
     if store is not None:
-        block = store.get_by_id(target)
+        block, seen = read_for_write(store, target)
         if block is None:
             return False, f"update_field: block {target} not found"
         if field not in block:
             return False, f"update_field: field '{field}' not found in block {target}"
         old_value = str(block[field])
         block[field] = value
-        store.write_block(block)
+        write_unchanged(store, block, seen)
 
         if ws:
             try:
@@ -1195,7 +1197,7 @@ def _op_append_list_item(filepath, op, store=None):
 
     # v3.2.2 — BlockStore path.
     if store is not None:
-        block = store.get_by_id(target)
+        block, seen = read_for_write(store, target)
         if block is None:
             return False, f"append_list_item: block {target} not found"
         if list_field not in block:
@@ -1209,7 +1211,7 @@ def _op_append_list_item(filepath, op, store=None):
             block[list_field] = [current, item_clean]
         else:
             block[list_field] = [item_clean]
-        store.write_block(block)
+        write_unchanged(store, block, seen)
         return True, f"append_list_item: added to {target}.{list_field}"
 
     with open(filepath, "r", encoding="utf-8") as f:
@@ -1426,7 +1428,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
 
     # Check that target exists and is not invariant enforcement
     if store is not None:
-        old = store.get_by_id(target)
+        old, seen = read_for_write(store, target)
     else:
         blocks = parse_file(filepath)
         old = get_by_id(blocks, target)
@@ -1467,7 +1469,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         refusal = create_new_blocks(store, new_blocks, "supersede_decision")
         if refusal:
             return False, refusal
-        store.write_block(old)
+        write_unchanged(store, old, seen)
         return True, f"supersede_decision: superseded {target} → {successor_id}"
 
     # A prepared M4 proposal can outlive another approval.  Check the
@@ -2198,6 +2200,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     if not files_touched:
         files_touched = list({op.get("file", "") for op in proposal.get("Ops", []) if op.get("file")})
     snap_dir = create_snapshot(ws, ts, files_touched=files_touched or None)
+    ts = os.path.basename(snap_dir)  # the id the snapshot claimed (``<ts>-<n>`` when another apply held ``ts``)
     snap_mode = "minimal" if files_touched else "full"
     print(f"  Snapshot: {snap_dir} ({snap_mode}, {len(files_touched)} files)")
 
@@ -2332,6 +2335,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
             # receipt, and leave the proposal `staged` for anyone to apply
             # again. A status that cannot be recorded withdraws the apply,
             # by raising, like every other withdrawal in this scope.
+            landed = current_admission().landings.block_ids  # kept with the snapshot for an operator rollback
             if not _mark_proposal_status(source_file, proposal_id, "applied"):
                 print("\nPROPOSAL STATUS WRITE FAILED — rolling back.")
                 restore_snapshot(ws, snap_dir)
@@ -2364,7 +2368,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     update_receipt(receipt_path, post_report, delta, "applied", diff_text)
     update_last_apply_ts(ws)
     _record_belief_update(ws, proposal.get("TargetBlock", ""), 1.0, "approve_apply")
-
+    record_applied_state(ws, snap_dir, landed)
     print(f"\n═══ APPLIED: {proposal_id} ═══")
     print(f"Receipt: {receipt_path}")
     return True, f"Applied successfully. Receipt: {receipt_path}"
@@ -2625,6 +2629,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     return None, receipt_path
 
 
+@holding_apply_locks
 def rollback(ws, receipt_ts, reason="", strict=False):
     """Rollback from a receipt timestamp.
 
@@ -2650,7 +2655,7 @@ def rollback(ws, receipt_ts, reason="", strict=False):
     # "20260101-120000\n" passed this gate. No traversal followed (the class
     # admits no separator), but the gate is the stated reason the snapshot
     # path is safe, so it states exactly what it accepts.
-    if not re.match(r"^\d{8}-\d{6}\Z", receipt_ts):
+    if not re.match(r"^\d{8}-\d{6}(?:-\d{1,2})?\Z", receipt_ts):
         print(f"ERROR: Invalid receipt timestamp format: {receipt_ts} (expected YYYYMMDD-HHMMSS)")
         return False
 
@@ -2673,26 +2678,28 @@ def rollback(ws, receipt_ts, reason="", strict=False):
     # and a symlinked receipt (whose state check was skipped while the
     # restore still ran, so the caller heard "refused" after the rewind).
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
+    refusal, landed = later_write_refusal(ws, snap_dir) if refusal is None else (refusal, None)
     if refusal is not None:
         msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
         print(msg)
         print(msg, file=sys.stderr)
         _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
         return False
-    rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt)
+    rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
     print(f"Restoring from snapshot: {snap_dir}")
-    restore_snapshot(  # nosec — snap_dir validated by _safe_resolve above
-        ws,
-        snap_dir,
-        action=ROLLBACK_VERB,
-        actor="rollback",
-        metadata={
-            "door": "apply_engine.rollback",
-            "receipt_ts": receipt_ts,
-            "proposal_id": rolled_back_proposal or "",
-            "strict": bool(strict),
-        },
-    )
+    with restore_only(landed):  # on Postgres exactly the rows the apply landed go back
+        restore_snapshot(  # nosec — snap_dir validated by _safe_resolve above
+            ws,
+            snap_dir,
+            action=ROLLBACK_VERB,
+            actor="rollback",
+            metadata={
+                "door": "apply_engine.rollback",
+                "receipt_ts": receipt_ts,
+                "proposal_id": rolled_back_proposal,
+                "strict": bool(strict),
+            },
+        )
 
     # Re-run checks
     print("\n--- Post-rollback checks ---")
@@ -2713,13 +2720,7 @@ def rollback(ws, receipt_ts, reason="", strict=False):
         print(warning, file=sys.stderr)
         _log.warning("rollback_postcheck_failed", receipt_ts=receipt_ts)
 
-    # Update receipt — guarded by FileLock so concurrent rollbacks of the
-    # same receipt don't interleave Reason: lines on top of each other.
-    # v3.6.6 path-injection hardening: re-route the receipt path through
-    # _safe_resolve so the taint analysis sees an explicit traversal guard.
-    # ``snap_dir`` is already validated above, but CodeQL does not follow
-    # the taint-cleanse through a helper — this redundant call makes the
-    # guard explicit for static analysis.
+    # Update receipt under a FileLock; the redundant _safe_resolve makes the traversal guard explicit for CodeQL.
     try:
         receipt_path = _safe_resolve(snap_dir, "APPLY_RECEIPT.md")  # nosec — snap_dir validated; "APPLY_RECEIPT.md" is a literal constant
     except ValueError as exc:

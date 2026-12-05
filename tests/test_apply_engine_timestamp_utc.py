@@ -142,6 +142,8 @@ def _status_stamp_under(tz_name: str) -> str:
 
 def _rollback_stamp_under(tz_name: str, monkeypatch: pytest.MonkeyPatch) -> str:
     """The timestamp ``rollback`` appends to APPLY_RECEIPT.md."""
+    from _applied_state import applied_snapshot
+
     from mind_mem.init_workspace import init
 
     _set_timezone(monkeypatch, tz_name)
@@ -157,7 +159,7 @@ def _rollback_stamp_under(tz_name: str, monkeypatch: pytest.MonkeyPatch) -> str:
             fh.write("[P-20260827-001]\nProposalId: P-20260827-001\nType: edit\nTargetBlock: D-20260827-001\nStatus: applied\n")
 
         receipt_ts = "20260827-003000"
-        snap_dir = create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"])
+        snap_dir = applied_snapshot(create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"]))
         receipt_path = os.path.join(snap_dir, "APPLY_RECEIPT.md")
         with open(receipt_path, "w", encoding="utf-8") as fh:
             fh.write(f"[AR-{receipt_ts}]\nProposal: P-20260827-001\nResult: applied\n")

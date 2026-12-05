@@ -28,7 +28,7 @@ from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
-from .rollback_rows import keep_before_image, restore_rows_in_tx, snapshot_manifest
+from .rollback_rows import before_row_write, restore_rows_in_tx, snapshot_manifest
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -1423,7 +1423,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    keep_before_image(conn, self._schema, block_id)
+                    before_row_write(conn, self._schema, block_id)
                     conn.execute(sql, params)
             _log.debug("block_store_write", extra={"block_id": block_id, "embedded": embedding is not None})
             return block_id

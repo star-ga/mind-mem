@@ -1001,16 +1001,16 @@ class TestRollbackStatusSync(unittest.TestCase):
 
     def test_rollback_marks_proposal_rolled_back(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
+            from _applied_state import applied_snapshot
+
             from mind_mem.init_workspace import init
 
             init(ws)
-
             proposal_path = os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md")
             with open(proposal_path, "w", encoding="utf-8") as f:
                 f.write("[P-20260217-001]\nProposalId: P-20260217-001\nType: edit\nTargetBlock: D-20260217-001\nStatus: applied\n")
-
             receipt_ts = "20260217-120010"
-            snap_dir = create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"])
+            snap_dir = applied_snapshot(create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"]))
             receipt_path = os.path.join(snap_dir, "APPLY_RECEIPT.md")
             with open(receipt_path, "w", encoding="utf-8") as f:
                 f.write(f"[AR-{receipt_ts}]\nProposal: P-20260217-001\nResult: applied\n")
