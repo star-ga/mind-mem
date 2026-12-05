@@ -87,6 +87,24 @@ def _create_lock(store: Any, block_id: str) -> Iterator[None]:
         yield
 
 
+def _refused(block_id: str) -> StaleBlockError:
+    """The refusal of a stale write; inside an apply the id is marked so its rollback keeps the other writer's record."""
+    from .rollback_rows import note_taken_by_another_writer
+
+    note_taken_by_another_writer(block_id)
+    return StaleBlockError(block_id)
+
+
+def ensure_unchanged(store: Any, block_id: str, seen: str) -> None:
+    """Raise :class:`StaleBlockError` when *block_id* no longer has the digest *seen*. Writes nothing.
+
+    A door that writes other records before its read-change-write calls this
+    first, so a stale read stops it before any write.
+    """
+    if read_for_write(store, block_id)[1] != seen:
+        raise _refused(block_id)
+
+
 def write_unchanged(store: Any, block: dict[str, Any], seen: str) -> str:
     """Write *block* only if its stored record still has the digest *seen*. Returns the id.
 
@@ -101,12 +119,12 @@ def write_unchanged(store: Any, block: dict[str, Any], seen: str) -> str:
                 return str(store.write_block(block))
             except BlockStoreError as exc:
                 if isinstance(exc.__cause__, StaleBlockError):
-                    raise exc.__cause__ from None
+                    raise _refused(block_id) from None
                 raise
         with _create_lock(store, block_id):
             stored = store.get_by_id(block_id)
             if stored is None or record_digest(stored) != seen:
-                raise StaleBlockError(block_id)
+                raise _refused(block_id)
             return str(store.write_block(block))
     finally:
         _EXPECT.reset(token)

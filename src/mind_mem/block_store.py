@@ -25,6 +25,7 @@ from .block_create import (  # noqa: F401  (the mixins are re-exported for the b
     PostgresCreateMixin,
     PrimaryCreateMixin,
     ShardedCreateMixin,
+    undo_landing_on_error,
 )
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
@@ -412,6 +413,8 @@ def _carry_ledgers_into(ws: str, live_dir: str, staged_dir: str) -> None:
         shutil.copy2(live_path, staged_path)
 
 
+from .record_restore import restore_records  # noqa: E402
+from .rollback_rows import apply_written_ids  # noqa: E402
 from .snapshot_orphans import _cleanup_orphans_from_manifest  # noqa: E402,F401  (moved; re-exported)
 
 #: Block-id prefix → (corpus subdir, filename) routing.
@@ -1048,6 +1051,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
 
     # ─── write surface (v3.2.0 §1.4 PR-2) ────────────────────────────
 
+    @undo_landing_on_error
     def write_block(self, block: dict[str, Any]) -> str:
         """Persist or replace a block.
 
@@ -1334,6 +1338,8 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
         manifest_data = _read_manifest(snap_dir)
+        if manifest_data is not None and (written := apply_written_ids()) is not None:  # a failed apply: record by record
+            return restore_records(ws, snap_dir, manifest_data, written, receipt.entry_id)
         if manifest_data is not None:
             manifest = manifest_data.get("files", [])
             cleanup_inventory = manifest_data.get("cleanup_inventory", {})
@@ -1373,18 +1379,10 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
                     restored += 1
                 else:
-                    # The manifest names a file the snapshot no longer holds
-                    # (a partially removed / truncated snapshot dir). There is
-                    # nothing to copy back, so whatever the ops left at that
-                    # path stays. Name it and count it: reporting these as
-                    # restored is how a rollback that did not roll back gets
-                    # logged as complete.
-                    #
-                    # The entry deliberately stays in ``safe_manifest``.
-                    # Dropping it would make _cleanup_orphans_from_manifest
-                    # treat the live workspace file as an orphan and delete
-                    # it — destroying content the snapshot recorded as present
-                    # on the strength of a damaged snapshot.
+                    # The snapshot no longer holds this file: what the ops left
+                    # stays, named and counted, never reported as restored. The
+                    # entry stays in ``safe_manifest`` so the orphan sweep does
+                    # not delete the live file on the strength of a damaged snapshot.
                     missing.append(rel_posix)
                     _log.warning("restore_missing_snapshot_source", snap_dir=snap_dir, entry=rel_posix)
             _cleanup_orphans_from_manifest(ws, safe_manifest, cleanup_inventory)

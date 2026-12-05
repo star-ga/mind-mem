@@ -321,15 +321,11 @@ class LandingLedger:
     could not make before, because ``covers`` is a statement of intent
     minted before any store was touched.
 
-    **What a recorded id means.** An id lands here when a store *began* an
-    authorised write of it; a create-only write that finds the id taken calls
-    :meth:`discard`. A ``write_block`` that raises closes the scope as error.
+    **What a recorded id means.** A store wrote the id: a write that raises, or a create-only
+    write that finds the id taken, takes its landing back (:meth:`discard`).
 
-    Mutable by design and excluded from receipt equality, exactly as
-    :class:`RemovalLedger` is. Ids are de-duplicated, so re-writing one
-    block twice inside a scope records it once; memory is one id per
-    distinct block, which is the same order as the ``covers`` set the
-    receipt already holds.
+    Mutable by design and excluded from receipt equality, as :class:`RemovalLedger` is.
+    Ids are de-duplicated, so re-writing one block twice inside a scope records it once.
     """
 
     __slots__ = ("_ids", "_seen")
@@ -355,6 +351,10 @@ class LandingLedger:
         elif count:
             del self._seen[bid]
             self._ids.remove(bid)
+
+    def count(self, block_id: str) -> int:
+        """How many admitted writes of *block_id* this scope still holds."""
+        return self._seen.get(str(block_id), 0)
 
     @property
     def block_ids(self) -> tuple[str, ...]:

@@ -38,7 +38,7 @@ APPLY_LOCK_WAIT = 120.0
 MAX_SNAPSHOT_IDS = 99
 
 _ROWS: ContextVar[frozenset[str] | None] = ContextVar("mind_mem_rollback_rows", default=None)
-_APPLY: ContextVar[dict[str, str] | None] = ContextVar("mind_mem_apply_running", default=None)
+_APPLY: ContextVar[dict[str, Any] | None] = ContextVar("mind_mem_apply_running", default=None)
 
 
 def create_snapshot(ws: str, ts: str, files_touched: Sequence[str] | None = None) -> str:
@@ -90,14 +90,46 @@ def _claim_snapshot_row(store: Any, snap_id: str) -> bool:
 
 
 def rows_written_by_apply(receipt: Any) -> frozenset[str] | None:
-    """The ids a running apply wrote; outside an apply, the limit already set (``None``: no limit)."""
+    """The ids a running apply wrote and its restore puts back; outside an apply, the limit already set (``None``: no limit).
+
+    An id whose stale write the apply had refused is left out: another writer
+    changed that record after the apply read it, and its record stays.
+    """
     from .admission import PROPOSAL
 
-    if _APPLY.get() is None:
+    state = _APPLY.get()
+    if state is None:
         return _ROWS.get()  # an operator rollback keeps the limit its caller set (the ids its apply landed)
     if receipt is None or receipt.kind != PROPOSAL:
         return frozenset()  # the apply failed before its proposal scope opened: it wrote nothing
-    return frozenset(receipt.landings.block_ids)
+    return frozenset(receipt.landings.block_ids) - frozenset(state.get("taken", ()))
+
+
+def note_taken_by_another_writer(block_id: str) -> None:
+    """Inside an apply, mark *block_id* as written by another writer after the apply read it (a refused stale write)."""
+    state = _APPLY.get()
+    if state is not None:
+        state.setdefault("taken", set()).add(str(block_id))
+
+
+def apply_written_ids() -> frozenset[str] | None:
+    """Inside a running apply: the ids its restore puts back (store writes and file-op edits); ``None`` outside one."""
+    from .admission import current_admission
+
+    state = _APPLY.get()
+    if state is None:
+        return None
+    written = _ROWS.get()  # set by restore_snapshot, whose own RESTAMP scope is the open admission there
+    if written is None:
+        written = rows_written_by_apply(current_admission()) or frozenset()
+    return written | (frozenset(state.get("file_ids", ())) - frozenset(state.get("taken", ())))
+
+
+def note_file_op_ids(ids: Iterable[str]) -> None:
+    """Inside an apply, add the ids of the records a direct file op changed."""
+    state = _APPLY.get()
+    if state is not None:
+        state.setdefault("file_ids", set()).update(str(bid) for bid in ids)
 
 
 @contextmanager

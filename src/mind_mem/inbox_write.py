@@ -13,6 +13,13 @@ retry and returns that id, also when that retry landed it while this call
 was creating it. When another record holds it, the block takes the
 next free id (``-2``, ``-3`` ...). Every landed block is read back before the
 id is returned. When no free id is left, the call raises.
+
+The claim of an id is the create-only write, which checks and writes under
+the store's own lock (the block file's create lock on Markdown, the unique key
+on Postgres). After a refused claim the holder is read again past the
+Markdown store's cached file list (:func:`~mind_mem.block_create.held_now`):
+a process that first looked before ``memory/INBOX.md`` existed never saw the
+record that refused it, and stored the same drop again under ``-2``.
 """
 
 from __future__ import annotations
@@ -20,7 +27,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from .block_create import BlockExistsError, BlockStoreError, create_verified
+from .block_create import BlockExistsError, BlockStoreError, create_verified, held_now
 
 #: Ids tried per drop (the minted id, then ``-2`` .. ``-<n>``).
 MAX_INBOX_IDS = 32
@@ -55,8 +62,8 @@ def land_inbox_block(workspace: str, file_path: str, block: dict[str, Any], *, c
                 metadata={"source": os.path.basename(file_path)},
             ):
                 create_verified(store, stamped)
-        except BlockExistsError:
-            if _same_drop(store.get_by_id(block_id), stamped):
+        except BlockExistsError:  # the create-only write is the atomic claim; read its holder past any cached file list
+            if _same_drop(held_now(store, block_id), stamped):
                 return block_id  # the same drop, landed by a retry that ran at the same time
             continue
         return block_id

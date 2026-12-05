@@ -25,6 +25,7 @@ the behaviour sits in one place and no backend file grows.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import threading
@@ -32,7 +33,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
-from .admission import AdmissionReceipt, require_admission
+from .admission import AdmissionReceipt, current_admission, require_admission
 from .block_provenance import extract_provenance
 from .mind_filelock import FileLock
 
@@ -75,7 +76,7 @@ def _admit(block: Mapping[str, Any]) -> AdmissionReceipt:
 
 @contextmanager
 def _claim(block: Mapping[str, Any]) -> Iterator[str]:
-    """Admit the write of *block*; if the store then reports the id taken, the claim is not a landing.
+    """Admit the write of *block*; if the store then refuses it (the id is taken, or the write fails), it is not a landing.
 
     ``require_admission`` records a landing when it admits, which is before the
     store decides. A claim that loses must not stay in the audit trail as a
@@ -85,9 +86,41 @@ def _claim(block: Mapping[str, Any]) -> Iterator[str]:
     block_id = str(block["_id"])
     try:
         yield block_id
-    except BlockExistsError:
+    except BaseException:
         receipt.landings.discard(block_id)
         raise
+
+
+def undo_landing_on_error(write: Callable[..., str]) -> Callable[..., str]:
+    """Wrap a ``write_block``: when it raises, the landing its admission recorded is taken back.
+
+    A refused write (a stale read-change-write, a failed transaction) wrote
+    nothing. Left in the ledger, its id was read by the failed-apply restore
+    as a row the apply created, and that restore deleted the record another
+    writer holds under the id.
+    """
+
+    @functools.wraps(write)
+    def wrapper(self: Any, block: dict[str, Any], *args: Any, **kwargs: Any) -> str:
+        receipt = current_admission()
+        block_id = str(block.get("_id") or "") if isinstance(block, Mapping) else ""
+        held = receipt.landings.count(block_id) if receipt is not None else 0
+        try:
+            return write(self, block, *args, **kwargs)
+        except BaseException:
+            if receipt is not None and receipt.landings.count(block_id) > held:
+                receipt.landings.discard(block_id)
+            raise
+
+    return wrapper
+
+
+def held_now(store: Any, block_id: str) -> dict[str, Any] | None:
+    """The record that holds *block_id* now; a store that caches its file list reads that list again first."""
+    refresh = getattr(store, "invalidate_cache", None)
+    if callable(refresh):
+        refresh()
+    return store.get_by_id(block_id)
 
 
 def create_block(store: Any, block: dict[str, Any]) -> str:

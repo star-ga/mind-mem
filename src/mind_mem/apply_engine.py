@@ -29,7 +29,7 @@ from typing import Any, Final, Optional
 from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks, later_write_refusal, record_applied_state
 from .backup_restore import WAL
-from .block_cas import read_for_write, write_unchanged
+from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
 from .block_store import (
     SNAPSHOT_FILES,
@@ -40,11 +40,12 @@ from .block_store import (
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
 )
-from .corpus_registry import SNAPSHOT_DIRS, is_ledger_path, is_ledger_target
+from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
 from .mind_filelock import FileLock, LockTimeout
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .record_restore import orphan_removable, track_file_op, undo_wal_entry
 from .rollback_rows import create_snapshot, restore_only, rows_written_by_apply, run_apply  # noqa: F401  (create_snapshot re-exported)
 
 _log = get_logger("apply_engine")
@@ -220,11 +221,9 @@ def _cleanup_orphan_files(ws, pre_apply_files):
 
     — the rollback destroyed the record of the rollback, and the close
     record the gate then tried to write raised out of ``apply_proposal``
-    instead of returning ``(False, msg)``. The exclusion uses
-    :func:`~mind_mem.corpus_registry.is_ledger_path`, the same predicate
-    ``block_store``'s restore-side orphan sweep already applies, rather
-    than a second hand-written list of filenames — one definition, so a
-    new ledger row is excluded here the moment it exists.
+    instead of returning ``(False, msg)``. The exclusion is
+    :func:`~mind_mem.record_restore.orphan_removable` (the ledger predicates of
+    ``corpus_registry``); it also keeps a new file that holds another door's record.
 
     On Windows, SQLite connections may still hold a handle on ``.db``
     files created during the aborted op; :func:`os.remove` then raises
@@ -235,7 +234,7 @@ def _cleanup_orphan_files(ws, pre_apply_files):
     immediate delete succeeding.
     """
     current_files = _list_workspace_files(ws)
-    orphans = {f for f in current_files - pre_apply_files if not is_ledger_path(f) and not is_ledger_target(ws, f)}
+    orphans = {f for f in current_files - pre_apply_files if orphan_removable(ws, f)}  # a file holding another door's record stays
     for orphan in orphans:
         path = os.path.join(ws, orphan)
         if os.path.isfile(path):
@@ -959,7 +958,7 @@ def execute_op(ws, op, *, store=None):
         if op_type == "append_block":
             return _op_append_block(filepath, op, store=store, ws=ws)
         elif op_type == "insert_after_block":
-            return _op_insert_after_block(filepath, op)
+            return track_file_op(filepath, lambda: _op_insert_after_block(filepath, op))
         elif op_type == "update_field":
             return _op_update_field(filepath, op, ws=ws, store=store)
         elif op_type == "append_list_item":
@@ -967,7 +966,7 @@ def execute_op(ws, op, *, store=None):
         elif op_type == "set_status":
             return _op_set_status(filepath, op, ws=ws, store=store)
         elif op_type == "replace_range":
-            return _op_replace_range(filepath, op)
+            return track_file_op(filepath, lambda: _op_replace_range(filepath, op))
         elif op_type == "supersede_decision":
             return _op_supersede_decision(filepath, op, store=store, ws=ws)
         else:
@@ -1466,7 +1465,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         new_blocks[0]["Supersedes"] = target
         from .apply_create import create_new_blocks
 
-        refusal = create_new_blocks(store, new_blocks, "supersede_decision")
+        refusal = ensure_unchanged(store, target, seen) or create_new_blocks(store, new_blocks, "supersede_decision")  # stale: no write
         if refusal:
             return False, refusal
         write_unchanged(store, old, seen)
@@ -2274,8 +2273,8 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                 ok, msg = execute_op(ws, op, store=store)
                 print(f"  [{i}] {op.get('op')}: {msg}")
                 if not ok:
-                    # WAL: rollback this failed op's WAL entry
-                    wal.rollback(wal_id)
+                    # WAL: undo this failed op's entry, record by record (its whole-file copy rewound other doors' writes)
+                    undo_wal_entry(wal, wal_id)
                     print(f"\nOP FAILED at step {i} — rolling back.")
                     # Also rollback any previously committed WAL entries via snapshot
                     restore_snapshot(ws, snap_dir)

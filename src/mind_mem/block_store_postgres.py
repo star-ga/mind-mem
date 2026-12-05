@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
+from .block_create import undo_landing_on_error
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .rollback_rows import before_row_write, restore_rows_in_tx, snapshot_manifest
@@ -1361,6 +1362,7 @@ class PostgresBlockStore(PostgresCreateMixin):
 
     # ─── Write surface ────────────────────────────────────────────────────────
 
+    @undo_landing_on_error
     def write_block(self, block: dict[str, Any], *, embedding: list[float] | None = None) -> str:
         """Upsert a block. Returns the block's ``_id``.
 
@@ -1379,13 +1381,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         require_admission(str(block.get("_id") or ""), status=block.get("Status"), provenance=extract_provenance(block))
         self._ensure_schema()
         block_id, file_path, content, metadata_json = _block_to_row(block)
-        # The ``active`` column is written, not defaulted. It used to be
-        # declared ``NOT NULL DEFAULT TRUE`` and named by no INSERT and no
-        # UPDATE anywhere in this module, so every row — quarantined ones
-        # included — satisfied the ``WHERE active`` predicate that
-        # ``list_blocks``, ``search`` and ``hybrid_search`` select on.
-        # Deriving it from the same predicate the recall allow-list applies
-        # is what makes the column's name true.
+        # The ``active`` column is written, not defaulted: a column no INSERT named
+        # let every row, quarantined ones included, satisfy ``WHERE active``.
+        # It is derived from the predicate the recall allow-list applies.
         active = is_admissible_status(block.get("Status"))
         if embedding is not None and self._has_vector:
             if len(embedding) != self._embedding_dim:
