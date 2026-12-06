@@ -445,6 +445,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+      - name: Free runner disk before the install
+        # The [test] extra pulls torch and the CUDA wheels (several GB); pip died
+        # with "No space left on device" on main and on this branch. The preinstalled
+        # .NET, Android and Haskell toolchains are not used by this job.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
       - run: pip install -e ".[test,postgres]"
       - name: Enable pgvector and provision the schema
         # Done through psycopg rather than psql so this step depends only on
