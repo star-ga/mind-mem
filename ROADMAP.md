@@ -7600,3 +7600,10 @@ Acceptance: swapped or missing signature legs, a wrong model or manifest, an unk
 Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory above is the same first step. A wider digest comes only as a versioned profile of the compiler-owned profile registry, consumed through the existing evidence interfaces, and this work waits for that registry. A migration keeps tenant isolation, canonical ordering and access controls. Its append-only links are tested for atomic updates, crash recovery, backup and restore, tamper detection and independent parity, and the report also gives retrieval overhead and shows no loss of accuracy.
 
 Renewal links (2026-12-05): the inventory also covers content addressing, snapshot and audit-chain digests and retrieval provenance. Original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
+
+
+## Adaptive constraint-preserving transformations (2026-12-06)
+
+Status: BACKLOG / NOT_RUN; conditional owner review; existing priorities and gates prevail. Merge existing governed compression, lifecycle and exact-source fallback work: research importance-aware derived views only, with hard preservation of provenance, evidence, tenant and deletion boundaries, exact-source retrieval and rare-fact recall controls. No lossy authoritative memory or retained deleted residuals; no new lifecycle.
+
+Worker: inspect HEAD, merge overlaps, record ADOPT/MERGE/DEFER/REJECT, blocker and prerequisite. All eligible new implementation and tests Pure MIND; independent oracle, negative controls and reproducible evidence required. Exact canonical profiles require identical SHA-256 on actual qualified substrates; unrun/unsupported is UNVERIFIED. Approximate profiles are separate and opt-in. No training, spend, deployment or publication authorized. Documentation only.
