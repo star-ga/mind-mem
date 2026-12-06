@@ -108,7 +108,7 @@ def _receipt(path: str, snap: str) -> str:
         return handle.read()
 
 
-def test_n2_busy_retry_through_mm_apply_undo_keeps_door_writes_and_reports_back(ws, monkeypatch) -> None:
+def test_busy_retry_through_mm_apply_undo_keeps_door_writes_and_reports_back(ws, monkeypatch) -> None:
     pid, snap = _busy_failed_apply(ws, monkeypatch)
     legs = [door((ws, "cas", R1, "door-t")), door((ws, "cas", OTHER, "door-o"))]  # B30: T is in the apply, O is not
     assert all(leg["ack"] for leg in legs), legs  # the door legs ran
@@ -123,7 +123,7 @@ def test_n2_busy_retry_through_mm_apply_undo_keeps_door_writes_and_reports_back(
     assert _status(ws, pid) == "rolled_back" and "rolled_back" in _receipt(ws, snap)  # through the retry
 
 
-def test_dc6_the_next_apply_completes_a_pending_undo_and_reports_back(ws, monkeypatch) -> None:
+def test_the_next_apply_completes_a_pending_undo_and_reports_back(ws, monkeypatch) -> None:
     pid, snap = _busy_failed_apply(ws, monkeypatch)
     assert _status(ws, pid) == "deferred" and "restore_pending" in _receipt(ws, snap)
     nxt = apply_engine.stage_supersede_decision(ws, target=RECORDS[2], statement="The next apply.", rationale="a next apply", tags=["x"])
@@ -135,7 +135,7 @@ def test_dc6_the_next_apply_completes_a_pending_undo_and_reports_back(ws, monkey
     assert _receipt(ws, snap).rstrip().endswith("rolled_back") or "Status: rolled_back" in _receipt(ws, snap)
 
 
-def test_dc7_wal_status_names_every_journal_and_keep_live_closes_one(ws, monkeypatch) -> None:
+def test_wal_status_names_every_journal_and_keep_live_closes_one(ws, monkeypatch) -> None:
     _pid, snap = _busy_failed_apply(ws, monkeypatch)
     folder = os.path.join(ws, ".mind-mem-wal")
     with open(os.path.join(folder, "torn.undo.jsonl"), "w", encoding="utf-8") as handle:
@@ -151,7 +151,7 @@ def test_dc7_wal_status_names_every_journal_and_keep_live_closes_one(ws, monkeyp
     assert sorted(os.listdir(os.path.join(folder, "resolved"))) == sorted(rows)
 
 
-def test_dc8_a_record_the_apply_removed_is_kept_and_named(ws) -> None:
+def test_a_record_the_apply_removed_is_kept_and_named(ws) -> None:
     from test_write_class_regressions import _stand_in_apply
 
     from mind_mem.apply_undo import _target
@@ -171,7 +171,7 @@ def test_dc8_a_record_the_apply_removed_is_kept_and_named(ws) -> None:
     assert get_block_store(ws).get_by_id(R2) is None, "the undo put back a record whose removal it cannot attribute"
 
 
-def test_n10_an_apply_on_the_sharded_store_is_refused_before_any_change() -> None:
+def test_an_apply_on_the_sharded_store_is_refused_before_any_change() -> None:
     from mind_mem.rollback_rows import run_apply
     from mind_mem.storage.sharded_pg import ShardedPostgresBlockStore
 
@@ -184,23 +184,23 @@ def test_n10_an_apply_on_the_sharded_store_is_refused_before_any_change() -> Non
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
-def test_n7_mcp_markdown_delete_is_compare_and_set(ws, monkeypatch) -> None:
+def test_mcp_markdown_delete_is_compare_and_set(ws, monkeypatch) -> None:
     from mind_mem import block_cas
     from mind_mem.governance_gate import get_gate
     from mind_mem.mcp.tools import memory_ops
 
     target = os.path.join(ws, "decisions", "DECISIONS.md")
     monkeypatch.setattr(block_cas, "door_read", lambda store, bid: "0" * 32)  # the door read an older record
-    with get_gate(ws).admit_delete(R1, rationale="undo-window", actor="mcp-test") as receipt:
+    with get_gate(ws).admit_delete(R1, rationale="delete-test", actor="mcp-test") as receipt:
         reply = memory_ops._delete_from_corpus(ws, R1, target, receipt)
     assert "changed after it was read" in reply and get_block_store(ws).get_by_id(R1) is not None, reply
     monkeypatch.undo()
-    with get_gate(ws).admit_delete(R1, rationale="undo-window", actor="mcp-test") as receipt:
+    with get_gate(ws).admit_delete(R1, rationale="delete-test", actor="mcp-test") as receipt:
         assert '"deleted"' in memory_ops._delete_from_corpus(ws, R1, target, receipt)
     assert get_block_store(ws).get_by_id(R1) is None
 
 
-def test_n7_http_delete_takes_if_match_from_the_listed_etag(ws) -> None:
+def test_http_delete_takes_if_match_from_the_listed_etag(ws) -> None:
     from mind_mem import http_transport
 
     etag = http_transport._summarise(get_block_store(ws).get_by_id(R1))["etag"]
@@ -236,3 +236,6 @@ def test_a_keep_live_resolve_of_a_journal_another_step_settled_keeps_the_resolve
     assert ok and message[0] is False and "no pending undo journal" in message[1], (ok, message)
     with open(kept) as handle:
         assert handle.read() == before, "the second resolve overwrote the resolved journal with a stub"
+    # a refused resolve writes nothing: no stub at the old path, nothing pending
+    assert not os.path.exists(path), "the refused resolve left a file at the journal path"
+    assert undo_journal.pending(ws) == [], undo_journal.pending(ws)

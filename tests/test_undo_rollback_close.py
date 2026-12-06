@@ -80,7 +80,7 @@ def test_b2_a_gap_another_writer_changed_after_the_apply_is_kept_and_named(ws) -
 
 
 @pytest.mark.parametrize("ws", ["postgres"], indirect=True)
-def test_f5_a_rollback_refused_at_its_write_leaves_no_pending_undo_and_the_next_replay_writes_nothing(ws, monkeypatch) -> None:
+def test_a_rollback_refused_at_its_write_leaves_no_pending_undo_and_the_next_replay_writes_nothing(ws, monkeypatch) -> None:
     import psycopg
 
     from mind_mem.apply_undo import _target
@@ -109,7 +109,7 @@ def test_f5_a_rollback_refused_at_its_write_leaves_no_pending_undo_and_the_next_
     assert _status(ws, pid) == "applied" and "rolled_back" not in _receipt(ws, snap)
 
 
-def test_f6_a_rollback_stopped_after_its_undo_is_named_until_apply_undo_completes_it(ws, monkeypatch) -> None:
+def test_a_rollback_stopped_after_its_undo_is_named_until_apply_undo_completes_it(ws, monkeypatch) -> None:
     from mind_mem.record_integrity import _pending_writes
 
     pid, snap = _committed(ws, monkeypatch)
@@ -138,7 +138,7 @@ def test_f6_a_rollback_stopped_after_its_undo_is_named_until_apply_undo_complete
     assert sealed is not None and sealed.status == "rolled_back", sealed
 
 
-def test_f6_a_receipt_lock_held_by_another_process_keeps_the_rollback_pending_until_the_replay(ws, monkeypatch) -> None:
+def test_a_receipt_lock_held_by_another_process_keeps_the_rollback_pending_until_the_replay(ws, monkeypatch) -> None:
     pid, snap = _committed(ws, monkeypatch)
     receipt = os.path.join(ws, "intelligence", "applied", snap, "APPLY_RECEIPT.md")
     hold = "import sys\nfrom mind_mem.mind_filelock import FileLock\n"
@@ -165,7 +165,7 @@ def test_f6_a_receipt_lock_held_by_another_process_keeps_the_rollback_pending_un
     assert _mm("record-integrity", ws).returncode == 0
 
 
-def test_f10_record_integrity_finds_nothing_after_a_correct_rollback(ws, monkeypatch) -> None:
+def test_record_integrity_finds_nothing_after_a_correct_rollback(ws, monkeypatch) -> None:
     from mind_mem.apply_undo import _target
     from mind_mem.record_integrity import survey
 
@@ -180,7 +180,7 @@ def test_f10_record_integrity_finds_nothing_after_a_correct_rollback(ws, monkeyp
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
-def test_f8_the_mcp_delete_reply_keeps_its_5_0_3_keys(ws) -> None:
+def test_the_mcp_delete_reply_keeps_its_5_0_3_keys(ws) -> None:
     import json
 
     from mind_mem.block_store import _locate_block_in_text
@@ -190,7 +190,7 @@ def test_f8_the_mcp_delete_reply_keeps_its_5_0_3_keys(ws) -> None:
     target = os.path.join(ws, CORPUS)
     with open(target, encoding="utf-8") as handle:
         start, end, _text = _locate_block_in_text(handle.read(), R1)
-    with get_gate(ws).admit_delete(R1, rationale="undo-window", actor="mcp-test") as receipt:
+    with get_gate(ws).admit_delete(R1, rationale="delete-test", actor="mcp-test") as receipt:
         reply = json.loads(memory_ops._delete_from_corpus(ws, R1, target, receipt))
     assert list(reply) == ["_schema_version", "status", "block_id", "file", "lines_removed", "admission"], reply
     assert reply["lines_removed"] == end - start > 1, (reply, start, end)  # the 5.0.3 count: the lines the record held

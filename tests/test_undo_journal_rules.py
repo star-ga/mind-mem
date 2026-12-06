@@ -83,7 +83,7 @@ GAP_OP = {"op": "insert_after_block", "file": CORPUS, "target": TARGET, "patch":
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
 @pytest.mark.parametrize("post_fails", [True, False])
-def test_dc2_text_an_apply_writes_between_records_goes_back_byte_for_byte(folders, post_fails, monkeypatch) -> None:
+def test_text_an_apply_writes_between_records_goes_back_byte_for_byte(folders, post_fails, monkeypatch) -> None:
     path = folders[0]
     before = _bytes(path)
     ok, message = _apply(path, _stage_ops(path, "P-20261205-602", [GAP_OP]), post_fails, monkeypatch)
@@ -95,7 +95,7 @@ def test_dc2_text_an_apply_writes_between_records_goes_back_byte_for_byte(folder
 
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
-def test_dc1_a_rollback_in_a_copied_folder_changes_only_the_copy(folders, tmp_path, monkeypatch) -> None:
+def test_a_rollback_in_a_copied_folder_changes_only_the_copy(folders, tmp_path, monkeypatch) -> None:
     original = folders[0]
     ok, message = _apply(original, _stage_ops(original, "P-20261205-601", [GAP_OP]), False, monkeypatch)
     assert ok, message
@@ -108,7 +108,7 @@ def test_dc1_a_rollback_in_a_copied_folder_changes_only_the_copy(folders, tmp_pa
 
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
-def test_dc1_a_journal_path_that_leaves_the_workspace_is_never_written_and_is_named(folders, tmp_path) -> None:
+def test_a_journal_path_that_leaves_the_workspace_is_never_written_and_is_named(folders, tmp_path) -> None:
     from dataclasses import replace
 
     path = folders[0]
@@ -125,7 +125,7 @@ def test_dc1_a_journal_path_that_leaves_the_workspace_is_never_written_and_is_na
 
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
-def test_dc3_an_unreadable_live_file_stops_an_apply_write(folders) -> None:
+def test_an_unreadable_live_file_stops_an_apply_write(folders) -> None:
     path = folders[0]
     target = os.path.join(path, CORPUS)
     with open(target, "ab") as handle:
@@ -145,7 +145,7 @@ def test_dc3_an_unreadable_live_file_stops_an_apply_write(folders) -> None:
 
 
 @pytest.mark.parametrize("folders", ["postgres"], indirect=True)
-def test_dc4_a_row_written_with_no_gate_between_plan_and_write_is_kept(folders) -> None:
+def test_a_row_written_with_no_gate_between_plan_and_write_is_kept(folders) -> None:
     import psycopg
 
     path = folders[0]
@@ -170,7 +170,7 @@ def test_dc4_a_row_written_with_no_gate_between_plan_and_write_is_kept(folders) 
 
 
 @pytest.mark.parametrize("folders", ["postgres"], indirect=True)
-def test_n6_postgres_create_block_waits_for_the_write_gate(folders) -> None:
+def test_postgres_create_block_waits_for_the_write_gate(folders) -> None:
     import psycopg
 
     from mind_mem.block_create import create_block
@@ -196,7 +196,7 @@ def _pending_journal(path: str, snap: str) -> str:
 
 
 @pytest.mark.parametrize("folders", ["markdown", "postgres"], indirect=True)
-def test_n11_restore_snapshot_takes_the_apply_locks_and_a_second_retry_leaves_no_headless_journal(folders, monkeypatch) -> None:
+def test_restore_snapshot_takes_the_apply_locks_and_a_second_retry_leaves_no_headless_journal(folders, monkeypatch) -> None:
     from mind_mem import apply_state
     from mind_mem.mind_filelock import FileLock
 
@@ -237,7 +237,7 @@ def test_n11_restore_snapshot_takes_the_apply_locks_and_a_second_retry_leaves_no
 
 
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
-def test_n3_one_failing_journal_is_named_and_never_blocks_the_others(folders) -> None:
+def test_one_failing_journal_is_named_and_never_blocks_the_others(folders) -> None:
     from mind_mem.record_integrity import _pending_writes
 
     path = folders[0]
