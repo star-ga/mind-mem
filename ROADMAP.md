@@ -943,6 +943,13 @@ milestone in the MIND compiler roadmap.
 
 ---
 
+
+#### Optional hierarchical derived-view evaluation (2026-12-06, review proposal)
+
+After the shared memory contract and an independently qualified, versioned vector profile, evaluate an optional geometric retrieval provider over admitted records. Vec retains scoring/index/order ownership, KG authoritative edges, Group RE evidence. This repository owns record/source binding, lifecycle and authorized retrieval integration: filter ACL/tenant/embargo before candidate expansion; no topology-based access bypass, stale/tombstoned record retrieval or inferred facts presented as source. Compare hierarchical and flat/multihop tasks, conflict and citation retrieval, context tokens and latency against current hybrid/exact retrieval. Preserve Group RA attention-not-existence rule, revocation/deletion including derived views, atomic migration and restore, default-off byte parity and exact authorized fallback. No new store, ranker, receipt, training or proprietary dependency; public standalone product boundary preserved.
+
+Status: PROPOSED / NOT_RUN; pending architecture-seat fit and existing owner gates. Documentation only; no implementation, experiments, training, spend, publication or deployment authorized. Eligible new native work and tests Pure MIND; exact canonical outputs same SHA-256 on CPU, GPU, TPU and NPU where qualified, unrun targets UNVERIFIED. Coordination: private master roadmap, MHGC.
+
 ## v1.0.6 — Hybrid Retrieval Pipeline ✅ Released
 
 - [x] Date field passthrough in all retrieval paths
