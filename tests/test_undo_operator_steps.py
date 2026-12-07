@@ -224,17 +224,17 @@ def test_a_keep_live_resolve_of_a_journal_another_step_settled_keeps_the_resolve
     ws = str(tmp_path)
     path = undo_journal.journal_path(ws, "tok1")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as handle:
+    with open(path, "w", encoding="utf-8") as handle:
         handle.write('{"k": "header", "snap_id": "s1", "ws": "."}\n{"k": "status", "status": "undo_pending"}\n')
     name = os.path.basename(path)
     assert wal_resolve.wal_resolve(ws, name, keep_live=True)[0] is True
     kept = os.path.join(os.path.dirname(path), "resolved", name, "journal.jsonl")
-    with open(kept) as handle:
+    with open(kept, encoding="utf-8") as handle:
         before = handle.read()
     # the race: the outer check saw the journal, another step settled it before this step took the locks
     ok, message = wal_resolve._locked(ws, lambda: wal_resolve._resolve_journal(ws, path))
     assert ok and message[0] is False and "no pending undo journal" in message[1], (ok, message)
-    with open(kept) as handle:
+    with open(kept, encoding="utf-8") as handle:
         assert handle.read() == before, "the second resolve overwrote the resolved journal with a stub"
     # a refused resolve writes nothing: no stub at the old path, nothing pending
     assert not os.path.exists(path), "the refused resolve left a file at the journal path"

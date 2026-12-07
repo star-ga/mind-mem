@@ -190,7 +190,7 @@ def test_the_archive_sweep_keeps_a_record_changed_after_its_read(tmp_path, monke
 
     def parse_then_race(p):
         blocks = real(p)
-        if p == decisions:
+        if os.path.normcase(os.path.normpath(p)) == os.path.normcase(os.path.normpath(decisions)):  # the sweep joins with "/"
             with open(p, encoding="utf-8") as handle:
                 text = handle.read()
             with open(p, "w", encoding="utf-8") as handle:

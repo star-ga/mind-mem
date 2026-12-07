@@ -324,7 +324,7 @@ def undo_records(
     root = os.path.realpath(ws)
 
     def named(key: tuple[str, str]) -> str:
-        return gap_name(os.path.relpath(key[0], root), key[1]) if is_gap(key[1]) else key[1]
+        return gap_name(os.path.relpath(key[0], root).replace(os.sep, "/"), key[1]) if is_gap(key[1]) else key[1]  # one name on every OS
 
     with window(ws, journal, target):
         decisions = plan(ws, journal, target)

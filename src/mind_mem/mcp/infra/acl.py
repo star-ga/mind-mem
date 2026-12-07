@@ -592,6 +592,9 @@ STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
         "mind_mem.knowledge_graph.KnowledgeGraph.__init__": _S,
         "mind_mem.knowledge_graph.KnowledgeGraph.propose_edge": _W,
         "mind_mem.mcp.tools.graph.propose_edge": _W,
+        # the claim-once insert: it reads back only the row it raced for, to tell a repeat from a changed proposal
+        "mind_mem.knowledge_graph.KnowledgeGraph.propose_edge_ex": _W,
+        "mind_mem.edge_proposal_claim.claim_edge_row": _W,
         "mind_mem.knowledge_graph.KnowledgeGraph.get_edge_proposal": _P,
         "mind_mem.knowledge_graph.KnowledgeGraph.list_edge_proposals": _R,
         "mind_mem.knowledge_graph.KnowledgeGraph.approve_edge": StoreReader("approval"),
@@ -601,6 +604,9 @@ STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
     "entity_merge_proposals": {
         "mind_mem.knowledge_graph.KnowledgeGraph.__init__": _S,
         "mind_mem.knowledge_graph.KnowledgeGraph.propose_entity_merge": _W,
+        "mind_mem.entity_merge_claim.claim_entity_merge": _W,
+        "mind_mem.edge_proposal_claim.stage_entity_merge": _W,
+        "mind_mem.mcp.tools.graph.propose_entity_merge": _W,
         "mind_mem.knowledge_graph.KnowledgeGraph.get_entity_merge_proposal": _P,
         "mind_mem.knowledge_graph.KnowledgeGraph.list_entity_merge_proposals": _R,
         "mind_mem.knowledge_graph.KnowledgeGraph.approve_entity_merge": StoreReader("approval"),

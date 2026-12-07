@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+import sys
 import time
 
 import pytest
@@ -75,6 +76,7 @@ def test_a_lock_file_another_process_holds_is_not_swept(folders, doors, tmp_path
     assert store.get_by_id(HELD) is not None and store.get_by_id(NEXT) is not None, "a door's record was replaced"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows refuses to remove a held file: the planted sweep cannot happen there")
 @pytest.mark.parametrize("folders", ["markdown"], indirect=True)
 def test_lockctrl_a_planted_sweep_of_the_held_lock_file_is_seen(folders, doors, tmp_path, monkeypatch):
     """Positive control: with the pre-5.0.4 sweep planted, the lock-file check above would go red.
