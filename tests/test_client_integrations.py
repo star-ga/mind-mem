@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import pytest
+import tomllib as _toml
 
 from mind_mem import client_mcp, client_paths, client_registry_schema
 from mind_mem.client_config_io import BACKUP_INFIX
@@ -34,11 +35,6 @@ from mind_mem.hook_installer import (
     uninstall_all,
     uninstall_mcp_config,
 )
-
-try:
-    import tomllib as _toml
-except ImportError:  # pragma: no cover - Python 3.10
-    _toml = pytest.importorskip("tomli")
 
 CMD = "/opt/mind-mem/bin/python"
 ARGS = ["/opt/mind-mem/mcp_server.py"]

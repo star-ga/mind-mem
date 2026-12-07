@@ -77,11 +77,11 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[test]"
       # numpy 2.5's bundled type stub (__init__.pyi) uses a PEP-695 `type`
-      # statement that mypy (under our 3.10 type-check target) rejects as
+      # statement that mypy (under our 3.11 type-check target) rejects as
       # "only supported in Python 3.12+", failing the gate on a third-party stub
       # rather than our code. Pin numpy < 2.5 for the type-check step ONLY — the
       # runtime/tests jobs keep the latest numpy. (Remove once mypy handles the
-      # numpy 2.5 stub under a 3.10 target.)
+      # numpy 2.5 stub under a 3.11 target.)
       - run: pip install "numpy<2.5"
       - run: python -m mypy src/ --ignore-missing-imports
 
@@ -124,7 +124,7 @@ jobs:
     # pin changes no platform -- it only stops it changing silently.
     #
     # Ubuntu runs every supported Python. macOS and Windows run the oldest and
-    # the newest (3.10 and 3.14) -- the two ends where interpreter and stdlib
+    # the newest (3.11 and 3.14) -- the two ends where interpreter and stdlib
     # behaviour actually diverges -- and skip the three in between, which Ubuntu
     # still covers. Concurrent GitHub-hosted macOS jobs are capped per account
     # (5 on the Free and Team plans), so one run's five macOS rows filled the
@@ -138,12 +138,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-26, windows-2025]
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         exclude:
-          - {os: macos-26, python-version: "3.11"}
           - {os: macos-26, python-version: "3.12"}
           - {os: macos-26, python-version: "3.13"}
-          - {os: windows-2025, python-version: "3.11"}
           - {os: windows-2025, python-version: "3.12"}
           - {os: windows-2025, python-version: "3.13"}
     steps:
@@ -447,6 +445,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+      - name: Free runner disk before the install
+        # The [test] extra pulls torch and the CUDA wheels (several GB); pip died
+        # with "No space left on device" on main and on this branch. The preinstalled
+        # .NET, Android and Haskell toolchains are not used by this job.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
       - run: pip install -e ".[test,postgres]"
       - name: Enable pgvector and provision the schema
         # Done through psycopg rather than psql so this step depends only on
@@ -609,12 +614,12 @@ jobs:
             exit 1
           fi
           uv pip compile requirements-optional.in \
-            --universal --generate-hashes --python-version 3.10 \
+            --universal --generate-hashes --python-version 3.11 \
             --exclude-newer "$cutoff" \
             --quiet -o /tmp/requirements-optional.regen.txt
           strip() { grep -vE '^[[:space:]]*#' "$1" | grep -vE '^[[:space:]]*$'; }
           if ! diff -u <(strip requirements-optional.txt) <(strip /tmp/requirements-optional.regen.txt); then
-            echo "::error::requirements-optional.txt drifted from requirements-optional.in — regenerate with 'uv pip compile requirements-optional.in --universal --generate-hashes --python-version 3.10 --exclude-newer <cutoff> -o requirements-optional.txt'"
+            echo "::error::requirements-optional.txt drifted from requirements-optional.in — regenerate with 'uv pip compile requirements-optional.in --universal --generate-hashes --python-version 3.11 --exclude-newer <cutoff> -o requirements-optional.txt'"
             exit 1
           fi
       - name: Resolve complete hashed closure (dry-run — resolves+parses, does NOT byte-verify)
@@ -766,6 +771,10 @@ jobs:
           python -m pipx ensurepath
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install package via documented one-liner
+        # pipx home in the runner user's folder: the image's /opt/pipx is not writable for a newer pipx
+        env:
+          PIPX_HOME: /home/runner/.local/pipx
+          PIPX_BIN_DIR: /home/runner/.local/bin
         # The README tells users to run pipx install "mind-mem[mcp]"
         # (or pip --user). This step exercises that exact path on a
         # clean runner so a regression there is caught before release.

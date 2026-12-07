@@ -758,9 +758,13 @@ def test_context_checks_stay_linear(text: str) -> None:
     import time
 
     def seconds(t: str) -> float:
-        start = time.perf_counter()
-        changed_fact(t, t + " x")
-        return time.perf_counter() - start
+        # best of three: one sample on a shared CI runner flips this check on scheduler noise
+        runs = []
+        for _ in range(3):
+            start = time.perf_counter()
+            changed_fact(t, t + " x")
+            runs.append(time.perf_counter() - start)
+        return min(runs)
 
     half = seconds(text[: len(text) // 2])
     full = seconds(text)

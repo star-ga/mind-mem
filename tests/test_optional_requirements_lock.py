@@ -51,13 +51,12 @@ def test_lock_contains_marker_branches_for_supported_python_profiles() -> None:
     # drift check; this test pins the marker branches the lock must keep.
     text = LOCK.read_text(encoding="utf-8")
     for marker in (
-        r"python_full_version < '3\.11'",
-        r"python_full_version == '3\.11\.\*'",
+        r"python_full_version < '3\.12'",
         r"python_full_version >= '3\.12'",
     ):
         assert re.search(rf"^numpy==[0-9][^ ;]* ; {marker} \\$", text, re.MULTILINE), marker
     assert re.search(
-        r"^triton==[0-9][^ ;]* ; python_full_version < '3\.15' and sys_platform == 'linux' \\$",
+        r"^triton==[0-9][^ ;]* ; python_full_version < '3\.16' and sys_platform == 'linux' \\$",
         text,
         re.MULTILINE,
     )

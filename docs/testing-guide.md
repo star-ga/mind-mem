@@ -69,6 +69,6 @@ def test_optional():
 ## CI Matrix
 
 Tests run on:
-- Python: 3.10, 3.11, 3.12, 3.13, 3.14
+- Python: 3.11, 3.12, 3.13, 3.14
 - OS: Ubuntu, macOS, Windows
-- Total: 9 CI jobs (every Python on Ubuntu; 3.10 and 3.14 on macOS and Windows; no row is advisory)
+- Total: 8 CI jobs (every Python on Ubuntu; 3.10 and 3.14 on macOS and Windows; no row is advisory)

@@ -23,7 +23,7 @@ pip install mind-mem[cross-encoder]
 pip install mind-mem[all]
 ```
 
-The core supports Python 3.10–3.14 without required native dependencies.
+The core supports Python 3.11–3.14 without required native dependencies.
 Optional integrations have their own Python, platform and service requirements.
 
 ### Locked optional ML stack
@@ -42,7 +42,7 @@ transitive releases):
 
 ```bash
 uv pip compile requirements-optional.in --universal --generate-hashes \
-  --python-version 3.10 --exclude-newer "<cutoff>" \
+  --python-version 3.11 --exclude-newer "<cutoff>" \
   --output-file requirements-optional.txt
 ```
 

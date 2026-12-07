@@ -274,7 +274,7 @@ python3 scripts/check_docs_alignment.py --print  # the test-function count (stat
 ```
 
 ## Conventions
-- Python 3.10+ with type hints everywhere
+- Python 3.11+ with type hints everywhere
 - src layout: `src/mind_mem/`
 - All public functions have docstrings
 - No `print()` in library code — use `logging`
