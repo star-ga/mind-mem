@@ -7601,27 +7601,15 @@ Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory ab
 
 Renewal links (2026-12-05): the inventory also covers content addressing, snapshot and audit-chain digests and retrieval provenance. Original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
 
-## Evidence-linked polynomial mathematics records (2026-12-05)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+## Adaptive constraint-preserving transformations (2026-12-06)
 
-Generic public engineering only: review existing evidence-linked knowledge records for exact coefficient domains, normalized polynomial identities, parameter ranges and endpoint conventions, theorem assumptions, source versions and independent proof receipts. Store counterexamples, rejected and conditional claims without promoting by recall or confidence; test stale assumption invalidation, exact provenance and access separation. No duplicate theorem authority or disclosure of private research.
+Status: BACKLOG / NOT_RUN; conditional owner review; existing priorities and gates prevail. Merge existing governed compression, lifecycle and exact-source fallback work: research importance-aware derived views only, with hard preservation of provenance, evidence, tenant and deletion boundaries, exact-source retrieval and rare-fact recall controls. No lossy authoritative memory or retained deleted residuals; no new lifecycle.
 
-Review actual interfaces, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale and concrete prerequisites; preserve current priorities and compiler-first, owner, security and release gates. Only eligible authorized native work Pure MIND. Independently test/debug/verify before promotion. Documentation only; no expenditure, deployment, training or publication authorized.
+Worker: inspect HEAD, merge overlaps, record ADOPT/MERGE/DEFER/REJECT, blocker and prerequisite. All eligible new implementation and tests Pure MIND; independent oracle, negative controls and reproducible evidence required. Exact canonical profiles require identical SHA-256 on actual qualified substrates; unrun/unsupported is UNVERIFIED. Approximate profiles are separate and opt-in. No training, spend, deployment or publication authorized. Documentation only.
 
+## Accelerator execution qualification (2026-12-06)
 
-## Evidence-linked algebraic knowledge records (2026-12-05)
+Status: BACKLOG / NOT_RUN. Research tiered CPU/device memory residency under qualified backend capabilities; deterministic retrieval parity, bounded transfers, explicit fallback, device reset invalidation and replay-safe memory provenance.
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Generic public engineering: review existing scientific knowledge records for algebraic carrier/operation identity, scope of laws, guarded assumptions, versioned representations, exact counterexamples and independently issued verification receipts. Keep distinct mathematical and machine-level properties; memory confidence cannot authorize a rewrite. Test stale law, mismatched representation, invalidated guard and source replay. No private project detail, new theorem authority or duplicate registry.
-
-
-## MVEG — MIND Verified Engineering Gate (2026-12-05)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Merge with existing verification and characterization work, not a new framework. Independent acceptance authority and frozen behavioral obligations; candidate agents cannot silently weaken tests, thresholds, exclusions or gate policy. All eligible new implementation/tests/tooling Pure MIND.
-
-Retain independently reviewed minimized regression lessons and counterexamples with exact fixture/contract/source revision, outcome, provenance and invalidation/expiry. Do not retain sensitive raw payloads or hidden acceptance fixtures in candidate-accessible memory; no gate authority or automatic policy rewrite. Reuse existing retention and privacy controls; test stale lessons, unauthorized access and leakage into held-out evaluation.
-
+Acceptance: merge overlap with existing contracts; independent reference, negative controls, distinct offline/emulated/physical results, pinned configuration and reproducible output. Fail closed on unsupported capabilities or unsafe conditions. Pure MIND where supported, explicit platform/compiler blockers. No implementation, hardware access, spend or deployment authorized by this entry.
