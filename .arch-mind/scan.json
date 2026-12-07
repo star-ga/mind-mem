@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 123,
+    "intra_package_edges": 122,
     "longest_path": 5,
     "max_mcp_tool_overlap": 2,
-    "module_count": 495,
-    "pure_modules": 345,
-    "redundancy_body_tokens": 498362,
+    "module_count": 497,
+    "pure_modules": 347,
+    "redundancy_body_tokens": 501823,
     "redundancy_duplicate_functions": 63,
     "redundancy_duplicate_groups": 26,
     "redundancy_excess": 36,
-    "redundancy_functions_analysed": 3683,
+    "redundancy_functions_analysed": 3709,
     "redundancy_redundant_tokens": 1820,
-    "sum_abs_symbol_diffs": 1960956,
-    "sum_decision_points": 28863,
+    "sum_abs_symbol_diffs": 1979536,
+    "sum_decision_points": 29041,
     "sum_evidence_calls": 300,
     "sum_protected_decls": 9,
-    "sum_symbols": 4072,
-    "total_edges": 123,
+    "sum_symbols": 4099,
+    "total_edges": 122,
     "total_mcp_tools": 40
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 498362,
-    "functions_analysed": 3683,
+    "body_tokens_total": 501823,
+    "functions_analysed": 3709,
     "groups": [
       {
         "copies": 5,
@@ -504,7 +504,7 @@
             "path": "src/mind_mem/record_restore.py"
           },
           {
-            "line": 129,
+            "line": 184,
             "name": "_read",
             "path": "src/mind_mem/record_undo.py"
           }
@@ -585,7 +585,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1397,
+      "python": 1407,
       "rust": 0,
       "typescript": 17
     },
