@@ -16,7 +16,7 @@ import re
 
 import pytest
 
-from mind_mem import apply_writes, block_parser, block_store, storage
+from mind_mem import apply_writes, block_lookup, block_parser, block_store, storage
 from mind_mem.block_cas import StaleBlockError, read_for_write, write_unchanged
 from mind_mem.block_create import BlockExistsError, create_block
 from mind_mem.governance_gate import get_gate
@@ -171,7 +171,22 @@ def test_get_by_id_in_file_equals_a_full_parse(tmp_path):
     path = tmp_path / "c.md"
     path.write_text("﻿[D-1-a]\nStatement: one\n\n---\n\nnote [D-1-b] in text\n  [D-1-c]\nStatement: indented\n[D-1-d]\n", encoding="utf-8")
     for block_id in ("D-1-a", "D-1-b", "D-1-c", "D-1-d", "D-1-e"):
-        assert block_parser.get_by_id_in_file(str(path), block_id) == block_parser.get_by_id(block_parser.parse_file(str(path)), block_id)
+        assert block_lookup.get_by_id_in_file(str(path), block_id) == block_parser.get_by_id(block_parser.parse_file(str(path)), block_id)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["[D-1-f] \nStatement: trailing space\n", "[D-1-f]\r\nStatement: crlf\r\n", "Statement: before\n\n---\n\n[D-1-f]"],
+    ids=["trailing-space", "crlf", "last-line-no-newline"],
+)
+def test_the_substring_guards_see_every_header_form_the_parser_takes(tmp_path, text):
+    """The two "[id]" text guards must not skip a header the parser and the locator accept."""
+    path = tmp_path / "c.md"
+    path.write_bytes(text.encode("utf-8"))
+    full = block_parser.get_by_id(block_parser.parse_file(str(path)), "D-1-f")
+    assert full is not None, "positive control: the parser takes this header form"
+    assert block_lookup.get_by_id_in_file(str(path), "D-1-f") == full
+    assert block_lookup._locate_block_in_text(path.read_text(encoding="utf-8"), "D-1-f") is not None
 
 
 # ---------------------------------------------------------------------------

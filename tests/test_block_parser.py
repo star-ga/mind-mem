@@ -3,7 +3,8 @@
 
 import unittest
 
-from mind_mem.block_parser import extract_refs, get_active, get_by_id, parse_blocks
+from mind_mem.block_lookup import extract_refs
+from mind_mem.block_parser import get_active, get_by_id, parse_blocks
 
 
 class TestParseBlocks(unittest.TestCase):

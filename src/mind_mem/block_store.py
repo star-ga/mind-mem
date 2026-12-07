@@ -30,7 +30,8 @@ from .block_create import (  # noqa: F401  (the mixins are re-exported for the b
     ShardedCreateMixin,
     undo_landing_on_error,
 )
-from .block_parser import get_active, get_by_id_in_file, parse_file
+from .block_lookup import _locate_block_in_text, get_by_id_in_file
+from .block_parser import get_active, parse_file
 from .block_provenance import extract_provenance
 from .corpus_registry import (
     BLOCK_PREFIX_MAP,
@@ -615,49 +616,6 @@ def _record_deletion(workspace: str, block_id: str, content: str) -> None:
     }
     with FileLock(log_path), open(log_path, "a", encoding="utf-8") as f:  # the lock memory_ops.delete_memory_item takes
         f.write(json.dumps(entry, default=str) + "\n")
-
-
-def _locate_block_in_text(text: str, block_id: str) -> Optional[tuple[int, int, str]]:
-    """Return ``(start_line, end_line_exclusive, deleted_content)`` or ``None``.
-
-    Mirrors the scan logic in ``mcp.tools.memory_ops.delete_memory_item``
-    so both implementations see the same boundary rules:
-    * A block starts at a line exactly equal to ``[<id>]``.
-    * A block ends at the next ``[<ID>]`` header line, a ``---``
-      separator (preceded by a blank line), or EOF.
-
-    The separator rule is ``line.startswith("---")``, which is
-    ``block_parser``'s rule verbatim. It used to be ``line.strip() ==
-    "---"``, which is a *different* rule: it treats an INDENTED ``---`` as
-    a boundary where the parser does not. That divergence became load-
-    bearing once :func:`_neutralise_value` started escaping a value's
-    ``---`` line by indenting it — under the old rule a rewrite of such a
-    block would have ended at the escaped line and orphaned the block's
-    real tail (Status included) in the file.
-    """
-    header = f"[{block_id}]"
-    if header not in text:  # a header line holds this text verbatim: no scan of a file that cannot hold the block
-        return None
-    lines = text.split("\n")
-    block_start: Optional[int] = None
-    block_end: Optional[int] = None
-    for i, line in enumerate(lines):
-        if line.strip() == header:
-            block_start = i
-        elif block_start is not None and block_end is None:
-            stripped = line.strip()
-            if line.startswith("[") and stripped.endswith("]") and _re.match(r"^\[[A-Z]+-", stripped):
-                block_end = i
-            elif line.startswith("---"):
-                preceding_blank = (i == 0) or (lines[i - 1].strip() == "")
-                if preceding_blank:
-                    block_end = i + 1
-    if block_start is None:
-        return None
-    if block_end is None:
-        block_end = len(lines)
-    content = "\n".join(lines[block_start:block_end])
-    return block_start, block_end, content
 
 
 class CorpusEncodingError(BlockStoreError, ValueError):

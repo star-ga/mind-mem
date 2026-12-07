@@ -657,20 +657,6 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     return _parse_content(content, filepath, strict=strict)
 
 
-def get_by_id_in_file(filepath: str, block_id: str) -> dict | None:
-    """``get_by_id(parse_file(filepath), block_id)``, with no parse when the file text holds no ``[block_id]``.
-
-    Every header the parser accepts contains ``[<id>]`` verbatim, so a file
-    without that text holds no such block. A write door calls this for every
-    corpus file on every create; a full parse there made seeding quadratic.
-    """
-    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
-        content = f.read()
-    if f"[{block_id}]" not in content:
-        return None
-    return get_by_id(_parse_content(content, filepath), block_id)
-
-
 def _parse_content(content: str, filepath: str, *, strict: bool = False) -> list[dict]:
     """The body of :func:`parse_file` for the text already read from *filepath*."""
     if len(content) > MAX_PARSE_SIZE:
@@ -840,22 +826,6 @@ def get_by_id(blocks: list[dict], block_id: str) -> dict | None:
         if b.get("_id") == block_id:
             return b
     return None
-
-
-def extract_refs(blocks: list[dict]) -> set[str]:
-    """Extract all cross-reference IDs from block fields."""
-    refs = set()
-    for block in blocks:
-        for key, val in block.items():
-            if key.startswith("_"):
-                continue
-            if isinstance(val, str):
-                refs.update(_ENTITY_ID_RE.findall(val))
-            elif isinstance(val, list):
-                for item in val:
-                    if isinstance(item, str):
-                        refs.update(_ENTITY_ID_RE.findall(item))
-    return refs
 
 
 # CLI interface

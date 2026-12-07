@@ -76,6 +76,7 @@ def write_parts(before: str, after: str, stamp: Iterable[str] = ()) -> Parts:
     tail_b, tail_a = before[start:], after[start:]
     parts = (record_segments(tail_b), record_segments(tail_a), gaps(tail_b), gaps(tail_a))
     keys = {key[len(GAP) :] if key.startswith(GAP) else key for part in parts for key in part} | set(stamp)
+    # keep: the "" guard and the strict < in _last_shared_header both say "the tail starts at a header"; no test can see them
     if "" in keys or _named_in_head(before, start, keys):
         return _full(before, after)  # an entry of the head may hold the key first (setdefault order): scan it all
     return parts
