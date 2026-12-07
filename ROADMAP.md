@@ -7608,7 +7608,7 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 
 Conditional owner review; existing priorities and gates prevail. Merge existing governed compression, lifecycle and exact-source fallback work: research importance-aware derived views only, with hard preservation of provenance, evidence, tenant and deletion boundaries, exact-source retrieval and rare-fact recall controls. No lossy authoritative memory or retained deleted residuals; no new lifecycle.
 
-Worker: inspect HEAD, merge overlaps, record ADOPT/MERGE/DEFER/REJECT, blocker and prerequisite. All eligible new implementation and tests Pure MIND; independent oracle, negative controls and reproducible evidence required. Exact canonical profiles require identical SHA-256 on actual qualified substrates; unrun/unsupported is UNVERIFIED. Approximate profiles are separate and opt-in. No training, spend, deployment or publication authorized. Documentation only.
+All eligible new implementation and tests Pure MIND; independent oracle, negative controls and reproducible evidence required. Exact canonical profiles require identical SHA-256 on actual qualified substrates; unrun/unsupported is UNVERIFIED. Approximate profiles are separate and opt-in. No training, spend, deployment or publication authorized. Documentation only.
 
 ## Accelerator execution qualification (2026-12-06)
 
