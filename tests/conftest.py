@@ -423,3 +423,6 @@ _CLIENT_RELOCATION_VARS = (
 def _isolate_client_config_relocation(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in _CLIENT_RELOCATION_VARS:
         monkeypatch.delenv(var, raising=False)
+
+
+from _pg_pool_guard import _shut_postgres_pools_the_test_opened  # noqa: E402,F401  (autouse: closes per-test Postgres pools)
