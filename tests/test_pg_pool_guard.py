@@ -54,6 +54,18 @@ def test_the_guard_closes_only_the_pools_the_test_opened(monkeypatch: pytest.Mon
     assert (kept.closed, reopened.closed, added.closed) == (False, True, True)
 
 
+def test_a_stand_in_pool_with_no_close_is_evicted_not_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Recording:  # the shape of the recording stand-ins some pool-option tests register
+        pass
+
+    real = _FakePool()
+    monkeypatch.setattr(bsp, "_pool_registry", {})
+    bsp._pool_registry.update({("dsn", "stand-in"): _Recording(), ("dsn", "real"): real})
+
+    assert close_pools_opened_since({}) == [("dsn", "real"), ("dsn", "stand-in")]
+    assert real.closed and bsp._pool_registry == {}
+
+
 def test_a_failed_close_is_reported_after_every_pool_had_its_close(monkeypatch: pytest.MonkeyPatch) -> None:
     class _Broken(_FakePool):
         def close(self) -> None:

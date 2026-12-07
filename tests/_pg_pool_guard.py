@@ -46,8 +46,11 @@ def close_pools_opened_since(before: dict[tuple[str, str], Any]) -> list[tuple[s
             del bsp._pool_registry[key]
     errors = []
     for key, pool in added.items():  # closed outside the lock: a close callback must not deadlock on it
+        close = getattr(pool, "close", None)
+        if close is None:  # a test's stand-in pool with no close holds no connection or thread: evicting it is enough
+            continue
         try:
-            pool.close()
+            close()
         except Exception as exc:  # report every failure, after every pool had its close
             errors.append(f"{key[1]}: {exc!r}")
     if errors:
