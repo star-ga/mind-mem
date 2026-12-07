@@ -204,9 +204,10 @@ def check_file_expect(store: Any, path: str, block_id: str) -> None:
     expect = current_expectation(block_id)
     if expect is None:
         return
-    from .block_parser import get_by_id, parse_file
+    from .block_parser import get_by_id_in_file
 
-    stored = get_by_id(parse_file(path), block_id) if os.path.isfile(path) else None
+    # Neither read parses a file whose text does not name the id (a full parse of every file made each create O(corpus)).
+    stored = get_by_id_in_file(path, block_id) if os.path.isfile(path) else None
     if stored is None:  # a record the store holds in another of its files
         stored = store.get_by_id(block_id)
     _check(block_id, expect, stored)

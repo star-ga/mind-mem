@@ -24,8 +24,9 @@ from collections.abc import Iterable
 from typing import Any
 
 from ._fault_points import fire
+from .record_diff import write_parts
+from .record_gaps import boundary_lines, is_gap
 from .record_gaps import digest as gap_digest
-from .record_gaps import gaps, is_gap
 
 _HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 _NEXT = re.compile(r"^\[[A-Z]+-")
@@ -41,10 +42,11 @@ def _state() -> dict[str, Any] | None:
 
 def record_segments(text: str) -> dict[str, str]:
     """Each record's text in *text*, by id, in one pass (the boundary rules of ``_locate_block_in_text``)."""
-    lines = text.split("\n")
+    lines, indices = boundary_lines(text)  # only lines starting with "[" or "---" move a boundary
     out: dict[str, str] = {}
     bid, start = None, 0
-    for i, line in enumerate(lines + ["[END-OF-TEXT]"]):
+    for i in [*indices, len(lines)]:
+        line = lines[i] if i < len(lines) else "[END-OF-TEXT]"
         ends = line.startswith("[") and bool(_NEXT.match(line.strip())) and line.strip().endswith("]")
         separator = bid is not None and line.startswith("---") and (i == 0 or lines[i - 1].strip() == "")
         if bid is not None and (ends or separator):
@@ -91,9 +93,10 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
         if undo_journal.in_op_span():  # an apply write never runs on a before-image it could not read
             raise UnreadableBeforeImage(f"the apply cannot read {real} before it writes it ({exc}); nothing was written") from exc
         before_text, existed = "", os.path.exists(real)  # outside an apply: the write ids become unknown (conservative)
-    before, after = record_segments(before_text), record_segments(text)
+    stamp = tuple(stamp)
+    # Only the tails from the last header both texts share are scanned (record_diff): seeding a file stays linear.
+    before, after, gaps_before, gaps_after = write_parts(before_text, text, stamp)  # gaps: the text between records too
     changed = {bid for bid in before.keys() | after.keys() if before.get(bid) != after.get(bid)} | (set(stamp) & after.keys())
-    gaps_before, gaps_after = gaps(before_text), gaps(text)  # the text between records is journaled too
     moved = {key for key in gaps_before.keys() | gaps_after.keys() if gaps_before.get(key) != gaps_after.get(key)}
     if not changed and not moved and existed:
         return

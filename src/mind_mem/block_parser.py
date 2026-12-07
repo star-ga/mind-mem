@@ -654,6 +654,25 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     # — catastrophic, invisible recall loss for any mature workspace.
     with open(filepath, "r", encoding="utf-8", errors="replace") as f:
         content = f.read()
+    return _parse_content(content, filepath, strict=strict)
+
+
+def get_by_id_in_file(filepath: str, block_id: str) -> dict | None:
+    """``get_by_id(parse_file(filepath), block_id)``, with no parse when the file text holds no ``[block_id]``.
+
+    Every header the parser accepts contains ``[<id>]`` verbatim, so a file
+    without that text holds no such block. A write door calls this for every
+    corpus file on every create; a full parse there made seeding quadratic.
+    """
+    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+        content = f.read()
+    if f"[{block_id}]" not in content:
+        return None
+    return get_by_id(_parse_content(content, filepath), block_id)
+
+
+def _parse_content(content: str, filepath: str, *, strict: bool = False) -> list[dict]:
+    """The body of :func:`parse_file` for the text already read from *filepath*."""
     if len(content) > MAX_PARSE_SIZE:
         # Over the (generous) DoS guard. Truncate ONLY at a real block
         # boundary and make it LOUD — never silently lose memory.

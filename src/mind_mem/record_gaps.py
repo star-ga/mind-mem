@@ -25,17 +25,37 @@ _HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 _NEXT = re.compile(r"^\[[A-Z]+-")
 
 
+_CANDIDATE = re.compile(r"^(?:\[|---)", re.MULTILINE)
+
+
+def boundary_lines(text: str) -> tuple[list[str], list[int]]:
+    """The lines of *text* and the indices of those starting with ``[`` or ``---``: the only lines a boundary rule reads.
+
+    The scans below visit these lines alone, so a write of one record costs C-speed
+    work over the file and Python work per record, not per line (seeding was quadratic).
+    """
+    lines = text.split("\n")
+    indices: list[int] = []
+    line_no, pos = 0, 0
+    for match in _CANDIDATE.finditer(text):
+        line_no += text.count("\n", pos, match.start())
+        pos = match.start()
+        indices.append(line_no)
+    return lines, indices
+
+
 def is_gap(key: str) -> bool:
     return key.startswith(GAP)
 
 
 def spans(text: str) -> dict[str, tuple[int, int]]:
     """Each gap of *text* by key: ``(first line, end line exclusive)``; an empty span marks where a gap would go."""
-    lines = text.split("\n")
+    lines, indices = boundary_lines(text)
     out: dict[str, tuple[int, int]] = {}
     bid: str | None = None
     prev, gap_from = "", 0
-    for i, line in enumerate(lines + ["[END-OF-TEXT]"]):
+    for i in [*indices, len(lines)]:
+        line = lines[i] if i < len(lines) else "[END-OF-TEXT]"
         ends = line.startswith("[") and bool(_NEXT.match(line.strip())) and line.strip().endswith("]")
         separator = bid is not None and line.startswith("---") and (i == 0 or lines[i - 1].strip() == "")
         if bid is not None and (ends or separator):
