@@ -38,7 +38,7 @@ from write_class.harness import lineage
 from mind_mem import _fault_points, apply_engine, undo_journal, wal_resolve
 from mind_mem.storage import get_block_store
 
-CORPUS = os.path.join("decisions", "DECISIONS.md")
+CORPUS = "decisions/DECISIONS.md"  # replies name files with / on every OS
 
 
 def _committed(path: str, monkeypatch) -> tuple[str, str]:
