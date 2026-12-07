@@ -30,7 +30,7 @@ from .block_create import (  # noqa: F401  (the mixins are re-exported for the b
     ShardedCreateMixin,
     undo_landing_on_error,
 )
-from .block_parser import get_active, get_by_id, parse_file
+from .block_parser import get_active, get_by_id_in_file, parse_file
 from .block_provenance import extract_provenance
 from .corpus_registry import (
     BLOCK_PREFIX_MAP,
@@ -635,8 +635,10 @@ def _locate_block_in_text(text: str, block_id: str) -> Optional[tuple[int, int, 
     block would have ended at the escaped line and orphaned the block's
     real tail (Status included) in the file.
     """
-    lines = text.split("\n")
     header = f"[{block_id}]"
+    if header not in text:  # a header line holds this text verbatim: no scan of a file that cannot hold the block
+        return None
+    lines = text.split("\n")
     block_start: Optional[int] = None
     block_end: Optional[int] = None
     for i, line in enumerate(lines):
@@ -962,8 +964,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
     def get_by_id(self, block_id: str) -> Optional[dict[str, Any]]:
         """Return a single block by ID, or None if not found."""
         for fpath in self._discover_files():
-            parsed = parse_file(fpath)
-            result = get_by_id(parsed, block_id)
+            result = get_by_id_in_file(fpath, block_id)  # parses only a file whose text names the id
             if result:
                 return result
         return None
