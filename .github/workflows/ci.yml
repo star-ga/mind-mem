@@ -771,6 +771,10 @@ jobs:
           python -m pipx ensurepath
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install package via documented one-liner
+        # pipx home in the runner user's folder: the image's /opt/pipx is not writable for a newer pipx
+        env:
+          PIPX_HOME: /home/runner/.local/pipx
+          PIPX_BIN_DIR: /home/runner/.local/bin
         # The README tells users to run pipx install "mind-mem[mcp]"
         # (or pip --user). This step exercises that exact path on a
         # clean runner so a regression there is caught before release.
