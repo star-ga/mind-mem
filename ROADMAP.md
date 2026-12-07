@@ -7604,12 +7604,16 @@ Renewal links (2026-12-05): the inventory also covers content addressing, snapsh
 
 ## Adaptive constraint-preserving transformations (2026-12-06)
 
-Status: BACKLOG / NOT_RUN; conditional owner review; existing priorities and gates prevail. Merge existing governed compression, lifecycle and exact-source fallback work: research importance-aware derived views only, with hard preservation of provenance, evidence, tenant and deletion boundaries, exact-source retrieval and rare-fact recall controls. No lossy authoritative memory or retained deleted residuals; no new lifecycle.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+Conditional owner review; existing priorities and gates prevail. Merge existing governed compression, lifecycle and exact-source fallback work: research importance-aware derived views only, with hard preservation of provenance, evidence, tenant and deletion boundaries, exact-source retrieval and rare-fact recall controls. No lossy authoritative memory or retained deleted residuals; no new lifecycle.
 
 Worker: inspect HEAD, merge overlaps, record ADOPT/MERGE/DEFER/REJECT, blocker and prerequisite. All eligible new implementation and tests Pure MIND; independent oracle, negative controls and reproducible evidence required. Exact canonical profiles require identical SHA-256 on actual qualified substrates; unrun/unsupported is UNVERIFIED. Approximate profiles are separate and opt-in. No training, spend, deployment or publication authorized. Documentation only.
 
 ## Accelerator execution qualification (2026-12-06)
 
-Status: BACKLOG / NOT_RUN. Research tiered CPU/device memory residency under qualified backend capabilities; deterministic retrieval parity, bounded transfers, explicit fallback, device reset invalidation and replay-safe memory provenance.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+Research tiered CPU/device memory residency under qualified backend capabilities; deterministic retrieval parity, bounded transfers, explicit fallback, device reset invalidation and replay-safe memory provenance.
 
 Acceptance: merge overlap with existing contracts; independent reference, negative controls, distinct offline/emulated/physical results, pinned configuration and reproducible output. Fail closed on unsupported capabilities or unsafe conditions. Pure MIND where supported, explicit platform/compiler blockers. No implementation, hardware access, spend or deployment authorized by this entry.
