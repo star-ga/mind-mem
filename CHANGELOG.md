@@ -81,6 +81,11 @@ All notable changes to MIND-Mem are documented in this file.
   writes before and 0 of 5 after; a dropped or changed write is still refused.
   `get_by_id` and `get_all` on the replicated store still serve the replica, so a
   reader with no write of its own can see a copy older than the last write.
+- An update or delete is now read back from the primary after the write. `write_unchanged`
+  refuses (`WriteVerificationError`) a write the primary dropped or changed, and
+  `delete_unchanged` refuses a delete that left the row. Before, a dropped update or
+  delete returned ok. The closed-slot check of append and supersede lists the active
+  blocks from the primary (`get_all_current`), so a record that just landed is seen.
 
 - `train/resume_pod_train.sh` starts the training pod with `POST /v2/pods/{id}/action`
   and body `{"action":"start"}`. It does not call REST v1 `POST /pods/{id}/start`.
