@@ -1804,7 +1804,7 @@
 - `test_mind_ffi.py` (~1147 tok, large) — Tests for MIND FFI module."""
 - `test_mind_kernels_v3_3.py` (~998 tok, large) — Kernel-loading tests for v3.3.0 features.
 - `test_mind_kernels_wiring.py` (~5671 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_mindllm_backend.py` (~1673 tok, huge) — Regression tests for the MindLLM backend (roadmap v4.0.15).
+- `test_mindllm_backend.py` (~1673 tok, huge) — Regression tests for the model backend (roadmap v4.0.15).
 - `test_mm_cli_audit_pinned_tilde.py` (~1077 tok, large) — ``mm audit-pinned`` must resolve a ``~`` config path before deriving the
 - `test_mm_cli_bind_arms_the_gate.py` (~4579 tok, huge) — ``mm bind`` — the missing command that arms GovernanceGate step 1.
 - `test_mm_cli_chain_recover.py` (~2196 tok, huge) — # Copyright 2026 STARGA, Inc.

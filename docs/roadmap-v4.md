@@ -843,8 +843,8 @@ verify the property holds in their workflow.
 
 Status: v4.1 candidate, design-only. No new storage primitives —
 all three surfaces compose over the existing evidence chain and
-proposal queue. Coordinates with [[the policy project frame-local invariant
-work]] for cross-jurisdiction drift attribution.
+proposal queue. Coordinates with the policy project's frame-local invariant
+work for cross-jurisdiction drift attribution.
 
 ### 13. Deterministic weighted graph traversal for related-entity resolution
 
