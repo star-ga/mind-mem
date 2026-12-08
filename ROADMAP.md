@@ -7639,3 +7639,9 @@ Status: Proposed research for later review; implementation and validation pendin
 Explore attributed graph/hypergraph canonicalization for duplicate structural patterns, reversible orbit representatives and multi-scale memory retrieval. Preserve identity, provenance, access control, temporal version and contradiction; never collapse merely isomorphic observations. Compare retrieval recall, false merges, memory and deterministic replay against existing storage.
 
 Acceptance: bounded fixtures, independently checked correctness, deterministic canonical outputs on each actually tested supported backend, matched baselines and reported negative results; no performance or novelty claim without evidence. Review existing implementation and dependencies before assigning work.
+
+## Hardware-aware sparse execution and bounded context infrastructure (2026-12-08)
+
+Status: Proposed research / NOT_RUN. Existing priorities and acceptance gates remain unchanged. Inventory current implementation and related roadmap entries before assigning work; extend existing owners, not duplicate subsystems. Documentation only; no implementation, training, procurement, spend or deployment authorized.
+
+Extend existing retrieval/prefix-stability and predictive prefetch work through shared deterministic selection and authorized cache interfaces. Preserve canonical record/index generations, snapshot consistency, access controls, invalidation/deletion and stable ranked IDs. Prefetch is a performance hint only: on miss fetch exact authorized data or explicitly refuse, never change retrieval semantics silently. Approximate retrieval is a separately versioned quality profile; no direct ownership of transformer KV kernels or duplicate inference cache. Measure recall, tail latency, memory and stale/malformed/refusal controls under matched snapshots.
