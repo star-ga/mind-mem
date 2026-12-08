@@ -3291,7 +3291,7 @@ passed** (live Postgres enabled, `-m "not stress"`).
   container (the structural reason the above Postgres bugs were untested);
   `extra_limit_factor` under-retrieval on the early recall paths.
 
-## v4.0.15 — MindLLM backend + token rotation + time-bounded recall + companion-tools + N-08/T-007
+## v4.0.15 — the model project backend + token rotation + time-bounded recall + companion-tools + N-08/T-007
 
 Released 2026-05-20.
 
@@ -3299,11 +3299,11 @@ Five-item roadmap-cluster release closing one or more genuinely-open items
 across federation hardening, Group E (compliance), Group G (ecosystem),
 and the 2026-04-28 security audit remainders.
 
-### Added — MindLLM backend (`mindllm`) for OpenAI-compatible inference
+### Added — the model project backend (`mindllm`) for OpenAI-compatible inference
 
 mind-mem now treats the STARGA model runtime
 as a first-class LLM backend alongside Ollama / vLLM / openai-compatible.
-MindLLM is STARGA's local, governed, **deterministic** inference server
+The model project is STARGA's local, governed, **deterministic** inference server
 written in pure MIND, exposing OpenAI-compatible endpoints
 (`/v1/chat/completions`, `/v1/completions`, `/v1/models`, `/health`)
 plus a first-party RFN classifier endpoint.
@@ -3311,8 +3311,8 @@ plus a first-party RFN classifier endpoint.
 - `backend="mindllm"` (also accepts `mind-llm` / `mind_llm` aliases) in
   `mind-mem.json` or `MIND_MEM_LLM_BACKEND=mindllm` in the environment.
 - Default URL `http://localhost:8080/v1`; override via `MIND_MEM_MINDLLM_URL`.
-- `auto`-discovery probes MindLLM **before** vLLM, so deployments
-  running MindLLM are picked up without explicit configuration.
+- `auto`-discovery probes the model project **before** vLLM, so deployments
+  running the model project are picked up without explicit configuration.
 - `pipeline_hash._BACKEND_SOURCE_FILES` recognises `mindllm` as a known
   backend (not the unknown-backend stub hash).
 
@@ -3358,14 +3358,14 @@ Closes the first of three time-related items in Group E (compliance).
   wiring. `event_id` filter from the original roadmap entry is deferred
   to v4.0.16 — needs the event-store hook design pass first.
 
-### Added — Companion-tools documentation (MindLLM + GitNexus)
+### Added — Companion-tools documentation (the model project + GitNexus)
 
 - New `docs/companion-tools.md` with the canonical positioning for
-  mind-mem ↔ MindLLM (first-class backend) and mind-mem ↔ GitNexus
+  mind-mem ↔ the model project (first-class backend) and mind-mem ↔ GitNexus
   (sibling MCP server, orthogonal scope — "code structure today" vs
   "decision history over time"). License + integration recipe for each.
 - README's "Deep-dive docs" list now points at it; `mind-mem-4b-setup.md`
-  entry updated to mention MindLLM alongside Ollama / vLLM / etc.
+  entry updated to mention the model project alongside Ollama / vLLM / etc.
 
 ### Added — `decrypt_file` forensic audit trail (alert N-08)
 
@@ -7584,7 +7584,7 @@ These remain on the roadmap under v2.1.0 and ship when the training infrastructu
 
 ### Deferred to future releases
 - MIND-compiled hot paths (BM25F / SHA3-512 / vector / RRF kernels) — requires `mindc` toolchain
-- TurboQuant-compressed prefix cache — requires `mind-inference`
+- TurboQuant-compressed prefix cache — requires the inference project
 - Optional ledger anchoring (Ethereum L2 / similar) + `anchor_history` MCP tool
 
 ### Changed

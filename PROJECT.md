@@ -36,7 +36,7 @@ FTS5 `bm25()` weight shift (`block_id` stole `statement`'s weight) + unified
 under lock (double-apply), `conflict_resolver` winner/loser hash mapping,
 `ConnectionManager.close()` write-lock, tier-schema ALTER race. MCP: DB errors
 become structured responses instead of crashing the stdio server. 5465 tests
-(live PG). No `mind-mem-4b` retraining. Builds on **v4.0.15** (MindLLM backend +
+(live PG). No `mind-mem-4b` retraining. Builds on **v4.0.15** (the model project backend +
 token rotation + time-bounded recall + N-08/T-007).
 
 **v4.0.12** (released 2026-05-19) — `build_index` perf fix (#530:

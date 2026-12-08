@@ -11,6 +11,8 @@ from __future__ import annotations
 _COMPARE = "comparison or client-registry documentation: the link names a product of the comparison, it credits no idea"
 _FIXTURE = "positive-control fixture of an existing gate rule; synthetic text; the stale check keeps it honest"
 
+_BACKEND_ID = "backend value or function name that users type or call (public API); a renamed identifier breaks user configuration, which a text change must not do"
+
 ALLOW: dict[tuple[str, str], tuple[int, str]] = {
     ("README.md", "citation-repo-url"): (16, _COMPARE),
     ("docs/client-integrations.md", "citation-repo-url"): (14, _COMPARE),
@@ -46,7 +48,7 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
         "default of a training tool; replacing it with an environment variable changes run behaviour, which a text change must not do",
     ),
     ("mind/cognitive.mind", "private-name"): (
-        2,
+        3,
         "default keyword list of the intent router; a changed list changes routing, which a text change must not do",
     ),
     ("src/mind_mem/skill_opt/config.py", "private-name"): (
@@ -62,6 +64,16 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
         1,
         "instruction text of the training corpus that the builder writes; a changed string changes the training data, "
         "which a text change must not do",
+    ),
+    ("src/mind_mem/llm_extractor.py", "private-name"): (11, _BACKEND_ID),
+    ("src/mind_mem/pipeline_hash.py", "private-name"): (1, _BACKEND_ID),
+    ("docs/companion-tools.md", "private-name"): (5, "setup text that shows the backend value and the environment variable that users type"),
+    ("README.md", "private-name"): (1, "client-table row that shows the backend value and the environment variable that users type"),
+    ("CHANGELOG.md", "private-name"): (5, "history entry that records the backend value and the environment variable that users type"),
+    ("tests/test_mindllm_backend.py", "private-name"): (15, "tests of the public backend value, environment variable and function; test names and comments use the role word"),
+    ("generate_mind7b_training.py", "private-name"): (
+        1,
+        "project-name pool of the training-data generator; a changed pool changes the generated data, which a text change must not do",
     ),
     ("docs/specs/retrieval-receipt-contract.md", "source-by-role"): (
         1,

@@ -757,9 +757,9 @@ projects can adopt without parallel implementation:
 - **Orchestration layer** — primary consumer. Surfaces walkthroughs through
   its CLI, cockpit panel, chat channel, and governance evidence chain. Gated on
   this v3.9.0 work.
-- **MIND-Law** — module-level walkthroughs over the governance kernel for
+- **policy project** — module-level walkthroughs over the governance kernel for
   new contributors and external auditors. Optional, opt-in.
-- **mind-inference** — pipeline walkthroughs over the LLM-inference DAG for
+- **inference project** — pipeline walkthroughs over the LLM-inference DAG for
   operators tuning quantization, batching, or backend selection. Optional.
 - **RFN / the model runtime** — research-artifact walkthroughs once the Phase
   truthfulness work (its audit findings) is closed; not blocked on that
@@ -834,7 +834,7 @@ traces back to an exact byte range, not just a file. Add:
   block → extractor pipeline (with code hash) → source span → file
   sha256. One call answers "where did this claim come from?"
 
-Direct fit for the MIND-Law sealed-evidence and `arch-mind` evidence
+Direct fit for the policy project sealed-evidence and `arch-mind` evidence
 chains: every governed assertion has byte-level provenance.
 
 ### What we explicitly do NOT borrow
@@ -888,7 +888,7 @@ range, not just a file:
   block → extractor pipeline (with code hash) → source span → file
   sha256.
 
-Direct fit for the MIND-Law sealed-evidence and `arch-mind` evidence
+Direct fit for the policy project sealed-evidence and `arch-mind` evidence
 chains. Estimated effort: 2-3 days.
 
 ### 2. Auto-stamp + dirty-block re-extraction (hash-of-code theme 1

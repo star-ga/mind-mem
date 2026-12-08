@@ -116,4 +116,4 @@ continuity (P3) · negative memory (P3) · repo-speed validity (P4) · auditable
 self-repair (P5) · grounded cited answers (P6) · procedural memory w/ verified
 success rates (P7) · frictionless + fast (P8). Recall-benchmark *rank* is
 explicitly NOT a phase goal — the repro harness (P2) makes numbers honest; chasing
-rank waits for the pure-MIND + mind-lab stage.
+rank waits for the pure-MIND + the research cluster stage.

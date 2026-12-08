@@ -1,6 +1,6 @@
 # MIND-Mem Roadmap
 
-> Naming (2026-11-10): the MIND-Law extensions E1–E6 were numbered I10–I15 (E*n* is the former I(*n*+9)); the code and wire ids stay 10 to 15. 512 defines seven canonical conditions. I1–I9 are MIND-Law's implementation of them. Extensions are MIND-Law's own and are not part of 512.
+> Naming (2026-11-10): the policy project extensions E1–E6 were numbered I10–I15 (E*n* is the former I(*n*+9)); the code and wire ids stay 10 to 15. 512 defines seven canonical conditions. I1–I9 are the policy project's implementation of them. Extensions are the policy project's own and are not part of 512.
 
 > **Reality check (2026-05-20 honesty pass):** the v3.2.0+ sections
 > below were drafted ahead of the v3.9 → v4.0 release ladder and many
@@ -381,9 +381,9 @@ Prioritize existing release and retrieval-correctness work first.
 
 - [~] **RE.1 — freeze the receipt contract** — the local served-ledger profile now has a bounded wire schema and a complete mixed V1/V2 golden receipt, preserving existing digests. Portable occurrence identity, restart/move/clone/recovery continuity, issuer trust and the complete serving-path inventory remain open. Local consistency does not establish those properties. See `docs/specs/retrieval-receipt-local-v1.json` and `retrieval-receipt-canonical-vectors.json`.
 - [~] **RE.2 — local receipt export and verification** — `mm receipt export --out PATH` and `mm receipt verify --input PATH` now capture and verify the existing served ledger through its append lock. The adapter rejects malformed manifests, duplicate keys, broken chains, over-limit inputs, symlinks/nonregular files and output replacement; a separately retained manifest digest can be checked. Actual CLI and offline golden-vector controls pass, including an authentic operator-ledger export. The profile reports `scope=local`, unknown issuer/anchor trust and unavailable portable identity. Full RE-A1 through RE-A8 acceptance still requires the remaining occurrence-continuity and disclosure profiles; this local adapter adds no runtime dependency or ranking authority.
-- [ ] **RE.3 — independent evidence contract with a MIND adapter** — implement the adopted architectural split: an independent evidence-contract product owns a substrate-neutral evidence contract; its MIND adapter maps canonical MIND events/artifact context into it; MIND-Law owns admissibility and may require evidence under explicit policy. Acceptance: a non-MIND producer and external verifier interoperate; mapping mutations, forged identity, producer-controlled witness keys/history and unauthorized disclosure cannot pass independent-evidence claims. Distinguish received self-reports from independently observed execution. Local audit remains useful at its own scope.
+- [ ] **RE.3 — independent evidence contract with a MIND adapter** — implement the adopted architectural split: an independent evidence-contract product owns a substrate-neutral evidence contract; its MIND adapter maps canonical MIND events/artifact context into it; the policy project owns admissibility and may require evidence under explicit policy. Acceptance: a non-MIND producer and external verifier interoperate; mapping mutations, forged identity, producer-controlled witness keys/history and unauthorized disclosure cannot pass independent-evidence claims. Distinguish received self-reports from independently observed execution. Local audit remains useful at its own scope.
 - [~] **RE.4 — measured operator pilot** — a [scoped authentic-history pilot](docs/benchmarks/local-receipt-pilot-20260914.md) now documents the installed V1 reader versus mixed V1/V2 history diagnosis and publishes source-bound timing, CPU, memory, storage and concurrent-export measurements with predeclared budgets. All local pilot budgets passed. **Remaining:** the receipt contract’s full ordinary-recall/recording comparison, controlled per-mode and live-append matrix, cold storage, longer histories and physical write amplification. No external performance claim without matched baselines.
-- [ ] **RE.5 — canonical 512 lineage consumer** — required for canonical-lineage claims, independent of commercial demand. Consume the MIND-Law producer's versioned commitment that binds the immutable canonical root to decomposition, registry and implementation; preserve the distinct MIND language-spec identity. Bind and verify both root and implementation in actual verdict/event evidence. Acceptance: RE-A10 changed/missing-field and legacy-profile controls pass; no silent rehashing or metadata-only closure. Depends on the producer contract and implementation.
+- [ ] **RE.5 — canonical 512 lineage consumer** — required for canonical-lineage claims, independent of commercial demand. Consume the policy project producer's versioned commitment that binds the immutable canonical root to decomposition, registry and implementation; preserve the distinct MIND language-spec identity. Bind and verify both root and implementation in actual verdict/event evidence. Acceptance: RE-A10 changed/missing-field and legacy-profile controls pass; no silent rehashing or metadata-only closure. Depends on the producer contract and implementation.
 - [ ] **Transaction record through the governed door** — the transaction record is written through the governed door, recalled by a fresh session, and its receipt verifies with `mm receipt verify`. Done when that check reports `VERIFIED` for the record.
 
 For contracted retrieval, parties or delegated agents agree upstream. A bounded
@@ -1092,7 +1092,7 @@ milestone in the MIND compiler roadmap.
 
 # v2.0 Roadmap — Verifiable, Accelerated Memory
 
-> Three STARGA projects converge: **MIND-Law** governance primitives + **mind-inference** acceleration + **MIND-Mem** retrieval.
+> Three STARGA projects converge: **policy project** governance primitives + **inference project** acceleration + **MIND-Mem** retrieval.
 >
 > Theme: A Super Intelligence (SI) memory system with **cryptographically verifiable governance** and **hardware-accelerated hot paths**.
 >
@@ -1103,7 +1103,7 @@ milestone in the MIND compiler roadmap.
 
 ---
 
-## v2.0.0a2 — Cryptographic Governance Layer (from MIND-Law) ✅ Released as v2.0.0a2 (2026-04-13)
+## v2.0.0a2 — Cryptographic Governance Layer (from the policy project) ✅ Released as v2.0.0a2 (2026-04-13)
 
 **Goal:** Every memory write is tamper-evident. Governance config is immutable post-init. Evidence objects prove governance actually ran.
 
@@ -1167,7 +1167,7 @@ milestone in the MIND compiler roadmap.
 
 ---
 
-## v2.0.0b1 — Inference Acceleration (from mind-inference) — Python subset ✅ Released 2026-04-13 — every box checked in v2.8.0 except one retracted 2026-09-01 ("Quantized prefix cache" — the tick was false; see the entry)
+## v2.0.0b1 — Inference Acceleration (from the inference project) — Python subset ✅ Released 2026-04-13 — every box checked in v2.8.0 except one retracted 2026-09-01 ("Quantized prefix cache" — the tick was false; see the entry)
 
 **Goal:** Sub-millisecond hot paths. Predictive prefetch. KV cache for LLM-backed operations.
 
@@ -1213,7 +1213,7 @@ milestone in the MIND compiler roadmap.
 
 ---
 
-## v2.0.0rc1 — External Verification (from MIND-Law) ✅ Released 2026-04-13 — all boxes checked in v2.8.0
+## v2.0.0rc1 — External Verification (from the policy project) ✅ Released 2026-04-13 — all boxes checked in v2.8.0
 
 **Goal:** Third parties can verify memory integrity without full DB access.
 
@@ -2750,7 +2750,7 @@ sitting on top.
 - [x] **Agent-to-agent trust protocol** — agents verify each other's memory integrity via Merkle proofs before sharing context
 - [x] **Distributed memory mesh** — multiple MIND-Mem instances with hash-chain synchronization _(see v2.6.0 P2P Mesh for foundation)_
 - [x] **Real-time governance dashboard** — web UI showing evidence stream, chain health, spec-hash status
-- [x] **512 Kernel full integration** — MIND-Mem as a governed resource within MIND-Law production deployments
+- [x] **512 Kernel full integration** — MIND-Mem as a governed resource within the policy project production deployments
 - [x] **Hardware-specific compilation** — `mindc` targets for ARM (Apple Silicon), CUDA, ROCm
 - [x] **Multi-user retrieval adaptation** — per-user fine-tuning in multi-tenant deployments, isolated signal streams
 - [x] **Federated memory** — privacy-preserving retrieval across organizational boundaries (differential privacy + secure aggregation)
@@ -7621,13 +7621,13 @@ Acceptance: merge overlap with existing contracts; independent reference, negati
 
 ## Deterministic elastic compute fabric (DECF)
 
-Status: BACKLOG / NOT_RUN; merge with existing owners and qualified substrate contracts. Authorization-scoped computation reuse, canonical cache identities, revocation and invalidation.
+Status: Proposed; implementation and validation pending; merge with existing owners and qualified substrate contracts. Authorization-scoped computation reuse, canonical cache identities, revocation and invalidation.
 
 Acceptance: independent synthetic oracle, duplicate/reordered messages, worker loss, stale grants, tenant isolation and matched cost/latency benchmarks; exact profiles require identical canonical output on qualified devices. Pure MIND where supported; existing owner, compiler, security and release gates prevail. No new scheduler, deployment, spending or implementation authorized by this entry.
 
 
 ## DECF — immune-system integration
 
-Status: BACKLOG / NOT_RUN. Merge into existing owners; no parallel scheduler, policy or evidence authority. Quarantine unverified contributions; reuse only admitted results; revoke cache eligibility without deleting required audit history.
+Status: Proposed; implementation and validation pending. Merge into existing owners; no parallel scheduler, policy or evidence authority. Quarantine unverified contributions; reuse only admitted results; revoke cache eligibility without deleting required audit history.
 
 Acceptance: pinned independent fixtures, actual enforcement versus declared configuration, revocation during partition, stale fallback, duplicate commit, tenant isolation, bounded recovery and supervisor outage. Pure MIND where supported; existing owner and compiler gates prevail. No implementation, deployment or spend authorized.

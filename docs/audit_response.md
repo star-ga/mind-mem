@@ -57,6 +57,6 @@ MIND-Mem's existing `ROADMAP.md` / `CHANGELOG.md` is authoritative for product-l
 | ID | Item | Target |
 |---|---|---|
 | `EVD-MIND-1` | Native-MIND scoring kernels emit evidence calls from MIND modules; lifts `evidence_chain_density` to a meaningful floor | v3.2.0 |
-| `MIC-1` | MIC-B serialization for cross-repo evidence payloads (interop with 512-mind / MindLLM) | v3.2.0 |
+| `MIC-1` | MIC-B serialization for cross-repo evidence payloads (interop with 512-mind / the model project) | v3.2.0 |
 | `CI-AM-1` | Nightly arch-mind regression with structured-event emission to the audit trail | v3.2.0 |
 | `STATUS-AUTO-1` | Auto-generate `docs/status.md` from the MCP tool catalogue + the `[invariant]` table | v3.2.0 |
