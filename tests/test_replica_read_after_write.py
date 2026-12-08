@@ -346,6 +346,17 @@ class TestAWriteThatAnotherDoorReplacedLaterIsNotALostWrite:
         with pytest.raises(WriteVerificationError, match="different Statement"):
             block_cas.write_unchanged(store, new, seen)
 
+    def test_a_dropped_update_then_a_stamp_only_touch_is_refused(self, store: Any, server: _Server) -> None:
+        new, seen = self._seed(store, 45)
+        server.drop_writes = True
+
+        def stamp_only(block_id: str) -> None:  # an embedding backfill: a later stamp, the same content
+            server.primary[block_id] = server.stamp(server.primary[block_id])
+
+        server.after_write = stamp_only
+        with pytest.raises(WriteVerificationError, match="different Statement"):
+            block_cas.write_unchanged(store, new, seen)
+
     def test_a_delete_followed_by_a_later_create_is_not_refused(self, store: Any, server: _Server, tmp_path: Path) -> None:
         _, seen = self._seed(store, 43)
 
@@ -356,6 +367,18 @@ class TestAWriteThatAnotherDoorReplacedLaterIsNotALostWrite:
         with get_gate(str(tmp_path)).admit_delete("D-20261207-043", rationale="unit test removal", actor="pytest"):
             out = block_cas.delete_unchanged(store, {"D-20261207-043": seen})
         assert out.removed == ("D-20261207-043",) and "D-20261207-043" in server.primary
+
+    def test_a_dropped_delete_then_a_stamp_only_touch_is_refused(self, store: Any, server: _Server, tmp_path: Path) -> None:
+        _, seen = self._seed(store, 46)
+        server.drop_deletes = True
+
+        def stamp_only(block_id: str) -> None:  # the row we meant to delete, touched later with the same content
+            server.primary[block_id] = server.stamp(server.primary[block_id])
+
+        server.after_delete = stamp_only
+        with get_gate(str(tmp_path)).admit_delete("D-20261207-046", rationale="unit test removal", actor="pytest"):
+            with pytest.raises(WriteVerificationError, match="still in the store"):
+                block_cas.delete_unchanged(store, {"D-20261207-046": seen})
 
     def test_a_dropped_delete_is_still_refused_with_a_clock_noted(self, store: Any, server: _Server, tmp_path: Path) -> None:
         _, seen = self._seed(store, 44)

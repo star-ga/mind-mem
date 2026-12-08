@@ -144,7 +144,9 @@ def write_unchanged(store: Any, block: dict[str, Any], seen: str) -> str:
                 verify_readback(store, block)  # the primary holds what was written (a dropped or altered write is refused)
             except WriteVerificationError:
                 # Postgres reads back outside the write's lock: a LATER write of another door is not a lost one of ours.
-                if not written_after(get_by_id_current(store, block_id), version["at"]):
+                held = get_by_id_current(store, block_id)
+                # a later stamp alone is no proof (a stamp-only touch bumps it): the content must be neither the old nor ours
+                if not (written_after(held, version["at"]) and record_digest(held) not in (seen, record_digest(block))):
                     raise
             return written
     except StaleBlockError:
@@ -261,7 +263,7 @@ class DeleteResult:
     missing: tuple[str, ...] = field(default=())
 
 
-def _verify_gone(store: Any, block_id: str, deleted_at: Any = None) -> None:
+def _verify_gone(store: Any, block_id: str, deleted_at: Any = None, seen: str | None = None) -> None:
     """Read-after-delete: refuse when the primary still holds *block_id* after a delete that reported it removed.
 
     A record another door made again after the delete (stamped later than *deleted_at*) is that door's, not ours.
@@ -269,7 +271,8 @@ def _verify_gone(store: Any, block_id: str, deleted_at: Any = None) -> None:
     if not callable(getattr(store, "get_by_id", None)):  # a store with no read (a test double) cannot be read back
         return
     held = get_by_id_current(store, block_id)
-    if held is not None and not written_after(held, deleted_at):
+    remade = bool(seen) and written_after(held, deleted_at) and held is not None and record_digest(held) != seen
+    if held is not None and not remade:  # a stamp-only touch of the record we deleted is not a new record
         raise WriteVerificationError(f"read-after-write: {block_id!r} is still in the store after its delete")
 
 
@@ -292,7 +295,7 @@ def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult
                 with collecting() as version:
                     gone = store.delete_block(str(block_id))
                 if gone:
-                    _verify_gone(store, str(block_id), version["at"])
+                    _verify_gone(store, str(block_id), version["at"], digest)
                     removed.append(str(block_id))
                 else:
                     missing.append(str(block_id))
