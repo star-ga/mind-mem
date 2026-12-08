@@ -7624,3 +7624,10 @@ Acceptance: merge overlap with existing contracts; independent reference, negati
 Status: BACKLOG / NOT_RUN; merge with existing owners and qualified substrate contracts. Authorization-scoped computation reuse, canonical cache identities, revocation and invalidation.
 
 Acceptance: independent synthetic oracle, duplicate/reordered messages, worker loss, stale grants, tenant isolation and matched cost/latency benchmarks; exact profiles require identical canonical output on qualified devices. Pure MIND where supported; existing owner, compiler, security and release gates prevail. No new scheduler, deployment, spending or implementation authorized by this entry.
+
+
+## DECF — immune-system integration
+
+Status: BACKLOG / NOT_RUN. Merge into existing owners; no parallel scheduler, policy or evidence authority. Quarantine unverified contributions; reuse only admitted results; revoke cache eligibility without deleting required audit history.
+
+Acceptance: pinned independent fixtures, actual enforcement versus declared configuration, revocation during partition, stale fallback, duplicate commit, tenant isolation, bounded recovery and supervisor outage. Pure MIND where supported; existing owner and compiler gates prevail. No implementation, deployment or spend authorized.
