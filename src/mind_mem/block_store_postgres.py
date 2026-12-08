@@ -32,6 +32,7 @@ from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_
 from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
 from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
 from .undo_journal_pg import ensure as ensure_undo_journal
+from .write_version import note_clock
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -1480,6 +1481,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                         deleted_content = deleted_row[1] if len(deleted_row) > 1 else ""
                         # In the DELETE's transaction: a journal write that fails fails the delete (the row stays).
                         cur.execute(sql_log, (block_id, deleted_content))
+                        note_clock(cur)  # the time the readback of the door compares a re-created row with
             # Reported after the transaction commits: a removal recorded
             # for a DELETE that then rolled back would put a death in the
             # chain that never happened.

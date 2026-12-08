@@ -295,3 +295,64 @@ class TestUpdateAndDeleteReadTheirOwnWriteLive:
             cluster.store.write_block(_blk(13))
             assert "D-20261207-013" not in {b["_id"] for b in cluster.store.get_all(active_only=True)}, "positive control failed"
             assert "D-20261207-013" in {b["_id"] for b in get_all_current(cluster.store, active_only=True)}
+
+
+def _as_another_door(call: Callable[[], Any]) -> None:
+    """Run *call* the way another thread would: with no write-version sink of this door open."""
+    import contextvars
+
+    from mind_mem import write_version
+
+    def run() -> None:
+        write_version._SINK.set(None)
+        block_cas._EXPECT.set(None)  # another door has no expectation of this door's
+        call()
+
+    contextvars.copy_context().run(run)
+
+
+class TestAWriteAnotherDoorReplacedLaterIsNotALostWriteLive:
+    @pytest.mark.parametrize("lag", [False, True])
+    def test_an_update_replaced_by_a_later_write_is_not_refused(self, cluster: _Cluster, proposal: Callable[[], Any], lag: bool) -> None:
+        with proposal():
+            cluster.store.write_block(_blk(20))
+        cluster.caught_up()
+        primary = cluster.store._primary
+        real = primary.write_block
+        block, seen = block_cas.read_for_write(cluster.store, "D-20261207-020")
+        assert block is not None
+
+        def then_another_door(blk: dict[str, Any], **kw: Any) -> str:
+            out = real(blk, **kw)
+            _as_another_door(lambda: real({**blk, "Statement": "another door, later"}))
+            return out
+
+        primary.write_block = then_another_door
+        with proposal(), cluster.behind() if lag else contextlib.nullcontext():
+            block_cas.write_unchanged(cluster.store, {**block, "Statement": "v2"}, seen)
+        primary.write_block = real
+        assert cluster.store._primary.get_by_id("D-20261207-020")["Statement"] == "another door, later"
+
+    def test_a_delete_followed_by_a_later_create_is_not_refused(self, cluster: _Cluster, proposal: Callable[[], Any]) -> None:
+        with proposal():
+            cluster.store.write_block(_blk(21))
+        cluster.caught_up()
+        primary = cluster.store._primary
+        real_delete, real_write = primary.delete_block, primary.write_block
+        seen = block_cas.door_read(cluster.store, "D-20261207-021")
+
+        def then_made_again(block_id: str) -> bool:
+            done = real_delete(block_id)
+
+            def remake() -> None:
+                with proposal():
+                    real_write(_blk(21, Statement="made again"))
+
+            _as_another_door(remake)
+            return done
+
+        primary.delete_block = then_made_again
+        with get_gate(cluster.workspace).admit_delete("D-20261207-021", rationale="r6", actor="pytest"):
+            out = block_cas.delete_unchanged(cluster.store, {"D-20261207-021": seen})
+        primary.delete_block = real_delete
+        assert out.removed == ("D-20261207-021",) and primary.get_by_id("D-20261207-021")["Statement"] == "made again"

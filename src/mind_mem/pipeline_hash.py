@@ -298,6 +298,7 @@ def reextract_dirty_blocks(
         return {"processed": 0, "skipped": len(dirty_ids), "dry_run": False, "ids": [], "refused": []}
 
     from .block_cas import StaleBlockError, read_for_write, write_unchanged
+    from .block_create import WriteVerificationError
 
     processed: list[str] = []
     skipped: list[str] = []
@@ -327,6 +328,8 @@ def reextract_dirty_blocks(
                 processed.append(bid)
             except StaleBlockError:
                 refused.append(bid)  # another writer changed it after the read: named, never re-stamped over
+            except WriteVerificationError as exc:  # a dropped write is never a skip: stop, and name what was re-stamped
+                raise WriteVerificationError(f"{exc}; already re-stamped in this call: {processed or 'none'}") from exc
             except Exception as exc:
                 _log.warning(
                     "dirty_reextract_failed",

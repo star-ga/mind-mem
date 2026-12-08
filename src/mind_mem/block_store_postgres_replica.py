@@ -142,8 +142,8 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
         if rep is None:
             metrics.inc("replica_all_cooling_fallback_primary")
             return getattr(self._primary, method_name)(*args, **kwargs)
+        self._adopt_primary_schema(rep)  # outside the try: a primary failure is the primary's, not this replica's
         try:
-            self._adopt_primary_schema(rep)
             result = getattr(rep.store, method_name)(*args, **kwargs)
             rep.record_success()
             metrics.inc("replica_read_success")

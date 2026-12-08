@@ -1470,6 +1470,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         )
 
     from .block_cas import delete_unchanged, door_read
+    from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
@@ -1498,6 +1499,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
 
     batch_id = _clear_batch_id(block_ids)
     deleted = 0
+    removed_ids: list[str] = []
     admission_id = ""
     #: block id -> the CorpusEncodingError that stopped its removal.
     undecodable: dict[str, Exception] = {}
@@ -1517,6 +1519,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                 try:  # compare-and-set: a record changed after this read is refused and named, never removed
                     outcome = delete_unchanged(store, {bid: door_read(store, bid)})
                     deleted += len(outcome.removed)
+                    removed_ids.extend(outcome.removed)
                     refused.extend(outcome.refused)
                 except GovernanceBypassError:
                     # Never swallowed. A store refusing a block this
@@ -1524,6 +1527,11 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                     # the loop disagree about what was authorised, which
                     # is exactly the failure the scope exists to catch.
                     raise
+                except WriteVerificationError as verify_exc:
+                    # Never skipped: a delete the store reported and the read-back does not show is not a purge.
+                    raise WriteVerificationError(
+                        f"{verify_exc}; removed by this clear before it stopped: {removed_ids or 'none'}"
+                    ) from verify_exc
                 except CorpusEncodingError as enc_exc:
                     # NOT a debug-level skip. The block may be sitting in
                     # the very file that could not be decoded, so counting
@@ -1547,6 +1555,9 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     except GovernanceBypassError as exc:
         _log.error("clear_refused", extra={"error": _safe_log(exc)})
         return (403, {"error": "clear refused by governance"})
+    except WriteVerificationError as exc:
+        _log.error("clear_verification_failed", extra={"error": _safe_log(exc), "removed": len(removed_ids)})
+        return (500, {"error": f"clear stopped: {exc}", "removed": removed_ids})
     except Exception as exc:
         _log.error("clear_failed", extra={"error": str(exc)})
         return (500, {"error": "internal block store error"})

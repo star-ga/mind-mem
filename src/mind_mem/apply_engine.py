@@ -26,8 +26,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Optional
 
 from ._fault_points import fire
-
-# Import block parser from same directory
 from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
@@ -50,6 +48,7 @@ from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
+from .read_own_write import get_all_current
 from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
@@ -961,7 +960,6 @@ def _op_append_block(filepath, op, store, ws=None):
             return False, "append_block: parsed block is missing '_id'"
     if ws is not None:
         from .closed_slots import ClosedSlotError, _validate_slot_payload
-        from .read_own_write import get_all_current
 
         try:
             active = get_all_current(store, active_only=True)
@@ -1306,7 +1304,6 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
 
         if ws is not None:
             from .closed_slots import ClosedSlotError, _validate_slot_payload
-            from .read_own_write import get_all_current
 
             try:
                 _validate_slot_payload(ws, new_blocks, active_blocks=get_all_current(store, active_only=True), target=old)

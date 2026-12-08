@@ -187,9 +187,11 @@ def before_row_delete(cur: Any, schema: str, block_id: str) -> None:
 def write_row(conn: Any, schema: str, block_id: str, sql: Any, params: Any) -> None:
     """The row write of ``PostgresBlockStore.write_block`` in its transaction; inside an op the row it leaves is journaled."""
     from .undo_journal_pg import capture_after
+    from .write_version import note_row_write
 
     before_row_write(conn, schema, block_id)
     conn.execute(sql, params)
+    note_row_write(conn, schema, block_id)
     capture_after(conn, schema, block_id)
     fire("after_row_write")  # inside the write's transaction: a crash here lands nothing
 
