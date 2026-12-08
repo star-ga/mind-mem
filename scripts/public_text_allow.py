@@ -11,7 +11,14 @@ from __future__ import annotations
 _COMPARE = "comparison or client-registry documentation: the link names a product of the comparison, it credits no idea"
 _FIXTURE = "positive-control fixture of an existing gate rule; synthetic text; the stale check keeps it honest"
 
-_BACKEND_ID = "backend value or function name that users type or call (public API); a renamed identifier breaks user configuration, which a text change must not do"
+_BACKEND_ID = (
+    "backend value or function name that users type or call (public API); "
+    "a renamed identifier breaks user configuration, which a text change must not do"
+)
+
+_SETUP_TEXT = "setup text that shows the backend value and the environment variable that users type"
+_HISTORY_TEXT = "history entry that records the backend value and the environment variable that users type"
+_BACKEND_TESTS = "tests of the public backend value, environment variable and function; test names and comments use the role word"
 
 ALLOW: dict[tuple[str, str], tuple[int, str]] = {
     ("README.md", "citation-repo-url"): (16, _COMPARE),
@@ -67,10 +74,9 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
     ),
     ("src/mind_mem/llm_extractor.py", "private-name"): (11, _BACKEND_ID),
     ("src/mind_mem/pipeline_hash.py", "private-name"): (1, _BACKEND_ID),
-    ("docs/companion-tools.md", "private-name"): (5, "setup text that shows the backend value and the environment variable that users type"),
-    ("README.md", "private-name"): (1, "client-table row that shows the backend value and the environment variable that users type"),
-    ("CHANGELOG.md", "private-name"): (5, "history entry that records the backend value and the environment variable that users type"),
-    ("tests/test_mindllm_backend.py", "private-name"): (15, "tests of the public backend value, environment variable and function; test names and comments use the role word"),
+    ("docs/companion-tools.md", "private-name"): (5, _SETUP_TEXT),
+    ("CHANGELOG.md", "private-name"): (4, _HISTORY_TEXT),
+    ("tests/test_model_project_backend.py", "private-name"): (14, _BACKEND_TESTS),
     ("generate_mind7b_training.py", "private-name"): (
         1,
         "project-name pool of the training-data generator; a changed pool changes the generated data, which a text change must not do",

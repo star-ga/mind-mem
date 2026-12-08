@@ -3299,7 +3299,7 @@ Five-item roadmap-cluster release closing one or more genuinely-open items
 across federation hardening, Group E (compliance), Group G (ecosystem),
 and the 2026-04-28 security audit remainders.
 
-### Added — the model project backend (`mindllm`) for OpenAI-compatible inference
+### Added — the model project backend for OpenAI-compatible inference
 
 mind-mem now treats the STARGA model runtime
 as a first-class LLM backend alongside Ollama / vLLM / openai-compatible.

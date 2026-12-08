@@ -9,7 +9,7 @@ cryptographic evidence chain.
 mind-mem treats the model project as just another OpenAI-compatible backend at
 the wire level — the value-add is the deterministic + evidence-chain
 guarantees, not a new protocol. This test surface just confirms the
-``mindllm`` backend type is recognised, routes to the model project's default
+The backend type is recognised, routes to the model project's default
 URL (port 8080), and round-trips through the existing OpenAI-compatible
 query path.
 """
@@ -35,8 +35,8 @@ def test_model_backend_default_url() -> None:
 
 def test_model_backend_url_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
     """MIND_MEM_MINDLLM_URL overrides the default; trailing slash stripped."""
-    monkeypatch.setenv("MIND_MEM_MINDLLM_URL", "http://prod-model.local:8443/v1/")
-    assert llm_extractor._mindllm_url() == "http://prod-model.local:8443/v1"
+    monkeypatch.setenv("MIND_MEM_MINDLLM_URL", "http://prod-mindllm.local:8443/v1/")
+    assert llm_extractor._mindllm_url() == "http://prod-mindllm.local:8443/v1"
 
 
 # ---------------------------------------------------------------------------

@@ -225,7 +225,7 @@ def is_available(backend: str = "auto", *, ollama_url: str | None = None) -> boo
         ``ollama``              ollama daemon (default :11434)
         ``llama-cpp``           in-process llama-cpp-python
         ``vllm``                local vLLM OpenAI-compatible server
-        ``mindllm``             local model-project server (STARGA's pure-MIND
+        ``mindllm``             local MindLLM server (STARGA's pure-MIND
                                 deterministic-inference OpenAI-compatible
                                 endpoint; defaults to :8080/v1; see
                                 ``docs/companion-tools.md``)

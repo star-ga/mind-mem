@@ -1236,7 +1236,7 @@ dependency.
 
 | Tool | Solves | Relationship to MIND-Mem |
 | ---- | ------ | ------------------------ |
-| **model project** (STARGA, commercial; available to customers, contact info@star.ga) | Deterministic, evidence-chained local inference behind OpenAI-compatible endpoints | Optional LLM backend — `"extraction": {"backend": "mindllm"}` in `mind-mem.json`, default endpoint `http://localhost:8080/v1` (override with `MIND_MEM_MINDLLM_URL`). `"backend": "auto"` probes it before vLLM. |
+| **model project** (STARGA, commercial; available to customers, contact info@star.ga) | Deterministic, evidence-chained local inference behind OpenAI-compatible endpoints | Optional LLM backend — setup in [docs/companion-tools.md](docs/companion-tools.md), default endpoint `http://localhost:8080/v1`. `"backend": "auto"` probes it before vLLM. |
 | [**GitNexus**](https://github.com/abhigyanpatwari/GitNexus) (third-party) | Code knowledge-graph indexer — parses repo structure (call graphs, dependencies, clusters) and serves architectural-awareness tools to coding agents over MCP | Sibling MCP server, no integration code. Its license is **PolyForm Noncommercial**, incompatible with MIND-Mem's Apache-2.0 as a programmatic dependency — so co-installation, never a dependency. |
 
 ### GitNexus answers a different question
