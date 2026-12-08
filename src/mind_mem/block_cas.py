@@ -146,7 +146,7 @@ def write_unchanged(store: Any, block: dict[str, Any], seen: str) -> str:
                 # Postgres reads back outside the write's lock: a LATER write of another door is not a lost one of ours.
                 held = get_by_id_current(store, block_id)
                 # a later stamp alone is no proof (a stamp-only touch bumps it): the content must be neither the old nor ours
-                if not (written_after(held, version["at"]) and record_digest(held) not in (seen, record_digest(block))):
+                if held is None or not (written_after(held, version["at"]) and record_digest(held) not in (seen, record_digest(block))):
                     raise
             return written
     except StaleBlockError:

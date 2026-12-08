@@ -34,14 +34,20 @@ def collecting() -> Iterator[dict[str, Any]]:
         _SINK.reset(token)
 
 
-def note_row_write(conn: Any, schema: str, block_id: str) -> None:
-    """In the write's transaction, after the upsert: note the ``updated_at`` the row now holds (our own, the row is locked)."""
+def collecting_now() -> bool:
+    """Whether a governed door is collecting a write version now (no sink: the write path does no extra work)."""
+    return _SINK.get() is not None
+
+
+def note_row_write(conn: Any, query: Any, block_id: str) -> None:
+    """In the write's transaction, after the upsert: note the ``updated_at`` the row now holds (our own, the row is locked).
+
+    *query* selects ``updated_at`` for one id; the store builds it, so this module needs no database driver.
+    """
     sink = _SINK.get()
     if sink is None:
         return
-    from .block_store_postgres import _sql
-
-    row = conn.execute(_sql(schema, "SELECT updated_at FROM {s}.blocks WHERE id = %s"), (block_id,)).fetchone()
+    row = conn.execute(query, (block_id,)).fetchone()
     sink["at"] = row[0] if row is not None else None
 
 

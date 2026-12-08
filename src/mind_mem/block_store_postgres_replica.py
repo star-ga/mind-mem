@@ -133,7 +133,7 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
             return
         self._primary._ensure_schema()
         rep.store._has_vector = self._primary._has_vector
-        rep.store._vector_schema = getattr(self._primary, "_vector_schema", None)
+        rep.store._vector_schema = getattr(self._primary, "_vector_schema", "public")  # the store default
         rep.store._schema_ready = True
 
     def _run_on_replica(self, method_name: str, *args, **kwargs) -> Any:

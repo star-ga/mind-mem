@@ -104,7 +104,7 @@ class _FakePg:
         if not server.drop_writes:
             server.primary[block_id] = server.stamp({**block, **server.tamper})
         held = server.primary.get(block_id)  # a dropped write leaves the row as it was: its time is not ours
-        note_row_write(_Db(held and held["_updated_at"] and datetime.fromisoformat(held["_updated_at"])), "s", block_id)
+        note_row_write(_Db(held and held["_updated_at"] and datetime.fromisoformat(held["_updated_at"])), "SELECT updated_at", block_id)
         if server.after_write is not None:
             server.after_write(block_id)
         return block_id
@@ -390,7 +390,7 @@ class TestAWriteThatAnotherDoorReplacedLaterIsNotALostWrite:
     def test_a_store_that_notes_no_time_keeps_the_strict_check(self, store: Any, server: _Server) -> None:
         from mind_mem.write_version import collecting, note_row_write
 
-        note_row_write(_Db(datetime.now(timezone.utc)), "s", "x")  # no sink open: nothing is queried or kept
+        note_row_write(_Db(datetime.now(timezone.utc)), "SELECT updated_at", "x")  # no sink open: nothing is queried or kept
         with collecting() as version:
             assert version["at"] is None
 
