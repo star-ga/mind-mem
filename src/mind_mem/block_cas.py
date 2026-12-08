@@ -286,6 +286,8 @@ def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult
                     missing.append(str(block_id))
         except (StaleBlockError, BlockExistsError):  # changed, or made again, after the door's read
             refused.append(str(_refused(str(block_id)).block_id))
+        except WriteVerificationError as exc:  # stop the batch, and name what this call already removed
+            raise WriteVerificationError(f"{exc}; already removed in this call: {removed or 'none'}") from exc
         except BlockStoreError as exc:
             if not isinstance(exc.__cause__, (StaleBlockError, BlockExistsError)):
                 raise

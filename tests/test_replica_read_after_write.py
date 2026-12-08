@@ -226,6 +226,23 @@ class TestUpdateAndDeleteReadTheirOwnWrite:
                 block_cas.delete_unchanged(store, {"D-20261207-025": seen})
         assert "D-20261207-025" in server.primary
 
+    def test_a_dropped_delete_in_a_batch_names_the_ids_already_removed(self, store: Any, server: _Server, tmp_path: Path) -> None:
+        _, first = self._seed(store, 27)
+        _, second = self._seed(store, 28)
+        real_delete = store.delete_block
+
+        def delete_then_drop(block_id: str) -> Any:
+            done = real_delete(block_id)
+            server.drop_deletes = True  # every later delete in the batch reports removed and leaves the row
+            return done
+
+        ids = ["D-20261207-027", "D-20261207-028"]
+        with patch.object(store, "delete_block", delete_then_drop):
+            with get_gate(str(tmp_path)).admit_delete_batch("batch-027-028", ids, rationale="unit test removal", actor="pytest"):
+                with pytest.raises(WriteVerificationError, match=r"already removed in this call: \['D-20261207-027'\]"):
+                    block_cas.delete_unchanged(store, {"D-20261207-027": first, "D-20261207-028": second})
+        assert "D-20261207-027" not in server.primary and "D-20261207-028" in server.primary
+
     def test_a_delete_of_an_absent_record_is_reported_missing(self, store: Any, tmp_path: Path) -> None:
         with get_gate(str(tmp_path)).admit_delete("D-20261207-026", rationale="unit test removal", actor="pytest"):
             out = block_cas.delete_unchanged(store, {"D-20261207-026": ""})
