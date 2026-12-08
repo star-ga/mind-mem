@@ -229,3 +229,69 @@ class TestAReaderWithNoWriteOfItsOwnMaySeeTheOlderCopy:
             assert "D-20261207-008" not in {b["_id"] for b in cluster.store.get_all()}
             assert cluster.store.get_by_id_primary("D-20261207-008") is not None
         assert cluster.store.get_by_id("D-20261207-008") is not None, "the replica serves the write once it has replayed it"
+
+
+class TestUpdateAndDeleteReadTheirOwnWriteLive:
+    @pytest.mark.parametrize("lag", [False, True])
+    def test_a_correct_update_and_delete_are_not_refused(self, cluster: _Cluster, proposal: Callable[[], Any], lag: bool) -> None:
+        with proposal():
+            cluster.store.write_block(_blk(10))
+        cluster.caught_up()
+        with proposal(), cluster.behind() if lag else contextlib.nullcontext():
+            block, seen = block_cas.read_for_write(cluster.store, "D-20261207-010")
+            assert block is not None
+            block_cas.write_unchanged(cluster.store, {**block, "Statement": "v2"}, seen)
+            _, seen = block_cas.read_for_write(cluster.store, "D-20261207-010")
+            with get_gate(cluster.workspace).admit_delete("D-20261207-010", rationale="r6", actor="pytest"):
+                out = block_cas.delete_unchanged(cluster.store, {"D-20261207-010": seen})
+        assert out.removed == ("D-20261207-010",) and not out.refused
+
+    @pytest.mark.parametrize("lag", [False, True])
+    @pytest.mark.parametrize("plant", ["drop", "change"])
+    def test_a_dropped_or_changed_update_is_refused(self, cluster: _Cluster, proposal: Callable[[], Any], plant: str, lag: bool) -> None:
+        with proposal():
+            cluster.store.write_block(_blk(11))
+        cluster.caught_up()
+        primary = cluster.store._primary
+        real = primary.write_block
+        block, seen = block_cas.read_for_write(cluster.store, "D-20261207-011")
+        assert block is not None
+        new = {**block, "Statement": "v2"}
+
+        def planted(blk: dict[str, Any], **kw: Any) -> str:
+            return str(blk["_id"]) if plant == "drop" else real({**blk, "Statement": "tampered"}, **kw)
+
+        primary.write_block = planted
+        with proposal(), cluster.behind() if lag else contextlib.nullcontext():
+            with pytest.raises(WriteVerificationError):
+                block_cas.write_unchanged(cluster.store, new, seen)
+        primary.write_block = real
+        with proposal():
+            block, seen = block_cas.read_for_write(cluster.store, "D-20261207-011")  # a tampered write did land: read again
+            block_cas.write_unchanged(
+                cluster.store, {**(block or {}), "Statement": "v2"}, seen
+            )  # the control: the same door with the plant removed is green
+
+    @pytest.mark.parametrize("lag", [False, True])
+    def test_a_dropped_delete_is_refused(self, cluster: _Cluster, proposal: Callable[[], Any], lag: bool) -> None:
+        with proposal():
+            cluster.store.write_block(_blk(12))
+        cluster.caught_up()
+        primary = cluster.store._primary
+        real = primary.delete_block
+        seen = block_cas.door_read(cluster.store, "D-20261207-012")
+        primary.delete_block = lambda block_id: True  # reports removed, leaves the row
+        with get_gate(cluster.workspace).admit_delete("D-20261207-012", rationale="r6", actor="pytest"):
+            with cluster.behind() if lag else contextlib.nullcontext():
+                with pytest.raises(WriteVerificationError):
+                    block_cas.delete_unchanged(cluster.store, {"D-20261207-012": seen})
+            primary.delete_block = real
+            assert block_cas.delete_unchanged(cluster.store, {"D-20261207-012": seen}).removed == ("D-20261207-012",)
+
+    def test_closed_slot_validation_lists_the_just_landed_record(self, cluster: _Cluster, proposal: Callable[[], Any]) -> None:
+        from mind_mem.read_own_write import get_all_current
+
+        with proposal(), cluster.behind():
+            cluster.store.write_block(_blk(13))
+            assert "D-20261207-013" not in {b["_id"] for b in cluster.store.get_all(active_only=True)}, "positive control failed"
+            assert "D-20261207-013" in {b["_id"] for b in get_all_current(cluster.store, active_only=True)}

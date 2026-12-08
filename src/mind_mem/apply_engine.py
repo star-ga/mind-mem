@@ -961,9 +961,10 @@ def _op_append_block(filepath, op, store, ws=None):
             return False, "append_block: parsed block is missing '_id'"
     if ws is not None:
         from .closed_slots import ClosedSlotError, _validate_slot_payload
+        from .read_own_write import get_all_current
 
         try:
-            active = store.get_all(active_only=True)
+            active = get_all_current(store, active_only=True)
             _validate_slot_payload(ws, blocks, active_blocks=active)
         except ClosedSlotError as exc:
             return False, f"append_block: {exc}"
@@ -1305,9 +1306,10 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
 
         if ws is not None:
             from .closed_slots import ClosedSlotError, _validate_slot_payload
+            from .read_own_write import get_all_current
 
             try:
-                _validate_slot_payload(ws, new_blocks, active_blocks=store.get_all(active_only=True), target=old)
+                _validate_slot_payload(ws, new_blocks, active_blocks=get_all_current(store, active_only=True), target=old)
             except ClosedSlotError as exc:
                 return False, f"supersede_decision: {exc}"
 

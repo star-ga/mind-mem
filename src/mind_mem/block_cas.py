@@ -43,7 +43,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
-from .block_create import BlockExistsError, BlockStoreError
+from .block_create import BlockExistsError, BlockStoreError, WriteVerificationError, verify_readback
 
 _EXPECT: ContextVar[tuple[str, str] | None] = ContextVar("mind_mem_cas_expect", default=None)
 #: The expectation of a create-only write: no record is stored under the id.
@@ -136,7 +136,9 @@ def write_unchanged(store: Any, block: dict[str, Any], seen: str) -> str:
         with nullcontext() if _postgres(store) else _create_lock(store, block_id):
             if not _postgres(store) and read_for_write(store, block_id)[1] != seen:
                 raise StaleBlockError(block_id)  # early: a store without the in-write check is served by this one alone
-            return str(store.write_block(block))  # checked again inside the write, under its own lock
+            written = str(store.write_block(block))  # checked again inside the write, under its own lock
+            verify_readback(store, block)  # the primary holds what was written (a dropped or altered write is refused)
+            return written
     except StaleBlockError:
         raise _refused(block_id) from None
     except BlockStoreError as exc:
@@ -251,6 +253,16 @@ class DeleteResult:
     missing: tuple[str, ...] = field(default=())
 
 
+def _verify_gone(store: Any, block_id: str) -> None:
+    """Read-after-delete: refuse when the primary still holds *block_id* after a delete that reported it removed."""
+    from .read_own_write import get_by_id_current
+
+    if not callable(getattr(store, "get_by_id", None)):  # a store with no read (a test double) cannot be read back
+        return
+    if get_by_id_current(store, block_id) is not None:
+        raise WriteVerificationError(f"read-after-write: {block_id!r} is still in the store after its delete")
+
+
 def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult:
     """Delete each id of *seen* only if its stored record still has the digest the door read. Never skips with no word.
 
@@ -267,7 +279,11 @@ def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult
     for block_id, digest in seen.items():
         try:  # None: a store with no read; "": the door read no record, so the store checks it is still absent
             with expecting(str(block_id), ABSENT if digest == "" else digest) if digest is not None else nullcontext():
-                (removed if store.delete_block(str(block_id)) else missing).append(str(block_id))
+                if store.delete_block(str(block_id)):
+                    _verify_gone(store, str(block_id))
+                    removed.append(str(block_id))
+                else:
+                    missing.append(str(block_id))
         except (StaleBlockError, BlockExistsError):  # changed, or made again, after the door's read
             refused.append(str(_refused(str(block_id)).block_id))
         except BlockStoreError as exc:

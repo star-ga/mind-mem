@@ -172,6 +172,10 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
         """
         return cast(dict[str, Any] | None, self._primary.get_by_id(block_id))
 
+    def get_all_primary(self, *, active_only: bool = False) -> list[dict[str, Any]]:
+        """The list a check makes before a write, read from the primary (:func:`mind_mem.read_own_write.get_all_current`)."""
+        return cast(list[dict[str, Any]], self._primary.get_all(active_only=active_only))
+
     def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
         return cast(list[dict[str, Any]], self._run_on_replica("search", query, limit=limit))
 

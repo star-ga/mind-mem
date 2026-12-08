@@ -24,3 +24,16 @@ def get_by_id_current(store: Any, block_id: str) -> dict[str, Any] | None:
         return found
     found = store.get_by_id(block_id)
     return found
+
+
+def get_all_current(store: Any, *, active_only: bool = False) -> list[dict[str, Any]]:
+    """``store.get_all(...)``, read from the primary when *store* routes reads to a replica.
+
+    A check that decides on the active list (the closed-slot validation of a
+    write) must see a record that landed a moment ago.
+    """
+    if callable(getattr(type(store), "get_all_primary", None)):
+        found: list[dict[str, Any]] = store.get_all_primary(active_only=active_only)
+        return found
+    found = store.get_all(active_only=active_only)
+    return found

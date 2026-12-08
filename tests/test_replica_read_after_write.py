@@ -30,6 +30,7 @@ class _Server:
         self.primary: dict[str, dict[str, Any]] = {}
         self.replica: dict[str, dict[str, Any]] = {}
         self.drop_writes = False
+        self.drop_deletes = False  # a delete that reports removed and leaves the row
         self.standby_refuses_ddl = False  # a hot standby: any CREATE fails
         self.tamper: dict[str, Any] = {}
 
@@ -71,6 +72,8 @@ class _FakePg:
         return str(block["_id"])
 
     def delete_block(self, block_id: str) -> bool:
+        if self._server.drop_deletes:
+            return block_id in self._server.primary
         return self._server.primary.pop(block_id, None) is not None
 
 
@@ -174,3 +177,81 @@ class TestTheReplicaIsReadNotJustFellBackTo:
         assert store.get_by_id("D-20261207-014") is not None
         replica = store._replicas[0].store
         assert replica._schema_ready and store._replicas[0].failure_count == 0, "the read fell back: the replica ran DDL"
+
+
+class TestUpdateAndDeleteReadTheirOwnWrite:
+    """``write_unchanged`` and ``delete_unchanged`` check the primary AFTER the write, not only before it."""
+
+    def _seed(self, store: Any, n: int) -> tuple[dict[str, Any], str]:
+        store.write_block(_blk(n))
+        block, seen = block_cas.read_for_write(store, f"D-20261207-{n:03d}")
+        assert block is not None
+        return {**block, "Statement": f"updated {n}"}, seen
+
+    def test_a_correct_update_under_replica_lag_is_not_refused(self, store: Any, server: _Server) -> None:
+        new, seen = self._seed(store, 20)
+        assert block_cas.write_unchanged(store, new, seen) == "D-20261207-020"
+        assert server.primary["D-20261207-020"]["Statement"] == "updated 20" and server.replica == {}
+
+    def test_a_dropped_update_is_refused(self, store: Any, server: _Server) -> None:
+        new, seen = self._seed(store, 21)
+        server.drop_writes = True
+        with pytest.raises(WriteVerificationError, match="different Statement"):
+            block_cas.write_unchanged(store, new, seen)
+        assert server.primary["D-20261207-021"]["Statement"] == "s21"
+
+    def test_a_changed_field_is_refused(self, store: Any, server: _Server) -> None:
+        new, seen = self._seed(store, 22)
+        server.tamper = {"Statement": "tampered"}
+        with pytest.raises(WriteVerificationError, match="different Statement"):
+            block_cas.write_unchanged(store, new, seen)
+
+    def test_a_stale_write_is_still_stale_not_a_verification_error(self, store: Any, server: _Server) -> None:
+        new, seen = self._seed(store, 23)
+        server.primary["D-20261207-023"]["Statement"] = "another writer"
+        with pytest.raises(StaleBlockError):
+            block_cas.write_unchanged(store, new, seen)
+
+    def test_a_correct_delete_under_replica_lag_is_not_refused(self, store: Any, server: _Server, tmp_path: Path) -> None:
+        _, seen = self._seed(store, 24)
+        with get_gate(str(tmp_path)).admit_delete("D-20261207-024", rationale="unit test removal", actor="pytest"):
+            out = block_cas.delete_unchanged(store, {"D-20261207-024": seen})
+        assert out.removed == ("D-20261207-024",) and "D-20261207-024" not in server.primary
+
+    def test_a_dropped_delete_is_refused(self, store: Any, server: _Server, tmp_path: Path) -> None:
+        _, seen = self._seed(store, 25)
+        server.drop_deletes = True
+        with get_gate(str(tmp_path)).admit_delete("D-20261207-025", rationale="unit test removal", actor="pytest"):
+            with pytest.raises(WriteVerificationError, match="still in the store"):
+                block_cas.delete_unchanged(store, {"D-20261207-025": seen})
+        assert "D-20261207-025" in server.primary
+
+    def test_a_delete_of_an_absent_record_is_reported_missing(self, store: Any, tmp_path: Path) -> None:
+        with get_gate(str(tmp_path)).admit_delete("D-20261207-026", rationale="unit test removal", actor="pytest"):
+            out = block_cas.delete_unchanged(store, {"D-20261207-026": ""})
+        assert out.missing == ("D-20261207-026",)
+
+
+class TestClosedSlotValidationSeesTheJustLandedRecord:
+    def test_get_all_current_reads_the_primary(self, store: Any, server: _Server) -> None:
+        from mind_mem.read_own_write import get_all_current
+
+        store.write_block(_blk(30))
+        assert store.get_all(active_only=True) == [], "positive control failed: the replica must be behind"
+        assert [b["_id"] for b in get_all_current(store, active_only=True)] == ["D-20261207-030"]
+
+    def test_append_block_validation_gets_the_primary_list(self, store: Any, server: _Server, tmp_path: Path) -> None:
+        from mind_mem import apply_engine
+
+        store.write_block(_blk(31))
+        seen: list[list[str]] = []
+
+        def spy(ws: str, blocks: Any, *, active_blocks: Any, target: Any = None) -> None:
+            seen.append([str(b["_id"]) for b in active_blocks])
+
+        patch_target = "mind_mem.closed_slots._validate_slot_payload"
+        with patch(patch_target, spy):
+            ok, _ = apply_engine._op_append_block(
+                "decisions/DECISIONS.md", {"patch": "[D-20261207-032]\nStatement: x\nStatus: active\n"}, store, str(tmp_path)
+            )
+        assert ok and seen == [["D-20261207-031"]]
