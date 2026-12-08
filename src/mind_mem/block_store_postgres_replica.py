@@ -120,6 +120,22 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
                 return rep
         return None
 
+    def _adopt_primary_schema(self, rep: _ReplicaState) -> None:
+        """Mark a replica's schema ready from the primary, which owns every DDL statement.
+
+        A hot standby refuses DDL, so a replica store that ran its own
+        ``_ensure_schema`` failed on its first read and every read fell back to
+        the primary: the replica was never read. The standby already holds the
+        schema the primary created (it streams), so only the flags the DDL step
+        would have set are taken over.
+        """
+        if rep.store._schema_ready:
+            return
+        self._primary._ensure_schema()
+        rep.store._has_vector = self._primary._has_vector
+        rep.store._vector_schema = getattr(self._primary, "_vector_schema", None)
+        rep.store._schema_ready = True
+
     def _run_on_replica(self, method_name: str, *args, **kwargs) -> Any:
         """Route a read through a replica; fall back to primary on failure."""
         rep = self._pick_replica()
@@ -127,6 +143,7 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
             metrics.inc("replica_all_cooling_fallback_primary")
             return getattr(self._primary, method_name)(*args, **kwargs)
         try:
+            self._adopt_primary_schema(rep)
             result = getattr(rep.store, method_name)(*args, **kwargs)
             rep.record_success()
             metrics.inc("replica_read_success")
@@ -144,6 +161,16 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
 
     def get_by_id(self, block_id: str) -> dict[str, Any] | None:
         return cast(dict[str, Any] | None, self._run_on_replica("get_by_id", block_id))
+
+    def get_by_id_primary(self, block_id: str) -> dict[str, Any] | None:
+        """Read one block from the primary: the read a door makes after its own write.
+
+        A replica applies the log after the primary commits, so :meth:`get_by_id`
+        can miss a write that returned a moment ago. A check that reads back what
+        it wrote, or the digest a read-change-write expects, calls this one
+        (:func:`mind_mem.read_own_write.get_by_id_current`).
+        """
+        return cast(dict[str, Any] | None, self._primary.get_by_id(block_id))
 
     def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
         return cast(list[dict[str, Any]], self._run_on_replica("search", query, limit=limit))

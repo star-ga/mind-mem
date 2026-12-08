@@ -69,6 +69,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A read replica is now read. A replica store ran its own schema step on its first
+  read, a hot standby refuses DDL, and every read fell back to the primary, so
+  `block_store.replicas` served nothing. The primary now owns the schema step.
+- A write door no longer refuses a good write while the replica is behind. The
+  read-after-write check (`create_block`, apply create, inbox write, migrate copy,
+  `land_batch`), the digest a governed update or delete expects, the holder of a
+  taken id and `stored_digest` read the primary through `get_by_id_primary`
+  (`mind_mem.read_own_write`). Measured on a streaming replica: with replay paused,
+  create, apply create, inbox, migrate copy and `land_batch` refused 5 of 5 good
+  writes before and 0 of 5 after; a dropped or changed write is still refused.
+  `get_by_id` and `get_all` on the replicated store still serve the replica, so a
+  reader with no write of its own can see a copy older than the last write.
+
 - `train/resume_pod_train.sh` starts the training pod with `POST /v2/pods/{id}/action`
   and body `{"action":"start"}`. It does not call REST v1 `POST /pods/{id}/start`.
   A non-2xx response prints the problem `title`, `detail` and `errors`, and the

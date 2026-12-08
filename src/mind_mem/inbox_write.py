@@ -28,6 +28,7 @@ import os
 from typing import Any
 
 from .block_create import BlockExistsError, BlockStoreError, create_verified, held_now
+from .read_own_write import get_by_id_current
 
 #: Ids tried per drop (the minted id, then ``-2`` .. ``-<n>``).
 MAX_INBOX_IDS = 32
@@ -50,7 +51,7 @@ def land_inbox_block(workspace: str, file_path: str, block: dict[str, Any], *, c
     for n in range(1, MAX_INBOX_IDS + 1):
         block_id = base_id if n == 1 else f"{base_id}-{n}"
         stamped = stamp_transform_hash(workspace, {**block, "_id": block_id})
-        if _same_drop(store.get_by_id(block_id), stamped):
+        if _same_drop(get_by_id_current(store, block_id), stamped):
             return block_id  # the same drop sent again: one record, no second write
         try:
             with gate.admit_block(

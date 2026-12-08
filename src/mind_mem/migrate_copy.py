@@ -19,6 +19,7 @@ from typing import Any
 
 from .block_cas import record_fields
 from .block_create import BlockExistsError, WriteVerificationError, create_verified
+from .read_own_write import get_by_id_current
 
 
 @dataclass
@@ -40,11 +41,11 @@ def copy_blocks(dst: Any, blocks: Iterable[dict[str, Any]]) -> CopyResult:
         block_id = str(block.get("_id"))
         try:
             create_verified(dst, block)
-            if (diff := _first_difference(block, dst.get_by_id(block_id))) is not None:
+            if (diff := _first_difference(block, get_by_id_current(dst, block_id))) is not None:
                 raise WriteVerificationError(f"read-after-write: {block_id!r} holds a different {diff} than the one written")
             result.written.append(block_id)
         except BlockExistsError:
-            same = _first_difference(block, dst.get_by_id(block_id)) is None
+            same = _first_difference(block, get_by_id_current(dst, block_id)) is None
             (result.unchanged if same else result.conflicts).append(block_id)
         except Exception as exc:  # reported per id in the receipt, as before
             result.errors.append({"id": block_id, "error": str(exc)[:200]})

@@ -120,8 +120,9 @@ def held_now(store: Any, block_id: str) -> dict[str, Any] | None:
     refresh = getattr(store, "invalidate_cache", None)
     if callable(refresh):
         refresh()
-    found: dict[str, Any] | None = store.get_by_id(block_id)
-    return found
+    from .read_own_write import get_by_id_current
+
+    return get_by_id_current(store, block_id)
 
 
 def create_block(store: Any, block: dict[str, Any]) -> str:
@@ -196,9 +197,10 @@ def verify_readback(store: Any, block: Mapping[str, Any]) -> str:
     such a value is accepted when every one of its lines is there, in order.
     """
     from .block_store import _neutralise_value
+    from .read_own_write import get_by_id_current
 
     block_id = str(block.get("_id") or "")
-    return check_readback(block_id, block, store.get_by_id(block_id), escape=_neutralise_value, kept=_kept_as_raw_lines)
+    return check_readback(block_id, block, get_by_id_current(store, block_id), escape=_neutralise_value, kept=_kept_as_raw_lines)
 
 
 def _kept_as_raw_lines(name: str, value: Any, stored: Mapping[str, Any]) -> bool:
@@ -240,9 +242,10 @@ def verify_text_block(path: str, block_text: str) -> str:
 
 def stored_digest(workspace: str, block_id: str) -> str:
     """The digest of the record *block_id* as the workspace's store holds it now (``""`` when absent)."""
+    from .read_own_write import get_by_id_current
     from .storage import get_block_store
 
-    stored = get_block_store(workspace).get_by_id(block_id)
+    stored = get_by_id_current(get_block_store(workspace), block_id)
     return block_digest(stored) if stored is not None else ""
 
 

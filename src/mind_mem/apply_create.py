@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .block_create import BlockExistsError, create_verified
+from .read_own_write import get_by_id_current
 
 
 def create_new_blocks(store: Any, blocks: Sequence[dict[str, Any]], op_name: str) -> str | None:
@@ -26,7 +27,7 @@ def create_new_blocks(store: Any, blocks: Sequence[dict[str, Any]], op_name: str
     refused too, and what it took is never replaced.
     """
     for block in blocks:
-        if store.get_by_id(str(block["_id"])) is not None:
+        if get_by_id_current(store, str(block["_id"])) is not None:
             return _refusal(op_name, str(block["_id"]))
     for block in blocks:
         try:
@@ -56,7 +57,7 @@ def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
             blocks = parse_blocks(op.get("new_block") or op.get("patch") or "")
         except Exception:  # the op reports its own parse failure when it runs
             continue
-        taken.extend(str(b["_id"]) for b in blocks if b.get("_id") and store.get_by_id(str(b["_id"])) is not None)
+        taken.extend(str(b["_id"]) for b in blocks if b.get("_id") and get_by_id_current(store, str(b["_id"])) is not None)
     return taken
 
 

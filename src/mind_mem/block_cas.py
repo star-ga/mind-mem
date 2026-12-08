@@ -85,7 +85,9 @@ def door_read(store: Any, block_id: str) -> str | None:
 
 def read_for_write(store: Any, block_id: str) -> tuple[dict[str, Any] | None, str]:
     """Read *block_id* for a later :func:`write_unchanged`. Returns ``(block, digest)``; ``(None, "")`` when absent."""
-    block = store.get_by_id(block_id)
+    from .read_own_write import get_by_id_current
+
+    block = get_by_id_current(store, block_id)
     return block, record_digest(block) if block is not None else ""
 
 
