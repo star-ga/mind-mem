@@ -7617,3 +7617,10 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 Research tiered CPU/device memory residency under qualified backend capabilities; deterministic retrieval parity, bounded transfers, explicit fallback, device reset invalidation and replay-safe memory provenance.
 
 Acceptance: merge overlap with existing contracts; independent reference, negative controls, distinct offline/emulated/physical results, pinned configuration and reproducible output. Fail closed on unsupported capabilities or unsafe conditions. Pure MIND where supported, explicit platform/compiler blockers. No implementation, hardware access, spend or deployment authorized by this entry.
+
+
+## Deterministic elastic compute fabric (DECF)
+
+Status: BACKLOG / NOT_RUN; merge with existing owners and qualified substrate contracts. Authorization-scoped computation reuse, canonical cache identities, revocation and invalidation.
+
+Acceptance: independent synthetic oracle, duplicate/reordered messages, worker loss, stale grants, tenant isolation and matched cost/latency benchmarks; exact profiles require identical canonical output on qualified devices. Pure MIND where supported; existing owner, compiler, security and release gates prevail. No new scheduler, deployment, spending or implementation authorized by this entry.
