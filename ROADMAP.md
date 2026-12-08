@@ -7631,3 +7631,11 @@ Acceptance: independent synthetic oracle, duplicate/reordered messages, worker l
 Status: Proposed; implementation and validation pending. Merge into existing owners; no parallel scheduler, policy or evidence authority. Quarantine unverified contributions; reuse only admitted results; revoke cache eligibility without deleting required audit history.
 
 Acceptance: pinned independent fixtures, actual enforcement versus declared configuration, revocation during partition, stale fallback, duplicate commit, tenant isolation, bounded recovery and supervisor outage. Pure MIND where supported; existing owner and compiler gates prevail. No implementation, deployment or spend authorized.
+
+## Typed structural equivalence and hierarchical memory (2026-12-08)
+
+Status: Proposed research for later review; implementation and validation pending. Default off; existing acceptance gates and roadmap priorities remain unchanged.
+
+Explore attributed graph/hypergraph canonicalization for duplicate structural patterns, reversible orbit representatives and multi-scale memory retrieval. Preserve identity, provenance, access control, temporal version and contradiction; never collapse merely isomorphic observations. Compare retrieval recall, false merges, memory and deterministic replay against existing storage.
+
+Acceptance: bounded fixtures, independently checked correctness, deterministic canonical outputs on each actually tested supported backend, matched baselines and reported negative results; no performance or novelty claim without evidence. Review existing implementation and dependencies before assigning work.
