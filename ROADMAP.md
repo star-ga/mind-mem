@@ -7622,3 +7622,11 @@ Status: Proposed research for later review; default off, implementation and vali
 Evaluate persistent snapshot indexes, interned metadata, change-journal/watch adapters and reconciliation when events are lost. Preserve provenance, identities, access scope, history and transactional semantics; verify index freshness and restart recovery against full-scan reference. Reuse qualified existing storage and respect upstream write holds.
 
 Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
+
+## Versioned spatial artifact references (2026-12-09)
+
+Status: BACKLOG / NOT_RUN. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
+
+Only after existing write/release holds allow, evaluate storing references to immutable sparse topology/payload snapshots and deltas through existing artifact and memory contracts, with provenance, access scope, frame, generation and freshness. No duplicate volume store, live device-state authority or new persistence engine; compare retrieval and replay with full snapshot controls.
+
+Acceptance: pin exact source, numeric profile and inputs; use independent references and positive/negative controls; compare matched correctness, work, memory, end-to-end latency and failure/refusal behavior as applicable. Report actual measured substrates and scope, not projected parity or novelty; unrun targets UNVERIFIED.
