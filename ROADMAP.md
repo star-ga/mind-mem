@@ -7600,25 +7600,3 @@ Acceptance: swapped or missing signature legs, a wrong model or manifest, an unk
 Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory above is the same first step. A wider digest comes only as a versioned profile of the compiler-owned profile registry, consumed through the existing evidence interfaces, and this work waits for that registry. A migration keeps tenant isolation, canonical ordering and access controls. Its append-only links are tested for atomic updates, crash recovery, backup and restore, tamper detection and independent parity, and the report also gives retrieval overhead and shows no loss of accuracy.
 
 Renewal links (2026-12-05): original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
-
-## Typed structural equivalence and hierarchical memory (2026-12-08)
-
-Status: Proposed research for later review; implementation and validation pending. Default off; existing acceptance gates and roadmap priorities remain unchanged.
-
-Explore attributed graph/hypergraph canonicalization for duplicate structural patterns, reversible orbit representatives and multi-scale memory retrieval. Preserve identity, provenance, access control, temporal version and contradiction; never collapse merely isomorphic observations. Compare retrieval recall, false merges, memory and deterministic replay against existing storage.
-
-Acceptance: bounded fixtures, independently checked correctness, deterministic canonical outputs on each actually tested supported backend, matched baselines and reported negative results; no performance or novelty claim without evidence. Review existing implementation and dependencies before assigning work.
-
-## Hardware-aware sparse execution and bounded context infrastructure (2026-12-08)
-
-Status: Proposed research / NOT_RUN. Existing priorities and acceptance gates remain unchanged. Inventory current implementation and related roadmap entries before assigning work; extend existing owners, not duplicate subsystems. Documentation only; no implementation, training, procurement, spend or deployment authorized.
-
-Extend existing retrieval/prefix-stability and predictive prefetch work through shared deterministic selection and authorized cache interfaces. Preserve canonical record/index generations, snapshot consistency, access controls, invalidation/deletion and stable ranked IDs. Prefetch is a performance hint only: on miss fetch exact authorized data or explicitly refuse, never change retrieval semantics silently. Approximate retrieval is a separately versioned quality profile; no direct ownership of transformer KV kernels or duplicate inference cache. Measure recall, tail latency, memory and stale/malformed/refusal controls under matched snapshots.
-
-## Incremental artifact indexing and recoverable state (2026-12-08)
-
-Status: Proposed research for later review; default off, implementation and validation pending. Existing ownership, holds, release gates and priorities unchanged.
-
-Evaluate persistent snapshot indexes, interned metadata, change-journal/watch adapters and reconciliation when events are lost. Preserve provenance, identities, access scope, history and transactional semantics; verify index freshness and restart recovery against full-scan reference. Reuse qualified existing storage and respect upstream write holds.
-
-Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
