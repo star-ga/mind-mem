@@ -3183,12 +3183,12 @@ from scratch — which is exactly what a graph builder is. mind-mem's product is
 block lineage, rollback, an auditable chain. Those are properties of the *store over
 time*, and no retrieval benchmark has ever scored them.
 
-**The honest concession, so this is not self-serving.** Retrieval quality is a real
-axis and one we compete on. Where these systems are genuinely ahead is build cost —
-a deterministic AST/structure pass costs zero model credits, and any memory system
-whose ingest requires per-item model calls carries a cost floor that a structural
-extractor does not. That is a legitimate pressure on ingest-heavy designs and worth
-tracking against our own ingest path. Two further caveats cut the other way: a
+**The cost axis, so this is not self-serving.** Retrieval quality is a real
+axis and one we compete on. Build cost is a second real axis: a deterministic
+AST/structure pass costs zero model credits, and an ingest path that calls a model
+for each item carries a cost floor that a structural extractor does not. This
+repository tracks its own ingest cost against that floor. Two caveats apply to
+benchmark comparisons across systems: a
 self-authored harness (own adapters wrapping the competing systems, own judge) grades
 itself generously by construction, and retrieval-recall comparisons across
 systems with different embedders are confounded and should not be read as a clean
@@ -7599,38 +7599,7 @@ Acceptance: swapped or missing signature legs, a wrong model or manifest, an unk
 
 Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory above is the same first step. A wider digest comes only as a versioned profile of the compiler-owned profile registry, consumed through the existing evidence interfaces, and this work waits for that registry. A migration keeps tenant isolation, canonical ordering and access controls. Its append-only links are tested for atomic updates, crash recovery, backup and restore, tamper detection and independent parity, and the report also gives retrieval overhead and shows no loss of accuracy.
 
-Renewal links (2026-12-05): the inventory also covers content addressing, snapshot and audit-chain digests and retrieval provenance. Original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
-
-
-## Adaptive constraint-preserving transformations (2026-12-06)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Conditional owner review; existing priorities and gates prevail. Merge existing governed compression, lifecycle and exact-source fallback work: research importance-aware derived views only, with hard preservation of provenance, evidence, tenant and deletion boundaries, exact-source retrieval and rare-fact recall controls. No lossy authoritative memory or retained deleted residuals; no new lifecycle.
-
-All eligible new implementation and tests Pure MIND; independent oracle, negative controls and reproducible evidence required. Exact canonical profiles require identical SHA-256 on actual qualified substrates; unrun/unsupported is UNVERIFIED. Approximate profiles are separate and opt-in. No training, spend, deployment or publication authorized. Documentation only.
-
-## Accelerator execution qualification (2026-12-06)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Research tiered CPU/device memory residency under qualified backend capabilities; deterministic retrieval parity, bounded transfers, explicit fallback, device reset invalidation and replay-safe memory provenance.
-
-Acceptance: merge overlap with existing contracts; independent reference, negative controls, distinct offline/emulated/physical results, pinned configuration and reproducible output. Fail closed on unsupported capabilities or unsafe conditions. Pure MIND where supported, explicit platform/compiler blockers. No implementation, hardware access, spend or deployment authorized by this entry.
-
-
-## Deterministic elastic compute fabric (DECF)
-
-Status: Proposed; implementation and validation pending; merge with existing owners and qualified substrate contracts. Authorization-scoped computation reuse, canonical cache identities, revocation and invalidation.
-
-Acceptance: independent synthetic oracle, duplicate/reordered messages, worker loss, stale grants, tenant isolation and matched cost/latency benchmarks; exact profiles require identical canonical output on qualified devices. Pure MIND where supported; existing owner, compiler, security and release gates prevail. No new scheduler, deployment, spending or implementation authorized by this entry.
-
-
-## DECF — immune-system integration
-
-Status: Proposed; implementation and validation pending. Merge into existing owners; no parallel scheduler, policy or evidence authority. Quarantine unverified contributions; reuse only admitted results; revoke cache eligibility without deleting required audit history.
-
-Acceptance: pinned independent fixtures, actual enforcement versus declared configuration, revocation during partition, stale fallback, duplicate commit, tenant isolation, bounded recovery and supervisor outage. Pure MIND where supported; existing owner and compiler gates prevail. No implementation, deployment or spend authorized.
+Renewal links (2026-12-05): original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
 
 ## Typed structural equivalence and hierarchical memory (2026-12-08)
 
