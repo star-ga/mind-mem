@@ -7645,3 +7645,11 @@ Acceptance: bounded fixtures, independently checked correctness, deterministic c
 Status: Proposed research / NOT_RUN. Existing priorities and acceptance gates remain unchanged. Inventory current implementation and related roadmap entries before assigning work; extend existing owners, not duplicate subsystems. Documentation only; no implementation, training, procurement, spend or deployment authorized.
 
 Extend existing retrieval/prefix-stability and predictive prefetch work through shared deterministic selection and authorized cache interfaces. Preserve canonical record/index generations, snapshot consistency, access controls, invalidation/deletion and stable ranked IDs. Prefetch is a performance hint only: on miss fetch exact authorized data or explicitly refuse, never change retrieval semantics silently. Approximate retrieval is a separately versioned quality profile; no direct ownership of transformer KV kernels or duplicate inference cache. Measure recall, tail latency, memory and stale/malformed/refusal controls under matched snapshots.
+
+## Incremental artifact indexing and recoverable state (2026-12-08)
+
+Status: Proposed research for later review; default off, implementation and validation pending. Existing ownership, holds, release gates and priorities unchanged.
+
+Evaluate persistent snapshot indexes, interned metadata, change-journal/watch adapters and reconciliation when events are lost. Preserve provenance, identities, access scope, history and transactional semantics; verify index freshness and restart recovery against full-scan reference. Reuse qualified existing storage and respect upstream write holds.
+
+Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
