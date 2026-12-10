@@ -7638,3 +7638,11 @@ Status: BACKLOG / NOT_RUN; independent applicability review only, default off. E
 Within existing write/release holds, assess persistent hypothesis references, parent/assumption dependencies, semantic dedup hints, negative-result retention and downstream invalidation using admitted evidence and current access/provenance rules. No second memory store; retrieved content is not proof or authority.
 
 Acceptance: compare against current implementation and matched-budget single/fixed/adaptive baselines as applicable, pin inputs and independent checkers, record duplicates, verified success, total compute/cost, failures, negative controls and interruption/replay. Distinguish novelty, evidence and proof. Unrun targets UNVERIFIED. New implementation/tests Pure MIND where supported; missing capabilities are prerequisites. No implementation, training, API spend, deployment, proof promotion or release change authorized.
+
+## Governed external knowledge and freshness (2026-12-09)
+
+Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+
+Within existing write/release holds, review admitted source version, freshness, rights, immutable snapshot references, corrections, contradiction and deletion propagation using existing provenance/retention contracts; no second store.
+
+Acceptance: frozen rights-cleared public scientific/software or synthetic fixtures only; pin source/version and independent oracle, compare matched baseline, test stale/missing/conflicting/revised records, duplicate lineage, access denial and interruption as applicable. Record negative results, provenance, freshness correctness and full cost. No surveillance, operational intelligence or physical action. Unrun UNVERIFIED. Pure MIND for new implementation/tests where supported; missing capabilities are prerequisites. No implementation, external API use, spend, training, deployment or release change authorized.
