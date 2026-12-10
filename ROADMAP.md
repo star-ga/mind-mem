@@ -7630,3 +7630,11 @@ Status: BACKLOG / NOT_RUN. Documentation-only proposal for later independent rev
 Only after existing write/release holds allow, evaluate storing references to immutable sparse topology/payload snapshots and deltas through existing artifact and memory contracts, with provenance, access scope, frame, generation and freshness. No duplicate volume store, live device-state authority or new persistence engine; compare retrieval and replay with full snapshot controls.
 
 Acceptance: pin exact source, numeric profile and inputs; use independent references and positive/negative controls; compare matched correctness, work, memory, end-to-end latency and failure/refusal behavior as applicable. Report actual measured substrates and scope, not projected parity or novelty; unrun targets UNVERIFIED.
+
+## Evidence-governed adaptive exploration (2026-12-09)
+
+Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
+
+Within existing write/release holds, assess persistent hypothesis references, parent/assumption dependencies, semantic dedup hints, negative-result retention and downstream invalidation using admitted evidence and current access/provenance rules. No second memory store; retrieved content is not proof or authority.
+
+Acceptance: compare against current implementation and matched-budget single/fixed/adaptive baselines as applicable, pin inputs and independent checkers, record duplicates, verified success, total compute/cost, failures, negative controls and interruption/replay. Distinguish novelty, evidence and proof. Unrun targets UNVERIFIED. New implementation/tests Pure MIND where supported; missing capabilities are prerequisites. No implementation, training, API spend, deployment, proof promotion or release change authorized.
