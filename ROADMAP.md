@@ -6002,6 +6002,10 @@ lose far more quality at 1 bit than older ones, so this is a real risk.
 The 4B model keeps its current plan. Its strict gates leave no room for the
 quality loss this format brings at or below 1 bit.
 
+A measurement of these formats on the 4B weights (added 2026-12-11; see the training
+recipe entry of 2026-11-11) is research only. It changes nothing in this paragraph: the
+release 4B does not take this format.
+
 ### Status
 
 Proposed. Runs after the 4B model reaches its gates; needs a GPU training
@@ -7036,6 +7040,56 @@ fills this gap.
 
 - Every mind-mem gate and memory bench at or above the 4B model's scores,
   with no gate regressing (the same bar as every model round).
+- That line is the floor. The objective and the release rule stay 100% on every
+  applicable benchmark, category and gate. A candidate that equals a 4B result below
+  100% has met the floor and not the release rule.
+
+### Calibration-only arm and measurement scope (added 2026-12-11)
+
+- A conversion with calibration data only (no training run; about 0.26 to 2.10 million
+  calibration tokens in the published reports; gradient steps for each block and for the
+  scales) is one more arm beside the distillation recipe above. Both arms give the same
+  sign-factor layout and use the same inference path.
+- Scope. The 4B release plan does not change. The 4B is the first measurement subject
+  for the uniform 8-bit and 4-bit arms and for the mixed assignment, because its
+  reference weights, its rights record and its gates exist. The calibration-only arm does
+  not start on the 4B: its base has layer types that the published conversion does not
+  cover, and a conversion that skips a layer type reports false bits. That arm starts on
+  a small dense model and comes to the 4B only with a conversion that covers every layer
+  type of it. A compressed 4B is a research artifact until it passes every gate. A larger
+  candidate is measured only after its checkpoint, licence and training rights are
+  qualified.
+- Arms at equal measured bytes: the full-precision reference, uniform 8-bit and 4-bit,
+  ternary, the calibration-only conversion, the distillation recipe, and a mixed
+  assignment of precision for each tensor chosen by measured divergence on the dev set.
+- Measures for each arm: effective bits from the artifact bytes, with scales and
+  uncompressed tensors, and with each component of the artifact named (text body,
+  embedding, output head, any other head or tower); resident and peak memory; conversion
+  time and calibration tokens; perplexity on two corpora; token agreement with the
+  reference; extraction; multi-hop and temporal reasoning; contradiction detection;
+  evidence retrieval; rare-fact preservation; abstention quality; every gate and
+  benchmark of this roadmap with its unchanged denominator; latency, throughput and
+  energy for each generated token; total cost. A size from a nominal bit count is not a
+  measure.
+- Comparison rule. Results are paired by item with the full-precision reference, which is
+  run again on the frozen sets first. A candidate is reported with the count of items that
+  the reference passes and the candidate fails. A release needs that count to be zero and
+  each gate at its full count.
+- Fallback. A candidate that fails a required gate is rejected, and the higher-precision
+  model stays the served model. There is no silent downgrade.
+- Data. The calibration set is frozen and rights-cleared, and holds no row from a
+  question, a turn or a gold answer of any benchmark. Settings are chosen on the dev
+  split only. The held-out split is scored once for a frozen candidate, as an aggregate,
+  by the independent evaluation.
+- Negative results stay in the record.
+- Acceptance of the intake of 2026-12-11, kept for both arms: pinned rights-cleared
+  sources, code/weight/data licences and IP review; frozen calibration/dev/held-out
+  separation, independent reference and negative controls, matched quality/resource
+  baselines, actual end-to-end memory, latency, energy and errors, retained negative
+  results and explicit unsupported states. No weakening of acceptance or independent
+  verification; no unqualified commercial claims. Pure MIND for new owned
+  implementation/tests where supported; document prerequisites. Roadmap only; no
+  implementation, training, spending, deployment or release change authorized.
 
 ### Status
 
@@ -7661,15 +7715,6 @@ Status: Proposed; implementation and validation pending. Programme priority P0; 
 Owned work: one mapping, no new type. Origin of a statement, from the source fields that exist: GENERATED (a model or an agent produced it), OBSERVED (read from an identified outside source or instrument, with locator and time), DERIVED (computed from listed premises by a named procedure). Check state, from the epistemic status of "Governed research and evidence records"; that field is proposed and not built, and this part of the mapping takes effect when it is built: UNKNOWN (status `claim`, or no sufficient evidence), CONDITIONAL (status `conditional`, with its open premises listed), VERIFIED (status `independently checked`, with a receipt that names verifier, procedure, scope and input digests), REFUTED (status `failed attempt`, with a linked counterexample or failed check). The status `diagnostic` is a tool output and is no claim. Each record keeps its source identity, its listed assumptions, the premises that it depends on, the time scope in which it holds, its stated uncertainty, its check state and its supersession history. Rules: (1) the provenance-class weight is an injection-risk weight for ranking and is never read as an epistemic status; (2) a marker field on a block never makes a record VERIFIED, only a receipt from a verifier that is not the generator and shares no source lineage with it; (3) statements of one source lineage count as one observation, and votes, repetition, paraphrase, model confidence and recall never promote a record; the existing corroboration combiner (`Corroboration.from_edges`) and the breadth component of block maturity count distinct blocks and distinct projects today, and they are the sites that take the lineage key; (4) an equal replay shows that the same computation ran and never moves a record to VERIFIED; (5) a record with no origin or no check state is refused, and absence is never neutral in this path; (6) recall serves a REFUTED record only as refuted, a CONDITIONAL record with its premises, and UNKNOWN as unknown; (7) a record is never evidence for itself: a check whose receipt depends, through its listed premises or its sources, on the record that it checks is refused as circular. Benchmark link: in the saturation programme an UNKNOWN answer is correct only on an item whose frozen key is "no sufficient evidence"; on each other item it is a miss, and no item moves between the two sets after the freeze. An item whose key is "no sufficient evidence" stays in the denominator of each answer-level score. A reported score is OBSERVED by its producer and becomes VERIFIED only by an independent reproduction. No candidate model size, device or route of the saturation programme replaces missing evidence or an independent check: each candidate runs the frozen protocol with the same items, keys, metrics and denominators, with no stored answer and with no item of an evaluation set in training or tuning.
 
 Acceptance: pinned independent fixtures for withheld facts, novel derivations, multi-hop and time-scoped questions, missing evidence, false premises, same-lineage paraphrases, a circular support path, an invalid proof artifact and conflicting sources. Each rule above has one fixture that it refuses and one that it admits, and removing the rule turns its test red. Two blocks that restate one source do not raise the corroborated confidence above that of one block. Engineering objectives, not results: no GENERATED record reaches VERIFIED without its receipt; no circular check and no same-lineage duplicate counts as independent evidence; each VERIFIED record has its full provenance; each admitted mathematical result has its verification evidence; insufficient evidence is stated as UNKNOWN; no existing verification or benchmark gate regresses. With the feature off, recall results and the built prompt are byte-identical to the build without it. Negative results, unknowns and real cost stay in the record. New owned code and tests are MIND where supported; prerequisites are named. Roadmap only: no implementation, training, spending, deployment, proof promotion or release change is authorized by this entry.
-
-
-## Deterministic ultra-low-bit inference and accuracy-preserving model compression (2026-12-11)
-
-Status: Proposed; implementation and validation pending. P0 research feasibility for new work. Extend existing quantization, inference and verification tracks; current ownership, prerequisite gates, holds and release priorities prevail. Binary low-rank PTQ is a lossy candidate method; storage reduction alone does not establish quality, speed or cross-target equivalence.
-
-Extend the existing November 11 sub-2-bit recipe, October 14 looped MoE comparison and absolute benchmark saturation work with low-rank binary post-training quantization (PTQ), including ADMM initialization and reconstruction versus existing QAT/distillation, ternary and mixed-precision baselines. Evaluate 4B vNext first, candidate 9B and 35B-A3B only when checkpoints and rights are qualified. Preserve the uncompressed reference and every existing gate. The target remains 100% on every applicable benchmark, category and gate; no regression, metric substitution, denominator change or holdout tuning. Separate existing release thresholds from this research target, and escalate inconsistent contracts for owner reconciliation. Evaluate sensitivity-driven layer/expert precision, extraction, rare facts, multi-hop and temporal reasoning, abstention and retrieval. Reject compressed candidates that fail required gates; retain qualified higher-precision fallback. Report effective bits including scales/uncompressed tensors, full memory, compression time, accuracy and cost.
-
-Acceptance: pinned rights-cleared sources, code/weight/data licences and IP review; frozen calibration/dev/held-out separation, independent reference and negative controls, matched quality/resource baselines, actual end-to-end memory, latency, energy and errors, retained negative results and explicit unsupported states. No weakening of acceptance or independent verification; no unqualified commercial claims. Pure MIND for new owned implementation/tests where supported; document prerequisites. Roadmap only; no implementation, training, spending, deployment or release change authorized.
 
 
 ## Mathematical technique distillation — expert commentary intake (2026-12-11)
