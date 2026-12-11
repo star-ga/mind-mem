@@ -1153,11 +1153,3 @@ calibration data ever informs memory confidence or consolidation, it must arrive
 `propose_update` through the existing propose → review → approve_apply gate, exactly as every
 other write does. A governed store that silently self-adjusts on a learned signal is no longer
 governed.
-
-## CCTG — Computational Complexity and Tensor Geometry (research review, 2026-12-08)
-
-Status: BACKLOG / NOT_RUN.
-
-- [ ] Profile batched embedding retrieval and memory consolidation; evaluate exact/approximate low-rank and sparse operations with retention, retrieval quality, privacy and deterministic replay controls.
-- [ ] Review the [9/4 upper bound](https://github.com/openai/math/tree/main/preprints/Matrix-Multiplication-Nine-Fourths-October-2-2026), [claimed matching lower bound](https://github.com/openai/math/tree/main/preprints/The-matrix-multiplication-exponent-is-nine-fourths-November-24-2026) and [polynomial packing](https://arxiv.org/abs/2610.28627). Pin source revisions; independently check relevant claims.
-- [ ] Gate adoption on correctness, declared arithmetic model, resource costs, numerical stability where applicable and reproducible evidence. The claimed bound is for exact dense square formal arithmetic circuits, not wall time or all workloads. Retain baselines and reject regressions; no implementation, spend or deployment authorized by this entry.

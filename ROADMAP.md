@@ -7601,31 +7601,9 @@ Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory ab
 
 Renewal links (2026-12-05): original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
 
-## Typed structural equivalence and hierarchical memory (2026-12-08)
-
-Status: Proposed research for later review; implementation and validation pending. Default off; existing acceptance gates and roadmap priorities remain unchanged.
-
-Explore attributed graph/hypergraph canonicalization for duplicate structural patterns, reversible orbit representatives and multi-scale memory retrieval. Preserve identity, provenance, access control, temporal version and contradiction; never collapse merely isomorphic observations. Compare retrieval recall, false merges, memory and deterministic replay against existing storage.
-
-Acceptance: bounded fixtures, independently checked correctness, deterministic canonical outputs on each actually tested supported backend, matched baselines and reported negative results; no performance or novelty claim without evidence. Review existing implementation and dependencies before assigning work.
-
-## Hardware-aware sparse execution and bounded context infrastructure (2026-12-08)
-
-Status: Proposed research / NOT_RUN. Existing priorities and acceptance gates remain unchanged. Inventory current implementation and related roadmap entries before assigning work; extend existing owners, not duplicate subsystems. Documentation only; no implementation, training, procurement, spend or deployment authorized.
-
-Extend existing retrieval/prefix-stability and predictive prefetch work through shared deterministic selection and authorized cache interfaces. Preserve canonical record/index generations, snapshot consistency, access controls, invalidation/deletion and stable ranked IDs. Prefetch is a performance hint only: on miss fetch exact authorized data or explicitly refuse, never change retrieval semantics silently. Approximate retrieval is a separately versioned quality profile; no direct ownership of transformer KV kernels or duplicate inference cache. Measure recall, tail latency, memory and stale/malformed/refusal controls under matched snapshots.
-
-## Incremental artifact indexing and recoverable state (2026-12-08)
-
-Status: Proposed research for later review; default off, implementation and validation pending. Existing ownership, holds, release gates and priorities unchanged.
-
-Evaluate persistent snapshot indexes, interned metadata, change-journal/watch adapters and reconciliation when events are lost. Preserve provenance, identities, access scope, history and transactional semantics; verify index freshness and restart recovery against full-scan reference. Reuse qualified existing storage and respect upstream write holds.
-
-Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
-
 ## Versioned spatial artifact references (2026-12-09)
 
-Status: BACKLOG / NOT_RUN. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
+Status: Proposed; implementation and validation pending. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
 
 Only after existing write/release holds allow, evaluate storing references to immutable sparse topology/payload snapshots and deltas through existing artifact and memory contracts, with provenance, access scope, frame, generation and freshness. No duplicate volume store, live device-state authority or new persistence engine; compare retrieval and replay with full snapshot controls.
 
@@ -7633,7 +7611,7 @@ Acceptance: pin exact source, numeric profile and inputs; use independent refere
 
 ## Evidence-governed adaptive exploration (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
 
 Within existing write/release holds, assess persistent hypothesis references, parent/assumption dependencies, semantic dedup hints, negative-result retention and downstream invalidation using admitted evidence and current access/provenance rules. No second memory store; retrieved content is not proof or authority.
 
@@ -7641,7 +7619,7 @@ Acceptance: compare against current implementation and matched-budget single/fix
 
 ## Governed external knowledge and freshness (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
 
 Within existing write/release holds, review admitted source version, freshness, rights, immutable snapshot references, corrections, contradiction and deletion propagation using existing provenance/retention contracts; no second store.
 
@@ -7649,7 +7627,7 @@ Acceptance: frozen rights-cleared public scientific/software or synthetic fixtur
 
 ## Evidence-governed compositional retrieval (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
 
 Extend existing hybrid lexical/vector/graph/native retrieval, ambiguity routing and rerankers; compare candidate recall and final recall separately. Review typed query semantics, exact finite-scope set operations, provenance and coverage receipts through existing governed write/read and served-ledger contracts. Unknown coverage is not absence; preserve access and publication holds.
 
@@ -7658,7 +7636,7 @@ Acceptance: frozen rights-cleared fixtures, pinned corpus/query/numeric profile 
 
 ## MIND-Mem — absolute benchmark saturation and model scaling (2026-12-10)
 
-Status: P0 research objective / NOT_RUN for new work. **Target: 100% on every applicable benchmark, category and gate, without relaxing the original evaluation contract.** This extends existing memory/retrieval and qualification lanes; current ownership, holds, priorities and release gates prevail. A target is not an achieved result or a guarantee of universal generalization.
+Status: Proposed; implementation and validation pending. P0 research objective (new work). **Target: 100% on every applicable benchmark, category and gate, without relaxing the original evaluation contract.** This extends existing memory/retrieval and qualification lanes; current ownership, holds, priorities and release gates prevail. A target is not an achieved result or a guarantee of universal generalization.
 
 Own the existing absolute-accuracy programme: extend the in-progress 4B retrain and current-tool-surface alignment to controlled 9B dense and 35B-A3B MoE candidate tracks (base checkpoint, licence, architecture and training feasibility must be verified first). Keep 4B as the fast path; compare all candidates with identical corpora, retrieval budgets and pinned independent judges. Train only on rights-cleared non-benchmark data, including synthetic multi-hop, temporal, contradictory, ambiguous and abstention cases. No adaptation to sealed held-out items.
 - Target 100% on every applicable registered benchmark, every category and every gate under its unchanged official protocol; maintain existing 100% gates. Include full LoCoMo, LongMemEval-S strict retrieval and eligible abstention/end-to-end protocols separately, NIAH, model extraction and current MCP tool-surface coverage. Existing figures are scoped baselines, not new results: LoCoMo 73.8% (external answerer/judge), multi-hop 50.5%, temporal 66.7%; LongMemEval-S strict recall_all@5 81.7% (470 eligible, vector off); NIAH 250/250; published 4B 133/133 (earlier tool surface). Re-run shipped hybrid and model-in-loop variants under pinned contracts. Diagnose candidate coverage, ordering, compression, query decomposition, temporal/graph reasoning, answer and judge separately using dev fixtures; sealed holdout scored only under independent evaluation. No metric substitution, weakened criteria or test-specific branches.
@@ -7669,7 +7647,7 @@ Acceptance: pinned, rights-cleared inputs; independent fixed evaluation with sea
 
 ## Evidence-first engineering and executable institutional learning (2026-12-10)
 
-Status: P0 research objective / NOT_RUN for new work. Extend existing delivery, verification and review lanes; existing owners, priorities, holds and release gates prevail. Prefer independently checkable evidence over repetitive manual review; no reduction of required human approval.
+Status: Proposed; implementation and validation pending. P0 research objective (new work). Extend existing delivery, verification and review lanes; existing owners, priorities, holds and release gates prevail. Prefer independently checkable evidence over repetitive manual review; no reduction of required human approval.
 
 Extend governed engineering memory: store authorized review finding identity, defect class, minimal counterexample, affected scope, executable check reference and version, qualification receipt, owner, supersession and expiry. Retrieve relevant lessons for future tasks, but distinguish advisory memory from authoritative enforcement. Promote a lesson only through existing review/apply and independent qualification; stale comments or model summaries never override an executable gate. Measure recurrence and false associations; preserve access isolation and negative outcomes.
 
@@ -7678,7 +7656,7 @@ Acceptance: frozen authorized requirements, independent positive/negative contro
 
 ## Epistemic grounding and independently verified discovery (2026-12-10)
 
-Status: P0 research objective / NOT_RUN for new work. Extend existing evidence, memory and verification lanes; current ownership, priorities, holds and release gates prevail. Distinguish generated claims, observations, derivations and independently verified conclusions within declared scopes. Closed inference cannot acquire independent external information absent a relevant new input; this does not rule out novel computation or mathematical derivation. No claim of universal truth or intelligence follows.
+Status: Proposed; implementation and validation pending. P0 research objective (new work). Extend existing evidence, memory and verification lanes; current ownership, priorities, holds and release gates prevail. Distinguish generated claims, observations, derivations and independently verified conclusions within declared scopes. Closed inference cannot acquire independent external information absent a relevant new input; this does not rule out novel computation or mathematical derivation. No claim of universal truth or intelligence follows.
 
 Extend existing governed memory admission and absolute benchmark saturation tracks. Review whether current schemas and receipts distinguish generated hypotheses, source observations, derivations from declared premises and independently checked conclusions; these are provenance roles, not a universal ordered truth scale. Preserve source identity, uncertainty, scope, dependencies, contradictions and supersession; never promote model confidence or repeated paraphrases into independent evidence. Evaluate withheld facts, novel derivations, missing evidence, false premises and correlated sources on independent fixtures; use existing retrieval and governance owners.
 
@@ -7687,7 +7665,7 @@ Acceptance: frozen rights-cleared fixtures and independent truth/checking oracle
 
 ## Unified multimodal representation and latent interoperability (2026-12-10)
 
-Status: research applicability review / NOT_RUN; P0 feasibility for cognitive representation and memory owners, existing priorities and release gates prevail. Consolidate with existing latent communication, compositional retrieval and epistemic grounding work; no new programme. A shared encoder for heterogeneous observations motivates a hypothesis, not established artificial-agent interoperability.
+Status: Proposed; implementation and validation pending. Research applicability review; P0 feasibility for cognitive representation and memory owners, existing priorities and release gates prevail. Consolidate with existing latent communication, compositional retrieval and epistemic grounding work; no new programme. A shared encoder for heterogeneous observations motivates a hypothesis, not established artificial-agent interoperability.
 
 Extend existing governed memory, neural representation and absolute benchmark saturation tracks. Evaluate typed multimodal memory references, masked-state reconstruction and cross-modal retrieval on synthetic or rights-cleared machine-state fixtures. Preserve original admitted evidence and reversible provenance; reconstructed content is a candidate, not an observation or verified fact. Test missing modalities, contradictory inputs, rare facts lost in compression, schema drift and abstention. Compare against exact/lexical/graph/hybrid baselines; retain the 100% target for applicable official benchmarks and gates without denominator changes or holdout leakage.
 
