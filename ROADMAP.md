@@ -7665,3 +7665,12 @@ Own the existing absolute-accuracy programme: extend the in-progress 4B retrain 
 - Measure exact evidence availability and justified abstention, adaptive bounded retrieval and explicit UNKNOWN; compare model-only and system-level ablations, latency, energy, cost and regression. Preserve governed writes, provenance and verification independent of model predictions. A 35B-A3B model is a hypothesis, not a guarantee. Qualify Ara240 16 GB single/multi-device deployment only after operator, quantization, memory, routing and SDK/licence feasibility; do not infer fit from active parameters.
 
 Acceptance: pinned, rights-cleared inputs; independent fixed evaluation with sealed holdout, no benchmark contamination, answer memorization, test-specific hardcoding, denominator changes or judge manipulation; retain negative results and qualify all claimed improvements with reproducible evidence. New owned implementation/tests Pure MIND where supported; document missing prerequisites. Roadmap only: no training, spending, deployment, release or proof promotion authorized by this entry.
+
+
+## Evidence-first engineering and executable institutional learning (2026-12-10)
+
+Status: P0 research objective / NOT_RUN for new work. Extend existing delivery, verification and review lanes; existing owners, priorities, holds and release gates prevail. Prefer independently checkable evidence over repetitive manual review; no reduction of required human approval.
+
+Extend governed engineering memory: store authorized review finding identity, defect class, minimal counterexample, affected scope, executable check reference and version, qualification receipt, owner, supersession and expiry. Retrieve relevant lessons for future tasks, but distinguish advisory memory from authoritative enforcement. Promote a lesson only through existing review/apply and independent qualification; stale comments or model summaries never override an executable gate. Measure recurrence and false associations; preserve access isolation and negative outcomes.
+
+Acceptance: frozen authorized requirements, independent positive/negative controls and mutation evidence, reproducible receipts tied to exact inputs, no self-approval or acceptance-policy weakening, and measured quality/throughput under matched scope. Pure MIND for new owned implementation/tests where supported; record prerequisites. Roadmap only; no implementation, spending, deployment or release change authorized.
