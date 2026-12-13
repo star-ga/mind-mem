@@ -4,8 +4,10 @@
 identity the transport bound when the proposal was staged) with the
 approving identity. Equal identities (after strip and casefold) are refused with an
 explicit error, and the refusal returns before any write, so the workspace
-is byte-for-byte unchanged. A proposal that records no proposer is refused
-only when the approver is that same blank identity.
+is byte-for-byte unchanged. A proposal the sink stamped with the blank
+identity is refused only when the approver is that same blank identity. A
+proposal with no ``ProposedBy`` field at all (legacy or hand-written) is
+approved only through an operator door, never by a transport caller.
 
 The transport door (MCP ``approve_apply``) approves as the identity the
 transport bound, or as the blank identity when it bound none; it never
@@ -42,8 +44,9 @@ def _write(path: str, text: str, mode: str = "a") -> None:
 def _stage(ws: str, proposer: Optional[str]) -> None:
     ops = [{"op": "set_status", "file": DECISION_FILE, "target": TARGET_ID, "status": "superseded"}]
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": TARGET_ID, "Ops": ops})
-    actor = f"ActorId: {proposer}\n" if proposer is not None else ""
-    stamp = f"ProposedBy: {proposer}\n" if proposer is not None else ""
+    # None: no ProposedBy field (legacy). "": the sink's blank stamp. A name: that principal.
+    actor = f"ActorId: {proposer}\n" if proposer else ""
+    stamp = f"ProposedBy: {proposer or 'anonymous'}\n" if proposer is not None else ""
     _write(
         os.path.join(ws, "intelligence/proposed/DECISIONS_PROPOSED.md"),
         f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nType: edit\nTargetBlock: {TARGET_ID}\n"
@@ -138,7 +141,7 @@ class TestNamedProposer:
 
 class TestBlankProposer:
     def test_blank_approver_of_a_blank_proposal_is_refused(self, make_ws: Any) -> None:
-        ws = make_ws(None)
+        ws = make_ws("")
         before = _snapshot(ws)
         ok, message = apply_proposal(ws, PROPOSAL_ID, approver="")
         assert ok is False
@@ -151,7 +154,7 @@ class TestBlankProposer:
         assert ok is False and "blank (unattributed)" in message
 
     def test_named_approver_of_a_blank_proposal_is_accepted(self, make_ws: Any) -> None:
-        ws = make_ws(None)
+        ws = make_ws("")
         ok, message = apply_proposal(ws, PROPOSAL_ID, approver="bob")
         assert ok is True, message
         assert _target_status(ws) == "superseded"
@@ -164,7 +167,7 @@ class TestBlankProposer:
         ok, message = apply_proposal(ws, PROPOSAL_ID)
         assert ok is False and "operator-local proposed" in message
         # Positive control: the same local operator approves a blank proposal.
-        other = make_ws(None)
+        other = make_ws("")
         ok, message = apply_proposal(other, PROPOSAL_ID)
         assert ok is True, message
 
@@ -177,7 +180,7 @@ class TestTransportDoor:
         return dict(json.loads(governance.approve_apply.__wrapped__(PROPOSAL_ID, dry_run=dry_run)))
 
     def test_unidentified_caller_cannot_approve_a_blank_proposal(self, make_ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        ws = make_ws(None)
+        ws = make_ws("")
         before = _snapshot(ws)
         result = self._approve(ws, monkeypatch)
         assert result["status"] == "failed"
@@ -197,6 +200,51 @@ class TestTransportDoor:
             result = self._approve(ws, monkeypatch)
         assert result["status"] == "applied", result
         assert _target_status(ws) == "superseded"
+
+
+class TestUnstampedProposal:
+    """No ``ProposedBy`` field: the sink did not stage it, so only an operator door may approve it."""
+
+    def _approve(self, ws: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+        from mind_mem.mcp.tools import governance
+
+        monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+        return dict(json.loads(governance.approve_apply.__wrapped__(PROPOSAL_ID, dry_run=False)))
+
+    @pytest.mark.parametrize("caller", ["", "carol"])
+    def test_a_transport_caller_is_refused(self, make_ws: Any, monkeypatch: pytest.MonkeyPatch, caller: str) -> None:
+        ws = make_ws(None)
+        before = _snapshot(ws)
+        with bind_current_agent(caller):
+            result = self._approve(ws, monkeypatch)
+        assert result["status"] == "failed" and "Unstamped proposal refused" in result["message"], result
+        assert _snapshot(ws) == before
+
+    def test_an_explicit_approver_is_not_an_operator_door(self, make_ws: Any) -> None:
+        ok, message = apply_proposal(make_ws(None), PROPOSAL_ID, approver="bob")
+        assert ok is False and "Unstamped proposal refused" in message
+
+    def test_a_bound_in_process_caller_is_not_an_operator_door(self, make_ws: Any) -> None:
+        ws = make_ws(None)
+        with bind_current_agent("carol"):
+            ok, message = apply_proposal(ws, PROPOSAL_ID)
+        assert ok is False and "Unstamped proposal refused" in message
+
+    def test_the_local_cli_approves_it(self, make_ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        import mind_mem.approval_identity as approval_identity
+
+        monkeypatch.setattr(approval_identity.getpass, "getuser", lambda: "operator-local")
+        ws = make_ws(None)
+        ok, message = apply_proposal(ws, PROPOSAL_ID)
+        assert ok is True, message
+        assert _target_status(ws) == "superseded"
+
+    def test_the_review_door_approves_it(self, make_ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        from mind_mem.approval_identity import approving_as
+
+        ws = make_ws(None)
+        with approving_as("operator-local"):
+            assert self._approve(ws, monkeypatch)["status"] == "applied"
 
 
 class TestOperatorDoor:

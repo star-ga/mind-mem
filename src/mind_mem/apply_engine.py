@@ -30,7 +30,7 @@ from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
-from .approval_identity import approval_refusal, proposer_stamp, resolve_approver
+from .approval_identity import approval_refusal, approver_and_door
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -49,6 +49,7 @@ from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .proposal_sink import stage_proposal_block
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .read_own_write import get_all_current
 from .record_restore import orphan_removable
@@ -1396,7 +1397,7 @@ _SUPERSEDE_TARGET_RE = re.compile(r"^D-[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 #: Statuses a supersession may retire: a live decision.
 _SUPERSEDABLE_STATUSES = frozenset({"active", "in_progress", "monitoring", "completed"})
 #: Provenance fields copied onto the staged proposal, in emission order.
-_SUPERSEDE_PROVENANCE_ORDER: Final = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose", "ContentSource", "ProposedBy")
+_SUPERSEDE_PROVENANCE_ORDER: Final = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose", "ContentSource")
 
 
 class SupersedeStagingError(ValueError):
@@ -1500,7 +1501,7 @@ def build_supersede_proposal(
         "FilesTouched": [SUPERSEDE_DECISION_FILE],
         "Sources": ["mcp:propose_update"],
     }
-    proposal.update({**{field: block[field] for field in provenance if field in block}, **proposer_stamp()})
+    proposal.update({field: block[field] for field in provenance if field in block})
     proposal["Fingerprint"] = compute_fingerprint(proposal)
     return proposal
 
@@ -1586,11 +1587,10 @@ def stage_supersede_decision(
         duplicate, duplicate_id = check_fingerprint_dedup(ws, proposal)
         if duplicate:
             raise SupersedeStagingError(f"an identical supersede proposal is already staged as {duplicate_id}")
-        with open(path, "a", encoding="utf-8") as handle:
-            handle.write(_render_supersede_proposal(proposal))
+        written = stage_proposal_block(path, _render_supersede_proposal(proposal))
         from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock
 
-        proposal["_record_digest"] = verify_text_block(path, _render_supersede_proposal(proposal))
+        proposal["_record_digest"] = verify_text_block(path, written)
     return proposal
 
 
@@ -1811,8 +1811,9 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         dry_run: Validate without executing.
         agent_id: Optional agent ID for namespace ACL enforcement.
         approver: Approving identity; default: *agent_id*, else the bound caller.
-            It must differ from the proposal's ``ProposedBy`` stamp; the refusal
-            returns before any write (:mod:`mind_mem.approval_identity`).
+            It must differ from the proposal's ``ProposedBy`` stamp, and a proposal
+            with no stamp needs an operator door; the refusal returns before
+            any write (:mod:`mind_mem.approval_identity`).
     """
     # Resolve symlinks early so all downstream code uses canonical paths.
     # Fixes macOS /var → /private/var mismatch in relpath computations.
@@ -1838,7 +1839,8 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         return False, "Proposal not found"
 
     print(f"Found in: {source_file}")
-    refusal = approval_refusal(proposal, resolve_approver(approver, agent_id))
+    who, operator_door = approver_and_door(approver, agent_id)
+    refusal = approval_refusal(proposal, who, operator_door=operator_door)
     if refusal:
         print(f"ERROR: {refusal}")
         return False, refusal

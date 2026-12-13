@@ -529,6 +529,7 @@ def propose_import_release(
 
     from ..mind_filelock import FileLock
     from ..observability import get_logger, metrics
+    from ..proposal_sink import stage_proposal_block
 
     log = get_logger("import_quarantine")
 
@@ -552,8 +553,7 @@ def propose_import_release(
             raise ImportQuarantineError(
                 "a release proposal covering one or more of these blocks is already staged; apply or reject it before staging another"
             )
-        with open(proposal_path, "a", encoding="utf-8") as handle:
-            handle.write(render_release_proposal_block(proposal))
+        stage_proposal_block(proposal_path, render_release_proposal_block(proposal))
 
     metrics.inc("import_release_proposals")
     log.info(

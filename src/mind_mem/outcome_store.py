@@ -24,10 +24,11 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
-from .calibration import _DB_REL_PATH, _MAX_OUTCOME_PAGE, _OUTCOME_TO_FEEDBACK, _init_calibration_schema
+from .approval_identity import is_verified_actor
+from .calibration import _DB_REL_PATH, _MAX_OUTCOME_PAGE, _OUTCOME_TO_FEEDBACK
 from .connection_manager import ConnectionManager
 from .observability import get_logger, metrics
-from .outcome_actors import ANONYMOUS_ACTOR, read_actor_signals
+from .outcome_actors import ANONYMOUS_ACTOR, init_outcome_schema, read_actor_signals
 from .outcome_attribution import (
     MIN_OUTCOME_EVIDENCE,
     OutcomeSignal,
@@ -67,9 +68,8 @@ def _projection_query_id(actor_id: str) -> str:
     minted a fresh vote per distinct report, which let one caller move a
     block's calibration weight without bound.
 
-    A blank ``actor_id`` falls back to the fixed :data:`_ANONYMOUS_ACTOR`
-    sentinel: unattributed reports share one vote rather than each getting
-    their own.
+    A blank or unverified ``actor_id`` falls back to the fixed
+    :data:`_ANONYMOUS_ACTOR` sentinel: such reports share one vote.
     """
     return f"outcome:{actor_id or _ANONYMOUS_ACTOR}"
 
@@ -261,35 +261,24 @@ def record_outcome(
     )
     stamp = recorded_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     feedback = _OUTCOME_TO_FEEDBACK[verdict]
-    projected_query_id = _projection_query_id(actor_id)
+    verified = int(is_verified_actor(actor_id))  # an unverified actor_id is kept for audit and votes as the anonymous actor
+    projected_query_id = _projection_query_id(actor_id if verified else "")
     recorded = 0
     projected = 0
 
     with mgr.write_lock:
         conn = mgr.get_write_connection()
         conn.row_factory = sqlite3.Row
-        _init_calibration_schema(conn)
+        init_outcome_schema(conn)
 
         for bid in ids:
             cur = conn.execute(
                 """INSERT INTO recall_outcome
                    (outcome_id, block_id, outcome, query_id, task_id, actor_id,
-                    session_id, tool_id, evidence, payload_hash, recorded_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    session_id, tool_id, evidence, payload_hash, recorded_at, actor_verified)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(outcome_id, block_id) DO NOTHING""",
-                (
-                    outcome_id,
-                    bid,
-                    verdict,
-                    query_id,
-                    task_id,
-                    actor_id,
-                    session_id,
-                    tool_id,
-                    evidence,
-                    payload_hash,
-                    stamp,
-                ),
+                (outcome_id, bid, verdict, query_id, task_id, actor_id, session_id, tool_id, evidence, payload_hash, stamp, verified),
             )
             recorded += max(0, cur.rowcount)
 

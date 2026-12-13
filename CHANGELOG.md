@@ -81,29 +81,37 @@ All notable changes to MIND-Mem are documented in this file.
   `block_lineage.add_block_edge`, read read-only when the graph sits at its
   workspace path (`KnowledgeGraph.workspace`); a graph opened elsewhere reads only
   its own `derived_from` edges.
-- Outcome corroboration counts distinct reporters. Three success reports by one
-  `actor_id` could mark a block `corroborated`. The outcome signals and the
-  `outcome_stats` health report now count DISTINCT `actor_id` values for
-  corroboration (success and failure sides alike); a blank `actor_id` is the one
-  anonymous actor, as in the calibration projection. Row counts and the utility
-  factor are unchanged (`mind_mem.outcome_actors`). The MCP `report_outcome` tool
-  records a bound caller as its own principal and refuses an `actor_id` that names
-  another identity, so one caller cannot report as several actors.
-- The approver of a proposal must differ from its proposer. Every staged proposal
-  (`propose_update` with `supersedes`, `propose_slot_update`) now records the
-  principal the transport bound in a `ProposedBy` field; a bound caller that
+- Outcome corroboration counts distinct VERIFIED reporters. Three success reports
+  by one `actor_id` could mark a block `corroborated`, and one unauthenticated caller
+  could declare three `actor_id` values. The outcome signals and the `outcome_stats`
+  health report now count distinct verified actors (success and failure sides alike):
+  a report is verified only when its `actor_id` is the principal the transport bound
+  (new `recall_outcome.actor_verified` column, added in place to an older table, whose
+  rows stay unverified). Every other report counts as the one anonymous actor, and so
+  does its calibration-projection vote; the declared value stays in the row for audit.
+  Identities fold after strip and casefold. Row counts and the utility factor are
+  unchanged (`mind_mem.outcome_actors`). The MCP `report_outcome` tool refuses a bound
+  caller's `actor_id` that names another identity.
+- The approver of a proposal must differ from its proposer. Every staged proposal is
+  now written by one sink (`mind_mem.proposal_sink`), which stamps a `ProposedBy`
+  field from the principal the transport bound, or the unattributed identity, on
+  every door (`propose_update` with `supersedes`, `propose_slot_update`,
+  `lint_autofix`, scan proposals, import releases); a CI test walks the live tool
+  registry so a new staging door without the stamp fails. A bound caller that
   declares a different `actor_id` is refused before any write. `apply_proposal` and
   `approve_apply` refuse an approval by the `ProposedBy` identity (compared after
   strip and casefold) with an explicit `Self-approval refused` error, before any
-  write; the caller-declared `ActorId` is never read by this check. A proposal that
-  records no proposer is refused only when the approver is that same blank identity. `approve_apply` approves as the identity the
-  transport bound, or as the blank identity when it bound none; a direct in-process
-  or CLI call with no bound identity, and the `mm review` operator door, approve as
-  the local OS operator. A new
+  write; the caller-declared `ActorId` is never read by this check. A blank stamp is
+  refused only when the approver is that same blank identity. A proposal with no
+  `ProposedBy` field (legacy or hand-written) is approved only through an operator
+  door (`mm review` or the local CLI), never by a transport caller. `approve_apply`
+  approves as the identity the transport bound, or as the blank identity when it
+  bound none; the local CLI and the `mm review` door approve as the local OS
+  operator. A new
   `approver` argument of `apply_proposal` names the approver explicitly
   (`mind_mem.approval_identity`). The graph doors apply the same rule:
   `approve_edge` and `approve_entity_merge` refuse the principal in the proposal's
-  `metadata.proposer`, and `graph_ingest.approve_relation_signals` (new `approver`
+  `metadata.proposer`, which the graph store now stamps itself, and `graph_ingest.approve_relation_signals` (new `approver`
   argument) refuses the principal stamped on the relation signal, each before any
   write; a refused `derived_from` edge never reaches the lineage rule above.
 - A read replica is now read. A replica store ran its own schema step on its first

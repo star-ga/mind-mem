@@ -17,10 +17,10 @@ from datetime import datetime, timezone
 from typing import Any, Final, Mapping
 
 from .apply_engine import compute_fingerprint, validate_proposal
-from .approval_identity import proposer_stamp
 from .block_parser import parse_blocks, parse_file
 from .block_store import _render_block
 from .mind_filelock import FileLock
+from .proposal_sink import stage_proposal_block
 from .slot_proposal import render_slot_proposal
 from .storage import get_block_store
 
@@ -544,7 +544,7 @@ def stage_slot_update(
             "SlotName": slot,
             "SlotSetVersion": str(declaration.version),
         }
-        proposal.update({**provenance, **proposer_stamp()})
+        proposal.update(provenance)
         proposal["Fingerprint"] = compute_fingerprint(proposal)
         errors = validate_proposal(proposal)
         if errors:
@@ -563,8 +563,7 @@ def stage_slot_update(
             raise PendingSlotProposalError(f"proposal fingerprint already staged as {duplicate_id}")
         if f"Fingerprint: {proposal['Fingerprint']}" in existing_text:
             raise PendingSlotProposalError(f"an identical proposal is already staged: {proposal_id}")
-        with open(proposal_path, "a", encoding="utf-8") as handle:
-            handle.write(render_slot_proposal(proposal))
+        stage_proposal_block(proposal_path, render_slot_proposal(proposal))
     return {
         "status": "staged",
         "proposal_id": proposal_id,

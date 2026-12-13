@@ -302,14 +302,14 @@ def reject_edge(proposal_id: str) -> str:
 def _proposer_metadata(ws: str, derives_from: tuple[str, ...] = ()) -> dict[str, Any]:
     """Provenance stamped on a staged proposal.
 
-    * ``proposer`` -- the authenticated principal (bound callers only); shown
-      back only to that principal and to whole-view callers.
     * ``proposer_view`` -- the namespace roots the proposer could read when it
       staged the proposal. Free text (subject / object / rationale) may come
       from any of them, so another viewer is shown the proposal only when it
       can read all of them too. An unbound (operator) proposer could read
       everything, so its proposals carry every root.
     * ``derives_from`` -- block ids the proposal is derived from.
+
+    ``proposer`` is the graph store's own stamp (the bound principal only).
     """
     from mind_mem.read_authz import CallerUnresolved, caller_principal, readable_namespace_roots
 
@@ -318,8 +318,6 @@ def _proposer_metadata(ws: str, derives_from: tuple[str, ...] = ()) -> dict[str,
     except CallerUnresolved:
         return {}
     meta: dict[str, Any] = {"proposer_view": list(readable_namespace_roots(ws, principal))}
-    if principal:
-        meta["proposer"] = principal
     if derives_from:
         meta["derives_from"] = sorted(set(derives_from))
     return meta

@@ -100,13 +100,16 @@ its rationale does not approve it.
 
 ### Separation of duties
 
-The identity that proposed a change cannot approve it. A staged proposal
-records the principal the transport authenticated (`ProposedBy`), and a bound
-caller cannot declare a different `actor_id`. `approve_apply`, `approve_edge`,
-`approve_entity_merge` and `approve_relation_signals` refuse an approver equal to
-that recorded proposer before any write. An unauthenticated caller approves as
-the blank identity, and a blank approver cannot approve a proposal that records
-no proposer; the `mm review` operator door approves as the local operator.
+The identity that proposed a change cannot approve it. Every staged proposal is
+written by one sink that records the principal the transport authenticated
+(`ProposedBy`, or the unattributed identity), and a bound caller cannot declare a
+different `actor_id`. `approve_apply`, `approve_edge`, `approve_entity_merge` and
+`approve_relation_signals` refuse an approver equal to that recorded proposer
+before any write. An unauthenticated caller approves as the blank identity, and a
+blank approver cannot approve a proposal stamped with the blank identity. A
+proposal with no `ProposedBy` field (legacy or hand-written) is approved only
+through the `mm review` operator door or the local CLI, which approve as the
+local operator.
 
 ## L5 — Continuous
 

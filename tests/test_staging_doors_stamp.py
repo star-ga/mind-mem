@@ -1,0 +1,203 @@
+"""Every registered tool that stages a proposal records the transport-bound proposer.
+
+The registry of MCP tools (which the REST and gRPC adapters call into) is
+read live. Each registered tool that can reach a proposal writer
+(:func:`~mind_mem.proposal_sink.stage_proposal_block` for ``*_PROPOSED.md``,
+:func:`~mind_mem.approval_identity.stamp_graph_proposer` for graph
+proposals) is found by a call-graph walk over the package source. Each one
+must have a driver here, which stages through the tool as a bound caller
+and as an unbound caller and checks the recorded proposer. A new staging
+door with no driver fails CI, and so does a driver whose door does not stamp.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import json
+import os
+from pathlib import Path
+from typing import Any, Callable, Iterator
+
+import pytest
+
+import mind_mem
+from mind_mem import apply_engine
+from mind_mem.apply_engine import find_proposal
+from mind_mem.approval_identity import identity_of
+from mind_mem.audit_context import bind_current_agent
+from mind_mem.governance_gate import evict_gate
+from mind_mem.init_workspace import init
+from mind_mem.knowledge_graph import KnowledgeGraph, default_db_path
+from mind_mem.mcp.infra.workspace import use_workspace
+from mind_mem.mm_cli import config_set
+
+SRC = Path(mind_mem.__file__).resolve().parent
+SEEDS = frozenset({"stage_proposal_block", "stamp_graph_proposer"})
+TARGET = "D-20261212-201"
+#: Tools the walk finds that stage nothing, each with the reason (reviewed).
+NOT_STAGING = {
+    "dream_cycle": "recompaction calls propose_update without supersedes: a SIGNALS.md signal, never a proposal file",
+}
+
+
+def _staging_names() -> set[str]:
+    """Every function name in the package that can reach a seed by calls (by name: an over-approximation)."""
+    calls: dict[str, set[str]] = {}
+    for path in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                refs = calls.setdefault(node.name, set())
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call):
+                        refs.add(sub.func.id if isinstance(sub.func, ast.Name) else getattr(sub.func, "attr", ""))
+    reach = set(SEEDS)
+    grew = True
+    while grew:
+        grew = False
+        for name, refs in calls.items():
+            if name not in reach and refs & reach:
+                reach.add(name)
+                grew = True
+    return reach
+
+
+def _registered() -> set[str]:
+    from mind_mem.mcp.server import mcp
+
+    return {tool.name for tool in asyncio.run(mcp.list_tools())}
+
+
+@pytest.fixture
+def ws(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    from mind_mem.mcp.infra import rate_limit
+
+    with rate_limit._rate_limiters_lock:
+        rate_limit._rate_limiters.clear()
+    monkeypatch.setattr(apply_engine, "check_preconditions", lambda ws: (True, ["validate: PASS (patched)"]))
+    path = str(tmp_path / "ws")
+    init(path)
+    cfg = os.path.join(path, "mind-mem.json")
+    config_set(cfg, "governance_mode", "propose")
+    config_set(cfg, "v4.lint", {"enabled": True})
+    config_set(cfg, "closed_slots", {"version": 1, "namespaces": {"build": {"version": 1, "slots": ["toolchain"]}}})
+    with open(os.path.join(path, "decisions", "DECISIONS.md"), "a", encoding="utf-8") as handle:
+        handle.write(f"\n[{TARGET}]\nDate: 2026-12-12\nStatus: active\nScope: global\nStatement: the build uses tool A\n")
+        handle.write("Rationale: chosen in review\nTags: build\n")
+        for bid in ("D-20260101-001", "D-20260104-004"):  # a duplicate pair for the lint repair
+            handle.write(f"\n[{bid}]\nDate: 2026-01-0{bid[-1]}\nStatus: active\nScope: global\n")
+            handle.write("Statement: Default block store backend is SQLite.\nRationale: onboarding.\nSupersedes: none\nTags: storage\n")
+            handle.write("Sources:\n- decisions/DECISIONS.md\n")
+    every = ["shared", "agents", "decisions", "tasks", "entities", "intelligence", "memory"]
+    grants = {"agents": {"alice": {"namespaces": every, "read": every, "write": every}}, "default_policy": "deny"}
+    with open(os.path.join(path, "mind-mem-acl.json"), "w", encoding="utf-8") as handle:
+        json.dump(grants, handle)
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", path)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    monkeypatch.delenv("MIND_MEM_ACL_DISABLED", raising=False)
+    with use_workspace(path):
+        yield path
+    evict_gate(path)
+
+
+def _staged_proposer(ws: str, raw: str) -> Any:
+    reply = json.loads(raw)
+    proposal, _source = find_proposal(ws, reply.get("proposal_id", ""))
+    assert proposal is not None, reply
+    assert "ProposedBy" in proposal, proposal  # the sink always writes the field
+    return proposal["ProposedBy"]
+
+
+def _graph_proposer(ws: str, raw: str, kind: str) -> Any:
+    reply = json.loads(raw)
+    assert "proposal_id" in reply, reply
+    with KnowledgeGraph(default_db_path(ws)) as kg:
+        found = kg.get_edge_proposal(reply["proposal_id"]) if kind == "edge" else kg.get_entity_merge_proposal(reply["proposal_id"])
+    assert found is not None
+    return found.metadata.get("proposer")
+
+
+def _propose_update(ws: str, principal: str) -> Any:
+    from mind_mem.mcp.tools.governance import propose_update
+
+    with bind_current_agent(principal):
+        raw = propose_update(block_type="decision", statement="the build uses tool B", rationale="replaced in review", supersedes=TARGET)
+    return _staged_proposer(ws, raw)
+
+
+def _propose_slot_update(ws: str, principal: str) -> Any:
+    from mind_mem.mcp.tools.governance import propose_slot_update
+
+    with bind_current_agent(principal):
+        raw = propose_slot_update("build", "toolchain", "tool C", "chosen in the review")
+    return _staged_proposer(ws, raw)
+
+
+def _lint_autofix(ws: str, principal: str) -> Any:
+    from mind_mem.lint import RULE_DUPLICATE_BLOCK
+    from mind_mem.mcp.tools import lint as lint_tools
+
+    report = json.loads(lint_tools.lint(rule=RULE_DUPLICATE_BLOCK))
+    finding = next(f["finding_id"] for f in report["findings"] if f["rule"] == RULE_DUPLICATE_BLOCK)
+    with bind_current_agent(principal):
+        raw = lint_tools.lint_autofix(finding)
+    return _staged_proposer(ws, raw)
+
+
+def _propose_edge(ws: str, principal: str) -> Any:
+    from mind_mem.mcp.tools.graph import propose_edge
+
+    with bind_current_agent(principal):
+        raw = propose_edge("STARGA", "supports", "MIND", "D-20261212-401", 0.8)
+    return _graph_proposer(ws, raw, "edge")
+
+
+def _propose_entity_merge(ws: str, principal: str) -> Any:
+    from mind_mem.mcp.tools.graph import graph_add_edge, propose_entity_merge
+
+    assert "error" not in json.loads(graph_add_edge("loser", "depends_on", "target", "SRC-L"))
+    assert "error" not in json.loads(graph_add_edge("winner", "supports", "anchor", "SRC-W"))
+    with bind_current_agent(principal):
+        raw = propose_entity_merge("winner", "loser", "same record by review")
+    return _graph_proposer(ws, raw, "merge")
+
+
+DRIVERS: dict[str, Callable[[str, str], Any]] = {
+    "propose_update": _propose_update,
+    "propose_slot_update": _propose_slot_update,
+    "lint_autofix": _lint_autofix,
+    "propose_edge": _propose_edge,
+    "propose_entity_merge": _propose_entity_merge,
+}
+
+
+def test_every_registered_staging_door_has_a_driver() -> None:
+    doors = _registered() & _staging_names()
+    assert doors - set(NOT_STAGING) == set(DRIVERS), "add a driver (or a reviewed NOT_STAGING reason) for each staging tool"
+    assert set(NOT_STAGING) <= doors, "a NOT_STAGING entry the walk no longer finds is stale"
+
+
+def test_the_rest_and_grpc_doors_call_registered_tools() -> None:
+    """The adapters add no staging door of their own: what they call that stages is a driven tool."""
+    staging = _staging_names()
+    for adapter in ("api/rest.py", "api/grpc_server.py"):
+        tree = ast.parse((SRC / adapter).read_text(encoding="utf-8"))
+        local = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and "mcp.tools" in (n.module or "") for a in n.names}
+        quoted = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+        assert not ((local - set(DRIVERS)) & staging), f"{adapter} stages through a function of its own"
+        assert ((imported | quoted) & staging) <= set(DRIVERS), f"{adapter} reaches an undriven staging tool"
+
+
+def test_positive_control_the_walk_finds_a_new_door() -> None:
+    assert {"stage_supersede_decision", "stage_slot_update", "propose_edge_ex", "claim_entity_merge"} <= _staging_names()
+
+
+@pytest.mark.parametrize("tool", sorted(DRIVERS))
+def test_a_bound_caller_is_the_recorded_proposer(ws: str, tool: str) -> None:
+    assert DRIVERS[tool](ws, "alice") == "alice"
+
+
+@pytest.mark.parametrize("tool", sorted(DRIVERS))
+def test_an_unbound_caller_is_the_blank_proposer(ws: str, tool: str) -> None:
+    assert identity_of(DRIVERS[tool](ws, "")) == ""

@@ -10,19 +10,17 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from .approval_identity import PROPOSER_FIELD
-
 __all__ = ["render_slot_proposal"]
 
-#: Optional fields, in emission order: the declared provenance, then the proposer stamp.
-_PROPOSAL_FIELDS = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose", PROPOSER_FIELD)
+#: Optional fields, in emission order: the declared provenance.
+_PROPOSAL_FIELDS = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose")
 
 
 def render_slot_proposal(proposal: Mapping[str, Any]) -> str:
     """The staged closed-slot proposal as the line-based block the parser reads back.
 
-    Provenance fields, then the transport-bound ``ProposedBy`` stamp,
-    are emitted only when present.
+    Provenance fields are emitted only when present. The ``ProposedBy``
+    stamp is the sink's (:mod:`mind_mem.proposal_sink`).
     """
     ops_lines: list[str] = []
     for op in proposal["Ops"]:

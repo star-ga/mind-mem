@@ -56,6 +56,7 @@ from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from .admission import require_admission
+from .approval_identity import stamp_graph_proposer
 from .corroboration import Corroboration, block_derivation_pairs, source_lineage
 from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
@@ -1130,7 +1131,7 @@ class KnowledgeGraph:
         # Stamped at staging, not at approval: the schema that produced
         # the triple is the one in force when it was proposed, and
         # ``add_edge`` preserves an id it is handed.
-        meta = stamp_schema_version(metadata)
+        meta = stamp_graph_proposer(stamp_schema_version(metadata))  # the proposer is the bound principal, never a claim
         pid = _edge_proposal_id(subject, pred.value, object, source_block_id)
         from .edge_proposal_claim import claim_edge_row
 

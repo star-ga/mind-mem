@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 import pytest
 
 from mind_mem._recall_core import recall
+from mind_mem.audit_context import bind_current_agent
 from mind_mem.calibration import CalibrationManager
 from mind_mem.init_workspace import init
 from mind_mem.outcome_attribution import (
@@ -135,18 +136,19 @@ def _flood(
     project: bool = True,
     prefix: str = "forge",
 ) -> None:
-    """File ``count`` *distinct* reports — distinct payloads, one reporter."""
+    """File ``count`` *distinct* reports — distinct payloads, one reporter (bound, so verified)."""
     stamp = _in_window_stamp()
-    for i in range(count):
-        report_outcome(
-            workspace,
-            [block_id],
-            verdict,
-            task_id=f"{prefix}-{i}",
-            actor_id=actor_id,
-            recorded_at=stamp,
-            project_to_calibration=project,
-        )
+    with bind_current_agent(actor_id):
+        for i in range(count):
+            report_outcome(
+                workspace,
+                [block_id],
+                verdict,
+                task_id=f"{prefix}-{i}",
+                actor_id=actor_id,
+                recorded_at=stamp,
+                project_to_calibration=project,
+            )
 
 
 def _score(results: list[dict], block_id: str) -> float:
@@ -238,24 +240,9 @@ def test_unattributed_reports_share_one_anonymous_vote(ws: str) -> None:
 def test_projection_reports_zero_after_the_first_vote(ws: str) -> None:
     """``projected`` is honest: 1 on the first report, 0 on every later one."""
     stamp = _in_window_stamp()
-    first = report_outcome(
-        ws,
-        [_ID_B],
-        "success",
-        task_id="p-0",
-        actor_id="ci",
-        recorded_at=stamp,
-        project_to_calibration=True,
-    )
-    later = report_outcome(
-        ws,
-        [_ID_B],
-        "success",
-        task_id="p-1",
-        actor_id="ci",
-        recorded_at=stamp,
-        project_to_calibration=True,
-    )
+    with bind_current_agent("ci"):
+        first = report_outcome(ws, [_ID_B], "success", task_id="p-0", actor_id="ci", recorded_at=stamp, project_to_calibration=True)
+        later = report_outcome(ws, [_ID_B], "success", task_id="p-1", actor_id="ci", recorded_at=stamp, project_to_calibration=True)
     assert first["projected"] == 1
     assert later["projected"] == 0  # distinct report, vote already cast
     assert first["outcome_id"] != later["outcome_id"]
@@ -340,12 +327,13 @@ def test_exact_replay_stays_idempotent_on_both_paths(ws: str) -> None:
         recorded_at=stamp,
         project_to_calibration=True,
     )
-    first = report_outcome(ws, [_ID_B], "success", **kwargs)
-    for _ in range(_FORGED - 1):
-        replay = report_outcome(ws, [_ID_B], "success", **kwargs)
-        assert replay["outcome_id"] == first["outcome_id"]
-        assert replay["idempotent"] is True
-        assert replay["recorded"] == 0
+    with bind_current_agent("ci"):
+        first = report_outcome(ws, [_ID_B], "success", **kwargs)
+        for _ in range(_FORGED - 1):
+            replay = report_outcome(ws, [_ID_B], "success", **kwargs)
+            assert replay["outcome_id"] == first["outcome_id"]
+            assert replay["idempotent"] is True
+            assert replay["recorded"] == 0
 
     cal = CalibrationManager(ws)
     assert len(cal.list_outcomes(block_id=_ID_B)) == 1

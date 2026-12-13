@@ -42,6 +42,7 @@ from .lint import (
 )
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .proposal_sink import stage_proposal_block
 
 __all__ = [
     "LintAutofixError",
@@ -207,8 +208,7 @@ def lint_autofix(workspace: str, finding_id: str, *, now: datetime | None = None
         fingerprint = str(proposal["Fingerprint"])
         if f"Fingerprint: {fingerprint}" in existing:
             raise LintAutofixError(f"an identical repair is already staged (fingerprint {fingerprint})")
-        with open(proposal_path, "a", encoding="utf-8") as handle:
-            handle.write(render_proposal_block(proposal))
+        stage_proposal_block(proposal_path, render_proposal_block(proposal))
 
     metrics.inc("lint_autofix_proposals")
     _log.info(

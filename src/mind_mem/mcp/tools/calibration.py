@@ -215,7 +215,8 @@ def report_outcome(
         actor_id: Who/what is reporting. A caller the transport bound
             reports as its principal: a different ``actor_id`` is refused,
             so distinct-actor corroboration counts verified identities.
-            An unbound caller's ``actor_id`` is recorded as declared.
+            An unbound caller's ``actor_id`` is kept for audit only: it is
+            unverified and counts as the one anonymous actor.
         session_id: Session provenance.
         tool_id: Reporting tool provenance.
         evidence: Free-text proof, e.g. a test summary line.

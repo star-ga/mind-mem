@@ -134,10 +134,10 @@ class TestStampedProposer:
         with approving_as("operator-local"):
             assert _approve(pid)["status"] == "applied"
 
-    def test_an_unbound_proposal_carries_no_stamp(self, ws: str) -> None:
+    def test_an_unbound_proposal_carries_the_blank_stamp(self, ws: str) -> None:
         pid = _propose(actor_id="bob")["proposal_id"]
         proposal, _source = find_proposal(ws, pid)
-        assert proposal is not None and PROPOSER_FIELD not in proposal and proposal["ActorId"] == "bob"
+        assert proposal is not None and proposal[PROPOSER_FIELD] == "anonymous" and proposal["ActorId"] == "bob"
         # A declared ActorId is never read by the check: 'bob' may approve, the blank caller may not.
         with bind_current_agent("bob"):
             assert approval_refusal(proposal, "bob") is None
@@ -145,7 +145,7 @@ class TestStampedProposer:
         assert result["status"] == "failed" and "blank (unattributed)" in result["message"]
 
     def test_the_check_reads_only_the_stamp(self) -> None:
-        assert approval_refusal({"ActorId": "alice", "ProposalId": "P-1"}, "alice") is None
+        assert approval_refusal({PROPOSER_FIELD: "anonymous", "ActorId": "alice", "ProposalId": "P-1"}, "alice") is None
         assert approval_refusal({PROPOSER_FIELD: "alice", "ActorId": "bob", "ProposalId": "P-1"}, "alice")
         # Padding and case are not a second identity (an unstripped bound value included).
         assert approval_refusal({PROPOSER_FIELD: "alice", "ProposalId": "P-1"}, " alice")
@@ -187,7 +187,7 @@ def test_an_anonymous_audit_identity_is_no_principal() -> None:
     from mind_mem.audit_context import AuditContext, bind_audit_context
 
     with bind_audit_context(AuditContext(request_id="r-1", agent_authenticated="anonymous")):
-        assert bound_principal() == "" and proposer_stamp() == {}
+        assert bound_principal() == "" and proposer_stamp() == {PROPOSER_FIELD: "anonymous"}
         assert declared_actor("local-cli") == "local-cli"
     with bind_audit_context(AuditContext(request_id="r-2", agent_authenticated="dana")):
         assert bound_principal() == "dana" and proposer_stamp() == {PROPOSER_FIELD: "dana"}

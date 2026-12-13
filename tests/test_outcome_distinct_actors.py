@@ -3,9 +3,9 @@
 A block is "corroborated" when successful outcomes confirm it. Before this
 gate, the signal counted ROWS: one ``actor_id`` filing three distinct
 success reports reached the threshold alone. Corroboration means
-independent confirmation, so it now counts DISTINCT ``actor_id`` values.
-A blank ``actor_id`` is the one anonymous actor (the same rule the
-calibration projection uses), so unattributed reports add at most one.
+independent confirmation, so it now counts DISTINCT verified actors: a
+reporter the transport bound (``_report`` binds each one). A blank or
+unverified ``actor_id`` is the one anonymous actor, so it adds at most one.
 
 Every negative test has a positive control at the same volume.
 """
@@ -16,6 +16,7 @@ import os
 
 import pytest
 
+from mind_mem.audit_context import bind_current_agent
 from mind_mem.calibration import CalibrationManager
 from mind_mem.init_workspace import init
 from mind_mem.outcome_attribution import MIN_OUTCOME_EVIDENCE, outcome_stats, report_outcome
@@ -45,7 +46,8 @@ def ws(tmp_path) -> str:
 
 
 def _report(ws: str, verdict: str, actor: str, index: int) -> None:
-    report_outcome(ws, [_ID], verdict, task_id=f"{actor or 'anon'}-{verdict}-{index}", actor_id=actor, recorded_at=_STAMP)
+    with bind_current_agent(actor):  # the reporter is the bound principal, so a named actor is verified
+        report_outcome(ws, [_ID], verdict, task_id=f"{actor or 'anon'}-{verdict}-{index}", actor_id=actor, recorded_at=_STAMP)
 
 
 def _signal_corroborated(ws: str) -> bool:
@@ -132,7 +134,6 @@ def test_one_bound_caller_cannot_corroborate_alone(ws: str, monkeypatch: pytest.
     """Review reproduction: one caller bound as alice reports as a1, a2 and a3."""
     import json
 
-    from mind_mem.audit_context import bind_current_agent
     from mind_mem.mcp.infra.workspace import use_workspace
     from mind_mem.mcp.tools.calibration import report_outcome as mcp_report
 

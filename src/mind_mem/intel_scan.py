@@ -27,6 +27,7 @@ from .block_parser import parse_file
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
+from .proposal_sink import stage_proposal_block
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
@@ -1366,11 +1367,8 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
                 new_blocks.append(block)
 
             if new_blocks:
-                with open(proposed_path, "a", encoding="utf-8") as f:
-                    for block in new_blocks:
-                        f.write(block)
-                for block in new_blocks:
-                    verify_text_block(proposed_path, block)  # read-after-write of each P- id, under the lock
+                for block in new_blocks:  # one sink write per P- id, then its read-after-write, under the lock
+                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block))
                 new_blocks_total += len(new_blocks)
 
         # Update daily counter
