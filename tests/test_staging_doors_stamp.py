@@ -371,7 +371,12 @@ def test_a_legacy_proposal_needs_the_apply_cli_door(ws: str, operator_local: str
     assert "Unstamped proposal refused" in apply_proposal(ws, pid, dry_run=True)[1]  # a library call is no door
     env = {**os.environ, "PYTHONPATH": str(SRC.parent)}
     cli = subprocess.run(
-        [sys.executable, "-m", "mind_mem.apply_engine", pid, ws, "--dry-run"], env=env, capture_output=True, text=True, timeout=240
+        [sys.executable, "-m", "mind_mem.apply_engine", pid, ws, "--dry-run"],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=240,
     )
     assert cli.returncode == 0 and "Dry run OK" in cli.stdout, cli.stdout[-800:]
 

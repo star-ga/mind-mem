@@ -231,3 +231,10 @@ def test_no_function_but_the_sink_writes_a_proposal_file() -> None:
     assert found - set(NOT_A_PROPOSAL_FILE) <= sink, f"change a proposal file only through proposal_sink: {sorted(found - sink)}"
     assert sink <= found, "positive control: the guard sees the sink's own writers"
     assert set(NOT_A_PROPOSAL_FILE) <= found, "a NOT_A_PROPOSAL_FILE entry the guard no longer finds is stale"
+
+
+def test_a_reason_that_names_a_block_and_a_date_still_lands(tmp_path: Any) -> None:
+    """The parser derives entities and dates from the whole block; a reason that adds some is not a changed field."""
+    path = _file(tmp_path)
+    write_proposal_status(path, "P-20261212-009", "rolled_back", (("RolledBack", "now"), ("Reason", "kept T-20261205-001 on 2026-12-05")))
+    assert "Reason: kept T-20261205-001 on 2026-12-05" in Path(path).read_text(encoding="utf-8")

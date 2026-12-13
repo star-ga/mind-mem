@@ -126,8 +126,8 @@ def _reader_view(text: str) -> list[dict[str, Any]]:
 
 
 def _comparable(block: Mapping[str, Any], keys: frozenset[str]) -> tuple[dict[str, Any], list[str]]:
-    """*block* without its line number and the *keys* a rewrite may set, for an equality check."""
-    fields = {k: v for k, v in block.items() if k not in keys and k not in ("_line", "_unparsed")}
+    """*block* without the *keys* a rewrite may set and the parser's derived ``_`` keys (line, entities, dates)."""
+    fields = {k: v for k, v in block.items() if k not in keys and (k == "_id" or not k.startswith("_"))}
     prefixes = tuple(f"{key}:" for key in keys)
     return fields, [str(line) for line in block.get("_unparsed", ()) if not str(line).startswith(prefixes)]
 
