@@ -4,27 +4,27 @@
     "intra_package_edges": 126,
     "longest_path": 5,
     "max_mcp_tool_overlap": 2,
-    "module_count": 508,
-    "pure_modules": 358,
-    "redundancy_body_tokens": 503810,
+    "module_count": 509,
+    "pure_modules": 359,
+    "redundancy_body_tokens": 504202,
     "redundancy_duplicate_functions": 63,
     "redundancy_duplicate_groups": 26,
     "redundancy_excess": 36,
-    "redundancy_functions_analysed": 3738,
+    "redundancy_functions_analysed": 3747,
     "redundancy_redundant_tokens": 1820,
-    "sum_abs_symbol_diffs": 2045508,
-    "sum_decision_points": 29207,
+    "sum_abs_symbol_diffs": 2052888,
+    "sum_decision_points": 29230,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4128,
+    "sum_symbols": 4137,
     "total_edges": 126,
     "total_mcp_tools": 40
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 503810,
-    "functions_analysed": 3738,
+    "body_tokens_total": 504202,
+    "functions_analysed": 3747,
     "groups": [
       {
         "copies": 5,
@@ -324,7 +324,7 @@
             "path": "src/mind_mem/importers/quarantine.py"
           },
           {
-            "line": 84,
+            "line": 85,
             "name": "_one_line",
             "path": "src/mind_mem/lint_autofix.py"
           }
@@ -585,7 +585,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1429,
+      "python": 1433,
       "rust": 0,
       "typescript": 17
     },
