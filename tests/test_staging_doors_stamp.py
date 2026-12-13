@@ -20,6 +20,8 @@ import asyncio
 import functools
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
@@ -35,6 +37,7 @@ from mind_mem.init_workspace import init
 from mind_mem.knowledge_graph import KnowledgeGraph, default_db_path
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.mm_cli import config_set
+from mind_mem.mm_cli import main as mm_main
 
 SRC = Path(mind_mem.__file__).resolve().parent
 SEEDS = frozenset({"stage_proposal_block", "stamp_graph_proposer", "stage_relation_signals"})
@@ -319,15 +322,16 @@ def test_the_graph_store_refuses_in_a_transport_call_with_no_approver(ws: str, o
         approve = kg.approve_edge if kind == "edge" else kg.approve_entity_merge
         with transport_call(), pytest.raises(PermissionError, match="blank \\(unattributed\\) identity proposed"):
             approve(pid)
-        with pytest.raises(PermissionError, match="carol proposed"):  # the explicit approver of a library call
-            with bind_current_agent("carol"):
-                kg.approve_edge(json.loads(propose_edge("A", "supports", "B", "D-20261212-402", 0.8))["proposal_id"], approver="carol")
+        with bind_current_agent("carol"):
+            own = json.loads(propose_edge("A", "supports", "B", "D-20261212-402", 0.8))["proposal_id"]
+        with pytest.raises(PermissionError, match="carol proposed"):  # the explicit approver of a library call is checked
+            kg.approve_edge(own, approver="carol")
         with pytest.raises(UngatedWriteError):  # positive control: outside, the refusal passes and admission is next
             approve(pid)
 
 
 def test_relation_signals_take_the_stamp_and_the_one_rule(ws: str, operator_local: str) -> None:
-    from mind_mem.approval_identity import approving_as, transport_call
+    from mind_mem.approval_identity import transport_call
     from mind_mem.block_parser import parse_file
     from mind_mem.graph_ingest import RelationTriple, approve_relation_signals, pending_relation_signals, stage_relation_signals
 
@@ -347,6 +351,42 @@ def test_relation_signals_take_the_stamp_and_the_one_rule(ws: str, operator_loca
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text.replace("ProposedBy: anonymous\n", ""))
     assert "Unstamped proposal refused" in approve_relation_signals(ws, [blank])["errors"][blank]
-    with approving_as(operator_local):
-        assert approve_relation_signals(ws, [blank, alice])["applied"] == [blank, alice]
+    assert mm_main(["graph-backfill", "--approve", blank, alice]) == 0  # the CLI is the operator door
     assert pending_relation_signals(ws) == []
+
+
+def _strip_stamp(path: str, stamp: str) -> None:
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text.replace(stamp, "", 1))
+
+
+def test_a_legacy_proposal_needs_the_apply_cli_door(ws: str, operator_local: str) -> None:
+    from mind_mem.apply_engine import apply_proposal
+
+    pid = json.loads(_supersede())["proposal_id"]
+    _strip_stamp(find_proposal(ws, pid)[1] or "", "ProposedBy: anonymous\n")
+    assert "Unstamped proposal refused" in apply_proposal(ws, pid, dry_run=True)[1]  # a library call is no door
+    env = {**os.environ, "PYTHONPATH": str(SRC.parent)}
+    cli = subprocess.run(
+        [sys.executable, "-m", "mind_mem.apply_engine", pid, ws, "--dry-run"], env=env, capture_output=True, text=True, timeout=240
+    )
+    assert cli.returncode == 0 and "Dry run OK" in cli.stdout, cli.stdout[-800:]
+
+
+def test_a_legacy_graph_proposal_is_refused_without_the_door(ws: str, operator_local: str) -> None:
+    from mind_mem.admission import UngatedWriteError
+    from mind_mem.approval_identity import approving_as
+    from mind_mem.mcp.tools.graph import approve_edge, propose_edge
+
+    pid = json.loads(propose_edge("STARGA", "supports", "MIND", "D-20261212-401", 0.8))["proposal_id"]
+    with KnowledgeGraph(default_db_path(ws)) as kg:
+        kg._conn.execute("UPDATE edge_proposals SET metadata = '{}' WHERE proposal_id = ?", (pid,))
+        kg._conn.commit()
+        with bind_current_agent("carol"):
+            assert "Unstamped proposal refused" in json.loads(approve_edge(pid))["error"]
+        with pytest.raises(PermissionError, match="Unstamped"):
+            kg.approve_edge(pid, approver="carol")
+        with approving_as(operator_local), pytest.raises(UngatedWriteError):  # the door passes the refusal
+            kg.approve_edge(pid)
