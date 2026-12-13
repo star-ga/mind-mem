@@ -1,10 +1,20 @@
-"""Separation of duties for staged proposals: the approver is not the proposer.
+"""Separation of duties: the approver is not the proposer.
 
-A staged proposal records who proposed it in its ``ActorId`` field (the
-provenance ``propose_update`` and the supersede path stamp). Approving a
-proposal is the second key of a two-key change; when the same identity
+A two-key change has a proposer and an approver. When the same identity
 turns both keys, the review never happened. This module names the two
 identities and refuses the approval when they are the same.
+
+The proposer identity comes from the TRANSPORT, never from the caller:
+
+* A staged proposal records the principal a transport bound in its
+  :data:`PROPOSER_FIELD` (``ProposedBy``) field, written by the staging
+  code (:func:`proposer_stamp`). ``ActorId`` stays what the caller
+  declared and is never read by the check.
+* A caller bound as one principal cannot declare a different
+  ``actor_id`` (:func:`declared_actor` refuses it), so a bound caller's
+  ``ActorId`` is its verified identity or blank.
+* Graph proposals carry the same stamp as ``metadata.proposer``
+  (:func:`graph_approval_refusal`).
 
 Identity rules, stated once:
 
@@ -34,10 +44,22 @@ from typing import Any, Optional
 
 from .audit_context import UNATTRIBUTED, current_agent_id, current_audit_context
 
-__all__ = ["PROPOSER_FIELD", "approval_refusal", "approving_as", "bound_identity", "local_operator", "resolve_approver"]
+__all__ = [
+    "PROPOSER_FIELD",
+    "approval_refusal",
+    "approving_as",
+    "bound_identity",
+    "bound_principal",
+    "declared_actor",
+    "graph_approval_refusal",
+    "local_operator",
+    "proposer_stamp",
+    "resolve_approver",
+    "self_approval_refusal",
+]
 
-#: The proposal field that names the proposing identity.
-PROPOSER_FIELD = "ActorId"
+#: The proposal field the staging code writes the transport-bound proposer to.
+PROPOSER_FIELD = "ProposedBy"
 
 
 def _identity(value: Any) -> str:
@@ -64,16 +86,50 @@ def approving_as(identity: str) -> Iterator[str]:
         _DOOR_APPROVER.reset(token)
 
 
-def bound_identity() -> str:
-    """The approver a door named, else the identity a transport bound, else ``""``."""
-    named = _DOOR_APPROVER.get()
-    if named:
-        return named
+def bound_principal() -> str:
+    """The principal a transport bound to this call, else ``""``. Never a caller claim."""
     bound = current_agent_id.get()
     if bound and bound != UNATTRIBUTED:
         return bound
     ctx = current_audit_context()
-    return (ctx.agent_authenticated or "").strip() if ctx is not None else ""
+    authenticated = (ctx.agent_authenticated or "").strip() if ctx is not None else ""
+    return "" if authenticated == UNATTRIBUTED else authenticated  # "anonymous" names nobody
+
+
+def bound_identity() -> str:
+    """The approver a door named, else the identity a transport bound, else ``""``."""
+    return _DOOR_APPROVER.get() or bound_principal()
+
+
+def proposer_stamp() -> dict[str, str]:
+    """``{PROPOSER_FIELD: principal}`` for a bound caller, else ``{}``.
+
+    Every staging writer merges this into the proposal it writes, so a
+    proposal staged through an authenticated transport always names the
+    verified proposer.
+    """
+    principal = bound_principal()
+    return {PROPOSER_FIELD: principal} if principal else {}
+
+
+def declared_actor(actor_id: Optional[str], *, fill: bool = True) -> str:
+    """The actor to record for a write whose caller declared *actor_id*.
+
+    With a bound principal, a declared *actor_id* that names a different
+    identity raises :class:`ValueError` before any write, so one principal
+    cannot speak as several; a matching or blank one records the principal
+    (a blank one only with *fill*: a proposal door keeps a blank ``ActorId``
+    blank, its proposer is the :func:`proposer_stamp`). With no bound
+    principal: the declared value, unverified (an in-process or
+    unauthenticated caller has no transport identity to check it against).
+    """
+    declared = str(actor_id or "").strip()
+    principal = bound_principal()
+    if not principal:
+        return declared
+    if declared and _identity(declared) != _identity(principal):
+        raise ValueError(f"actor_id {declared!r} does not match the authenticated caller; omit it or pass {principal!r}")
+    return principal if declared or fill else ""
 
 
 def local_operator() -> str:
@@ -101,16 +157,32 @@ def resolve_approver(approver: Optional[str] = None, agent_id: Optional[str] = N
     return bound_identity() or local_operator()
 
 
-def approval_refusal(proposal: Mapping[str, Any], approver: str) -> Optional[str]:
-    """The refusal message when *approver* proposed *proposal*, else ``None``.
+def self_approval_refusal(proposer: Any, approver: Any, proposal_id: Any) -> Optional[str]:
+    """The refusal message when *approver* is *proposer*, else ``None``.
 
-    Compares the normalised ``ActorId`` of the proposal with the
-    normalised *approver*. Equal identities are refused, including the
-    case where both are blank: an unnamed proposal approved by an unnamed
-    approver has no second key. Pure: reads nothing but its arguments.
+    Both identities are normalised (strip, casefold, blank). Equal
+    identities are refused, including the case where both are blank: an
+    unnamed proposal approved by an unnamed approver has no second key.
+    Pure: reads nothing but its arguments.
     """
-    proposer = _identity(proposal.get(PROPOSER_FIELD))
-    if proposer != _identity(approver):
+    who = _identity(proposer)
+    if who != _identity(approver):
         return None
-    who = proposer or "the blank (unattributed) identity"
-    return f"Self-approval refused: {who} proposed {proposal.get('ProposalId', '?')}; a different identity must approve it"
+    named = who or "the blank (unattributed) identity"
+    return f"Self-approval refused: {named} proposed {proposal_id or '?'}; a different identity must approve it"
+
+
+def approval_refusal(proposal: Mapping[str, Any], approver: str) -> Optional[str]:
+    """:func:`self_approval_refusal` for a staged proposal: reads only :data:`PROPOSER_FIELD`."""
+    return self_approval_refusal(proposal.get(PROPOSER_FIELD), approver, proposal.get("ProposalId"))
+
+
+def graph_approval_refusal(metadata: Any, approver: str, proposal_id: str) -> Optional[str]:
+    """:func:`self_approval_refusal` for a graph proposal: reads ``metadata.proposer``.
+
+    ``propose_edge`` and ``propose_entity_merge`` stamp ``proposer`` from
+    the authenticated principal only; an unbound proposal has none and is
+    the blank identity.
+    """
+    proposer = metadata.get("proposer") if isinstance(metadata, Mapping) else None
+    return self_approval_refusal(proposer, approver, proposal_id)

@@ -30,9 +30,6 @@ from write_class.harness import RECORDS, door, lineage, make_workspace
 from mind_mem import apply_engine, record_undo, undo_journal, wal_resolve
 from mind_mem.storage import get_block_store
 
-# approve_apply refuses self-approval: these tests approve as a named reviewer.
-pytestmark = pytest.mark.usefixtures("reviewer_identity")
-
 _DSN = os.environ.get("MIND_MEM_TEST_PG_DSN", "")
 R1, R2, OTHER = RECORDS[0], RECORDS[1], RECORDS[3]
 

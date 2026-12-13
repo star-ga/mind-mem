@@ -98,9 +98,19 @@ provenance class. `off` and `flag` retain their non-rewriting behavior.
 The signal still requires the ordinary governed approval process; retaining
 its rationale does not approve it.
 
+### Separation of duties
+
+The identity that proposed a change cannot approve it. A staged proposal
+records the principal the transport authenticated (`ProposedBy`), and a bound
+caller cannot declare a different `actor_id`. `approve_apply`, `approve_edge`,
+`approve_entity_merge` and `approve_relation_signals` refuse an approver equal to
+that recorded proposer before any write. An unauthenticated caller approves as
+the blank identity, and a blank approver cannot approve a proposal that records
+no proposer; the `mm review` operator door approves as the local operator.
+
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,691 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (13,717 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

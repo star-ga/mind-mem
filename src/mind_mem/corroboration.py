@@ -14,22 +14,30 @@ claim's sources by **lineage**:
 * a cycle of ``derived_from`` edges is one group and never loops (the
   grouping is a union-find, not a walk).
 
-Stdlib only and a leaf module: :mod:`mind_mem.knowledge_graph` imports
-it, never the reverse, so the combiner has no runtime dependency on the
-store it summarises. Every output is sorted, so the same edges give the
-same answer on any machine and in any row order.
+Lineage has two stores: ``derived_from`` edges in the knowledge graph,
+and ``derived_from`` edges recorded through
+:func:`mind_mem.block_lineage.add_block_edge` (the documented door for a
+summary or a distillation). :func:`block_derivation_pairs` reads the
+second one, read-only, when the caller has a workspace.
+
+Stdlib only at import time and a leaf module: :mod:`mind_mem.knowledge_graph`
+imports it, never the reverse. Every output is sorted, so the same edges
+give the same answer on any machine and in any row order.
 """
 
 from __future__ import annotations
 
+import os
+import sqlite3
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Optional
+from urllib.parse import quote
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .knowledge_graph import Edge
 
-__all__ = ["DERIVED_FROM", "Corroboration", "lineage_roots", "source_lineage"]
+__all__ = ["DERIVED_FROM", "Corroboration", "block_derivation_pairs", "lineage_roots", "source_lineage"]
 
 #: Predicate value of a lineage edge (``Predicate.DERIVED_FROM``).
 DERIVED_FROM = "derived_from"
@@ -59,20 +67,50 @@ def lineage_roots(pairs: Iterable[tuple[str, str]]) -> dict[str, str]:
     return {node: find(node) for node in sorted(parent)}
 
 
+def block_derivation_pairs(workspace: Optional[str], allowed: Optional[frozenset[str]] = None) -> list[tuple[str, str]]:
+    """``(derived, source)`` block-id pairs recorded by ``block_lineage.add_block_edge``.
+
+    Read-only: the graph database is opened with ``mode=ro`` and never
+    created, so a read on a workspace with no lineage store writes
+    nothing. No workspace, no database or no ``kind`` column (a store
+    older than typed lineage) gives ``[]``. When *allowed* is given, an
+    edge whose deriving block is outside it is ignored, the same rule the
+    knowledge-graph edges follow.
+    """
+    if not workspace:
+        return []
+    from .retrieval_graph import graph_db_path  # late import: keeps this module a leaf
+
+    path = graph_db_path(workspace)
+    if not os.path.isfile(path):
+        return []
+    try:
+        conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True, timeout=5)
+        try:
+            rows = conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?", (DERIVED_FROM,)).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:  # absent table or column, or an unreadable store: no lineage known
+        return []
+    return sorted({(str(src), str(dst)) for src, dst in rows if allowed is None or str(src) in allowed})
+
+
 def source_lineage(
     edges: Iterable["Edge"],
     *,
     entity_key: Callable[[str], str],
     allowed: Optional[frozenset[str]] = None,
+    block_pairs: Iterable[tuple[str, str]] = (),
 ) -> Optional[dict[str, str]]:
     """Map each source block in *edges* to its lineage group, or ``None``.
 
-    Lineage comes from the ``derived_from`` edges among *edges*; their
-    endpoints are entity ids, so each ``source_block_id`` is folded with
-    *entity_key* before the lookup. When *allowed* is given, a lineage
-    edge asserted by a block outside it is ignored: an inadmissible edge
-    must not move a visible score. ``None`` (no lineage edge at all) is
-    the free path: :meth:`Corroboration.from_edges` then groups by block.
+    Lineage comes from the ``derived_from`` edges among *edges* (their
+    endpoints are entity ids) and from *block_pairs* (block ids, from
+    :func:`block_derivation_pairs`); every id is folded with *entity_key*
+    so the two stores join. When *allowed* is given, a lineage edge
+    asserted by a block outside it is ignored: an inadmissible edge must
+    not move a visible score. ``None`` (no lineage edge at all) is the
+    free path: :meth:`Corroboration.from_edges` then groups by block.
     """
     materialised = list(edges)
     pairs = sorted(
@@ -81,6 +119,7 @@ def source_lineage(
             for edge in materialised
             if edge.predicate.value == DERIVED_FROM and (allowed is None or edge.source_block_id in allowed)
         }
+        | {(entity_key(src), entity_key(dst)) for src, dst in block_pairs}
     )
     if not pairs:
         return None

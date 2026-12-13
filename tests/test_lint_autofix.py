@@ -19,8 +19,6 @@ import tempfile
 import unittest
 from datetime import datetime
 
-import pytest
-
 from mind_mem.block_parser import parse_file
 from mind_mem.init_workspace import init
 from mind_mem.lint import (
@@ -40,9 +38,6 @@ from mind_mem.lint_autofix import (
 )
 from mind_mem.mm_cli import config_set
 from mind_mem.v4.feature_flags import FeatureDisabledError
-
-# approve_apply refuses self-approval: these tests approve as a named reviewer.
-pytestmark = pytest.mark.usefixtures("reviewer_identity")
 
 FIXED_NOW = datetime(2026, 8, 27, 12, 0, 0)
 

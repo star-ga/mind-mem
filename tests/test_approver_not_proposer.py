@@ -1,7 +1,8 @@
 """Separation of duties: the identity that proposed a change cannot approve it.
 
-``apply_proposal`` compares the proposal's ``ActorId`` with the approving
-identity. Equal identities (after strip and casefold) are refused with an
+``apply_proposal`` compares the proposal's ``ProposedBy`` stamp (the
+identity the transport bound when the proposal was staged) with the
+approving identity. Equal identities (after strip and casefold) are refused with an
 explicit error, and the refusal returns before any write, so the workspace
 is byte-for-byte unchanged. A proposal that records no proposer is refused
 only when the approver is that same blank identity.
@@ -42,11 +43,12 @@ def _stage(ws: str, proposer: Optional[str]) -> None:
     ops = [{"op": "set_status", "file": DECISION_FILE, "target": TARGET_ID, "status": "superseded"}]
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": TARGET_ID, "Ops": ops})
     actor = f"ActorId: {proposer}\n" if proposer is not None else ""
+    stamp = f"ProposedBy: {proposer}\n" if proposer is not None else ""
     _write(
         os.path.join(ws, "intelligence/proposed/DECISIONS_PROPOSED.md"),
         f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nType: edit\nTargetBlock: {TARGET_ID}\n"
         f"Risk: low\nStatus: staged\nEvidence:\n- the fixture stages this proposal\n"
-        f"Rollback: restore the snapshot\nFingerprint: {fingerprint}\n{actor}"
+        f"Rollback: restore the snapshot\nFingerprint: {fingerprint}\n{stamp}"
         f"Ops:\n- op: set_status\n  file: {DECISION_FILE}\n  target: {TARGET_ID}\n  status: superseded\n",
     )
     # The edited block carries the proposer's provenance, as a block that

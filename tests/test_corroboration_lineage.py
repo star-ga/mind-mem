@@ -125,3 +125,96 @@ class TestProjection:
         # Positive control: with the asserting block admitted, the lineage applies.
         admitted = graph.corroboration_index(source_block_ids=[BLOCK_A, BLOCK_B, BLOCK_D])
         assert admitted[CLAIM].sources == 1
+
+
+BLOCK_E = "D-20261212-005"
+_IDS = {"a": BLOCK_A, "b": BLOCK_B, "c": BLOCK_C, "d": BLOCK_D, "e": BLOCK_E}
+
+
+def _derive_all(kg: KnowledgeGraph, pairs: str) -> None:
+    for pair in pairs.split():
+        _derive(kg, _IDS[pair[0]], _IDS[pair[1]])
+
+
+class TestLineageShapes:
+    """Edge orders that a one-step lookup or a raw-endpoint union gets wrong."""
+
+    @pytest.mark.parametrize(
+        ("pairs", "asserted"),
+        [
+            ("bc db de ea", "ac"),  # a long chain reached through two branches
+            ("ad bd ca cd da", "ab"),  # a cycle with a diamond
+            ("ab bc cd de", "ae"),  # a straight chain, deepest pair
+            ("ed dc cb ba", "ae"),  # the same chain, reverse insertion order
+            ("ae be ce de", "ad"),  # a star
+        ],
+    )
+    def test_one_connected_lineage_is_one_source(self, graph: KnowledgeGraph, pairs: str, asserted: str) -> None:
+        _derive_all(graph, pairs)
+        for key in asserted:
+            _assert_claim(graph, _IDS[key], 0.6)
+        assert graph.corroboration_of(*CLAIM).sources == 1
+        assert graph.corroboration_index()[CLAIM].sources == 1
+
+    def test_two_separate_lineages_stay_two_sources(self, graph: KnowledgeGraph) -> None:
+        _derive_all(graph, "ab cd")  # control: same shape budget, two components
+        for key in "ac":
+            _assert_claim(graph, _IDS[key], 0.6)
+        assert graph.corroboration_of(*CLAIM).sources == 2
+
+
+class TestBlockLineageStore:
+    """``derived_from`` recorded through ``block_lineage.add_block_edge`` is lineage too."""
+
+    @pytest.fixture()
+    def workspace(self, tmp_path: Path, admitted) -> str:
+        from mind_mem.init_workspace import init
+
+        ws = str(tmp_path / "ws")
+        init(ws)
+        return ws
+
+    def _graph(self, ws: str) -> KnowledgeGraph:
+        from mind_mem.knowledge_graph import default_db_path
+
+        return KnowledgeGraph(default_db_path(ws))
+
+    def test_a_block_lineage_derivation_is_one_source(self, workspace: str) -> None:
+        from mind_mem.block_lineage import add_block_edge
+
+        kg = self._graph(workspace)
+        try:
+            _assert_claim(kg, BLOCK_A, 0.6)
+            _assert_claim(kg, BLOCK_B, 0.6)
+            assert kg.corroboration_of(*CLAIM).sources == 2  # control: no derivation yet
+            add_block_edge(workspace, BLOCK_B, BLOCK_A, "derived_from")
+            assert kg.workspace == workspace
+            assert kg.corroboration_of(*CLAIM).sources == 1
+            assert kg.corroboration_index()[CLAIM].sources == 1
+            # An edge asserted by a block outside the admitted set moves nothing.
+            assert kg.corroboration_index(source_block_ids={BLOCK_A})[CLAIM].sources == 1
+            assert kg.corroboration_index(source_block_ids={BLOCK_A, BLOCK_B})[CLAIM].sources == 1
+        finally:
+            kg.close()
+
+    def test_other_lineage_kinds_are_not_derivations(self, workspace: str) -> None:
+        from mind_mem.block_lineage import add_block_edge
+
+        add_block_edge(workspace, BLOCK_B, BLOCK_A, "cites")
+        kg = self._graph(workspace)
+        try:
+            _assert_claim(kg, BLOCK_A, 0.6)
+            _assert_claim(kg, BLOCK_B, 0.6)
+            assert kg.corroboration_of(*CLAIM).sources == 2
+        finally:
+            kg.close()
+
+    def test_the_read_creates_no_lineage_store(self, workspace: str) -> None:
+        from mind_mem.corroboration import block_derivation_pairs
+        from mind_mem.retrieval_graph import graph_db_path
+
+        assert block_derivation_pairs(workspace) == [] and not Path(graph_db_path(workspace)).exists()
+        assert block_derivation_pairs(None) == []
+
+    def test_a_graph_outside_a_workspace_has_none(self, graph: KnowledgeGraph) -> None:
+        assert graph.workspace is None

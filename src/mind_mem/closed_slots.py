@@ -17,9 +17,11 @@ from datetime import datetime, timezone
 from typing import Any, Final, Mapping
 
 from .apply_engine import compute_fingerprint, validate_proposal
+from .approval_identity import proposer_stamp
 from .block_parser import parse_blocks, parse_file
 from .block_store import _render_block
 from .mind_filelock import FileLock
+from .slot_proposal import render_slot_proposal
 from .storage import get_block_store
 
 SLOT_CONFIG_KEY: Final = "closed_slots"
@@ -422,33 +424,6 @@ def _one_line(text: str) -> str:
     return " ".join(str(text).replace("[", "(").replace("]", ")").split())[:280]
 
 
-def _render_proposal(proposal: Mapping[str, Any]) -> str:
-    ops_lines: list[str] = []
-    for op in proposal["Ops"]:
-        ops_lines.extend([f"- op: {op['op']}", f"  file: {op['file']}"])
-        if "target" in op:
-            ops_lines.append(f"  target: {op['target']}")
-        ops_lines.append("  patch: |")
-        ops_lines.extend(f"    {line}" for line in str(op["patch"]).splitlines())
-    evidence = "\n".join(f"- {line}" for line in proposal["Evidence"])
-    touched = "\n".join(f"- {line}" for line in proposal["FilesTouched"])
-    sources = "\n".join(f"- {line}" for line in proposal["Sources"])
-    return (
-        f"\n[{proposal['ProposalId']}]\n"
-        f"ProposalId: {proposal['ProposalId']}\nType: {proposal['Type']}\n"
-        f"TargetBlock: {proposal['TargetBlock']}\nRisk: {proposal['Risk']}\n"
-        f"Evidence:\n{evidence}\nRollback: {proposal['Rollback']}\nOps:\n"
-        + "\n".join(ops_lines)
-        + f"\nFingerprint: {proposal['Fingerprint']}\nStatus: {proposal['Status']}\n"
-        f"SlotNamespace: {proposal['SlotNamespace']}\nSlotName: {proposal['SlotName']}\n"
-        f"SlotSetVersion: {proposal['SlotSetVersion']}\n"
-        + "".join(
-            f"{field}: {proposal[field]}\n" for field in ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose") if proposal.get(field)
-        )
-        + f"FilesTouched:\n{touched}\nSources:\n{sources}\n"
-    )
-
-
 def stage_slot_update(
     workspace: str,
     namespace: str,
@@ -569,7 +544,7 @@ def stage_slot_update(
             "SlotName": slot,
             "SlotSetVersion": str(declaration.version),
         }
-        proposal.update(provenance)
+        proposal.update({**provenance, **proposer_stamp()})
         proposal["Fingerprint"] = compute_fingerprint(proposal)
         errors = validate_proposal(proposal)
         if errors:
@@ -589,7 +564,7 @@ def stage_slot_update(
         if f"Fingerprint: {proposal['Fingerprint']}" in existing_text:
             raise PendingSlotProposalError(f"an identical proposal is already staged: {proposal_id}")
         with open(proposal_path, "a", encoding="utf-8") as handle:
-            handle.write(_render_proposal(proposal))
+            handle.write(render_slot_proposal(proposal))
     return {
         "status": "staged",
         "proposal_id": proposal_id,

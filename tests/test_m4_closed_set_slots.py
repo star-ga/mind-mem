@@ -18,9 +18,6 @@ from mind_mem.closed_slots import (
     stage_slot_update,
 )
 
-# approve_apply refuses self-approval: these tests approve as a named reviewer.
-pytestmark = pytest.mark.usefixtures("reviewer_identity")
-
 
 def _workspace(tmp_path: Path, *, declarations: object) -> Path:
     for rel in ("decisions", "tasks", "entities", "intelligence/proposed", "memory"):

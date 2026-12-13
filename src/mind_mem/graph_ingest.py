@@ -46,12 +46,14 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Optional
 
+from .approval_identity import bound_principal, resolve_approver, self_approval_refusal
 from .capture import append_signals
 from .graph_schema import METADATA_KEY as SCHEMA_METADATA_KEY
 from .graph_schema import current_version as current_schema_version
 from .graph_schema import is_schema_version
 from .knowledge_graph import KnowledgeGraph, Predicate, default_db_path, edge_id
 from .observability import get_logger
+from .relation_review import attach_source_excerpts  # noqa: F401 — re-exported for the CLI and tests
 
 _log = get_logger("graph_ingest")
 
@@ -185,13 +187,16 @@ def stage_relation_signals(
     """Stage triples as pending SIGNALS.md entries. Returns count written.
 
     Never writes the knowledge graph — approval is a separate,
-    operator-driven step (:func:`approve_relation_signals`).
+    operator-driven step (:func:`approve_relation_signals`). A caller a
+    transport bound is stamped as the signal's ``ActorId``: no caller can
+    declare the actor of a relation signal, so that field is the proposer.
     """
     rels = list(relations)
     if not rels:
         return 0
     date_str = date_str or datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    return int(append_signals(workspace, relations_to_signals(rels), date_str))
+    stamp = {"actor_id": principal} if (principal := bound_principal()) else None
+    return int(append_signals(workspace, relations_to_signals(rels), date_str, provenance=stamp))
 
 
 # ---------------------------------------------------------------------------
@@ -282,42 +287,6 @@ def pending_relation_signals(workspace: str) -> list[dict]:
     return [r for r in _relation_signal_blocks(workspace) if r["status"] == "pending"]
 
 
-_EXCERPT_MAX_LEN = 160
-
-
-def attach_source_excerpts(
-    workspace: str,
-    relations: Iterable[dict],
-    *,
-    corpus: Optional[list[dict]] = None,
-    max_len: int = _EXCERPT_MAX_LEN,
-) -> list[dict]:
-    """Return copies of *relations* with a bounded ``source_excerpt``.
-
-    HITL review surface: without the source-block text next to a
-    pending relation, the operator cannot verify the relation actually
-    reflects the block (vs an injected fabrication) before approving.
-    The excerpt is whitespace-collapsed and hard-capped at *max_len*
-    characters; a missing source block yields an empty string rather
-    than an error so the review listing never fails open-ended.
-
-    Input dicts are not mutated — new dicts are returned.
-    """
-    if corpus is None:
-        corpus = _load_corpus(workspace)
-    id_to_text: dict[str, str] = {}
-    for block in corpus:
-        bid = str(block.get("_id") or "").strip()
-        if bid and bid not in id_to_text:
-            id_to_text[bid] = str(block.get("excerpt") or block.get("content") or block.get("Statement") or "")
-    out: list[dict] = []
-    for rel in relations:
-        text = id_to_text.get(str(rel.get("source_block_id", "")), "")
-        excerpt = " ".join(text.split())[: max(0, int(max_len))]
-        out.append({**rel, "source_excerpt": excerpt})
-    return out
-
-
 # ---------------------------------------------------------------------------
 # Apply-on-approve
 # ---------------------------------------------------------------------------
@@ -328,8 +297,13 @@ def approve_relation_signals(
     signal_ids: Iterable[str],
     *,
     now: Optional[str] = None,
+    approver: Optional[str] = None,
 ) -> dict:
     """Apply operator-approved relation signals to the knowledge graph.
+
+    The *approver* (default: the bound caller, else the local operator)
+    must not be the signal's stamped ``ActorId``; a self-approval is a
+    per-signal error, refused before any write.
 
     For each signal id: validate it is a pending relation signal, open one
     :meth:`~mind_mem.governance_gate.GovernanceGate.admit_edge` scope
@@ -388,6 +362,7 @@ def approve_relation_signals(
     staged = {rel["signal_id"]: (rel, block) for rel, block in _relation_signal_entries(workspace)}
     applied: list[str] = []
     errors: dict[str, str] = {}
+    who = resolve_approver(approver)
     gate: Optional[GovernanceGate] = None
     store: Optional[MarkdownBlockStore] = None
     kg: Optional[KnowledgeGraph] = None
@@ -400,6 +375,9 @@ def approve_relation_signals(
             rel, block = entry
             if rel["status"] != "pending":
                 errors[sig_id] = f"signal is not pending (status={rel['status']!r})"
+                continue
+            if refusal := self_approval_refusal(block.get("ActorId"), who, sig_id):
+                errors[sig_id] = refusal
                 continue
             try:
                 eid = edge_id(rel["subject"], rel["predicate"], rel["object"], rel["source_block_id"])

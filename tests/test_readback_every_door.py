@@ -146,7 +146,7 @@ def test_a_file_block_is_read_back_and_a_second_holder_of_its_id_fails(tmp_path)
         verify_text_block(str(path), block)
 
 
-def test_the_apply_door_reply_names_each_new_record_with_its_digest(workspace, reviewer_identity) -> None:
+def test_the_apply_door_reply_names_each_new_record_with_its_digest(workspace) -> None:
     import json
 
     import mind_mem.mcp.tools.governance as gov

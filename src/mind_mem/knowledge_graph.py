@@ -56,7 +56,7 @@ from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from .admission import require_admission
-from .corroboration import Corroboration, source_lineage
+from .corroboration import Corroboration, block_derivation_pairs, source_lineage
 from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
@@ -1837,12 +1837,15 @@ class KnowledgeGraph:
         its end: there is no sidecar to keep in sync.
 
         Sources are counted by lineage: blocks joined by ``derived_from``
-        edges (in this graph, under the same *source_block_ids* filter)
-        are one source, see :mod:`mind_mem.corroboration`.
+        edges (in this graph and, when :attr:`workspace` is known, those
+        recorded through ``block_lineage.add_block_edge``; both under the
+        same *source_block_ids* filter) are one source, see
+        :mod:`mind_mem.corroboration`.
         """
         allowed = None if source_block_ids is None else frozenset(str(item) for item in source_block_ids)
         every = self._all_edges()
-        lineage = source_lineage(every, entity_key=self._entity_key, allowed=allowed)
+        derived = block_derivation_pairs(self.workspace, allowed)
+        lineage = source_lineage(every, entity_key=self._entity_key, allowed=allowed, block_pairs=derived)
         grouped: dict[tuple[str, str, str], list[Edge]] = {}
         for edge in every:
             if allowed is not None and edge.source_block_id not in allowed:
@@ -1859,7 +1862,8 @@ class KnowledgeGraph:
         """Corroboration for one claim. Unknown claims score zero.
 
         Entity surfaces are folded exactly as the store folds them, so a
-        caller may pass any alias.
+        caller may pass any alias. Lineage is read as in
+        :meth:`corroboration_index`.
         """
         pred = predicate if isinstance(predicate, Predicate) else Predicate.from_str(predicate)
         s_id = self.entities.lookup(subject) or _canonicalise(subject)
@@ -1867,7 +1871,22 @@ class KnowledgeGraph:
         claim = (s_id, pred.value, o_id)
         every = self._all_edges()
         matching = [e for e in every if (e.subject, e.predicate.value, e.object) == claim]
-        return Corroboration.from_edges(claim, matching, lineage=source_lineage(every, entity_key=self._entity_key))
+        derived = block_derivation_pairs(self.workspace)
+        return Corroboration.from_edges(claim, matching, lineage=source_lineage(every, entity_key=self._entity_key, block_pairs=derived))
+
+    @property
+    def workspace(self) -> Optional[str]:
+        """The workspace this graph belongs to, or ``None`` when it cannot be known.
+
+        Known when the database sits at :func:`default_db_path` (every
+        library, CLI and MCP caller opens it there). A graph opened at any
+        other path has no workspace, so corroboration then reads only the
+        ``derived_from`` edges in this graph, not ``block_lineage``'s.
+        """
+        memory_dir, name = os.path.split(self._db_path)
+        if name != "knowledge_graph.db" or os.path.basename(memory_dir) != "memory":
+            return None
+        return os.path.dirname(memory_dir)
 
     def _entity_key(self, block_id: str) -> str:
         """The entity id a ``derived_from`` edge names *block_id* by (read-only lookup)."""

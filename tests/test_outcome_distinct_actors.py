@@ -106,3 +106,45 @@ def test_one_actor_filing_failures_is_one_dissent(ws: str) -> None:
     for index in range(MIN_OUTCOME_EVIDENCE - 1):
         _report(ws, "failure", f"critic-{index}", index)
     assert _signal_corroborated(ws) is False
+
+
+def test_the_literal_anonymous_actor_is_the_blank_actor(ws: str) -> None:
+    _report(ws, "success", "", 0)
+    _report(ws, "success", "anonymous", 1)
+    _report(ws, "success", "named", 2)
+    assert MIN_OUTCOME_EVIDENCE == 3
+    assert CalibrationManager(ws).get_outcome_signals([_ID])[_ID].corroborated is False
+    _report(ws, "success", "named-2", 3)  # control: a third distinct name corroborates
+    assert CalibrationManager(ws).get_outcome_signals([_ID])[_ID].corroborated is True
+
+
+def test_actor_counts_are_clamped_on_the_scored_path(ws: str) -> None:
+    for i in range(7):
+        _report(ws, "success", f"s{i}", i)
+    for i in range(6):
+        _report(ws, "failure", f"f{i}", i)
+    signal = CalibrationManager(ws).get_outcome_signals([_ID])[_ID]
+    assert (signal.success, signal.failure) == (6, 6)
+    assert (signal.success_actors, signal.failure_actors) == (6, 6)
+
+
+def test_one_bound_caller_cannot_corroborate_alone(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review reproduction: one caller bound as alice reports as a1, a2 and a3."""
+    import json
+
+    from mind_mem.audit_context import bind_current_agent
+    from mind_mem.mcp.infra.workspace import use_workspace
+    from mind_mem.mcp.tools.calibration import report_outcome as mcp_report
+
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    with use_workspace(ws), bind_current_agent("alice"):
+        for i, actor in enumerate(("a1", "a2", "a3")):
+            refused = json.loads(mcp_report(block_ids=[_ID], outcome="success", task_id=f"t{i}", actor_id=actor))
+            assert "does not match the authenticated caller" in refused["error"]
+        for i in range(3):
+            assert "error" not in json.loads(mcp_report(block_ids=[_ID], outcome="success", task_id=f"own{i}"))
+    signal = CalibrationManager(ws).get_outcome_signals([_ID])[_ID]
+    assert (signal.success, signal.success_actors, signal.corroborated) == (3, 1, False)
+    rows = CalibrationManager(ws).list_outcomes(block_id=_ID)
+    assert {row["actor_id"] for row in rows} == {"alice"}

@@ -30,7 +30,7 @@ from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
-from .approval_identity import approval_refusal, resolve_approver
+from .approval_identity import approval_refusal, proposer_stamp, resolve_approver
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -45,6 +45,7 @@ from .block_store import (
 )
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
+from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
@@ -1395,7 +1396,7 @@ _SUPERSEDE_TARGET_RE = re.compile(r"^D-[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 #: Statuses a supersession may retire: a live decision.
 _SUPERSEDABLE_STATUSES = frozenset({"active", "in_progress", "monitoring", "completed"})
 #: Provenance fields copied onto the staged proposal, in emission order.
-_SUPERSEDE_PROVENANCE_ORDER: Final = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose", "ContentSource")
+_SUPERSEDE_PROVENANCE_ORDER: Final = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose", "ContentSource", "ProposedBy")
 
 
 class SupersedeStagingError(ValueError):
@@ -1499,7 +1500,7 @@ def build_supersede_proposal(
         "FilesTouched": [SUPERSEDE_DECISION_FILE],
         "Sources": ["mcp:propose_update"],
     }
-    proposal.update({field: block[field] for field in provenance if field in block})
+    proposal.update({**{field: block[field] for field in provenance if field in block}, **proposer_stamp()})
     proposal["Fingerprint"] = compute_fingerprint(proposal)
     return proposal
 
@@ -1810,11 +1811,8 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         dry_run: Validate without executing.
         agent_id: Optional agent ID for namespace ACL enforcement.
         approver: Approving identity; default: *agent_id*, else the bound caller.
-
-    Separation of duties: the approver must differ from the proposal's
-    ``ActorId``. A proposal with no ``ActorId`` is refused only when the
-    approver is that same blank identity. The refusal returns before any
-    write, so the store is unchanged (see :mod:`mind_mem.approval_identity`).
+            It must differ from the proposal's ``ProposedBy`` stamp; the refusal
+            returns before any write (:mod:`mind_mem.approval_identity`).
     """
     # Resolve symlinks early so all downstream code uses canonical paths.
     # Fixes macOS /var → /private/var mismatch in relpath computations.
@@ -1955,59 +1953,10 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         return False, "Workspace lock timeout; see the server log"
 
     try:
-        _migrate_maintenance_layout(ws)
+        migrate_for_apply(ws)
         return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock))
     finally:
         lock.release()
-
-
-def _migrate_maintenance_layout(ws):
-    """First-run ``maintenance/`` subdivision, gated on ``v4.maintenance_layout``.
-
-    v3.2.0 §2.2 moved the apply engine's snapshot scope from "exclude
-    ``maintenance/`` wholesale" to "snapshot ``maintenance/tracked/``,
-    exclude ``maintenance/append-only/``" — see :data:`SNAPSHOT_DIRS` and
-    :data:`SNAPSHOT_EXCLUDE_DIRS`. A workspace created before that split
-    still keeps its behavioural state flat in ``maintenance/``, where it
-    is neither snapshotted (only the ``tracked/`` subdir is) nor
-    explicitly excluded — so it silently escapes snapshot AND rollback,
-    which is the exact atomicity hole §2.2 closed. ``maintenance_migrate``
-    was written to perform that split and its docstring has always named
-    this auto-invocation; the call was never written, so the fix has only
-    ever applied to workspaces that happened to be laid out correctly
-    already.
-
-    Placement is load-bearing, on three counts:
-
-    * under the workspace apply lock, so two concurrent applies cannot
-      both walk ``maintenance/`` and race each other's ``shutil.move``;
-    * before ``_list_workspace_files`` records the pre-apply inventory,
-      so files that land in ``maintenance/tracked/`` (a SNAPSHOT_DIR) are
-      not seen as post-apply orphans and deleted by rollback cleanup;
-    * before ``create_snapshot``, so this apply's snapshot already covers
-      the relocated state rather than the run after it.
-
-    OFF by default: with the flag unset ``migrate_if_enabled`` returns
-    ``None`` without touching the filesystem or printing anything, so the
-    apply transcript is byte-identical to the pre-wiring engine.
-    """
-    from .maintenance_migrate import migrate_if_enabled
-
-    try:
-        counts = migrate_if_enabled(ws)
-    except OSError as exc:
-        # A layout migration must never be the thing that fails an apply:
-        # the pre-§2.2 flat layout is what the engine did for years, so
-        # falling back to it is a degradation, not a corruption. Loud,
-        # though — a silent skip here is indistinguishable from the flag
-        # being off, and the operator would never learn their state files
-        # are still outside the snapshot.
-        print(f"  WARNING: maintenance layout migration skipped: {exc}")
-        _log.warning("maintenance_migrate_failed", workspace=ws, error=str(exc))
-        return
-    if counts and (counts["tracked"] or counts["append-only"]):
-        print(f"\n  Maintenance layout: split flat maintenance/ → tracked={counts['tracked']} append-only={counts['append-only']}")
-        _log.info("maintenance_migrated", workspace=ws, tracked=counts["tracked"], append_only=counts["append-only"])
 
 
 def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
