@@ -157,10 +157,10 @@ class TestBlankProposer:
     def test_an_in_process_call_approves_as_the_local_operator(self, make_ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         import mind_mem.approval_identity as approval_identity
 
-        monkeypatch.setattr(approval_identity.getpass, "getuser", lambda: "operator-n")
-        ws = make_ws("operator-n")
+        monkeypatch.setattr(approval_identity.getpass, "getuser", lambda: "operator-local")
+        ws = make_ws("operator-local")
         ok, message = apply_proposal(ws, PROPOSAL_ID)
-        assert ok is False and "operator-n proposed" in message
+        assert ok is False and "operator-local proposed" in message
         # Positive control: the same local operator approves a blank proposal.
         other = make_ws(None)
         ok, message = apply_proposal(other, PROPOSAL_ID)
@@ -204,12 +204,12 @@ class TestOperatorDoor:
         import mind_mem.approval_identity as approval_identity
         from mind_mem.review_batch import governed_approve
 
-        monkeypatch.setattr(approval_identity.getpass, "getuser", lambda: "operator-n")
+        monkeypatch.setattr(approval_identity.getpass, "getuser", lambda: "operator-local")
         monkeypatch.setenv("MIND_MEM_SCOPE", "admin")  # what a reviewing operator exports
-        own = make_ws("operator-n")
+        own = make_ws("operator-local")
         before = _snapshot(own)
         ok, message = governed_approve(own, PROPOSAL_ID, dry_run=False)
-        assert ok is False and "operator-n proposed" in message
+        assert ok is False and "operator-local proposed" in message
         assert _snapshot(own) == before
         # Positive control: the same operator approves an unattributed proposal.
         other = make_ws(None)
