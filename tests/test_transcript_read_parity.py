@@ -1,0 +1,174 @@
+# Copyright 2026 STARGA, Inc.
+"""Every reader of a transcript sees the same messages, from one read.
+
+``read_transcript`` and ``parse_transcript`` share one decoding: the decoding
+of ``open(path, "r", encoding="utf-8")``, which the reference below uses. The
+differential test runs all three on a generated corpus: lines over 64 KB with
+messages after 64 KB, LF, CRLF, lone CR, U+2028, invalid UTF-8, a multibyte
+character across a read-chunk edge, an empty file and no final newline. The
+messages, or the raised exception, must be equal, and the digest must be the
+64 KB-prefix digest of the file bytes.
+
+The corpus bootstrap opens each transcript once, and a dry run of a summarised
+transcript is a dedup skip that prints nothing to write.
+"""
+
+from __future__ import annotations
+
+import builtins
+import hashlib
+import io
+import json
+import os
+import random
+import sys
+from typing import Any
+
+import pytest
+
+from mind_mem import bootstrap_corpus, session_summarizer
+from mind_mem.init_workspace import init
+from mind_mem.transcript_capture import _parse_lines, parse_transcript, read_transcript
+
+_ENDS = (b"\n", b"\r\n", b"\r")
+
+
+def _line(text: str, role: str = "user") -> bytes:
+    return json.dumps({"role": role, "content": text}, ensure_ascii=False).encode()
+
+
+def _random_file(rng: random.Random) -> bytes:
+    parts: list[bytes] = []
+    for n in range(rng.randint(1, 8)):
+        kind = rng.choice(["short", "long", "sep", "bad", "nested", "junk", "blank"])
+        if kind == "short":
+            parts.append(_line(f"message {n} " + "é" * rng.randint(0, 3000)))
+        elif kind == "long":
+            parts.append(_line("x" * rng.randint(60_000, 140_000) + f" end {n}"))
+        elif kind == "sep":
+            parts.append(_line(f"one line {n}") + " ".encode() + _line(f"same line {n}"))
+        elif kind == "bad":
+            parts.append(b'{"role":"user","content":"bad \xff byte"}')
+        elif kind == "nested":
+            parts.append(json.dumps({"message": {"role": "assistant", "content": [{"type": "text", "text": f"nested {n}"}]}}).encode())
+        elif kind == "junk":
+            parts.append(b"not json")
+        parts.append(rng.choice(_ENDS))
+    data = b"".join(parts)
+    return data[:-1] if rng.random() < 0.3 and data.endswith(b"\n") else data
+
+
+def _corpus() -> list[tuple[str, bytes]]:
+    edge = b'{"role":"user","content":"' + b"a" * (8192 - 26 - 1) + "€ crosses a chunk edge".encode() + b'"}\n'
+    fixed = [
+        ("empty", b""),
+        ("no-final-newline", _line("first") + b"\n" + _line("last")),
+        ("late-message", _line("a" * 70_000) + b"\n" + _line("the message after 64 KB") + b"\n"),
+        ("crlf", _line("one") + b"\r\n" + _line("two") + b"\r\n"),
+        ("lone-cr", _line("first") + b"\r" + _line("second") + b"\r"),
+        ("u2028", _line("a b") + " ".encode() + _line("c") + b"\n"),
+        ("invalid-utf8", _line("ok") + b"\n" + b'{"role":"user","content":"bad \xff byte"}\n'),
+        ("invalid-after-64k", _line("b" * 70_000) + b"\n" + b"\xfe\xff\n"),
+        ("chunk-edge", edge + _line("after the edge") + b"\n"),
+    ]
+    rng = random.Random(20261212)
+    return fixed + [(f"random-{k}", _random_file(rng)) for k in range(40)]
+
+
+def _outcome(read: Any) -> tuple[Any, ...]:
+    try:
+        return ("messages", read())
+    except Exception as exc:  # noqa: BLE001 - every exception must match, type and text
+        return ("raises", type(exc), str(exc))
+
+
+def _reference(path: str) -> list[dict]:
+    with open(path, "r", encoding="utf-8") as f:
+        return _parse_lines(f, path)
+
+
+@pytest.mark.parametrize(("name", "data"), _corpus(), ids=[n for n, _ in _corpus()])
+def test_read_and_parse_give_the_messages_of_a_text_mode_read(name, data, tmp_path) -> None:
+    path = str(tmp_path / f"{name}.jsonl")
+    with open(path, "wb") as handle:
+        handle.write(data)
+    want = _outcome(lambda: _reference(path))
+    assert _outcome(lambda: read_transcript(path)[0]) == want, name
+    assert _outcome(lambda: parse_transcript(path)) == want, name
+    if want[0] == "messages":
+        assert read_transcript(path)[1] == hashlib.sha256(data[:65536]).hexdigest()[:16]
+
+
+def test_the_corpus_holds_every_required_case(tmp_path) -> None:
+    """The positive control: the fixed cases really have the property each name claims."""
+    cases = dict(_corpus())
+    late = str(tmp_path / "late.jsonl")
+    with open(late, "wb") as handle:
+        handle.write(cases["late-message"])
+    assert [m["content"] for m in read_transcript(late)[0]][-1] == "the message after 64 KB"
+    assert len(cases["late-message"]) > 65536
+    assert [len(_reference_bytes(tmp_path, cases[k])) for k in ("lone-cr", "crlf")] == [2, 2]
+    with pytest.raises(UnicodeDecodeError):
+        _reference_bytes(tmp_path, cases["invalid-utf8"])
+
+
+def _reference_bytes(tmp_path, data: bytes) -> list[dict]:
+    path = str(tmp_path / "ref.jsonl")
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return _reference(path)
+
+
+def _transcript(folder, name: str, version: int = 0) -> str:
+    path = str(folder / name)
+    with open(path, "wb") as handle:
+        handle.write(b"".join(_line(f"We decided to ship V{version}-{i} on friday.") + b"\n" for i in range(4)))
+    return path
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_the_bootstrap_opens_each_transcript_once(dry_run, tmp_path, monkeypatch) -> None:
+    workspace = str(tmp_path / "ws")
+    init(workspace)
+    transcripts = [_transcript(tmp_path, f"t{k}.jsonl", k) for k in range(2)]
+    opens: dict[str, int] = dict.fromkeys(transcripts, 0)
+    real_open, real_os_open = builtins.open, os.open
+
+    def count(file: Any) -> None:
+        if not isinstance(file, int) and os.path.abspath(os.fsdecode(file)) in opens:
+            opens[os.path.abspath(os.fsdecode(file))] += 1
+
+    def spy_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+        count(file)
+        return real_open(file, *args, **kwargs)
+
+    def spy_os_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+        count(file)
+        return real_os_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(bootstrap_corpus, "find_recent_transcripts", lambda days: list(transcripts))
+    entity_text: list[str] = []
+    with monkeypatch.context() as patch:
+        patch.setattr(builtins, "open", spy_open)
+        patch.setattr(io, "open", spy_open)
+        patch.setattr(os, "open", spy_os_open)
+        found, detected, _, summaries = bootstrap_corpus._phase_transcripts(
+            workspace, dry_run=dry_run, max_transcripts=0, today="2026-01-01", entity_text=entity_text, out=io.StringIO()
+        )
+    assert opens == dict.fromkeys(transcripts, 1), opens
+    assert (found, summaries) == (2, 2) and detected == 8
+    assert [("V0-0" in t, "V1-0" in t) for t in entity_text] == [(True, False), (False, True)]
+
+
+def test_a_dry_run_of_a_summarised_transcript_is_a_dedup_skip(tmp_path, monkeypatch, capsys) -> None:
+    workspace = str(tmp_path / "ws")
+    init(workspace)
+    transcript = _transcript(tmp_path, "t.jsonl")
+    messages, digest = read_transcript(transcript)
+    assert session_summarizer.write_summary(workspace, transcript, messages, transcript_hash=digest)
+    capsys.readouterr()
+    assert session_summarizer.write_summary(workspace, transcript, messages, dry_run=True, transcript_hash=digest) is None
+    monkeypatch.setattr(sys, "argv", ["session_summarizer", workspace, "--transcript", transcript, "--dry-run"])
+    session_summarizer.main()
+    printed = capsys.readouterr().out
+    assert "Would write" not in printed, printed

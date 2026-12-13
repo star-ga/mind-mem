@@ -71,18 +71,27 @@ All notable changes to MIND-Mem are documented in this file.
 
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
-  hash zero bytes, miss the dedup and write a second summary block. The test now
-  creates the shared transcript before the workers start, and the worker only
-  creates a transcript with `O_EXCL`: it never writes over one that exists. A
-  structural test holds the worker to that open, and a behaviour test checks that
-  an existing transcript keeps its bytes, inode and mtime, also in a warm process.
+  hash zero bytes, miss the dedup and write a second summary block. The worker now
+  creates a transcript whole: it writes the bytes to a temp file in the same folder
+  and links that file to the transcript path, so a reader sees all the bytes or no
+  file. It never opens a transcript for writing or replaces one, and it ignores
+  only an existing path. The test also creates the shared transcript before the
+  workers start. A structural test holds the worker to the link, and behaviour
+  tests check that existing transcripts keep their bytes, inode and mtime (also in
+  a warm process), that the summary records the digest of the created bytes, and
+  that any other creation error is raised.
 - A session summary's `TranscriptHash` now describes the bytes it summarised. The
   summariser parsed the transcript in one read and hashed it in a second read, so a
   file that changed in between got the digest of content it never summarised, and
-  the next summary of that content missed the dedup. The CLI and the corpus
-  bootstrap now read each transcript once (`read_transcript`) and carry that digest
-  to both dedup checks, the block, the admission metadata, the bootstrap block id
-  and the dry-run output. New tests cover each of these records.
+  the next summary of that content missed the dedup. `read_transcript` reads the
+  whole file once, parses every message from those bytes with the decoding
+  `parse_transcript` uses, and takes the 64 KB-prefix digest of the same bytes. The
+  CLI and the corpus bootstrap use it, and the bootstrap takes its signals, its
+  entity text and its summary from that one read. Both dedup checks, the block, the
+  admission metadata, the bootstrap block id and the dry-run output carry that
+  digest. A differential test compares `read_transcript` and `parse_transcript`
+  with a text-mode read on long lines, CRLF, lone CR, U+2028 and invalid UTF-8, and
+  new tests cover each record, one open per transcript and a dry-run dedup skip.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

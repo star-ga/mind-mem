@@ -91,20 +91,30 @@ def transcript_digest(data: bytes) -> str:
     return hashlib.sha256(data[:DIGEST_PREFIX_BYTES]).hexdigest()[:16]
 
 
+def decode_transcript(data: bytes) -> io.TextIOWrapper:
+    """The text lines of transcript *data*: UTF-8, strict errors, universal newlines.
+
+    It is the decoding of ``open(path, "r", encoding="utf-8")``, and the one
+    decoding every reader of a transcript uses.
+    """
+    return io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="strict", newline=None)
+
+
 def read_transcript(jsonl_path: str) -> tuple[list[dict], str]:
     """Read a transcript ONCE: ``(messages, digest)`` of the same bytes.
 
-    A summary that parses the file and hashes it in two reads can record a
-    digest of content it never summarised when the file changes in between.
+    The whole file is read as bytes. All messages come from those bytes, and
+    the digest is the ``transcript_digest`` of the same bytes. A summary that
+    parses the file and hashes it in two reads can record a digest of content
+    it never summarised when the file changes in between.
     """
     with open(jsonl_path, "rb") as f:
         data = f.read()
-    lines = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8")  # the decoding of open(path, "r")
-    return _parse_lines(lines, jsonl_path), transcript_digest(data)
+    return _parse_lines(decode_transcript(data), jsonl_path), transcript_digest(data)
 
 
 def parse_transcript(jsonl_path: str) -> list[dict]:
-    """Parse a JSONL transcript file into message dicts.
+    """Parse a JSONL transcript file into message dicts (the messages of ``read_transcript``).
 
     A conversational line stores its turn under ``message`` as an object
     (``{"role": ..., "content": ...}``), not as a string — reading only
@@ -119,8 +129,7 @@ def parse_transcript(jsonl_path: str) -> list[dict]:
     Returns:
         List of message dicts with role, content, and line number
     """
-    with open(jsonl_path, "r", encoding="utf-8") as f:
-        return _parse_lines(f, jsonl_path)
+    return read_transcript(jsonl_path)[0]
 
 
 def _parse_lines(lines: Iterable[str], jsonl_path: str) -> list[dict]:
@@ -183,7 +192,11 @@ def scan_transcript(jsonl_path: str, role_filter: str | None = None) -> list[dic
     Returns:
         List of signal dicts compatible with append_signals()
     """
-    messages = parse_transcript(jsonl_path)
+    return scan_messages(parse_transcript(jsonl_path), jsonl_path, role_filter)
+
+
+def scan_messages(messages: list[dict], jsonl_path: str, role_filter: str | None = None) -> list[dict]:
+    """The signals of parsed transcript *messages*; *jsonl_path* only names them in the log."""
     signals = []
 
     for msg in messages:

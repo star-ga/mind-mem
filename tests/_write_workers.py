@@ -67,12 +67,14 @@ def proposal_worker(args: tuple[str, int, int]) -> int:
 def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
     """``(workspace, writer tag, writes)`` -> the session id each ``write_summary`` returned.
 
-    The worker only CREATES a transcript, with ``O_EXCL``, and writes it fully.
-    If the file exists it leaves it alone: it never truncates or rewrites a
-    transcript another process may hash. A test that summarises one shared
-    transcript from several workers creates it before any worker starts.
+    The worker creates a transcript whole, in one step: it writes the bytes to
+    a temp file in the same folder and links the temp file to the transcript
+    path. ``os.link`` refuses a path that exists, so a reader never sees an
+    empty or partial transcript, and the worker never opens a transcript for
+    writing or replaces one. Only FileExistsError is ignored.
     """
     import os
+    import tempfile
 
     from mind_mem.session_summarizer import write_summary
 
@@ -80,13 +82,16 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
     out: list[str | None] = []
     for i in range(writes):
         path = os.path.join(workspace, "transcripts", f"t-{tag}-{i}.jsonl")
+        fd, temp = tempfile.mkstemp(suffix=".tmp", dir=os.path.dirname(path))
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
-        except FileExistsError:
-            pass
-        else:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(summary_transcript_bytes(tag, i))
+            try:
+                os.link(temp, path)
+            except FileExistsError:
+                pass
+        finally:
+            os.unlink(temp)
         messages = [
             {"role": "user", "content": f"We decided to ship build {tag}-{i} on friday."},
             {"role": "assistant", "content": f"OK, build {tag}-{i} ships friday; task: write notes {tag}-{i}."},

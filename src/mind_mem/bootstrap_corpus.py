@@ -61,7 +61,7 @@ from .entity_ingest import entities_to_signals, extract_entities, filter_new_ent
 from .enums import IngestTier
 from .observability import get_logger
 from .session_summarizer import write_summary
-from .transcript_capture import find_recent_transcripts, read_transcript, scan_transcript
+from .transcript_capture import find_recent_transcripts, read_transcript, scan_messages
 
 __all__ = [
     "FLAG",
@@ -185,12 +185,12 @@ def _phase_transcripts(
         if i % 10 == 0 or i == 1:
             print(f"  Processing transcript {i}/{len(transcripts)}...", file=out)
 
-        signals = scan_transcript(t_path)
+        messages, digest = read_transcript(t_path)  # the one read: signals, entities and summary
+        signals = scan_messages(messages, t_path)
         detected += len(signals)
         if signals and not dry_run:
             written += append_signals(workspace, signals, today)
 
-        messages, digest = read_transcript(t_path)
         if messages:
             entity_text.append(" ".join(str(m.get("content", "")) for m in messages[:50]))
             if dry_run:
