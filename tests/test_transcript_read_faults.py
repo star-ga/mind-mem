@@ -12,7 +12,6 @@ that edge at odd offsets, as a pipe or a file that grows during a scan gives.
 from __future__ import annotations
 
 import errno
-import fcntl
 import hashlib
 import io
 import json
@@ -20,7 +19,6 @@ import os
 import random
 import struct
 import sys
-import termios
 import threading
 import time
 from typing import Any
@@ -178,7 +176,7 @@ def test_short_reads_across_the_edge_hash_exactly_the_first_64_kb(name, scripted
     assert messages == _main_decoding(path) and len(messages) == 8
 
 
-def _drain(fd: int, deadline: float) -> None:
+def _drain(fd: int, deadline: float, fcntl: Any, termios: Any) -> None:
     """Wait until the reader has taken every byte in the pipe, so that the next write starts a new read."""
     while time.monotonic() < deadline:
         left = struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0\0\0\0"))[0]
@@ -189,6 +187,7 @@ def _drain(fd: int, deadline: float) -> None:
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
 def test_a_pipe_that_pauses_before_byte_65536_gives_the_64_kb_digest(tmp_path) -> None:
+    fcntl, termios = pytest.importorskip("fcntl"), pytest.importorskip("termios")  # POSIX only: Windows has neither
     data = _big_transcript()
     fifo = str(tmp_path / "live.jsonl")
     os.mkfifo(fifo)
@@ -199,7 +198,7 @@ def test_a_pipe_that_pauses_before_byte_65536_gives_the_64_kb_digest(tmp_path) -
         try:
             for piece in pieces:
                 os.write(fd, piece)
-                _drain(fd, time.monotonic() + 5)
+                _drain(fd, time.monotonic() + 5, fcntl, termios)
         finally:
             os.close(fd)
 
