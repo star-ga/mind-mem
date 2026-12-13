@@ -6902,6 +6902,7 @@ from the store. Report the hits at rank 1 and the share that needed a lineage fi
   tool-result test red (mutation controls).
 - Result bytes are identical on x86-64 and ARM64. A run in which either leg crashed reports
   "unverified", never a pass.
+- Interoperability cases (2026-12-12, from the intake "Session and execution interoperability qualification"): an interrupted write leaves the whole edge or no edge; a duplicate capture event is stored once; an acknowledgement is a record, and a replay of it returns the recorded result; a revoked grant hides the session at the next read; stale context is reported as stale. A shared session with turns from an admitted and a denied namespace returns no denied turn to the denied caller (negative control) and every admitted turn to the admitted caller (positive control). An agent's own report of an outcome stays apart from admitted evidence. No second memory engine, no new policy authority and no unrestricted transcript export.
 
 ### Falsification
 
