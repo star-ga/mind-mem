@@ -197,6 +197,20 @@ class TestBlockLineageStore:
         finally:
             kg.close()
 
+    def test_a_derivation_by_an_unadmitted_block_moves_no_visible_score(self, workspace: str) -> None:
+        from mind_mem.block_lineage import add_block_edge
+
+        for parent in (BLOCK_A, BLOCK_B):  # C is derived from both: it would join A and B
+            add_block_edge(workspace, BLOCK_C, parent, "derived_from")
+        kg = self._graph(workspace)
+        try:
+            _assert_claim(kg, BLOCK_A, 0.6)
+            _assert_claim(kg, BLOCK_B, 0.6)
+            assert kg.corroboration_index()[CLAIM].sources == 1  # control: C is visible, A and B are one lineage
+            assert kg.corroboration_index(source_block_ids={BLOCK_A, BLOCK_B})[CLAIM].sources == 2
+        finally:
+            kg.close()
+
     def test_other_lineage_kinds_are_not_derivations(self, workspace: str) -> None:
         from mind_mem.block_lineage import add_block_edge
 
