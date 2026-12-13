@@ -82,14 +82,17 @@ class _Run:
         monkeypatch.setattr(bootstrap_corpus, "append_signals", spy_append)
 
 
-def _run(entry: str, workspace: str, transcript: str, monkeypatch: pytest.MonkeyPatch, entity_text: list[str]) -> None:
+def _run(
+    entry: str, workspace: str, transcript: str, monkeypatch: pytest.MonkeyPatch, entity_text: list[str], dry_run: bool = False
+) -> None:
     if entry == "cli":
-        monkeypatch.setattr(sys, "argv", ["session_summarizer", workspace, "--transcript", transcript])
+        argv = ["session_summarizer", workspace, "--transcript", transcript] + (["--dry-run"] if dry_run else [])
+        monkeypatch.setattr(sys, "argv", argv)
         session_summarizer.main()
         return
     monkeypatch.setattr(bootstrap_corpus, "find_recent_transcripts", lambda days: [transcript])
     bootstrap_corpus._phase_transcripts(
-        workspace, dry_run=False, max_transcripts=0, today="2026-01-01", entity_text=entity_text, out=io.StringIO()
+        workspace, dry_run=dry_run, max_transcripts=0, today="2026-01-01", entity_text=entity_text, out=io.StringIO()
     )
 
 
@@ -126,19 +129,22 @@ def test_every_record_describes_the_bytes_of_the_real_read(entry, module, tmp_pa
         assert entity_text == [" ".join(m["content"] for m in messages)]
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
 @pytest.mark.parametrize(("entry", "module"), _ENTRIES)
-def test_the_dedup_checks_the_bytes_of_the_real_read(entry, module, tmp_path, monkeypatch) -> None:
-    """A summary of the version the real read returns is already stored: the run writes nothing."""
+def test_the_dedup_checks_the_bytes_of_the_real_read(entry, module, dry_run, tmp_path, monkeypatch, capsys) -> None:
+    """A summary of the version the real read returns is already stored: the run writes and offers nothing."""
     workspace, transcript = _setup(tmp_path)
     _write(transcript, _content(_READ))
     _run(entry, workspace, transcript, monkeypatch, [])
     assert len(_blocks(workspace)) == 1, "the positive control: the first run wrote one block"
+    capsys.readouterr()
     _write(transcript, _content(_BEFORE))
     with monkeypatch.context() as patch:
         run = _Run(patch, module, transcript)
-        _run(entry, workspace, transcript, patch, [])
+        _run(entry, workspace, transcript, patch, [], dry_run=dry_run)
     assert len(run.returned) == 1
     assert len(_blocks(workspace)) == 1, "the dedup used other bytes than the real read returned"
+    assert "Would write" not in capsys.readouterr().out, "the dry-run dedup used other bytes than the real read returned"
 
 
 # -- a write error inside the bootstrap admission reaches the caller ----------------------------
