@@ -16,9 +16,12 @@ Usage:
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
 import re
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 
 from .capture import CONFIDENCE_TO_PRIORITY, append_signals, extract_structure
@@ -78,6 +81,28 @@ def _content_text(raw: object) -> str:
     return ""
 
 
+#: Bytes of a transcript that its dedup digest covers. Existing summary
+#: blocks carry digests of this prefix, so the width is part of the format.
+DIGEST_PREFIX_BYTES = 65536
+
+
+def transcript_digest(data: bytes) -> str:
+    """The dedup digest of transcript bytes: SHA-256 of the first 64KB, 16 hex chars."""
+    return hashlib.sha256(data[:DIGEST_PREFIX_BYTES]).hexdigest()[:16]
+
+
+def read_transcript(jsonl_path: str) -> tuple[list[dict], str]:
+    """Read a transcript ONCE: ``(messages, digest)`` of the same bytes.
+
+    A summary that parses the file and hashes it in two reads can record a
+    digest of content it never summarised when the file changes in between.
+    """
+    with open(jsonl_path, "rb") as f:
+        data = f.read()
+    lines = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8")  # the decoding of open(path, "r")
+    return _parse_lines(lines, jsonl_path), transcript_digest(data)
+
+
 def parse_transcript(jsonl_path: str) -> list[dict]:
     """Parse a JSONL transcript file into message dicts.
 
@@ -94,50 +119,55 @@ def parse_transcript(jsonl_path: str) -> list[dict]:
     Returns:
         List of message dicts with role, content, and line number
     """
+    with open(jsonl_path, "r", encoding="utf-8") as f:
+        return _parse_lines(f, jsonl_path)
+
+
+def _parse_lines(lines: Iterable[str], jsonl_path: str) -> list[dict]:
+    """The messages of transcript *lines*; *jsonl_path* only names them in the log."""
     messages = []
     skipped = 0
-    with open(jsonl_path, "r", encoding="utf-8") as f:
-        for i, line in enumerate(f, 1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                msg = json.loads(line)
-            except json.JSONDecodeError:
-                skipped += 1
-                continue
-            if not isinstance(msg, dict):
-                skipped += 1
-                continue
+    for i, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            skipped += 1
+            continue
+        if not isinstance(msg, dict):
+            skipped += 1
+            continue
 
-            # Extract text content: top-level first, then the nested turn.
-            content = _content_text(msg.get("content"))
-            role = msg.get("role")
-            nested = msg.get("message")
-            if isinstance(nested, dict):
-                if not content:
-                    content = _content_text(nested)
-                if not isinstance(role, str) or not role:
-                    role = nested.get("role")
-            elif isinstance(nested, str) and not content:
-                content = nested
+        # Extract text content: top-level first, then the nested turn.
+        content = _content_text(msg.get("content"))
+        role = msg.get("role")
+        nested = msg.get("message")
+        if isinstance(nested, dict):
+            if not content:
+                content = _content_text(nested)
+            if not isinstance(role, str) or not role:
+                role = nested.get("role")
+        elif isinstance(nested, str) and not content:
+            content = nested
 
-            if content.strip():
-                if not isinstance(role, str) or not role:
-                    role = msg.get("type") if isinstance(msg.get("type"), str) else None
-                messages.append(
-                    {
-                        "line": i,
-                        "role": role or "unknown",
-                        "content": content.strip(),
-                    }
-                )
-            else:
-                # Lines with no readable text (tool calls, snapshots,
-                # attachments) are expected — count them so a transcript
-                # that yields nothing is visibly a parse miss, not a
-                # quiet success.
-                skipped += 1
+        if content.strip():
+            if not isinstance(role, str) or not role:
+                role = msg.get("type") if isinstance(msg.get("type"), str) else None
+            messages.append(
+                {
+                    "line": i,
+                    "role": role or "unknown",
+                    "content": content.strip(),
+                }
+            )
+        else:
+            # Lines with no readable text (tool calls, snapshots,
+            # attachments) are expected — count them so a transcript
+            # that yields nothing is visibly a parse miss, not a
+            # quiet success.
+            skipped += 1
 
     _log.info("transcript_parsed", path=jsonl_path, messages=len(messages), skipped=skipped)
     return messages

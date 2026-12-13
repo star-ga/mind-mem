@@ -29,7 +29,6 @@ Usage:
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 from collections import Counter
@@ -40,7 +39,7 @@ from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .transcript_capture import TRANSCRIPT_PATTERNS, find_recent_transcripts, parse_transcript
+from .transcript_capture import DIGEST_PREFIX_BYTES, TRANSCRIPT_PATTERNS, find_recent_transcripts, read_transcript, transcript_digest
 
 _log = get_logger("session_summarizer")
 
@@ -222,14 +221,12 @@ TOPIC_RE = re.compile(r"\b([A-Z][a-zA-Z0-9_-]{2,})\b")
 
 
 def file_hash(path: str) -> str:
-    """SHA256 hash of a file's contents (first 64KB) for dedup."""
-    h = hashlib.sha256()
+    """The dedup digest of a file read now (``transcript_digest``); the path's digest if unreadable."""
     try:
         with open(path, "rb") as f:
-            h.update(f.read(65536))
+            return transcript_digest(f.read(DIGEST_PREFIX_BYTES))
     except OSError:
-        h.update(path.encode())
-    return h.hexdigest()[:16]
+        return transcript_digest(path.encode())
 
 
 # ---------------------------------------------------------------------------
@@ -351,18 +348,19 @@ def write_summary(
     transcript_path: str,
     messages: list[dict],
     dry_run: bool = False,
+    transcript_hash: str | None = None,
 ) -> str | None:
-    """Generate and write a session summary.
+    """Generate and write a session summary; the session ID, or None if skipped (dedup).
 
-    Returns the session ID if written, None if skipped (dedup).
+    Pass the ``read_transcript`` digest of the bytes *messages* came from as
+    *transcript_hash*: without it the file is hashed again here, apart from them.
     """
     today = datetime.now().strftime("%Y-%m-%d")
     summary_dir = os.path.join(workspace, "summaries", "daily")
     os.makedirs(summary_dir, exist_ok=True)
     summary_file = os.path.join(summary_dir, f"{today}.md")
 
-    # Dedup: check if this transcript was already summarized
-    t_hash = file_hash(transcript_path)
+    t_hash = transcript_hash or file_hash(transcript_path)  # dedup key and the block's TranscriptHash
     if t_hash in _read_text(summary_file):
         _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
         return None
@@ -473,10 +471,10 @@ def main() -> None:
     skipped = 0
 
     for t_path in transcripts:
-        messages = parse_transcript(t_path)
+        messages, t_hash = read_transcript(t_path)
         if not messages:
             continue
-        sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run)
+        sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run, transcript_hash=t_hash)
         if sess_id:
             written += 1
             print(f"  {sess_id} <- {os.path.basename(t_path)} ({len(messages)} msgs)")

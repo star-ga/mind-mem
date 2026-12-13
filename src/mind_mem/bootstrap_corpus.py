@@ -60,8 +60,8 @@ from .capture import append_signals, find_all_logs, scan_log
 from .entity_ingest import entities_to_signals, extract_entities, filter_new_entities, load_existing_entities
 from .enums import IngestTier
 from .observability import get_logger
-from .session_summarizer import file_hash, write_summary
-from .transcript_capture import find_recent_transcripts, parse_transcript, scan_transcript
+from .session_summarizer import write_summary
+from .transcript_capture import find_recent_transcripts, read_transcript, scan_transcript
 
 __all__ = [
     "FLAG",
@@ -126,7 +126,7 @@ def scan_markdown_file(file_path: str) -> list[dict]:
     return scan_log(file_path)
 
 
-def _write_summary_admitted(workspace: str, transcript_path: str, messages: list[dict]) -> Optional[str]:
+def _write_summary_admitted(workspace: str, transcript_path: str, messages: list[dict], digest: str) -> Optional[str]:
     """Write one session summary INSIDE a governance admission, or not at all.
 
     ``write_summary`` appends to ``summaries/daily/*.md`` with a plain
@@ -141,8 +141,8 @@ def _write_summary_admitted(workspace: str, transcript_path: str, messages: list
     returns ``None``. An ingest door with no gate is not a door that should
     fall through to an ungoverned append.
 
-    The id is derived from the transcript's content hash, not from a counter,
-    so re-running the backfill re-admits the same id for the same source.
+    The id is the ``read_transcript`` *digest* of the bytes *messages* came
+    from, not a counter: a re-run re-admits the same id for the same source.
     """
     try:
         from .governance_gate import get_gate
@@ -152,7 +152,6 @@ def _write_summary_admitted(workspace: str, transcript_path: str, messages: list
         _log.warning("bootstrap_summary_ungated_skipped", transcript=transcript_path, error=str(exc))
         return None
 
-    digest = file_hash(transcript_path)
     with gate.admit_block(
         action="INGEST",
         block_id=f"SESS-BOOTSTRAP-{digest}",
@@ -162,7 +161,7 @@ def _write_summary_admitted(workspace: str, transcript_path: str, messages: list
         target_file=os.path.join(workspace, "summaries", "daily"),
         metadata={"source": os.path.basename(transcript_path), "transcript_hash": digest},
     ):
-        return write_summary(workspace, transcript_path, messages, dry_run=False)
+        return write_summary(workspace, transcript_path, messages, dry_run=False, transcript_hash=digest)
 
 
 def _phase_transcripts(
@@ -191,13 +190,13 @@ def _phase_transcripts(
         if signals and not dry_run:
             written += append_signals(workspace, signals, today)
 
-        messages = parse_transcript(t_path)
+        messages, digest = read_transcript(t_path)
         if messages:
             entity_text.append(" ".join(str(m.get("content", "")) for m in messages[:50]))
             if dry_run:
-                sess_id = write_summary(workspace, t_path, messages, dry_run=True)
+                sess_id = write_summary(workspace, t_path, messages, dry_run=True, transcript_hash=digest)
             else:
-                sess_id = _write_summary_admitted(workspace, t_path, messages)
+                sess_id = _write_summary_admitted(workspace, t_path, messages, digest)
             if sess_id:
                 summaries += 1
 

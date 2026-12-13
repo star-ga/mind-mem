@@ -458,7 +458,7 @@ def test_the_summary_leg_is_fail_closed_without_a_gate(door, monkeypatch) -> Non
         raise RuntimeError("gate unavailable")
 
     monkeypatch.setattr("mind_mem.governance_gate.get_gate", _no_gate)
-    assert _write_summary_admitted(door, "/nonexistent/t.jsonl", [{"role": "user", "content": "x"}]) is None
+    assert _write_summary_admitted(door, "/nonexistent/t.jsonl", [{"role": "user", "content": "x"}], "0" * 16) is None
     assert not list((pathlib.Path(door) / "summaries" / "daily").glob("*.md"))
 
 
