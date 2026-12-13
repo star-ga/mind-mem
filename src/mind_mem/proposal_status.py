@@ -12,7 +12,6 @@ told it was staged. The names stay importable from ``apply_engine``.
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 
@@ -47,34 +46,11 @@ def _sanitize_reason_for_markdown(reason: str) -> str:
     return "\n".join(out_lines)
 
 
-_PROPOSAL_BLOCK_HEADER_RE = re.compile(r"^\[[A-Z]+-[^\]]+\]")
-
-
 def _proposal_status_line(lines, proposal_id):
-    """Index of the ``Status:`` line of *proposal_id*'s block in *lines*, or ``-1``.
+    """Index of the ``Status:`` line of *proposal_id*'s block in *lines*, or ``-1`` (the sink's search)."""
+    from .proposal_sink import _status_line
 
-    The block is the span from its ``[ID]`` header to the next header, and
-    it is the one whose ``ProposalId:`` line is exactly *proposal_id* (not a
-    prefix of a longer id). Field order inside a block is free — the parser
-    that ``find_proposal`` uses accepts ``Status:`` before ``ProposalId:`` —
-    so the Status line is searched for in the whole block, not only after
-    the ProposalId line.
-    """
-    target = f"ProposalId: {proposal_id}"
-    for idx, line in enumerate(lines):
-        if line.strip() != target:
-            continue
-        start = idx
-        while start > 0 and not _PROPOSAL_BLOCK_HEADER_RE.match(lines[start]):
-            start -= 1
-        end = idx + 1
-        while end < len(lines) and not _PROPOSAL_BLOCK_HEADER_RE.match(lines[end]):
-            end += 1
-        for j in range(start, end):
-            if lines[j].startswith("Status:"):
-                return j
-        return -1
-    return -1
+    return _status_line(lines, proposal_id)
 
 
 def _mark_proposal_status(source_file, proposal_id, new_status, *, reason=""):
@@ -104,53 +80,29 @@ def _mark_proposal_status(source_file, proposal_id, new_status, *, reason=""):
         get a false-success confirmation.
     """
     from .apply_engine import _utc_stamp
+    from .proposal_sink import write_proposal_status
 
+    annotations: list[tuple[str, str]] = []
+    continuation: list[str] = []
+    if reason:
+        first, *continuation = _sanitize_reason_for_markdown(reason.strip()).split("\n")
+        annotations = [("".join(part.capitalize() for part in new_status.split("_")), _utc_stamp()), ("Reason", first)]
     lock = FileLock(source_file, timeout=5.0)  # the lock staging takes (FileLock(path)), never "<file>.lock.lock"
     try:
         with lock:
-            with open(source_file, "r", encoding="utf-8") as f:
-                content = f.read()
-            lines = content.split("\n")
-            status_idx = _proposal_status_line(lines, proposal_id)
-            if status_idx < 0:
-                # Nothing to write: no block carries this exact ProposalId,
-                # or its block has no Status line. Reporting success here is
-                # what let an apply write an `applied` receipt while the
-                # proposal stayed `staged` (the Status line came before the
-                # ProposalId line, which the old forward-only scan missed).
-                print(
-                    f"WARNING: no Status line for proposal {proposal_id} in {source_file}; status not recorded",
-                    file=sys.stderr,
-                )
-                return False
-            lines[status_idx] = f"Status: {new_status}"
-            if reason and status_idx >= 0:
-                sanitized = _sanitize_reason_for_markdown(reason.strip())
-                first, *rest = sanitized.split("\n")
-                timestamp = _utc_stamp()
-                reason_lines = [f"{new_status.capitalize()}: {timestamp}", f"Reason: {first}"]
-                for line in rest:
-                    reason_lines.append(f"  {line}")
-                # Always append the new status + reason block after the
-                # Status line, even when an older Reason: already exists —
-                # that way a proposal that cycles rejected → reopened →
-                # rejected-again keeps both rationales, not just the first.
-                # Bounds-safe: slice assignment works at len(lines), so
-                # inserting after the final line just appends.
-                insert_at = min(status_idx + 1, len(lines))
-                lines[insert_at:insert_at] = reason_lines
-            tmp_path = source_file + ".tmp"
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write("\n".join(lines))
-            os.replace(tmp_path, source_file)
-            # Read it back: the status is only recorded if the file now says so.
-            with open(source_file, "r", encoding="utf-8") as f:
-                landed = f.read().split("\n")
-            landed_idx = _proposal_status_line(landed, proposal_id)
-            if landed_idx < 0 or landed[landed_idx].strip() != f"Status: {new_status}":
-                print(f"WARNING: proposal status write for {proposal_id} did not land in {source_file}", file=sys.stderr)
-                return False
+            # The one rewrite of a proposal file: it refuses a CR or LF in a value and any change
+            # to ProposedBy, reads its output back, and writes nothing when it refuses.
+            write_proposal_status(source_file, proposal_id, new_status, annotations, continuation)
         return True
+    except LookupError as e:
+        # No block carries this exact ProposalId, or its block has no Status line. Reporting
+        # success here is what let an apply write an `applied` receipt while the proposal stayed
+        # `staged`.
+        print(f"WARNING: {e}; status not recorded", file=sys.stderr)
+        return False
+    except ValueError as e:
+        print(f"WARNING: proposal status write for {proposal_id} refused in {source_file}: {e}", file=sys.stderr)
+        return False
     except LockTimeout as e:
         print(
             f"WARNING: Could not acquire lock for proposal status update in {source_file}: {e}",

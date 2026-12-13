@@ -79,7 +79,8 @@ def block_derivation_pairs(workspace: Optional[str], allowed: Optional[frozenset
     """
     if not workspace:
         return []
-    from .retrieval_graph import graph_db_path  # late import: keeps this module a leaf
+    from .lineage_kinds import kind_pairs  # late imports: keep this module a leaf
+    from .retrieval_graph import graph_db_path
 
     path = graph_db_path(workspace)
     if not os.path.isfile(path):
@@ -87,7 +88,7 @@ def block_derivation_pairs(workspace: Optional[str], allowed: Optional[frozenset
     try:
         conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True, timeout=5)
         try:
-            rows = conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?", (DERIVED_FROM,)).fetchall()
+            rows = kind_pairs(conn, DERIVED_FROM)  # every explicit kind of a pair, not only the row's first
         finally:
             conn.close()
     except sqlite3.Error:  # absent table or column, or an unreadable store: no lineage known

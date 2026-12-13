@@ -75,6 +75,7 @@ __all__ = [
     "resolve_approver",
     "self_approval_refusal",
     "stamp_graph_proposer",
+    "stamp_record",
     "transport_call",
 ]
 
@@ -159,6 +160,11 @@ def stamp_graph_proposer(metadata: Optional[Mapping[str, Any]]) -> dict[str, Any
     return {**dict(metadata or {}), GRAPH_PROPOSER_KEY: proposer_stamp()[PROPOSER_FIELD]}
 
 
+def stamp_record(stamp: Optional[str]) -> dict[str, Any]:
+    """The approval record of a store that keeps the stamp in a column: ``{}`` (legacy) when it is ``None``."""
+    return {} if stamp is None else {PROPOSER_FIELD: stamp}
+
+
 def is_verified_actor(actor_id: Any) -> bool:
     """True when *actor_id* is the principal the transport bound (a verified reporter)."""
     principal = _identity(bound_principal())
@@ -232,10 +238,15 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
     *record* is a staged proposal (``ProposedBy``), a relation signal
     (``ProposedBy``) or graph proposal metadata (:data:`GRAPH_PROPOSER_KEY`).
     A record with no *field* was not staged by a stamping writer; it is
-    refused unless an operator door (:func:`approving_as`) is active.
+    refused unless an operator door (:func:`approving_as`) is active. A
+    record whose *field* was replaced (a second value after the stage-time
+    stamp) is refused at every door.
     """
     record = record if isinstance(record, Mapping) else {}
     pid = proposal_id or record.get("ProposalId")
+    if any(str(line).startswith(f"{field}:") for line in record.get("_unparsed", ())):
+        # The stamp is written once, at stage time; a second or changed value came later.
+        return f"Restamped proposal refused: {pid or '?'} holds more than one {field} value; the stamp is fixed at staging"
     if field not in record and not _DOOR_APPROVER.get():
         return (
             f"Unstamped proposal refused: {pid or '?'} has no {field} field "

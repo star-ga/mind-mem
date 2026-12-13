@@ -1419,8 +1419,8 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             {
                 "_schema_version": MCP_SCHEMA_VERSION,
                 "error": (
-                    "rejection failed: could not persist the new status + rationale to the "
-                    "proposal file (lock contention or I/O error). Check stderr for details "
+                    "rejection failed: the proposal file refused the new status + rationale (a reason "
+                    "with a carriage return, lock contention or I/O error). Check stderr for details "
                     "and retry. No state change was committed."
                 ),
                 "proposal_id": proposal_id,
