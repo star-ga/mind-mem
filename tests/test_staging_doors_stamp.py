@@ -289,6 +289,7 @@ def test_the_tool_dispatch_is_the_transport_marker() -> None:
         return json.dumps(in_transport())
 
     assert in_transport() is False and json.loads(mcp_tool_observe(recall)()) is True
+    assert in_transport() is False  # the marker ends with the call
     with transport_call():
         assert resolve_approver("bob", "carol") == ""  # a passed name is not the approver inside a transport call
         with bind_current_agent("alice"):
