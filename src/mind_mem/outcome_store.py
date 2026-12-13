@@ -277,7 +277,8 @@ def record_outcome(
                    (outcome_id, block_id, outcome, query_id, task_id, actor_id,
                     session_id, tool_id, evidence, payload_hash, recorded_at, actor_verified)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(outcome_id, block_id) DO NOTHING""",
+                   ON CONFLICT(outcome_id, block_id) DO UPDATE SET actor_verified = 1
+                   WHERE excluded.actor_verified = 1 AND recall_outcome.actor_verified = 0""",  # a verified replay upgrades the row
                 (outcome_id, bid, verdict, query_id, task_id, actor_id, session_id, tool_id, evidence, payload_hash, stamp, verified),
             )
             recorded += max(0, cur.rowcount)

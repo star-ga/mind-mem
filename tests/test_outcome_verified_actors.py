@@ -82,6 +82,17 @@ def test_a_bound_caller_declaring_another_actor_is_unverified(ws: str) -> None:
     assert _signal(ws).success_actors == 1 and all(verified == 0 for _actor, verified in _rows(ws))
 
 
+def test_a_verified_replay_upgrades_an_unverified_row(ws: str) -> None:
+    """An unbound caller cannot pre-record a payload so the verified report of it is a no-op."""
+    report_outcome(ws, [_ID], "success", task_id="same", actor_id="dana", recorded_at=_STAMP)
+    with bind_current_agent("dana"):
+        report_outcome(ws, [_ID], "success", task_id="same", actor_id="dana", recorded_at=_STAMP)
+        again = report_outcome(ws, [_ID], "success", task_id="same", actor_id="dana", recorded_at=_STAMP)
+    assert _rows(ws) == [("dana", 1)] and again["recorded"] == 0  # one row, verified; a second replay changes nothing
+    report_outcome(ws, [_ID], "success", task_id="same", actor_id="dana", recorded_at=_STAMP)
+    assert _rows(ws) == [("dana", 1)]  # an unverified replay never downgrades it
+
+
 def test_the_projection_gives_unverified_reporters_one_vote(ws: str) -> None:
     for i, actor in enumerate(("p1", "p2", "p3")):
         report_outcome(ws, [_ID], "success", task_id=f"p{i}", actor_id=actor, recorded_at=_STAMP, project_to_calibration=True)
