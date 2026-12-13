@@ -352,8 +352,8 @@ def write_summary(
 ) -> str | None:
     """Generate and write a session summary; the session ID, or None if skipped (dedup).
 
-    Pass the ``read_transcript`` digest of the bytes *messages* came from as
-    *transcript_hash*: without it the file is hashed again here, apart from them.
+    Pass the ``read_transcript`` digest of the bytes *messages* came from as *transcript_hash*.
+    Without it the file is read once here, and that one digest serves every check and record.
     """
     today = datetime.now().strftime("%Y-%m-%d")
     summary_dir = os.path.join(workspace, "summaries", "daily")

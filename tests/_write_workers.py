@@ -65,7 +65,13 @@ def proposal_worker(args: tuple[str, int, int]) -> int:
 
 
 def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
-    """``(workspace, writer tag, writes)`` -> the session id each ``write_summary`` returned."""
+    """``(workspace, writer tag, writes)`` -> the session id each ``write_summary`` returned.
+
+    The worker only CREATES a transcript, with ``O_EXCL``, and writes it fully.
+    If the file exists it leaves it alone: it never truncates or rewrites a
+    transcript another process may hash. A test that summarises one shared
+    transcript from several workers creates it before any worker starts.
+    """
     import os
 
     from mind_mem.session_summarizer import write_summary
@@ -74,12 +80,13 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
     out: list[str | None] = []
     for i in range(writes):
         path = os.path.join(workspace, "transcripts", f"t-{tag}-{i}.jsonl")
-        # Two workers with one tag write the SAME bytes to ONE path. Write
-        # them over the file, never truncate it: a truncation lets the other
-        # process hash zero bytes, miss the dedup and write a second summary.
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(f"transcript {tag} {i}\n".encode())
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+        except FileExistsError:
+            pass
+        else:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(summary_transcript_bytes(tag, i))
         messages = [
             {"role": "user", "content": f"We decided to ship build {tag}-{i} on friday."},
             {"role": "assistant", "content": f"OK, build {tag}-{i} ships friday; task: write notes {tag}-{i}."},
@@ -87,6 +94,11 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
         ]
         out.append(write_summary(workspace, path, messages))
     return out
+
+
+def summary_transcript_bytes(tag: str, i: int) -> bytes:
+    """The bytes ``summary_worker`` writes to the transcript it creates."""
+    return f"transcript {tag} {i}\n".encode()
 
 
 def apply_worker(args: tuple[str, str, Any]) -> tuple[str, bool, str]:

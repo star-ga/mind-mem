@@ -71,14 +71,18 @@ All notable changes to MIND-Mem are documented in this file.
 
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
-  hash zero bytes, miss the dedup and write a second summary block. The worker now
-  writes the same bytes over the file without a truncation. A new test hashes the
-  transcript after every write-side operation of the rewrite, whatever call makes it.
+  hash zero bytes, miss the dedup and write a second summary block. The test now
+  creates the shared transcript before the workers start, and the worker only
+  creates a transcript with `O_EXCL`: it never writes over one that exists. A
+  structural test holds the worker to that open, and a behaviour test checks that
+  an existing transcript keeps its bytes, inode and mtime, also in a warm process.
 - A session summary's `TranscriptHash` now describes the bytes it summarised. The
   summariser parsed the transcript in one read and hashed it in a second read, so a
   file that changed in between got the digest of content it never summarised, and
   the next summary of that content missed the dedup. The CLI and the corpus
-  bootstrap now read each transcript once (`read_transcript`) and carry that digest.
+  bootstrap now read each transcript once (`read_transcript`) and carry that digest
+  to both dedup checks, the block, the admission metadata, the bootstrap block id
+  and the dry-run output. New tests cover each of these records.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

@@ -4,7 +4,8 @@
 N processes write M summaries each into ONE workspace folder. Afterwards the
 day's file holds exactly N*M summary blocks under N*M distinct ids, every id a
 writer was told is in the file, and the same transcript summarised twice at
-once is written once.
+once is written once. That shared transcript is created before the workers
+start, and a worker never writes over a transcript that exists.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import os
 import re
 from concurrent.futures import ProcessPoolExecutor
 
-from _write_workers import summary_worker
+from _write_workers import summary_transcript_bytes, summary_worker
 
 from mind_mem.init_workspace import init
 
@@ -47,6 +48,9 @@ def test_processes_summarising_one_day_get_distinct_session_ids(tmp_path) -> Non
 
 def test_one_transcript_summarised_by_two_processes_is_written_once(tmp_path) -> None:
     workspace = _workspace(tmp_path)
+    # One transcript, written before any worker starts: no worker rewrites it while the other hashes it.
+    with open(os.path.join(workspace, "transcripts", "t-same-0.jsonl"), "xb") as handle:
+        handle.write(summary_transcript_bytes("same", 0))
     with ProcessPoolExecutor(max_workers=2, mp_context=_SPAWN) as pool:
         returned = [i for batch in pool.map(summary_worker, [(workspace, "same", 1)] * 2) for i in batch]
     assert len(re.findall(r"^\[SESS-\d{8}-\d{3}\]", _day_text(workspace), re.M)) == 1
