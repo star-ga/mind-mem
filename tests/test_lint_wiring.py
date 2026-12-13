@@ -40,6 +40,9 @@ from mind_mem.lint import RULE_DUPLICATE_BLOCK, RULE_MISSING_METADATA
 from mind_mem.lint_autofix import PROPOSAL_FILE
 from mind_mem.mm_cli import config_set
 
+# approve_apply refuses self-approval: these tests approve as a named reviewer.
+pytestmark = pytest.mark.usefixtures("reviewer_identity")
+
 # Two active decisions asserting the same statement: D-...-004 is the twin,
 # D-...-001 wins on lowest id. That pair is what the end-to-end chain repairs.
 DECISIONS = """

@@ -61,6 +61,9 @@ from mind_mem.init_workspace import init
 from mind_mem.lint import RULE_DUPLICATE_BLOCK
 from mind_mem.mm_cli import config_set
 
+# approve_apply refuses self-approval: these tests approve as a named reviewer.
+pytestmark = pytest.mark.usefixtures("reviewer_identity")
+
 # The canary goes in the STATEMENT of the block the apply rewrites, so it is
 # carried by the proposal, by the apply diff and by the apply log — every
 # string an over-eager payload could plausibly pick up.

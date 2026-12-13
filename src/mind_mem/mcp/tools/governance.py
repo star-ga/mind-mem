@@ -1303,13 +1303,15 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
 
     from mind_mem.apply_create import verified_records
     from mind_mem.apply_engine import apply_proposal, find_proposal
+    from mind_mem.approval_identity import approval_refusal, bound_identity
     from mind_mem.compliance.provenance_policy import ProvenanceRequired
     from mind_mem.contradiction_detector import check_proposal_contradictions
 
     contra_report = proposal = None
     try:
         proposal, _source = find_proposal(ws, proposal_id)
-        if proposal:
+        # A self-approval is refused below, before this check can touch any sidecar.
+        if proposal and not approval_refusal(proposal, bound_identity()):
             contra_report = check_proposal_contradictions(ws, proposal)
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))
@@ -1333,7 +1335,7 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     capture = io.StringIO()
     try:
         with contextlib.redirect_stdout(capture):
-            success, message = apply_proposal(ws, proposal_id, dry_run=dry_run)
+            success, message = apply_proposal(ws, proposal_id, dry_run=dry_run, approver=bound_identity())
     except ProvenanceRequired as exc:
         # A staged proposal is checked against the current policy at the
         # actual apply boundary. Return the tool's established failure shape

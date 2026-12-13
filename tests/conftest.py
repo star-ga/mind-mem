@@ -99,6 +99,21 @@ def admitted(tmp_path) -> Iterator[None]:
 
 
 @pytest.fixture
+def reviewer_identity() -> Iterator[str]:
+    """Approve through a transport as a named reviewer, for tests of the apply itself.
+
+    ``approve_apply`` refuses an approval by the identity that proposed the
+    change, and an unattributed proposal approved by an unidentified caller
+    is that case. Only the APPROVER is named here (``approving_as``): binding
+    a whole principal would also narrow what the other tools may read.
+    """
+    from mind_mem.approval_identity import approving_as
+
+    with approving_as("test-reviewer") as reviewer:
+        yield reviewer
+
+
+@pytest.fixture
 def admit_delete():
     """Open a real ``DELETE`` scope around one block id, for storage tests.
 

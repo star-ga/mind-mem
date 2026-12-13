@@ -69,6 +69,30 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- Claim corroboration counts lineages, not derived copies. `Corroboration.from_edges`
+  deduplicated only by `source_block_id`, so a block derived from another block
+  (`derived_from`, directly or through a chain) counted as a second independent
+  source. Blocks in one `derived_from` lineage now count as ONE source and keep the
+  strongest confidence of the group; a cycle is one group and never loops; the result
+  stays sorted and deterministic. A lineage edge asserted by a block outside the
+  admitted source set does not move a visible score. The combiner moved to
+  `mind_mem.corroboration` (still importable from `mind_mem.knowledge_graph`).
+- Outcome corroboration counts distinct reporters. Three success reports by one
+  `actor_id` could mark a block `corroborated`. The outcome signals and the
+  `outcome_stats` health report now count DISTINCT `actor_id` values for
+  corroboration (success and failure sides alike); a blank `actor_id` is the one
+  anonymous actor, as in the calibration projection. Row counts and the utility
+  factor are unchanged (`mind_mem.outcome_actors`).
+- The approver of a proposal must differ from its proposer. `apply_proposal` and
+  `approve_apply` now refuse an approval by the identity in the proposal's `ActorId`
+  (compared after strip and casefold) with an explicit `Self-approval refused` error,
+  before any write. A proposal that records no proposer is refused only when the
+  approver is that same blank identity. `approve_apply` approves as the identity the
+  transport bound, or as the blank identity when it bound none; a direct in-process
+  or CLI call with no bound identity, and the `mm review` operator door, approve as
+  the local OS operator. A new
+  `approver` argument of `apply_proposal` names the approver explicitly
+  (`mind_mem.approval_identity`).
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

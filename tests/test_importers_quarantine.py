@@ -55,6 +55,9 @@ from mind_mem.init_workspace import init
 from mind_mem.mm_cli import config_set
 from mind_mem.recall import recall
 
+# approve_apply refuses self-approval: these tests approve as a named reviewer.
+pytestmark = pytest.mark.usefixtures("reviewer_identity")
+
 FIXTURES = Path(__file__).parent / "fixtures" / "importers"
 VAULT = str(FIXTURES / "vault")
 MEM0_DUMP = str(FIXTURES / "mem0_export.json")

@@ -38,6 +38,9 @@ from write_class.harness import lineage
 from mind_mem import _fault_points, apply_engine, undo_journal, wal_resolve
 from mind_mem.storage import get_block_store
 
+# approve_apply refuses self-approval: these tests approve as a named reviewer.
+pytestmark = pytest.mark.usefixtures("reviewer_identity")
+
 CORPUS = "decisions/DECISIONS.md"  # replies name files with / on every OS
 
 

@@ -27,6 +27,7 @@ from typing import Any
 from .calibration import _DB_REL_PATH, _MAX_OUTCOME_PAGE, _OUTCOME_TO_FEEDBACK, _init_calibration_schema
 from .connection_manager import ConnectionManager
 from .observability import get_logger, metrics
+from .outcome_actors import ANONYMOUS_ACTOR, read_actor_signals
 from .outcome_attribution import (
     MIN_OUTCOME_EVIDENCE,
     OutcomeSignal,
@@ -48,7 +49,7 @@ __all__ = [
 #: Calibration-projection identity used when a report carries no ``actor_id``.
 #: Unattributed reports deliberately share this one vote instead of each
 #: minting a fresh one, so an anonymous reporter can never outvote a named one.
-_ANONYMOUS_ACTOR = "anonymous"
+_ANONYMOUS_ACTOR = ANONYMOUS_ACTOR
 
 #: Ceiling applied to per-block outcome counts before they reach a score.
 #: Twice :data:`MIN_OUTCOME_EVIDENCE` — enough for a pattern to be visible and
@@ -372,38 +373,17 @@ def get_outcome_signals(mgr: ConnectionManager, block_ids: list[str]) -> dict[st
     clamp is a no-op at honest volumes (any count at or below the cap is
     returned unchanged) and is applied only on this scored path;
     :func:`get_outcome_stats` still reports true totals for operators.
+    ``corroborated`` counts DISTINCT actors (:mod:`mind_mem.outcome_actors`).
     """
     if not block_ids:
         return {}
 
     conn = mgr.get_read_connection()
     conn.row_factory = sqlite3.Row
-    placeholders = ",".join("?" for _ in block_ids)
     try:
-        rows = conn.execute(
-            f"""SELECT block_id, outcome, COUNT(*) AS cnt
-                FROM recall_outcome
-                WHERE block_id IN ({placeholders})
-                GROUP BY block_id, outcome""",  # nosec B608 — placeholders is `? * N`; every id is a bind param
-            list(block_ids),
-        ).fetchall()
+        return dict(read_actor_signals(conn, list(block_ids), cap=_OUTCOME_COUNT_CAP))
     except sqlite3.OperationalError:
         return {}
-
-    counts: dict[str, dict[str, int]] = {}
-    for row in rows:
-        bucket = counts.setdefault(row["block_id"], {})
-        bucket[row["outcome"]] = row["cnt"]
-
-    return {
-        bid: OutcomeSignal(
-            block_id=bid,
-            success=min(bucket.get("success", 0), _OUTCOME_COUNT_CAP),
-            failure=min(bucket.get("failure", 0), _OUTCOME_COUNT_CAP),
-            neutral=min(bucket.get("neutral", 0), _OUTCOME_COUNT_CAP),
-        )
-        for bid, bucket in counts.items()
-    }
 
 
 def list_outcomes(
@@ -469,10 +449,7 @@ def get_outcome_stats(mgr: ConnectionManager, top_n: int = 20) -> dict[str, Any]
     conn.row_factory = sqlite3.Row
 
     try:
-        rows = conn.execute(
-            """SELECT block_id, outcome, COUNT(*) AS cnt
-               FROM recall_outcome GROUP BY block_id, outcome"""
-        ).fetchall()
+        signals = list(read_actor_signals(conn).values())
         reports = conn.execute("SELECT COUNT(DISTINCT outcome_id) AS cnt FROM recall_outcome").fetchone()["cnt"]
     except (sqlite3.OperationalError, TypeError):
         return {
@@ -483,20 +460,6 @@ def get_outcome_stats(mgr: ConnectionManager, top_n: int = 20) -> dict[str, Any]
             "implicated": [],
             "message": "No outcome data available.",
         }
-
-    counts: dict[str, dict[str, int]] = {}
-    for row in rows:
-        counts.setdefault(row["block_id"], {})[row["outcome"]] = row["cnt"]
-
-    signals = [
-        OutcomeSignal(
-            block_id=bid,
-            success=bucket.get("success", 0),
-            failure=bucket.get("failure", 0),
-            neutral=bucket.get("neutral", 0),
-        )
-        for bid, bucket in counts.items()
-    ]
 
     corroborated = sorted(
         (s for s in signals if s.corroborated),

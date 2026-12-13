@@ -33,8 +33,8 @@ purpose: ``approve_edge`` delegates to ``add_edge``, so does the ingest
 approval and so does the admin tool, and a door added tomorrow inherits
 the refusal instead of having to remember the rule.
 
-Pure Python, stdlib-only except two leaf modules: ``admission`` (which
-itself imports only ``enums``) and ``graph_schema``, which folds the
+Pure Python, stdlib-only except three leaf modules: ``admission`` (which
+itself imports only ``enums``), ``corroboration`` and ``graph_schema``, which folds the
 predicate vocabulary, the entity-folding rule and the extraction prompt
 into the deterministic ``schema_version`` every edge is stamped with —
 the receipt says who authorised the edge, the stamp says what rules
@@ -56,6 +56,7 @@ from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from .admission import require_admission
+from .corroboration import Corroboration, source_lineage
 from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
@@ -747,77 +748,6 @@ class EntityMergeError(ValueError):
 # ---------------------------------------------------------------------------
 # KnowledgeGraph — the public surface
 # ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Corroboration:
-    """How many independent blocks assert one claim, and how strongly.
-
-    ``corroborated_confidence`` combines the per-edge confidences as
-    independent evidence for the same claim (``1 - prod(1 - c_i)``): two
-    sources at 0.6 outrank one source at 0.8, and no amount of
-    corroboration can exceed 1.0. Inputs are sorted before the product so
-    the floating-point result is a function of the *set* of confidences,
-    not of row order — the same claim scores identically on any machine.
-
-    It is a **combiner, not a calibration**: it says how much independent
-    support a claim has, not what fraction of such claims turn out true.
-    Fitting that mapping to outcomes is the conformal-calibration work
-    tracked separately; naming this one honestly is what keeps the two
-    from being confused.
-    """
-
-    subject: str
-    predicate: str
-    object: str
-    source_block_ids: tuple[str, ...]
-    confidences: tuple[float, ...]
-
-    @property
-    def sources(self) -> int:
-        """Distinct blocks asserting this claim."""
-        return len(self.source_block_ids)
-
-    @property
-    def corroborated_confidence(self) -> float:
-        """Independent-evidence combination of the per-source confidences."""
-        remaining = 1.0
-        for value in self.confidences:
-            remaining *= 1.0 - value
-        return round(1.0 - remaining, 6)
-
-    @classmethod
-    def from_edges(cls, claim: tuple[str, str, str], edges: list["Edge"]) -> "Corroboration":
-        """Build from the rows of one claim.
-
-        Deduplicates by ``source_block_id``: one block asserting a claim
-        twice is one source, or a repeated document would manufacture
-        corroboration out of nothing. When it does appear twice the
-        strongest confidence for that block wins.
-        """
-        best: dict[str, float] = {}
-        for edge in edges:
-            block = edge.source_block_id
-            if block not in best or edge.confidence > best[block]:
-                best[block] = edge.confidence
-        blocks = tuple(sorted(best))
-        return cls(
-            subject=claim[0],
-            predicate=claim[1],
-            object=claim[2],
-            source_block_ids=blocks,
-            confidences=tuple(sorted(best[b] for b in blocks)),
-        )
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "subject": self.subject,
-            "predicate": self.predicate,
-            "object": self.object,
-            "sources": self.sources,
-            "source_block_ids": list(self.source_block_ids),
-            "corroborated_confidence": self.corroborated_confidence,
-        }
 
 
 @dataclass(frozen=True)
@@ -1905,14 +1835,20 @@ class KnowledgeGraph:
         ungoverned content that entered the graph without a receipt. That
         is the "sidecar only, never in the sealed preimage" rule taken to
         its end: there is no sidecar to keep in sync.
+
+        Sources are counted by lineage: blocks joined by ``derived_from``
+        edges (in this graph, under the same *source_block_ids* filter)
+        are one source, see :mod:`mind_mem.corroboration`.
         """
         allowed = None if source_block_ids is None else frozenset(str(item) for item in source_block_ids)
+        every = self._all_edges()
+        lineage = source_lineage(every, entity_key=self._entity_key, allowed=allowed)
         grouped: dict[tuple[str, str, str], list[Edge]] = {}
-        for edge in self._all_edges():
+        for edge in every:
             if allowed is not None and edge.source_block_id not in allowed:
                 continue
             grouped.setdefault((edge.subject, edge.predicate.value, edge.object), []).append(edge)
-        return {claim: Corroboration.from_edges(claim, edges) for claim, edges in sorted(grouped.items())}
+        return {claim: Corroboration.from_edges(claim, edges, lineage=lineage) for claim, edges in sorted(grouped.items())}
 
     def corroboration_of(
         self,
@@ -1929,8 +1865,13 @@ class KnowledgeGraph:
         s_id = self.entities.lookup(subject) or _canonicalise(subject)
         o_id = self.entities.lookup(object) or _canonicalise(object)
         claim = (s_id, pred.value, o_id)
-        matching = [e for e in self._all_edges() if (e.subject, e.predicate.value, e.object) == claim]
-        return Corroboration.from_edges(claim, matching)
+        every = self._all_edges()
+        matching = [e for e in every if (e.subject, e.predicate.value, e.object) == claim]
+        return Corroboration.from_edges(claim, matching, lineage=source_lineage(every, entity_key=self._entity_key))
+
+    def _entity_key(self, block_id: str) -> str:
+        """The entity id a ``derived_from`` edge names *block_id* by (read-only lookup)."""
+        return self.entities.lookup(block_id) or _canonicalise(block_id)
 
     def single_source_claims(self) -> list["Corroboration"]:
         """Claims resting on exactly one block, in deterministic order.

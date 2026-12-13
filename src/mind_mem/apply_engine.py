@@ -30,6 +30,7 @@ from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
+from .approval_identity import approval_refusal, resolve_approver
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -1800,7 +1801,7 @@ def _get_workspace_lock_path(ws):
     return os.path.join(ws, ".mind-mem-apply")
 
 
-def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
+def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None):
     """Main apply pipeline. Returns (success, message).
 
     Args:
@@ -1808,6 +1809,12 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         proposal_id: Proposal ID to apply.
         dry_run: Validate without executing.
         agent_id: Optional agent ID for namespace ACL enforcement.
+        approver: Approving identity; default: *agent_id*, else the bound caller.
+
+    Separation of duties: the approver must differ from the proposal's
+    ``ActorId``. A proposal with no ``ActorId`` is refused only when the
+    approver is that same blank identity. The refusal returns before any
+    write, so the store is unchanged (see :mod:`mind_mem.approval_identity`).
     """
     # Resolve symlinks early so all downstream code uses canonical paths.
     # Fixes macOS /var → /private/var mismatch in relpath computations.
@@ -1833,6 +1840,10 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         return False, "Proposal not found"
 
     print(f"Found in: {source_file}")
+    refusal = approval_refusal(proposal, resolve_approver(approver, agent_id))
+    if refusal:
+        print(f"ERROR: {refusal}")
+        return False, refusal
     print(f"Type: {proposal.get('Type')}  Risk: {proposal.get('Risk')}  Status: {proposal.get('Status')}")
 
     # 2. Validate proposal

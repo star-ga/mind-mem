@@ -30,6 +30,9 @@ from mind_mem.block_store import _render_block
 from mind_mem.contradiction_detector import check_proposal_contradictions
 from mind_mem.mm_cli import config_set
 
+# approve_apply refuses self-approval: these tests approve as a named reviewer.
+pytestmark = pytest.mark.usefixtures("reviewer_identity")
+
 TUESDAY_ID = "D-20261001-001"
 TUESDAY = "Azariel's weekly planning call with Ilona is on Tuesday at 10am Arizona time."
 THURSDAY = "Azariel's weekly planning call with Ilona is on Thursday at 10am Arizona time."

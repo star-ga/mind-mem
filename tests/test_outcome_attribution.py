@@ -24,6 +24,7 @@ import pytest
 from mind_mem._recall_core import recall
 from mind_mem.calibration import CalibrationManager
 from mind_mem.init_workspace import init
+from mind_mem.outcome_actors import ActorOutcomeSignal
 from mind_mem.outcome_attribution import (
     MIN_OUTCOME_EVIDENCE,
     OUTCOME_FLOOR,
@@ -271,7 +272,8 @@ def test_replaying_the_same_outcome_is_idempotent(ws: str) -> None:
 
     cal = CalibrationManager(ws)
     assert len(cal.list_outcomes(block_id=_ID_B)) == 1
-    assert cal.get_outcome_signals([_ID_B])[_ID_B] == OutcomeSignal(_ID_B, success=1)
+    # One row, one distinct reporter: the store returns the actor-aware signal.
+    assert cal.get_outcome_signals([_ID_B])[_ID_B] == ActorOutcomeSignal(_ID_B, success=1, success_actors=1)
 
 
 def test_recording_never_mutates_block_content(ws: str) -> None:
