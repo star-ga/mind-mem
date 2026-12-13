@@ -23,6 +23,7 @@ import os
 import re
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from .capture import CONFIDENCE_TO_PRIORITY, append_signals, extract_structure
 from .observability import get_logger, metrics
@@ -82,7 +83,9 @@ def _content_text(raw: object) -> str:
 
 
 #: Bytes of a transcript that its dedup digest covers. Existing summary
-#: blocks carry digests of this prefix, so the width is part of the format.
+#: blocks carry digests of this prefix, so the width is part of the format:
+#: two transcripts that differ only after the first 64 KB have one digest,
+#: and the second is a dedup skip. A full-content digest would be a new field.
 DIGEST_PREFIX_BYTES = 65536
 
 
@@ -91,26 +94,56 @@ def transcript_digest(data: bytes) -> str:
     return hashlib.sha256(data[:DIGEST_PREFIX_BYTES]).hexdigest()[:16]
 
 
-def decode_transcript(data: bytes) -> io.TextIOWrapper:
-    """The text lines of transcript *data*: UTF-8, strict errors, universal newlines.
+class _PrefixHashingReader(io.RawIOBase):
+    """A raw reader that passes a file's bytes on and hashes the first 64 KB that pass."""
+
+    def __init__(self, source: io.RawIOBase) -> None:
+        super().__init__()
+        self._source = source
+        self._sha = hashlib.sha256()
+        self._hashed = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        n = self._source.readinto(buffer)
+        if n and self._hashed < DIGEST_PREFIX_BYTES:
+            take = min(n, DIGEST_PREFIX_BYTES - self._hashed)
+            self._sha.update(memoryview(buffer)[:take])
+            self._hashed += take
+        return n or 0
+
+    def digest(self) -> str:
+        """``transcript_digest`` of the bytes read so far; call it after the last line."""
+        return self._sha.hexdigest()[:16]
+
+
+def decode_transcript(stream: io.BufferedReader) -> io.TextIOWrapper:
+    """The text lines of a binary transcript *stream*: UTF-8, strict errors, universal newlines.
 
     It is the decoding of ``open(path, "r", encoding="utf-8")``, and the one
-    decoding every reader of a transcript uses.
+    decoding every reader of a transcript uses. Lines are decoded as they are
+    read: the file is never held in memory whole.
     """
-    return io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="strict", newline=None)
+    return io.TextIOWrapper(stream, encoding="utf-8", errors="strict", newline=None)
 
 
 def read_transcript(jsonl_path: str) -> tuple[list[dict], str]:
     """Read a transcript ONCE: ``(messages, digest)`` of the same bytes.
 
-    The whole file is read as bytes. All messages come from those bytes, and
-    the digest is the ``transcript_digest`` of the same bytes. A summary that
-    parses the file and hashes it in two reads can record a digest of content
-    it never summarised when the file changes in between.
+    One open, one forward pass. Every message comes from the bytes of that
+    pass, and the digest is the ``transcript_digest`` of the first 64 KB of the
+    same bytes, taken after the last line. A summary that parses the file and
+    hashes it in two reads can record a digest of content it never summarised
+    when the file changes in between. The digest covers only the first 64 KB
+    (``DIGEST_PREFIX_BYTES``): a change after that prefix keeps the digest.
     """
-    with open(jsonl_path, "rb") as f:
-        data = f.read()
-    return _parse_lines(decode_transcript(data), jsonl_path), transcript_digest(data)
+    with open(jsonl_path, "rb", buffering=0) as raw:
+        reader = _PrefixHashingReader(raw)
+        text = decode_transcript(io.BufferedReader(reader))
+        messages = _parse_lines(text, jsonl_path)
+        return messages, reader.digest()
 
 
 def parse_transcript(jsonl_path: str) -> list[dict]:

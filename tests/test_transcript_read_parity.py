@@ -7,7 +7,10 @@ differential test runs all three on a generated corpus: lines over 64 KB with
 messages after 64 KB, LF, CRLF, lone CR, U+2028, invalid UTF-8, a multibyte
 character across a read-chunk edge, an empty file and no final newline. The
 messages, or the raised exception, must be equal, and the digest must be the
-64 KB-prefix digest of the file bytes.
+64 KB-prefix digest of the file bytes. The read streams: it equals a whole-file
+read across byte 65,536 (CRLF, lone CR, multibyte characters), raises on invalid
+UTF-8 anywhere, keeps the 64 KB digest limit, and its peak memory stays far
+below the size of a 16 MB file.
 
 The corpus bootstrap opens each transcript once, and a dry run of a summarised
 transcript is a dedup skip that prints nothing to write.
@@ -172,3 +175,78 @@ def test_a_dry_run_of_a_summarised_transcript_is_a_dedup_skip(tmp_path, monkeypa
     session_summarizer.main()
     printed = capsys.readouterr().out
     assert "Would write" not in printed, printed
+
+
+def _whole_read(data: bytes, path: str) -> tuple[list[dict], str]:
+    """The whole-file form that the streamed read must equal: decode all bytes, hash their 64 KB prefix."""
+    lines = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="strict", newline=None)
+    return _parse_lines(lines, path), hashlib.sha256(data[:65536]).hexdigest()[:16]
+
+
+def _at_edge(tail: bytes) -> bytes:
+    """A line that ends so that the first byte of *tail* sits at byte 65,535 of the file."""
+    head = b'{"role":"user","content":"'
+    return head + b"p" * (65535 - len(head)) + tail
+
+
+_EDGE_CASES = {
+    "crlf-across-64k": _at_edge(b'"}\r\n') + _line("after a CRLF") + b"\r\n",
+    "cr-at-64k": _at_edge(b'"}\r') + _line("after a lone CR") + b"\r",
+    "multibyte-across-64k": _at_edge(b"\xe2\x82\xac" + b' crosses byte 65,536"}\n') + _line("after the euro") + b"\n",
+    "four-byte-across-64k": _at_edge("\U0001f600".encode() + b'"}\n') + _line("after the emoji") + b"\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(_EDGE_CASES))
+def test_the_streamed_read_equals_the_whole_read_across_the_digest_edge(name, tmp_path) -> None:
+    data = _EDGE_CASES[name]
+    assert len(data) > 65536 and data[65535:65536] in (b'"', b"\xe2", b"\xf0"), "the case must cross byte 65,536"
+    path = str(tmp_path / f"{name}.jsonl")
+    with open(path, "wb") as handle:
+        handle.write(data)
+    messages, digest = read_transcript(path)
+    assert (messages, digest) == _whole_read(data, path)
+    assert len(messages) == 2 and messages[1]["content"].startswith("after")
+
+
+@pytest.mark.parametrize("bad_at", [10, 65535, 65536, 200_000])
+def test_invalid_utf8_raises_wherever_it_sits(bad_at, tmp_path) -> None:
+    data = bytearray(b"\n" * (bad_at + 10))
+    data[bad_at] = 0xFF
+    path = str(tmp_path / "bad.jsonl")
+    with open(path, "wb") as handle:
+        handle.write(bytes(data))
+    with pytest.raises(UnicodeDecodeError):
+        read_transcript(path)
+
+
+def test_the_digest_covers_only_the_first_64_kb(tmp_path) -> None:
+    """The kept format: transcripts that differ only after 64 KB share one digest; a change inside it does not."""
+    base = _line("a" * 70_000) + b"\n"
+    variants = {"base": base + _line("one") + b"\n", "late": base + _line("two") + b"\n", "early": b"\n" + base}
+    digests = {}
+    for name, data in variants.items():
+        path = str(tmp_path / f"{name}.jsonl")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        digests[name] = read_transcript(path)[1]
+    assert digests["base"] == digests["late"] != digests["early"]
+
+
+def test_the_read_streams_and_never_holds_the_file_whole(tmp_path) -> None:
+    """Peak memory stays far below the file size: a whole-file read would hold all 16 MB at once."""
+    import tracemalloc
+
+    path = str(tmp_path / "big.jsonl")
+    with open(path, "wb") as handle:
+        for _ in range(16 * 1024):
+            handle.write(b" " * 1023 + b"\n")
+    tracemalloc.start()
+    try:
+        messages, digest = read_transcript(path)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    with open(path, "rb") as handle:
+        assert (messages, digest) == ([], hashlib.sha256(handle.read(65536)).hexdigest()[:16])
+    assert peak < 2 * 1024 * 1024, f"peak {peak} bytes: the file was read whole"
