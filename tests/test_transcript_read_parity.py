@@ -4,7 +4,7 @@
 ``read_transcript`` and ``parse_transcript`` share one decoding: the decoding
 of ``open(path, "r", encoding="utf-8")``, which the reference below uses. The
 differential test runs all three on a generated corpus: lines over 64 KB with
-messages after 64 KB, LF, CRLF, lone CR, U+2028, invalid UTF-8, a multibyte
+messages after 64 KB, LF, CRLF, lone CR, U+2028, invalid UTF-8, a UTF-8 BOM, a multibyte
 character across a read-chunk edge, an empty file and no final newline. The
 messages, or the raised exception, must be equal, and the digest must be the
 64 KB-prefix digest of the file bytes. The read streams: it equals a whole-file
@@ -73,6 +73,7 @@ def _corpus() -> list[tuple[str, bytes]]:
         ("invalid-utf8", _line("ok") + b"\n" + b'{"role":"user","content":"bad \xff byte"}\n'),
         ("invalid-after-64k", _line("b" * 70_000) + b"\n" + b"\xfe\xff\n"),
         ("chunk-edge", edge + _line("after the edge") + b"\n"),
+        ("utf8-bom", b"\xef\xbb\xbf" + _line("first") + b"\n" + _line("second") + b"\n"),
     ]
     rng = random.Random(20261212)
     return fixed + [(f"random-{k}", _random_file(rng)) for k in range(40)]
@@ -110,7 +111,7 @@ def test_the_corpus_holds_every_required_case(tmp_path) -> None:
         handle.write(cases["late-message"])
     assert [m["content"] for m in read_transcript(late)[0]][-1] == "the message after 64 KB"
     assert len(cases["late-message"]) > 65536
-    assert [len(_reference_bytes(tmp_path, cases[k])) for k in ("lone-cr", "crlf")] == [2, 2]
+    assert [len(_reference_bytes(tmp_path, cases[k])) for k in ("lone-cr", "crlf", "utf8-bom")] == [2, 2, 1]
     with pytest.raises(UnicodeDecodeError):
         _reference_bytes(tmp_path, cases["invalid-utf8"])
 

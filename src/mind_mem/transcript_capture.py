@@ -23,7 +23,10 @@ import os
 import re
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from _typeshed import WriteableBuffer
 
 from .capture import CONFIDENCE_TO_PRIORITY, append_signals, extract_structure
 from .observability import get_logger, metrics
@@ -106,7 +109,7 @@ class _PrefixHashingReader(io.RawIOBase):
     def readable(self) -> bool:
         return True
 
-    def readinto(self, buffer: Any) -> int:
+    def readinto(self, buffer: WriteableBuffer) -> int:
         n = self._source.readinto(buffer)
         if n and self._hashed < DIGEST_PREFIX_BYTES:
             take = min(n, DIGEST_PREFIX_BYTES - self._hashed)

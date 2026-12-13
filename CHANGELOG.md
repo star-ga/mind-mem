@@ -96,6 +96,13 @@ All notable changes to MIND-Mem are documented in this file.
   with a text-mode read on long lines, CRLF, lone CR, U+2028 and invalid UTF-8, and
   with a whole-file read across byte 65,536. New tests cover the kept 64 KB limit,
   the memory bound, each record, one open per transcript and a dry-run dedup skip.
+  Fault tests cover a file that starts with a UTF-8 byte order mark (decoded as a
+  text-mode read does), a read error in the middle of the stream (raised, never a
+  partial message list), short reads that cross byte 65,536 at odd offsets and a
+  pipe (the digest covers exactly the first 64 KB), and an unreadable or invalid
+  transcript in the bootstrap and the CLI scans (raised, never a silent skip).
+  `write_summary` now raises `ValueError` for a `transcript_hash` that is not a
+  16-character hex digest, where an empty value used to read the file again.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

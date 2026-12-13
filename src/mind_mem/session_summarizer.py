@@ -350,17 +350,17 @@ def write_summary(
     dry_run: bool = False,
     transcript_hash: str | None = None,
 ) -> str | None:
-    """Generate and write a session summary; the session ID, or None if skipped (dedup).
-
-    Pass the ``read_transcript`` digest of the bytes *messages* came from as *transcript_hash*.
-    Without it the file is read once here, and that one digest serves every check and record.
-    """
+    """Write a session summary; its ID, or None if skipped (dedup). *transcript_hash* is the
+    ``read_transcript`` digest (16 hex chars, else ValueError) of the bytes *messages* came from;
+    without it the file is read once here, and that one digest serves every check and record."""
     today = datetime.now().strftime("%Y-%m-%d")
     summary_dir = os.path.join(workspace, "summaries", "daily")
     os.makedirs(summary_dir, exist_ok=True)
     summary_file = os.path.join(summary_dir, f"{today}.md")
 
-    t_hash = transcript_hash or file_hash(transcript_path)  # dedup key and the block's TranscriptHash
+    if transcript_hash is not None and not re.fullmatch(r"[0-9a-f]{16}", transcript_hash):
+        raise ValueError(f"transcript_hash is not a 16-hex digest: {transcript_hash!r}")
+    t_hash = file_hash(transcript_path) if transcript_hash is None else transcript_hash  # dedup key and TranscriptHash
     if t_hash in _read_text(summary_file):
         _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
         return None
