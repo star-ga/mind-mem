@@ -69,6 +69,11 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The two-process session summary test no longer fails at random. Its worker
+  rewrote the shared transcript with a truncating open, so the other process could
+  hash zero bytes, miss the dedup and write a second summary block. The worker now
+  writes the same bytes over the file without a truncation. A new test puts a
+  summary in that rewrite window on purpose.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

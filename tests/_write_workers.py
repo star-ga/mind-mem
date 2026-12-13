@@ -74,8 +74,12 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
     out: list[str | None] = []
     for i in range(writes):
         path = os.path.join(workspace, "transcripts", f"t-{tag}-{i}.jsonl")
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(f"transcript {tag} {i}\n")
+        # Two workers with one tag write the SAME bytes to ONE path. Write
+        # them over the file, never truncate it: a truncation lets the other
+        # process hash zero bytes, miss the dedup and write a second summary.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(f"transcript {tag} {i}\n".encode())
         messages = [
             {"role": "user", "content": f"We decided to ship build {tag}-{i} on friday."},
             {"role": "assistant", "content": f"OK, build {tag}-{i} ships friday; task: write notes {tag}-{i}."},
