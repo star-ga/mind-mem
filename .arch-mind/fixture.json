@@ -4,27 +4,27 @@
     "intra_package_edges": 127,
     "longest_path": 5,
     "max_mcp_tool_overlap": 2,
-    "module_count": 509,
-    "pure_modules": 359,
-    "redundancy_body_tokens": 504444,
-    "redundancy_duplicate_functions": 63,
-    "redundancy_duplicate_groups": 26,
-    "redundancy_excess": 36,
-    "redundancy_functions_analysed": 3751,
-    "redundancy_redundant_tokens": 1820,
-    "sum_abs_symbol_diffs": 2052436,
-    "sum_decision_points": 29250,
+    "module_count": 510,
+    "pure_modules": 360,
+    "redundancy_body_tokens": 505439,
+    "redundancy_duplicate_functions": 61,
+    "redundancy_duplicate_groups": 25,
+    "redundancy_excess": 34,
+    "redundancy_functions_analysed": 3764,
+    "redundancy_redundant_tokens": 1752,
+    "sum_abs_symbol_diffs": 2060776,
+    "sum_decision_points": 29298,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4141,
+    "sum_symbols": 4154,
     "total_edges": 127,
     "total_mcp_tools": 40
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 504444,
-    "functions_analysed": 3751,
+    "body_tokens_total": 505439,
+    "functions_analysed": 3764,
     "groups": [
       {
         "copies": 5,
@@ -93,7 +93,7 @@
             "path": "src/mind_mem/v4/hnsw_kind_index.py"
           },
           {
-            "line": 77,
+            "line": 78,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/kernels.py"
           },
@@ -108,7 +108,7 @@
             "path": "src/mind_mem/v4/pq.py"
           },
           {
-            "line": 366,
+            "line": 392,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/self_editing.py"
           }
@@ -229,24 +229,6 @@
         "copies": 2,
         "functions": [
           {
-            "line": 223,
-            "name": "ensure_federation_schema",
-            "path": "src/mind_mem/v4/federation.py"
-          },
-          {
-            "line": 141,
-            "name": "ensure_edit_schema",
-            "path": "src/mind_mem/v4/self_editing.py"
-          }
-        ],
-        "hash": "f48708f83cf2ab5d",
-        "redundant_tokens": 68,
-        "tokens": 68
-      },
-      {
-        "copies": 2,
-        "functions": [
-          {
             "line": 220,
             "name": "load_committed_spec",
             "path": "src/mind_mem/spec/export_asyncapi.py"
@@ -265,7 +247,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 193,
+            "line": 195,
             "name": "lineage_edge_id",
             "path": "src/mind_mem/block_lineage.py"
           },
@@ -550,12 +532,12 @@
         "tokens": 20
       }
     ],
-    "groups_total": 26,
+    "groups_total": 25,
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9964,
-    "redundant_tokens": 1820
+    "redundancy_score": 9966,
+    "redundant_tokens": 1752
   },
   "_repo_root": ".",
   "_scanner": {
@@ -585,7 +567,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1433,
+      "python": 1437,
       "rust": 0,
       "typescript": 17
     },
