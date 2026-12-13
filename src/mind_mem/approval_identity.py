@@ -36,6 +36,8 @@ Identity rules, stated once:
   :func:`bound_identity`, whatever the caller passed, and never the OS
   operator. Outside one, a library call with no approver approves as the
   bound identity, else the local OS operator.
+* The stamp is fixed at staging: a record whose stamp field holds a second
+  value is refused at every door, the operator door included.
 * Each store-level approve function refuses by itself
   (:func:`require_approval`), with the approver as an argument.
 * An outcome report is a VERIFIED actor only when its ``actor_id`` is the

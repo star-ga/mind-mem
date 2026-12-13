@@ -103,9 +103,13 @@ its rationale does not approve it.
 The identity that proposed a change cannot approve it. Every staging store has
 one writer that records the principal the transport authenticated, or the
 unattributed identity: `ProposedBy` on proposal files and relation signals,
-`metadata.proposer` on edge and entity-merge proposals. A bound caller cannot
+`metadata.proposer` on edge and entity-merge proposals, `proposed_by` on v4
+self-edits. The stamp is fixed at staging: every later change of a proposal file
+passes one rewrite that refuses a line break in any value and any change to
+`ProposedBy`, and a proposal with a second `ProposedBy` value is refused at every
+door. A bound caller cannot
 declare a different `actor_id`. `approve_apply`, `approve_edge`,
-`approve_entity_merge` and `approve_relation_signals` refuse an approver equal to
+`approve_entity_merge`, `approve_relation_signals` and `approve_edit` refuse an approver equal to
 that recorded proposer before any write, and the store-level approve functions
 refuse it by themselves. Inside a transport tool call the approver is the bound
 identity only; an unauthenticated caller approves as the blank identity, and a
@@ -116,7 +120,7 @@ operator door that the code grants by name: `mm review`, the apply CLI and
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,764 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (13,795 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

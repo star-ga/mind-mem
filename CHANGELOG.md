@@ -113,6 +113,30 @@ All notable changes to MIND-Mem are documented in this file.
   tool call the approver is the bound identity only, never the server's OS account
   or a name the caller passed. A refused `derived_from` edge never reaches the
   lineage rule above.
+- A staged proposal keeps the stamp it was staged with. `reject_proposal` wrote its
+  reason into the proposal block, and a reason with a carriage return gave the file
+  reader new `Status` and `ProposedBy` lines, so a proposer could re-stage its own
+  proposal under another stamp and approve it. Every later change of a proposal file
+  (apply, reject, rollback, defer) now passes one rewrite,
+  `proposal_sink.write_proposal_status`: it refuses a carriage return or line feed in
+  every value it writes, may not set `Status`, `ProposalId` or `ProposedBy` as an
+  annotation, and reads the result back (same blocks, the target changed only in
+  `Status` and its annotations); otherwise it writes nothing. The approval rule
+  refuses a proposal that holds a second `ProposedBy` value at every door. The
+  rollback annotation key is now `RolledBack:` (it was `Rolled_back:`, which the
+  block parser did not read as a field).
+- v4 self-edits take the same two-key rule. `propose_edit` stamps the bound principal
+  (or the unattributed identity) in a new `block_edits.proposed_by` column, added in
+  place to an older table whose rows stay unstamped; `approve_edit` refuses its
+  proposer, and an unstamped row outside the operator door, before any write. Its
+  `approver` argument now defaults to the resolved approver instead of `"system"`.
+- Every explicit lineage kind of a block pair is kept. `co_retrieval` holds one row
+  and one kind per pair, so a `derived_from` written after a `cites` on the same pair
+  was dropped and corroboration counted the derived block as a second source. A new
+  `lineage_kinds` table (seeded from the existing rows) keeps each kind of a pair;
+  corroboration, `block_lineage` with a kind filter, `lineage_adjacency` with a kind
+  filter, the contradicts-first kernel and the consolidation contradiction reader
+  read it.
 - Upgrade note: with no bound identity (the default stdio transport), no caller
   approves an unattributed proposal over MCP or REST (use `mm review`), and all
   outcome reports count as one actor. Proposals and relation signals staged before
