@@ -238,3 +238,13 @@ def test_a_reason_that_names_a_block_and_a_date_still_lands(tmp_path: Any) -> No
     path = _file(tmp_path)
     write_proposal_status(path, "P-20261212-009", "rolled_back", (("RolledBack", "now"), ("Reason", "kept T-20261205-001 on 2026-12-05")))
     assert "Reason: kept T-20261205-001 on 2026-12-05" in Path(path).read_text(encoding="utf-8")
+
+
+def test_a_staged_value_with_a_line_break_that_repeats_a_field_is_refused() -> None:
+    """A rendered value whose LF starts a second ``Status:`` line would replace the first; the sink refuses it."""
+    from mind_mem.proposal_sink import stamped_block
+
+    block = "\n[P-20261212-009]\nProposalId: P-20261212-009\nType: edit\nStatus: staged\nEvidence: x\nStatus: applied\n"
+    with pytest.raises(ValueError, match="equal to the stamp"):
+        stamped_block(block)
+    stamped_block(block.replace("Status: applied\n", ""))  # positive control

@@ -84,3 +84,25 @@ def test_the_contradiction_readers_see_a_later_contradicts_kind(ws: str) -> None
     add_block_edge(ws, B, A, "contradicts")
     with sqlite3.connect(graph_db_path(ws)) as conn:
         assert kind_pairs(conn, "contradicts") == [(B, A)]
+
+
+def test_the_consolidation_gate_sees_a_contradiction_written_after_a_cites(ws: str) -> None:
+    from mind_mem.consolidation_maturity_gate import collect_contradicted_block_ids
+
+    add_block_edge(ws, B, A, "cites")
+    assert not {A, B} & collect_contradicted_block_ids(ws)  # positive control: cites is no contradiction
+    add_block_edge(ws, B, A, "contradicts")
+    assert {A, B} <= collect_contradicted_block_ids(ws)
+
+
+def test_the_contradicts_first_kernel_sees_a_contradiction_written_after_a_cites(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.v4 import kernels
+    from mind_mem.v4.cognitive_kernel import KernelHit, KernelKind, KernelResult
+
+    base = KernelResult(kernel=KernelKind.DEFAULT, hits=[KernelHit(block_id=A, score=0.5, reason="b"), KernelHit("C-1", 0.4, "b")])
+    monkeypatch.setattr(kernels, "_base_kernel", lambda *a, **k: base)
+    add_block_edge(ws, B, A, "cites")
+    assert kernels.contradicts_first_kernel(ws, "tool").metadata == {"contradicts_count": 0}  # positive control
+    add_block_edge(ws, B, A, "contradicts")
+    out = kernels.contradicts_first_kernel(ws, "tool")
+    assert out.metadata == {"contradicts_count": 2} and out.hits[0].block_id == A and out.hits[0].score == 1.5
