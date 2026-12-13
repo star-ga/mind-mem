@@ -155,9 +155,8 @@ def proposer_stamp() -> dict[str, str]:
 
 
 def stamp_graph_proposer(metadata: Optional[Mapping[str, Any]]) -> dict[str, Any]:
-    """*metadata* with :data:`GRAPH_PROPOSER_KEY` set from :func:`proposer_stamp`; a caller-supplied one is dropped."""
-    meta = {key: value for key, value in dict(metadata or {}).items() if key != GRAPH_PROPOSER_KEY}
-    return {**meta, GRAPH_PROPOSER_KEY: proposer_stamp()[PROPOSER_FIELD]}
+    """*metadata* with :data:`GRAPH_PROPOSER_KEY` set from :func:`proposer_stamp`; a caller-supplied one is replaced."""
+    return {**dict(metadata or {}), GRAPH_PROPOSER_KEY: proposer_stamp()[PROPOSER_FIELD]}
 
 
 def is_verified_actor(actor_id: Any) -> bool:

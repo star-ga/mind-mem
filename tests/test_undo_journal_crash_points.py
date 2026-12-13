@@ -51,7 +51,7 @@ def _stage(ws: str, ops: tuple[tuple[str, str, str], ...] = ((CORPUS, R1, "c1"),
     full = [{"op": "append_list_item", "file": f, "target": t, "list": "Lineage", "item": i} for f, t, i in ops]
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": R1, "Ops": full})
     lines = [f"[{pid}]", f"ProposalId: {pid}", "Type: edit", f"TargetBlock: {R1}", "Risk: low", "Status: staged", "Evidence:"]
-    lines += ["- crash points", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:"]
+    lines += ["- crash points", "Rollback: undo journal", "ProposedBy: test-proposer", f"Fingerprint: {fingerprint}", "Ops:"]
     for where, target, item in ops:
         lines += ["- op: append_list_item", f"  file: {where}", f"  target: {target}", "  list: Lineage", f"  item: {item}"]
     lines += ["FilesTouched:", *sorted({f"- {where}" for where, _t, _i in ops}), "Sources:", "- crash points", "", "---", ""]
