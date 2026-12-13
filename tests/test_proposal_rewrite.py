@@ -103,6 +103,15 @@ def _file(tmp_path: Any, text: str = BLOCK + OTHER) -> str:
 
 class TestTheOneRewrite:
     @pytest.mark.parametrize(
+        ("annotations", "continuation"),
+        [((("Reason", "x\rmore"),), ()), ((("Reason", "x\nmore"),), ()), ((("Reason", "x"),), ("y\rz",)), ((("Reason", "x"),), ("y\nz",))],
+    )
+    def test_a_harmless_line_break_is_refused_too(self, tmp_path: Any, annotations: Any, continuation: Any) -> None:
+        path = _file(tmp_path)
+        with pytest.raises(ValueError, match="carriage return or a line feed"):
+            write_proposal_status(path, "P-20261212-009", "rejected", annotations, continuation)
+
+    @pytest.mark.parametrize(
         ("status", "annotations", "continuation"),
         [
             ("rejected\rStatus: staged", (), ()),
