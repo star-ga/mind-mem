@@ -112,26 +112,55 @@ class TestTheOneRewrite:
             write_proposal_status(path, "P-20261212-009", "rejected", annotations, continuation)
 
     @pytest.mark.parametrize(
-        ("status", "annotations", "continuation"),
+        ("status", "annotations", "continuation", "match"),
         [
-            ("rejected\rStatus: staged", (), ()),
-            ("rejected\n", (), ()),
-            ("rejected", (("Reason", "x\rProposedBy: bob"),), ()),
-            ("rejected", (("Reason", "x\nProposedBy: bob"),), ()),
-            ("rejected", (("Rejected\r", "now"),), ()),
-            ("rejected", (("Reason", "x"),), ("y\rProposedBy: bob",)),
-            ("rejected", (("Reason", "x"),), ("y\nProposedBy: bob",)),
-            ("rejected", (("ProposedBy", "bob"),), ()),
-            ("rejected", (("ProposalId", "P-1"),), ()),
-            ("rejected", (("Status", "staged"),), ()),
-            ("Rejected", (), ()),
+            ("rejected\rStatus: staged", (), (), "line feed"),
+            ("rejected\n", (), (), "line feed"),
+            ("rejected", (("Reason", "x\rProposedBy: bob"),), (), "line feed"),
+            ("rejected", (("Reason", "x\nProposedBy: bob"),), (), "line feed"),
+            ("rejected", (("Rejected\r", "now"),), (), "may not use the key"),
+            ("rejected", (("reason", "lower-case key"),), (), "may not use the key"),
+            ("rejected", (("Reason", "x"),), ("y\rProposedBy: bob",), "line feed"),
+            ("rejected", (("Reason", "x"),), ("y\nProposedBy: bob",), "line feed"),
+            ("rejected", (("ProposedBy", "bob"),), (), "may not use the key"),
+            ("rejected", (("ProposalId", "P-1"),), (), "may not use the key"),
+            ("rejected", (("Status", "staged"),), (), "may not use the key"),
+            ("Rejected", (), (), "lower-case letters"),
         ],
     )
-    def test_each_unsafe_value_is_refused(self, tmp_path: Any, status: str, annotations: Any, continuation: Any) -> None:
+    def test_each_unsafe_value_is_refused(self, tmp_path: Any, status: str, annotations: Any, continuation: Any, match: str) -> None:
         path = _file(tmp_path)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=match):
             write_proposal_status(path, "P-20261212-009", status, annotations, continuation)
         assert Path(path).read_text(encoding="utf-8") == BLOCK + OTHER
+
+    @pytest.mark.parametrize(
+        ("edit", "match"),
+        [
+            (lambda t: t.replace("ProposedBy: alice", "ProposedBy: bob"), "may not change"),
+            (lambda t: t.replace("Type: edit", "Type: edit\nProposedBy: bob"), "may not change"),
+            (lambda t: t.replace("ProposedBy: bob", "ProposedBy: carol"), "may not change"),
+            (lambda t: t.replace(OTHER, ""), "keep every block"),
+            (lambda t: t.replace("Status: rejected", "Status: staged", 1), "with Status: rejected"),
+            (lambda t: t + BLOCK.replace("[P-20261212-009]", "\n[P-20261212-011]").replace("staged", "rejected"), "keep every block"),
+        ],
+    )
+    def test_the_rewrite_check_refuses_every_other_change(self, edit: Any, match: str) -> None:
+        """The check the rewrite runs before and after it writes, given a result that changed something else."""
+        from mind_mem.proposal_sink import _check_rewrite
+
+        before = BLOCK + OTHER
+        after = before.replace("Status: staged", "Status: rejected", 1)
+        _check_rewrite(before, after, "P-20261212-009", "rejected", frozenset({"Status"}))  # positive control
+        with pytest.raises(ValueError, match=match):
+            _check_rewrite(before, edit(after), "P-20261212-009", "rejected", frozenset({"Status"}))
+
+    def test_the_rewrite_check_needs_exactly_one_target(self) -> None:
+        from mind_mem.proposal_sink import _check_rewrite
+
+        twice = BLOCK + "\n" + BLOCK.replace("[P-20261212-009]", "[P-20261212-012]")
+        with pytest.raises(ValueError, match="exactly one block"):
+            _check_rewrite(twice, twice.replace("staged", "rejected"), "P-20261212-009", "rejected", frozenset({"Status"}))
 
     def test_a_safe_rewrite_changes_only_the_status_and_its_annotations(self, tmp_path: Any) -> None:
         from mind_mem.block_parser import parse_file
