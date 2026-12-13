@@ -53,6 +53,15 @@ class TestStampedBlock:
             stamped_block(text)
 
 
+def test_the_graph_stamp_drops_a_caller_supplied_proposer() -> None:
+    from mind_mem.approval_identity import stamp_graph_proposer
+
+    assert stamp_graph_proposer({"proposer": "carol", "derives_from": ["D-1"]}) == {"derives_from": ["D-1"]}
+    with bind_current_agent("alice"):
+        assert stamp_graph_proposer({"proposer": "carol"}) == {"proposer": "alice"}
+    assert stamp_graph_proposer(None) == {}
+
+
 def _appends_to_a_proposal_file(func: ast.AST) -> bool:
     """True when *func* opens a file for append and names a proposal file or path."""
     names = {n.id for n in ast.walk(func) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(func) if isinstance(n, ast.Attribute)}
