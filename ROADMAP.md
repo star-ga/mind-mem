@@ -7719,3 +7719,12 @@ Status: P0 research applicability review / NOT_RUN. Extend existing bounded rese
 Extend existing governed institutional learning and epistemic provenance for authorized research-workflow records: preserve hypothesis, exact baseline, attempted changes, costs, counterexamples, negative results, verification scope and supersession. Treat generated improvement claims as candidates; common-source agreement and repeated experiments without independent controls are not new evidence. Test stale, conflicting and incomplete records and retention of failed experiments. Preserve the absolute 100% applicable benchmark/category/gate research objective, existing no-regression requirements and independent admission; no autonomous training or policy changes.
 
 Acceptance: pinned rights-cleared sources, declared assumptions and uncertainty, frozen independent fixtures and matched resource budgets; report negative results, actual costs, explicit unknowns and reproducible evidence. Verify bounded operation, stop/refusal and independent approval where applicable; no automatic self-modification, permission expansion or acceptance-policy weakening. Pure MIND for new owned implementation/tests where supported; record prerequisites. Roadmap only; no implementation, training, spending, deployment or release change authorized.
+
+
+## Session and execution interoperability qualification (2026-12-12)
+
+Status: P0 research/review candidate; NOT_RUN. Source: External open-source prior art; verify exact revision, rights and dependencies.
+
+Owned work: Extend existing session-lineage and context-custody contracts for persistent structured sessions, forks, recovery, provider-neutral transcript metadata, scoped retrieval, acknowledgement and provenance. Test deleted parents, interrupted writes, duplicate events, access revocation, stale context, secret redaction and replay; distinguish agent reports from admitted evidence. No second memory engine, new policy authority or unrestricted transcript export.
+
+Acceptance: inventory and fold into canonical owners; pinned rights-cleared sources and fixtures, matched baseline, independent positive and negative controls, measured latency/cost/duplicate effects and explicit unknowns. Pure MIND for eligible new owned implementation/tests; name missing prerequisites and isolate external adapters. Roadmap only: no implementation, external API invocation, spend, training, deployment, permission expansion or release change authorized. Existing owner freezes, verification and claims gates prevail.
