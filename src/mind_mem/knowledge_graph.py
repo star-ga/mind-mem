@@ -1235,8 +1235,7 @@ class KnowledgeGraph:
         it resolves both endpoints and delegates to :meth:`add_edge`
         (idempotent), then marks the proposal ``applied``. Approving an
         already-applied proposal re-commits idempotently. A ``rejected``
-        proposal cannot be approved, and :class:`PermissionError` refuses an
-        *approver* who is the stamped proposer (``require_approval``).
+        proposal cannot be approved; :class:`PermissionError` refuses a self-approval.
 
         Provenance: the committed edge is stamped ``metadata.origin =
         "hitl_approved"``, apart from a direct admin-scoped :meth:`add_edge`
