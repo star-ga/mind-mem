@@ -253,7 +253,7 @@ def approve_edge(proposal_id: str) -> str:
                 "source_block_id": prop.source_block_id,
             },
         ):
-            edge = kg.approve_edge(pid)
+            edge = kg.approve_edge(pid, approver=bound_identity())
     except KeyError as exc:
         return json.dumps({"error": f"unknown edge proposal: {exc}"})
     except ValueError as exc:
@@ -545,7 +545,7 @@ def approve_entity_merge(proposal_id: str) -> str:
                 "loser_id": proposal.loser_id,
             },
         ):
-            updated = kg.approve_entity_merge(pid)
+            updated = kg.approve_entity_merge(pid, approver=bound_identity())
     except (EntityMergeError, KeyError, ValueError, GovernanceBypassError) as exc:
         return json.dumps({"error": str(exc)})
     finally:

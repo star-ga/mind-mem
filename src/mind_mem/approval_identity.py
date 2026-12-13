@@ -13,8 +13,11 @@ The proposer identity comes from the TRANSPORT, never from the caller:
   ``ActorId`` stays what the caller declared and is never read by the check.
 * A caller bound as one principal cannot declare a different
   ``actor_id`` (:func:`declared_actor` refuses it).
-* Graph proposals carry the same stamp as ``metadata.proposer``, written
-  by the graph store itself (:func:`stamp_graph_proposer`).
+* Graph proposals carry the same stamp as ``metadata.proposer``
+  (:data:`GRAPH_PROPOSER_KEY`), written by the graph store itself
+  (:func:`stamp_graph_proposer`), and relation signals carry
+  ``ProposedBy`` from the same sink. Every store writes the key, the
+  unattributed identity when unbound, so a missing key means legacy.
 
 Identity rules, stated once:
 
@@ -24,13 +27,17 @@ Identity rules, stated once:
   (``"anonymous"``) are the same blank identity: the absence of a name.
 * A proposal stamped with the blank identity is refused only when the
   approver is that same blank identity. A named approver may approve it.
-* A proposal with NO ``ProposedBy`` field was not staged by the sink (a
-  legacy or hand-written proposal): only an operator door approves it
-  (:func:`approver_and_door`), never a transport caller.
-* A transport call (MCP, REST) approves as the identity the transport
-  bound, or as the blank identity when it bound none. A direct in-process
-  or CLI call with no bound identity approves as the local OS operator,
-  and so does the ``mm review`` operator door (:func:`approving_as`).
+* A proposal with NO stamp key was not staged by the sink (a legacy or
+  hand-written proposal): only an operator door approves it. The operator
+  door is a positive grant only (:func:`approving_as`: ``mm review``, the
+  apply and graph-backfill CLIs); no caller is inferred to be one.
+* Inside a transport tool call (:func:`transport_call`, entered once at the
+  MCP tool dispatch that REST and gRPC reach too) the approver is
+  :func:`bound_identity`, whatever the caller passed, and never the OS
+  operator. Outside one, a library call with no approver approves as the
+  bound identity, else the local OS operator.
+* Each store-level approve function refuses by itself
+  (:func:`require_approval`), with the approver as an argument.
 * An outcome report is a VERIFIED actor only when its ``actor_id`` is the
   bound principal (:func:`is_verified_actor`); any other declared actor
   counts as the one blank actor.
@@ -51,9 +58,9 @@ from typing import Any, Optional
 from .audit_context import UNATTRIBUTED, current_agent_id, current_audit_context
 
 __all__ = [
+    "GRAPH_PROPOSER_KEY",
     "PROPOSER_FIELD",
     "approval_refusal",
-    "approver_and_door",
     "approving_as",
     "bound_identity",
     "bound_principal",
@@ -62,14 +69,19 @@ __all__ = [
     "identity_of",
     "is_verified_actor",
     "local_operator",
+    "in_transport",
     "proposer_stamp",
+    "require_approval",
     "resolve_approver",
     "self_approval_refusal",
     "stamp_graph_proposer",
+    "transport_call",
 ]
 
 #: The proposal field the staging code writes the transport-bound proposer to.
 PROPOSER_FIELD = "ProposedBy"
+#: The ``metadata`` key the graph store writes the transport-bound proposer to.
+GRAPH_PROPOSER_KEY = "proposer"
 
 
 def _identity(value: Any) -> str:
@@ -85,6 +97,23 @@ def identity_of(value: Any) -> str:
 
 #: The approver an operator door named for the approvals in its scope.
 _DOOR_APPROVER: ContextVar[str] = ContextVar("mind_mem_door_approver", default="")
+#: True inside one transport tool call (set once, at the MCP tool dispatch).
+_IN_TRANSPORT: ContextVar[bool] = ContextVar("mind_mem_in_transport", default=False)
+
+
+@contextmanager
+def transport_call() -> Iterator[None]:
+    """Mark the block as one transport tool call: the approver is :func:`bound_identity` only."""
+    token = _IN_TRANSPORT.set(True)
+    try:
+        yield
+    finally:
+        _IN_TRANSPORT.reset(token)
+
+
+def in_transport() -> bool:
+    """True inside :func:`transport_call`."""
+    return _IN_TRANSPORT.get()
 
 
 @contextmanager
@@ -126,10 +155,9 @@ def proposer_stamp() -> dict[str, str]:
 
 
 def stamp_graph_proposer(metadata: Optional[Mapping[str, Any]]) -> dict[str, Any]:
-    """*metadata* with ``proposer`` set from the bound principal; a caller-supplied one is dropped."""
-    meta = {key: value for key, value in dict(metadata or {}).items() if key != "proposer"}
-    principal = bound_principal()
-    return {**meta, "proposer": principal} if principal else meta
+    """*metadata* with :data:`GRAPH_PROPOSER_KEY` set from :func:`proposer_stamp`; a caller-supplied one is dropped."""
+    meta = {key: value for key, value in dict(metadata or {}).items() if key != GRAPH_PROPOSER_KEY}
+    return {**meta, GRAPH_PROPOSER_KEY: proposer_stamp()[PROPOSER_FIELD]}
 
 
 def is_verified_actor(actor_id: Any) -> bool:
@@ -169,13 +197,14 @@ def local_operator() -> str:
 def resolve_approver(approver: Optional[str] = None, agent_id: Optional[str] = None) -> str:
     """The identity approving this call.
 
-    Precedence: an explicit *approver*, else the ACL *agent_id*, else the
-    identity a transport bound (:func:`bound_identity`), else the local OS
-    operator of an in-process or CLI call (:func:`local_operator`). A
-    transport (MCP, REST) passes :func:`bound_identity` explicitly, so an
-    unidentified remote caller approves as the blank identity, never as
-    the server's OS account.
+    Inside a transport tool call (:func:`in_transport`): :func:`bound_identity`
+    only, so an unidentified remote caller approves as the blank identity,
+    never as the server's OS account or a name it passed. Elsewhere: an
+    explicit *approver*, else the ACL *agent_id*, else :func:`bound_identity`,
+    else the local OS operator (:func:`local_operator`).
     """
+    if in_transport():
+        return bound_identity()
     if approver is not None:
         return str(approver).strip()
     if agent_id:
@@ -198,38 +227,30 @@ def self_approval_refusal(proposer: Any, approver: Any, proposal_id: Any) -> Opt
     return f"Self-approval refused: {named} proposed {proposal_id or '?'}; a different identity must approve it"
 
 
-def approver_and_door(approver: Optional[str] = None, agent_id: Optional[str] = None) -> tuple[str, bool]:
-    """``(identity approving, True when this is an operator door)``.
+def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any = None, *, field: str = PROPOSER_FIELD) -> Optional[str]:
+    """The one approval rule of every staging store: :func:`self_approval_refusal` on the stamp *field*.
 
-    An operator door is ``mm review`` (:func:`approving_as`) or a direct
-    in-process / CLI call with no transport identity. A transport passes an
-    explicit *approver* and is never an operator door on its own.
+    *record* is a staged proposal (``ProposedBy``), a relation signal
+    (``ProposedBy``) or graph proposal metadata (:data:`GRAPH_PROPOSER_KEY`).
+    A record with no *field* was not staged by a stamping writer; it is
+    refused unless an operator door (:func:`approving_as`) is active.
     """
-    in_process = approver is None and agent_id is None and not bound_principal()
-    return resolve_approver(approver, agent_id), bool(_DOOR_APPROVER.get()) or in_process
-
-
-def approval_refusal(proposal: Mapping[str, Any], approver: str, *, operator_door: Optional[bool] = None) -> Optional[str]:
-    """:func:`self_approval_refusal` for a staged proposal: reads only :data:`PROPOSER_FIELD`.
-
-    A proposal with no :data:`PROPOSER_FIELD` was not staged by the sink;
-    it is refused unless *operator_door* (default: an :func:`approving_as`
-    block is active).
-    """
-    if PROPOSER_FIELD not in proposal and not (bool(_DOOR_APPROVER.get()) if operator_door is None else operator_door):
+    record = record if isinstance(record, Mapping) else {}
+    pid = proposal_id or record.get("ProposalId")
+    if field not in record and not _DOOR_APPROVER.get():
         return (
-            f"Unstamped proposal refused: {proposal.get('ProposalId') or '?'} has no {PROPOSER_FIELD} field "
+            f"Unstamped proposal refused: {pid or '?'} has no {field} field "
             "(legacy or hand-written); approve it through the operator door (mm review) or the local CLI"
         )
-    return self_approval_refusal(proposal.get(PROPOSER_FIELD), approver, proposal.get("ProposalId"))
+    return self_approval_refusal(record.get(field), approver, pid)
 
 
 def graph_approval_refusal(metadata: Any, approver: str, proposal_id: str) -> Optional[str]:
-    """:func:`self_approval_refusal` for a graph proposal: reads ``metadata.proposer``.
+    """:func:`approval_refusal` for a graph proposal: reads ``metadata`` :data:`GRAPH_PROPOSER_KEY`."""
+    return approval_refusal(metadata, approver, proposal_id, field=GRAPH_PROPOSER_KEY)
 
-    The graph store stamps ``proposer`` from the bound principal only
-    (:func:`stamp_graph_proposer`); an unbound proposal has none and is the
-    blank identity.
-    """
-    proposer = metadata.get("proposer") if isinstance(metadata, Mapping) else None
-    return self_approval_refusal(proposer, approver, proposal_id)
+
+def require_approval(record: Any, approver: Optional[str], proposal_id: str, *, field: str = PROPOSER_FIELD) -> None:
+    """Raise :class:`PermissionError` when :func:`approval_refusal` refuses *approver* (resolved by :func:`resolve_approver`)."""
+    if refusal := approval_refusal(record, resolve_approver(approver), proposal_id, field=field):
+        raise PermissionError(refusal)

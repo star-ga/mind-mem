@@ -230,12 +230,15 @@ class TestUnstampedProposal:
             ok, message = apply_proposal(ws, PROPOSAL_ID)
         assert ok is False and "Unstamped proposal refused" in message
 
-    def test_the_local_cli_approves_it(self, make_ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        import mind_mem.approval_identity as approval_identity
+    def test_the_local_cli_grant_approves_it_and_no_grant_refuses(self, make_ws: Any) -> None:
+        """The operator door is a positive grant (the apply CLI wraps its call); a plain library call is not one."""
+        from mind_mem.approval_identity import approving_as, local_operator
 
-        monkeypatch.setattr(approval_identity.getpass, "getuser", lambda: "operator-local")
         ws = make_ws(None)
         ok, message = apply_proposal(ws, PROPOSAL_ID)
+        assert ok is False and "Unstamped proposal refused" in message
+        with approving_as(local_operator() or "operator-local"):
+            ok, message = apply_proposal(ws, PROPOSAL_ID)
         assert ok is True, message
         assert _target_status(ws) == "superseded"
 

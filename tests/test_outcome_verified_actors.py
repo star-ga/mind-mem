@@ -17,7 +17,7 @@ from mind_mem.audit_context import bind_current_agent
 from mind_mem.calibration import CalibrationManager
 from mind_mem.init_workspace import init
 from mind_mem.mcp.infra.workspace import use_workspace
-from mind_mem.outcome_actors import counted_actor, init_outcome_schema
+from mind_mem.outcome_actors import _counted_actor, init_outcome_schema
 from mind_mem.outcome_attribution import report_outcome
 
 _ID = "D-20261212-101"
@@ -133,4 +133,4 @@ def test_an_older_table_gains_the_column_and_its_rows_stay_unverified(tmp_path: 
     ],
 )
 def test_counted_actor(actor: str, verified: bool, counted: str) -> None:
-    assert counted_actor(actor, verified) == counted
+    assert _counted_actor(actor, verified) == counted

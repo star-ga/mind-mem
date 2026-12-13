@@ -1,10 +1,10 @@
 """Separation of duties on the graph doors: a proposer never approves its own proposal.
 
 ``propose_edge`` and ``propose_entity_merge`` stamp ``metadata.proposer``
-from the authenticated principal; ``stage_relation_signals`` stamps the
-bound principal as the signal's ``ActorId``. ``approve_edge``,
-``approve_entity_merge`` and ``approve_relation_signals`` refuse an
-approver equal to that stamp, before any write.
+from the authenticated principal; a relation signal carries ``ProposedBy``
+from the proposal sink. ``approve_edge``, ``approve_entity_merge`` and
+``approve_relation_signals`` refuse an approver equal to that stamp,
+before any write.
 """
 
 from __future__ import annotations

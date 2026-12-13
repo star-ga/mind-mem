@@ -27,7 +27,7 @@ from .approval_identity import identity_of
 from .calibration import _init_calibration_schema
 from .outcome_attribution import OutcomeSignal, is_corroborated
 
-__all__ = ["ANONYMOUS_ACTOR", "ActorOutcomeSignal", "counted_actor", "init_outcome_schema", "read_actor_signals"]
+__all__ = ["ANONYMOUS_ACTOR", "ActorOutcomeSignal", "init_outcome_schema", "read_actor_signals"]
 
 #: The identity every unverified or blank report shares.
 ANONYMOUS_ACTOR = "anonymous"
@@ -47,7 +47,7 @@ def init_outcome_schema(conn: sqlite3.Connection) -> None:
         conn.commit()
 
 
-def counted_actor(actor_id: Any, verified: bool) -> str:
+def _counted_actor(actor_id: Any, verified: bool) -> str:
     """The identity a report counts as: its normalised actor when verified, else :data:`ANONYMOUS_ACTOR`."""
     return (identity_of(actor_id) if verified else "") or ANONYMOUS_ACTOR
 
@@ -104,7 +104,7 @@ def read_actor_signals(
     tally: dict[str, dict[str, tuple[int, frozenset[str]]]] = {}
     for block_id, outcome, actor_id, is_verified, count in rows:
         total, actors = tally.setdefault(block_id, {}).get(outcome, (0, frozenset()))
-        tally[block_id][outcome] = (total + int(count), actors | {counted_actor(actor_id, bool(is_verified))})
+        tally[block_id][outcome] = (total + int(count), actors | {_counted_actor(actor_id, bool(is_verified))})
     rows_by_block = {
         block_id: {outcome: (clamp(total), clamp(len(actors))) for outcome, (total, actors) in bucket.items()}
         for block_id, bucket in tally.items()

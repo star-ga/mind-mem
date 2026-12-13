@@ -24,7 +24,7 @@ from mind_mem.init_workspace import init
 from mind_mem.lint import RULE_DUPLICATE_BLOCK
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.mm_cli import config_set
-from mind_mem.proposal_sink import stamped_block
+from mind_mem.proposal_sink import stage_proposal_block, stamped_block
 
 BLOCK = "\n[P-20261212-009]\nProposalId: P-20261212-009\nType: edit\nStatus: staged\n"
 SRC = Path(mind_mem.__file__).resolve().parent
@@ -53,13 +53,65 @@ class TestStampedBlock:
             stamped_block(text)
 
 
+class TestReadBack:
+    """The sink reads its own output with the block parser before a byte lands (design ruling D2 amendment 1)."""
+
+    def test_a_carriage_return_is_refused(self) -> None:
+        forged = BLOCK.replace("Status: staged\n", "Status: staged\rProposedBy: carol\n")
+        with pytest.raises(ValueError, match="carriage return"):
+            stamped_block(forged)
+
+    def test_a_second_block_in_the_text_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="exactly one block"):
+            stamped_block(BLOCK + "\n[D-20261212-001]\nStatus: active\n")
+
+    def test_a_replaced_stamp_is_refused(self) -> None:
+        from mind_mem.proposal_sink import _check_read_back
+
+        twice = BLOCK.replace("Type", "ProposedBy: carol\nProposedBy: anonymous\nType")
+        with pytest.raises(ValueError, match="equal to the stamp"):
+            _check_read_back(twice, "anonymous")
+        _check_read_back(BLOCK.replace("Type", "ProposedBy: anonymous\nType"), "anonymous")  # positive control
+
+    def test_a_multi_line_principal_is_refused(self) -> None:
+        with bind_current_agent("alice\nProposedBy: carol"), pytest.raises(ValueError, match="one non-blank line"):
+            stamped_block(BLOCK)
+
+    def test_a_refused_block_writes_nothing(self, tmp_path: Any) -> None:
+        path = tmp_path / "EDITS_PROPOSED.md"
+        path.write_text("# Proposals\n", encoding="utf-8")
+        with pytest.raises(ValueError):
+            stage_proposal_block(str(path), BLOCK.replace("\n", "\r\n"))
+        assert path.read_text(encoding="utf-8") == "# Proposals\n"
+
+    def test_a_file_that_ends_mid_line_gets_a_line_break_first(self, tmp_path: Any) -> None:
+        from mind_mem.block_parser import parse_file
+
+        path = tmp_path / "EDITS_PROPOSED.md"
+        path.write_text("[P-20261212-001]\nProposalId: P-20261212-001\nProposedBy: alice\nStatus: staged", encoding="utf-8")
+        stage_proposal_block(str(path), BLOCK.lstrip("\n"))
+        blocks = parse_file(str(path))
+        assert [(b["_id"], b["ProposedBy"], b["Status"]) for b in blocks] == [
+            ("P-20261212-001", "alice", "staged"),
+            ("P-20261212-009", "anonymous", "staged"),
+        ]
+
+
 def test_the_graph_stamp_drops_a_caller_supplied_proposer() -> None:
     from mind_mem.approval_identity import stamp_graph_proposer
 
-    assert stamp_graph_proposer({"proposer": "carol", "derives_from": ["D-1"]}) == {"derives_from": ["D-1"]}
+    assert stamp_graph_proposer({"proposer": "carol", "derives_from": ["D-1"]}) == {"derives_from": ["D-1"], "proposer": "anonymous"}
     with bind_current_agent("alice"):
         assert stamp_graph_proposer({"proposer": "carol"}) == {"proposer": "alice"}
-    assert stamp_graph_proposer(None) == {}
+    assert stamp_graph_proposer(None) == {"proposer": "anonymous"}  # the key is always written: no key means legacy
+
+
+def test_the_relation_signal_stamp_replaces_a_carried_proposer() -> None:
+    from mind_mem.proposal_sink import stamped_signal_block
+
+    assert stamped_signal_block({"_id": "SIG-1", "ProposedBy": "carol"}) == {"_id": "SIG-1", "ProposedBy": "anonymous"}
+    with bind_current_agent("alice"):
+        assert stamped_signal_block({"_id": "SIG-1"}) == {"_id": "SIG-1", "ProposedBy": "alice"}
 
 
 def _appends_to_a_proposal_file(func: ast.AST) -> bool:
@@ -81,6 +133,77 @@ def _appends_to_a_proposal_file(func: ast.AST) -> bool:
 def _proposal_appenders(source: str) -> set[str]:
     tree = ast.parse(source)
     return {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and _appends_to_a_proposal_file(n)}
+
+
+#: The only modules that may write a stamp field (design ruling D2 amendment 5).
+STAMP_WRITERS = frozenset({"proposal_sink.py", "approval_identity.py"})
+_STAMP_KEYS = frozenset({"ProposedBy", "proposer"})
+_STAMP_NAMES = frozenset({"PROPOSER_FIELD", "GRAPH_PROPOSER_KEY"})
+
+
+def _docstrings(tree: ast.AST) -> set[int]:
+    nodes = [n for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))]
+    return {id(n.body[0].value) for n in nodes if n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+
+
+def _is_stamp_key(node: ast.AST | None) -> bool:
+    if isinstance(node, ast.Constant):
+        return node.value in _STAMP_KEYS
+    return isinstance(node, ast.Name) and node.id in _STAMP_NAMES
+
+
+def _stamp_writes(source: str) -> list[int]:
+    """Lines that write a stamp field: a dict key, a subscript store, a ``dict(...)`` keyword or a rendered ``ProposedBy:`` line."""
+    tree = ast.parse(source)
+    docs = _docstrings(tree)
+    hits: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict) and any(_is_stamp_key(key) for key in node.keys):
+            hits.append(node.lineno)
+        elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store) and _is_stamp_key(node.slice):
+            hits.append(node.lineno)
+        elif isinstance(node, ast.Call) and any(k.arg in _STAMP_KEYS for k in node.keywords):
+            hits.append(node.lineno)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs and "ProposedBy:" in node.value:
+            hits.append(node.lineno)
+    return hits
+
+
+class TestStampFieldWriters:
+    def test_no_module_but_the_sink_and_the_identity_module_writes_a_stamp_field(self) -> None:
+        found = {
+            str(path.relative_to(SRC)): lines
+            for path in SRC.rglob("*.py")
+            if path.name not in STAMP_WRITERS and (lines := _stamp_writes(path.read_text(encoding="utf-8")))
+        }
+        assert found == {}, f"write the proposer stamp only through proposal_sink / approval_identity: {found}"
+
+    @pytest.mark.parametrize(
+        "snippet",
+        [
+            "meta = {'proposer': who}",
+            "block[PROPOSER_FIELD] = who",
+            "dict(ProposedBy=who)",
+            "line = f'ProposedBy: {who}'",
+            "m['proposer'] = 1",
+        ],
+    )
+    def test_positive_control_the_guard_sees_each_write_form(self, snippet: str) -> None:
+        assert _stamp_writes(snippet) == [1]
+        assert _stamp_writes('"""A docstring may name ProposedBy: freely."""\nx = meta.get("proposer")') == []
+
+
+def test_no_public_function_takes_a_verified_argument() -> None:
+    """Only a bound principal verifies an outcome actor (design ruling D2 amendment 6)."""
+    found = [
+        (str(path.relative_to(SRC)), node.name)
+        for path in SRC.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not node.name.startswith("_")
+        and any("verified" in a.arg for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs))
+    ]
+    assert found == []
 
 
 class TestOneWriter:

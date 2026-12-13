@@ -92,28 +92,34 @@ All notable changes to MIND-Mem are documented in this file.
   Identities fold after strip and casefold. Row counts and the utility factor are
   unchanged (`mind_mem.outcome_actors`). The MCP `report_outcome` tool refuses a bound
   caller's `actor_id` that names another identity.
-- The approver of a proposal must differ from its proposer. Every staged proposal is
-  now written by one sink (`mind_mem.proposal_sink`), which stamps a `ProposedBy`
-  field from the principal the transport bound, or the unattributed identity, on
-  every door (`propose_update` with `supersedes`, `propose_slot_update`,
-  `lint_autofix`, scan proposals, import releases); a CI test walks the live tool
-  registry so a new staging door without the stamp fails. A bound caller that
-  declares a different `actor_id` is refused before any write. `apply_proposal` and
-  `approve_apply` refuse an approval by the `ProposedBy` identity (compared after
-  strip and casefold) with an explicit `Self-approval refused` error, before any
-  write; the caller-declared `ActorId` is never read by this check. A blank stamp is
-  refused only when the approver is that same blank identity. A proposal with no
-  `ProposedBy` field (legacy or hand-written) is approved only through an operator
-  door (`mm review` or the local CLI), never by a transport caller. `approve_apply`
-  approves as the identity the transport bound, or as the blank identity when it
-  bound none; the local CLI and the `mm review` door approve as the local OS
-  operator. A new
-  `approver` argument of `apply_proposal` names the approver explicitly
-  (`mind_mem.approval_identity`). The graph doors apply the same rule:
-  `approve_edge` and `approve_entity_merge` refuse the principal in the proposal's
-  `metadata.proposer`, which the graph store now stamps itself, and `graph_ingest.approve_relation_signals` (new `approver`
-  argument) refuses the principal stamped on the relation signal, each before any
-  write; a refused `derived_from` edge never reaches the lineage rule above.
+- The approver of a proposal must differ from its proposer. Each staging store now
+  has one writer that stamps the principal the transport bound, or the unattributed
+  identity: `mind_mem.proposal_sink` writes `ProposedBy` on every staged proposal
+  (`propose_update` with `supersedes`, `propose_slot_update`, `lint_autofix`, scan
+  proposals, import releases) and on relation signals, and reads its own output back
+  before a byte lands (one block, one `ProposalId`, one `ProposedBy`, no replaced
+  value); the graph store writes `metadata.proposer` on edge and entity-merge
+  proposals. A CI test walks the live tool registry, so a new staging or approval
+  door without its driver fails. A bound caller that declares a different
+  `actor_id` is refused before any write. `apply_proposal`, `approve_apply`,
+  `KnowledgeGraph.approve_edge`, `KnowledgeGraph.approve_entity_merge` (new
+  `approver` argument on each) and `graph_ingest.approve_relation_signals` refuse
+  an approval by the stamped identity (compared after strip and casefold) with an
+  explicit `Self-approval refused` error, before any write; the caller-declared
+  `ActorId` is never read. A blank stamp is refused only when the approver is that
+  same blank identity. A record with no stamp (legacy or hand-written) is approved
+  only through an operator door granted by name (`mind_mem.approval_identity.approving_as`:
+  `mm review`, the apply CLI, `mm graph-backfill --approve`). Inside a transport
+  tool call the approver is the bound identity only, never the server's OS account
+  or a name the caller passed. A refused `derived_from` edge never reaches the
+  lineage rule above.
+- Upgrade note: with no bound identity (the default stdio transport), no caller
+  approves an unattributed proposal over MCP or REST (use `mm review`), and all
+  outcome reports count as one actor. Proposals and relation signals staged before
+  this release carry no stamp: approve them through `mm review`, the apply CLI or
+  `mm graph-backfill --approve`. An edge or entity-merge proposal staged before it by
+  an unbound caller has no `metadata.proposer`: stage it again, or approve it from a
+  library call inside `approving_as`.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

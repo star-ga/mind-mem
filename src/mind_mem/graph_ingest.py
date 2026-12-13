@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Optional
 
-from .approval_identity import bound_principal, resolve_approver, self_approval_refusal
+from .approval_identity import approval_refusal, resolve_approver
 from .capture import append_signals
 from .graph_schema import METADATA_KEY as SCHEMA_METADATA_KEY
 from .graph_schema import current_version as current_schema_version
@@ -187,16 +187,15 @@ def stage_relation_signals(
     """Stage triples as pending SIGNALS.md entries. Returns count written.
 
     Never writes the knowledge graph — approval is a separate,
-    operator-driven step (:func:`approve_relation_signals`). A caller a
-    transport bound is stamped as the signal's ``ActorId``: no caller can
-    declare the actor of a relation signal, so that field is the proposer.
+    operator-driven step (:func:`approve_relation_signals`). The signal's
+    ``ProposedBy`` is stamped by the proposal sink from the bound principal
+    (the unattributed identity when unbound); no caller can declare it.
     """
     rels = list(relations)
     if not rels:
         return 0
     date_str = date_str or datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    stamp = {"actor_id": principal} if (principal := bound_principal()) else None
-    return int(append_signals(workspace, relations_to_signals(rels), date_str, provenance=stamp))
+    return int(append_signals(workspace, relations_to_signals(rels), date_str))
 
 
 # ---------------------------------------------------------------------------
@@ -301,9 +300,9 @@ def approve_relation_signals(
 ) -> dict:
     """Apply operator-approved relation signals to the knowledge graph.
 
-    The *approver* (default: the bound caller, else the local operator)
-    must not be the signal's stamped ``ActorId``; a self-approval is a
-    per-signal error, refused before any write.
+    The *approver* (:func:`~mind_mem.approval_identity.resolve_approver`)
+    must not be the signal's ``ProposedBy`` stamp, and a signal with no
+    stamp needs the operator door; a refusal is a per-signal error before any write.
 
     For each signal id: validate it is a pending relation signal, open one
     :meth:`~mind_mem.governance_gate.GovernanceGate.admit_edge` scope
@@ -376,7 +375,7 @@ def approve_relation_signals(
             if rel["status"] != "pending":
                 errors[sig_id] = f"signal is not pending (status={rel['status']!r})"
                 continue
-            if refusal := self_approval_refusal(block.get("ActorId"), who, sig_id):
+            if refusal := approval_refusal(block, who, sig_id):
                 errors[sig_id] = refusal
                 continue
             try:

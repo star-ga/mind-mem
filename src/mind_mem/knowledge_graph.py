@@ -56,7 +56,7 @@ from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from .admission import require_admission
-from .approval_identity import stamp_graph_proposer
+from .approval_identity import GRAPH_PROPOSER_KEY, require_approval, stamp_graph_proposer
 from .corroboration import Corroboration, block_derivation_pairs, source_lineage
 from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
@@ -1228,20 +1228,19 @@ class KnowledgeGraph:
             )
         return out
 
-    def approve_edge(self, proposal_id: str) -> Edge:
+    def approve_edge(self, proposal_id: str, approver: Optional[str] = None) -> Edge:
         """Commit a staged proposal to the source-of-truth graph.
 
         This is the sole path that turns a proposal into a real edge:
         it resolves both endpoints and delegates to :meth:`add_edge`
         (idempotent), then marks the proposal ``applied``. Approving an
         already-applied proposal re-commits idempotently. A ``rejected``
-        proposal cannot be approved.
+        proposal cannot be approved, and :class:`PermissionError` refuses an
+        *approver* who is the stamped proposer (``require_approval``).
 
         Provenance: the committed edge is stamped ``metadata.origin =
-        "hitl_approved"`` so an operator-approved edge is distinguishable
-        from one written through the direct admin-scoped :meth:`add_edge`
-        path (which stamps ``"direct_admin"``). This closes the audit gap
-        where an approved edge and a directly-added edge were byte-identical.
+        "hitl_approved"``, apart from a direct admin-scoped :meth:`add_edge`
+        (``"direct_admin"``), so the two are never byte-identical.
 
         Governance: this opens no scope of its own — it commits through
         :meth:`add_edge`, so it runs inside the caller's. The door is
@@ -1257,6 +1256,7 @@ class KnowledgeGraph:
             raise KeyError(f"unknown edge proposal: {proposal_id!r}")
         if prop.status == PROPOSAL_REJECTED:
             raise ValueError(f"cannot approve a rejected proposal: {proposal_id!r}")
+        require_approval(prop.metadata, approver, proposal_id, field=GRAPH_PROPOSER_KEY)
         edge = self.add_edge(
             prop.subject,
             prop.predicate,
@@ -1377,14 +1377,14 @@ class KnowledgeGraph:
         if exists is None:
             raise EntityMergeError("entity merge SAME_AS edge is missing or changed")
 
-    def approve_entity_merge(self, proposal_id: str) -> EntityMergeProposal:
+    def approve_entity_merge(self, proposal_id: str, approver: Optional[str] = None) -> EntityMergeProposal:
         """Apply a staged proposal by adding one governed ``SAME_AS`` edge.
 
-        Entity rows, aliases, observations, and source edges remain intact.
-        The edge is the reversible lineage record and the read-side
-        :meth:`same_as_component` method supplies the union-find view.
+        Entity rows, aliases, observations, and source edges remain intact; the
+        edge is the reversible lineage record (:meth:`same_as_component` reads it).
         Admission names the exact edge, rechecked against the locked proposal.
         Proposal identity alone is not authority to write unrelated corpus blocks.
+        :class:`PermissionError` refuses an *approver* who is the stamped proposer.
         """
         proposal = self.get_entity_merge_proposal(proposal_id)
         if proposal is None:
@@ -1392,6 +1392,7 @@ class KnowledgeGraph:
         _validate_entity_merge_identity(proposal_id, proposal)
         if proposal.status in {PROPOSAL_REJECTED, MERGE_REVERSED}:
             raise EntityMergeError(f"cannot approve entity merge in status {proposal.status!r}")
+        require_approval(proposal.metadata, approver, proposal_id, field=GRAPH_PROPOSER_KEY)
         require_admission(edge_id(proposal.winner_id, Predicate.SAME_AS, proposal.loser_id, proposal_id))
         source_id = proposal_id.strip()
         with self._lock:
