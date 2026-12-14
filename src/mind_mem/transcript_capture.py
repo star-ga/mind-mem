@@ -98,24 +98,34 @@ def transcript_digest(data: bytes) -> str:
 
 
 class _PrefixHashingReader(io.RawIOBase):
-    """A raw reader that passes a file's bytes on and hashes the first 64 KB that pass."""
+    """A raw reader that passes a file's bytes on and hashes the first 64 KB that pass.
+
+    The first end of file ends the read: a text reader asks again after it, and
+    bytes a writer appends then would join a line the read already ended.
+    """
 
     def __init__(self, source: io.RawIOBase) -> None:
         super().__init__()
         self._source = source
         self._sha = hashlib.sha256()
         self._hashed = 0
+        self._ended = False
 
     def readable(self) -> bool:
         return True
 
     def readinto(self, buffer: WriteableBuffer) -> int:
+        if self._ended:
+            return 0
         n = self._source.readinto(buffer)
-        if n and self._hashed < DIGEST_PREFIX_BYTES:
+        if not n:
+            self._ended = True
+            return 0
+        if self._hashed < DIGEST_PREFIX_BYTES:
             take = min(n, DIGEST_PREFIX_BYTES - self._hashed)
             self._sha.update(memoryview(buffer)[:take])
             self._hashed += take
-        return n or 0
+        return n
 
     def digest(self) -> str:
         """``transcript_digest`` of the bytes read so far; call it after the last line."""
@@ -135,11 +145,12 @@ def decode_transcript(stream: io.BufferedReader) -> io.TextIOWrapper:
 def read_transcript(jsonl_path: str) -> tuple[list[dict], str]:
     """Read a transcript ONCE: ``(messages, digest)`` of the same bytes.
 
-    One open, one forward pass. Every message comes from the bytes of that
-    pass, and the digest is the ``transcript_digest`` of the first 64 KB of the
-    same bytes, taken after the last line. A summary that parses the file and
-    hashes it in two reads can record a digest of content it never summarised
-    when the file changes in between. The digest covers only the first 64 KB
+    One open, one forward pass that ends at the first end of file. Every
+    message comes from the bytes of that pass, and the digest is the
+    ``transcript_digest`` of the first 64 KB of the same bytes, taken after
+    the last line. A summary that parses the file and hashes it in two reads
+    can record a digest of content it never summarised when the file changes
+    in between. The digest covers only the first 64 KB
     (``DIGEST_PREFIX_BYTES``): a change after that prefix keeps the digest.
     """
     with open(jsonl_path, "rb", buffering=0) as raw:

@@ -355,7 +355,6 @@ def write_summary(
     without it the file is read once here, and that one digest serves every check and record."""
     today = datetime.now().strftime("%Y-%m-%d")
     summary_dir = os.path.join(workspace, "summaries", "daily")
-    os.makedirs(summary_dir, exist_ok=True)
     summary_file = os.path.join(summary_dir, f"{today}.md")
 
     if transcript_hash is not None and not re.fullmatch(r"[0-9a-f]{16}", transcript_hash):
@@ -383,6 +382,7 @@ def write_summary(
     # in the hash chain, and this module is also a plain CLI.
     from .governance_gate import get_gate
 
+    os.makedirs(summary_dir, exist_ok=True)  # here, not above: a dry run creates no folder
     with FileLock(summary_file):
         if t_hash in _read_text(summary_file):
             _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
