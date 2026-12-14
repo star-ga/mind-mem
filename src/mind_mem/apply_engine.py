@@ -27,8 +27,7 @@ from typing import Any, Final, Optional
 
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
-from .apply_state import holding_apply_locks
-from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
+from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
@@ -50,7 +49,6 @@ from .observability import get_logger
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .read_own_write import get_all_current
 from .record_restore import orphan_removable
-from .rollback_finish import finish as finish_rollback
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -2301,9 +2299,8 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     return None, receipt_path
 
 
-@holding_apply_locks
 def rollback(ws, receipt_ts, reason="", strict=False):
-    """Rollback from a receipt timestamp.
+    """Rollback from a receipt timestamp, under both apply locks (``False`` when an apply holds one).
 
     Args:
         ws: Workspace path.
@@ -2321,77 +2318,9 @@ def rollback(ws, receipt_ts, reason="", strict=False):
             automated caller reading only the exit code is never told a
             workspace that fails validation is sound.
     """
-    ws = os.path.realpath(ws)
-    # Sanitize receipt_ts: must match YYYYMMDD-HHMMSS format (no traversal)
-    # \Z, not $: `$` also matches just before a trailing newline, so
-    # "20260101-120000\n" passed this gate. No traversal followed (the class
-    # admits no separator), but the gate is the stated reason the snapshot
-    # path is safe, so it states exactly what it accepts.
-    if not re.match(r"^\d{8}-\d{6}(?:-\d{1,2})?\Z", receipt_ts):
-        print(f"ERROR: Invalid receipt timestamp format: {receipt_ts} (expected YYYYMMDD-HHMMSS)")
-        return False
+    from .rollback_door import rollback_outcome
 
-    try:
-        snap_dir = _safe_resolve(ws, os.path.join("intelligence/applied", receipt_ts))
-    except ValueError as e:
-        print(f"ERROR: {e}")
-        return False
-
-    if not os.path.isdir(snap_dir):  # nosec — snap_dir is the resolved path from _safe_resolve; traversal already rejected
-        print(f"ERROR: Snapshot directory not found: {snap_dir}")
-        return False
-
-    # Decide whether this snapshot may be rolled back at all — BEFORE the
-    # restore. Only a snapshot whose receipt proves an applied, not yet
-    # rolled-back proposal is a rollback target. Each check below closes a
-    # path that used to rewind every write made after the snapshot:
-    # a receipt-less snapshot dir (left by an apply that failed its
-    # preconditions), a deleted receipt on an already rolled-back snapshot,
-    # and a symlinked receipt (whose state check was skipped while the
-    # restore still ran, so the caller heard "refused" after the rewind).
-    refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
-    if refusal is None:  # all or nothing, record by record from the apply's journal, under the undo window's locks
-        rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
-        print(f"Restoring from snapshot: {snap_dir}")
-        metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
-        refusal = rollback_applied(ws, snap_dir, metadata)
-    if refusal is not None:
-        msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
-        print(msg)
-        print(msg, file=sys.stderr)
-        _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
-        return False
-
-    # Re-run checks
-    print("\n--- Post-rollback checks ---")
-    postcheck_ok, report = check_preconditions(ws)
-    for r in report:
-        print(f"  {r}")
-    if not postcheck_ok:
-        # check_preconditions shells out to the validator and the intel scan;
-        # discarding its verdict here meant a rollback whose restored corpus
-        # fails validation reported exactly like a clean one. Announced on
-        # stdout (the MCP layer captures stdout into its `log`) and on stderr
-        # (for the operator), and carried into the closing banner below.
-        warning = (
-            "WARNING: post-rollback validation FAILED — the workspace was restored, "
-            "but the restored corpus does not pass the precondition checks above."
-        )
-        print(warning)
-        print(warning, file=sys.stderr)
-        _log.warning("rollback_postcheck_failed", receipt_ts=receipt_ts)
-
-    # Receipt, proposal status, then the journal: until the journal closes, a crash is named and the replay completes it.
-    if not finish_rollback(ws, snap_dir, reason):
-        return False
-
-    if not postcheck_ok:
-        print(f"\n═══ ROLLED BACK from {receipt_ts} — POST-ROLLBACK VALIDATION FAILED ═══")
-        if strict:
-            return False
-    else:
-        print(f"\n═══ ROLLED BACK from {receipt_ts} ═══")
-    return True
+    return rollback_outcome(ws, receipt_ts, reason=reason, strict=strict)[0]
 
 
 # ═══════════════════════════════════════════════

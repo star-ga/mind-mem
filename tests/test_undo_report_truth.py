@@ -15,6 +15,8 @@
   on a busy undo, ``rolled_back`` after a post-check failure) is named in the
   reply, and the post-check door keeps its journal pending until a retry.
 * the precondition door names a pending undo in its reply.
+* the post-check door writes the proposal status, then the receipt, then
+  closes the journal: a receipt write that raises leaves the journal open.
 """
 
 from __future__ import annotations
@@ -97,6 +99,9 @@ def test_a_busy_receipt_lock_fails_the_rollback_and_the_replay_completes_it_once
     assert "ROLLED BACK" not in out and "ROLLBACK INCOMPLETE" in out, out[-1500:]
     assert "its receipt was not written" in err.getvalue(), err.getvalue()[-1500:]
     assert "RolledBack:" not in _receipt(ws, snap) and _journal_status(ws) == ["undone"], _journal_status(ws)
+    assert _status(ws, pid) == "rolled_back", "the proposal status was skipped because the receipt step failed"
+    again, out = _rollback(ws, snap)
+    assert again is False and "not 'applied'" in out and "ROLLED BACK" not in out, "a second rollback ran: " + out[-1500:]
     ok, reply = wal_resolve.wal_replay(ws)
     assert ok and "settled 1" in reply, reply
     assert _receipt(ws, snap).count("RolledBack:") == 1 and _status(ws, pid) == "rolled_back"
@@ -196,7 +201,10 @@ def test_a_failed_apply_journal_stays_pending_when_its_receipt_write_raises(ws, 
     with contextlib.redirect_stdout(io.StringIO()), pytest.raises(OSError, match="planted"):
         apply_engine.apply_proposal(ws, pid)
     assert _journal_status(ws) == ["running"], "the journal was sealed before the receipt write it records"
-    assert _status(ws, pid) == "staged"
+    assert _status(ws, pid) == "rolled_back", "the proposal status is written first, before the receipt"
+    monkeypatch.setattr(apply_engine, "update_receipt", real)
+    ok, reply = wal_resolve.wal_replay(ws)
+    assert ok and undo_journal.pending(ws) == [], reply
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)

@@ -1526,29 +1526,28 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
     import contextlib
     import io
 
-    from mind_mem.apply_engine import rollback as engine_rollback
+    from mind_mem.rollback_door import rollback_outcome
 
     capture = io.StringIO()
     with contextlib.redirect_stdout(capture):
-        success = engine_rollback(ws, receipt_ts, reason=reason)
+        success, restored = rollback_outcome(ws, receipt_ts, reason=reason)
 
     log_output = capture.getvalue()
 
     metrics.inc("mcp_rollbacks")
-    _log.info("mcp_rollback", receipt_ts=receipt_ts, success=success, has_reason=True)
+    _log.info("mcp_rollback", receipt_ts=receipt_ts, success=success, restored=restored, has_reason=True)
 
-    # v3.2.1: post-rollback cache flush so recall sees the restored state.
-    if success:
+    # Flush whenever the records were restored, also when the receipt or proposal step was not written:
+    # recall must see the restored state. ``reason`` never leaves in a payload; its LENGTH is auditable.
+    if restored:
         _invalidate_recall_cache()
-        # ``reason`` is operator free text and never leaves in a payload — its
-        # LENGTH is the auditable part, and the text itself is already on the
-        # receipt where the audit chain covers it.
         emit_event(
             ws,
             EVENT_ROLLBACK_EXECUTED,
             lambda: {
                 "receipt_ts": receipt_ts,
-                "success": True,
+                "success": success,
+                "restored": True,
                 "reason_length": len(reason.strip()),
                 "log_digest": _log_digest(log_output),
             },
@@ -1557,9 +1556,10 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
     return json.dumps(
         {
             "_schema_version": MCP_SCHEMA_VERSION,
-            "status": "rolled_back" if success else "rollback_failed",
+            "status": "rolled_back" if success else ("rollback_incomplete" if restored else "rollback_failed"),
             "receipt_ts": receipt_ts,
             "success": success,
+            "restored": restored,
             "log": log_output[-2000:] if len(log_output) > 2000 else log_output,
         },
         indent=2,

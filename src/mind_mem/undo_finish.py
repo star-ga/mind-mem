@@ -14,7 +14,7 @@ call :func:`finish_undone` after the undo ran. It returns ``(ok, message)``:
   is ``done``, nothing is written) and completes it.
 * a crashed apply's journal (``running``) only closes.
 
-Until 5.0.4 the close dropped both results: the reply said done, ``mm
+Before this close returned its result, the reply said done, ``mm
 apply-undo`` exited 0 and the journal was sealed while the proposal still said
 ``deferred`` (or the rollback's receipt and proposal were not written).
 """
@@ -22,6 +22,7 @@ apply-undo`` exited 0 and the journal was sealed while the proposal still said
 from __future__ import annotations
 
 import os
+import sys
 from typing import Any
 
 from .undo_journal import UNDO_PENDING, UNDONE, Journal
@@ -34,6 +35,8 @@ def _rollback(ws: str, path: str, journal: Journal, snap_dir: str, named: str) -
     if journal.status != UNDONE:
         undo_journal.set_status(path, UNDONE)  # the undo ran; finish writes receipt and proposal, then closes it
     if not finish(ws, snap_dir, AFTER_CRASH + named):
+        if not os.path.isfile(path):  # closed after its proposal status: only the receipt is gone
+            return False, f"the rollback of {journal.snap_id} completed{named}, but its receipt is missing: no rollback record was appended"
         retry = f"`mm apply-undo {ws} {journal.snap_id}` or `mm wal-replay {ws}`"
         why = "its receipt or proposal is not written yet, so its journal stays pending"
         return False, f"the undo of the rollback of {journal.snap_id} ran{named}; {why}: run {retry} again"
@@ -41,17 +44,22 @@ def _rollback(ws: str, path: str, journal: Journal, snap_dir: str, named: str) -
 
 
 def _proposal_rolled_back(ws: str, header: dict[str, Any], why: str) -> bool:
-    """Set the journal's proposal to ``rolled_back`` (once); ``False`` when the status did not persist."""
+    """Set the journal's proposal to ``rolled_back`` once, with its belief update; ``False`` when the status did not persist."""
     from . import proposal_status
-    from .apply_engine import find_proposal
+    from .apply_engine import _record_belief_update, find_proposal
 
     source, pid = str(header.get("source_file") or ""), str(header.get("proposal_id") or "")
     if not source or not pid:
+        print(f"WARNING: the undo journal of {header.get('snap_id')} names no proposal; no status rolled_back was written", file=sys.stderr)
         return True
     proposal, _source = find_proposal(ws, pid)
     if proposal is not None and str(proposal.get("Status", "")).strip() == "rolled_back":
         return True  # a retry after a receipt write that raised: the status is written once
-    return bool(proposal_status._mark_proposal_status(source, pid, "rolled_back", reason=why))
+    if not proposal_status._mark_proposal_status(source, pid, "rolled_back", reason=why):
+        return False
+    if proposal is not None:  # as every door that sets rolled_back (the post-check door left it to this retry)
+        _record_belief_update(ws, str(proposal.get("TargetBlock", "")), 0.0, "rollback")
+    return True
 
 
 def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bool, str]:

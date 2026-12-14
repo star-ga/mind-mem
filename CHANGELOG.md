@@ -82,6 +82,18 @@ All notable changes to MIND-Mem are documented in this file.
   status. The failed apply names a `deferred` status that did not persist, keeps the
   journal of a post-check failure pending until its `rolled_back` status persists,
   and the precondition door names an undo left pending.
+- A rollback or undo that ran only in part now says so, and each door acts on what
+  ran. The MCP `rollback_proposal` reply is `rollback_incomplete` with
+  `restored: true` when the records were restored but the receipt or the proposal
+  status was not written; the recall cache is then flushed and the rollback event
+  is emitted with `success: false`, where before it read a stale cache over the
+  restored tree. A receipt that disappears during a rollback no longer seals the
+  journal before the proposal status (named by the journal) is written. A failed
+  apply whose undo journal is empty or unreadable reports that its undo did not
+  run, where before it said `rolled back`. The post-check door writes the proposal
+  status before the receipt, so a status that does not persist no longer leaves a
+  `rolled_back` receipt; the retry that completes it records the rollback belief
+  update. A rollback or retry whose proposal cannot be found names that on stderr.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
