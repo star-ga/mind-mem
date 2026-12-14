@@ -154,6 +154,16 @@ def test_the_authorisation_row_comes_first_then_the_tombstones_then_the_source_r
     assert not any(row.get("action") == "FORGET" for row in _chain(ws)), "a door delete adds no FORGET row"
 
 
+def test_a_second_erase_does_not_rewrite_a_block_already_tombstoned(ws: str) -> None:
+    from mind_mem.derivation_closure import plan_delete, tombstone_closure
+    from mind_mem.governance_gate import get_gate
+
+    gate = get_gate(ws)
+    assert tombstone_closure(gate, plan_delete(ws, {S}, None), "test", "") == tuple(sorted(DERIVED))
+    assert tombstone_closure(gate, plan_delete(ws, {T}, None), "test", "") == (), "an existing tombstone was written again"
+    assert _status(ws, M) == "tombstoned"
+
+
 # --- class -----------------------------------------------------------------------------
 
 
