@@ -17,6 +17,7 @@ import io
 import os
 
 import pytest
+from test_rollback_partial_state import _undo_failed_apply_spy
 from test_undo_journal_crash_points import _stage
 from test_undo_operator_steps import _busy_failed_apply, _receipt, _status, ws  # noqa: F401  (ws is a fixture)
 from test_undo_report_truth import _journal_status, _not_persisted, _post_check_fails
@@ -49,8 +50,9 @@ def test_restore_snapshot_refuses_when_the_undo_ran_but_the_proposal_status_was_
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 def test_a_busy_undo_records_no_rollback_belief_and_the_retry_records_it_once(ws, monkeypatch) -> None:
-    seen = _beliefs(monkeypatch)
+    seen, returned = _beliefs(monkeypatch), _undo_failed_apply_spy(monkeypatch)
     pid, snap = _busy_failed_apply(ws, monkeypatch)
+    assert [done for done, _reply in returned] == [False], f"a busy undo read as done: {returned}"
     assert seen.count("rollback") == 0, f"a belief update for an undo that did not run: {seen}"
     assert _status(ws, pid) == "deferred" and _journal_status(ws) == ["undo_pending"]
     ok, reply = wal_resolve.apply_undo(ws, snap)
@@ -60,12 +62,12 @@ def test_a_busy_undo_records_no_rollback_belief_and_the_retry_records_it_once(ws
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 def test_a_post_check_rollback_records_its_belief_once(ws, monkeypatch) -> None:
-    seen, pid = _beliefs(monkeypatch), _stage(ws)
+    seen, pid, returned = _beliefs(monkeypatch), _stage(ws), _undo_failed_apply_spy(monkeypatch)
     monkeypatch.setattr(apply_engine, "check_preconditions", _post_check_fails(lambda: None))
     with contextlib.redirect_stdout(io.StringIO()):
         ok, message = apply_engine.apply_proposal(ws, pid)
     assert not ok and _status(ws, pid) == "rolled_back" and undo_journal.pending(ws) == [], message
-    assert seen.count("rollback") == 1, seen
+    assert seen.count("rollback") == 1 and [done for done, _reply in returned] == [True], (seen, returned)
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
@@ -83,13 +85,14 @@ def test_a_post_check_status_that_does_not_persist_records_the_belief_at_the_ret
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 def test_a_post_check_close_that_raises_fails_records_the_belief_once_and_the_retry_closes_it(ws, monkeypatch) -> None:
-    seen, pid = _beliefs(monkeypatch), _stage(ws)
+    seen, pid, returned = _beliefs(monkeypatch), _stage(ws), _undo_failed_apply_spy(monkeypatch)
     monkeypatch.setattr(apply_engine, "check_preconditions", _post_check_fails(lambda: None))
     with monkeypatch.context() as patch:
         patch.setattr(undo_journal, "seal", _seal_raises)
         with contextlib.redirect_stdout(io.StringIO()):
             ok, message = apply_engine.apply_proposal(ws, pid)
     assert not ok and "planted" in message and "mm apply-undo" in message, "a close that raised is not named: " + message
+    assert [done for done, _reply in returned] == [False], f"a close that raised read as done: {returned}"
     assert _status(ws, pid) == "rolled_back" and _journal_status(ws) == ["undone"] and seen.count("rollback") == 1, seen
     snap = message.split("mm apply-undo ", 1)[1].split("`", 1)[0].split(" ")[-1]
     ok, reply = wal_resolve.apply_undo(ws, snap)

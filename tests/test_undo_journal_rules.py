@@ -199,6 +199,7 @@ def _pending_journal(path: str, snap: str) -> str:
     pid = _stage(path)
     proposal, source = apply_engine.find_proposal(path, pid)
     assert proposal is not None, "positive control: the stand-in proposal is not on file"
+    apply_engine.write_receipt(os.path.join(path, "intelligence", "applied", snap), proposal, snap, ["ok"])  # before any op, as an apply
     with open(journal.path, encoding="utf-8") as handle:
         lines = handle.read().splitlines(keepends=True)
     lines[0] = json.dumps({**json.loads(lines[0]), "proposal_id": pid, "source_file": os.path.realpath(source)}) + "\n"
