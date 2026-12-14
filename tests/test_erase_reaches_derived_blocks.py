@@ -201,3 +201,33 @@ def test_without_the_edge_union_the_edge_only_block_stays_served(canary: Path, m
 
     monkeypatch.setattr(closure, "_edge_index", lambda _workspace: {})
     assert "zqD6EDGE" in _leak_after_erase(canary), "the oracle cannot see a missing edge union"
+
+
+# --- a non-active derived block under include_pending -------------------------------------
+
+PENDING = {"zqD6PEND": "SIG-20260101-777", "zqD6QUAR": "SIG-20260101-778"}
+
+
+def _pending_served(root: Path, who: str | None) -> set[str]:
+    bodies = [_engine_recall(root, who)] + [body for responses in sweep(root, who).values() for body in responses]
+    return {marker for marker in PENDING if any(marker in body for body in bodies)}
+
+
+def test_an_erase_withholds_a_pending_derived_block_from_include_pending_recall(canary: Path) -> None:
+    from mind_mem import sqlite_index
+
+    statuses = {"zqD6PEND": "pending", "zqD6QUAR": "quarantined"}
+    signals = "".join(
+        f"[{bid}]\nType: decision\nDate: 2026-01-01\nStatement: {marker}canary frost telemetry rollout architecture\n"
+        f"DerivedFrom: {S}\nStatus: {statuses[marker]}\n\n"
+        for marker, bid in PENDING.items()
+    )
+    _w(canary, "intelligence/SIGNALS.md", signals)
+    sqlite_index.build_index(str(canary))
+    for who in CALLERS:
+        assert "zqD6PEND" in _pending_served(canary, who), f"positive control: include_pending did not serve the pending block to {who!r}"
+    assert '"status": "deleted"' in erase(canary)
+    assert {bid: _status(canary, bid) for bid in PENDING.values()} == dict.fromkeys(PENDING.values(), "tombstoned")
+    sqlite_index.build_index(str(canary))
+    for who in CALLERS:
+        assert not _pending_served(canary, who), f"{who!r} was served a non-active derived block after the erase"
