@@ -42,8 +42,9 @@ def _lookalikes() -> list[str]:
     return out
 
 
-def _summary(workspace: str, digest: object) -> object:
-    return session_summarizer.write_summary(workspace, os.path.join(workspace, "absent.jsonl"), _MESSAGES, transcript_hash=digest)  # type: ignore[arg-type]
+def _summary(workspace: str, digest: object, dry_run: bool = False) -> object:
+    path = os.path.join(workspace, "absent.jsonl")
+    return session_summarizer.write_summary(workspace, path, _MESSAGES, dry_run=dry_run, transcript_hash=digest)  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -66,7 +67,7 @@ def test_every_non_ascii_digit_class_is_refused(workspace) -> None:
     for c in lookalikes:
         for digest in (c * 16, "0" * 15 + c, c + "f" * 15):
             try:
-                _summary(workspace, digest)
+                _summary(workspace, digest, dry_run=True)  # a dry run: an accepted hash prints, and the loop stays fast
             except ValueError:
                 continue
             accepted.append((hex(ord(c)), digest))
