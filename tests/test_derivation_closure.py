@@ -131,6 +131,12 @@ def test_a_batch_erase_tombstones_the_closure_of_every_id_outside_the_batch(ws: 
     assert {block_id: _status(ws, block_id) for block_id in (D2, E, M)} == dict.fromkeys((D2, E, M), "tombstoned")
 
 
+def test_a_workspace_with_no_edge_index_still_erases_through_the_field(ws: str) -> None:
+    os.remove(os.path.join(ws, ".mind-mem-index", "recall.db"))
+    assert _mcp_erase(ws)["status"] == "deleted"
+    assert _status(ws, D2) == "tombstoned" and _status(ws, E) == "active", "only the edge-reached block is out of reach"
+
+
 def test_an_unreadable_edge_index_refuses_the_erase(ws: str) -> None:
     with open(os.path.join(ws, ".mind-mem-index", "recall.db"), "wb") as handle:
         handle.write(b"not a database" * 100)
@@ -276,3 +282,6 @@ def test_a_recompaction_signal_names_every_source_in_its_derived_from_field(ws: 
     named = sorted(item.strip() for item in str(signals[0].get("DerivedFrom", "")).split(",")) if len(signals) == 1 else []
     assert named == ids, "a source was dropped from the derived block"
     assert signals[0].get("Tags") == "recompaction"
+    from mind_mem.derivation_closure import current_derivation
+
+    assert current_derivation() == (), "the derivation scope outlived the producer's write"
