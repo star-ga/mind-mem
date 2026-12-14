@@ -133,3 +133,24 @@ def test_a_tombstoned_finding_keeps_its_id(tmp_path: Path) -> None:
     finding = {"sig1": {"decision": DECISION, "sig": sig}, "sig2": {"decision": "D-20261201-002", "sig": {**sig, "id": "CS-N4-2"}}}
     write_contradictions([{**finding, "severity": "low", "reason": "id control"}], ws, IntelReport())
     assert {block["_id"] for block in parse_file(path)} >= {f"C-{today}-001", f"C-{today}-002"}
+
+
+def test_the_finding_counter_reads_a_tombstoned_row_from_the_store_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a row store the canonical file is empty, so the store read is the only counter."""
+    from mind_mem import storage
+    from mind_mem.intel_scan import _recorded_findings
+
+    ws = str(tmp_path / "ws")
+    init(ws)
+    today = datetime.now().strftime("%Y%m%d")
+    path = os.path.join(ws, "intelligence", "CONTRADICTIONS.md")
+    with open(path, "w", encoding="utf-8"):
+        pass
+    row = {"_id": f"C-{today}-001", "Date": "2026-12-01", "Statement": "an erased finding", "Status": "tombstoned"}
+
+    class _RowStore:
+        def get_all(self, active_only: bool = True) -> list[dict[str, str]]:
+            return [] if active_only else [row]
+
+    monkeypatch.setattr(storage, "get_block_store", lambda _ws: _RowStore())
+    assert _recorded_findings(ws, "C", path)[2] == 1, "a tombstoned finding row lost its id to the counter"
