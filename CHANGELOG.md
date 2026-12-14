@@ -93,7 +93,27 @@ All notable changes to MIND-Mem are documented in this file.
   run, where before it said `rolled back`. The post-check door writes the proposal
   status before the receipt, so a status that does not persist no longer leaves a
   `rolled_back` receipt; the retry that completes it records the rollback belief
-  update. A rollback or retry whose proposal cannot be found names that on stderr.
+  update.
+- A rollback or undo whose proposal is not on file follows one rule at every door.
+  The operator rollback closed its journal and printed `ROLLED BACK`, while the
+  retry of a failed apply's undo kept its journal pending for ever (every
+  `mm apply-undo` and `mm wal-replay` failed the same way). Now both close the
+  journal and report a failure that names the proposal once: the rollback returns
+  `False` and prints `ROLLBACK INCOMPLETE`, `mm apply-undo` exits 1, and
+  `mm wal-replay` exits 1 once and then finds nothing pending. A journal and a
+  receipt that name no proposal are the same case; a receipt that names none takes
+  the proposal from the rollback's journal. A proposal file that cannot be read
+  keeps the journal pending until a retry writes the status.
+- The retry and the replay of a crashed operator rollback no longer run best effort
+  at once. A crash after the rollback reopened its journal and before any write,
+  then a door write to one record, gave a partial rollback sealed `rolled_back`.
+  The rollback now writes the `done` ids of its plan into its journal header and a
+  first-write marker (fsynced) immediately before its first write. `mm apply-undo`
+  and `mm wal-replay` plan all or none first; best effort runs only when the marker
+  is there and a record not `done` at the rollback's plan is `done` now. Otherwise
+  the rollback is refused: nothing changes, the apply stays `committed`, and the
+  reply names the moved records. The close of a rollback now also sets the
+  Postgres `apply_status` of its snapshot to `rolled_back`.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

@@ -53,9 +53,8 @@ def wal_replay(ws: str) -> tuple[bool, str]:
     if not ok:
         return False, str(replayed)
     pending, unreadable = wal._scan()
-    from .undo_journal import pending as journals
-
     from .apply_undo import FAILED
+    from .undo_journal import pending as journals
 
     left = len(journals(ws))
     notes = getattr(wal, "notes", ())
