@@ -1,7 +1,8 @@
 # Copyright 2026 STARGA, Inc.
 """Every transcript reader equals an independent reference on a seeded corpus.
 
-The corpus (``_transcript_corpus``) holds 320 generated files. The reference
+The corpus (``_transcript_corpus``) holds 320 generated files, two of them
+over 16 MiB with messages after 8 MiB and at the very end. The reference
 (``_transcript_reference``) shares no code with ``mind_mem``. For each file,
 ``read_transcript``, ``parse_transcript``, the summary CLI and the bootstrap
 transcript phase must give what the reference gives: the messages, their
@@ -61,6 +62,11 @@ _REQUIRED = {
     "no_final_newline": 10,
     "separator_raw": 50,
     "empty_file": 1,
+    "lone_surrogate": 10,
+    "file_over_16mib": 2,
+    "messages_after_8mib": 2,
+    "message_at_the_end": 2,
+    "over_16000_lines": 1,
 }
 
 

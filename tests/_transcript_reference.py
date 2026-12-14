@@ -3,14 +3,17 @@
 
 It shares no code with ``mind_mem``: its own text-mode read
 (``open(path, "r", encoding="utf-8")``), its own line parse and its own
-SHA-256 of the first 65,536 bytes. The tests hold every reader of a transcript
-to it: the messages, their count, the digest, and whether the read raises.
+SHA-256 of the first 65,536 bytes. A lone surrogate (a JSON escape such as
+``\\ud800``) is not text UTF-8 can write: the reference gives it as those six
+characters. The tests hold every reader of a transcript to it: the messages,
+their count, the digest, and whether the read raises.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -75,7 +78,12 @@ def _message(number: int, line: str) -> dict | None:
     if not _named(role):
         kind = record.get("type")
         role = kind if isinstance(kind, str) else None
-    return {"line": number, "role": role if role else "unknown", "content": text.strip()}
+    return {"line": number, "role": _escaped(role if role else "unknown"), "content": _escaped(text.strip())}
+
+
+def _escaped(text: str) -> str:
+    """*text* with each lone surrogate as its six-character escape, lower-case hex."""
+    return re.sub("[\ud800-\udfff]", lambda found: "\\u%04x" % ord(found.group()), text)
 
 
 def _named(value: Any) -> bool:

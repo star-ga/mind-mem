@@ -92,6 +92,19 @@ def _content_text(raw: object) -> str:
 DIGEST_PREFIX_BYTES = 65536
 
 
+def encodable_text(text: str) -> str:
+    """*text* as UTF-8 can write it: each lone surrogate becomes its escape (``\\ud800``).
+
+    A transcript line can hold a JSON-escaped lone surrogate, and a file name an
+    undecodable byte (``\\udcff`` after the file system decoding). Neither is a
+    character UTF-8 can encode, so a writer of either text raised. The escape is
+    the six characters the transcript itself holds and names the exact code
+    point; every other character stays. Text that already holds those six
+    characters reads the same after the write.
+    """
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def transcript_digest(data: bytes) -> str:
     """The dedup digest of transcript bytes: SHA-256 of the first 64KB, 16 hex chars."""
     return hashlib.sha256(data[:DIGEST_PREFIX_BYTES]).hexdigest()[:16]
@@ -214,8 +227,8 @@ def _parse_lines(lines: Iterable[str], jsonl_path: str) -> list[dict]:
             messages.append(
                 {
                     "line": i,
-                    "role": role or "unknown",
-                    "content": content.strip(),
+                    "role": encodable_text(role or "unknown"),
+                    "content": encodable_text(content.strip()),
                 }
             )
         else:
@@ -357,7 +370,7 @@ def main() -> None:
             total_written += written
 
         if signals:
-            print(f"\n{t_path}:")
+            print(f"\n{encodable_text(t_path)}:")
             for sig in signals[:5]:  # Show first 5
                 role_tag = f" [{sig.get('source_role', '?')}]" if sig.get("source_role") else ""
                 print(f"  [{sig['confidence']}] {sig['type']}{role_tag}: {sig['text'][:80]}...")

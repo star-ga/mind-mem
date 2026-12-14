@@ -3,8 +3,10 @@
 
 Each case is a function of the seed and its index only. The generator writes
 encoded surrogates and other invalid UTF-8 at random offsets, decomposed and
-composed accents as raw UTF-8, lines over 1 MiB, files over 2 MiB with the
-messages at the end, 1 to 500 messages, LF, CRLF, lone CR and mixed line ends,
+composed accents as raw UTF-8, JSON-escaped lone surrogates, lines over 1 MiB,
+files over 2 MiB with the messages at the end, two files over 16 MiB with
+messages at the start, after 8 MiB and at the very end (one of them in over
+16,000 lines), 1 to 500 messages, LF, CRLF, lone CR and mixed line ends,
 a byte order mark, empty lines and Unicode white space around the JSON. It
 records the line number of every message line it writes, so a test can check
 the reference against the construction. It shares no code with ``mind_mem``.
@@ -32,6 +34,7 @@ _WORDS = (
     ("separator", "one two"),
     ("separator", "next\x85line"),
     ("plain", "plain"),
+    ("lone_surrogate", "cut \ud800 pair \udfff end"),
 )
 _PHRASES = (
     "We decided to use {w} for build {k}",
@@ -67,7 +70,7 @@ class Case:
 
 def generate(index: int) -> Case:
     """The case at *index*; the same bytes on every call and every host."""
-    fixed = _FIXED.get(index)
+    fixed = _LARGE[index]() if index in _LARGE else _FIXED.get(index)
     if fixed is not None:
         data, lines, tags = fixed
         return Case(index, data, lines, frozenset(tags))
@@ -82,6 +85,22 @@ _FIXED: dict[int, tuple[bytes, tuple[int, ...], tuple[str, ...]]] = {
     3: (_ONE, (1,), ("no_final_newline",)),
     4: (BOM + _ONE + b"\n", (), ("bom",)),
     5: (b"\n" + _ONE + b"\r\n\r\n" + _ONE, (2, 4), ("empty_lines", "no_final_newline")),
+}
+
+
+def _over_16mib(pad: bytes, end: bytes, last_end: bytes, tags: tuple[str, ...]) -> tuple[bytes, tuple[int, ...], tuple[str, ...]]:
+    """Messages at line 1, right after 8 MiB, right after 16 MiB and as the last line; *pad* lines between."""
+    rows = [json.dumps({"role": "user", "content": f"We decided to use Late{k} for the build"}).encode() for k in range(4)]
+    per = (8 * MIB) // (len(pad) + len(end)) + 1
+    lines = [rows[0], *[pad] * per, rows[1], *[pad] * per, rows[2], rows[3]]
+    data = end.join(lines) + last_end
+    numbers = (1, per + 2, 2 * per + 3, 2 * per + 4)
+    return data, numbers, ("file_over_16mib", "messages_after_8mib", "message_at_the_end", *tags)
+
+
+_LARGE = {
+    6: lambda: _over_16mib(json.dumps({"type": "snapshot", "blob": "pad " * (MIB // 4)}).encode(), b"\n", b"\n", ("lf",)),
+    7: lambda: _over_16mib(b" " * 1022, b"\r\n", b"", ("crlf", "no_final_newline", "over_16000_lines")),
 }
 
 
@@ -122,7 +141,7 @@ class _Builder:
 
     def _text(self, k: int, raw: bool) -> str:
         feature, word = self.rng.choice(_WORDS)
-        self.tags.add(f"{feature}_raw" if raw else feature)
+        self.tags.add(f"{feature}_raw" if raw and feature != "lone_surrogate" else feature)
         text = self.rng.choice(_PHRASES).format(w=word, k=k)
         if self.rng.random() < 0.1:
             text = self.rng.choice(_PADS) + " " + text + " " + self.rng.choice(_PADS)
@@ -145,7 +164,8 @@ class _Builder:
             record = {"type": "system", "message": text}
         else:
             record = {"role": role or "assistant", "content": [text, {"type": "text", "text": f"more {k}"}]}
-        return self._pad(json.dumps(record, ensure_ascii=not raw))
+        lone = any(0xD800 <= ord(c) <= 0xDFFF for c in text)  # UTF-8 cannot hold it: the JSON escape only
+        return self._pad(json.dumps(record, ensure_ascii=lone or not raw))
 
     def _big_message(self, k: int) -> str:
         filler = "word café Topic " * (MIB // 16 + 4096)

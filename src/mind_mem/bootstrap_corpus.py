@@ -61,7 +61,7 @@ from .entity_ingest import entities_to_signals, extract_entities, filter_new_ent
 from .enums import IngestTier
 from .observability import get_logger
 from .session_summarizer import write_summary
-from .transcript_capture import find_recent_transcripts, read_transcript, scan_messages
+from .transcript_capture import encodable_text, find_recent_transcripts, read_transcript, scan_messages
 
 __all__ = [
     "FLAG",
@@ -159,7 +159,7 @@ def _write_summary_admitted(workspace: str, transcript_path: str, messages: list
         tier=INGEST_TIER,
         actor="bootstrap_corpus",
         target_file=os.path.join(workspace, "summaries", "daily"),
-        metadata={"source": os.path.basename(transcript_path), "transcript_hash": digest},
+        metadata={"source": encodable_text(os.path.basename(transcript_path)), "transcript_hash": digest},
     ):
         return write_summary(workspace, transcript_path, messages, dry_run=False, transcript_hash=digest)
 

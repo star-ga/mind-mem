@@ -28,6 +28,7 @@ import sys
 from typing import Any
 
 import pytest
+from _transcript_reference import reference_read
 
 from mind_mem import bootstrap_corpus, session_summarizer
 from mind_mem.init_workspace import init
@@ -234,20 +235,29 @@ def test_the_digest_covers_only_the_first_64_kb(tmp_path) -> None:
     assert digests["base"] == digests["late"] != digests["early"]
 
 
+def _row(k: int) -> bytes:
+    return json.dumps({"role": "user", "content": f"We decided to use Late{k} for the build"}).encode() + b"\n"
+
+
 def test_the_read_streams_and_never_holds_the_file_whole(tmp_path) -> None:
-    """Peak memory stays far below the file size: a whole-file read would hold all 16 MB at once."""
+    """Peak memory stays far below the file size, and the read reaches the messages after 8 MiB, 16 MiB and at the end."""
     import tracemalloc
 
     path = str(tmp_path / "big.jsonl")
     with open(path, "wb") as handle:
-        for _ in range(16 * 1024):
-            handle.write(b" " * 1023 + b"\n")
+        handle.write(_row(0))
+        for k in (1, 2):
+            for _ in range(8 * 1024):
+                handle.write(b" " * 1023 + b"\n")
+            handle.write(_row(k))  # right after 8 MiB, then right after 16 MiB
+        handle.write(_row(3).rstrip(b"\n"))  # the very last bytes of the file
     tracemalloc.start()
     try:
         messages, digest = read_transcript(path)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
-    with open(path, "rb") as handle:
-        assert (messages, digest) == ([], hashlib.sha256(handle.read(65536)).hexdigest()[:16])
+    want = reference_read(path)
+    assert [m["line"] for m in want.messages] == [1, 8194, 16387, 16388], "the reference reads every message"
+    assert (messages, digest) == (list(want.messages), want.digest)
     assert peak < 2 * 1024 * 1024, f"peak {peak} bytes: the file was read whole"

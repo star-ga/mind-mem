@@ -34,6 +34,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
+from . import transcript_capture as _tc
 from .block_create import verify_text_block
 from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
@@ -302,7 +303,7 @@ def format_summary_block(
         # that states its own withheld status is auditable by reading it,
         # which a block relying on an absent field is not.
         f"Status: {SUMMARY_STATUS.value}",
-        f"Source: {transcript_path}",
+        f"Source: {_tc.encodable_text(transcript_path)}",
         f"TranscriptHash: {transcript_hash}",
         f"Messages: {summary['message_count']}",
         f"Roles: {', '.join(f'{k}={v}' for k, v in summary['roles'].items())}",
@@ -368,7 +369,6 @@ def write_summary(
     if summary["message_count"] < 3:
         _log.info("summary_skipped_too_short", messages=summary["message_count"])
         return None
-
     today_compact = today.replace("-", "")
     if dry_run:
         sess_id = _next_sess_id(summary_file, today_compact)
@@ -396,7 +396,7 @@ def write_summary(
             tier=SUMMARY_TIER,
             actor="session_summarizer",
             target_file=summary_file,
-            metadata={"source": os.path.basename(transcript_path), "transcript_hash": t_hash},
+            metadata={"source": _tc.encodable_text(os.path.basename(transcript_path)), "transcript_hash": t_hash},
         ):
             header_needed = not os.path.isfile(summary_file)
             with open(summary_file, "a", encoding="utf-8") as f:
@@ -410,7 +410,7 @@ def write_summary(
         {
             "line": 0,
             "type": "summary",
-            "text": f"Session summary {sess_id} from {os.path.basename(transcript_path)} "
+            "text": f"Session summary {sess_id} from {_tc.encodable_text(os.path.basename(transcript_path))} "
             f"({summary['message_count']} msgs, "
             f"{len(summary['topics'])} topics, "
             f"{len(summary['decisions'])} decisions)",
@@ -419,7 +419,7 @@ def write_summary(
             "priority": "P2",
             "structure": {
                 "subject": sess_id,
-                "object": os.path.basename(transcript_path),
+                "object": _tc.encodable_text(os.path.basename(transcript_path)),
                 "tags": ["session-summary"],
             },
         }
@@ -477,7 +477,7 @@ def main() -> None:
         sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run, transcript_hash=t_hash)
         if sess_id:
             written += 1
-            print(f"  {sess_id} <- {os.path.basename(t_path)} ({len(messages)} msgs)")
+            print(f"  {sess_id} <- {_tc.encodable_text(os.path.basename(t_path))} ({len(messages)} msgs)")
         else:
             skipped += 1
 

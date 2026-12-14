@@ -2,15 +2,22 @@
 """Every transcript entry raises on a transcript it cannot read; none skips it.
 
 The entries are the summary CLI and the corpus bootstrap, each as a dry run
-and as a real run, and the capture CLI. The faults are a missing transcript,
-a folder where the transcript should be, invalid UTF-8 and an I/O error in
-the middle of the read, inside the 64 KB digest prefix and after it. Each fault is tried alone and as the second of three
-transcripts, so an entry that skips the bad one and goes on shows.
+and as a real run, and the capture CLI. The faults are one per error the read
+can raise: a missing transcript (FileNotFoundError), a folder where the
+transcript should be (IsADirectoryError), a file as a folder of the path
+(NotADirectoryError), a transcript with mode 000 (PermissionError), invalid
+UTF-8 (UnicodeDecodeError) and an I/O error (EIO) in the middle of the read,
+inside the 64 KB digest prefix and after it. Each fault is tried alone and as
+the second of three transcripts, so an entry that skips the bad one and goes
+on shows; the raise must be of the exact type. A structural check finds no
+exception handler in the transcript loop of any entry or in the read.
 """
 
 from __future__ import annotations
 
+import ast
 import errno
+import inspect
 import io
 import json
 import os
@@ -24,7 +31,7 @@ from mind_mem import bootstrap_corpus, session_summarizer, transcript_capture
 from mind_mem.init_workspace import init
 
 _ENTRIES = ("summary_cli", "summary_cli_dry", "capture_cli", "bootstrap", "bootstrap_dry")
-_FAULTS = ("missing", "folder", "invalid_utf8", "read_error_in_prefix", "read_error_after_prefix")
+_FAULTS = ("missing", "folder", "not_a_folder", "no_permission", "invalid_utf8", "read_error_in_prefix", "read_error_after_prefix")
 
 
 def _good(path: str, tag: str, count: int = 4) -> None:
@@ -41,6 +48,15 @@ def _bad(fault: str, folder: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str,
     if fault == "folder":
         os.mkdir(path)
         return path, PermissionError if sys.platform == "win32" else IsADirectoryError
+    if fault == "not_a_folder":
+        _good(path, "Plain")
+        return os.path.join(path, "inner.jsonl"), FileNotFoundError if sys.platform == "win32" else NotADirectoryError
+    if fault == "no_permission":
+        if sys.platform == "win32" or os.geteuid() == 0:
+            pytest.skip("mode 000 stops no read on Windows or for root")
+        _good(path, "Locked")
+        os.chmod(path, 0)
+        return path, PermissionError
     if fault == "invalid_utf8":
         _good(path, "Bad")
         with open(path, "ab") as handle:
@@ -85,8 +101,32 @@ def test_an_unreadable_transcript_raises(entry, fault, among_others, tmp_path, m
         paths = [first, bad, last]
     with pytest.raises(error) as caught:
         _run(entry, workspace, paths, monkeypatch)
+    assert type(caught.value) is (OSError if fault.startswith("read_error") else error), caught.value
     if fault.startswith("read_error"):
         assert caught.value.errno == errno.EIO
     folder = os.path.join(workspace, "summaries", "daily")
     written = "".join(open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder))
     assert f"Source: {bad}\n" not in written and "Last" not in written, "nothing after the bad transcript was summarised"
+
+
+def _handlers(function: object, loop_only: bool) -> list[str]:
+    """The exception handlers of *function*: in its transcript loop, or anywhere in it."""
+    tree = ast.parse(inspect.getsource(function).lstrip())  # type: ignore[arg-type]
+    roots = [n for n in ast.walk(tree) if isinstance(n, ast.For) and "transcripts" in ast.unparse(n.iter)] if loop_only else [tree]
+    assert roots, f"no transcript loop in {function}"
+    return [ast.unparse(h.type) if h.type else "bare" for root in roots for h in ast.walk(root) if isinstance(h, ast.ExceptHandler)]
+
+
+@pytest.mark.parametrize(
+    ("function", "loop_only"),
+    [
+        (session_summarizer.main, True),
+        (transcript_capture.main, True),
+        (bootstrap_corpus._phase_transcripts, True),
+        (transcript_capture.read_transcript, False),
+        (transcript_capture.decode_transcript, False),
+    ],
+)
+def test_no_entry_catches_an_error_of_the_read(function, loop_only) -> None:
+    assert _handlers(function, loop_only) == []
+    assert _handlers(transcript_capture._parse_lines, False) == ["json.JSONDecodeError"]
