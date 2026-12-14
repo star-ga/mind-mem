@@ -16,10 +16,11 @@ leak. One configured ceiling bounds the closure size; above it the whole
 delete is refused before anything is written, and the refusal names the
 count.
 
-**Class.** Gate-owned code gives each door a class. :data:`ERASE` (the
-default) propagates. :data:`RETIRE` does not, and only the doors in
-:data:`RETIRE_DOORS` (expiry garbage collection) have it. No caller
-argument sets the class.
+**Class.** Gate-owned code gives each door a class, keyed on the code object
+of the door that entered the delete scope (:func:`entering_door`), never on a
+name or a metadata key. :data:`ERASE` (the default) propagates. :data:`RETIRE`
+does not, and only the doors in :data:`RETIRE_DOORS` (expiry garbage
+collection) have it. No caller argument sets the class.
 
 **State.** The tombstone is the derived block's own ``Status``
 (:data:`TOMBSTONE_STATUS`), written through the store under a RESTAMP
@@ -32,7 +33,8 @@ derivation (a new id) or an admin governed status write lifts it.
 the relation that reached each) is written first, then the tombstones,
 then the source delete. A crash withholds too much, never too little.
 Tombstone writes made inside an apply's op span go through the store's
-write path, so the apply's undo journal captures them.
+write path, so the apply's undo journal captures them. No apply op removes a
+block today (the apply op set has no delete), so no apply reaches this scope.
 
 **Accepted risk.** ``add_block_edge`` is a USER-scope door. A caller can
 add a ``derived_from`` edge from any block to a source, and an erase of
@@ -43,14 +45,19 @@ bounded by the ceiling.
 
 from __future__ import annotations
 
+import functools
+import importlib
+import inspect
 import json
 import os
 import sqlite3
+import sys
 from collections import deque
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from types import CodeType
 from typing import Any, Final
 
 from .admission import GovernanceBypassError
@@ -68,8 +75,12 @@ TOMBSTONE_STATUS: Final = "tombstoned"
 
 ERASE: Final = "erase"
 RETIRE: Final = "retire"
-#: Gate-owned allow-list of the doors whose deletes retire (do not propagate).
-RETIRE_DOORS: Final[frozenset[str]] = frozenset({"compaction.compact_signals"})
+#: Gate-owned allow-list of the doors whose deletes retire (do not propagate), as ``module:function``.
+RETIRE_DOORS: Final[frozenset[str]] = frozenset({"mind_mem.compaction:compact_signals"})
+#: Modules whose frames sit between a door and the plan: the gate, this module, the context-manager machinery.
+_SCOPE_MODULES: Final = frozenset({"contextlib", "mind_mem.governance_gate", __name__})
+#: Authorisation-row keys only the plan writes; caller metadata never sets them.
+_PLAN_KEYS: Final = frozenset({"delete_class", "closure_ids", "closure_relations"})
 
 #: ``mind-mem.json`` section and key of the closure ceiling.
 CONFIG_SECTION: Final = "derivation_closure"
@@ -96,7 +107,8 @@ class ErasePlan:
 
     def stamp(self, metadata: Mapping[str, object] | None) -> dict[str, object]:
         """The door's metadata plus the class, the frozen closure ids and the relation that reached each."""
-        stamped: dict[str, object] = {**(metadata or {}), "delete_class": self.delete_class}
+        stamped: dict[str, object] = {key: value for key, value in (metadata or {}).items() if key not in _PLAN_KEYS}
+        stamped["delete_class"] = self.delete_class
         if self.delete_class == ERASE:
             stamped.update(closure_ids=sorted(self.reached), closure_relations=dict(sorted(self.reached.items())))
         return stamped
@@ -107,9 +119,27 @@ def is_tombstoned(status: object) -> bool:
     return isinstance(status, str) and status.strip().lower() == TOMBSTONE_STATUS
 
 
-def delete_class(door: object) -> str:
-    """The class gate-owned code gives *door*: :data:`RETIRE` for the allow-list, :data:`ERASE` otherwise."""
-    return RETIRE if isinstance(door, str) and door in RETIRE_DOORS else ERASE
+@functools.lru_cache(maxsize=1)
+def _retire_codes() -> frozenset[CodeType]:
+    """The code objects of :data:`RETIRE_DOORS`, resolved once from the modules that define them."""
+    codes = set()
+    for door in RETIRE_DOORS:
+        module, _, name = door.partition(":")
+        codes.add(inspect.unwrap(getattr(importlib.import_module(module), name)).__code__)
+    return frozenset(codes)
+
+
+def door_class(code: CodeType | None) -> str:
+    """The class gate-owned code gives the door whose code is *code*: :data:`RETIRE` for the allow-list, else :data:`ERASE`."""
+    return RETIRE if code is not None and code in _retire_codes() else ERASE
+
+
+def entering_door() -> CodeType | None:
+    """The code of the frame that entered the delete scope: the first caller outside :data:`_SCOPE_MODULES`."""
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_globals.get("__name__") in _SCOPE_MODULES:
+        frame = frame.f_back  # type: ignore[assignment]
+    return None if frame is None else frame.f_code
 
 
 def source_ids_of(block: Mapping[str, Any]) -> tuple[str, ...]:
@@ -203,11 +233,10 @@ def derivation_closure(workspace: str, sources: Iterable[str], blocks: Iterable[
     return reached
 
 
-def plan_delete(workspace: str, covers: Iterable[str], metadata: Mapping[str, object] | None) -> ErasePlan:
-    """The plan of a delete scope over *covers*, from gate-owned code. Raises :class:`ClosureRefused` over the ceiling."""
+def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
+    """The plan of a delete scope over *covers*, classed by the door that entered it. Raises :class:`ClosureRefused` over the ceiling."""
     sources = frozenset(str(item) for item in covers)
-    door_class = delete_class((metadata or {}).get("door"))
-    if door_class == RETIRE:
+    if door_class(entering_door()) == RETIRE:
         return ErasePlan(sources, RETIRE)
     from .storage import get_block_store
 
@@ -271,9 +300,10 @@ __all__ = [
     "ErasePlan",
     "closure_ceiling",
     "current_derivation",
-    "delete_class",
     "derivation_closure",
     "deriving_from",
+    "door_class",
+    "entering_door",
     "is_tombstoned",
     "plan_delete",
     "source_ids_of",

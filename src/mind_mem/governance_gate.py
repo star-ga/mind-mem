@@ -1283,7 +1283,7 @@ class GovernanceGate:
         Raises:
             GovernanceBypassError: Empty rationale, retired gate, drifted spec binding, closure over its ceiling.
         """
-        plan = plan_delete(self._ws, (covers := frozenset({str(block_id)})), metadata)  # gate-owned class, frozen closure
+        plan = plan_delete(self._ws, (covers := frozenset({str(block_id)})))  # class keyed on the door's code, frozen closure
         receipt = self._mint_delete(str(block_id), covers, BLOCK, rationale, actor, target_file, plan.stamp(metadata))
         yield from self._run_delete_scope(receipt, str(block_id), target_file, plan)
 
@@ -1324,7 +1324,7 @@ class GovernanceGate:
             raise GovernanceBypassError(
                 f"refusing a delete batch {batch_id!r} that covers no block ids: a receipt covering nothing authorises nothing"
             )
-        plan = plan_delete(self._ws, covers, metadata)  # gate-owned class, frozen closure, ceiling refusal
+        plan = plan_delete(self._ws, covers)  # class keyed on the door's code, frozen closure, ceiling refusal
         receipt = self._mint_delete(str(batch_id), covers, BATCH, rationale, actor, target_file, plan.stamp(metadata))
         yield from self._run_delete_scope(receipt, str(batch_id), target_file, plan)
 

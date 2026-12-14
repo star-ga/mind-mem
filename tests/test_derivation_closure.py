@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""The erase closure: relation, bound, class, write order, apply undo, prune exemption, producer field.
+"""The erase closure: relation, bound, class, write order, op-span journal undo, prune exemption, producer field.
 
 Each test names the behaviour it pins. The user-surface oracle (every USER tool
 and resource, bound and unbound) is ``tests/test_erase_reaches_derived_blocks.py``.
@@ -166,8 +166,8 @@ def test_a_second_erase_does_not_rewrite_a_block_already_tombstoned(ws: str) -> 
     from mind_mem.governance_gate import get_gate
 
     gate = get_gate(ws)
-    assert tombstone_closure(gate, plan_delete(ws, {S}, None), "test", "") == tuple(sorted(DERIVED))
-    assert tombstone_closure(gate, plan_delete(ws, {T}, None), "test", "") == (), "an existing tombstone was written again"
+    assert tombstone_closure(gate, plan_delete(ws, {S}), "test", "") == tuple(sorted(DERIVED))
+    assert tombstone_closure(gate, plan_delete(ws, {T}), "test", "") == (), "an existing tombstone was written again"
     assert _status(ws, M) == "tombstoned"
 
 
@@ -196,11 +196,9 @@ def test_no_caller_argument_sets_the_class(ws: str) -> None:
     with get_gate(ws).admit_delete(S, rationale="a forged class key", metadata={"delete_class": "retire"}):
         assert get_block_store(ws).delete_block(S)
     assert _status(ws, D1) == "tombstoned", "a metadata key chose the class"
+    assert [row["metadata"] for row in _chain(ws) if row["metadata"].get("delete_phase") == "admitted"][-1]["delete_class"] == "erase"
     for fn in (GovernanceGate.admit_delete, GovernanceGate.admit_delete_batch, delete_memory_item, http_transport._handle_delete_memory):
         assert not {"delete_class", "door_class", "propagate"} & set(inspect.signature(fn).parameters), fn
-    from mind_mem.derivation_closure import ERASE, RETIRE, delete_class
-
-    assert [delete_class(door) for door in ("mcp.delete_memory_item", None, "", "compaction.compact_signals")] == [ERASE] * 3 + [RETIRE]
 
 
 # --- admission check ------------------------------------------------------------------
@@ -218,7 +216,16 @@ def test_neither_the_allow_list_nor_a_release_readmits_a_tombstone() -> None:
 # --- undo -------------------------------------------------------------------------------
 
 
-def test_an_apply_that_erases_then_rolls_back_serves_the_derived_block_again(ws: str) -> None:
+def test_no_apply_op_removes_a_block() -> None:
+    """No apply op reaches the delete scope today, so no apply removal round trip exists to test."""
+    from mind_mem.apply_engine import VALID_OPS
+
+    removing = {op for op in VALID_OPS if any(word in op for word in ("delete", "remove", "erase", "drop", "purge"))}
+    assert not removing, f"an apply op removes blocks ({removing}): add the apply erase-then-rollback round trip"
+
+
+def test_tombstone_writes_inside_an_apply_op_span_are_journaled_and_restored(ws: str) -> None:
+    """Pins the journal mechanism only. The erase is the MCP door, run inside a hand-opened op span, a state no apply reaches."""
     from mind_mem.admission import admit_read_one
     from mind_mem.apply_undo import _target
     from mind_mem.record_undo import BEST_EFFORT, undo_records
