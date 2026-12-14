@@ -170,7 +170,7 @@ def test_a_write_that_did_not_land_raises(tmp_path: Path, monkeypatch: pytest.Mo
 
 @pytest.mark.parametrize("principal", ["   ", "a\nb"])
 def test_a_blank_or_multi_line_stamp_is_refused(principal: str) -> None:
-    with bind_current_agent(principal), pytest.raises(ValueError, match="one non-blank line"):
+    with bind_current_agent(principal), pytest.raises(ValueError, match="must not be blank|line separator or a control character"):
         stamped_block(f"[{PID}]\nProposalId: {PID}\nStatus: staged\n")
 
 

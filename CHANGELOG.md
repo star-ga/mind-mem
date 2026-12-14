@@ -97,8 +97,11 @@ All notable changes to MIND-Mem are documented in this file.
   identity: `mind_mem.proposal_sink` writes `ProposedBy` on every staged proposal
   (`propose_update` with `supersedes`, `propose_slot_update`, `lint_autofix`, scan
   proposals, import releases) and on relation signals, and reads its own output back
-  before a byte lands (one block, one `ProposalId`, one `ProposedBy`, no replaced
-  value); the graph store writes `metadata.proposer` on edge and entity-merge
+  before a byte lands, the way the file reader reads it (one block, one `ProposalId`,
+  one `ProposedBy`, no replaced value). No stamp writer stores a principal that holds
+  a line separator (CR, LF, VT, FF, FS, GS, RS, NEL, LS, PS) or any other control
+  character, and an approver or a stored stamp that holds one is refused at every
+  door; the graph store writes `metadata.proposer` on edge and entity-merge
   proposals. A CI test walks the live tool registry, so a new staging or approval
   door without its driver fails. A bound caller that declares a different
   `actor_id` is refused before any write. `apply_proposal`, `approve_apply`,
