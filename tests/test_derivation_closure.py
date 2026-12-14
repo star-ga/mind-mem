@@ -92,6 +92,7 @@ def test_the_closure_follows_both_relations_through_a_cycle_with_no_depth_cap(ws
     assert set(reached) == {*DERIVED, *(f"IMP-G{n}" for n in range(1, 7))}, "a walk deeper than three hops was cut"
     assert reached[E] == RELATION_EDGE and reached[D1] == RELATION_FIELD and reached["IMP-G6"] == RELATION_FIELD
     assert S not in reached and T not in reached
+    assert derivation_closure(ws, {T}, get_block_store(ws).get_all()) == {M: RELATION_FIELD}, "a later DerivedFrom entry was missed"
 
 
 @pytest.mark.parametrize("door", [_mcp_erase, _http_erase])
@@ -114,6 +115,20 @@ def test_an_erase_over_the_ceiling_is_refused_with_nothing_written(ws: str) -> N
     assert reply["error"] == "Delete refused by governance." and "4 derived blocks" in reply["detail"], reply
     assert _status(ws, S) == "active" and all(_status(ws, block_id) == "active" for block_id in DERIVED)
     assert len(_chain(ws)) == rows, "a refused erase wrote a chain row"
+    config["derivation_closure"] = {"max_closure": 4}
+    with open(config_path, "w", encoding="utf-8") as handle:
+        json.dump(config, handle)
+    assert _mcp_erase(ws)["status"] == "deleted", "a closure at the ceiling is allowed"
+
+
+def test_a_batch_erase_tombstones_the_closure_of_every_id_outside_the_batch(ws: str) -> None:
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    with get_gate(ws).admit_delete_batch("batch-erase", [S, D1], rationale="erase two blocks in one decision"):
+        assert all(get_block_store(ws).delete_block(block_id) for block_id in (S, D1))
+    assert _status(ws, D1) is None and _status(ws, S) is None
+    assert {block_id: _status(ws, block_id) for block_id in (D2, E, M)} == dict.fromkeys((D2, E, M), "tombstoned")
 
 
 def test_an_unreadable_edge_index_refuses_the_erase(ws: str) -> None:
