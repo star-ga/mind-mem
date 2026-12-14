@@ -218,9 +218,12 @@ CASES: dict[str, tuple[str, int, set[str], Callable[[dict[str, str], Any], Any]]
     "md-scan": ("md", 0o000, {"scan_markdown_file"}, lambda e, _m: bootstrap_corpus.scan_markdown_file(e["md"])),
     "md-phase": ("md", 0o000, {"_phase_markdown"}, _phase("markdown", False)),
     "md-bootstrap-dry": ("md", 0o000, {"run_bootstrap"}, _bootstrap(True)),
+    "home-dir-md-scan": ("home", 0o600, {"scan_markdown_file"}, lambda e, _m: bootstrap_corpus.scan_markdown_file(e["md"])),
+    "home-dir-md-phase": ("home", 0o600, {"_phase_markdown"}, _phase("markdown", True)),
     "entities-load": ("entities", 0o000, {"load_existing_entities"}, lambda e, _m: entity_ingest.load_existing_entities(e["ws"])),
     "entities-phase": ("entities", 0o000, {"_phase_entities"}, _phase("entities", False)),
     "entity-file-load": ("entity_file", 0o000, {"load_existing_entities"}, lambda e, _m: entity_ingest.load_existing_entities(e["ws"])),
+    "ws-dir-entities-load": ("ws", 0o600, {"load_existing_entities"}, lambda e, _m: entity_ingest.load_existing_entities(e["ws"])),
     "intelligence-append": (
         "intelligence",
         0o600,
@@ -323,3 +326,12 @@ def test_no_reader_turns_a_read_error_into_a_value() -> None:
                 if isinstance(node, ast.ExceptHandler):
                     caught = ast.unparse(node.type) if node.type is not None else "BaseException"
                     assert caught in {"FileNotFoundError", "json.JSONDecodeError", "FileExistsError"}, f"{name} catches {caught}"
+
+
+def test_an_empty_day_file_gets_the_header(env: dict[str, str]) -> None:
+    """The header test reads the day file text under the lock: an empty file gets the header, a held one does not."""
+    open(env["day"], "w").close()
+    assert _summary(env, False) and open(env["day"], encoding="utf-8").read().startswith("# Session Summaries")
+    with open(env["t"], "a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"role": "user", "content": "We decided to add one more line here."}) + "\n")
+    assert _summary(env, False) and open(env["day"], encoding="utf-8").read().count("# Session Summaries") == 1
