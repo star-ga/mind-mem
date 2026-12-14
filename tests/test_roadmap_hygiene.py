@@ -86,6 +86,8 @@ _LEAKS: tuple[tuple[str, str], ...] = (
     ("- [x] **ExampleTool** (`github.com/example-org/ExampleTool`) — indexer", "a source-repository URL"),
     ("  Ported from gitlab.com/example-lab/example-project, MIT licensed.", "a source-repository URL"),
     ('  A Second Example Title"* (Example et al., Example Lab)', "an author credit"),
+    ("- Source: [Example Author, ten commentaries](https://example.org/notes/index.html), updated 2026-01-01.", "a linked source credit"),
+    ("  The intake follows the notes at example-author.github.io/commentary.", "a personal research page"),
 )
 
 
@@ -148,6 +150,9 @@ class TestRuleThreeDoesNotOverReach:
             "  docs/design/eval-set-ground-truth.md describes the build.",
             # A version-ish number that is not an arXiv id.
             "  Released 2026-04-13; see CHANGELOG 5.0.1 for the ladder.",
+            # A release-status source line with no link: our own status, not a credit.
+            "**Source: v5.0.4 release candidate; publication pending.**",
+            "The verified publication baseline is [v5.0.3](https://pypi.org/project/mind-mem/5.0.3/)",
         ],
     )
     def test_a_non_citation_line_is_clean(self, line: str) -> None:

@@ -215,6 +215,10 @@ PRIOR_ART_PATTERNS: tuple[tuple[str, str], ...] = (
         "a source-repository URL",
     ),
     (r"\bet\s+al\.", "an author credit"),
+    # "Source: [Name, title](https://...)" -- a named, linked credit; a source
+    # line with no link (our own release status) stays clean.
+    (r"\bsources?\**\s*:\s*\**\s*\[[^\]]+\]\(\s*https?://", "a linked source credit"),
+    (r"\b[a-z0-9-]+\.github\.io\b", "a personal research page"),
 )
 
 _ATTRIBUTION_RES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
