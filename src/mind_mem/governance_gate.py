@@ -129,7 +129,7 @@ from .admission import (
     _open_admission,
 )
 from .audit_context import current_agent
-from .derivation_closure import ErasePlan, plan_delete, tombstone_closure
+from .derivation_closure import ErasePlan, late_derivations, plan_delete, tombstone_closure
 from .enums import INITIAL_STATUS, IngestTier, mints_servable
 from .evidence_objects import EvidenceAction, EvidenceChain, EvidenceObject
 from .hash_chain_v2 import HashChainV2, HashEntry
@@ -1492,11 +1492,10 @@ class GovernanceGate:
     ) -> Iterator[AdmissionReceipt]:
         """Tombstone the derived blocks of *plan*, publish *receipt*, then record what the store removed under it.
 
-        The removal record is written on the way out of **both** exits. A scope that raised half-way
-        through a clear still destroyed the blocks it got to, and a chain that only records tidy
-        deletions under-reports exactly the cases an auditor cares about. On the error path the record attempt can never mask the
-        original exception; on the success path a failure to record
-        propagates: a deletion nobody recorded is what this scope prevents.
+        The removal record is written on the way out of **both** exits. A scope that raised half-way through a clear still
+        destroyed the blocks it got to, and a chain that only records tidy deletions under-reports exactly the cases an auditor
+        cares about. On the error path the record attempt can never mask the original exception; on the success path a
+        failure to record propagates: a deletion nobody recorded is what this scope prevents.
         """
         tombstone_closure(self, plan, receipt.actor, target_file)  # after the authorisation row, before the source goes
         try:
@@ -1505,6 +1504,7 @@ class GovernanceGate:
         except BaseException:
             try:
                 self._record_removals(receipt, subject_id, target_file, outcome="error")
+                tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)
             except Exception:  # pragma: no cover - never mask the original failure
                 _log.error(
                     "governance_gate.delete_record_failed_after_error",
@@ -1513,6 +1513,7 @@ class GovernanceGate:
                     actor=receipt.actor,
                 )
             raise
+        tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)  # a producer that raced the scope
         self._record_removals(receipt, subject_id, target_file, outcome="ok")
 
     def _record_removals(self, receipt: AdmissionReceipt, subject_id: str, target_file: str, *, outcome: str) -> None:

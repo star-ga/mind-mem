@@ -31,7 +31,9 @@ derivation (a new id) or an admin governed status write lifts it.
 
 **Order.** The delete's authorisation row (source ids, frozen closure ids,
 the relation that reached each) is written first, then the tombstones,
-then the source delete. A crash withholds too much, never too little.
+then the source delete. A crash withholds too much, never too little. When the
+door body is done, a block derived from the sources after the plan was frozen
+(a producer that raced the scope) is tombstoned too (:func:`late_derivations`).
 Tombstone writes made inside an apply's op span go through the store's
 write path, so the apply's undo journal captures them. No apply op removes a
 block today (the apply op set has no delete), so no apply reaches this scope.
@@ -250,6 +252,21 @@ def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
     return ErasePlan(sources, ERASE, reached)
 
 
+def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
+    """The blocks derived from *plan*'s sources after it was frozen (a producer raced the delete scope).
+
+    Read when the door body is done, so a derived block written between the plan and the source
+    removal is still tombstoned. No ceiling: the source is gone by then, and withholding too much is
+    the safe failure. A retire plan has none.
+    """
+    if plan.delete_class != ERASE:
+        return plan
+    from .storage import get_block_store
+
+    reached = derivation_closure(workspace, plan.sources, get_block_store(workspace).get_all(active_only=False))
+    return ErasePlan(plan.sources, ERASE, {bid: rel for bid, rel in reached.items() if bid not in plan.reached})
+
+
 def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) -> tuple[str, ...]:
     """Write :data:`TOMBSTONE_STATUS` on every block of *plan*, under one RESTAMP batch scope. Returns the ids written."""
     if plan.delete_class != ERASE or not plan.reached:
@@ -305,6 +322,7 @@ __all__ = [
     "door_class",
     "entering_door",
     "is_tombstoned",
+    "late_derivations",
     "plan_delete",
     "source_ids_of",
     "tombstone_closure",

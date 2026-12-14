@@ -8,12 +8,14 @@
 * Ceiling: ``max_closure`` 0 refuses any erase that reaches a derived block. A
   missing or malformed setting is the default ceiling, never unlimited.
 * Batch: the members of a batch are sources, never derived blocks.
-* Order: the derived blocks are tombstoned before the door body runs, and a
-  door body that raises leaves them tombstoned.
+* Order: the derived blocks are tombstoned before the door body runs, a door
+  body that raises leaves them tombstoned, and a block derived while the scope
+  is open is tombstoned when the body is done.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from typing import Any
@@ -208,3 +210,22 @@ def test_a_batch_that_raises_after_a_partial_delete_leaves_the_tombstones(ws: st
             raise RuntimeError("half way")
     assert _status(ws, S) is None and _status(ws, T) == "active"
     assert {block_id: _status(ws, block_id) for block_id in DERIVED} == dict.fromkeys(DERIVED, "tombstoned")
+
+
+@pytest.mark.parametrize("raises", [False, True])
+def test_a_block_derived_while_the_scope_is_open_is_tombstoned_too(ws: str, raises: bool) -> None:
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    late = "IMP-D6-LATE"
+    with pytest.raises(RuntimeError) if raises else contextlib.nullcontext():
+        with get_gate(ws).admit_delete(S, rationale="erase the source block"):
+            _append(ws, "memory/IMPORTED.md", _blk(late, "a producer raced the delete", f"\nDerivedFrom: {S}"))
+            assert _status(ws, late) == "active"
+            assert get_block_store(ws).delete_block(S)
+            if raises:
+                raise RuntimeError("after the source went")
+    assert _status(ws, late) == "tombstoned", "a derivation written after the plan kept serving the erased text"
+    assert late not in _admitted_rows(ws)[-1]["closure_ids"], "the authorisation row names the closure frozen before the body"
+    tombstone_rows = [row["metadata"] for row in _chain(ws) if row["metadata"].get("door") == "derivation_closure.tombstone"]
+    assert list(tombstone_rows[-1]["closure_relations"]) == [late], "the late tombstone write is not its own attributed row"
