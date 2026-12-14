@@ -6,7 +6,8 @@ rejects the line), a repeated ``content``, ``role`` or ``message`` key (the
 last value wins), ``NaN``, ``Infinity`` and ``-Infinity`` outside the content,
 big integers and floats with exponents, escaped and raw non-ASCII, nested
 objects and arrays in the content, white space around the line and between its
-tokens, and a top-level value that is not an object. A last case holds every
+tokens, a top-level value that is not an object, and role and content text
+that a reader keeps as written (``_transcript_text``). A last case holds every
 line. Each line carries the ``(role, content)`` it must give, or None for a
 line that gives no message. It shares no code with ``mind_mem``.
 """
@@ -14,6 +15,8 @@ line that gives no message. It shares no code with ``mind_mem``.
 from __future__ import annotations
 
 import json
+
+from _transcript_text import content_lines, role_lines
 
 #: (line, (role, content) or None)
 Line = tuple[bytes, tuple[str, str] | None]
@@ -118,6 +121,8 @@ CASES: dict[str, tuple[str, list[Line], bytes]] = {
     "nested_content": ("json_nested_content", _NESTED, b"\r"),
     "whitespace": ("json_whitespace", _WHITESPACE, b"\n"),
     "not_object": ("json_top_level_non_object", _NOT_OBJECT, b"\r\n"),
+    "role_text": ("json_role_text", role_lines(), b"\n"),
+    "content_text": ("json_content_text", content_lines(), b"\r\n"),
 }
 NAMES = (*CASES, "all")
 

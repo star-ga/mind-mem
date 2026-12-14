@@ -1,12 +1,15 @@
 # Copyright 2026 STARGA, Inc.
-"""A dry run leaves every byte under the test folder as it was.
+"""A dry run leaves every byte and every folder under the test folder as it was.
 
-The test hashes every file and lists every folder under the test folder (the
-workspace, the transcript and the home folder) before and after a dry run of
-the summary CLI, the capture CLI and the corpus bootstrap. It does so for a
-transcript that is new and for one that a real run already summarised, in an
-initialised workspace and in an empty folder. The real run is the positive
-control: the same hash must see its writes.
+The test hashes every file and records the modification time of every file and
+folder under the test folder (the workspace, the transcript and the home
+folder) before and after a dry run of the summary CLI, the capture CLI and the
+corpus bootstrap. A lock file made and removed again changes the time of its
+folder. It does so for a transcript that is new and for one that a real run
+already summarised, in an initialised workspace and in an empty folder, and
+again with the summary folder read-only (mode 0555): a dry run takes no lock
+and writes nothing, so it must not raise there. The real run is the positive
+control: the same record must see its writes.
 """
 
 from __future__ import annotations
@@ -15,7 +18,10 @@ import hashlib
 import io
 import json
 import os
+import stat
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -27,16 +33,34 @@ _ENTRIES = ("summary_cli", "capture_cli", "bootstrap")
 
 
 def _tree(root: str) -> dict[str, str]:
-    """Every folder and file under *root*: a folder maps to "folder", a file to the SHA-256 of its bytes."""
-    found: dict[str, str] = {}
+    """Every folder and file under *root*, with *root*: its modification time and, for a file, the SHA-256 of its bytes."""
+    found: dict[str, str] = {".": f"folder {os.stat(root).st_mtime_ns}"}
     for folder, folders, files in os.walk(root):
         for name in folders:
-            found[os.path.relpath(os.path.join(folder, name), root)] = "folder"
+            path = os.path.join(folder, name)
+            found[os.path.relpath(path, root)] = f"folder {os.stat(path).st_mtime_ns}"
         for name in files:
             path = os.path.join(folder, name)
             with open(path, "rb") as handle:
-                found[os.path.relpath(path, root)] = hashlib.sha256(handle.read()).hexdigest()
+                found[os.path.relpath(path, root)] = f"{hashlib.sha256(handle.read()).hexdigest()} {os.stat(path).st_mtime_ns}"
     return found
+
+
+@contextmanager
+def _summary_folder(workspace: str, mode: str) -> Iterator[None]:
+    """With *mode* "read-only", the summary folder is mode 0555 for the block; its mode comes back after."""
+    folder = os.path.join(workspace, "summaries", "daily")
+    if mode != "read-only":
+        yield
+        return
+    assert os.path.isdir(folder), "the read-only case needs the summary folder"
+    os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH)
+    try:
+        if os.access(folder, os.W_OK):  # the control: the mode must refuse a create
+            pytest.skip("this user can write to a mode 0555 folder")
+        yield
+    finally:
+        os.chmod(folder, stat.S_IRWXU)
 
 
 def _changes(before: dict[str, str], after: dict[str, str]) -> list[str]:
@@ -73,28 +97,32 @@ def _run(entry: str, workspace: str, transcript: str, monkeypatch: pytest.Monkey
         bootstrap_corpus.run_bootstrap(workspace, dry_run=dry_run, out=io.StringIO())
 
 
-@pytest.mark.parametrize("kind", ["initialised", "empty"])
+@pytest.mark.parametrize(("kind", "mode"), [("initialised", "writable"), ("initialised", "read-only"), ("empty", "writable")])
 @pytest.mark.parametrize("entry", _ENTRIES)
-def test_a_dry_run_of_a_new_transcript_changes_no_byte(entry, kind, tmp_path, monkeypatch, capsys) -> None:
+def test_a_dry_run_of_a_new_transcript_changes_no_byte(entry, kind, mode, tmp_path, monkeypatch, capsys) -> None:
     workspace, transcript = _setup(tmp_path, monkeypatch, kind)
-    before = _tree(str(tmp_path))
-    _run(entry, workspace, transcript, monkeypatch, dry_run=True)
-    assert _changes(before, _tree(str(tmp_path))) == []
+    with _summary_folder(workspace, mode):
+        before = _tree(str(tmp_path))
+        _run(entry, workspace, transcript, monkeypatch, dry_run=True)
+        assert _changes(before, _tree(str(tmp_path))) == []
     printed = capsys.readouterr().out
     want = "decision" if entry == "capture_cli" else "Would write"
     assert want in printed, "the positive control: the dry run found what a real run writes"
 
 
+@pytest.mark.parametrize("mode", ["writable", "read-only"])
 @pytest.mark.parametrize("entry", _ENTRIES)
-def test_a_dry_run_of_a_summarised_transcript_changes_no_byte(entry, tmp_path, monkeypatch, capsys) -> None:
+def test_a_dry_run_of_a_summarised_transcript_changes_no_byte(entry, mode, tmp_path, monkeypatch, capsys) -> None:
     workspace, transcript = _setup(tmp_path, monkeypatch, "initialised")
     first = _tree(str(tmp_path))
     _run(entry, workspace, transcript, monkeypatch, dry_run=False)
     before = _tree(str(tmp_path))
     assert _changes(first, before), "the positive control: the hash sees the writes of the real run"
     capsys.readouterr()
-    _run(entry, workspace, transcript, monkeypatch, dry_run=True)
-    assert _changes(before, _tree(str(tmp_path))) == []
+    with _summary_folder(workspace, mode):
+        before = _tree(str(tmp_path))
+        _run(entry, workspace, transcript, monkeypatch, dry_run=True)
+        assert _changes(before, _tree(str(tmp_path))) == []
     if entry != "capture_cli":
         assert "Would write" not in capsys.readouterr().out, "a summarised transcript is a dedup skip"
 
@@ -108,3 +136,14 @@ def test_a_second_real_run_of_a_summarised_transcript_adds_no_block(entry, tmp_p
     assert any(b"TranscriptHash: " in data for data in before.values()), "the positive control: the first run wrote a block"
     _run(entry, workspace, transcript, monkeypatch, dry_run=False)
     assert {name: open(os.path.join(folder, name), "rb").read() for name in os.listdir(folder)} == before
+
+
+def test_the_record_sees_a_lock_file_made_and_removed(tmp_path, monkeypatch) -> None:
+    """The control of the folder times: a file made and removed again leaves its folder changed."""
+    workspace, _ = _setup(tmp_path, monkeypatch, "initialised")
+    folder = os.path.join(workspace, "summaries", "daily")
+    os.utime(folder, ns=(0, 0))
+    before = _tree(str(tmp_path))
+    open(os.path.join(folder, "x.lock"), "x").close()
+    os.unlink(os.path.join(folder, "x.lock"))
+    assert _changes(before, _tree(str(tmp_path))) == [os.path.join("ws", "summaries", "daily")]
