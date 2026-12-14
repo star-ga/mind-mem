@@ -69,6 +69,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- An undo or an operator rollback reports success only when every step of it was
+  written, and its journal closes only after that. An operator rollback whose
+  receipt lock was not free returned `True` and printed `ROLLED BACK`; it now
+  returns `False`, prints `ROLLBACK INCOMPLETE` and keeps its journal pending until
+  `mm wal-replay` writes the receipt once. `mm apply-undo` exited 0 (and
+  `mm wal-replay` counted the journal as settled) when the receipt or the proposal
+  status of a crashed rollback was not written; it now exits 1 and the journal stays
+  pending. A retry of a failed apply's undo sealed its journal while the proposal
+  status `rolled_back` had not persisted, which left the proposal `deferred` with no
+  journal to name it; the journal now stays `undo_pending` until a retry writes the
+  status. The failed apply names a `deferred` status that did not persist, keeps the
+  journal of a post-check failure pending until its `rolled_back` status persists,
+  and the precondition door names an undo left pending.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

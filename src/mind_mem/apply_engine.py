@@ -2047,13 +2047,12 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         print(f"  {r}")
     if not ok:
         print("PRECONDITIONS FAILED — rolling back.")
-        undo_failed_apply(ws, snap_dir, None, pre_report, {}, "")  # no op ran: its journal is empty, nothing is written
-        # Name the failing check. "Precondition check failed" identifies nothing:
-        # the report lines are printed to stdout, which a caller capturing only
-        # the return value never sees, and a CI failure then says an apply was
-        # refused without saying by what. The report is short and already built.
+        undone, undo_reply = undo_failed_apply(ws, snap_dir, None, pre_report, {}, "")  # no op ran: its journal is empty
+        # Name the failing check (and an undo left pending): the report lines go to stdout, which a caller
+        # capturing only the return value never sees, so a CI failure said an apply was refused without saying by what.
         detail = "; ".join(r for r in pre_report if "FAIL" in r or "SKIP" in r) or "; ".join(pre_report)
-        return False, f"Precondition check failed: {detail}" if detail else "Precondition check failed"
+        refused = f"Precondition check failed: {detail}" if detail else "Precondition check failed"
+        return False, refused if undone else f"{refused}; {undo_reply}"
 
     receipt_path = write_receipt(snap_dir, proposal, ts, pre_report)
     print(f"  Receipt: {receipt_path}")
@@ -2140,9 +2139,10 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     "snapshot restore. If files_touched is incomplete, workspace may be "
                     "inconsistent. Actually modified files: %s" % sorted(actually_modified_files)
                 )
-                done, reply = undo_failed_apply(ws, snap_dir, receipt_path, post_report, delta, "Post-checks failed, rolled back")
-                if done:  # a pending undo leaves the proposal deferred
-                    _mark_proposal_status(source_file, proposal_id, "rolled_back")
+                done, reply = undo_failed_apply(
+                    ws, snap_dir, receipt_path, post_report, delta, "Post-checks failed, rolled back", "rolled_back"
+                )
+                if done:  # the proposal says rolled_back; a pending undo leaves it deferred (or staged) and names mm apply-undo
                     _record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
                 raise ApplyAborted(None, reply, stage=STAGE_POST_CHECK)
 

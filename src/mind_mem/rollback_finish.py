@@ -106,14 +106,23 @@ def finish(ws: str, snap_dir: str, reason: str) -> bool:
     receipt_ok = _receipt_written(receipt_path, reason)  # a busy receipt lock keeps the journal pending: the replay writes it
     if receipt_ok:
         fire("rollback_receipt")
-    if not _proposal_marked(ws, receipt_path, reason):
+    proposal_ok = _proposal_marked(ws, receipt_path, reason)  # written even when the receipt was not: each step runs once
+    if not proposal_ok:
         print(
             "WARNING: rollback completed on workspace but proposal status update failed "
             "(lock contention or I/O). The file system reflects the rollback; the "
             "Markdown status marker does not. The rollback journal stays pending until a replay sets it.",
             file=sys.stderr,
         )
+    if not receipt_ok:
+        print(
+            "WARNING: rollback completed on workspace but its receipt was not written (the receipt lock "
+            "was not free). The rollback journal stays pending until a replay (mm wal-replay) writes it.",
+            file=sys.stderr,
+        )
+    if not (receipt_ok and proposal_ok):
+        print(f"\n═══ ROLLBACK INCOMPLETE for {os.path.basename(os.path.normpath(snap_dir))}: its journal stays pending ═══")
         return False
-    for path in paths if receipt_ok else ():
+    for path in paths:
         undo_journal.close_rollback(path, snap_dir, "rolled_back")  # last: until here the journal names this rollback
     return True
