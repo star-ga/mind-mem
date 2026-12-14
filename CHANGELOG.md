@@ -85,9 +85,13 @@ All notable changes to MIND-Mem are documented in this file.
   `namespace_acl_configured`. `init_multi_agent_workspace` creates the ACL
   only when its path is free: a temp file is hard-linked into place, so a
   reader never sees a torn file and a file that another process creates first
-  is kept. The new file has mode 0644, so a server that runs under another
-  account can read it. Init no longer changes the shared default. An empty
-  `MIND_MEM_ADMIN_TOKEN` grants nothing.
+  is kept. The new file takes its mode from the process umask, as before.
+  `DEFAULT_ACL` (also exported by `mind_mem.namespaces`) is now a read-only
+  mapping with tuple lists, so no caller can change the shared default;
+  `mind_mem.acl_file.default_acl()` returns a fresh mutable copy. The
+  `acl_invalid` warning is logged once per distinct invalid state, not on
+  every `NamespaceManager` construction. An empty `MIND_MEM_ADMIN_TOKEN`
+  grants nothing.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

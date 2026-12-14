@@ -128,6 +128,19 @@ def test_the_invalid_warning_fires_once_per_distinct_state(ws: Path, monkeypatch
     assert len(seen) == 3
 
 
+def test_the_reason_alone_tells_two_invalid_states_apart(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import namespaces
+
+    seen: list[str] = []
+    monkeypatch.setattr(namespaces._log, "warning", lambda event, **kw: seen.append(kw["reason"]))
+    path = ws / "mind-mem-acl.json"
+    for text in ('{"agents": [1]}', "[1,2,3,4,5,6,7]", "[1,2,3,4,5,6,7]"):  # same inode, size and mtime
+        path.write_text(text, encoding="utf-8")
+        os.utime(path, ns=(1_000_000_000, 1_000_000_000))
+        NamespaceManager(str(ws), agent_id="eve")
+    assert seen == ["agents is not an object", "top value is not an object"]
+
+
 # --- NamespaceManager: bound and unbound ---------------------------------------------
 
 
