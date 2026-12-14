@@ -111,9 +111,16 @@ All notable changes to MIND-Mem are documented in this file.
   Entity ingest and the intel scan no longer mine a withheld or tombstoned block, so its
   text is not derived again under a new id, and an entity stub keeps its mined excerpt on
   one line so a newline in mined text cannot open a field.
-  Accepted risk: `add_block_edge` is a USER-scope door, so a caller can make an erase of
-  a source withhold another block; the edge write is attributed, the effect is bounded by
-  the ceiling, and an admin status write lifts it.
+  The MCP edge door `add_block_edge` is admin scope; the other edge writers are the
+  operator CLI and the importer's wikilink pass (kind `cites` only), so no USER-scope
+  caller can change a closure. The door document names the operator remedy for each
+  refusal. An undo withdraws the records an apply created and does not reach their
+  derived blocks yet.
+  A `derived_from` edge now reaches the closure when its pair first held another kind
+  (`supports`, `cites`, `contradicts`): a set-once `derives` column records the call and
+  the first kind stays. The intel scan reads its sources through the shared admission
+  filter, so it no longer mines a block with an unadmitted or unrecognised status or a
+  revoked credential.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
