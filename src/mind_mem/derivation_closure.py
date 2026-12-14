@@ -52,6 +52,7 @@ import importlib
 import inspect
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections import deque
@@ -88,6 +89,11 @@ _PLAN_KEYS: Final = frozenset({"closure_ids", "closure_relations"})
 CONFIG_SECTION: Final = "derivation_closure"
 CEILING_KEY: Final = "max_closure"
 DEFAULT_CEILING: Final = 1000
+
+#: Text between two ids of a DerivedFrom value. A stored block id never holds one of these characters.
+_SOURCE_SEPARATORS: Final = re.compile(r"[\s,\[\]\"']+")
+#: How the parser keeps an earlier value of a repeated ``DerivedFrom:`` key in ``_unparsed``.
+_REPEATED_PREFIX: Final = f"{DERIVED_FROM_FIELD}:"
 
 RELATION_FIELD: Final = f"field:{DERIVED_FROM_FIELD}"
 RELATION_EDGE: Final = f"edge:{EDGE_KIND}"
@@ -145,10 +151,18 @@ def entering_door() -> CodeType | None:
 
 
 def source_ids_of(block: Mapping[str, Any]) -> tuple[str, ...]:
-    """The source ids a block names in :data:`DERIVED_FROM_FIELD` (a comma list or a list field)."""
+    """The source ids a block names in :data:`DERIVED_FROM_FIELD`, in every form the Markdown parser gives.
+
+    A scalar, a comma list, a ``- <id>`` list, an inline ``[a, b]`` list, ids split by spaces,
+    tabs or continuation lines, and the earlier values of a repeated key (kept in ``_unparsed``).
+    """
     raw = block.get(DERIVED_FROM_FIELD)
-    items = raw if isinstance(raw, (list, tuple)) else str(raw or "").split(",")
-    return tuple(text for item in items if (text := str(item).strip()))
+    items = [*raw] if isinstance(raw, (list, tuple)) else [raw]
+    for line in block.get("_unparsed") or ():
+        if isinstance(line, str) and line.startswith(_REPEATED_PREFIX):
+            items.append(line[len(_REPEATED_PREFIX) :])
+    parts = (part for item in items for part in _SOURCE_SEPARATORS.split(str(item or "")))
+    return tuple(dict.fromkeys(part for part in parts if part))
 
 
 @contextmanager
