@@ -137,13 +137,31 @@ All notable changes to MIND-Mem are documented in this file.
   corroboration, `block_lineage` with a kind filter, `lineage_adjacency` with a kind
   filter, the contradicts-first kernel and the consolidation contradiction reader
   read it.
+- An outcome report cannot share the id of another actor's report. The id of a report
+  without a run binding joined its fields on a separator that a field could hold, so
+  two reports by two actors could get one id, and a verified replay then marked the
+  other actor's row verified. Every outcome id is now the SHA-256 of one JSON array.
+  Every provenance field (`query_id`, `run_id`, `task_id`, `actor_id`, `session_id`,
+  `tool_id`, `evidence`) refuses a control character (C0, DEL, C1), and a verified
+  replay upgrades a row only when the stored `actor_id` is the verified reporter.
+- Every other id or key built from several fields reads back one way. Ids that other
+  records keep (graph edge and proposal ids, lineage and causal edge ids, import block
+  and batch ids, the skill mutation fingerprint, the graph schema and pipeline hashes,
+  release-set and id-set digests, tool-output handles) keep their join and their
+  values, and refuse a separator inside any field before the last one
+  (`mind_mem.preimage.checked_join`). The interaction signal id, the structured
+  capture signal key and the read-back record digest are now JSON arrays. The corpus
+  stamp bypasses the recall cache for a file name that holds its separator, and the
+  extraction statistics key refuses a colon in the operation or content type.
 - Upgrade note: with no bound identity (the default stdio transport), no caller
   approves an unattributed proposal over MCP or REST (use `mm review`), and all
   outcome reports count as one actor. Proposals and relation signals staged before
   this release carry no stamp: approve them through `mm review`, the apply CLI or
   `mm graph-backfill --approve`. An edge or entity-merge proposal staged before it by
   an unbound caller has no `metadata.proposer`: stage it again, or approve it from a
-  library call inside `approving_as`.
+  library call inside `approving_as`. An outcome report filed before this release and filed
+  again after it gets a new id, so it stores one more row. A structured capture signal
+  landed before this release and captured again after it is not matched as a duplicate.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

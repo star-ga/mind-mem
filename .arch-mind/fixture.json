@@ -6,25 +6,25 @@
     "max_mcp_tool_overlap": 2,
     "module_count": 510,
     "pure_modules": 360,
-    "redundancy_body_tokens": 505439,
-    "redundancy_duplicate_functions": 61,
-    "redundancy_duplicate_groups": 25,
-    "redundancy_excess": 34,
-    "redundancy_functions_analysed": 3764,
-    "redundancy_redundant_tokens": 1752,
-    "sum_abs_symbol_diffs": 2060776,
-    "sum_decision_points": 29298,
+    "redundancy_body_tokens": 505495,
+    "redundancy_duplicate_functions": 59,
+    "redundancy_duplicate_groups": 24,
+    "redundancy_excess": 33,
+    "redundancy_functions_analysed": 3766,
+    "redundancy_redundant_tokens": 1696,
+    "sum_abs_symbol_diffs": 2057764,
+    "sum_decision_points": 29308,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4154,
+    "sum_symbols": 4156,
     "total_edges": 127,
     "total_mcp_tools": 40
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 505439,
-    "functions_analysed": 3764,
+    "body_tokens_total": 505495,
+    "functions_analysed": 3766,
     "groups": [
       {
         "copies": 5,
@@ -242,24 +242,6 @@
         "hash": "8db72e2f8ebba1f2",
         "redundant_tokens": 61,
         "tokens": 61
-      },
-      {
-        "copies": 2,
-        "functions": [
-          {
-            "line": 195,
-            "name": "lineage_edge_id",
-            "path": "src/mind_mem/block_lineage.py"
-          },
-          {
-            "line": 42,
-            "name": "causal_edge_id",
-            "path": "src/mind_mem/causal_graph.py"
-          }
-        ],
-        "hash": "799d58343ede64e2",
-        "redundant_tokens": 56,
-        "tokens": 56
       },
       {
         "copies": 2,
@@ -532,12 +514,12 @@
         "tokens": 20
       }
     ],
-    "groups_total": 25,
+    "groups_total": 24,
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9966,
-    "redundant_tokens": 1752
+    "redundancy_score": 9967,
+    "redundant_tokens": 1696
   },
   "_repo_root": ".",
   "_scanner": {
@@ -567,7 +549,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1439,
+      "python": 1441,
       "rust": 0,
       "typescript": 17
     },
