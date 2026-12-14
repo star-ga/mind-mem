@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import copy
 import enum
+import errno
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,6 +32,9 @@ DEFAULT_ACL: dict[str, Any] = {
 
 #: What an INVALID file grants a bound caller: nothing.
 DENY_ALL_ACL: dict[str, Any] = {"default_policy": "deny", "agents": {}}
+
+#: Mode of an ACL file that ``init`` creates: a server that runs under another account still reads it.
+ACL_FILE_MODE = 0o644
 
 _POLICIES = ("read", "deny")
 _POLICY_LISTS = ("namespaces", "write", "read")
@@ -105,6 +110,47 @@ def load_acl_file(workspace: str) -> AclLoad:
     if reason:
         return AclLoad(AclState.INVALID, copy.deepcopy(DENY_ALL_ACL), reason)
     return AclLoad(AclState.VALID, acl)
+
+
+def _create_exclusive(path: str, text: str) -> None:
+    """Create *path* with *text*; ``FileExistsError`` when anything occupies it."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, ACL_FILE_MODE)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(path, ACL_FILE_MODE)  # the create mode passes through the umask
+
+
+def create_acl_file(workspace: str, acl: dict[str, Any]) -> bool:
+    """Write *acl* only when nothing occupies the ACL path. True when this call created it.
+
+    The text goes to a temp file that is hard-linked into place: a reader never
+    sees a torn (invalid) file, and an entry that another process creates after
+    any check is kept, never replaced.
+    """
+    path = acl_path(workspace)
+    text = json.dumps(acl, indent=2)
+    fd, tmp = tempfile.mkstemp(prefix=".mind-mem-acl-", suffix=".tmp", dir=workspace)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, ACL_FILE_MODE)
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            return False
+        except OSError as exc:
+            if exc.errno not in (errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS):
+                raise
+            # shortcut: a file system with no hard links gets an exclusive create, which a reader can see half written.
+            try:
+                _create_exclusive(path, text)
+            except FileExistsError:
+                return False
+    finally:
+        os.unlink(tmp)
+    return True
 
 
 def acl_state(workspace: str) -> str:

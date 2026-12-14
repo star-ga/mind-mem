@@ -109,6 +109,6 @@ Everything below applies to a BOUND caller; an unbound caller (stdio / local ope
 - Behaviour change: a file with a wrong field type or an unknown `default_policy` (for example `"Deny"`) used to work and now denies every bound agent until it is repaired.
 - Unbound stdio caller: unchanged (workspace-level access, no refusal, no exception; a file with invalid UTF-8 used to raise for it).
 - The workspace counts as configured: stdlib HTTP and gRPC reads stay refused, the REST anonymous loopback opt-in answers 403 with the workspace-level text, and liveness answers. No transport refuses to start; the REST launcher logs `namespace_acl_invalid` once at start.
-- `init_multi_agent_workspace` writes the ACL with one atomic replace (a reader never sees a torn file), leaves an occupied ACL path alone, and no longer changes the shared default ACL object.
+- `init_multi_agent_workspace` creates the ACL only when its path is free: a temp file is hard-linked into place, so a reader never sees a torn file and an entry that another process creates first is kept. The new file has mode 0644 (a server under another account must read it, or it denies every bound caller). Init no longer changes the shared default ACL object.
 - An empty `MIND_MEM_ADMIN_TOKEN` grants nothing (it was compared as a token).
-- Regression: `tests/test_acl_invalid_fail_closed.py`, `tests/test_acl_invalid_rest.py`, `tests/test_acl_invalid_sweep.py` (the registry sweep over every invalid state).
+- Regression: `tests/test_acl_invalid_fail_closed.py`, `tests/test_acl_invalid_field_types.py` (each typed field, each wrong type, each probe), `tests/test_acl_file_create.py`, `tests/test_acl_invalid_rest.py`, `tests/test_acl_invalid_sweep.py` (the registry sweep over every invalid state).

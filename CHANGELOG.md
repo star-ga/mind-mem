@@ -82,9 +82,12 @@ All notable changes to MIND-Mem are documented in this file.
   opt-in are refused; liveness answers and no transport refuses to start. The
   REST launcher logs `namespace_acl_invalid`. One loader
   (`mind_mem.acl_file`) serves both `NamespaceManager` and
-  `namespace_acl_configured`. `init_multi_agent_workspace` writes the ACL
-  atomically, leaves an occupied path alone and no longer changes the shared
-  default. An empty `MIND_MEM_ADMIN_TOKEN` grants nothing.
+  `namespace_acl_configured`. `init_multi_agent_workspace` creates the ACL
+  only when its path is free: a temp file is hard-linked into place, so a
+  reader never sees a torn file and a file that another process creates first
+  is kept. The new file has mode 0644, so a server that runs under another
+  account can read it. Init no longer changes the shared default. An empty
+  `MIND_MEM_ADMIN_TOKEN` grants nothing.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

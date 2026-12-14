@@ -44,13 +44,12 @@ from __future__ import annotations
 
 import copy
 import fnmatch
-import json
 import os
 import posixpath
 import re
 from typing import Any
 
-from .acl_file import DEFAULT_ACL, AclState, load_acl_file
+from .acl_file import DEFAULT_ACL, AclState, create_acl_file, load_acl_file
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -440,21 +439,12 @@ def init_multi_agent_workspace(workspace: str, agents: list[str] | None = None) 
         for agent_id in agents:
             result["agents"][agent_id] = ns.init_agent(agent_id)
 
-    # Write default ACL if none exists
-    acl_path = os.path.join(workspace, "mind-mem-acl.json")
-    if not os.path.lexists(acl_path):
-        acl: dict[str, Any] = copy.deepcopy(DEFAULT_ACL)
-        if agents:
-            for agent_id in agents:
-                acl["agents"][agent_id] = {
-                    "namespaces": ["shared", f"agents/{agent_id}"],
-                    "write": [f"agents/{agent_id}"],
-                    "read": ["shared"],
-                }
-        from .client_config_io import atomic_write_text  # a reader never sees a torn (invalid) file
-
-        atomic_write_text(acl_path, json.dumps(acl, indent=2))
-        result["acl"] = acl_path
+    # Write the default ACL only when nothing occupies its path
+    acl: dict[str, Any] = copy.deepcopy(DEFAULT_ACL)
+    for agent_id in agents or []:
+        acl["agents"][agent_id] = {"namespaces": ["shared", f"agents/{agent_id}"], "write": [f"agents/{agent_id}"], "read": ["shared"]}
+    if create_acl_file(workspace, acl):
+        result["acl"] = os.path.join(workspace, "mind-mem-acl.json")
 
     _log.info("multi_agent_init", agents=agents or [], shared_dirs=len(result["shared"]))
     return result

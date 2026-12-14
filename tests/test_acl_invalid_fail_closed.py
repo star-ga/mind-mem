@@ -103,16 +103,6 @@ def test_init_leaves_an_occupied_acl_path_alone(ws: Path, state: str) -> None:
     assert acl_file.load_acl_file(str(ws)).state is acl_file.AclState.INVALID
 
 
-def test_init_writes_the_acl_with_one_atomic_replace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mind_mem import client_config_io
-
-    replaced: list[str] = []
-    real = client_config_io.os.replace
-    monkeypatch.setattr(client_config_io.os, "replace", lambda src, dst: (replaced.append(str(dst)), real(src, dst))[1])
-    init_multi_agent_workspace(str(tmp_path), ["coder-1"])
-    assert replaced == [str(tmp_path / "mind-mem-acl.json")]
-
-
 def test_an_invalid_file_logs_a_warning_with_its_reason(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem import namespaces
 
