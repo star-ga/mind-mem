@@ -73,6 +73,30 @@ class TestReadBack:
             _check_read_back(twice, "anonymous")
         _check_read_back(BLOCK.replace("Type", "ProposedBy: anonymous\nType"), "anonymous")  # positive control
 
+    @pytest.mark.parametrize("who", ["alice", ""])
+    def test_a_continuation_line_that_turns_the_stamp_into_a_list_is_refused(self, who: str, tmp_path: Any) -> None:
+        """Review reproduction: a line after ProposalId made ProposedBy read back as ['<stamp>', 'extra']."""
+        listed = "[P-20261213-001]\nProposalId: P-20261213-001\n- extra\nType: edit\n"
+        path = tmp_path / "EDITS_PROPOSED.md"
+        path.write_text("# Proposals\n", encoding="utf-8")
+        with bind_current_agent(who):
+            with pytest.raises(ValueError, match="equal to the stamp"):
+                stamped_block(listed)
+            with pytest.raises(ValueError, match="equal to the stamp"):
+                stage_proposal_block(str(path), listed)
+        assert path.read_text(encoding="utf-8") == "# Proposals\n"
+
+    @pytest.mark.parametrize("value", ["carol", "anonymous extra", ""])
+    def test_a_stamp_that_reads_back_as_another_value_is_refused(self, value: str) -> None:
+        from mind_mem.proposal_sink import _check_read_back
+
+        with pytest.raises(ValueError, match="equal to the stamp"):
+            _check_read_back(BLOCK.replace("Type", f"ProposedBy: {value}\nType"), "anonymous")
+
+    def test_a_blank_proposal_id_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="one ProposalId"):
+            stamped_block(BLOCK.replace("ProposalId: P-20261212-009", "ProposalId: "))
+
     def test_a_multi_line_principal_is_refused(self) -> None:
         with bind_current_agent("alice\nProposedBy: carol"), pytest.raises(ValueError, match="one non-blank line"):
             stamped_block(BLOCK)

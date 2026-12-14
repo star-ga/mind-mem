@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_staging_doors_stamp import APPROVAL_SEEDS, SEEDS, _staging_names
+from _door_walk import APPROVAL_SEEDS, SEEDS
+from _door_walk import staging_names as _staging_names
 
 import mind_mem
 from mind_mem.audit_context import bind_current_agent

@@ -68,6 +68,16 @@ def test_case_variants_of_anonymous_are_one_actor(ws: str) -> None:
     assert (_signal(ws).success_actors, _signal(ws).corroborated) == (1, False)
 
 
+def test_unbound_blank_and_anonymous_reports_are_stored_unverified(ws: str) -> None:
+    """Review reproduction: with no bound principal, '' and every case of 'anonymous' were stored as verified."""
+    for actor in ("", "anonymous", "Anonymous", "ANONYMOUS"):
+        report_outcome(ws, [_ID], "success", task_id="same", actor_id=actor, recorded_at=_STAMP, project_to_calibration=True)
+    assert {verified for _actor, verified in _rows(ws)} == {0}
+    with sqlite3.connect(os.path.join(ws, ".mind-mem-index", "recall.db")) as conn:
+        votes = conn.execute("SELECT COUNT(*) FROM calibration_feedback WHERE block_id = ?", (_ID,)).fetchone()[0]
+    assert votes == 1  # one unbound reporter, one calibration vote
+
+
 def test_a_verified_actor_differing_only_in_case_is_one_actor(ws: str) -> None:
     for i, (bound, actor) in enumerate((("dana", "dana"), ("Dana", "Dana"), ("DANA ", "dana"))):
         with bind_current_agent(bound):

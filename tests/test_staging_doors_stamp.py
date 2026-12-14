@@ -5,7 +5,7 @@ read live. Each registered tool that can reach a proposal writer
 (:func:`~mind_mem.proposal_sink.stage_proposal_block` for ``*_PROPOSED.md``,
 :func:`~mind_mem.approval_identity.stamp_graph_proposer` for graph
 proposals, :func:`~mind_mem.graph_ingest.stage_relation_signals` for
-relation signals) is found by a call-graph walk over the package source.
+relation signals) is found by the call-graph walk of ``_door_walk``.
 Each one must have a driver here, which stages through the tool as a bound
 caller and as an unbound caller and checks the recorded proposer. A new
 staging door with no driver fails CI, and so does a driver whose door does
@@ -16,18 +16,17 @@ approval door; each must refuse an unbound transport caller.
 from __future__ import annotations
 
 import ast
-import asyncio
-import functools
 import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import pytest
+from _door_walk import APPROVAL_SEEDS, SEEDS, SRC
+from _door_walk import registered as _registered
+from _door_walk import staging_names as _staging_names
 
-import mind_mem
 from mind_mem import apply_engine
 from mind_mem.apply_engine import find_proposal
 from mind_mem.approval_identity import identity_of
@@ -39,50 +38,12 @@ from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.mm_cli import config_set
 from mind_mem.mm_cli import main as mm_main
 
-SRC = Path(mind_mem.__file__).resolve().parent
-SEEDS = frozenset({"stage_proposal_block", "stamp_graph_proposer", "stage_relation_signals"})
-APPROVAL_SEEDS = frozenset({"approval_refusal", "require_approval", "graph_approval_refusal"})
 TARGET = "D-20261212-201"
 #: Tools the walk finds that stage nothing, each with the reason (reviewed).
 NOT_STAGING = {
     "dream_cycle": "recompaction calls propose_update without supersedes: a SIGNALS.md signal, never a proposal file",
+    "staged_change": "its propose phase calls propose_update without supersedes: a signal, never a proposal (driven in test_door_walk)",
 }
-
-
-@functools.lru_cache(maxsize=None)
-def _call_map() -> dict[str, frozenset[str]]:
-    """Function name -> the names it calls, over the whole package (parsed once per run)."""
-    calls: dict[str, set[str]] = {}
-    for path in SRC.rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                refs = calls.setdefault(node.name, set())
-                for sub in ast.walk(node):
-                    if isinstance(sub, ast.Call):
-                        refs.add(sub.func.id if isinstance(sub.func, ast.Name) else getattr(sub.func, "attr", ""))
-    return {name: frozenset(refs) for name, refs in calls.items()}
-
-
-@functools.lru_cache(maxsize=None)
-def _staging_names(seeds: frozenset[str] = SEEDS) -> frozenset[str]:
-    """Every function name in the package that can reach a seed by calls (by name: an over-approximation)."""
-    calls = _call_map()
-    reach = set(seeds)
-    grew = True
-    while grew:
-        grew = False
-        for name, refs in calls.items():
-            if name not in reach and refs & reach:
-                reach.add(name)
-                grew = True
-    return frozenset(reach)
-
-
-@functools.lru_cache(maxsize=None)
-def _registered() -> frozenset[str]:
-    from mind_mem.mcp.server import mcp
-
-    return frozenset(tool.name for tool in asyncio.run(mcp.list_tools()))
 
 
 @pytest.fixture
@@ -200,7 +161,7 @@ def test_every_registered_staging_door_has_a_driver() -> None:
 
 def test_the_rest_and_grpc_doors_call_registered_tools() -> None:
     """The adapters add no staging door of their own: what they call that stages is a driven tool."""
-    staging = _staging_names()
+    staging, approving = _staging_names(), _staging_names(APPROVAL_SEEDS)
     for adapter in ("api/rest.py", "api/grpc_server.py"):
         tree = ast.parse((SRC / adapter).read_text(encoding="utf-8"))
         local = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
@@ -208,6 +169,7 @@ def test_the_rest_and_grpc_doors_call_registered_tools() -> None:
         quoted = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
         assert not ((local - set(DRIVERS)) & staging), f"{adapter} stages through a function of its own"
         assert ((imported | quoted) & staging) <= set(DRIVERS), f"{adapter} reaches an undriven staging tool"
+        assert ((imported | quoted) & approving) <= set(APPROVERS), f"{adapter} reaches an undriven approval tool"
 
 
 def test_positive_control_the_walk_finds_a_new_door() -> None:
@@ -253,10 +215,18 @@ def _unbound_approve_entity_merge(ws: str) -> str:
     return str(json.loads(approve_entity_merge(reply["proposal_id"])).get("error", ""))
 
 
+def _unbound_staged_change(ws: str) -> str:
+    from mind_mem.mcp.tools.public import staged_change
+
+    reply = json.loads(_supersede())
+    return str(json.loads(staged_change("approve", proposal_id=reply["proposal_id"], dry_run=False)).get("message", ""))
+
+
 APPROVERS: dict[str, Callable[[str], str]] = {
     "approve_apply": _unbound_approve_apply,
     "approve_edge": _unbound_approve_edge,
     "approve_entity_merge": _unbound_approve_entity_merge,
+    "staged_change": _unbound_staged_change,
 }
 
 
