@@ -94,7 +94,8 @@ def test_x4_1_a_busy_receipt_lock_fails_the_rollback_and_the_replay_completes_it
             ok, out = _rollback(ws, snap)
     assert "Could not acquire lock for rollback receipt" in err.getvalue(), "positive control: the receipt lock was not busy"
     assert ok is False, "the rollback reported success while its receipt was not written"
-    assert "ROLLED BACK" not in out, out[-1500:]
+    assert "ROLLED BACK" not in out and "ROLLBACK INCOMPLETE" in out, out[-1500:]
+    assert "its receipt was not written" in err.getvalue(), err.getvalue()[-1500:]
     assert "RolledBack:" not in _receipt(ws, snap) and _journal_status(ws) == ["undone"], _journal_status(ws)
     ok, reply = wal_resolve.wal_replay(ws)
     assert ok and "settled 1" in reply, reply
@@ -179,3 +180,40 @@ def test_the_precondition_door_names_a_pending_undo(ws, monkeypatch) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         ok, message = apply_engine.apply_proposal(ws, pid)
     assert not ok and "FAIL: planted precondition" in message and "planted: the undo is pending" in message, message
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_failed_apply_journal_stays_pending_when_its_receipt_write_raises(ws, monkeypatch) -> None:
+    pid, real = _stage(ws), apply_engine.update_receipt
+
+    def receipt(path, checks, delta, status, *more):
+        if status == "rolled_back":
+            raise OSError("planted: the receipt write failed")
+        return real(path, checks, delta, status, *more)
+
+    monkeypatch.setattr(apply_engine, "check_preconditions", _post_check_fails(lambda: None))
+    monkeypatch.setattr(apply_engine, "update_receipt", receipt)
+    with contextlib.redirect_stdout(io.StringIO()), pytest.raises(OSError, match="planted"):
+        apply_engine.apply_proposal(ws, pid)
+    assert _journal_status(ws) == ["running"], "the journal was sealed before the receipt write it records"
+    assert _status(ws, pid) == "staged"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_retry_after_a_receipt_write_that_raised_writes_the_proposal_status_once(ws, monkeypatch) -> None:
+    pid, snap = _busy_failed_apply(ws, monkeypatch)
+    with monkeypatch.context() as patch:
+        patch.setattr(apply_engine, "update_receipt", _raises)
+        with pytest.raises(OSError, match="planted"):
+            wal_resolve.apply_undo(ws, snap)
+    assert _status(ws, pid) == "rolled_back" and _journal_status(ws) == ["undo_pending"], "positive control: no status before the raise"
+    ok, reply = wal_resolve.apply_undo(ws, snap)
+    assert ok and f"undo of {snap} done" in reply, reply
+    source = apply_engine.find_proposal(ws, pid)[1]
+    with open(source, encoding="utf-8") as handle:
+        assert handle.read().count("Reason: failed apply undone by retry") == 1, "the retry wrote the proposal status twice"
+    assert _receipt(ws, snap).count("UNDO COMPLETED") == 1 and undo_journal.pending(ws) == []
+
+
+def _raises(*_args, **_kwargs) -> None:
+    raise OSError("planted: the receipt write failed")
