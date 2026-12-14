@@ -47,7 +47,34 @@ provides:
 1. **Authentication and scope.** HTTP bearer authentication supplies a verified
    subject and tool scope. One request snapshot binds namespace identity;
    missing or inconsistent authentication context cannot become a broad read.
-   Local stdio scope is a separate deployment setting.
+   Local stdio scope is a separate deployment setting. A stdio session is
+   unbound: it has no token and no bound principal. The stdio peer is the
+   process that started the server, under the same OS account, so the
+   namespace ACL is not a boundary against it, and stdio gives no isolation
+   between sessions or agents. Per-agent isolation needs an authenticated
+   HTTP principal. When a namespace ACL is configured, the stdio server logs
+   `stdio_session_unbound_under_namespace_acl` once at start. The reach of an
+   unbound session is measured, not "workspace-wide": on a workspace with
+   declared ACL agents and canaries in the root corpus, `shared`, `agents/*`
+   and one declared custom namespace, the user-scope tools and resources
+   (user scope is the stdio default) with the default arguments of the
+   registry sweep reach these namespace classes, and no other user-scope
+   surface reaches any (pinned by `tests/test_stdio_unbound_reach.py`). A
+   `by id` row gives the classes in the answer to an id of each class;
+   lineage and traversal answer with the neighbours of that id:
+
+   | Namespace classes reached | Tools and resources |
+   |---|---|
+   | root | `audit_model_tool`, `category_summary`, `lint`, `mind-mem://contradictions`, `mind-mem://decisions`, `mind-mem://tasks`, `pipeline_status`, `resume_brief`, `similar_trajectories` |
+   | root, custom | `agent_inject`, `chat_with_memory`, `compile_truth_walkthrough`, `hybrid_search`, `mind-mem://recall/frost%20telemetry%20rollout`, `pack_recall_budget`, `prefetch`, `recall`, `recall_with_axis`, `recall_with_guardrails`, `recall_with_persona` |
+   | root, shared | `list_edge_proposals` |
+   | root, shared, agents | `list_evidence`, `memory_health`, `stale_blocks` |
+   | shared | `mind-mem://ledger` |
+   | by id | `block_lineage`: root id -> shared, agents; shared id -> root, shared, agents; agents id -> root, shared |
+   | by id | `get_block`: root id -> root |
+   | by id | `traverse_graph`: root id -> shared, agents; shared id -> root, shared, agents; agents id -> root, shared |
+
+   An identity that cannot be resolved is refused, never read as unbound.
 2. **Rate limits.** Client identifiers can key rate limits but do not grant
    namespace identity. Namespace access follows the workspace's explicit ACL.
 3. **Tool dispatch.** 107 MCP tools have typed schemas and capability checks.

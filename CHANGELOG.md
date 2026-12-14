@@ -67,6 +67,20 @@ All notable changes to MIND-Mem are documented in this file.
   skill into an agent skills directory (default `~/.claude/skills`). The skill
   ships in the wheel under `share/mind-mem/skills/mind-mem`.
 
+- Unbound stdio reach is pinned and documented. A stdio session has no token
+  and no bound principal, so the namespace ACL does not restrict it; that
+  default stays, and no text claims session isolation on stdio.
+  `tests/test_stdio_unbound_reach.py` pins the exact (tool or resource,
+  namespace class) reach of an unbound session on a workspace with canaries
+  in the root corpus, `shared`, `agents/*` and a declared custom namespace
+  (ranked recall serves the root corpus and declared custom namespaces only),
+  shows a bound caller gets no canary of another namespace, and shows an
+  unresolved identity is refused. One arm runs a real stdio server process
+  through an MCP call. The table is in `docs/governance.md` (L3) and a
+  threat-model row is in `SECURITY.md`. When a namespace ACL is configured,
+  the stdio server now logs `stdio_session_unbound_under_namespace_acl` once
+  at start (no per-call cost).
+
 ### Fixed
 
 - A read replica is now read. A replica store ran its own schema step on its first
