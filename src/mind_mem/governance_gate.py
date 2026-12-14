@@ -1492,11 +1492,9 @@ class GovernanceGate:
     ) -> Iterator[AdmissionReceipt]:
         """Tombstone the derived blocks of *plan*, publish *receipt*, then record what the store removed under it.
 
-        The removal record is written on the way out of **both** exits. A scope that raised half-way through a clear still
-        destroyed the blocks it got to, and a chain that only records tidy deletions under-reports exactly the cases an auditor
-        cares about. On the error path the record attempt can never mask the original exception; on the success path a
-        failure to record propagates: a deletion nobody recorded is what this scope prevents.
-        """
+        The removal record is written on the way out of **both** exits: a scope that raised half-way through a clear still
+        destroyed the blocks it got to. On the error path the record never masks the original exception; on the success path
+        a failed record propagates (an unrecorded deletion), and a failed late tombstone pass still records the removal."""
         tombstone_closure(self, plan, receipt.actor, target_file)  # after the authorisation row, before the source goes
         try:
             with _open_admission(receipt) as open_receipt:
@@ -1513,8 +1511,10 @@ class GovernanceGate:
                     actor=receipt.actor,
                 )
             raise
-        tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)  # a producer that raced the scope
-        self._record_removals(receipt, subject_id, target_file, outcome="ok")
+        try:
+            tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)  # a producer that raced the scope
+        finally:  # the source is gone either way
+            self._record_removals(receipt, subject_id, target_file, outcome="ok")
 
     def _record_removals(self, receipt: AdmissionReceipt, subject_id: str, target_file: str, *, outcome: str) -> None:
         """Write the one record naming what this delete scope destroyed.

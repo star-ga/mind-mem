@@ -22,16 +22,22 @@ name or a metadata key. :data:`ERASE` (the default) propagates. :data:`RETIRE`
 does not, and only the doors in :data:`RETIRE_DOORS` (expiry garbage
 collection) have it. No caller argument sets the class.
 
+**Corpora.** The walk reads every corpus a user surface serves: the root
+and each namespace (:mod:`mind_mem.derivation_corpora`). A corpus that cannot
+be read, or a held copy that cannot be tombstoned, refuses the whole delete
+before its authorisation row. An id that no corpus holds is reported apart.
+
 **State.** The tombstone is the derived block's own ``Status``
-(:data:`TOMBSTONE_STATUS`), written through the store under a RESTAMP
-batch scope, with no side table. :func:`is_tombstoned` is checked by the
+(:data:`TOMBSTONE_STATUS`), written through the store of the corpus that
+holds it, under a RESTAMP batch scope, with no side table. :func:`is_tombstoned` is checked by the
 shared admission predicate before the per-call allow-list and before the
 release set, so neither can readmit a tombstoned block. Only a new
 derivation (a new id) or an admin governed status write lifts it.
 
 **Order.** The delete's authorisation row (source ids, frozen closure ids,
 the relation that reached each) is written first, then the tombstones,
-then the source delete. A crash withholds too much, never too little. When the
+then the source delete. A tombstone that cannot be written stops the scope
+before the source delete. A crash withholds too much, never too little. When the
 door body is done, a block derived from the sources after the plan was frozen
 (a producer that raced the scope) is tombstoned too (:func:`late_derivations`).
 Tombstone writes made inside an apply's op span go through the store's
@@ -83,7 +89,7 @@ RETIRE_DOORS: Final[frozenset[str]] = frozenset({"mind_mem.compaction:compact_si
 #: Modules whose frames sit between a door and the plan: the gate, this module, the context-manager machinery.
 _SCOPE_MODULES: Final = frozenset({"contextlib", "mind_mem.governance_gate", __name__})
 #: Closure keys only an erase plan writes; dropped from caller metadata (the class key is overwritten).
-_PLAN_KEYS: Final = frozenset({"closure_ids", "closure_relations"})
+_PLAN_KEYS: Final = frozenset({"closure_ids", "closure_relations", "closure_namespaces", "closure_absent"})
 
 #: ``mind-mem.json`` section and key of the closure ceiling.
 CONFIG_SECTION: Final = "derivation_closure"
@@ -107,11 +113,17 @@ class ClosureRefused(GovernanceBypassError):
 
 @dataclass(frozen=True)
 class ErasePlan:
-    """What one delete scope will tombstone, frozen before its authorisation row."""
+    """What one delete scope will tombstone, frozen before its authorisation row.
+
+    *reached* holds only ids a corpus holds (each one a tombstone the scope writes, or one already
+    written), *copies* where each is held, and *absent* the ids the walk reached that no corpus holds.
+    """
 
     sources: frozenset[str]
     delete_class: str
     reached: Mapping[str, str] = field(default_factory=dict)
+    absent: Mapping[str, str] = field(default_factory=dict)
+    copies: Mapping[str, tuple[Any, ...]] = field(default_factory=dict, compare=False, repr=False)
 
     def stamp(self, metadata: Mapping[str, object] | None) -> dict[str, object]:
         """The door's metadata plus the class, the frozen closure ids and the relation that reached each."""
@@ -119,7 +131,12 @@ class ErasePlan:
         stamped["delete_class"] = self.delete_class
         if self.delete_class == ERASE:
             stamped.update(closure_ids=sorted(self.reached), closure_relations=dict(sorted(self.reached.items())))
+            stamped.update(closure_namespaces=self.namespaces(), closure_absent=sorted(self.absent))
         return stamped
+
+    def namespaces(self) -> dict[str, list[str]]:
+        """``id -> the namespaces that hold it`` (``""`` is the workspace root)."""
+        return {bid: sorted({copy.corpus.namespace for copy in self.copies.get(bid, ())}) for bid in sorted(self.reached)}
 
 
 def is_tombstoned(status: object) -> bool:
@@ -254,16 +271,31 @@ def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
     sources = frozenset(str(item) for item in covers)
     if door_class(entering_door()) == RETIRE:
         return ErasePlan(sources, RETIRE)
-    from .storage import get_block_store
-
-    reached = derivation_closure(workspace, sources, get_block_store(workspace).get_all(active_only=False))
+    plan = _resolve(workspace, sources)
     ceiling = closure_ceiling(workspace)
-    if len(reached) > ceiling:
+    if len(plan.reached) > ceiling:
         raise ClosureRefused(
-            f"refusing the erase of {len(sources)} block(s): {len(reached)} derived blocks exceed the "
+            f"refusing the erase of {len(sources)} block(s): {len(plan.reached)} derived blocks exceed the "
             f"configured ceiling of {ceiling} ({CONFIG_SECTION}.{CEILING_KEY}); nothing was removed"
         )
-    return ErasePlan(sources, ERASE, reached)
+    return plan
+
+
+def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] | None = None) -> ErasePlan:
+    """The closure of *sources* over every served corpus, minus *known*, each id resolved to the copies that hold it.
+
+    Raises :class:`ClosureRefused` when a corpus cannot be read or a held copy cannot be tombstoned.
+    """
+    from .derivation_corpora import corpora, corpus_copies, unwritable
+
+    blocks, copies = corpus_copies(corpora(workspace))
+    reached = {bid: rel for bid, rel in derivation_closure(workspace, sources, blocks).items() if bid not in (known or {})}
+    held = {bid: rel for bid, rel in reached.items() if bid in copies}
+    for block_id in sorted(held):
+        if (reason := unwritable(block_id, copies[block_id])) is not None:
+            raise ClosureRefused(f"refusing the erase of {len(sources)} block(s): {reason}; nothing was removed")
+    absent = {bid: rel for bid, rel in reached.items() if bid not in copies}
+    return ErasePlan(sources, ERASE, held, absent, {bid: tuple(copies[bid]) for bid in held})
 
 
 def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
@@ -275,21 +307,21 @@ def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
     """
     if plan.delete_class != ERASE:
         return plan
-    from .storage import get_block_store
-
-    reached = derivation_closure(workspace, plan.sources, get_block_store(workspace).get_all(active_only=False))
-    return ErasePlan(plan.sources, ERASE, {bid: rel for bid, rel in reached.items() if bid not in plan.reached})
+    return _resolve(workspace, plan.sources, {**plan.reached, **plan.absent})
 
 
 def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) -> tuple[str, ...]:
-    """Write :data:`TOMBSTONE_STATUS` on every block of *plan*, under one RESTAMP batch scope. Returns the ids written."""
+    """Write :data:`TOMBSTONE_STATUS` on every copy of every block of *plan*, through the store of the corpus that holds it.
+
+    One RESTAMP batch scope. Returns the ids written. A copy that can no longer be read or written raises
+    :class:`ClosureRefused`, so the source delete that follows never runs: a skipped tombstone is a leak.
+    """
     if plan.delete_class != ERASE or not plan.reached:
         return ()
     from .block_cas import read_for_write, write_unchanged
+    from .block_create import BlockStoreError
     from .enums import IngestTier
-    from .storage import get_block_store
 
-    store = get_block_store(gate._ws)
     ids = sorted(plan.reached)
     written: list[str] = []
     with gate.admit_batch(
@@ -300,16 +332,30 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
         tier=IngestTier.RESTAMP,
         actor=actor,
         target_file=target_file,
-        metadata={"door": "derivation_closure.tombstone", "sources": sorted(plan.sources), "closure_relations": dict(plan.reached)},
+        metadata={
+            "door": "derivation_closure.tombstone",
+            "sources": sorted(plan.sources),
+            "closure_relations": dict(plan.reached),
+            "closure_namespaces": plan.namespaces(),
+        },
     ):
         for block_id in ids:
-            block, seen = read_for_write(store, block_id)
-            if block is None or is_tombstoned(block.get("Status")):
-                continue
-            write_unchanged(store, {**block, "Status": TOMBSTONE_STATUS}, seen)
-            written.append(block_id)
+            copies = plan.copies.get(block_id) or ()
+            for copy in copies:
+                where = f"derived block {block_id} in {copy.corpus.label}"
+                try:
+                    block, seen = read_for_write(copy.corpus.store, block_id)
+                    if block is None:
+                        raise ClosureRefused(f"refusing the erase: {where} can no longer be read; the source was not removed")
+                    if not is_tombstoned(block.get("Status")):
+                        write_unchanged(copy.corpus.store, {**block, "Status": TOMBSTONE_STATUS}, seen)
+                        written.append(block_id)
+                except (OSError, ValueError, BlockStoreError) as exc:
+                    raise ClosureRefused(f"refusing the erase: {where} cannot be tombstoned ({exc}); the source was not removed") from exc
+            if not copies:
+                raise ClosureRefused(f"refusing the erase: derived block {block_id} has no stored copy to tombstone")
     _log.info("derived_blocks_tombstoned", sources=len(plan.sources), tombstoned=len(written))
-    return tuple(written)
+    return tuple(dict.fromkeys(written))
 
 
 def untyped_edge_filter(conn: sqlite3.Connection) -> str:
