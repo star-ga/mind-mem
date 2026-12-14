@@ -142,3 +142,18 @@ def test_an_older_table_gains_the_column_and_its_rows_stay_legacy(se_ws: str) ->
         approve_edit(se_ws, 1, approver="carol")
     ensure_edit_schema(se_ws)
     assert _stamp(se_ws, 1) is None
+
+
+def test_the_recorded_approver_is_the_resolved_identity(se_ws: str) -> None:
+    from mind_mem.approval_identity import approving_as, transport_call
+    from mind_mem.v4.self_editing import approve_edit, propose_edit
+
+    with bind_current_agent("alice"):
+        first = propose_edit(se_ws, "D-20261212-201", "new", "reason")
+        second = propose_edit(se_ws, "D-20261212-202", "new", "reason")
+    with approving_as("operator-local"):
+        edit = approve_edit(se_ws, first)
+    assert edit is not None and edit.approver == "operator-local"
+    with transport_call(), bind_current_agent("carol"):
+        edit = approve_edit(se_ws, second, approver="bob")  # inside a transport call the bound caller approves
+    assert edit is not None and edit.approver == "carol"

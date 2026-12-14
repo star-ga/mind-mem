@@ -80,6 +80,12 @@ class TestApproveEdge:
             assert json.loads(approve_edge(pid))["approved"] == pid
         assert _sources(ws) == 1  # positive control: an approved derivation does
 
+    def test_the_tool_hands_the_bound_caller_to_the_store(self, ws: str) -> None:
+        """Called in process with no transport marker, the store still approves as the bound caller."""
+        pid = json.loads(propose_edge("STARGA", "supports", "MIND", BLOCK_A, 0.8))["proposal_id"]
+        with bind_current_agent("carol"):
+            assert json.loads(approve_edge.__wrapped__(pid))["approved"] == pid
+
 
 class TestApproveEntityMerge:
     def _seed(self, ws: str) -> None:
@@ -96,6 +102,12 @@ class TestApproveEntityMerge:
         assert _edges(ws) == before
         with bind_current_agent("carol"):
             assert json.loads(approve_entity_merge(staged["proposal_id"]))["status"] == "applied"
+
+    def test_the_tool_hands_the_bound_caller_to_the_store(self, ws: str) -> None:
+        self._seed(ws)
+        staged = json.loads(propose_entity_merge("winner", "loser", "same record by review"))
+        with bind_current_agent("carol"):
+            assert json.loads(approve_entity_merge.__wrapped__(staged["proposal_id"]))["status"] == "applied"
 
 
 class TestApproveRelationSignals:
