@@ -21,7 +21,7 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
-from .derivation_closure import prune_stale_edges
+from .derivation_closure import untyped_edge_filter
 from .observability import get_logger
 from .scoring_instant import resolve_scoring_instant
 
@@ -243,7 +243,7 @@ def log_retrieval(
         if _retention_counter % 100 == 0:
             try:
                 conn.execute("DELETE FROM retrieval_log WHERE timestamp < datetime('now', '-30 days')")
-                prune_stale_edges(conn)  # typed lineage edges are exempt: an erase walks them
+                conn.execute("DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')" + untyped_edge_filter(conn))
                 _log.debug("retention_cleanup", counter=_retention_counter)
             except Exception as cleanup_exc:
                 _log.debug("retention_cleanup_failed", error=str(cleanup_exc))

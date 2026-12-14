@@ -252,11 +252,10 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
     return tuple(written)
 
 
-def prune_stale_edges(conn: sqlite3.Connection) -> None:
-    """The 30-day retention prune of ``co_retrieval``, sparing typed lineage edges."""
+def untyped_edge_filter(conn: sqlite3.Connection) -> str:
+    """The clause that limits the ``co_retrieval`` retention prune to co-occurrence rows, sparing typed lineage edges."""
     columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")}
-    typed = " AND kind = 'cooccurrence'" if "kind" in columns else ""
-    conn.execute(f"DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days'){typed}")  # noqa: S608 - fixed text
+    return " AND kind = 'cooccurrence'" if "kind" in columns else ""
 
 
 __all__ = [
@@ -277,7 +276,7 @@ __all__ = [
     "deriving_from",
     "is_tombstoned",
     "plan_delete",
-    "prune_stale_edges",
     "source_ids_of",
     "tombstone_closure",
+    "untyped_edge_filter",
 ]
