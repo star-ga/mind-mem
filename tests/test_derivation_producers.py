@@ -179,3 +179,12 @@ def test_entity_ingest_names_the_source_block_and_skips_a_tombstone(ws: str, mon
     assert _derived_from(widget) == ["D-20260102-001"]
     (prose,) = [b for text, b in excerpts.items() if "prosetool" in text]
     assert "DerivedFrom" not in prose
+
+
+def test_the_intel_scan_does_not_mine_a_tombstoned_block(ws: str) -> None:
+    from mind_mem.intel_scan import load_all
+
+    with open(os.path.join(ws, "decisions", "DECISIONS.md"), "a", encoding="utf-8") as handle:
+        handle.write(_blk("D-20260101-003", "an erased derivation", status="tombstoned"))
+    ids = [b["_id"] for b in load_all(ws)["decisions"]]
+    assert D1 in ids and "D-20260101-003" not in ids
