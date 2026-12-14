@@ -1,6 +1,6 @@
 """The door walk follows every indirection a tool uses to reach a staging or approval function.
 
-Review reproduction: ``staged_change`` called ``approve_apply.__wrapped__``
+Regression: ``staged_change`` called ``approve_apply.__wrapped__``
 and ``propose_update.__wrapped__``, the walk read only direct calls, and so
 a registered approval door had no driver. The walk now follows a call
 through ``.__wrapped__``, ``functools.partial``, a literal ``getattr``, a

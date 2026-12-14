@@ -85,7 +85,7 @@ class TestDeclaredActor:
         assert "ProposalId" not in _staged_text(ws)  # refused before any write
 
     def test_the_forged_actor_flow_never_reaches_an_apply(self, ws: str) -> None:
-        """Review reproduction: alice declares 'bob', then approves as alice."""
+        """Regression: alice declares 'bob', then approves as alice."""
         with bind_current_agent("alice"):
             staged = _propose(actor_id="bob")
             assert "proposal_id" not in staged
@@ -109,7 +109,7 @@ class TestDeclaredActor:
 
 class TestStampedProposer:
     def test_bound_proposer_without_actor_id_cannot_approve_its_own(self, ws: str) -> None:
-        """Review reproduction: no actor_id, approve as the same bound principal."""
+        """Regression: no actor_id, approve as the same bound principal."""
         with bind_current_agent("alice"):
             staged = _propose()
             pid = staged["proposal_id"]

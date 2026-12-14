@@ -1,6 +1,6 @@
 """Every explicit lineage kind of a block pair is kept, so ``derived_from`` is never lost.
 
-Review reproduction: ``co_retrieval`` holds one row per pair and its first
+Regression: ``co_retrieval`` holds one row per pair and its first
 explicit kind won, so ``cites`` then ``derived_from`` on the same pair kept
 only ``cites`` and corroboration counted the derived block as a second
 source. :mod:`mind_mem.lineage_kinds` keeps every kind of a pair; the
@@ -41,7 +41,7 @@ def _sources(ws: str) -> tuple[int, int]:
 
 
 @pytest.mark.parametrize("order", [("cites", "derived_from"), ("derived_from", "cites"), ("supports", "derived_from")])
-def test_review_repro_derived_from_is_kept_in_either_order(ws: str, order: tuple[str, str]) -> None:
+def test_regression_derived_from_is_kept_in_either_order(ws: str, order: tuple[str, str]) -> None:
     for kind in order:
         add_block_edge(ws, B, A, kind)
     assert _sources(ws) == (1, 1)

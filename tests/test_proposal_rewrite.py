@@ -1,6 +1,6 @@
 """Every change of a staged proposal file passes the one rewrite, and the stamp never moves.
 
-Review reproduction: ``reject_proposal`` wrote its reason into the proposal
+Regression: ``reject_proposal`` wrote its reason into the proposal
 block. A reason with a carriage return gave the file reader new
 ``Status: staged`` and ``ProposedBy: <other>`` lines that won (the last
 repeated key wins), so the proposer re-staged its own proposal under a new
@@ -68,7 +68,7 @@ def _stage(who: str) -> str:
 
 
 @pytest.mark.parametrize("injected", ["anonymous", "bob"])
-def test_review_repro_a_reject_reason_cannot_restage_under_a_new_proposer(ws: str, injected: str) -> None:
+def test_regression_a_reject_reason_cannot_restage_under_a_new_proposer(ws: str, injected: str) -> None:
     from mind_mem.mcp.tools import governance
 
     pid = _stage("alice")

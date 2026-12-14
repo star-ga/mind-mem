@@ -51,7 +51,7 @@ def _sources(ws: str) -> int:
 
 class TestApproveEdge:
     def test_the_proposer_cannot_approve_its_own_edge(self, ws: str) -> None:
-        """Review reproduction: alice proposes, then approves as alice."""
+        """Regression: alice proposes, then approves as alice."""
         with bind_current_agent("alice"):
             pid = json.loads(propose_edge("STARGA", "supports", "MIND", BLOCK_A, 0.8))["proposal_id"]
             before = _edges(ws)

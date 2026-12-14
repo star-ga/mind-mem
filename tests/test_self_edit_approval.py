@@ -1,6 +1,6 @@
 """The v4 self-edit store takes the proposer stamp and the one approval rule.
 
-Review reproduction: ``propose_edit`` recorded no proposer and
+Regression: ``propose_edit`` recorded no proposer and
 ``approve_edit`` let the same identity approve its own edit. The door walk
 of ``test_staging_doors_stamp`` read only registered transport tools, so it
 did not see this library door. The walk below reads every function in the
@@ -90,7 +90,7 @@ def _status(ws: str, edit_id: int) -> str:
         return str(conn.execute("SELECT status FROM block_edits WHERE edit_id = ?", (edit_id,)).fetchone()[0])
 
 
-def test_review_repro_the_proposer_of_an_edit_cannot_approve_it(se_ws: str) -> None:
+def test_regression_the_proposer_of_an_edit_cannot_approve_it(se_ws: str) -> None:
     from mind_mem.v4.self_editing import approve_edit, propose_edit
 
     with bind_current_agent("alice"):

@@ -131,7 +131,7 @@ def test_actor_counts_are_clamped_on_the_scored_path(ws: str) -> None:
 
 
 def test_one_bound_caller_cannot_corroborate_alone(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Review reproduction: one caller bound as alice reports as a1, a2 and a3."""
+    """Regression: one caller bound as alice reports as a1, a2 and a3."""
     import json
 
     from mind_mem.mcp.infra.workspace import use_workspace

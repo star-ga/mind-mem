@@ -44,7 +44,7 @@ def _rows(ws: str) -> list[tuple[str, int]]:
 
 
 def test_one_unbound_mcp_caller_cannot_corroborate_alone(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Review reproduction: no transport identity, three declared actor ids."""
+    """Regression: no transport identity, three declared actor ids."""
     from mind_mem.mcp.tools.calibration import report_outcome as mcp_report
 
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
@@ -61,7 +61,7 @@ def test_one_unbound_mcp_caller_cannot_corroborate_alone(ws: str, monkeypatch: p
 
 
 def test_case_variants_of_anonymous_are_one_actor(ws: str) -> None:
-    """Review reproduction: '', 'Anonymous' and 'ANONYMOUS ' were three actors."""
+    """Regression: '', 'Anonymous' and 'ANONYMOUS ' were three actors."""
     for i, actor in enumerate(("", "Anonymous", "ANONYMOUS ")):
         with bind_current_agent(actor):
             report_outcome(ws, [_ID], "success", task_id=f"x{i}", actor_id=actor, recorded_at=_STAMP)
@@ -69,7 +69,7 @@ def test_case_variants_of_anonymous_are_one_actor(ws: str) -> None:
 
 
 def test_unbound_blank_and_anonymous_reports_are_stored_unverified(ws: str) -> None:
-    """Review reproduction: with no bound principal, '' and every case of 'anonymous' were stored as verified."""
+    """Regression: with no bound principal, '' and every case of 'anonymous' were stored as verified."""
     for actor in ("", "anonymous", "Anonymous", "ANONYMOUS"):
         report_outcome(ws, [_ID], "success", task_id="same", actor_id=actor, recorded_at=_STAMP, project_to_calibration=True)
     assert {verified for _actor, verified in _rows(ws)} == {0}
@@ -150,7 +150,7 @@ _SEP = "\x1f"
 
 
 def test_a_separator_in_a_field_cannot_upgrade_another_actor(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Review reproduction: unbound rows name bob and carol, then bound alice replays payloads built to share their ids."""
+    """Regression: unbound rows name bob and carol, then bound alice replays payloads built to share their ids."""
     from mind_mem.mcp.tools.calibration import report_outcome as mcp_report
 
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)

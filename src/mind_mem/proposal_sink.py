@@ -8,8 +8,8 @@ unattributed identity when none is bound
 (:func:`mind_mem.approval_identity.proposer_stamp`), and drops any
 ``ProposedBy`` line the rendered text carried, so the stamp is never a
 caller claim and no door can stage a proposal without it. Before a byte
-lands, the sink reads its own output back with the block parser and
-requires one block, one ``ProposalId`` and one ``ProposedBy`` equal to the
+lands, the sink reads its own output back the way the file reader does
+(universal newlines, :func:`_reader_view`) and requires one block, one ``ProposalId`` and one ``ProposedBy`` equal to the
 stamp, with no replaced value; otherwise it raises and writes nothing.
 
 Every later change of a staged proposal file (apply, reject, rollback,
@@ -48,9 +48,14 @@ _STATUS = re.compile(r"[a-z][a-z_]*")
 _HEADER = re.compile(r"^\[[A-Z]+-[^\]]+\]")
 
 
+def _reader_view(text: str) -> list[dict[str, Any]]:
+    """The blocks of *text* as :func:`~mind_mem.block_parser.parse_file` reads them (universal newlines)."""
+    return parse_blocks(text.replace("\r\n", "\n").replace("\r", "\n"))
+
+
 def _check_read_back(stamped: str, stamp: str) -> None:
-    """Raise :class:`ValueError` unless the reader sees exactly the one stamped proposal."""
-    blocks = parse_blocks(stamped)
+    """Raise :class:`ValueError` unless the reader (:func:`_reader_view`) sees exactly the one stamped proposal."""
+    blocks = _reader_view(stamped)
     if len(blocks) != 1:
         raise ValueError(f"a staged proposal must read back as exactly one block, found {len(blocks)}")
     block = blocks[0]
@@ -64,15 +69,17 @@ def stamped_block(block_text: str) -> str:
     """*block_text* (one rendered proposal) with the transport-bound ``ProposedBy`` line.
 
     Raises :class:`ValueError` when the text holds a carriage return (the
-    file reader turns it into a line break the stamp did not see), unless
-    the text holds exactly one ``ProposalId:`` line, or when the result does
-    not read back as one block carrying exactly that stamp.
+    file reader turns it into a line break the stamp did not see), when the
+    bound principal holds a line separator or a control character, when
+    the text does not hold exactly one ``ProposalId:`` line, or when the result does
+    not read back through the file reader's view as one block carrying
+    exactly that stamp.
     """
     if "\r" in block_text:
         raise ValueError("a staged proposal block must not hold a carriage return")
-    stamp = proposer_stamp()[PROPOSER_FIELD].strip()
-    if not stamp or "\n" in stamp:
-        raise ValueError("the proposer stamp must be one non-blank line")
+    stamp = proposer_stamp()[PROPOSER_FIELD].strip()  # raises on a line separator or a control character
+    if not stamp:
+        raise ValueError("the proposer stamp must not be blank")
     lines = [line for line in block_text.split("\n") if not line.startswith(f"{PROPOSER_FIELD}:")]
     at = [index for index, line in enumerate(lines) if line.startswith(f"{_ID_FIELD}:")]
     if len(at) != 1:
@@ -118,11 +125,6 @@ def _one_line(value: Any, what: str) -> str:
     if "\r" in text or "\n" in text:
         raise ValueError(f"a proposal {what} must not hold a carriage return or a line feed")
     return text
-
-
-def _reader_view(text: str) -> list[dict[str, Any]]:
-    """The blocks of *text* as :func:`~mind_mem.block_parser.parse_file` reads them (universal newlines)."""
-    return parse_blocks(text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def _comparable(block: Mapping[str, Any], keys: frozenset[str]) -> tuple[dict[str, Any], list[str]]:

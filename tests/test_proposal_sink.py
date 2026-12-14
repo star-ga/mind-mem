@@ -54,7 +54,7 @@ class TestStampedBlock:
 
 
 class TestReadBack:
-    """The sink reads its own output with the block parser before a byte lands (design ruling D2 amendment 1)."""
+    """The sink reads its own output back the way the file reader reads it, before a byte lands."""
 
     def test_a_carriage_return_is_refused(self) -> None:
         forged = BLOCK.replace("Status: staged\n", "Status: staged\rProposedBy: carol\n")
@@ -75,7 +75,7 @@ class TestReadBack:
 
     @pytest.mark.parametrize("who", ["alice", ""])
     def test_a_continuation_line_that_turns_the_stamp_into_a_list_is_refused(self, who: str, tmp_path: Any) -> None:
-        """Review reproduction: a line after ProposalId made ProposedBy read back as ['<stamp>', 'extra']."""
+        """Regression: a line after ProposalId made ProposedBy read back as ['<stamp>', 'extra']."""
         listed = "[P-20261213-001]\nProposalId: P-20261213-001\n- extra\nType: edit\n"
         path = tmp_path / "EDITS_PROPOSED.md"
         path.write_text("# Proposals\n", encoding="utf-8")
@@ -98,7 +98,7 @@ class TestReadBack:
             stamped_block(BLOCK.replace("ProposalId: P-20261212-009", "ProposalId: "))
 
     def test_a_multi_line_principal_is_refused(self) -> None:
-        with bind_current_agent("alice\nProposedBy: carol"), pytest.raises(ValueError, match="one non-blank line"):
+        with bind_current_agent("alice\nProposedBy: carol"), pytest.raises(ValueError, match="line separator or a control character"):
             stamped_block(BLOCK)
 
     def test_a_refused_block_writes_nothing(self, tmp_path: Any) -> None:
@@ -159,7 +159,7 @@ def _proposal_appenders(source: str) -> set[str]:
     return {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and _appends_to_a_proposal_file(n)}
 
 
-#: The only modules that may write a stamp field (design ruling D2 amendment 5).
+#: The only modules that may write a stamp field.
 STAMP_WRITERS = frozenset({"proposal_sink.py", "approval_identity.py"})
 _STAMP_KEYS = frozenset({"ProposedBy", "proposer"})
 _STAMP_NAMES = frozenset({"PROPOSER_FIELD", "GRAPH_PROPOSER_KEY"})
@@ -218,7 +218,7 @@ class TestStampFieldWriters:
 
 
 def test_no_public_function_takes_a_verified_argument() -> None:
-    """Only a bound principal verifies an outcome actor (design ruling D2 amendment 6)."""
+    """Only a bound principal verifies an outcome actor; no public function takes a verified flag."""
     found = [
         (str(path.relative_to(SRC)), node.name)
         for path in SRC.rglob("*.py")
@@ -297,7 +297,7 @@ def _approve(pid: str) -> dict[str, Any]:
 
 class TestLintAutofixDoor:
     def test_a_bound_lint_repairer_cannot_approve_its_own_repair(self, lint_ws: str) -> None:
-        """Review reproduction: alice stages a lint repair, then approves it as alice."""
+        """Regression: alice stages a lint repair, then approves it as alice."""
         from mind_mem.apply_engine import find_proposal
 
         pid = _lint_stage("alice")

@@ -36,6 +36,9 @@ Identity rules, stated once:
   :func:`bound_identity`, whatever the caller passed, and never the OS
   operator. Outside one, a library call with no approver approves as the
   bound identity, else the local OS operator.
+* A stamp never holds a line separator or a control character
+  (:func:`checked_stamp`); an approver or a stored stamp that holds one is
+  refused at every door.
 * The stamp is fixed at staging: a record whose stamp field holds a second
   value is refused at every door, the operator door included.
 * An approval that re-reads its proposal under a lock checks the stamp
@@ -55,6 +58,7 @@ Copyright (c) STARGA, Inc.
 from __future__ import annotations
 
 import getpass
+import unicodedata
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -69,6 +73,7 @@ __all__ = [
     "approving_as",
     "bound_identity",
     "bound_principal",
+    "checked_stamp",
     "declared_actor",
     "graph_approval_refusal",
     "identity_of",
@@ -152,13 +157,36 @@ def bound_identity() -> str:
     return _DOOR_APPROVER.get() or bound_principal()
 
 
+def _holds_refused(value: Any) -> bool:
+    """True when *value* holds a line separator a reader honours or any other control character.
+
+    Category ``Cc`` covers CR, LF, VT, FF, FS, GS, RS, NEL (U+0085), tab and
+    the rest; ``Zl`` and ``Zp`` are LS (U+2028) and PS (U+2029).
+    """
+    return any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in str(value or ""))
+
+
+def checked_stamp(value: Any) -> str:
+    """*value* as a stamp; :class:`ValueError` when it holds a line separator or a control character.
+
+    A reader that splits the stored record on such a character sees a
+    shorter stamp than the one written, and a second identity: no stamp
+    writer stores one.
+    """
+    if _holds_refused(value):
+        raise ValueError("a proposer stamp must not hold a line separator or a control character")
+    return str(value)
+
+
 def proposer_stamp() -> dict[str, str]:
     """``{PROPOSER_FIELD: principal}``, or the unattributed identity for an unbound caller.
 
     Written by :func:`mind_mem.proposal_sink.stamped_block` on every staged
-    proposal, so the field is present on every proposal the sink wrote.
+    proposal, so the field is present on every proposal the sink wrote. A
+    principal that holds a line separator or a control character raises
+    :class:`ValueError` (:func:`checked_stamp`), so nothing is staged.
     """
-    return {PROPOSER_FIELD: bound_principal() or UNATTRIBUTED}
+    return {PROPOSER_FIELD: checked_stamp(bound_principal() or UNATTRIBUTED)}
 
 
 def stamp_graph_proposer(metadata: Optional[Mapping[str, Any]]) -> dict[str, Any]:
@@ -253,6 +281,8 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
     if any(str(line).startswith(f"{field}:") for line in record.get("_unparsed", ())):
         # The stamp is written once, at stage time; a second or changed value came later.
         return f"Restamped proposal refused: {pid or '?'} holds more than one {field} value; the stamp is fixed at staging"
+    if _holds_refused(approver) or _holds_refused(record.get(field)):
+        return f"Approval refused: the approver or the {field} of {pid or '?'} holds a line separator or a control character"
     if field not in record and not _DOOR_APPROVER.get():
         return (
             f"Unstamped proposal refused: {pid or '?'} has no {field} field "
