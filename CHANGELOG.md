@@ -81,8 +81,13 @@ All notable changes to MIND-Mem are documented in this file.
   (default 1000) refuses the whole delete and removes nothing. Gate-owned code sets the
   class per door: the expiry sweep of resolved signals retires (no propagation), every
   other door erases; no caller argument sets it. Typed lineage edges are exempt from the
-  30-day retention prune, tombstone writes inside an apply are in its undo journal, and a
-  recompaction proposal names every source in `DerivedFrom` instead of 14 source tags.
+  30-day retention prune, and tombstone writes inside an apply are in its undo journal.
+  Every derivation producer names its sources in `DerivedFrom` inside the governed write:
+  a recompaction proposal (every source, instead of 14 source tags), relation signals,
+  contradiction and drift findings, dream-cycle entity stubs and entity-ingest signals.
+  Entity ingest and the intel scan no longer mine a withheld or tombstoned block, so its
+  text is not derived again under a new id, and an entity stub keeps its mined excerpt on
+  one line so a newline in mined text cannot open a field.
   Accepted risk: `add_block_edge` is a USER-scope door, so a caller can make an erase of
   a source withhold another block; the edge write is attributed, the effect is bounded by
   the ceiling, and an admin status write lifts it.

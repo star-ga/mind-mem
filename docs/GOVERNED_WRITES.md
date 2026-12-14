@@ -135,6 +135,12 @@ door erases. No caller argument or metadata key sets the class. A door delete ha
 a new derivation (a new id) or an admin governed status write lifts a tombstone. Tombstone
 writes made inside an apply are in its undo journal, so its rollback restores them.
 
+Every producer that writes a block from corpus text names its sources in `DerivedFrom`, inside
+the governed write of that block: recompaction proposals, relation signals, contradiction and
+drift findings, dream-cycle entity stubs and entity-ingest signals. A producer that mines raw
+Markdown reads admitted blocks only (`mind_mem.derivation_sources`), so the text of a
+tombstoned block is never derived again under a new id.
+
 *Accepted risk.* `add_block_edge` is a USER-scope door, so a caller can add a `derived_from`
 edge from any block to a source; an erase of that source then withholds that block. The edge
 write has its own admission row, the effect is bounded by the ceiling, and an admin status
