@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 import errno
+import functools
 import inspect
 import io
 import json
@@ -95,8 +96,23 @@ def _json_fault_line(fault: str) -> str:
         if digits == 0:
             pytest.skip("int() takes any number of digits here (no limit set)")
         return '{"role": "user", "content": "We decided to ship it.", "n": ' + "7" * (digits + 1) + "}"
-    depth = 100_000
+    depth = _recursion_depth()
     return '{"role": "user", "content": "We decided to ship it.", "n": ' + "[" * depth + "]" * depth + "}"
+
+
+@functools.cache
+def _recursion_depth() -> int:
+    """The smallest tried nesting depth this interpreter's json refuses with RecursionError.
+
+    The C decoder's limit follows the interpreter build and the C stack size, so one fixed depth does not
+    raise everywhere; a platform that parses every tried depth skips the case.
+    """
+    for depth in (100_000, 1_000_000, 4_000_000):
+        try:
+            json.loads("[" * depth + "]" * depth)
+        except RecursionError:
+            return depth
+    pytest.skip("json parses 4,000,000 nested lists here (no recursion limit reached)")
 
 
 def _run(entry: str, workspace: str, paths: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
