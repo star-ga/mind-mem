@@ -89,6 +89,10 @@ All notable changes to MIND-Mem are documented in this file.
   reaches a derived block: a co-occurrence row or a typed edge of another kind never
   enters the closure. A pending or quarantined derived block is in the frozen closure, in
   the ceiling count and in the late pass, so `include_pending` recall serves none.
+  The walk goes on past every block it reaches, by either relation. `DerivedFrom` is read
+  in every form the Markdown parser gives: a scalar, a comma list, a `- <id>` list (also
+  after a scalar), ids split by spaces, tabs or a continuation line, an inline `[a, b]`
+  list with or without quotes, and the earlier value of a repeated key.
   No apply op removes a block today, so no apply reaches the delete scope; a tombstone
   write made inside an apply's op span would be in its undo journal.
   Every derivation producer names its sources in `DerivedFrom` inside the governed write:
