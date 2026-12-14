@@ -205,3 +205,9 @@ def test_stdlib_http_liveness_still_answers(ws: Path) -> None:
         assert _http(port, "POST", "/query", {"query": "frost telemetry rollout", "limit": 5})[0] == 403
     finally:
         stop()
+
+
+def test_a_workspace_path_with_a_nul_byte_is_invalid_and_never_raises() -> None:
+    loaded = acl_file.load_acl_file("/tmp/acl\x00ws")
+    assert loaded.state is acl_file.AclState.INVALID
+    NamespaceManager("/tmp/acl\x00ws", agent_id=None)

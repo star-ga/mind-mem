@@ -23,7 +23,7 @@ import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol
 
 ACL_FILENAME = "mind-mem-acl.json"
 
@@ -89,7 +89,8 @@ def _present(path: str) -> bool:
         os.lstat(path)
     except (FileNotFoundError, NotADirectoryError):
         return False
-    except OSError:
+    except (OSError, ValueError):
+        # ValueError: a path with a NUL byte cannot be inspected, so fail closed.
         return True
     return True
 
@@ -197,6 +198,8 @@ def _entry_signature(path: str) -> tuple[int, ...]:
         st = os.lstat(path)
     except OSError as exc:
         return (-1, exc.errno or 0)
+    except ValueError:
+        return (-2, 0)
     return (st.st_mode, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
 
 
@@ -227,7 +230,11 @@ def acl_configured(loaded: AclLoad) -> bool:
     return bool(loaded.acl.get("agents")) or loaded.acl.get("default_policy") == "deny"
 
 
-def log_start_acl_events(workspace: str, logger: Any, *, anonymous: bool) -> tuple[str, ...]:
+class _WarningLogger(Protocol):
+    def warning(self, event: str, **kw: Any) -> None: ...
+
+
+def log_start_acl_events(workspace: str, logger: _WarningLogger, *, anonymous: bool) -> tuple[str, ...]:
     """Log the ACL events a server logs once at start. Returns the event names."""
     loaded = load_acl_file(workspace)
     events: list[str] = []
