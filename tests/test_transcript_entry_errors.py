@@ -6,8 +6,10 @@ and as a real run, and the capture CLI. The faults are one per error the read
 can raise: a missing transcript (FileNotFoundError), a folder where the
 transcript should be (IsADirectoryError), a file as a folder of the path
 (NotADirectoryError), a transcript with mode 000 (PermissionError), invalid
-UTF-8 (UnicodeDecodeError) and an I/O error (EIO) in the middle of the read,
-inside the 64 KB digest prefix and after it. Each fault is tried alone and as
+UTF-8 (UnicodeDecodeError), a JSON line with more digits than int() takes
+(ValueError) or nested deeper than the recursion limit (RecursionError), and an
+I/O error (EIO) in the middle of the read, inside the 64 KB digest prefix and
+after it. The two JSON faults also reach the caller of each reader function. Each fault is tried alone and as
 the second of three transcripts, so an entry that skips the bad one and goes
 on shows; the raise must be of the exact type. A structural check finds no
 exception handler in the transcript loop of any entry or in the read.
@@ -31,7 +33,20 @@ from mind_mem import bootstrap_corpus, session_summarizer, transcript_capture
 from mind_mem.init_workspace import init
 
 _ENTRIES = ("summary_cli", "summary_cli_dry", "capture_cli", "bootstrap", "bootstrap_dry")
-_FAULTS = ("missing", "folder", "not_a_folder", "no_permission", "invalid_utf8", "read_error_in_prefix", "read_error_after_prefix")
+_FAULTS = (
+    "missing",
+    "folder",
+    "not_a_folder",
+    "no_permission",
+    "invalid_utf8",
+    "huge_int",
+    "deep_nesting",
+    "read_error_in_prefix",
+    "read_error_after_prefix",
+)
+#: A JSON line that json.loads refuses with an error that is not JSONDecodeError: more digits than int() takes, or nesting
+#: deeper than the recursion limit. The line is not a bad line to skip: the error must reach the caller.
+_JSON_FAULTS = {"huge_int": ValueError, "deep_nesting": RecursionError}
 
 
 def _good(path: str, tag: str, count: int = 4) -> None:
@@ -57,6 +72,11 @@ def _bad(fault: str, folder: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str,
         _good(path, "Locked")
         os.chmod(path, 0)
         return path, PermissionError
+    if fault in _JSON_FAULTS:
+        _good(path, "Json")
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(_json_fault_line(fault) + "\n")
+        return path, _JSON_FAULTS[fault]
     if fault == "invalid_utf8":
         _good(path, "Bad")
         with open(path, "ab") as handle:
@@ -67,6 +87,16 @@ def _bad(fault: str, folder: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str,
     # The first read after the first chunk fails, or the first after the 64 KB digest prefix.
     ReadHook(path, None, b"", fail_after=1 if fault == "read_error_in_prefix" else 100_000).install(monkeypatch)
     return path, OSError
+
+
+def _json_fault_line(fault: str) -> str:
+    if fault == "huge_int":
+        digits = sys.get_int_max_str_digits()
+        if digits == 0:
+            pytest.skip("int() takes any number of digits here (no limit set)")
+        return '{"role": "user", "content": "We decided to ship it.", "n": ' + "7" * (digits + 1) + "}"
+    depth = 100_000
+    return '{"role": "user", "content": "We decided to ship it.", "n": ' + "[" * depth + "]" * depth + "}"
 
 
 def _run(entry: str, workspace: str, paths: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,3 +160,28 @@ def _handlers(function: object, loop_only: bool) -> list[str]:
 def test_no_entry_catches_an_error_of_the_read(function, loop_only) -> None:
     assert _handlers(function, loop_only) == []
     assert _handlers(transcript_capture._parse_lines, False) == ["json.JSONDecodeError"]
+
+
+_MESSAGES = [{"role": "user", "content": f"We decided to ship part {k}."} for k in range(3)]
+_DIRECT = {
+    "read_transcript": lambda ws, path: transcript_capture.read_transcript(path),
+    "parse_transcript": lambda ws, path: transcript_capture.parse_transcript(path),
+    "scan_transcript": lambda ws, path: transcript_capture.scan_transcript(path),
+    "file_hash": lambda ws, path: session_summarizer.file_hash(path),
+    "write_summary-no-hash": lambda ws, path: session_summarizer.write_summary(ws, path, _MESSAGES),
+    "write_summary-no-hash-dry": lambda ws, path: session_summarizer.write_summary(ws, path, _MESSAGES, dry_run=True),
+}
+
+
+@pytest.mark.parametrize("fault", sorted(_JSON_FAULTS))
+@pytest.mark.parametrize("reader", sorted(_DIRECT))
+def test_a_json_line_that_raises_reaches_the_caller_of_every_reader(reader, fault, tmp_path, monkeypatch) -> None:
+    """The positive control is the same file without the line: it reads."""
+    workspace = str(tmp_path / "ws")
+    init(workspace)
+    path, error = _bad(fault, str(tmp_path), monkeypatch)
+    with pytest.raises(error) as caught:
+        _DIRECT[reader](workspace, path)
+    assert type(caught.value) is error, caught.value
+    _good(path, "Json")
+    _DIRECT[reader](workspace, path)
