@@ -51,7 +51,7 @@
  },
  "src/mind_mem/namespaces.py::init_multi_agent_workspace::open": {
   "class": "NON_CORPUS",
-  "count": 2,
+  "count": 1,
   "reason": "shared ledger and ACL files of a multi-agent workspace"
  },
  "src/mind_mem/online_trainer.py::_write_cursor::os.fdopen": {

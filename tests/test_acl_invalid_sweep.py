@@ -19,10 +19,10 @@ canary, so an empty result means the file was denied, not that the seed failed.
 # ruff: noqa: F811
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
+from _platform_compat import chmod_denies_read, is_root
 from acl_invalid_states import STATES, plant
 from stdio_reach_fixture import CLASS_MARKERS, add_custom_namespace, classes_in, reach_table
 from test_read_surface_acl_enumeration import _call, _id_cases, _invocations, _read_resource, _tools, sweep
@@ -105,8 +105,8 @@ def test_bound_eve_reads_nothing_and_unbound_is_unchanged(uws: Path, state: str)
 
 def test_the_file_hasher_fails_on_any_unreadable_file_not_only_the_acl(uws: Path) -> None:
     """Why ``audit_model_tool`` is left out of the unbound check of the unreadable state."""
-    if os.geteuid() == 0:
-        pytest.skip("root reads a mode 000 file")
+    if is_root() or not chmod_denies_read(uws):
+        pytest.skip("this user or platform can read a mode 000 file")
     other = uws / "unreadable-note.json"
     other.write_text("{}", encoding="utf-8")
     other.chmod(0)

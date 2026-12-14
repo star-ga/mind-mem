@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _platform_compat import chmod_denies_read, is_root
 from acl_invalid_states import STATES, plant
 
 from mind_mem import acl_file, read_authz
@@ -78,8 +79,8 @@ def test_an_invalid_file_gives_a_fresh_deny_all_object(tmp_path: Path) -> None:
 
 
 def test_a_workspace_that_cannot_be_searched_is_invalid_not_absent(ws: Path) -> None:
-    if os.geteuid() == 0:
-        pytest.skip("root searches a mode 600 directory")
+    if is_root() or not chmod_denies_read(ws):
+        pytest.skip("this user or platform can search a mode 600 directory")
     ws.chmod(0o600)
     try:
         assert acl_file.load_acl_file(str(ws)).state is acl_file.AclState.INVALID

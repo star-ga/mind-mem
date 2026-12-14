@@ -85,7 +85,8 @@ All notable changes to MIND-Mem are documented in this file.
   `namespace_acl_configured`. `init_multi_agent_workspace` creates the ACL
   only when its path is free: a temp file is hard-linked into place, so a
   reader never sees a torn file and a file that another process creates first
-  is kept. The new file takes its mode from the process umask, as before.
+  is kept. The new file is created with mode 0644 narrowed by the process umask, so it is
+  never group- or world-writable.
   `DEFAULT_ACL` (also exported by `mind_mem.namespaces`) is now a read-only
   mapping with tuple lists, so no caller can change the shared default;
   `mind_mem.acl_file.default_acl()` returns a fresh mutable copy. The

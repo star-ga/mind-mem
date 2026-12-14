@@ -9,12 +9,12 @@ for ``eve``: a loader that skipped the bad entry would hand ``eve`` that grant.
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _platform_compat import chmod_denies_read, is_root
 
 ACL_NAME = "mind-mem-acl.json"
 STAR_SHARED = {"namespaces": ["shared"], "read": ["shared"], "write": []}
@@ -52,8 +52,8 @@ def _bad_utf8(path: Path, valid: dict[str, Any]) -> None:
 
 
 def _unreadable(path: Path, valid: dict[str, Any]) -> None:
-    if os.geteuid() == 0:
-        pytest.skip("root reads a mode 000 file")
+    if is_root() or not chmod_denies_read(path.parent):
+        pytest.skip("this user or platform can read a mode 000 file")
     path.write_text(json.dumps(valid), encoding="utf-8")
     path.chmod(0)
 

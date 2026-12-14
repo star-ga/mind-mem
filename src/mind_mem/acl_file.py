@@ -38,8 +38,8 @@ DEFAULT_ACL: Mapping[str, Any] = MappingProxyType(
 #: What an INVALID file grants a bound caller: nothing. Read-only, like :data:`DEFAULT_ACL`.
 DENY_ALL_ACL: Mapping[str, Any] = MappingProxyType({"default_policy": "deny", "agents": MappingProxyType({})})
 
-#: Create mode before the umask, as ``open(path, "w")``: the operator's umask decides who reads the file.
-_CREATE_MODE = 0o666
+#: Create mode before the umask: never group- or world-writable; the operator's umask can only narrow it.
+_CREATE_MODE = 0o644
 _TMP_ATTEMPTS = 16
 
 _POLICIES = ("read", "deny")

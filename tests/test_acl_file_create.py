@@ -3,7 +3,7 @@
 
 The text is written to a temp file and hard-linked into place, so a reader
 never sees a torn (invalid) file and an entry that appears after any check is
-kept. The file mode comes from the process umask, as a plain ``open`` gives:
+kept. The file mode is 0644 narrowed by the process umask:
 who else may read the ACL is the operator's choice, never forced here.
 """
 
@@ -87,3 +87,10 @@ def test_any_other_link_error_reaches_the_caller(tmp_path: Path, monkeypatch: py
         init_multi_agent_workspace(str(tmp_path), ["coder-1"])
     assert not os.path.lexists(tmp_path / acl_file.ACL_FILENAME)
     assert not list(tmp_path.glob(".mind-mem-acl-*"))
+
+
+def test_a_permissive_umask_never_makes_the_acl_group_or_world_writable(tmp_path: Path) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows has no POSIX creation modes")
+    _init_under(0o000, tmp_path)
+    assert stat.S_IMODE(os.stat(tmp_path / acl_file.ACL_FILENAME).st_mode) == 0o644
