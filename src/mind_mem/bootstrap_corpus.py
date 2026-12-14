@@ -118,13 +118,14 @@ class BootstrapReport:
 
 
 def scan_markdown_file(file_path: str) -> list[dict]:
-    """Scan a markdown file (CLAUDE.md, MEMORY.md) for decision/entity patterns.
+    """Scan a markdown file (CLAUDE.md, MEMORY.md) for decision/task patterns with ``scan_log``.
 
-    Reuses scan_log which already matches decision/task patterns on markdown lines.
+    A missing file has no signals; every other read error reaches the caller.
     """
-    if not os.path.isfile(file_path):
+    try:
+        return scan_log(file_path)
+    except FileNotFoundError:
         return []
-    return scan_log(file_path)
 
 
 def _write_summary_admitted(workspace: str, transcript_path: str, messages: list[dict], digest: str) -> Optional[str]:
@@ -142,8 +143,7 @@ def _write_summary_admitted(workspace: str, transcript_path: str, messages: list
     caller and nothing is written. An ingest door with no gate is not a door
     that should fall through to an ungoverned append, or report a skip.
 
-    The id is the ``read_transcript`` *digest* of the bytes *messages* came
-    from, not a counter: a re-run re-admits the same id for the same source.
+    The id is the ``read_transcript`` *digest* of the bytes *messages* came from, not a counter: a re-run re-admits the same id.
     """
     from .governance_gate import get_gate
 
@@ -243,19 +243,19 @@ def _phase_markdown(
 
     found = detected = written = 0
     for md_path in md_files:
-        if not os.path.isfile(md_path):
+        try:
+            with open(md_path, "r", encoding="utf-8") as f:  # only a missing file is skipped
+                text = f.read()
+        except FileNotFoundError:
             print(f"  Skipped (not found): {md_path}", file=out)
             continue
         found += 1
-
         signals = scan_markdown_file(md_path)
         detected += len(signals)
         print(f"  {os.path.basename(md_path)}: {len(signals)} signals", file=out)
         if signals and not dry_run:
             written += append_signals(workspace, signals, today)
-
-        with open(md_path, "r", encoding="utf-8") as f:  # a read error reaches the caller
-            entity_text.append(f.read())
+        entity_text.append(text)
 
     print(f"  Markdown done: {detected} detected, {written} written", file=out)
     print(file=out)

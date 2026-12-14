@@ -297,6 +297,12 @@ def scan_messages(messages: list[dict], jsonl_path: str, role_filter: str | None
     return signals
 
 
+def _walk_error(error: OSError) -> None:
+    """``os.walk`` hands over a folder it cannot list: a missing one is skipped, every other error raises."""
+    if not isinstance(error, FileNotFoundError):
+        raise error
+
+
 def find_recent_transcripts(days: int = 3) -> list[str]:
     """Find recent Claude Code transcript JSONL files.
 
@@ -314,17 +320,16 @@ def find_recent_transcripts(days: int = 3) -> list[str]:
 
     # Check ~/.claude/projects/
     claude_dir = os.path.expanduser("~/.claude/projects")
-    if os.path.isdir(claude_dir):
-        for root, dirs, files in os.walk(claude_dir):
-            for f in files:
-                if f.endswith(".jsonl"):
-                    path = os.path.join(root, f)
-                    try:
-                        mtime = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
-                        if mtime >= cutoff:
-                            paths.append((path, mtime))
-                    except FileNotFoundError:
-                        continue  # removed after the walk listed it: not in the window; other errors reach the caller
+    for root, dirs, files in os.walk(claude_dir, onerror=_walk_error):
+        for f in files:
+            if f.endswith(".jsonl"):
+                path = os.path.join(root, f)
+                try:
+                    mtime = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
+                    if mtime >= cutoff:
+                        paths.append((path, mtime))
+                except FileNotFoundError:
+                    continue  # removed after the walk listed it: not in the window; other errors reach the caller
 
     # Sort by modification time, newest first
     paths.sort(key=lambda x: x[1], reverse=True)

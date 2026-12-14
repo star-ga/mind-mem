@@ -329,15 +329,17 @@ def format_summary_block(
 
 
 def _read_text(path: str) -> str:
-    if not os.path.isfile(path):
+    """The text of *path*, or "" when it does not exist. Every other error reaches the caller."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
         return ""
-    with open(path, "r", encoding="utf-8") as f:
-        return f.read()
 
 
-def _next_sess_id(summary_file: str, today_compact: str) -> str:
-    """The next free session id of the day, read from the day's file."""
-    used = re.findall(rf"\[SESS-{today_compact}-(\d{{3}})\]", _read_text(summary_file))
+def _next_sess_id(day_text: str, today_compact: str) -> str:
+    """The next free session id of the day, read from the text of the day's file."""
+    used = re.findall(rf"\[SESS-{today_compact}-(\d{{3}})\]", day_text)
     return f"SESS-{today_compact}-{max((int(x) for x in used), default=0) + 1:03d}"
 
 
@@ -358,7 +360,7 @@ def write_summary(
     if transcript_hash is not None and not re.fullmatch(r"[0-9a-f]{16}", transcript_hash):
         raise ValueError(f"transcript_hash is not a 16-hex digest: {transcript_hash!r}")
     t_hash = file_hash(transcript_path) if transcript_hash is None else transcript_hash  # dedup key and TranscriptHash
-    if t_hash in _read_text(summary_file):
+    if t_hash in (day_text := _read_text(summary_file)):
         _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
         return None
 
@@ -368,23 +370,22 @@ def write_summary(
         return None
     today_compact = today.replace("-", "")
     if dry_run:
-        sess_id = _next_sess_id(summary_file, today_compact)
+        sess_id = _next_sess_id(day_text, today_compact)
         print(f"[DRY RUN] Would write {sess_id}:\n{format_summary_block(sess_id, transcript_path, summary, t_hash)}")
         return sess_id
 
-    # Admit BEFORE the bytes land and let a refusal propagate: a door that
-    # writes when it cannot reach the gate is a door with no gate. The dedup
-    # check and the id counter are read under the file lock, so two writers
-    # on one day never pick the same id. Lazy import: governance_gate pulls
-    # in the hash chain, and this module is also a plain CLI.
+    # Admit BEFORE the bytes land and let a refusal propagate: a door that writes when it cannot
+    # reach the gate is a door with no gate. The dedup check and the id counter are read under the
+    # file lock, so two writers on one day never pick the same id. Lazy import: governance_gate
+    # pulls in the hash chain, and this module is also a plain CLI.
     from .governance_gate import get_gate
 
     os.makedirs(summary_dir, exist_ok=True)  # here, not above: a dry run creates no folder
     with FileLock(summary_file):
-        if t_hash in _read_text(summary_file):
+        if t_hash in (day_text := _read_text(summary_file)):
             _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
             return None
-        sess_id = _next_sess_id(summary_file, today_compact)
+        sess_id = _next_sess_id(day_text, today_compact)
         block = format_summary_block(sess_id, transcript_path, summary, t_hash)
         with get_gate(workspace).admit_block(
             action="WRITE",
@@ -395,9 +396,8 @@ def write_summary(
             target_file=summary_file,
             metadata={"source": _tc.encodable_text(os.path.basename(transcript_path)), "transcript_hash": t_hash},
         ):
-            header_needed = not os.path.isfile(summary_file)
             with open(summary_file, "a", encoding="utf-8") as f:
-                if header_needed:
+                if not day_text:  # read under this lock: a new (or empty) day file gets the header
                     f.write(f"# Session Summaries — {today}\n\n---\n\n")
                 f.write(block)
                 f.write("\n---\n\n")
