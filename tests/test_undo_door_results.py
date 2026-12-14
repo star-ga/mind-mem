@@ -112,12 +112,34 @@ def _busy_undo(*_args, **_kwargs) -> None:
 def test_the_precondition_door_names_a_busy_undo(ws, monkeypatch) -> None:
     pid = _stage(ws)
     monkeypatch.setattr(apply_engine, "check_preconditions", lambda _ws: (False, ["FAIL: planted precondition"]))
+    real = apply_undo.undo_records
     monkeypatch.setattr(apply_undo, "undo_records", _busy_undo)
     with contextlib.redirect_stdout(io.StringIO()):
         ok, message = apply_engine.apply_proposal(ws, pid)
     assert not ok and "FAIL: planted precondition" in message, message
     assert "undo did NOT run" in message and "mm apply-undo" in message, "the precondition door dropped its undo note: " + message
     assert _journal_status(ws) == ["undo_pending"] and _status(ws, pid) == "deferred"
+    monkeypatch.setattr(apply_undo, "undo_records", real)  # the window is free: the retry completes an undo with no receipt (no op ran)
+    snap = message.split("mm apply-undo ", 1)[1].split("`", 1)[0].split(" ")[-1]
+    ok, reply = wal_resolve.apply_undo(ws, snap)
+    assert ok and f"undo of {snap} done" in reply and undo_journal.pending(ws) == [], reply
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_the_precondition_door_names_a_journal_that_cannot_be_read(ws, monkeypatch) -> None:
+    from mind_mem.rollback_rows import _APPLY
+
+    pid, returned = _stage(ws), _undo_failed_apply_spy(monkeypatch)
+
+    def checks(_ws: str) -> tuple[bool, list[str]]:
+        os.remove(str((_APPLY.get() or {}).get("journal")))
+        return False, ["FAIL: planted precondition"]
+
+    monkeypatch.setattr(apply_engine, "check_preconditions", checks)
+    with contextlib.redirect_stdout(io.StringIO()):
+        ok, message = apply_engine.apply_proposal(ws, pid)
+    assert [done for done, _reply in returned] == [False], f"an undo with no journal read as done: {returned}"
+    assert not ok and "undo did NOT run" in message and "empty or unreadable" in message, message
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
@@ -128,3 +150,54 @@ def test_the_precondition_door_names_no_undo_when_it_completed(ws, monkeypatch) 
         ok, message = apply_engine.apply_proposal(ws, pid)
     assert not ok and message == "Precondition check failed: FAIL: planted precondition", message
     assert undo_journal.pending(ws) == [] and _status(ws, pid) == "staged"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_restore_of_a_committed_apply_names_rollback(ws, monkeypatch) -> None:
+    from test_undo_rollback_close import _committed
+
+    _pid, snap = _committed(ws, monkeypatch)
+    with pytest.raises(RestoreRefused, match="is committed; undo it with rollback"):
+        apply_engine.restore_snapshot(ws, os.path.join(ws, "intelligence", "applied", snap))
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_retry_and_a_replay_with_a_busy_undo_window_fail_and_keep_the_journal(ws, monkeypatch) -> None:
+    from test_undo_operator_steps import _undo_window_held
+
+    from mind_mem import record_undo
+
+    pid, snap = _busy_failed_apply(ws, monkeypatch)
+    monkeypatch.setattr(record_undo, "UNDO_LOCK_WAIT", 0.5)
+    with _undo_window_held(ws):
+        ok, reply = wal_resolve.apply_undo(ws, snap)
+        settled, still = apply_undo.replay_pending(ws)
+    assert ok is False and "still pending" in reply, f"a busy retry read as done: {reply}"
+    assert (settled, len(still)) == (0, 1) and snap in still[0], f"a busy replay counted the journal settled: {still}"
+    assert _journal_status(ws) == ["undo_pending"] and _status(ws, pid) == "deferred"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_mm_apply_undo_fails_while_an_apply_holds_the_lock(ws, monkeypatch) -> None:
+    import threading
+
+    from mind_mem import apply_state
+    from mind_mem.mind_filelock import FileLock
+
+    _pid, snap = _busy_failed_apply(ws, monkeypatch)
+    monkeypatch.setattr(apply_state, "ROLLBACK_LOCK_WAIT", 0.5)
+    holding, done = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with FileLock(apply_engine._get_workspace_lock_path(os.path.realpath(ws))):
+            holding.set()
+            done.wait(30)
+
+    threading.Thread(target=hold, daemon=True).start()
+    assert holding.wait(30)
+    try:
+        ok, reply = wal_resolve.apply_undo(ws, snap)
+    finally:
+        done.set()
+    assert ok is False and "an apply holds" in reply, f"a retry that did not run read as done: {reply}"
+    assert _journal_status(ws) == ["undo_pending"]

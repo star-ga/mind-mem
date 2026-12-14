@@ -69,6 +69,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- An undo journal whose snapshot folder is gone is no longer reported closed.
+  The close skipped the seal with no error, so `mm apply-undo` said the undo
+  was done and exited 0 while the journal stayed in the WAL folder, and every
+  replay counted it as settled again. Now the seal raises (also for a journal
+  that cannot be read), the retry and the replay fail, name the snapshot and
+  keep the journal pending, and the precondition door names it.
+  The snapshot sweep (`cleanup_snapshots`: `python3 -m mind_mem.compaction`, the
+  `compact` MCP tool) reads the pending journals first and keeps each snapshot
+  they name, also when a journal cannot be read. The undo of an
+  apply whose receipt is gone names the receipt and does not read as done.
+  The rollback belief update of a post-check failure is written once, with its
+  `rolled_back` status: a close that failed no longer loses it. A restore of a
+  snapshot whose undo completed names that, with a reason.
 - An undo journal is now sealed only after every write it records. The close
   of an operator rollback sealed its journal before it wrote the Postgres
   `apply_status`; when that write raised, the reply said the journal stayed
