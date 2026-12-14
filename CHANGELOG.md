@@ -75,8 +75,8 @@ All notable changes to MIND-Mem are documented in this file.
   creates a transcript whole: it writes the bytes to a temp file in the same folder
   and links that file to the transcript path, so a reader sees all the bytes or no
   file. It never opens a transcript for writing or replaces one, and it ignores
-  only an existing path. The test also creates the shared transcript before the
-  workers start. A structural test holds the worker to the link, and behaviour
+  only an existing path. The test runs with the shared transcript created before
+  the workers start, and with the workers racing to create it. A structural test holds the worker to the link, and behaviour
   tests check that existing transcripts keep their bytes, inode and mtime (also in
   a warm process), that the summary records the digest of the created bytes, and
   that any other creation error is raised.
@@ -163,6 +163,20 @@ All notable changes to MIND-Mem are documented in this file.
   length up to 1 MiB) must make the read differ from the reference. The dry-run
   integrity tests also compare the modification time of every file and folder, and
   run again with a read-only summary folder: a dry run takes no lock.
+- A file that cannot be read on the summary, capture and bootstrap paths now stops
+  the run; only a missing file or folder reads as empty. The summary dedup read of
+  the day file, the transcript folder walk, the daily log folder, `CLAUDE.md` and
+  `MEMORY.md`, the entities folder and `SIGNALS.md` were checked with `os.path`
+  tests that report a permission error as "no file". So a day file that held the
+  digest but could not be read gave a dry run that printed "Would write", and a
+  transcript folder that could not be listed was left out of the scan. Each now
+  raises the `OSError`. An empty day file now gets the day header. A table test
+  makes one read fail for each reader on these paths (a file with mode 000 or 200,
+  a folder that cannot be searched, a symbolic link loop) and requires the error
+  at the caller with no summary or signal block written; an inventory test fails
+  when a reader on these paths has no case. Upgrade note: a scan of
+  `~/.claude/projects` with a folder the user cannot list now stops with
+  `PermissionError`.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
