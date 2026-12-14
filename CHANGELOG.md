@@ -84,7 +84,11 @@ All notable changes to MIND-Mem are documented in this file.
   scope, so no caller argument or metadata key sets it. A block derived while the delete
   scope is open is tombstoned when the door body is done. The SQLite index (searchable
   rows, released withheld rows, the served block count) also refuses a tombstone that a
-  release decision names. Typed lineage edges are exempt from the 30-day retention prune.
+  release decision names. Typed lineage edges of every kind are exempt from the 30-day
+  retention prune, which drops only old co-occurrence rows. Only a `derived_from` edge
+  reaches a derived block: a co-occurrence row or a typed edge of another kind never
+  enters the closure. A pending or quarantined derived block is in the frozen closure, in
+  the ceiling count and in the late pass, so `include_pending` recall serves none.
   No apply op removes a block today, so no apply reaches the delete scope; a tombstone
   write made inside an apply's op span would be in its undo journal.
   Every derivation producer names its sources in `DerivedFrom` inside the governed write:
