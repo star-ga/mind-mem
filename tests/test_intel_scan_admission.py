@@ -119,7 +119,7 @@ def test_a_scan_derives_nothing_from_a_withheld_source(tmp_path: Path, monkeypat
 
 def test_a_tombstoned_finding_keeps_its_id(tmp_path: Path) -> None:
     from mind_mem.block_parser import parse_file
-    from mind_mem.intel_scan import IntelReport, write_contradictions
+    from mind_mem.intel_scan import IntelReport, _recorded_findings, write_contradictions
 
     ws = str(tmp_path / "ws")
     init(ws)
@@ -128,6 +128,7 @@ def test_a_tombstoned_finding_keeps_its_id(tmp_path: Path) -> None:
     path = os.path.join(ws, "intelligence", "CONTRADICTIONS.md")
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(old)
+    assert _recorded_findings(ws, "C", path)[2] == 1, "the finding counter no longer reads the tombstoned finding"
     sig = {"id": "CS-N4-1", "domain": "infra", "modality": "must"}
     finding = {"sig1": {"decision": DECISION, "sig": sig}, "sig2": {"decision": "D-20261201-002", "sig": {**sig, "id": "CS-N4-2"}}}
     write_contradictions([{**finding, "severity": "low", "reason": "id control"}], ws, IntelReport())
