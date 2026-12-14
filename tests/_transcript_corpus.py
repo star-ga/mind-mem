@@ -7,7 +7,11 @@ composed accents as raw UTF-8, JSON-escaped lone surrogates, lines over 1 MiB,
 files over 2 MiB with the messages at the end, two files over 16 MiB with
 messages at the start, after 8 MiB and at the very end (one of them in over
 16,000 lines), 1 to 500 messages, LF, CRLF, lone CR and mixed line ends,
-a byte order mark, empty lines and Unicode white space around the JSON. It
+a byte order mark, empty lines and Unicode white space around the JSON. The
+last cases (``_transcript_grammar``) test the JSON grammar of one line: raw
+control characters in a string, repeated keys, NaN and Infinity, big numbers
+and exponents, escaped and raw non-ASCII, nested content, white space around
+the line and top-level values that are not objects. It
 records the line number of every message line it writes, so a test can check
 the reference against the construction. It shares no code with ``mind_mem``.
 """
@@ -18,8 +22,12 @@ import json
 import random
 from dataclasses import dataclass
 
+from _transcript_grammar import NAMES as _GRAMMAR
+from _transcript_grammar import build as _grammar
+
 SEED = 20261213
-CASES = 320
+GENERATED = 320
+CASES = GENERATED + len(_GRAMMAR)
 MIB = 1 << 20
 BOM = b"\xef\xbb\xbf"
 
@@ -70,6 +78,9 @@ class Case:
 
 def generate(index: int) -> Case:
     """The case at *index*; the same bytes on every call and every host."""
+    if index >= GENERATED:
+        data, numbers, _, features = _grammar(_GRAMMAR[index - GENERATED])
+        return Case(index, data, numbers, frozenset(features))
     fixed = _LARGE[index]() if index in _LARGE else _FIXED.get(index)
     if fixed is not None:
         data, lines, tags = fixed

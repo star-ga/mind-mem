@@ -2,7 +2,8 @@
 """Every transcript reader equals an independent reference on a seeded corpus.
 
 The corpus (``_transcript_corpus``) holds 320 generated files, two of them
-over 16 MiB with messages after 8 MiB and at the very end. The reference
+over 16 MiB with messages after 8 MiB and at the very end, and 9 files that
+test the JSON grammar of one line (``_transcript_grammar``). The reference
 (``_transcript_reference``) shares no code with ``mind_mem``. For each file,
 ``read_transcript``, ``parse_transcript``, the summary CLI and the bootstrap
 transcript phase must give what the reference gives: the messages, their
@@ -67,6 +68,14 @@ _REQUIRED = {
     "messages_after_8mib": 2,
     "message_at_the_end": 2,
     "over_16000_lines": 1,
+    "json_raw_control": 2,
+    "json_duplicate_key": 2,
+    "json_nan_infinity": 2,
+    "json_big_number": 2,
+    "json_non_ascii": 2,
+    "json_nested_content": 2,
+    "json_whitespace": 2,
+    "json_top_level_non_object": 2,
 }
 
 
@@ -223,7 +232,7 @@ def test_the_corpus_covers_every_class(tmp_path) -> None:
         _write(path, case.data)
         raised += reference_read(path).error is not None
     short = {name: tally[name] for name, least in _REQUIRED.items() if tally[name] < least}
-    assert CASES >= 300 and not short, short
+    assert CASES >= 329 and not short, short
     assert 30 <= raised <= CASES - 200, raised
 
 
