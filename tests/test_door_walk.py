@@ -54,10 +54,15 @@ def alias():
     return handler()
 def table(k): return SEED_TABLE[k]()
 def table_get(k): return SEED_TABLE.get(k)()
+def remote_table(k): return governance.SEED_TABLE[k]()
 def local_table(k):
     ops = {"a": governance.seed}
     return ops[k]()
 def shadow(seed): return run(seed)
+def shadow_alias(seed):
+    handler = seed
+    return handler()
+def shadow_partial(seed): return functools.partial(seed, 1)()
 def other(): return governance.other()
 """
 
@@ -67,13 +72,14 @@ def _control_reach() -> frozenset[str]:
 
 
 @pytest.mark.parametrize(
-    "door", ["direct", "wrapped", "twice", "part", "bare_part", "lookup", "getter", "alias", "table", "table_get", "local_table"]
+    "door",
+    ["direct", "wrapped", "twice", "part", "bare_part", "lookup", "getter", "alias", "table", "table_get", "remote_table", "local_table"],
 )
 def test_the_walk_follows_each_indirection(door: str) -> None:
     assert door in _control_reach()
 
 
-@pytest.mark.parametrize("name", ["shadow", "other"])
+@pytest.mark.parametrize("name", ["shadow", "shadow_alias", "shadow_partial", "other"])
 def test_the_walk_does_not_follow_a_local_name_or_another_function(name: str) -> None:
     assert name not in _control_reach()  # a parameter named like a door is a local, not that door
 
