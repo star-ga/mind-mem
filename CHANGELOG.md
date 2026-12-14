@@ -122,7 +122,9 @@ All notable changes to MIND-Mem are documented in this file.
   every value it writes, may not set `Status`, `ProposalId` or `ProposedBy` as an
   annotation, and reads the result back (same blocks, the target changed only in
   `Status` and its annotations); otherwise it writes nothing. The approval rule
-  refuses a proposal that holds a second `ProposedBy` value at every door. The
+  refuses a proposal that holds a second `ProposedBy` value at every door.
+  `apply_proposal` reads the proposal again under the workspace lock and refuses it,
+  before any write, when its `ProposedBy` changed since the first check. The
   rollback annotation key is now `RolledBack:` (it was `Rolled_back:`, which the
   block parser did not read as a field).
 - v4 self-edits take the same two-key rule. `propose_edit` stamps the bound principal
@@ -159,8 +161,11 @@ All notable changes to MIND-Mem are documented in this file.
   this release carry no stamp: approve them through `mm review`, the apply CLI or
   `mm graph-backfill --approve`. An edge or entity-merge proposal staged before it by
   an unbound caller has no `metadata.proposer`: stage it again, or approve it from a
-  library call inside `approving_as`. An outcome report filed before this release and filed
-  again after it gets a new id, so it stores one more row. A structured capture signal
+  library call inside `approving_as`. The id of an outcome report with no run binding
+  changed format (the SHA-256 of one JSON array, no longer of a separator join): a
+  report filed before this release and filed again after it gets a new id, so it
+  stores one more row. Row counts change; the corroboration counts do not, because
+  they count distinct verified actors. A structured capture signal
   landed before this release and captured again after it is not matched as a duplicate.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so

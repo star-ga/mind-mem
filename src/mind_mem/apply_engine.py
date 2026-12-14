@@ -30,7 +30,7 @@ from .admission import GovernanceBypassError, current_admission
 from .apply_state import holding_apply_locks
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
-from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver
+from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -1835,7 +1835,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         return False, "Proposal not found"
 
     print(f"Found in: {source_file}")
-    refusal = approval_refusal(proposal, resolve_approver(approver, agent_id))
+    refusal = approval_refusal(proposal, who := resolve_approver(approver, agent_id))
     if refusal:
         print(f"ERROR: {refusal}")
         return False, refusal
@@ -1951,13 +1951,13 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
 
     try:
         migrate_for_apply(ws)
-        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock))
+        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, who))
     finally:
         lock.release()
 
 
-def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
-    """Execute the apply pipeline while holding the workspace lock."""
+def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approver):
+    """Execute the apply pipeline while holding the workspace lock; *approver* is the identity apply_proposal resolved."""
 
     # 2d. Re-read + re-validate status UNDER the lock (TOCTOU guard): a
     # concurrent apply may have advanced the proposal past 'staged' since
@@ -1967,9 +1967,9 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         return False, f"Proposal {proposal_id} no longer present (applied or removed by a concurrent apply)"
     if fresh_proposal.get("Status") != "staged":
         return False, f"Proposal {proposal_id} is no longer staged (status: '{fresh_proposal.get('Status')}') — concurrent apply"
-    # Operate on the freshly-read copy + its current source file.
-    proposal = fresh_proposal
-    source_file = fresh_source
+    if refusal := stamp_recheck_refusal(proposal, fresh_proposal, approver, proposal_id):  # the stamp may have moved since the first read
+        return False, refusal
+    proposal, source_file = fresh_proposal, fresh_source  # operate on the freshly-read copy and its current source file
 
     from .apply_create import taken_new_ids
 

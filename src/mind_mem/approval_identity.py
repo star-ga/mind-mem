@@ -38,6 +38,9 @@ Identity rules, stated once:
   bound identity, else the local OS operator.
 * The stamp is fixed at staging: a record whose stamp field holds a second
   value is refused at every door, the operator door included.
+* An approval that re-reads its proposal under a lock checks the stamp
+  again on the fresh copy (:func:`stamp_recheck_refusal`): a stamp that
+  changed between the two reads is refused.
 * Each store-level approve function refuses by itself
   (:func:`require_approval`), with the approver as an argument.
 * An outcome report is a VERIFIED actor only when its ``actor_id`` is the
@@ -76,6 +79,7 @@ __all__ = [
     "require_approval",
     "resolve_approver",
     "self_approval_refusal",
+    "stamp_recheck_refusal",
     "stamp_graph_proposer",
     "stamp_record",
     "transport_call",
@@ -255,6 +259,13 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
             "(legacy or hand-written); approve it through the operator door (mm review) or the local CLI"
         )
     return self_approval_refusal(record.get(field), approver, pid)
+
+
+def stamp_recheck_refusal(first: Mapping[str, Any], fresh: Mapping[str, Any], approver: str, proposal_id: Any = None) -> Optional[str]:
+    """:func:`approval_refusal` on *fresh* (the copy re-read under a lock), or a refusal when its stamp differs from *first*."""
+    if (PROPOSER_FIELD in first, first.get(PROPOSER_FIELD)) != (PROPOSER_FIELD in fresh, fresh.get(PROPOSER_FIELD)):
+        return f"Restamped proposal refused: the {PROPOSER_FIELD} of {proposal_id or '?'} changed after the approval check"
+    return approval_refusal(fresh, approver, proposal_id)
 
 
 def graph_approval_refusal(metadata: Any, approver: str, proposal_id: str) -> Optional[str]:
