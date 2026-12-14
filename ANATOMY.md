@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1915 | **Est. tokens:** ~5,477,687
-**Generated:** 2026-12-14 04:13 UTC
+**Files:** 1915 | **Est. tokens:** ~5,478,136
+**Generated:** 2026-12-14 04:42 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 870 | ~2,481,510 |
+| `tests/` | 870 | ~2,481,959 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2048,7 +2048,7 @@
 - `test_roadmap_hygiene.py` (~4132 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_roadmap_public_text.py` (~2755 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_roadmap_ticks_gate.py` (~2742 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_rollback_partial_state.py` (~2404 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_rollback_partial_state.py` (~2853 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_rollback_restores_memory_only.py` (~893 tok, large) — Rolling back a correction restores memory, never the configuration.
 - `test_rrf_fuse_metadata_union.py` (~456 tok, medium) — RRF fusion keeps every leg's metadata, not only the dict it picked.
 - `test_runpod_release_bundle.py` (~8079 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""

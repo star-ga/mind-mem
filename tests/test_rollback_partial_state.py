@@ -64,6 +64,12 @@ def test_the_mcp_door_flushes_nothing_for_a_refused_rollback(ws, monkeypatch) ->
     reply, flushes, events = _mcp_rollback(ws, "20260101-120000", monkeypatch)
     assert reply["status"] == "rollback_failed" and reply["restored"] is False, reply
     assert flushes == [] and events == []
+    _pid, snap = _committed(ws, monkeypatch)
+    first, flushes, _events = _mcp_rollback(ws, snap, monkeypatch)
+    assert first["status"] == "rolled_back" and flushes == ["flush"], "positive control: the first rollback did not run"
+    again, flushes, events = _mcp_rollback(ws, snap, monkeypatch)  # refused: the proposal is rolled_back, not applied
+    assert again["status"] == "rollback_failed" and again["restored"] is False and "refusing" in again["log"], again
+    assert flushes == [] and events == []
 
 
 def _undo_failed_apply_spy(monkeypatch) -> list[tuple[bool, str]]:
@@ -183,3 +189,30 @@ def test_a_retry_whose_journal_names_no_proposal_names_it(ws, monkeypatch) -> No
         ok, reply = wal_resolve.apply_undo(ws, snap)
     assert ok and undo_journal.pending(ws) == [], reply
     assert "names no proposal" in err.getvalue(), err.getvalue()[-1500:]
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_rollback_while_an_apply_holds_the_lock_restores_nothing(ws, monkeypatch) -> None:
+    from mind_mem import rollback_rows
+    from mind_mem.mind_filelock import LockTimeout
+
+    pid, snap = _committed(ws, monkeypatch)
+
+    def held(_store, _wait):
+        raise LockTimeout("planted: an apply holds the database apply lock")
+
+    monkeypatch.setattr(rollback_rows, "_database_apply_lock", held)
+    ok, out = _rollback(ws, snap)
+    assert ok is False and "an apply holds the lock" in out and "Restoring from snapshot" not in out, out[-1500:]
+    reply, flushes, events = _mcp_rollback(ws, snap, monkeypatch)
+    assert reply["status"] == "rollback_failed" and reply["restored"] is False and flushes == [] and events == [], reply
+    assert _status(ws, pid) == "applied" and undo_journal.pending(ws) == [], "the rollback ran without the apply locks"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_rollback_records_its_belief_update_once(ws, monkeypatch) -> None:
+    pid, snap = _committed(ws, monkeypatch)
+    beliefs = _beliefs(monkeypatch)
+    ok, out = _rollback(ws, snap)
+    assert ok and _status(ws, pid) == "rolled_back", out[-1500:]
+    assert beliefs == ["rollback"], beliefs
