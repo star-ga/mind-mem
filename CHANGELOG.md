@@ -79,7 +79,10 @@ All notable changes to MIND-Mem are documented in this file.
   through an MCP call. The table is in `docs/governance.md` (L3) and a
   threat-model row is in `SECURITY.md`. When a namespace ACL is configured,
   the stdio server now logs `stdio_session_unbound_under_namespace_acl` once
-  at start (no per-call cost).
+  at start (no per-call cost). Every other transport logs no such event. The
+  event text states that the ACL does not restrict this session and points to
+  the reach table in `docs/governance.md` (L3); it names no scope
+  (`tests/test_stdio_unbound_notice.py`).
 
 ### Fixed
 

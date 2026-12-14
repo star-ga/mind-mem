@@ -101,7 +101,7 @@ def recorder(monkeypatch: pytest.MonkeyPatch) -> _Recorder:
 def test_notice_fires_once_for_an_unbound_session_under_an_acl(uws: Path, recorder: _Recorder) -> None:
     from mind_mem.mcp.server import _notice_unbound_stdio_under_acl
 
-    assert _notice_unbound_stdio_under_acl(str(uws)) is True
+    assert _notice_unbound_stdio_under_acl(str(uws), "stdio") is True
     assert recorder.events == [EVENT]
 
 
@@ -109,7 +109,7 @@ def test_notice_is_silent_without_an_acl(uws: Path, recorder: _Recorder) -> None
     from mind_mem.mcp.server import _notice_unbound_stdio_under_acl
 
     (uws / "mind-mem-acl.json").unlink()
-    assert _notice_unbound_stdio_under_acl(str(uws)) is False
+    assert _notice_unbound_stdio_under_acl(str(uws), "stdio") is False
     assert recorder.events == []
 
 
@@ -118,7 +118,7 @@ def test_notice_is_silent_for_a_bound_session(uws: Path, recorder: _Recorder) ->
     from mind_mem.mcp.server import _notice_unbound_stdio_under_acl
 
     with bind_current_agent("eve"):
-        assert _notice_unbound_stdio_under_acl(str(uws)) is False
+        assert _notice_unbound_stdio_under_acl(str(uws), "stdio") is False
     assert recorder.events == []
 
 
@@ -129,5 +129,5 @@ def test_notice_is_silent_when_the_identity_cannot_be_resolved(uws: Path, record
         raise RuntimeError("token provider unavailable")
 
     monkeypatch.setattr("mind_mem.mcp.infra.acl.get_access_token", broken)
-    assert _notice_unbound_stdio_under_acl(str(uws)) is False
+    assert _notice_unbound_stdio_under_acl(str(uws), "stdio") is False
     assert recorder.events == []

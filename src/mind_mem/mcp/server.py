@@ -168,6 +168,17 @@ _tools_public.register(mcp)
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
+#: Every value of ``--transport``; only ``stdio`` logs the unbound-session event.
+TRANSPORTS = ("stdio", "http")
+
+#: Detail of ``stdio_session_unbound_under_namespace_acl``. The reach is a
+#: measured table, so the text names no scope and points to that table.
+UNBOUND_STDIO_DETAIL = (
+    "a namespace ACL is configured and this stdio session has no principal: "
+    "the ACL does not restrict this session. Its reach is the unbound stdio "
+    "reach table in docs/governance.md (L3)."
+)
+
 
 def _http_auth_is_enforceable() -> bool:
     """True when the MCP HTTP transport will actually verify a credential.
@@ -230,14 +241,16 @@ def _enforce_http_auth_or_localhost(host: str, allow_unauthenticated_localhost: 
         )
 
 
-def _notice_unbound_stdio_under_acl(workspace: str) -> bool:
+def _notice_unbound_stdio_under_acl(workspace: str, transport: str) -> bool:
     """Log one event when a stdio session starts unbound under a namespace ACL.
 
     The stdio peer is the process that started this server, under the same OS
-    account, and has no namespace principal: the ACL does not bound what it
-    reads (the reach is pinned in ``docs/governance.md``). Called once from
-    :func:`main`; no tool call reaches it.
+    account, and has no namespace principal, so the ACL does not restrict it.
+    Every other transport is silent here. Called once from :func:`main`; no
+    tool call reaches it.
     """
+    if transport != "stdio":
+        return False
     from mind_mem.read_authz import CallerUnresolved, caller_principal, namespace_acl_configured
 
     if not namespace_acl_configured(workspace):
@@ -247,10 +260,7 @@ def _notice_unbound_stdio_under_acl(workspace: str) -> bool:
             return False
     except CallerUnresolved:
         return False  # every read of this session is refused, so it is not unbound
-    _log.warning(
-        "stdio_session_unbound_under_namespace_acl",
-        detail="a namespace ACL is configured and this stdio session has no principal; it reads at workspace level.",
-    )
+    _log.warning("stdio_session_unbound_under_namespace_acl", detail=UNBOUND_STDIO_DETAIL)
     return True
 
 
@@ -261,7 +271,7 @@ def main() -> None:
     import warnings
 
     parser = argparse.ArgumentParser(description="Mind-Mem MCP Server")
-    parser.add_argument("--transport", choices=["stdio", "http"], default="stdio", help="Transport protocol (default: stdio)")
+    parser.add_argument("--transport", choices=list(TRANSPORTS), default="stdio", help="Transport protocol (default: stdio)")
     parser.add_argument("--host", default="127.0.0.1", help="HTTP bind host (default: 127.0.0.1; only used with --transport http)")
     parser.add_argument("--port", type=int, default=8765, help="HTTP port (only used with --transport http)")
     # Audit S-9: --token on argv leaks into /proc/cmdline (visible to
@@ -322,8 +332,7 @@ def main() -> None:
         auth="token" if token else ("loopback-unauth" if args.allow_unauthenticated_localhost else "none"),
     )
 
-    if args.transport == "stdio":
-        _notice_unbound_stdio_under_acl(_workspace())
+    _notice_unbound_stdio_under_acl(_workspace(), args.transport)
 
     if args.watch:
         from mind_mem.sqlite_index import build_index
