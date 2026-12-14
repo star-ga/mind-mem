@@ -187,6 +187,9 @@ def _snapshot_workspace(ws: str, receipt_ts: str, with_receipt: bool = True) -> 
     if with_receipt:
         with open(os.path.join(snap_dir, "APPLY_RECEIPT.md"), "w", encoding="utf-8") as fh:
             fh.write(f"[AR-{receipt_ts}]\nProposal: P-20260829-002\nResult: applied\n")
+        # the receipt's proposal is on file and applied, as an apply leaves it (a rollback sets its status)
+        with open(os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md"), "a", encoding="utf-8") as fh:
+            fh.write("\n[P-20260829-002]\nProposalId: P-20260829-002\nType: edit\nTargetBlock: D-20260829-002\nStatus: applied\n")
     return snap_dir
 
 

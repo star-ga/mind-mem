@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1918 | **Est. tokens:** ~5,485,678
-**Generated:** 2026-12-14 05:52 UTC
+**Files:** 1918 | **Est. tokens:** ~5,485,768
+**Generated:** 2026-12-14 06:00 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 872 | ~2,487,090 |
+| `tests/` | 872 | ~2,487,180 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1409,7 +1409,7 @@
 - `test_append_only_audit_log.py` (~3895 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_apply_abort_is_recorded.py` (~4895 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_apply_double_apply_guard.py` (~421 tok, medium) — apply must re-validate proposal status UNDER the workspace lock.
-- `test_apply_engine_audit_gates.py` (~3101 tok, huge) — Apply-engine gates that were reporting a verdict they had not earned.
+- `test_apply_engine_audit_gates.py` (~3191 tok, huge) — Apply-engine gates that were reporting a verdict they had not earned.
 - `test_apply_engine_backend_routing.py` (~1074 tok, large) — v3.2.0 §1.4 PR-6 — apply_engine routes through configured BlockStore."""
 - `test_apply_engine_op_routing.py` (~1903 tok, huge) — v3.2.2 — execute_op routes block-level ops through BlockStore.
 - `test_apply_engine.py` (~13123 tok, huge) — Tests for apply_engine.py — focus on security, validation, and rollback."""
