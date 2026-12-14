@@ -34,13 +34,12 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from . import transcript_capture as _tc
 from .block_create import verify_text_block
 from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .transcript_capture import DIGEST_PREFIX_BYTES, TRANSCRIPT_PATTERNS, find_recent_transcripts, read_transcript, transcript_digest
+from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
 _log = get_logger("session_summarizer")
 
@@ -222,9 +221,8 @@ TOPIC_RE = re.compile(r"\b([A-Z][a-zA-Z0-9_-]{2,})\b")
 
 
 def file_hash(path: str) -> str:
-    """The dedup digest of a file read now (``transcript_digest``); a read error reaches the caller."""
-    with open(path, "rb") as f:
-        return transcript_digest(f.read(DIGEST_PREFIX_BYTES))
+    """The ``read_transcript`` digest of *path* (the same reader: full 64 KB prefix, UTF-8 checked); errors raise."""
+    return read_transcript(path)[1]
 
 
 # ---------------------------------------------------------------------------
@@ -300,7 +298,7 @@ def format_summary_block(
         # that states its own withheld status is auditable by reading it,
         # which a block relying on an absent field is not.
         f"Status: {SUMMARY_STATUS.value}",
-        f"Source: {_tc.encodable_text(transcript_path)}",
+        f"Source: {encodable_text(transcript_path)}",
         f"TranscriptHash: {transcript_hash}",
         f"Messages: {summary['message_count']}",
         f"Roles: {', '.join(f'{k}={v}' for k, v in summary['roles'].items())}",
@@ -394,7 +392,7 @@ def write_summary(
             tier=SUMMARY_TIER,
             actor="session_summarizer",
             target_file=summary_file,
-            metadata={"source": _tc.encodable_text(os.path.basename(transcript_path)), "transcript_hash": t_hash},
+            metadata={"source": encodable_text(os.path.basename(transcript_path)), "transcript_hash": t_hash},
         ):
             with open(summary_file, "a", encoding="utf-8") as f:
                 if not day_text:  # read under this lock: a new (or empty) day file gets the header
@@ -407,7 +405,7 @@ def write_summary(
         {
             "line": 0,
             "type": "summary",
-            "text": f"Session summary {sess_id} from {_tc.encodable_text(os.path.basename(transcript_path))} "
+            "text": f"Session summary {sess_id} from {encodable_text(os.path.basename(transcript_path))} "
             f"({summary['message_count']} msgs, "
             f"{len(summary['topics'])} topics, "
             f"{len(summary['decisions'])} decisions)",
@@ -416,7 +414,7 @@ def write_summary(
             "priority": "P2",
             "structure": {
                 "subject": sess_id,
-                "object": _tc.encodable_text(os.path.basename(transcript_path)),
+                "object": encodable_text(os.path.basename(transcript_path)),
                 "tags": ["session-summary"],
             },
         }
@@ -474,7 +472,7 @@ def main() -> None:
         sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run, transcript_hash=t_hash)
         if sess_id:
             written += 1
-            print(f"  {sess_id} <- {_tc.encodable_text(os.path.basename(t_path))} ({len(messages)} msgs)")
+            print(f"  {sess_id} <- {encodable_text(os.path.basename(t_path))} ({len(messages)} msgs)")
         else:
             skipped += 1
 

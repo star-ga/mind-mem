@@ -67,9 +67,9 @@ class TestFileHash:
         assert h == expected
 
     def test_large_file_reads_only_64k(self, tmp_path):
-        """Only first 64 KB should be hashed regardless of file size."""
+        """Only first 64 KB is hashed; the file is text (the reader of read_transcript checks UTF-8)."""
         p = tmp_path / "big.bin"
-        data = os.urandom(128 * 1024)  # 128 KB
+        data = os.urandom(64 * 1024).hex().encode()  # 128 KB of text
         p.write_bytes(data)
         h = file_hash(str(p))
         expected = hashlib.sha256(data[:65536]).hexdigest()[:16]

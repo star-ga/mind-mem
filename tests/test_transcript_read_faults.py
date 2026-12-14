@@ -11,12 +11,14 @@ that edge at odd offsets, as a pipe or a file that grows during a scan gives.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import hashlib
 import io
 import json
 import os
 import random
+import re
 import struct
 import sys
 import threading
@@ -142,6 +144,23 @@ def test_a_read_error_in_the_stream_reaches_the_caller(fail_at, scripted, tmp_pa
         parse_transcript(path)
     with pytest.raises(OSError):
         scan_transcript(path)
+    with pytest.raises(OSError):
+        session_summarizer.file_hash(path)
+
+
+@pytest.mark.parametrize("at", [10, _LIMIT - 1, _LIMIT, 200_000])
+def test_the_fallback_digest_checks_utf8_like_the_one_read(at, tmp_path) -> None:
+    """``file_hash`` decodes the whole file as ``read_transcript`` does: invalid UTF-8 anywhere raises."""
+    data = bytearray(_big_transcript() + _big_transcript() + _big_transcript())
+    assert len(data) > 200_000
+    data[at] = 0xFF
+    path = _write(tmp_path, "t.jsonl", bytes(data))
+    for read in (lambda: read_transcript(path), lambda: session_summarizer.file_hash(path)):
+        with pytest.raises(UnicodeDecodeError):
+            read()
+    data[at] = ord("w")
+    path = _write(tmp_path, "t.jsonl", bytes(data))
+    assert session_summarizer.file_hash(path) == _digest(bytes(data)), "the positive control: valid bytes hash"
 
 
 def test_a_read_error_after_a_short_read_reaches_the_caller(scripted, tmp_path) -> None:
@@ -164,16 +183,36 @@ _SCHEDULES: dict[str, tuple[list[int], list[int]]] = {
 }
 
 
+#: The readers that give a digest: the one read, and the summary fallback when no digest is given.
+_DIGESTS: dict[str, Any] = {
+    "read_transcript": lambda ws, path: read_transcript(path)[1],
+    "file_hash": lambda ws, path: session_summarizer.file_hash(path),
+    "write_summary-no-hash": lambda ws, path: _no_hash_summary(ws, path),
+}
+
+
+def _no_hash_summary(workspace: str, path: str) -> str:
+    """The TranscriptHash that ``write_summary`` with no digest prints in a dry run."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert session_summarizer.write_summary(workspace, path, [{"role": "user", "content": "We decided it."}] * 3, dry_run=True)
+    found = re.search(r"^TranscriptHash: (\w+)$", out.getvalue(), re.M)
+    assert found is not None, out.getvalue()
+    return found.group(1)
+
+
+@pytest.mark.parametrize("reader", sorted(_DIGESTS))
 @pytest.mark.parametrize("name", sorted(_SCHEDULES))
-def test_short_reads_across_the_edge_hash_exactly_the_first_64_kb(name, scripted, tmp_path) -> None:
+def test_short_reads_across_the_edge_hash_exactly_the_first_64_kb(name, reader, scripted, tmp_path) -> None:
     data = _big_transcript()
     path = _write(tmp_path, "t.jsonl", data)
     made = scripted(*_SCHEDULES[name])
-    messages, digest = read_transcript(path)
+    digest = _DIGESTS[reader](str(tmp_path / "ws"), path)
+    assert len(made) == 1, "the positive control: the reader took its bytes from the scripted open"
     ends = [0, *made[-1].ends]
     assert any(a < _LIMIT < b for a, b in zip(ends, ends[1:])), "the positive control: one read crosses byte 65,536"
-    assert digest == _digest(data) == session_summarizer.file_hash(path)
-    assert messages == _main_decoding(path) and len(messages) == 8
+    assert digest == _digest(data)
+    assert read_transcript(path)[0] == _main_decoding(path) and len(_main_decoding(path)) == 8
 
 
 def _drain(fd: int, deadline: float, fcntl: Any, termios: Any) -> None:
@@ -186,7 +225,8 @@ def _drain(fd: int, deadline: float, fcntl: Any, termios: Any) -> None:
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
-def test_a_pipe_that_pauses_before_byte_65536_gives_the_64_kb_digest(tmp_path) -> None:
+@pytest.mark.parametrize("reader", sorted(_DIGESTS))
+def test_a_pipe_that_pauses_before_byte_65536_gives_the_64_kb_digest(reader, tmp_path) -> None:
     fcntl, termios = pytest.importorskip("fcntl"), pytest.importorskip("termios")  # POSIX only: Windows has neither
     data = _big_transcript()
     fifo = str(tmp_path / "live.jsonl")
@@ -205,11 +245,11 @@ def test_a_pipe_that_pauses_before_byte_65536_gives_the_64_kb_digest(tmp_path) -
     thread = threading.Thread(target=writer)
     thread.start()
     try:
-        messages, digest = read_transcript(fifo)
+        digest = _DIGESTS[reader](str(tmp_path / "ws"), fifo)
     finally:
         thread.join(10)
+    assert not thread.is_alive(), "the positive control: the reader took every byte of the pipe"
     assert digest == _digest(data)
-    assert len(messages) == 8
 
 
 # -- callers never skip a transcript they cannot read -------------------------------------------
