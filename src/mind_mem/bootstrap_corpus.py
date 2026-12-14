@@ -30,7 +30,8 @@ admission with :attr:`~mind_mem.enums.IngestTier.AUTO_CAPTURE`, which
   wrapped here in :func:`_write_summary_admitted`. That function appends to
   ``summaries/daily/*.md``, which is outside ``CORPUS_DIRS`` and therefore not
   a recall surface at all; the admission is what makes the write auditable and
-  refusable rather than silent. Fail-closed: no gate, no summary.
+  refusable rather than silent. Fail-closed: no gate, no summary, and the
+  gate error reaches the caller.
 
 Neither leg may be handed a tier that mints a servable status —
 ``GovernanceGate._check_tier`` refuses one, and ``tests/test_quarantine_redteam.py``
@@ -137,22 +138,16 @@ def _write_summary_admitted(workspace: str, transcript_path: str, messages: list
     refuses (a drifted spec binding, a governance mode that blocks) aborts the
     write instead of annotating one that already happened.
 
-    Fail-closed: if the gate cannot be constructed, this writes nothing and
-    returns ``None``. An ingest door with no gate is not a door that should
-    fall through to an ungoverned append.
+    Fail-closed: if the gate cannot be constructed, its error reaches the
+    caller and nothing is written. An ingest door with no gate is not a door
+    that should fall through to an ungoverned append, or report a skip.
 
     The id is the ``read_transcript`` *digest* of the bytes *messages* came
     from, not a counter: a re-run re-admits the same id for the same source.
     """
-    try:
-        from .governance_gate import get_gate
+    from .governance_gate import get_gate
 
-        gate = get_gate(workspace)
-    except Exception as exc:  # noqa: BLE001 - any gate failure means "do not write"
-        _log.warning("bootstrap_summary_ungated_skipped", transcript=transcript_path, error=str(exc))
-        return None
-
-    with gate.admit_block(
+    with get_gate(workspace).admit_block(
         action="INGEST",
         block_id=f"SESS-BOOTSTRAP-{digest}",
         content="\n".join(str(m.get("content", "")) for m in messages),
@@ -223,11 +218,8 @@ def _phase_logs(
         detected += len(signals)
         if signals and not dry_run:
             written += append_signals(workspace, signals, date_str)
-        try:
-            with open(log_path, "r", encoding="utf-8") as f:
-                entity_text.append(f.read())
-        except OSError:
-            pass
+        with open(log_path, "r", encoding="utf-8") as f:  # a read error reaches the caller
+            entity_text.append(f.read())
 
     print(f"  Logs done: {detected} signals detected, {written} written", file=out)
     print(file=out)
@@ -262,11 +254,8 @@ def _phase_markdown(
         if signals and not dry_run:
             written += append_signals(workspace, signals, today)
 
-        try:
-            with open(md_path, "r", encoding="utf-8") as f:
-                entity_text.append(f.read())
-        except OSError:
-            pass
+        with open(md_path, "r", encoding="utf-8") as f:  # a read error reaches the caller
+            entity_text.append(f.read())
 
     print(f"  Markdown done: {detected} detected, {written} written", file=out)
     print(file=out)

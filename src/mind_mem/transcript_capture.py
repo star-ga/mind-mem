@@ -323,8 +323,8 @@ def find_recent_transcripts(days: int = 3) -> list[str]:
                         mtime = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
                         if mtime >= cutoff:
                             paths.append((path, mtime))
-                    except OSError:
-                        pass
+                    except FileNotFoundError:
+                        continue  # removed after the walk listed it: not in the window; other errors reach the caller
 
     # Sort by modification time, newest first
     paths.sort(key=lambda x: x[1], reverse=True)

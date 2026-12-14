@@ -42,7 +42,6 @@ from mind_mem.bootstrap_corpus import (
     FLAG,
     INGEST_TIER,
     BootstrapReport,
-    _write_summary_admitted,
     flag_enabled,
     main,
     run_bootstrap,
@@ -449,17 +448,6 @@ def test_the_summary_write_happens_inside_an_admission(door, monkeypatch) -> Non
     assert all(a["tier"] is INGEST_TIER for a in gate.admissions)
     assert seen and all(r is not None for r in seen), "write_summary ran with no admission open"
     assert all(r.tier is INGEST_TIER for r in seen if r is not None)
-
-
-def test_the_summary_leg_is_fail_closed_without_a_gate(door, monkeypatch) -> None:
-    """No gate, no write. An ingest door must not fall through to a raw append."""
-
-    def _no_gate(_ws: str):
-        raise RuntimeError("gate unavailable")
-
-    monkeypatch.setattr("mind_mem.governance_gate.get_gate", _no_gate)
-    assert _write_summary_admitted(door, "/nonexistent/t.jsonl", [{"role": "user", "content": "x"}], "0" * 16) is None
-    assert not list((pathlib.Path(door) / "summaries" / "daily").glob("*.md"))
 
 
 def test_the_signal_leg_admits_before_the_bytes_land(door, monkeypatch) -> None:

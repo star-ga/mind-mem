@@ -59,12 +59,6 @@ class TestFileHash:
         expected = hashlib.sha256(b"hello world").hexdigest()[:16]
         assert h == expected
 
-    def test_nonexistent_file(self, tmp_path):
-        p = str(tmp_path / "missing.txt")
-        h = file_hash(p)
-        expected = hashlib.sha256(p.encode()).hexdigest()[:16]
-        assert h == expected
-
     def test_empty_file(self, tmp_path):
         p = tmp_path / "empty.txt"
         p.write_bytes(b"")

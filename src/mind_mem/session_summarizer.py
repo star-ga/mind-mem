@@ -222,12 +222,9 @@ TOPIC_RE = re.compile(r"\b([A-Z][a-zA-Z0-9_-]{2,})\b")
 
 
 def file_hash(path: str) -> str:
-    """The dedup digest of a file read now (``transcript_digest``); the path's digest if unreadable."""
-    try:
-        with open(path, "rb") as f:
-            return transcript_digest(f.read(DIGEST_PREFIX_BYTES))
-    except OSError:
-        return transcript_digest(path.encode())
+    """The dedup digest of a file read now (``transcript_digest``); a read error reaches the caller."""
+    with open(path, "rb") as f:
+        return transcript_digest(f.read(DIGEST_PREFIX_BYTES))
 
 
 # ---------------------------------------------------------------------------
