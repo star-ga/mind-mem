@@ -69,6 +69,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- An undo journal is now sealed only after every write it records. The close
+  of an operator rollback sealed its journal before it wrote the Postgres
+  `apply_status`; when that write raised, the reply said the journal stayed
+  pending, but it was sealed and `mm apply-undo` refused it. Now
+  `apply_status` comes first, a close that raises fails the rollback
+  (`ROLLBACK INCOMPLETE`, no traceback) and keeps the journal pending, and the
+  reply names `mm apply-undo` and `mm wal-replay`, which both close it. The
+  close of a failed apply writes `apply_status`, then its status line, then
+  the seal; `mm apply-undo` now also closes a failed-apply journal whose seal
+  raised (before, only `mm wal-replay` did), with no second undo and no second
+  receipt line, and a proposal that is not on file is named again. A replay
+  whose close of a committed journal raises names that journal and settles the
+  others. A close that raised after its journal moved no longer says the
+  journal stays pending.
 - A crashed operator rollback that its replay refuses is now reported wherever
   the replay runs. The replay at the start of the next apply read only its
   count, so the refusal closed with no report: the apply now names it in its
