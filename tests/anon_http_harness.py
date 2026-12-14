@@ -134,7 +134,8 @@ async def _session(url: str, token: str | None, rounds: int, between: Any) -> li
 
     headers = {"Authorization": f"Bearer {token}"} if token else None
     got: list[Probes] = []
-    async with create_mcp_http_client(headers=headers) as http, streamable_http_client(url, http_client=http) as (read, write, _sid):
+    async with create_mcp_http_client(headers=headers) as http, streamable_http_client(url, http_client=http) as streams:
+        read, write = streams[0], streams[1]  # mcp 1.x yields a third session-id callback, mcp 2.x does not
         async with ClientSession(read, write) as session:
             await session.initialize()
             for index in range(rounds):

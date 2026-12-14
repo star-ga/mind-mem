@@ -262,7 +262,9 @@ def _notice_unbound_stdio_under_acl(workspace: str, transport: str) -> bool:
             return False
     except CallerUnresolved:
         return False  # every read of this session is refused, so it is not unbound
-    _log.warning("stdio_session_unbound_under_namespace_acl", detail=UNBOUND_STDIO_DETAIL)
+    from mind_mem.acl_file import acl_state
+
+    _log.warning("stdio_session_unbound_under_namespace_acl", detail=UNBOUND_STDIO_DETAIL, acl_state=acl_state(workspace))
     return True
 
 

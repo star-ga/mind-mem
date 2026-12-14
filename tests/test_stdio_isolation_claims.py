@@ -1,3 +1,4 @@
+# Copyright 2026 STARGA, Inc.
 """No public text claims stdio isolation or a caller-supplied agent id.
 
 A stdio session is unbound: it has no token and no bound principal, and the
@@ -115,6 +116,16 @@ def test_readme_multi_agent_claims_carry_the_stdio_carve_out() -> None:
     text = _flat((ROOT / "README.md").read_text(encoding="utf-8"))
     assert "| Multi-agent | <sub>**ACL-based** (authenticated HTTP; stdio is unbound)</sub> |" in text
     assert text.count(f"](docs/{L3_LINK})") >= 3, "the README ACL lines must link the L3 reach table"
+
+
+def test_the_roadmap_namespace_isolation_line_carries_the_stdio_carve_out() -> None:
+    lines = [
+        line
+        for line in (ROOT / "ROADMAP.md").read_text(encoding="utf-8").splitlines()
+        if "**Namespace isolation** — shared vs private" in line
+    ]
+    assert lines, "the roadmap namespace isolation line moved"
+    assert all("unbound local stdio session is not restricted" in line for line in lines), lines
 
 
 def test_the_l3_anchor_the_documents_link_exists() -> None:

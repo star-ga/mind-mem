@@ -128,7 +128,8 @@ def test_the_event_text_states_no_restriction_and_points_to_the_reach_table(uws:
     assert server._notice_unbound_stdio_under_acl(str(uws), "stdio") is True
     [(_level, _event, fields)] = got
     detail = fields["detail"]
-    assert set(fields) == {"detail"}, fields
+    assert set(fields) == {"detail", "acl_state"}, fields
+    assert fields["acl_state"] == "valid", fields
     assert "the ACL does not restrict this session" in detail, detail
     assert "reach table in docs/governance.md (L3)" in detail, detail
     assert not _SCOPE_CLAIMS.search(detail), f"scope claim in the event text: {detail!r}"
@@ -139,3 +140,14 @@ def test_the_reach_table_the_event_points_to_is_in_section_l3() -> None:
     l3 = text[text.index("## L3") : text.index("\n## ", text.index("## L3") + 1)]
     assert "| Namespace classes reached | Tools and resources |" in l3
     assert EVENT in l3
+
+
+def test_the_event_names_an_invalid_acl(uws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.mcp import server
+
+    got: list[tuple[str, str, dict[str, Any]]] = []
+    monkeypatch.setattr(server, "_log", _Log(got))
+    (uws / "mind-mem-acl.json").write_text("{ truncated", encoding="utf-8")
+    assert server._notice_unbound_stdio_under_acl(str(uws), "stdio") is True
+    [(_level, _event, fields)] = got
+    assert fields["acl_state"] == "invalid", fields
