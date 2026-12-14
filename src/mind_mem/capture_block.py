@@ -110,7 +110,7 @@ def _signal_block(sig: dict, sig_id: str, date_str: str) -> dict[str, Any]:
         if prov_clean:
             block[prov_field] = prov_clean
 
-    sources = current_derivation()
+    sources = tuple(dict.fromkeys((*current_derivation(), *(str(item) for item in sig.get("derived_from") or ()))))
     if sources:  # a derivation producer is landing this signal: it names every source, in the governed write itself
         block[DERIVED_FROM_FIELD] = ", ".join(sources)
 

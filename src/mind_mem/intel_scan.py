@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 # Import block parser from same directory
 from .block_create import verify_text_block
 from .block_parser import parse_file
+from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
@@ -947,18 +948,15 @@ def _recorded_findings(ws, prefix, path):
 def _write_findings(ws, store, blocks, *, action, label, target_file, report, summary):
     """Land detector findings through the store under ONE batch admission.
 
-    The single governed writer for both detectors, and the reason GAP-1 is
-    closed by construction rather than by convention: neither
-    ``write_contradictions`` nor ``write_drift`` can reach a corpus file
-    any more, because neither one opens it. The scope is
+    The single governed writer for both detectors, and the reason GAP-1 is closed by construction rather
+    than by convention: neither ``write_contradictions`` nor ``write_drift`` can reach a corpus file any
+    more, because neither one opens it. Each finding names the blocks it was derived from. The scope is
     ``IngestTier.DETECTOR_FINDING``, which is confined by
-    :data:`~mind_mem.enums.TIER_ID_PREFIXES` to ``C-``/``DREF-`` ids and to
-    the one status those findings carry, so this receipt buys nothing else:
-    it cannot land a decision, and it cannot mint ``active``.
+    :data:`~mind_mem.enums.TIER_ID_PREFIXES` to ``C-``/``DREF-`` ids and to the one status those findings
+    carry, so this receipt buys nothing else: it cannot land a decision, and it cannot mint ``active``.
 
-    One chain entry per run rather than one per finding, exactly as the
-    bulk importer does: the entry names the id set, and ``write_block``
-    refuses any id it did not name.
+    One chain entry per run rather than one per finding, exactly as the bulk importer does: the entry
+    names the id set, and ``write_block`` refuses any id it did not name.
     """
     from .block_create import land_batch
     from .governance_gate import get_gate
@@ -1012,6 +1010,7 @@ def write_contradictions(contradictions, ws, report):
                 "Type": "decision_vs_decision",
                 "Statement": c["reason"],
                 "Objects": [c["sig1"]["decision"], c["sig2"]["decision"]],
+                **derived_from_field((c["sig1"]["decision"], c["sig2"]["decision"])),
                 "Evidence": [
                     f"{c['sig1']['sig']['id']}: {c['sig1']['sig'].get('domain')}/{c['sig1']['sig'].get('modality')}",
                     f"{c['sig2']['sig']['id']}: {c['sig2']['sig'].get('domain')}/{c['sig2']['sig'].get('modality')}",
@@ -1080,6 +1079,7 @@ def write_drift(drift_signals, ws, report):
                 "Summary": signal["summary"],
                 "Metrics": ["see snapshot"],
                 "Evidence": list(signal.get("evidence", [])[:10]),
+                **derived_from_field(item for item in signal.get("evidence", []) if isinstance(item, str)),
                 "ProposedAction": "manual_review",
                 "Status": _finding_status(),
                 "Sources": ["maintenance/intel-report.txt"],
