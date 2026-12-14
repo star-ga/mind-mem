@@ -219,3 +219,27 @@ def test_an_operator_rollback_whose_sealed_state_write_raises_fails_and_stays_pe
     assert code == 0, text
     assert undo_journal.pending(ws) == [] and _status(ws, pid) == "rolled_back"
     assert os.path.isfile(os.path.join(ws, "intelligence", "applied", snap, "APPLIED_STATE.json"))
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_committed_journal_whose_close_raises_in_the_replay_is_named_and_kept(ws, monkeypatch) -> None:
+    from test_undo_journal_crash_points import _stage
+
+    from mind_mem import apply_engine
+
+    pid = _stage(ws)
+    monkeypatch.setattr(apply_engine, "check_preconditions", lambda _ws: (True, ["ok"]))
+    with monkeypatch.context() as patch:
+        patch.setattr(undo_journal, "seal", _seal_fails)
+        with contextlib.redirect_stdout(io.StringIO()), pytest.raises(OSError, match="planted"):
+            apply_engine.apply_proposal(ws, pid)
+        assert _journal_status(ws) == ["committed"], "positive control: the commit close did not raise at its seal"
+        settled, still = apply_undo.replay_pending(ws)
+    assert (settled, len(still)) == (0, 1) and "planted: the seal failed" in still[0], still
+    assert _journal_status(ws) == ["committed"] and _status(ws, pid) == "applied"
+    ok, reply = wal_resolve.wal_replay(ws)
+    assert ok and undo_journal.pending(ws) == [], reply
+
+
+def _seal_fails(*_args, **_kwargs) -> None:
+    raise OSError("planted: the seal failed")
