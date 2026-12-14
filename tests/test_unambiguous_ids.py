@@ -108,7 +108,7 @@ def test_the_pipeline_hash_and_the_graph_schema_refuse_a_separator(monkeypatch: 
     from mind_mem.pipeline_hash import PipelineHashInputs, compute_pipeline_hash
 
     with pytest.raises(ValueError, match="contains the separator"):
-        compute_pipeline_hash(PipelineHashInputs("1", "ollama", "m\x00x", "a", "b"))
+        compute_pipeline_hash(PipelineHashInputs("1", "local", "m\x00x", "a", "b"))
     monkeypatch.setattr(graph_schema, "schema_components", lambda: {"a": "x\x00b=y", "c": "z"})
     with pytest.raises(ValueError, match="contains the separator"):
         graph_schema.current_version()
@@ -129,9 +129,9 @@ def test_json_keys_do_not_collide_on_a_shifted_separator() -> None:
 def test_the_extraction_stats_key_refuses_a_colon_after_the_model() -> None:
     from mind_mem.extraction_feedback import _stats_key
 
-    assert _stats_key("qwen3:8b", "entities", "general") == "qwen3:8b:entities:general"  # a colon in the model is kept
+    assert _stats_key("family:small", "entities", "general") == "family:small:entities:general"  # a colon in the model is kept
     with pytest.raises(ValueError, match="must not contain"):
-        _stats_key("qwen3", "8b:entities", "general")
+        _stats_key("family", "small:entities", "general")
 
 
 def test_the_corpus_stamp_bypasses_the_cache_for_a_name_that_holds_its_separator(tmp_path: Any) -> None:
