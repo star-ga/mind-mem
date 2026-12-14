@@ -62,20 +62,27 @@ def _run(ws: Path, tmp_path: Path) -> tuple[tuple[str, str, str, dict[str, str]]
     return got, log.read_text(encoding="utf-8")
 
 
+#: Variables that carry identity, scope, an ACL switch, a key store, an issuer or a store DSN.
+_AUTH_NAMES = (
+    "MIND_MEM_TOKEN",
+    "MIND_MEM_ADMIN_TOKEN",
+    "MIND_MEM_SCOPE",
+    "MIND_MEM_ACL_DISABLED",
+    "MIND_MEM_API_KEY_DB",
+    "MIND_MEM_PG_DSN",
+    "OIDC_ISSUER",
+    "OIDC_AUDIENCE",
+    "DATABASE_URL",
+)
+
+
 def test_the_server_under_test_inherits_no_identity_scope_or_store_variable(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in (
-        "MIND_MEM_TOKEN",
-        "MIND_MEM_SCOPE",
-        "MIND_MEM_ACL_DISABLED",
-        "MIND_MEM_API_KEY_DB",
-        "OIDC_ISSUER",
-        "OIDC_AUDIENCE",
-        "DATABASE_URL",
-    ):
+    for name in _AUTH_NAMES:
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("MIND_MEM_WORKSPACE", "/w")
     env = server_env(SRC)
-    assert not [k for k in env if is_auth_env(k)], sorted(env)
+    assert not [k for k in _AUTH_NAMES if k in env], sorted(env)
+    assert all(is_auth_env(k) for k in _AUTH_NAMES)
     assert env["MIND_MEM_WORKSPACE"] == "/w" and str(SRC) in env["PYTHONPATH"].split(os.pathsep)
 
 
