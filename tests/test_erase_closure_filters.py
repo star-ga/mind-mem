@@ -39,6 +39,12 @@ def _kinded(kind: str) -> str:
     return f"IMP-K-{kind.upper()}"
 
 
+def _row_kind(ws: str, derived: str, source: str) -> Any:
+    with sqlite3.connect(_db(ws)) as con:
+        row = con.execute("SELECT kind FROM co_retrieval WHERE mem1_id = ? AND mem2_id = ?", (derived, source)).fetchone()
+    return None if row is None else row[0]
+
+
 def _run_prune(ws: str) -> None:
     from mind_mem import retrieval_graph
 
@@ -82,7 +88,9 @@ def test_no_cooccurrence_row_and_no_other_typed_kind_enters_the_closure(ws: str)
     _append(ws, "memory/IMPORTED.md", "".join(_blk(block_id, f"a {kind} neighbour of the source") for kind, block_id in blockers.items()))
     for kind, block_id in blockers.items():
         add_block_edge(ws, block_id, S, kind)
-    retrieval_graph.log_retrieval(ws, "co", [{"_id": "IMP-CO-ONLY", "score": 1.0}, {"_id": S, "score": 1.0}])
+    # the pair is stored low id first, so "A-CO-ONLY" sits in the derived column and S in the source column
+    retrieval_graph.log_retrieval(ws, "co", [{"_id": "A-CO-ONLY", "score": 1.0}, {"_id": S, "score": 1.0}])
+    assert _row_kind(ws, "A-CO-ONLY", S) == "cooccurrence", "positive control: the co-occurrence row toward S is missing"
     reached = derivation_closure(ws, {S}, get_block_store(ws).get_all())
     assert set(reached) == set(DERIVED), f"a non-lineage row reached the closure: {sorted(set(reached) - set(DERIVED))}"
     assert _mcp_erase(ws)["status"] == "deleted"
@@ -94,6 +102,7 @@ def test_a_cooccurrence_row_never_carries_an_erase_to_the_block_retrieved_with_i
     from mind_mem import retrieval_graph
 
     retrieval_graph.log_retrieval(ws, "co", [{"_id": S, "score": 1.0}, {"_id": T, "score": 1.0}])
+    assert _row_kind(ws, S, T) == "cooccurrence", "positive control: the co-occurrence row toward T is missing"
     assert _mcp_erase(ws, T)["status"] == "deleted"
     assert _status(ws, S) == "active", "a block only co-retrieved with the erased one was tombstoned"
     assert S not in _admitted_rows(ws)[-1]["closure_ids"]
