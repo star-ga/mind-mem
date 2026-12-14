@@ -144,3 +144,64 @@ def test_an_older_table_gains_the_column_and_its_rows_stay_unverified(tmp_path: 
 )
 def test_counted_actor(actor: str, verified: bool, counted: str) -> None:
     assert _counted_actor(actor, verified) == counted
+
+
+_SEP = "\x1f"
+
+
+def test_a_separator_in_a_field_cannot_upgrade_another_actor(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review reproduction: unbound rows name bob and carol, then bound alice replays payloads built to share their ids."""
+    from mind_mem.mcp.tools.calibration import report_outcome as mcp_report
+
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    calls: list[dict[str, Any]] = []
+    with use_workspace(ws):
+        for victim in ("bob", "carol"):
+            calls.append(
+                json.loads(
+                    mcp_report(block_ids=[_ID], outcome="success", task_id="t", actor_id=victim, session_id=f"s1{_SEP}alice{_SEP}s2")
+                )
+            )
+        with bind_current_agent("alice"):
+            for victim in ("bob", "carol"):
+                tid = f"t{_SEP}{victim}{_SEP}s1"
+                calls.append(json.loads(mcp_report(block_ids=[_ID], outcome="success", task_id=tid, actor_id="alice", session_id="s2")))
+            assert "error" not in json.loads(mcp_report(block_ids=[_ID], outcome="success", task_id="own", actor_id="alice"))
+    assert all("error" in out for out in calls)  # every field that holds a control character is refused
+    assert (_signal(ws).success_actors, _signal(ws).corroborated) == (1, False)
+
+
+def test_the_outcome_id_has_no_separator_collision() -> None:
+    from mind_mem.outcome_attribution import canonical_outcome_id
+
+    left = canonical_outcome_id([_ID], "success", task_id="t", actor_id="bob", session_id=f"s1{_SEP}alice{_SEP}s2")
+    right = canonical_outcome_id([_ID], "success", task_id=f"t{_SEP}bob{_SEP}s1", actor_id="alice", session_id="s2")
+    assert left != right
+    assert canonical_outcome_id(["a\x1eb"], "success") != canonical_outcome_id(["a", "b"], "success")
+
+
+@pytest.mark.parametrize("field", ["query_id", "run_id", "task_id", "actor_id", "session_id", "tool_id", "evidence"])
+@pytest.mark.parametrize("char", ["\x00", "\n", "\r", "\x1e", "\x1f", "\x7f", "\x85"])
+def test_every_field_refuses_a_control_character(ws: str, field: str, char: str) -> None:
+    with pytest.raises(ValueError, match=f"{field} must not contain a control character"):
+        report_outcome(ws, [_ID], "success", recorded_at=_STAMP, **{field: f"a{char}b"})
+    assert _ID not in CalibrationManager(ws).get_outcome_signals([_ID])  # nothing was written
+
+
+def test_a_verified_replay_never_upgrades_the_row_of_another_actor(ws: str) -> None:
+    """A stored row under alice's report id that names bob stays unverified when alice replays her report."""
+    from mind_mem.outcome_attribution import canonical_outcome_id
+
+    oid, digest = canonical_outcome_id([_ID], "success", task_id="same", actor_id="alice")
+    os.makedirs(os.path.join(ws, ".mind-mem-index"), exist_ok=True)
+    with sqlite3.connect(os.path.join(ws, ".mind-mem-index", "recall.db")) as conn:
+        init_outcome_schema(conn)
+        conn.execute(
+            "INSERT INTO recall_outcome (outcome_id, block_id, outcome, task_id, actor_id, payload_hash, recorded_at, actor_verified) "
+            "VALUES (?, ?, 'success', 'same', 'bob', ?, ?, 0)",
+            (oid, _ID, digest, _STAMP),
+        )
+    with bind_current_agent("alice"):
+        report_outcome(ws, [_ID], "success", task_id="same", actor_id="alice", recorded_at=_STAMP)
+    assert _rows(ws) == [("bob", 0)] and _signal(ws).success_actors == 1

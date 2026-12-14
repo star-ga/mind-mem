@@ -270,7 +270,6 @@ def record_outcome(
         conn = mgr.get_write_connection()
         conn.row_factory = sqlite3.Row
         init_outcome_schema(conn)
-
         for bid in ids:
             cur = conn.execute(
                 """INSERT INTO recall_outcome
@@ -278,7 +277,8 @@ def record_outcome(
                     session_id, tool_id, evidence, payload_hash, recorded_at, actor_verified)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(outcome_id, block_id) DO UPDATE SET actor_verified = 1
-                   WHERE excluded.actor_verified = 1 AND recall_outcome.actor_verified = 0""",  # a verified replay upgrades the row
+                   WHERE excluded.actor_verified = 1 AND recall_outcome.actor_verified = 0
+                   AND recall_outcome.actor_id = excluded.actor_id""",  # a verified replay upgrades only its own actor's row
                 (outcome_id, bid, verdict, query_id, task_id, actor_id, session_id, tool_id, evidence, payload_hash, stamp, verified),
             )
             recorded += max(0, cur.rowcount)
