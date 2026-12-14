@@ -189,6 +189,9 @@ def test_arm_u_id_sweep_covers_every_id_parameter_of_the_harness() -> None:
     swept = {param for _tool, param in id_cases()}
     assert set(ID_PARAMS) <= swept, f"id parameters the sweep skips: {sorted(set(ID_PARAMS) - swept)}"
     assert {"get_block", "graph_query", "compiled_truth_load", "entity_observations"} <= {t for t, _p in id_cases()}
+    # One probe of every namespace class for every parameter kind and for the selector.
+    for probes in (ID_PROBES, ENTITY_PROBES, TASK_PROBES, SELECTOR_PROBES):
+        assert set(probes) == set(CLASS_MARKERS), probes
 
 
 def test_arm_u_unbound_get_block_with_namespace_agents_bob_returns_nothing(uws: Path) -> None:
