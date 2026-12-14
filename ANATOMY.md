@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1915 | **Est. tokens:** ~5,477,250
-**Generated:** 2026-12-14 03:50 UTC
+**Files:** 1915 | **Est. tokens:** ~5,477,687
+**Generated:** 2026-12-14 04:12 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,959 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 300 | ~1,205,261 |
+| `src/mind_mem/` | 300 | ~1,205,256 |
 | `src/mind_mem/api/` | 5 | ~29,086 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 870 | ~2,481,068 |
+| `tests/` | 870 | ~2,481,510 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1128,7 +1128,7 @@
 - `review_render.py` (~1836 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_session.py` (~1739 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_door.py` (~1235 tok, large) — # Copyright 2026 STARGA, Inc.
-- `rollback_finish.py` (~1912 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `rollback_finish.py` (~1907 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_rows.py` (~3007 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
 - `schema_version.py` (~2523 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
@@ -1627,7 +1627,7 @@
 - `test_governance_concurrency.py` (~1368 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_governance_provenance_gate.py` (~1314 tok, large) — Governance receipt scopes enforce the workspace provenance policy."""
 - `test_governance_raft.py` (~1398 tok, large) — v4.0 prep — Raft-style consensus wrapper for governance writes."""
-- `test_governance_receipt_ts_anchor.py` (~531 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_governance_receipt_ts_anchor.py` (~546 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_governance_scan_backends.py` (~2722 tok, huge) — Backend-aware governance ``scan`` — audit bugs #3 / #10.
 - `test_governed_artifact_writes.py` (~7355 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_governed_decision_id_claim.py` (~1917 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2048,7 +2048,7 @@
 - `test_roadmap_hygiene.py` (~4132 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_roadmap_public_text.py` (~2755 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_roadmap_ticks_gate.py` (~2742 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_rollback_partial_state.py` (~1977 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_rollback_partial_state.py` (~2404 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_rollback_restores_memory_only.py` (~893 tok, large) — Rolling back a correction restores memory, never the configuration.
 - `test_rrf_fuse_metadata_union.py` (~456 tok, medium) — RRF fusion keeps every leg's metadata, not only the dict it picked.
 - `test_runpod_release_bundle.py` (~8079 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""

@@ -16,6 +16,7 @@
   persist the journal stays pending, and the retry says the receipt is missing.
 * an undo journal that is empty when the post-check fails: the undo did not
   run, and the reply never says rolled back.
+* a rollback or retry whose proposal cannot be found names that on stderr.
 """
 
 from __future__ import annotations
@@ -152,4 +153,33 @@ def test_an_empty_undo_journal_is_a_failed_undo_never_rolled_back(ws, monkeypatc
         ok, message = apply_engine.apply_proposal(ws, pid)
     assert not ok and "undo did NOT run" in message and "empty or unreadable" in message, message
     assert "rolled back" not in message and "rollback" not in beliefs, message
+    snap = message.split("snapshot ", 1)[1].split()[0].rstrip(";,")
+    assert "RESTORE NOT RUN" in _receipt(ws, os.path.basename(snap)), "the receipt does not say the undo did not run"
     assert _status(ws, pid) != "rolled_back"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_rollback_whose_proposal_is_not_found_names_it(ws, monkeypatch) -> None:
+    pid, snap = _committed(ws, monkeypatch)
+    monkeypatch.setattr(apply_engine, "find_proposal", lambda _ws, _pid: (None, None))
+    with contextlib.redirect_stderr(io.StringIO()) as err:
+        ok, _out = _rollback(ws, snap)
+    assert ok is True and undo_journal.pending(ws) == [], "positive control: the rollback did not complete"
+    assert f"proposal {pid} was not found" in err.getvalue(), err.getvalue()[-1500:]
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_retry_whose_journal_names_no_proposal_names_it(ws, monkeypatch) -> None:
+    from test_undo_operator_steps import _busy_failed_apply
+
+    _pid, snap = _busy_failed_apply(ws, monkeypatch)
+    (path,) = undo_journal.pending(ws)
+    with open(path, encoding="utf-8") as handle:
+        lines = [json.loads(line) for line in handle if line.strip()]
+    lines[0] = {k: v for k, v in lines[0].items() if k not in ("proposal_id", "source_file")}
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(line) + "\n" for line in lines))
+    with contextlib.redirect_stderr(io.StringIO()) as err:
+        ok, reply = wal_resolve.apply_undo(ws, snap)
+    assert ok and undo_journal.pending(ws) == [], reply
+    assert "names no proposal" in err.getvalue(), err.getvalue()[-1500:]

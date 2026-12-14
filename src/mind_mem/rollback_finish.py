@@ -143,7 +143,7 @@ def finish(ws: str, snap_dir: str, reason: str) -> bool:
     receipt_ok = _receipt_written(receipt_path, reason)  # a busy receipt lock keeps the journal pending: the replay writes it
     if receipt_ok:
         fire("rollback_receipt")
-    proposal_id = ae._proposal_id_from_receipt(receipt_path) or _journal_proposal(paths)
+    proposal_id = ae._proposal_id_from_receipt(receipt_path) or ""
     proposal_ok = _proposal_marked(ws, proposal_id, reason)  # written even when the receipt was not: each step runs once
     if not proposal_ok:
         print(_STATUS_LOST, file=sys.stderr)

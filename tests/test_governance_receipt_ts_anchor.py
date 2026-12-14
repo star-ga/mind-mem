@@ -39,8 +39,8 @@ class TestTheGateAnchorsAtEndOfString:
 
     def test_it_agrees_with_the_engine_side_gate(self):
         """The two gates on the same value must not disagree."""
-        from mind_mem import apply_engine
+        from mind_mem import rollback_door  # apply_engine.rollback's gate lives in the rollback door
 
-        engine_src = __import__("inspect").getsource(apply_engine)
+        engine_src = __import__("inspect").getsource(rollback_door)
         assert r'r"^\d{8}-\d{6}(?:-\d{1,2})?\Z"' in engine_src, "engine-side anchor changed; re-check both"
         assert _gate_pattern().endswith(r"\Z"), "the MCP gate is looser than the engine gate"
