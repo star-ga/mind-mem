@@ -2,13 +2,13 @@
 # ruff: noqa: F811  (each test takes the imported "ws" fixture as its argument)
 """An undo or rollback reports success only when every step of it was written; until then its journal stays pending.
 
-* X4.1: a receipt lock that is not free fails the operator rollback (no
+* a receipt lock that is not free fails the operator rollback (no
   ``ROLLED BACK`` banner, ``False``); the journal stays pending and the
   replay writes the receipt once.
-* X4.2: ``mm apply-undo`` of a crashed rollback whose proposal status does
+* ``mm apply-undo`` of a crashed rollback whose proposal status does
   not persist exits 1 and the replay counts the journal as pending; the next
   retry completes it once.
-* X4.3: the retry of a failed apply whose proposal status does not persist
+* the retry of a failed apply whose proposal status does not persist
   keeps its journal ``undo_pending`` (not sealed) and the proposal
   ``deferred``; the next retry sets ``rolled_back`` and closes it once.
 * the failed apply door: a proposal status that does not persist (``deferred``
@@ -86,7 +86,7 @@ def _stopped_rollback(ws: str, snap: str) -> None:
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
-def test_x4_1_a_busy_receipt_lock_fails_the_rollback_and_the_replay_completes_it_once(ws, monkeypatch) -> None:
+def test_a_busy_receipt_lock_fails_the_rollback_and_the_replay_completes_it_once(ws, monkeypatch) -> None:
     pid, snap = _committed(ws, monkeypatch)
     with monkeypatch.context() as patch:
         patch.setattr(rollback_finish, "FileLock", _BusyLock)
@@ -104,7 +104,7 @@ def test_x4_1_a_busy_receipt_lock_fails_the_rollback_and_the_replay_completes_it
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
-def test_x4_2_a_proposal_that_does_not_persist_fails_mm_apply_undo_until_a_retry_completes_it(ws, monkeypatch) -> None:
+def test_a_proposal_that_does_not_persist_fails_mm_apply_undo_until_a_retry_completes_it(ws, monkeypatch) -> None:
     pid, snap = _committed(ws, monkeypatch)
     _stopped_rollback(ws, snap)
     assert _journal_status(ws) == ["undone"], "positive control: the rollback did not stop after its undo"
@@ -127,7 +127,7 @@ def test_x4_2_a_proposal_that_does_not_persist_fails_mm_apply_undo_until_a_retry
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
-def test_x4_3_a_failed_apply_retry_keeps_its_journal_until_the_proposal_status_persists(ws, monkeypatch) -> None:
+def test_a_failed_apply_retry_keeps_its_journal_until_the_proposal_status_persists(ws, monkeypatch) -> None:
     pid, snap = _busy_failed_apply(ws, monkeypatch)
     assert _status(ws, pid) == "deferred" and _journal_status(ws) == ["undo_pending"], "positive control: no pending undo"
     with monkeypatch.context() as patch:

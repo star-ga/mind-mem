@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1913 | **Est. tokens:** ~5,473,112
-**Generated:** 2026-12-14 02:37 UTC
+**Files:** 1913 | **Est. tokens:** ~5,473,103
+**Generated:** 2026-12-14 02:46 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 869 | ~2,478,938 |
+| `tests/` | 869 | ~2,478,929 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2153,7 +2153,7 @@
 - `test_undo_journal_crash_points.py` (~3053 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_journal_rules.py` (~3122 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_operator_steps.py` (~3029 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_report_truth.py` (~2806 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_undo_report_truth.py` (~2797 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_rollback_close.py` (~2602 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_unicode_edge_cases.py` (~2155 tok, huge) — Tests for Unicode and edge case handling across mind-mem modules."""
 - `test_unresolved_anchor_boundary.py` (~3000 tok, huge) — # Copyright 2026 STARGA, Inc.
