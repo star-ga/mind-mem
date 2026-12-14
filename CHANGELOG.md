@@ -80,8 +80,12 @@ All notable changes to MIND-Mem are documented in this file.
   allow-list and the release set. A closure larger than `derivation_closure.max_closure`
   (default 1000) refuses the whole delete and removes nothing. Gate-owned code sets the
   class per door: the expiry sweep of resolved signals retires (no propagation), every
-  other door erases; no caller argument sets it. Typed lineage edges are exempt from the
-  30-day retention prune, and tombstone writes inside an apply are in its undo journal.
+  other door erases; the class is keyed on the code of the door that enters the delete
+  scope, so no caller argument or metadata key sets it. The SQLite index (searchable
+  rows, released withheld rows, the served block count) also refuses a tombstone that a
+  release decision names. Typed lineage edges are exempt from the 30-day retention prune.
+  No apply op removes a block today, so no apply reaches the delete scope; a tombstone
+  write made inside an apply's op span would be in its undo journal.
   Every derivation producer names its sources in `DerivedFrom` inside the governed write:
   a recompaction proposal (every source, instead of 14 source tags), relation signals,
   contradiction and drift findings, dream-cycle entity stubs and entity-ingest signals.

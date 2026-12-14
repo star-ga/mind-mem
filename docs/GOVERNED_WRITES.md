@@ -129,11 +129,18 @@ then written `Status: tombstoned` under one `RESTAMP` batch scope, and only then
 remove its source. The shared admission predicate refuses a tombstone ahead of the per-call
 allow-list and the release set, so neither `include_pending` nor a release decision serves it.
 A closure larger than `derivation_closure.max_closure` in `mind-mem.json` (default 1000)
-refuses the whole delete and removes nothing. Gate-owned code sets the class per door:
-`compaction.compact_signals` (the expiry sweep) retires and does not propagate; every other
-door erases. No caller argument or metadata key sets the class. A door delete has no undo;
-a new derivation (a new id) or an admin governed status write lifts a tombstone. Tombstone
-writes made inside an apply are in its undo journal, so its rollback restores them.
+refuses the whole delete and removes nothing; a ceiling of 0 refuses any erase that reaches a
+derived block, and a missing or malformed setting is the default, never unlimited. A batch's
+own ids are sources, never derived blocks. Gate-owned code sets the class per door, keyed on
+the code object of the door that entered the scope: `compaction.compact_signals` (the expiry
+sweep) retires and does not propagate; every other door erases. No caller argument, metadata
+key or function name sets the class. The tombstones are written before the door body runs,
+so a door body that raises leaves them in place. The SQLite index refuses a tombstone at each
+seam that admits by id (searchable rows, released withheld rows, the served block count).
+A door delete has no undo; a new derivation (a new id) or an admin governed status write
+lifts a tombstone. No apply op removes a block today, so no apply reaches the delete scope
+and there is no apply erase-then-rollback path. A tombstone write made inside an apply's op
+span goes into its undo journal like any other store write.
 
 Every producer that writes a block from corpus text names its sources in `DerivedFrom`, inside
 the governed write of that block: recompaction proposals, relation signals, contradiction and
