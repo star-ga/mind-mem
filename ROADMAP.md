@@ -7747,3 +7747,12 @@ Status: P0 research/review candidate; NOT_RUN. Based on recent research; verify 
 Owned work: Extend existing research provenance and session-lineage contracts for direction IDs, exact assumptions, attempted methods, refutations, partial findings, open obligations, supersession and compact evidence-bound handoff. Reconstruct context from qualified records, retain failed branches, test stale/conflicting summaries, deleted sources, common lineage and scope denial; do not treat novelty or model agreement as evidence. No second memory engine.
 
 Acceptance: fold into existing adaptive-exploration/RFD owners where applicable; freeze rights-cleared fixtures, budgets, independent oracles and stop rules; retain failed directions, negative results, uncertainty and full resource costs. Novelty is not proof; no benchmark leakage, judge manipulation or denominator changes. Pure MIND for eligible new owned implementation/tests; name prerequisites. Roadmap only: no implementation, training, spend, deployment, proof promotion, release or owner-freeze changes authorized.
+
+
+## Compiled MCP workflow execution and progressive tool discovery (2026-12-14)
+
+Status: P0 research/review candidate; NOT_RUN. Based on public engineering research; verify exact revisions, licenses and claims before reuse.
+
+Owned work: Review typed programmatic access to existing governed memory interfaces, progressive tool discovery, bounded result filtering and recall/propose/verify workflows. Preserve authorization, provenance, update proposal and independent admission; direct writes or stale schema must fail closed. Test scope denial, malicious retrieved instructions, redaction, revoked access and per-call audit. No parallel store or unrestricted access.
+
+Acceptance: reconcile existing owners; frozen rights-cleared offline fixtures, matched task success and full token/latency/resource accounting, independent positive/negative controls, explicit unknowns and denied/failed effects. Public documentation MCP remains read-only; any future execution surface separately authenticated and authorized. Pure MIND for eligible new owned implementation/tests, explicit prerequisites and isolated external adapters. Roadmap only: no implementation, live config changes, external calls, spend, deployment, release or freeze changes authorized. Existing gates prevail.
