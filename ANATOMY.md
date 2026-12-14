@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1918 | **Est. tokens:** ~5,485,768
-**Generated:** 2026-12-14 06:00 UTC
+**Files:** 1918 | **Est. tokens:** ~5,485,986
+**Generated:** 2026-12-14 06:02 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 872 | ~2,487,180 |
+| `tests/` | 872 | ~2,487,398 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2049,7 +2049,7 @@
 - `test_roadmap_hygiene.py` (~4132 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_roadmap_public_text.py` (~2755 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_roadmap_ticks_gate.py` (~2742 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_rollback_missing_proposal.py` (~1989 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_rollback_missing_proposal.py` (~2207 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_rollback_partial_state.py` (~2495 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_rollback_replay_rule.py` (~3325 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_rollback_restores_memory_only.py` (~893 tok, large) — Rolling back a correction restores memory, never the configuration.

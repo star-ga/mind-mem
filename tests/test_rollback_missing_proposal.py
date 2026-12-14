@@ -95,7 +95,27 @@ def test_the_retry_of_a_crashed_rollback_whose_proposal_is_not_on_file_fails_and
     settle = (lambda: wal_resolve.apply_undo(ws, snap)) if how == "apply-undo" else (lambda: wal_resolve.wal_replay(ws))
     (ok, reply), _text = _quiet(settle)
     assert ok is False and f"proposal {pid} was not found" in reply and "receipt is missing" not in reply, reply
+    assert "stays pending" not in reply and "completed" in reply, "a closed journal is reported as pending: " + reply
     assert _receipt(ws, snap).count("RolledBack:") == 1 and _sealed(ws, snap) == "rolled_back"
+    _assert_settled_once(ws)
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_vanished_receipt_and_a_proposal_that_is_not_on_file_fail_and_close(ws, monkeypatch) -> None:
+    pid, snap = _committed(ws, monkeypatch)
+
+    def vanish(name: str) -> None:
+        if name == "rollback_undone":
+            os.remove(os.path.join(ws, "intelligence", "applied", snap, "APPLY_RECEIPT.md"))
+            _erase(ws, pid)
+
+    _fault_points.arm(vanish)
+    try:
+        (ok, out), text = _quiet(lambda: _rollback(ws, snap))
+    finally:
+        _fault_points.arm(None)
+    assert ok is False and "disappeared during the rollback" in out and f"proposal {pid} was not found" in text, text[-1500:]
+    assert _sealed(ws, snap) == "rolled_back"
     _assert_settled_once(ws)
 
 
