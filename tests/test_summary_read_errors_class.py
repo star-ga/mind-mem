@@ -345,8 +345,17 @@ def test_no_reader_turns_a_read_error_into_a_value() -> None:
 
 def test_an_empty_day_file_gets_the_header(env: dict[str, str]) -> None:
     """The header test reads the day file text under the lock: an empty file gets the header, a held one does not."""
-    open(env["day"], "w").close()
+    open(env["day"], "w", encoding="utf-8").close()
     assert _summary(env, False) and open(env["day"], encoding="utf-8").read().startswith("# Session Summaries")
     with open(env["t"], "a", encoding="utf-8") as handle:
         handle.write(json.dumps({"role": "user", "content": "We decided to add one more line here."}) + "\n")
     assert _summary(env, False) and open(env["day"], encoding="utf-8").read().count("# Session Summaries") == 1
+
+
+def test_a_memory_path_that_is_a_file_stops_the_log_scan(tmp_path) -> None:
+    """Only a missing ``memory`` folder means no logs: a file in its place is an error the caller sees."""
+    (tmp_path / "memory").write_text("not a folder", encoding="utf-8")
+    with pytest.raises(NotADirectoryError):
+        capture.find_all_logs(str(tmp_path))
+    (tmp_path / "memory").unlink()
+    assert capture.find_all_logs(str(tmp_path)) == []

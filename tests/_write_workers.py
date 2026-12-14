@@ -11,6 +11,22 @@ from __future__ import annotations
 from typing import Any
 
 
+def _unlink_temp(temp: str) -> None:
+    """Remove the worker's temp name. On Windows another process may hold the linked file open without
+    share-delete for a moment (WinError 32): retry a bounded number of times, then raise."""
+    import os
+    import time
+
+    for attempt in range(50):
+        try:
+            os.unlink(temp)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == 49:
+                raise
+            time.sleep(0.02)
+
+
 def signal_text(tag: str) -> str:
     return f"We decided that case {tag} keeps its own record of the decision."
 
@@ -91,7 +107,7 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
             except FileExistsError:
                 pass
         finally:
-            os.unlink(temp)
+            _unlink_temp(temp)
         messages = [
             {"role": "user", "content": f"We decided to ship build {tag}-{i} on friday."},
             {"role": "assistant", "content": f"OK, build {tag}-{i} ships friday; task: write notes {tag}-{i}."},

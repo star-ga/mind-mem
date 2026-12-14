@@ -144,6 +144,6 @@ def test_the_record_sees_a_lock_file_made_and_removed(tmp_path, monkeypatch) -> 
     folder = os.path.join(workspace, "summaries", "daily")
     os.utime(folder, ns=(0, 0))
     before = _tree(str(tmp_path))
-    open(os.path.join(folder, "x.lock"), "x").close()
+    open(os.path.join(folder, "x.lock"), "x", encoding="utf-8").close()
     os.unlink(os.path.join(folder, "x.lock"))
     assert _changes(before, _tree(str(tmp_path))) == [os.path.join("ws", "summaries", "daily")]
