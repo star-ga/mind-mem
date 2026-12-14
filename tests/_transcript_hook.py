@@ -43,13 +43,13 @@ MODES: tuple[str | None, ...] = (None, None) + (("append@first", "append@eof") i
 class ReadHook:
     """Records the bytes of every read of *path* and changes the file once, at *mode*."""
 
-    def __init__(self, path: str, mode: str | None, replacement: bytes, fail_at_read: int | None = None) -> None:
+    def __init__(self, path: str, mode: str | None, replacement: bytes, fail_after: int | None = None) -> None:
         self.path = os.path.abspath(path)
         self.mode = mode
         self.replacement = replacement
-        self.fail_at_read = fail_at_read
+        self.fail_after = fail_after  # a read raises EIO once this many bytes have passed
         self.opens = 0
-        self.reads = 0
+        self.passed = 0
         self.chunks: list[bytes] = []
         self.changed = False
 
@@ -125,10 +125,10 @@ class _Recording(io.FileIO):
 
     def readinto(self, buffer: Any) -> int:
         hook = self._hook
-        hook.reads += 1
-        if hook.fail_at_read is not None and hook.reads == hook.fail_at_read:
+        if hook.fail_after is not None and hook.passed >= hook.fail_after:
             raise OSError(errno.EIO, "Input/output error")
         n = super().readinto(buffer) or 0
+        hook.passed += n
         hook.chunks.append(bytes(memoryview(buffer)[:n]))
         hook.at("first" if n else "eof")
         return n

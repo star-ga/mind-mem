@@ -4,7 +4,7 @@
 The entries are the summary CLI and the corpus bootstrap, each as a dry run
 and as a real run, and the capture CLI. The faults are a missing transcript,
 a folder where the transcript should be, invalid UTF-8 and an I/O error in
-the middle of the read. Each fault is tried alone and as the second of three
+the middle of the read, inside the 64 KB digest prefix and after it. Each fault is tried alone and as the second of three
 transcripts, so an entry that skips the bad one and goes on shows.
 """
 
@@ -24,7 +24,7 @@ from mind_mem import bootstrap_corpus, session_summarizer, transcript_capture
 from mind_mem.init_workspace import init
 
 _ENTRIES = ("summary_cli", "summary_cli_dry", "capture_cli", "bootstrap", "bootstrap_dry")
-_FAULTS = ("missing", "folder", "invalid_utf8", "read_error")
+_FAULTS = ("missing", "folder", "invalid_utf8", "read_error_in_prefix", "read_error_after_prefix")
 
 
 def _good(path: str, tag: str, count: int = 4) -> None:
@@ -46,9 +46,10 @@ def _bad(fault: str, folder: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str,
         with open(path, "ab") as handle:
             handle.write(b'{"role": "user", "content": "We decided to use \xff here"}\n')
         return path, UnicodeDecodeError
-    _good(path, "Slow", count=io.DEFAULT_BUFFER_SIZE // 12)  # several read chunks; the second read fails
+    _good(path, "Slow", count=io.DEFAULT_BUFFER_SIZE // 12)  # many read chunks
     assert os.path.getsize(path) > 3 * io.DEFAULT_BUFFER_SIZE
-    ReadHook(path, None, b"", fail_at_read=2).install(monkeypatch)
+    # The first read after the first chunk fails, or the first after the 64 KB digest prefix.
+    ReadHook(path, None, b"", fail_after=1 if fault == "read_error_in_prefix" else 100_000).install(monkeypatch)
     return path, OSError
 
 
@@ -84,7 +85,7 @@ def test_an_unreadable_transcript_raises(entry, fault, among_others, tmp_path, m
         paths = [first, bad, last]
     with pytest.raises(error) as caught:
         _run(entry, workspace, paths, monkeypatch)
-    if fault == "read_error":
+    if fault.startswith("read_error"):
         assert caught.value.errno == errno.EIO
     folder = os.path.join(workspace, "summaries", "daily")
     written = "".join(open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder))
