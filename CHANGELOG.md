@@ -69,6 +69,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The reply and the exit status of every operator command are now pinned by
+  tests: `mm apply-undo`, `mm wal-replay`, the apply door and the rollback door
+  (`python -m mind_mem.apply_engine`), for each outcome (done, pending,
+  refused, proposal not on file, snapshot not on file, busy). Each test names
+  the whole text and the status, so a message part or an exit condition cannot
+  change unseen. They also pin two replies that no test named before: a busy
+  receipt lock names the failed step (`its receipt was not written`), and
+  `mm wal-replay` exits 1 and never says `nothing is pending` while an undo
+  journal or a per-op entry stays pending.
 - An undo journal whose snapshot folder is gone is no longer reported closed.
   The close skipped the seal with no error, so `mm apply-undo` said the undo
   was done and exited 0 while the journal stayed in the WAL folder, and every
