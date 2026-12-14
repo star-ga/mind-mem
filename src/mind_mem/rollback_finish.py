@@ -164,17 +164,17 @@ def _closed(ws: str, snap_dir: str, paths: list[str]) -> str:
     return ""
 
 
-def _close_failed(ws: str, snap_dir: str, paths: list[str], reason: str) -> tuple[bool, str]:
-    """The close raised: never ok; while a journal is in the WAL folder the reply names the commands that close it."""
+def _close_failed(ws: str, snap_dir: str, paths: list[str], reason: str) -> str:
+    """The close raised (the caller fails): why; while a journal is in the WAL folder the reply names the commands that close it."""
     snap = os.path.basename(os.path.normpath(snap_dir))
     if any(os.path.isfile(path) for path in paths):
         again = f"`mm apply-undo {ws} {snap}` or `mm wal-replay {ws}`"
         print(f"WARNING: the close of the rollback of {snap} failed ({reason}); its journal stays pending: run {again}", file=sys.stderr)
         print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: its close failed; its journal stays pending ═══")
-        return False, f"its close failed ({reason})"
+        return f"its close failed ({reason})"
     print(f"WARNING: the close of the rollback of {snap} raised after its journal was closed ({reason})", file=sys.stderr)
     print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: its close raised; its journal is closed ═══")
-    return False, f"its close raised after its journal was closed ({reason})"
+    return f"its close raised after its journal was closed ({reason})"
 
 
 _RECEIPT_GONE = "its receipt is missing: no rollback record was appended"
@@ -192,7 +192,7 @@ def _receipt_vanished(ws: str, snap_dir: str, reason: str, paths: list[str]) -> 
         return False, why
     failed = _closed(ws, snap_dir, paths)
     if failed:
-        return False, _RECEIPT_GONE + (f"; {why}" if why else "") + "; " + _close_failed(ws, snap_dir, paths, failed)[1]
+        return False, _RECEIPT_GONE + (f"; {why}" if why else "") + "; " + _close_failed(ws, snap_dir, paths, failed)
     return False, _RECEIPT_GONE + (f"; {why}" if why else "")
 
 
@@ -232,7 +232,7 @@ def finish(ws: str, snap_dir: str, reason: str) -> tuple[bool, str]:
         return False, why
     failed = _closed(ws, snap_dir, paths)  # last: until here the journal names this rollback
     if failed:  # a proposal not on file is named again by the retry that closes it
-        return False, (f"{why}; " if why else "") + _close_failed(ws, snap_dir, paths, failed)[1]
+        return False, (f"{why}; " if why else "") + _close_failed(ws, snap_dir, paths, failed)
     if state == MISSING:
         print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: {why}; its journal is closed ═══")
         return False, why

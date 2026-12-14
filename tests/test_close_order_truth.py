@@ -243,3 +243,38 @@ def test_a_committed_journal_whose_close_raises_in_the_replay_is_named_and_kept(
 
 def _seal_fails(*_args, **_kwargs) -> None:
     raise OSError("planted: the seal failed")
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_vanished_receipt_and_a_raised_close_keep_a_crashed_rollback_pending(ws, monkeypatch) -> None:
+    _pid, snap = _committed(ws, monkeypatch)
+    _stopped_rollback(ws, snap)
+    os.remove(os.path.join(ws, "intelligence", "applied", snap, "APPLY_RECEIPT.md"))
+    calls: list[tuple[str, list[str]]] = []
+    with monkeypatch.context() as patch:
+        _pg_raises(patch, "rolled_back", calls)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            ok, reply = wal_resolve.apply_undo(ws, snap)
+    assert calls, "positive control: no apply_status write ran"
+    assert ok is False and "receipt is missing" in reply and "planted" in reply and "stays pending" in reply, reply
+    assert _journal_status(ws) == ["undone"]
+    code, text = _run("apply-undo", _named(reply, "apply-undo"))
+    assert code == 1 and "receipt is missing" in text and undo_journal.pending(ws) == [], text
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_an_operator_rollback_whose_close_raises_after_the_move_says_the_journal_is_closed(ws, monkeypatch) -> None:
+    _pid, snap = _committed(ws, monkeypatch)
+    real = undo_journal.close_rollback
+
+    def close_rollback(path: str, snap_dir: str, status: str) -> None:
+        real(path, snap_dir, status)
+        raise OSError("planted: the close raised after the move")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(undo_journal, "close_rollback", close_rollback)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            ok, out = _rollback(ws, snap)
+    assert undo_journal.pending(ws) == [], "positive control: the close did not move the journal"
+    assert ok is False and "ROLLBACK INCOMPLETE" in out and "its journal is closed" in out, out[-1500:]
+    assert "planted" in err.getvalue() and "stays pending" not in err.getvalue(), err.getvalue()[-1500:]

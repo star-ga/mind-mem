@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1921 | **Est. tokens:** ~5,493,345
-**Generated:** 2026-12-14 07:57 UTC
+**Files:** 1921 | **Est. tokens:** ~5,493,832
+**Generated:** 2026-12-14 08:01 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,959 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 302 | ~1,209,351 |
+| `src/mind_mem/` | 302 | ~1,209,347 |
 | `src/mind_mem/api/` | 5 | ~29,086 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 874 | ~2,493,073 |
+| `tests/` | 874 | ~2,493,564 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1129,7 +1129,7 @@
 - `review_render.py` (~1836 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_session.py` (~1739 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_door.py` (~1254 tok, large) — # Copyright 2026 STARGA, Inc.
-- `rollback_finish.py` (~3077 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `rollback_finish.py` (~3073 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_rows.py` (~3007 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_undo.py` (~1431 tok, large) — # Copyright 2026 STARGA, Inc.
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1490,7 +1490,7 @@
 - `test_client_integrations.py` (~5587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_help_is_harmless.py` (~1922 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_hint_correctness.py` (~1371 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_close_order_truth.py` (~2994 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_close_order_truth.py` (~3485 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_codepoint_sanitize.py` (~3333 tok, huge) — Tests for invisible-Unicode ingest sanitization (security).
 - `test_code_scanning_hardening.py` (~1104 tok, large) — Regression tests for the code-scanning findings closed together.
 - `test_coding_schemas.py` (~1284 tok, large) — Tests for mind-mem coding-native memory schemas."""
