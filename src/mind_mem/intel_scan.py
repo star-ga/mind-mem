@@ -21,10 +21,9 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 
-# Import block parser from same directory
+from .admissibility import admit_workspace_blocks
 from .block_create import verify_text_block
 from .block_parser import parse_file
-from .derivation_closure import is_tombstoned
 from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .intel_ids import _block_text, renumber_findings
@@ -182,7 +181,7 @@ def _impact_read_path(ws):
 
 
 def load_all(ws):
-    """Load all parseable files."""
+    """Load the blocks of every parseable file that the shared admission filter admits."""
     data = {}
     files = {
         "decisions": f"{ws}/decisions/DECISIONS.md",
@@ -199,7 +198,8 @@ def load_all(ws):
     for key, path in files.items():
         if os.path.exists(path):
             try:
-                data[key] = [b for b in parse_file(path) if not is_tombstoned(b.get("Status"))]  # an erased derivation is not mined
+                rows = [{**b, "_source_file": os.path.relpath(path, ws)} for b in parse_file(path)]
+                data[key] = admit_workspace_blocks(rows, workspace=ws)  # the shared filter: a withheld block is not mined
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 data[key] = []
                 print(f"WARNING: Failed to parse {path}: {e}", file=sys.stderr)
