@@ -7,20 +7,23 @@ after the file system decoding). UTF-8 cannot encode either, and every writer
 raised ``UnicodeEncodeError`` on it. The rule: the text is written with each
 lone surrogate as its six-character escape, the characters the transcript
 itself holds. The entries are the summary CLI and the corpus bootstrap, each as
-a dry run and as a real run, and the capture CLI. Every file they write and all
-they print must be strict UTF-8 and hold the escape.
+a dry run and as a real run, and the capture CLI. Every file they write, all
+they print and every value they give the governance gate must be strict UTF-8
+and hold the escape.
 """
 
 from __future__ import annotations
 
+import inspect
 import io
 import json
 import os
 import sys
+from typing import Any
 
 import pytest
 
-from mind_mem import bootstrap_corpus, session_summarizer, transcript_capture
+from mind_mem import bootstrap_corpus, governance_gate, session_summarizer, transcript_capture
 from mind_mem.init_workspace import init
 from mind_mem.transcript_capture import parse_transcript
 
@@ -62,6 +65,20 @@ def _run(entry: str, workspace: str, path: str, monkeypatch: pytest.MonkeyPatch)
     return out.buffer.getvalue().decode("utf-8")
 
 
+def _admissions(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The arguments of every ``admit_block`` call, as the gate records them."""
+    seen: list[dict[str, Any]] = []
+    real = governance_gate.GovernanceGate.admit_block
+
+    def spy(self: Any, *args: Any, **kwargs: Any) -> Any:
+        bound = inspect.signature(real).bind(self, *args, **kwargs).arguments
+        seen.append({k: v for k, v in bound.items() if k != "self"})
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(governance_gate.GovernanceGate, "admit_block", spy)
+    return seen
+
+
 def _written(workspace: str) -> str:
     """Every Markdown file of *workspace*, read as strict UTF-8."""
     texts = []
@@ -84,7 +101,9 @@ def test_a_lone_surrogate_is_written_as_its_escape(entry, kind, tmp_path, monkey
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     before = _written(workspace)
     path, escape = _transcript(kind, str(tmp_path))
+    admitted = _admissions(monkeypatch)
     printed = _run(entry, workspace, path, monkeypatch)
+    recorded = json.dumps(admitted, ensure_ascii=False, default=str).encode("utf-8")  # raises on a lone surrogate
     written = _written(workspace)
     if entry.endswith("_dry"):
         assert written == before, "a dry run writes nothing"
@@ -93,6 +112,7 @@ def test_a_lone_surrogate_is_written_as_its_escape(entry, kind, tmp_path, monkey
         assert escape in (written if kind == "content" else printed) and escape not in before
     else:
         assert "[SESS-" in written and escape in written.rsplit("[SESS-", 1)[-1], "the summary block holds the escape"
+        assert escape.encode() in recorded, "the gate records the escape"
 
 
 def test_the_escape_names_each_lone_surrogate_and_keeps_other_text() -> None:
