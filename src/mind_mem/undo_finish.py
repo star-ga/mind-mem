@@ -12,7 +12,11 @@ call :func:`finish_undone` after the undo ran. It returns ``(ok, message)``:
   persist leaves the journal ``undo_pending`` (not sealed) and the proposal
   ``deferred``; the next retry runs the undo again (a record already put back
   is ``done``, nothing is written) and completes it.
-* a crashed apply's journal (``running``) only closes.
+* a crashed apply's journal (``running``, the undo ran in the replay): the
+  receipt says ``rolled_back``, then the journal closes; the proposal keeps
+  its status (a dead apply never left ``staged``; a failed apply whose
+  receipt write raised has ``rolled_back`` already). Up to 5.0.4 it only
+  closed, and the receipt said ``in_progress`` for good.
 
 A proposal that is not on file, or none named, is one rule at both doors
 (:func:`mind_mem.rollback_finish.mark_rolled_back`): no retry can write its
@@ -29,7 +33,7 @@ import os
 from typing import Any
 
 from .rollback_finish import LOST, MISSING, WRITTEN, mark_rolled_back
-from .undo_journal import UNDO_PENDING, UNDONE, Journal
+from .undo_journal import RUNNING, UNDO_PENDING, UNDONE, Journal
 
 
 def _rollback(ws: str, path: str, journal: Journal, snap_dir: str, named: str) -> tuple[bool, str]:
@@ -58,15 +62,16 @@ def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bo
     if journal.header.get("door") == "rollback":
         return _rollback(ws, path, journal, snap_dir, named)
     state, lost = WRITTEN, ""
-    if journal.status == UNDO_PENDING and result is not None:
-        why = "failed apply undone by retry"
-        state, lost = mark_rolled_back(ws, str(journal.header.get("proposal_id") or ""), why)
+    if journal.status in (UNDO_PENDING, RUNNING) and result is not None:
+        why = "failed apply undone by retry" if journal.status == UNDO_PENDING else "crashed apply undone by replay"
+        if journal.status == UNDO_PENDING:  # a dead apply's proposal never left its status (staged, or rolled_back)
+            state, lost = mark_rolled_back(ws, str(journal.header.get("proposal_id") or ""), why)
         if state == LOST:
             retry = f"`mm apply-undo {ws} {journal.snap_id}`"
             stays = f"the undo stays pending and its journal open: run {retry} again"
             return False, f"the undo of {journal.snap_id} ran{named}, but {lost}; {stays}"
         receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
-        if os.path.isfile(receipt):
+        if os.path.isfile(receipt):  # a raise here leaves the journal open: the next retry or replay writes it
             lines = [f"UNDO COMPLETED ({why}): {len(result.ids)} record(s){named}"]
             update_receipt(receipt, lines + ([f"PROPOSAL STATUS NOT WRITTEN: {lost}"] if lost else []), {}, "rolled_back")
     _close(path, snap_dir, UNDONE)  # last: every record the journal names is written, or none can be

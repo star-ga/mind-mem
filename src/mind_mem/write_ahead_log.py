@@ -119,12 +119,16 @@ class WAL:
         Returns the number of journals settled and entries closed. A refused
         entry is logged and stays pending, named, for ``mm wal-resolve``.
         """
-        from .apply_undo import replay_pending
+        from .apply_undo import FAILED, replay_pending
 
         self.notes: list[str] = []
         settled, still = replay_pending(self.workspace, self.notes)
+        self.still = still
         for why in still:
             _log.error("undo_journal_pending", reason=why)
+        for note in self.notes:  # a close that failed (a refused rollback, a proposal not on file) is logged where it is settled
+            if note.startswith(FAILED):
+                _log.error("undo_journal_closed_failed", note=note[len(FAILED) :])
         replayed, failed = settled, len(still)
         if not os.path.isdir(self.wal_dir):
             return replayed
@@ -181,3 +185,24 @@ class WAL:
             if isinstance(entry, dict) and entry.get("status") == "pending":
                 pending += 1
         return pending, unreadable
+
+
+def replay_reported(ws: str) -> int:
+    """The replay at the start of an apply (under its locks): the count on stdout; each failed close and each journal kept
+    pending on stderr, and each failed close in the apply's reply (:func:`mind_mem.apply_writes.with_pending_note`).
+
+    Up to 5.0.4 the apply read only the count: a refused crashed rollback closed with no report anywhere."""
+    import sys
+
+    from .apply_undo import FAILED
+    from .apply_writes import note_replay_failed
+
+    wal = WAL(ws)
+    replayed = wal.replay()
+    if replayed:
+        print(f"\n  WAL: Replayed {replayed} pending entry(ies) from prior crash")
+    failed = [note for note in wal.notes if note.startswith(FAILED)]
+    for line in failed + [f"still pending: {why}" for why in wal.still]:
+        print(f"  WAL: {line}", file=sys.stderr)
+    note_replay_failed(failed)
+    return replayed

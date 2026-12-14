@@ -32,8 +32,11 @@ from typing import Any
 
 from . import undo_journal
 from ._fault_points import fire
+from .observability import get_logger
 from .record_undo import ALL_OR_NONE, BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
 from .undo_journal import COMMITTED, UNDONE, Journal
+
+_log = get_logger("rollback_undo")
 
 
 def marker(path: str) -> Callable[[], None]:
@@ -61,6 +64,7 @@ def undo_crashed_rollback(ws: str, path: str, journal: Journal, snap_dir: str) -
     undo_journal.close_rollback(path, snap_dir, "refused")
     snap = os.path.basename(os.path.normpath(snap_dir))
     moved = _named([f"{bid} ({reason})" for bid, reason in sorted(planned.kept.items())])
+    _log.error("rollback_refused", snapshot=snap, moved=moved)  # every door that settles it names it too
     return None, (
         f"the rollback of {snap} was refused and nothing changed: records changed after the apply and no write of the"
         f" crashed rollback is shown to have landed, so they are kept: {moved}; the apply stays committed"

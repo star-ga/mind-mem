@@ -124,10 +124,19 @@ def kept_ids() -> list[str]:
     return sorted((_state() or {}).get("kept", ()))
 
 
+def note_replay_failed(notes: Iterable[str]) -> None:
+    """Inside an apply: each journal its replay closed with a failure; the apply's reply names them."""
+    state = _state()
+    if state is not None:
+        state.setdefault("replay_failed", []).extend(notes)
+
+
 def with_pending_note(ws: str, message: str) -> str:
-    """*message*, naming each refused 5.0.3 WAL entry and pending undo journal of *ws* (loud until the operator settles it)."""
+    """*message*, naming each failed close of the apply's replay, then each refused 5.0.3 WAL entry and pending undo journal
+    of *ws* (loud until the operator settles it)."""
     from .record_integrity import _pending_writes
 
+    message += "".join(f"; {note}" for note in (_state() or {}).get("replay_failed", ()))
     try:
         rows = _pending_writes(ws)
     except (OSError, ValueError) as exc:  # the reply says the check could not run; it never claims nothing is pending

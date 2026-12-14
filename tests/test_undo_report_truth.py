@@ -205,6 +205,8 @@ def test_a_failed_apply_journal_stays_pending_when_its_receipt_write_raises(ws, 
     monkeypatch.setattr(apply_engine, "update_receipt", real)
     ok, reply = wal_resolve.wal_replay(ws)
     assert ok and undo_journal.pending(ws) == [], reply
+    snap = message_snap(ws, pid)
+    assert _receipt(ws, snap).rstrip().endswith("Result: rolled_back"), "the journal is sealed while its receipt says in_progress"
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
@@ -212,8 +214,8 @@ def test_a_retry_after_a_receipt_write_that_raised_writes_the_proposal_status_on
     pid, snap = _busy_failed_apply(ws, monkeypatch)
     with monkeypatch.context() as patch:
         patch.setattr(apply_engine, "update_receipt", _raises)
-        with pytest.raises(OSError, match="planted"):
-            wal_resolve.apply_undo(ws, snap)
+        ok, reply = wal_resolve.apply_undo(ws, snap)
+    assert ok is False and "planted" in reply and "stays pending" in reply, reply
     assert _status(ws, pid) == "rolled_back" and _journal_status(ws) == ["undo_pending"], "positive control: no status before the raise"
     ok, reply = wal_resolve.apply_undo(ws, snap)
     assert ok and f"undo of {snap} done" in reply, reply
@@ -225,3 +227,13 @@ def test_a_retry_after_a_receipt_write_that_raised_writes_the_proposal_status_on
 
 def _raises(*_args, **_kwargs) -> None:
     raise OSError("planted: the receipt write failed")
+
+
+def message_snap(ws: str, pid: str) -> str:
+    """The snapshot whose receipt names *pid*."""
+    import os
+
+    folder = os.path.join(ws, "intelligence", "applied")
+    named = [snap for snap in sorted(os.listdir(folder)) if f"Proposal: {pid}" in _receipt(ws, snap)]
+    assert len(named) == 1, named
+    return named[0]

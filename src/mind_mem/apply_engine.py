@@ -29,7 +29,6 @@ from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
-from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
 from .block_store import (
@@ -51,6 +50,7 @@ from .read_own_write import get_all_current
 from .record_restore import orphan_removable
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
 from .undo_journal import begin_op, end_op, note_proposal
+from .write_ahead_log import replay_reported
 
 _log = get_logger("apply_engine")
 
@@ -2018,10 +2018,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         return False, f"Proposal {proposal_id} adds {', '.join(taken)}, which another record holds; nothing was changed, stage it again"
 
     # 3. Replay WAL from any prior crash BEFORE snapshotting (ensures clean state)
-    wal = WAL(ws)
-    replayed = wal.replay()
-    if replayed:
-        print(f"\n  WAL: Replayed {replayed} pending entry(ies) from prior crash")
+    replay_reported(ws)  # the count, each failed close (stderr, log, the reply) and each journal kept pending (stderr)
 
     # 4. Create snapshot AFTER WAL recovery (O1: snapshot before any mutation)
     # UTC: this ts names the snapshot directory and is the receipt id quoted back
@@ -2101,7 +2098,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     end_op()
                 print(f"  [{i}] {op.get('op')}: {msg}")
                 if not ok:
-                    print(f"\nOP FAILED at step {i} — rolling back.")
+                    print(f"\nOP FAILED at step {i} — rolling back.")  # the apply fails either way; the reply names an undo not done
                     _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: op failure"], delta, f"Op {i} failed: {msg}")
                     raise ApplyAborted(i, reply, stage=STAGE_OP)
 
@@ -2152,7 +2149,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
             # again. A status that cannot be recorded withdraws the apply,
             # by raising, like every other withdrawal in this scope.
             if not _mark_proposal_status(source_file, proposal_id, "applied"):
-                print("\nPROPOSAL STATUS WRITE FAILED — rolling back.")
+                print("\nPROPOSAL STATUS WRITE FAILED — rolling back.")  # the apply fails either way; the reply names an undo not done
                 why = f"Proposal status could not be recorded as applied in {source_file}; rolled back"
                 _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: proposal status could not be recorded"], delta, why)
                 raise ApplyAborted(None, reply, stage=STAGE_STATUS)

@@ -279,7 +279,7 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
     path = _journal_of(ws, snap_id)
     journal = undo_journal.load(path) if path else None
     if path is not None and journal is not None and journal.header.get("door") == "rollback" and journal.status == UNDONE:
-        return finish_undone(ws, path, journal, None)  # the rollback's undo ran, its receipt or proposal did not
+        return _finish(ws, path, journal, None)  # the rollback's undo ran, its receipt or proposal did not
     if path is None or journal is None or journal.status != UNDO_PENDING:
         return False, f"no pending undo for snapshot {snap_id}"
     try:
@@ -288,7 +288,18 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
         return False, f"the undo of {snap_id} is still pending: {busy}"
     if result is None:  # a crashed rollback refused and closed: nothing changed
         return False, refused
-    return finish_undone(ws, path, journal, result)
+    return _finish(ws, path, journal, result)
+
+
+def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> tuple[bool, str]:
+    """:func:`finish_undone`; a raise keeps the journal pending and named (never sealed), and never blocks the other journals."""
+    try:
+        return finish_undone(ws, path, journal, result)
+    except Exception as exc:  # each write before the close is repeatable: the next retry or replay completes it
+        reason = f"{exc.__class__.__name__}: {exc}"
+        _log.error("undo_journal_close_failed", journal=os.path.basename(path), reason=reason)
+        again = f"`mm apply-undo {ws} {journal.snap_id}` or `mm wal-replay {ws}`"
+        return False, f"the close of {journal.snap_id} failed ({reason}); its journal stays pending: run {again} again"
 
 
 def _undo_pending(ws: str, path: str, journal: Journal, actor: str) -> tuple[UndoResult | None, str]:
@@ -341,7 +352,7 @@ def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str |
     if journal.header.get("ws") and os.path.realpath(str(journal.header["ws"])) != os.path.realpath(ws):
         return "journal of another workspace folder"
     if journal.header.get("door") == "rollback" and journal.status == UNDONE:  # crashed after its undo, before its close
-        return _settled(path, finish_undone(ws, path, journal, None), notes)
+        return _settled(path, _finish(ws, path, journal, None), notes)
     point, why = (APPLIED, "") if journal.status == COMMITTED else _commit_point(journal.header)
     if journal.status in (COMMITTED, UNDONE) or (journal.status == RUNNING and point == APPLIED):
         _close(path, _snap_dir(ws, journal.snap_id), COMMITTED if journal.status != UNDONE else UNDONE)
@@ -361,7 +372,7 @@ def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str |
     if result is None:  # a crashed rollback refused and closed: settled, and the reply names the moved records
         notes.append(FAILED + refused)
         return None
-    return _settled(path, finish_undone(ws, path, journal, result), notes)  # the note names each record the undo kept
+    return _settled(path, _finish(ws, path, journal, result), notes)  # the note names each record the undo kept
 
 
 def replay_pending(ws: str, notes: list[str] | None = None) -> tuple[int, list[str]]:
