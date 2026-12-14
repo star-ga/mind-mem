@@ -64,6 +64,7 @@ from typing import Iterable
 
 from .admission import OP_WRITE, require_admission
 from .lineage_kinds import ensure_kinds_table, kind_neighbours, kind_pairs, record_kind
+from .preimage import checked_join
 from .project_key import resolve_project_key
 from .retrieval_graph import _connect, ensure_graph_tables
 
@@ -202,8 +203,7 @@ def lineage_edge_id(src: str, dst: str, kind: str) -> str:
     """
     import hashlib  # noqa: PLC0415 — stdlib, kept off the module import path
 
-    digest = hashlib.sha256("\x00".join((str(src), str(kind), str(dst))).encode("utf-8")).hexdigest()[:16]
-    return f"{EDGE_ID_PREFIX}{digest}"
+    return EDGE_ID_PREFIX + hashlib.sha256(checked_join("\x00", (str(src), str(kind), str(dst))).encode("utf-8")).hexdigest()[:16]
 
 
 def _write_lineage_edge(

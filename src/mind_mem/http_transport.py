@@ -95,6 +95,7 @@ from typing import Any, Callable
 from . import audit_context as _audit_ctx
 from .admission import admit_read
 from .block_cas import record_digest
+from .preimage import checked_join
 from .protection import AUTH_HEADER
 from .token_expiry import active_token_values
 
@@ -1261,8 +1262,7 @@ def _clear_batch_id(block_ids: list[str]) -> str:
     changes between two identical calls tells an auditor nothing while
     making the record impossible to reproduce.
     """
-    digest = hashlib.sha256("\n".join(block_ids).encode("utf-8")).hexdigest()
-    return f"clear-{digest[:16]}"
+    return f"clear-{hashlib.sha256(checked_join(chr(10), block_ids).encode('utf-8')).hexdigest()[:16]}"
 
 
 def _valid_block_id(block_id: str) -> bool:

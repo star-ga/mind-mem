@@ -49,6 +49,7 @@ from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .preimage import id_set_digest as _id_digest
 from .proposal_sink import stage_proposal_block
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .read_own_write import get_all_current
@@ -643,11 +644,6 @@ def _live_block_ids(ws):
                 seen.add(bid)
                 ids.append(bid)
     return ids
-
-
-def _id_digest(ids):
-    """SHA-256 over the canonical sorted id list."""
-    return hashlib.sha256("\n".join(sorted(ids)).encode("utf-8")).hexdigest()
 
 
 def _snapshot_target_file(ws, snap_dir):

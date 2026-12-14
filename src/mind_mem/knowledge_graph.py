@@ -61,6 +61,7 @@ from .corroboration import Corroboration, block_derivation_pairs, source_lineage
 from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
+from .preimage import checked_join
 
 # ---------------------------------------------------------------------------
 # Predicate registry
@@ -623,15 +624,9 @@ def edge_id(subject: str, predicate: "Predicate | str", object_: str, source_blo
     pred = predicate if isinstance(predicate, Predicate) else Predicate.from_str(str(predicate))
     if not source_block_id or not source_block_id.strip():
         raise ValueError("source_block_id is required for provenance")
-    preimage = "\x00".join(
-        [
-            _EDGE_ID_TAG,
-            _canonicalise(subject),
-            pred.value,
-            _canonicalise(object_),
-            source_block_id.strip(),
-        ]
-    ).encode("utf-8")
+    preimage = checked_join(
+        "\x00", [_EDGE_ID_TAG, _canonicalise(subject), pred.value, _canonicalise(object_), source_block_id.strip()]
+    ).encode()
     return "E-" + hashlib.sha256(preimage).hexdigest()[:16]
 
 
@@ -643,21 +638,14 @@ def _edge_proposal_id(subject: str, predicate_value: str, object_: str, source_b
     same edge twice collapses onto one id (idempotent staging) and the id
     is reproducible across processes and substrates.
     """
-    preimage = "\x00".join(
-        [
-            "mm-edge-proposal-v1",
-            _canonicalise(subject),
-            predicate_value,
-            _canonicalise(object_),
-            source_block_id.strip(),
-        ]
-    ).encode("utf-8")
+    fields = ["mm-edge-proposal-v1", _canonicalise(subject), predicate_value, _canonicalise(object_), source_block_id.strip()]
+    preimage = checked_join("\x00", fields).encode("utf-8")
     return "EP-" + hashlib.sha256(preimage).hexdigest()[:16]
 
 
 def _entity_merge_proposal_id(winner_id: str, loser_id: str) -> str:
     """Derive a stable id for one explicitly directed merge proposal."""
-    preimage = "\x00".join(("mm-entity-merge-v1", winner_id, loser_id)).encode("utf-8")
+    preimage = checked_join("\x00", ("mm-entity-merge-v1", winner_id, loser_id)).encode("utf-8")
     return "EMP-" + hashlib.sha256(preimage).hexdigest()[:16]
 
 

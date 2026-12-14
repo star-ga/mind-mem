@@ -147,15 +147,15 @@ def batch_id_for(system: str, block_ids: Iterable[str]) -> str:
     """Deterministic ``IMPB-<system>-<digest>`` id for one import run.
 
     Derived from the sorted block ids the run writes, so it is a pure
-    function of the content admitted — no clock, no path, no counter.
-    An empty run has no batch.
+    function of the content admitted — no clock, no path, no counter. An empty run has no batch.
     """
     ordered = sorted(str(b) for b in block_ids)
     if not ordered:
         return ""
     from ..capture import content_hash
+    from ..preimage import checked_join
 
-    return f"IMPB-{system}-{content_hash(chr(31).join(ordered))}"
+    return f"IMPB-{system}-{content_hash(checked_join(chr(31), ordered))}"
 
 
 # ---------------------------------------------------------------------------

@@ -47,6 +47,7 @@ from .corpus_registry import corpus_label_for, discover_corpus_files
 from .enums import TaskStatus
 from .extractor import extract_facts
 from .observability import get_logger, metrics
+from .preimage import checked_join
 from .recall import (
     _BLOCK_ID_RE,
     _QUERY_TYPE_PARAMS,
@@ -201,8 +202,7 @@ def _admit_ids(
 
     The release set is resolved **lazily**: an all-admissible batch
     returns without touching the filesystem, so the common case pays no
-    probe. Pass *releases* when the caller already resolved it once for a
-    whole index pass.
+    probe. Pass *releases* when the caller already resolved it once for a whole index pass.
     """
     kept: set[str] = set()
     withheld = 0
@@ -222,7 +222,7 @@ def _admit_ids(
 
 def _release_set_hash(releases: frozenset[str]) -> str:
     """Stable digest of the release set, for build-to-build comparison."""
-    return hashlib.sha256("\x00".join(sorted(releases)).encode("utf-8")).hexdigest()
+    return hashlib.sha256(checked_join("\x00", sorted(releases)).encode("utf-8")).hexdigest()
 
 
 def _db_path(workspace: str) -> str:
