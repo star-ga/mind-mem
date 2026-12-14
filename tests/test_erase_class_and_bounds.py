@@ -69,6 +69,13 @@ def test_caller_metadata_cannot_rewrite_the_class_or_the_frozen_closure_in_the_a
     assert _status(ws, D1) == "tombstoned"
 
 
+def test_a_retire_plan_drops_forged_closure_keys_from_the_authorisation_row() -> None:
+    from mind_mem.derivation_closure import RETIRE, ErasePlan
+
+    forged = {"door": "x", "delete_class": "erase", "closure_ids": [D1], "closure_relations": {D1: "field:DerivedFrom"}}
+    assert ErasePlan(frozenset({S}), RETIRE).stamp(forged) == {"door": "x", "delete_class": "retire"}
+
+
 def test_the_class_is_keyed_on_the_code_of_the_door_never_on_its_name() -> None:
     from mind_mem import compaction
     from mind_mem.derivation_closure import ERASE, RETIRE, door_class

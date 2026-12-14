@@ -81,7 +81,8 @@ All notable changes to MIND-Mem are documented in this file.
   (default 1000) refuses the whole delete and removes nothing. Gate-owned code sets the
   class per door: the expiry sweep of resolved signals retires (no propagation), every
   other door erases; the class is keyed on the code of the door that enters the delete
-  scope, so no caller argument or metadata key sets it. The SQLite index (searchable
+  scope, so no caller argument or metadata key sets it. A block derived while the delete
+  scope is open is tombstoned when the door body is done. The SQLite index (searchable
   rows, released withheld rows, the served block count) also refuses a tombstone that a
   release decision names. Typed lineage edges are exempt from the 30-day retention prune.
   No apply op removes a block today, so no apply reaches the delete scope; a tombstone

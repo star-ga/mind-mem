@@ -81,8 +81,8 @@ RETIRE: Final = "retire"
 RETIRE_DOORS: Final[frozenset[str]] = frozenset({"mind_mem.compaction:compact_signals"})
 #: Modules whose frames sit between a door and the plan: the gate, this module, the context-manager machinery.
 _SCOPE_MODULES: Final = frozenset({"contextlib", "mind_mem.governance_gate", __name__})
-#: Authorisation-row keys only the plan writes; caller metadata never sets them.
-_PLAN_KEYS: Final = frozenset({"delete_class", "closure_ids", "closure_relations"})
+#: Closure keys only an erase plan writes; dropped from caller metadata (the class key is overwritten).
+_PLAN_KEYS: Final = frozenset({"closure_ids", "closure_relations"})
 
 #: ``mind-mem.json`` section and key of the closure ceiling.
 CONFIG_SECTION: Final = "derivation_closure"

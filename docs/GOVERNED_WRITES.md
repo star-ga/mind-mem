@@ -135,7 +135,8 @@ own ids are sources, never derived blocks. Gate-owned code sets the class per do
 the code object of the door that entered the scope: `compaction.compact_signals` (the expiry
 sweep) retires and does not propagate; every other door erases. No caller argument, metadata
 key or function name sets the class. The tombstones are written before the door body runs,
-so a door body that raises leaves them in place. The SQLite index refuses a tombstone at each
+so a door body that raises leaves them in place; when the door body is done, on either exit, a
+block derived from the sources after the plan was frozen is tombstoned under its own row. The SQLite index refuses a tombstone at each
 seam that admits by id (searchable rows, released withheld rows, the served block count).
 A door delete has no undo; a new derivation (a new id) or an admin governed status write
 lifts a tombstone. No apply op removes a block today, so no apply reaches the delete scope
