@@ -216,6 +216,11 @@ def test_the_documented_reach_table_is_the_pinned_table() -> None:
     security = (Path(__file__).resolve().parents[1] / "SECURITY.md").read_text(encoding="utf-8")
     row = next((line for line in security.splitlines() if line.startswith("| Unbound stdio session")), "")
     assert "no session isolation" in row and "stdio_session_unbound_under_namespace_acl" in row, "SECURITY.md threat row missing"
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    line = next((x for x in readme.splitlines() if x.startswith("- **Namespace-aware.**")), "")
+    assert "unbound stdio session is not restricted" in line and "docs/governance.md" in line, (
+        "README namespace line claims more than the ACL gives"
+    )
 
 
 # --- arm B: a bound caller on the same sweep ------------------------------------------
