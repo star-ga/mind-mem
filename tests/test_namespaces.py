@@ -136,8 +136,8 @@ class TestNamespaceManager(unittest.TestCase):
         with open(acl_path, "w", encoding="utf-8") as f:
             f.write("{bad json")
         ns = NamespaceManager(self.td, agent_id="test")
-        # Should fall back to DEFAULT_ACL
-        self.assertTrue(ns.can_read("shared/decisions/DECISIONS.md"))
+        # Fails closed: an unparseable ACL grants a bound agent nothing (not the shared-read default)
+        self.assertFalse(ns.can_read("shared/decisions/DECISIONS.md"))
 
 
 class TestSharedLedger(unittest.TestCase):

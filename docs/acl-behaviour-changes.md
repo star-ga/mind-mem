@@ -101,3 +101,14 @@ Everything below applies to a BOUND caller; an unbound caller (stdio / local ope
 
 ## New configuration
 - `model_dirs` (list of absolute paths) in `mind-mem.json`: model checkpoint directories that bound callers may audit / verify.
+
+## Invalid ACL file: fail closed
+- One loader (`mind_mem.acl_file.load_acl_file`) answers ABSENT, VALID or INVALID for both `NamespaceManager` and `namespace_acl_configured`, so the two can no longer disagree (a directory at the ACL path used to read as "configured" to one and "no file" to the other).
+- INVALID = something occupies `mind-mem-acl.json` (a file, a directory, a dangling link, or an entry the server cannot stat) and it cannot be read or parsed (truncated, empty, invalid UTF-8, unreadable, nested too deep), or the top value, `agents` or an agent policy is not an object, or `read` / `write` / `namespaces` is not a list of strings, or `default_policy` is present and is not `read` or `deny`. One bad entry invalidates the whole file: skipping it would hand that agent the `*` grant.
+- Bound caller, every transport (the admin-token principal included): previously the shared-read default (or an exception, or, for a string grant, everything) -> no read, no write, no namespace; it answers as an unmatched principal under `default_policy: deny`, with no exception.
+- Behaviour change: a file with a wrong field type or an unknown `default_policy` (for example `"Deny"`) used to work and now denies every bound agent until it is repaired.
+- Unbound stdio caller: unchanged (workspace-level access, no refusal, no exception; a file with invalid UTF-8 used to raise for it).
+- The workspace counts as configured: stdlib HTTP and gRPC reads stay refused, the REST anonymous loopback opt-in answers 403 with the workspace-level text, and liveness answers. No transport refuses to start; the REST launcher logs `namespace_acl_invalid` once at start.
+- `init_multi_agent_workspace` writes the ACL with one atomic replace (a reader never sees a torn file), leaves an occupied ACL path alone, and no longer changes the shared default ACL object.
+- An empty `MIND_MEM_ADMIN_TOKEN` grants nothing (it was compared as a token).
+- Regression: `tests/test_acl_invalid_fail_closed.py`, `tests/test_acl_invalid_rest.py`, `tests/test_acl_invalid_sweep.py` (the registry sweep over every invalid state).

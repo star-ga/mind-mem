@@ -42,6 +42,7 @@ Usage:
 
 from __future__ import annotations
 
+import copy
 import fnmatch
 import json
 import os
@@ -49,6 +50,7 @@ import posixpath
 import re
 from typing import Any
 
+from .acl_file import DEFAULT_ACL, AclState, load_acl_file
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -96,17 +98,6 @@ NAMESPACE_DIRS = [
     "memory",
     "intelligence",
 ]
-
-DEFAULT_ACL = {
-    "default_policy": "read",
-    "agents": {
-        "*": {
-            "namespaces": ["shared"],
-            "write": [],
-            "read": ["shared"],
-        }
-    },
-}
 
 
 def _normalize_rel_path(path: str) -> str | None:
@@ -158,16 +149,11 @@ class NamespaceManager:
         self._agent_policy = self._resolve_agent_policy()
 
     def _load_acl(self) -> dict[str, Any]:
-        """Load ACL from workspace or return defaults."""
-        acl_path = os.path.join(self.workspace, "mind-mem-acl.json")
-        if os.path.isfile(acl_path):
-            try:
-                with open(acl_path, "r", encoding="utf-8") as f:
-                    result: dict[str, Any] = json.load(f)
-                    return result
-            except (json.JSONDecodeError, OSError) as e:
-                _log.warning("acl_load_failed", error=str(e))
-        return DEFAULT_ACL
+        """The workspace ACL: defaults when absent, grant-nothing when the file is invalid."""
+        loaded = load_acl_file(self.workspace)
+        if loaded.state is AclState.INVALID:
+            _log.warning("acl_invalid", reason=loaded.reason)
+        return loaded.acl
 
     def _resolve_agent_policy(self) -> dict[str, Any]:
         """Find the matching policy for the current agent_id."""
@@ -456,8 +442,8 @@ def init_multi_agent_workspace(workspace: str, agents: list[str] | None = None) 
 
     # Write default ACL if none exists
     acl_path = os.path.join(workspace, "mind-mem-acl.json")
-    if not os.path.isfile(acl_path):
-        acl: dict[str, Any] = dict(DEFAULT_ACL)
+    if not os.path.lexists(acl_path):
+        acl: dict[str, Any] = copy.deepcopy(DEFAULT_ACL)
         if agents:
             for agent_id in agents:
                 acl["agents"][agent_id] = {
@@ -465,8 +451,9 @@ def init_multi_agent_workspace(workspace: str, agents: list[str] | None = None) 
                     "write": [f"agents/{agent_id}"],
                     "read": ["shared"],
                 }
-        with open(acl_path, "w", encoding="utf-8") as f:
-            json.dump(acl, f, indent=2)
+        from .client_config_io import atomic_write_text  # a reader never sees a torn (invalid) file
+
+        atomic_write_text(acl_path, json.dumps(acl, indent=2))
         result["acl"] = acl_path
 
     _log.info("multi_agent_init", agents=agents or [], shared_dirs=len(result["shared"]))
