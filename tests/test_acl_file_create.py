@@ -3,8 +3,8 @@
 
 The text is written to a temp file and hard-linked into place, so a reader
 never sees a torn (invalid) file and an entry that appears after any check is
-kept. The file mode is 0644 narrowed by the process umask:
-who else may read the ACL is the operator's choice, never forced here.
+kept. The file is created owner-only (0600, narrowed by the process umask);
+who else may read the ACL is the operator's choice.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def _init_under(umask: int, ws: Path) -> dict[str, object]:
         os.umask(old_umask)
 
 
-@pytest.mark.parametrize(("umask", "mode"), [(0o077, 0o600), (0o022, 0o644), (0o027, 0o640)])
+@pytest.mark.parametrize(("umask", "mode"), [(0o077, 0o600), (0o022, 0o600), (0o027, 0o600), (0o002, 0o600)])
 def test_init_links_a_complete_file_into_place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, umask: int, mode: int) -> None:
     linked: list[str] = []
     real = os.link
@@ -63,7 +63,7 @@ def test_an_entry_created_after_the_check_is_kept(tmp_path: Path, monkeypatch: p
     assert not list(tmp_path.glob(".mind-mem-acl-*"))
 
 
-@pytest.mark.parametrize(("umask", "mode"), [(0o077, 0o600), (0o022, 0o644)])
+@pytest.mark.parametrize(("umask", "mode"), [(0o077, 0o600), (0o022, 0o600)])
 @pytest.mark.parametrize("code", [errno.EPERM, errno.EOPNOTSUPP])
 def test_no_hard_links_falls_back_to_an_exclusive_create(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, umask: int, mode: int
@@ -89,8 +89,8 @@ def test_any_other_link_error_reaches_the_caller(tmp_path: Path, monkeypatch: py
     assert not list(tmp_path.glob(".mind-mem-acl-*"))
 
 
-def test_a_permissive_umask_never_makes_the_acl_group_or_world_writable(tmp_path: Path) -> None:
+def test_a_permissive_umask_keeps_the_acl_owner_only(tmp_path: Path) -> None:
     if os.name == "nt":
         pytest.skip("Windows has no POSIX creation modes")
     _init_under(0o000, tmp_path)
-    assert stat.S_IMODE(os.stat(tmp_path / acl_file.ACL_FILENAME).st_mode) == 0o644
+    assert stat.S_IMODE(os.stat(tmp_path / acl_file.ACL_FILENAME).st_mode) == 0o600
