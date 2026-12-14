@@ -120,6 +120,26 @@ close record carries a Merkle root over those removals. A delete that removed no
 writes no removal record — there is nothing to claim — while the admission row that opened
 the scope stays in the chain, so "asked and found nothing" is still auditable.
 
+**An erase reaches every block derived from what it erases.** Before the authorisation row
+is written, the scope computes the reverse derivation closure of its ids: every block whose
+`DerivedFrom` field names one of them, united with typed `derived_from` lineage edges, at any
+depth (iterative, with a visited set, so a cycle ends; no depth cap). The authorisation row
+names the frozen closure ids and the relation that reached each. Each block in the closure is
+then written `Status: tombstoned` under one `RESTAMP` batch scope, and only then does the door
+remove its source. The shared admission predicate refuses a tombstone ahead of the per-call
+allow-list and the release set, so neither `include_pending` nor a release decision serves it.
+A closure larger than `derivation_closure.max_closure` in `mind-mem.json` (default 1000)
+refuses the whole delete and removes nothing. Gate-owned code sets the class per door:
+`compaction.compact_signals` (the expiry sweep) retires and does not propagate; every other
+door erases. No caller argument or metadata key sets the class. A door delete has no undo;
+a new derivation (a new id) or an admin governed status write lifts a tombstone. Tombstone
+writes made inside an apply are in its undo journal, so its rollback restores them.
+
+*Accepted risk.* `add_block_edge` is a USER-scope door, so a caller can add a `derived_from`
+edge from any block to a source; an erase of that source then withholds that block. The edge
+write has its own admission row, the effect is bounded by the ceiling, and an admin status
+write reverses it.
+
 ## Restores
 
 **A restore is the third door, and it is admitted at the seam too.** A restore withdraws
