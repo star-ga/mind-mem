@@ -124,6 +124,22 @@ def test_the_authorisation_row_names_the_namespace_of_each_tombstone(corpus: Pat
     assert {bid: names[bid] for bid in expected} == expected
     assert names[CUSTOM_FIELD] == ["projects"] and names[ROOT_BACK] == [""], names
     assert admitted["closure_absent"] == [], admitted
+    tombstone = [row["metadata"] for row in _chain(str(corpus)) if row["metadata"].get("door") == "derivation_closure.tombstone"][-1]
+    assert tombstone["closure_namespaces"] == names, "the tombstone row names other corpora than the authorisation row"
+
+
+def test_an_id_held_in_two_corpora_is_tombstoned_in_both(corpus: Path) -> None:
+    from mind_mem import sqlite_index
+    from mind_mem.derivation_closure import plan_delete, tombstone_closure
+    from mind_mem.governance_gate import get_gate
+
+    _w(corpus, "decisions/DECISIONS.md", _blk(NS_FIELD, "zqROOTTWINcanary", extra=f"\nDerivedFrom: {S}"))
+    sqlite_index.build_index(str(corpus))
+    plan = plan_delete(str(corpus), {S})
+    assert plan.namespaces()[NS_FIELD] == ["", "shared"], plan.namespaces()
+    written = tombstone_closure(get_gate(str(corpus)), plan, "test", "")
+    assert written.count(NS_FIELD) == 1 and len(written) == len(set(written)), written
+    assert status_in(corpus, "decisions/DECISIONS.md", NS_FIELD) == status_in(corpus, NAMESPACED["zqNSFIELD"][0], NS_FIELD) == "tombstoned"
 
 
 # --- the walk must read every namespace class: each fault must go red ----------------------

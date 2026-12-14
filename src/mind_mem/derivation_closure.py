@@ -307,7 +307,7 @@ def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
     """
     if plan.delete_class != ERASE:
         return plan
-    return _resolve(workspace, plan.sources, {**plan.reached, **plan.absent})
+    return _resolve(workspace, plan.sources, plan.reached)
 
 
 def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) -> tuple[str, ...]:
