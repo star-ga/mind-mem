@@ -6,7 +6,7 @@
 
 **Project:** `mind-mem`
 **Files:** 1927 | **Est. tokens:** ~5,507,207
-**Generated:** 2026-12-14 11:43 UTC
+**Generated:** 2026-12-14 11:44 UTC
 
 ## Token Budget Guide
 
