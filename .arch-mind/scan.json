@@ -13,7 +13,7 @@
     "redundancy_functions_analysed": 3729,
     "redundancy_redundant_tokens": 1820,
     "sum_abs_symbol_diffs": 2004944,
-    "sum_decision_points": 29146,
+    "sum_decision_points": 29148,
     "sum_evidence_calls": 300,
     "sum_protected_decls": 9,
     "sum_symbols": 4120,
@@ -585,7 +585,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1422,
+      "python": 1428,
       "rust": 0,
       "typescript": 17
     },
