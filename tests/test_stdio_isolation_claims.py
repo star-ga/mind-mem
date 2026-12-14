@@ -95,7 +95,13 @@ def test_security_model_states_no_caller_agent_id_and_points_to_the_reach_table(
     text = _flat((ROOT / "docs/security-model.md").read_text(encoding="utf-8"))
     assert "`recall` has no `agent_id` parameter" in text
     assert "stdio gives no isolation between sessions or agents" in text
+    assert "On stdio, a separate workspace is the only isolation between clients." in text
     assert f"]({L3_LINK})" in text
+
+
+def test_local_viewer_agent_id_is_an_operator_view_not_an_authentication() -> None:
+    text = _flat((ROOT / "docs/local-viewer.md").read_text(encoding="utf-8"))
+    assert "it is not an authentication and it is not an MCP surface" in text
 
 
 def test_client_integrations_states_stdio_clients_are_not_partitioned() -> None:
