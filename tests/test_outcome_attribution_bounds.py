@@ -229,6 +229,16 @@ def test_distinct_reporters_still_vote_independently(ws: str) -> None:
     assert CalibrationManager(ws).get_block_weight(_ID_B) == 1.3
 
 
+def test_one_reporter_is_one_vote_whatever_its_spelling(ws: str) -> None:
+    """The vote key folds the reporter as every identity is folded."""
+    stamp = _in_window_stamp()
+    with bind_current_agent("alice"):
+        for i, spelling in enumerate(("alice", "Alice", " ALICE ")):
+            report_outcome(ws, [_ID_B], "success", task_id=f"spell-{i}", actor_id=spelling, recorded_at=stamp, project_to_calibration=True)
+
+    assert _feedback_rows(ws, _ID_B) == [("outcome:alice", "accepted")]
+
+
 def test_unattributed_reports_share_one_anonymous_vote(ws: str) -> None:
     """A blank ``actor_id`` gets the documented stable fallback, not a pass."""
     _flood(ws, _ID_B, "failure", 25, actor_id="", prefix="anon")

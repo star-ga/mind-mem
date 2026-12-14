@@ -24,7 +24,7 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
-from .approval_identity import is_verified_actor
+from .approval_identity import identity_of, is_verified_actor
 from .calibration import _DB_REL_PATH, _MAX_OUTCOME_PAGE, _OUTCOME_TO_FEEDBACK
 from .connection_manager import ConnectionManager
 from .observability import get_logger, metrics
@@ -68,10 +68,12 @@ def _projection_query_id(actor_id: str) -> str:
     minted a fresh vote per distinct report, which let one caller move a
     block's calibration weight without bound.
 
-    A blank or unverified ``actor_id`` falls back to the fixed
+    The actor is folded as every identity is (strip, casefold, legacy name),
+    so one reporter is one vote whatever its spelling. A blank or unverified
+    ``actor_id`` falls back to the fixed
     :data:`_ANONYMOUS_ACTOR` sentinel: such reports share one vote.
     """
-    return f"outcome:{actor_id or _ANONYMOUS_ACTOR}"
+    return f"outcome:{identity_of(actor_id) or _ANONYMOUS_ACTOR}"
 
 
 def _workspace_of(mgr: ConnectionManager) -> str:

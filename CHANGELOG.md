@@ -89,7 +89,9 @@ All notable changes to MIND-Mem are documented in this file.
   (new `recall_outcome.actor_verified` column, added in place to an older table, whose
   rows stay unverified). Every other report counts as the one anonymous actor, and so
   does its calibration-projection vote; the declared value stays in the row for audit.
-  Identities fold after strip and casefold. Row counts and the utility factor are
+  Identities fold after strip and casefold, also in the calibration-projection vote
+  key, so one reporter is one vote whatever its spelling (vote rows written before this
+  release keep their old spelling). Row counts and the utility factor are
   unchanged (`mind_mem.outcome_actors`). The MCP `report_outcome` tool refuses a bound
   caller's `actor_id` that names another identity.
 - The approver of a proposal must differ from its proposer. Each staging store now
