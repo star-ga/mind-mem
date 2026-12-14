@@ -69,6 +69,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A crashed operator rollback that its replay refuses is now reported wherever
+  the replay runs. The replay at the start of the next apply read only its
+  count, so the refusal closed with no report: the apply now names it in its
+  reply, on stderr and in the log, and the refusal is logged where it is made.
+  A journal kept pending by that replay is named on stderr too.
+- A replay of a crashed or failed apply (journal `running`) now writes its
+  receipt (`Result: rolled_back`) before it closes the journal. A failed apply
+  whose receipt write raised after its proposal status landed was sealed while
+  its receipt still said `in_progress`. The proposal of a dead apply keeps its
+  status.
+- A retry or a replay whose close raises now keeps that journal pending and
+  names it; it no longer stops the replay of every later journal, fails the
+  next apply before its snapshot, or leaves `mm apply-undo` with a traceback.
 - An undo or an operator rollback reports success only when every step of it was
   written, and its journal closes only after that. An operator rollback whose
   receipt lock was not free returned `True` and printed `ROLLED BACK`; it now

@@ -22,7 +22,7 @@ import pytest
 from test_rollback_replay_rule import _crash_rollback, _stage_create
 from test_undo_journal_crash_points import _stage
 from test_undo_operator_steps import R2, _busy_failed_apply, _receipt, _status, ws  # noqa: F401  (ws is a fixture)
-from test_undo_report_truth import _journal_status, _post_check_fails
+from test_undo_report_truth import _journal_status, _post_check_fails, _stopped_rollback
 from test_undo_rollback_close import _committed
 from write_class.harness import door
 
@@ -190,3 +190,19 @@ def test_the_next_apply_runs_when_a_replayed_close_raises_and_names_the_pending_
     assert snap in reply and "still pending" in reply, "the apply reply does not name the journal its replay kept: " + reply
     assert snap in err and "planted: the close failed" in err, "stderr does not name the journal the replay kept: " + err
     assert _journal_status(ws)[:1] == ["undo_pending"], _journal_status(ws)
+
+
+@pytest.mark.parametrize("how", ["apply-undo", "wal-replay"])
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_crashed_rollback_whose_close_raises_stays_pending_and_named(ws, how, monkeypatch) -> None:
+    pid, snap = _committed(ws, monkeypatch)
+    _stopped_rollback(ws, snap)
+    assert _journal_status(ws) == ["undone"], "positive control: the rollback did not stop after its undo"
+    _finish_raises(monkeypatch)
+    if how == "apply-undo":
+        ok, reply = wal_resolve.apply_undo(ws, snap)
+        assert ok is False and "planted: the close failed" in reply and "stays pending" in reply, reply
+    else:
+        settled, still = apply_undo.replay_pending(ws)
+        assert (settled, len(still)) == (0, 1) and "planted: the close failed" in still[0], still
+    assert _journal_status(ws) == ["undone"] and _status(ws, pid) == "applied" and "RolledBack:" not in _receipt(ws, snap)
