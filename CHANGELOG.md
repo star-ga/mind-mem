@@ -109,8 +109,8 @@ All notable changes to MIND-Mem are documented in this file.
   `approver` argument on each) and `graph_ingest.approve_relation_signals` refuse
   an approval by the stamped identity (compared after strip and casefold) with an
   explicit `Self-approval refused` error, before any write; the caller-declared
-  `ActorId` is never read. A blank stamp is refused only when the approver is that
-  same blank identity. A record with no stamp (legacy or hand-written) is approved
+  `ActorId` is never read. An approval needs a named approver: a blank approver is
+  refused for every record, at every door. A record with no stamp (legacy or hand-written) is approved
   only through an operator door granted by name (`mind_mem.approval_identity.approving_as`:
   `mm review`, the apply CLI, `mm graph-backfill --approve`). Inside a transport
   tool call the approver is the bound identity only, never the server's OS account
@@ -170,6 +170,18 @@ All notable changes to MIND-Mem are documented in this file.
   stores one more row. Row counts change; the corroboration counts do not, because
   they count distinct verified actors. A structured capture signal
   landed before this release and captured again after it is not matched as a duplicate.
+  A blank approver approves nothing: unauthenticated gRPC, stdio MCP and the
+  loopback opt-in of REST and MCP HTTP refuse every approval (use `mm review`).
+  REST and the stdlib HTTP transport now name the static tokens as MCP HTTP does:
+  `MIND_MEM_ADMIN_TOKEN` is `mind-mem-admin` and `MIND_MEM_TOKEN` is
+  `mind-mem-user` (REST said `admin` and `user`, the stdlib HTTP transport a token
+  digest), so REST audit records, `ActorId` and the stdlib HTTP audit actor show the
+  canonical names. The older names `admin` and `user` are the same approval
+  identity, so an API key or OIDC subject named `admin` or `user` is the static
+  token for the self-approval rule. A static-token caller with no ACL entry for its
+  canonical name uses the entry of its older name before the pattern step; an
+  entry named `admin` or `user` that was written for another subject now applies to
+  the static token on MCP HTTP too.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

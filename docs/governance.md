@@ -112,15 +112,23 @@ declare a different `actor_id`. `approve_apply`, `approve_edge`,
 `approve_entity_merge`, `approve_relation_signals` and `approve_edit` refuse an approver equal to
 that recorded proposer before any write, and the store-level approve functions
 refuse it by themselves. Inside a transport tool call the approver is the bound
-identity only; an unauthenticated caller approves as the blank identity, and a
-blank approver cannot approve a proposal stamped with the blank identity. A
-record with no stamp (legacy or hand-written) is approved only through an
-operator door that the code grants by name: `mm review`, the apply CLI and
-`mm graph-backfill --approve`, which approve as the local operator.
+identity only. An approval needs a named approver: a blank approver (an
+unauthenticated caller over stdio MCP, unauthenticated gRPC, or the loopback
+opt-in of REST and MCP HTTP) is refused for every record, so these transports
+approve nothing; use `mm review` or a transport that authenticates the caller.
+One credential is one identity on every transport: `MIND_MEM_ADMIN_TOKEN` is
+`mind-mem-admin` and `MIND_MEM_TOKEN` is `mind-mem-user` on MCP HTTP, REST and
+the stdlib HTTP transport, and the older names `admin` and `user` are the same
+identity. A record with no stamp (legacy or hand-written) is approved only
+through an operator door that the code grants by name: `mm review`, the apply
+CLI and `mm graph-backfill --approve`, which approve as the local operator. The
+rule separates each transport principal from every other principal and from the
+operator door; a person or agent with a shell in the workspace can write the
+corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,877 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (13,896 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.
