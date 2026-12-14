@@ -77,7 +77,12 @@ All notable changes to MIND-Mem are documented in this file.
   Its id rows sweep every id-like parameter of every user-scope tool
   (`entity`, a name ending in `_id` or `_ids`) and the `get_block` namespace
   selector with one probe per class; unbound `get_block` with the namespace
-  `agents/bob` returns nothing. The tests show a bound caller gets no canary
+  `agents/bob` returns nothing, also over a real stdio process.
+  `tests/test_namespace_read_guards.py` pins each namespace guard of the read
+  path on its own (the `get_block` selector and symlink checks, the namespace
+  resolver, `read_authz`, the indexed-hit filter, the recall resource
+  post-filter and the read-scope refusal), so a layer cannot be removed while
+  a later layer hides it. The tests show a bound caller gets no canary
   of another namespace, by sweep or by id probe, and show an
   unresolved identity is refused. One arm runs a real stdio server process
   through an MCP call. The table is in `docs/governance.md` (L3) and a
