@@ -156,7 +156,7 @@ def _indexed_hit_is_readable(
     walk runs. For an agent-bound request, a missing or conflicting source
     claim is therefore unresolved and must be withheld. Checking the resolved
     path as well as the lexical claim closes a shared-file symlink into another
-    agent's private namespace.
+    agent's ACL-guarded namespace.
     """
     source_values: list[str] = []
     for field in ("_source_file", "file"):

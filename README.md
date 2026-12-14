@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/core_deps-zero-brightgreen?style=flat-square" alt="Zero Core Dependencies">
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/release.yml?style=flat-square&label=Release" alt="Release"></a>
-  <img src="https://img.shields.io/badge/test_functions-13%2C699-brightgreen?style=flat-square" alt="Test functions: 13,699">
+  <img src="https://img.shields.io/badge/test_functions-13%2C707-brightgreen?style=flat-square" alt="Test functions: 13,707">
   <img src="https://img.shields.io/badge/MCP_tools-107-blue?style=flat-square" alt="MCP Tools: 107">
   <img src="https://img.shields.io/badge/clients-69-blueviolet?style=flat-square" alt="AI Clients: 69">
   <img src="https://img.shields.io/badge/backends-markdown_%7C_postgres_%7C_encrypted-teal?style=flat-square" alt="Storage: Markdown + Postgres + Encrypted">
@@ -239,7 +239,7 @@ Automated workspace maintenance: archive completed blocks, clean up old snapshot
 Structured JSON logging (via stdlib), in-process metrics counters, and timing context managers. All scripts emit machine-parseable events. Controlled via `MIND_MEM_LOG_LEVEL` env var.
 
 ### Multi-Agent Namespaces & ACL
-Workspace-level + per-agent private namespaces with JSON-based ACL. fnmatch pattern matching for agent policies. Shared fact ledger for cross-agent propagation with dedup and review gate.
+Workspace-level + per-agent namespaces with JSON-based ACL. The ACL binds the verified principal of an authenticated HTTP request; an unbound stdio session is not restricted by it (measured reach: [docs/governance.md (L3)](docs/governance.md#l3--inference-time)). fnmatch pattern matching for agent policies. Shared fact ledger for cross-agent propagation with dedup and review gate.
 
 ### Automated Conflict Resolution
 Graduated resolution pipeline: timestamp priority, confidence priority, scope specificity, manual fallback. Generates supersede proposals with integrity hashes. Human veto loop — never auto-applies without review.
@@ -253,8 +253,8 @@ Scans Claude Code transcript files for user corrections, convention discoveries,
 ### MCP Server (107 tools, 8 resources)
 Full [Model Context Protocol](https://modelcontextprotocol.io/) server with 107 distinct tools and 8 read-only resources (6 static + 2 templated). Works with Claude Code, Claude Desktop, Cursor, Windsurf, and any MCP-compatible client. HTTP and stdio transports; HTTP requires bearer-token auth (fail-closed) — see [Token Auth (HTTP)](#token-auth-http). v3.8.11 added `mic_convert_tool` / `mic_inspect_tool` (MIC/MAP wire format); v3.9.0 added `compile_truth_walkthrough`, `recall_with_persona`, `pipeline_status`, and `reindex_dirty`; v3.11.0 added `validate_block`, `block_lineage`, and `add_block_edge` (deterministic quality gates + typed lineage edges).
 
-### Structural Validation + 13,699 Test Functions
-`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 13,699 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
+### Structural Validation + 13,707 Test Functions
+`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 13,707 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
 
 ### Audit Trail
 Every applied proposal logged with timestamp, receipt, and DIFF. Full traceability from signal → proposal → decision.
@@ -1030,7 +1030,7 @@ your-workspace/
 │   └── intelligence/
 │       └── LEDGER.md        # Cross-agent fact ledger
 │
-├── agents/                  # Per-agent private namespaces
+├── agents/                  # Per-agent namespaces (ACL binds authenticated principals)
 │   └── <agent-id>/
 │       ├── decisions/
 │       ├── tasks/
@@ -1081,7 +1081,7 @@ your-workspace/
 | Hybrid retrieval | BM25F + vector + RRF | Semantic + BM25 + entity, additive<sup>h</sup> | Vector<sup>i</sup> | Graph + BM25 + vector, RRF / cross-encoder | FTS5 only | FTS5 + vector, score fusion | Vector, optional rerank; BM25 / sparse only with hosted VikingDB |
 | Governance (propose/review/apply) | Yes | No | No | No | No | No | No |
 | Contradiction detection | Yes | Platform only<sup>j</sup> | LLM prompt only | Yes<sup>k</sup> | Agent-judged | No | LLM, at merge |
-| Test functions | 13,699 test functions | - | - | - | - | - | - |
+| Test functions | 13,707 test functions | - | - | - | - | - | - |
 | LoCoMo benchmark (full 10-conv, Acc>=50)¹ | 73.8% | 66.9%² | 74.0% | - | - | - | -³ |
 | MCP tools | 107 distinct<sup>l</sup> | Hosted<sup>m</sup> | Client only | 13 | 23 | 27 | 24 |
 | Core dependencies | 0 | Many | Many | Many | 0<sup>n</sup> | Many | Many |
@@ -1166,7 +1166,7 @@ Compared against every major memory solution for AI agents, checked against each
 | Validation | <sub>**Structural**</sub> | — | — | — | — | n/v | ◐ | ✓ | — | ◐ | — | ◐ | <sub>Schema</sub> | ✓ |
 | Impact graph | **✓** | — | — | — | — | — | — | — | — | ◐ | — | — | — | ◐ |
 | Coverage | **✓** | — | — | — | — | — | — | — | — | — | — | — | — | — |
-| Multi-agent | <sub>**ACL-based**</sub> | ◐ | ✓ | ◐ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ |
+| Multi-agent | <sub>**ACL-based** (authenticated HTTP; stdio is unbound)</sub> | ◐ | ✓ | ◐ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ |
 | Conflict res. | <sub>**Automatic**</sub> | ◐ | ◐ | — | — | ◐ | ◐ | ◐ | — | ◐ | — | ↓<sup>4</sup> | ◐ | ◐ |
 | WAL/crash | **✓** | — | n/v | ◐ | — | n/v | — | ◐ | n/v | ✓ | ◐ | ✓ | ↓<sup>5</sup> | ◐ |
 | Backup/restore | **✓** | ◐ | — | ◐ | ◐ | — | — | — | — | — | — | <sub>JSON</sub> | <sub>Cloud</sub> | ✓ |
@@ -1432,7 +1432,7 @@ User reviews signals
 python3 -m mind_mem.namespaces workspace/ --init coder-1 reviewer-1
 ```
 
-Creates `shared/` (visible to all) and `agents/coder-1/`, `agents/reviewer-1/` (private) directories with ACL config.
+Creates `shared/` (visible to all) and `agents/coder-1/`, `agents/reviewer-1/` directories with ACL config. The ACL binds the verified principal of an authenticated HTTP request. A stdio session is unbound and is not restricted by it; its measured reach is the table in [docs/governance.md (L3)](docs/governance.md#l3--inference-time).
 
 ### Access Control
 

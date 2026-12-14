@@ -92,6 +92,15 @@ All notable changes to MIND-Mem are documented in this file.
   event text states that the ACL does not restrict this session and points to
   the reach table in `docs/governance.md` (L3); it names no scope
   (`tests/test_stdio_unbound_notice.py`).
+  Two documents said otherwise and are corrected: `docs/security-model.md`
+  no longer claims a caller-supplied `agent_id` on recall or per-agent
+  isolation, and `docs/client-integrations.md` no longer says that stdio
+  clients are partitioned by agent id (a separate workspace is the only
+  isolation between stdio clients). The README ACL lines, the `namespaces`
+  docstring and `docs/local-viewer.md` carry the same carve-out.
+  `tests/test_stdio_isolation_claims.py` fails when such a claim shape comes
+  back in any document, README or docstring, and when an MCP tool publishes a
+  new identity-like parameter.
 
 ### Fixed
 

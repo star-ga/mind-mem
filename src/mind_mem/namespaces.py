@@ -2,7 +2,7 @@
 """mind-mem Multi-Agent Namespace & ACL Engine. Zero external deps.
 
 Provides:
-- Workspace-level + per-agent namespaces
+- Workspace-level + per-agent namespaces (an unbound manager is not restricted)
 - Simple JSON-based ACL (read/write permissions per agent pattern)
 - Namespace-aware path resolution
 - Shared ledger for cross-agent fact propagation
@@ -14,7 +14,7 @@ Namespace structure:
     │   ├── tasks/
     │   └── entities/
     ├── agents/
-    │   ├── <agent-id>/            # Private to this agent
+    │   ├── <agent-id>/            # ACL-bound to this agent's principal
     │   │   ├── decisions/
     │   │   ├── tasks/
     │   │   └── memory/
