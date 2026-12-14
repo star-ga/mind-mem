@@ -344,7 +344,7 @@ class TestProvenanceReachesTheGovernedBlock:
         signals = self._signals(workspace)
         # Positive control first: an ActorId WAS recorded, so the absence
         # of the claim below is a rejection and not a missing field.
-        assert "ActorId: admin" in signals
+        assert "ActorId: mind-mem-admin" in signals
         assert "eve-the-impostor" not in signals
 
     def test_no_headers_writes_the_block_it_always_wrote(self, admin_client: TestClient, workspace: str) -> None:
@@ -353,7 +353,7 @@ class TestProvenanceReachesTheGovernedBlock:
         assert resp.status_code == 200, resp.text
         signals = self._signals(workspace)
         assert "Purpose:" not in signals
-        assert "ActorId: admin" in signals
+        assert "ActorId: mind-mem-admin" in signals
 
     def test_unauthenticated_deployment_records_no_identity_at_all(self, unauthenticated_client: TestClient, workspace: str) -> None:
         """ "anonymous" is the ABSENCE of an identity and must not be stamped.
@@ -411,7 +411,7 @@ class TestAuthenticatedIdentityIsInScopeForTheGate:
         monkeypatch.setattr(governance_tools, "propose_update", _probe)
         resp = admin_client.post("/v1/propose_update", json=_PROPOSAL, headers=_auth())
         assert resp.status_code == 200, resp.text
-        assert seen["agent"] == "admin"
+        assert seen["agent"] == "mind-mem-admin"
 
     def test_outside_a_request_the_fallback_is_unchanged(self) -> None:
         """POSITIVE CONTROL for the assertion above: 'admin' is not the default."""
@@ -484,7 +484,7 @@ class TestLogCorrelation:
             assert seen["ctx"]["correlation_id"] == "trace-99"
             assert seen["ctx"]["request_id"] == "trace-99"
             assert seen["ctx"]["purpose"] == "audit"
-            assert seen["ctx"]["agent"] == "admin"
+            assert seen["ctx"]["agent"] == "mind-mem-admin"
             assert seen["ctx"]["transport"] == "rest"
 
     def test_flag_off_pushes_nothing(self, admin_client: TestClient, workspace: str, monkeypatch: pytest.MonkeyPatch) -> None:

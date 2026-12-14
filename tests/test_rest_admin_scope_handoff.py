@@ -61,7 +61,7 @@ def test_registered_admin_route_uses_verified_bearer_without_ambient_scope(
     payload = response.json()
     assert payload["written"] == 1, response.text
     signals = Path(configured_workspace, "intelligence", "SIGNALS.md").read_text(encoding="utf-8")
-    assert "ActorId: admin" in signals
+    assert "ActorId: mind-mem-admin" in signals
 
 
 def test_user_and_invalid_authorities_are_refused_before_write(configured_workspace: str) -> None:
@@ -80,7 +80,7 @@ def test_claimed_actor_header_cannot_change_authenticated_identity_or_scope(conf
     assert response.status_code == 200, response.text
     assert response.json()["written"] == 1
     signals = Path(configured_workspace, "intelligence", "SIGNALS.md").read_text(encoding="utf-8")
-    assert "ActorId: admin" in signals
+    assert "ActorId: mind-mem-admin" in signals
     assert "fixture-eve" not in signals
     assert "Purpose: fixture-purpose" in signals
 

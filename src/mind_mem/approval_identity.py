@@ -25,8 +25,11 @@ Identity rules, stated once:
   difference in case or padding is not a second person.
 * A blank identity and :data:`~mind_mem.audit_context.UNATTRIBUTED`
   (``"anonymous"``) are the same blank identity: the absence of a name.
-* A proposal stamped with the blank identity is refused only when the
-  approver is that same blank identity. A named approver may approve it.
+* One credential is one identity on every transport: the static tokens are
+  :data:`ADMIN_PRINCIPAL` and :data:`USER_PRINCIPAL`, and their older names
+  (``admin``, ``user``) are the same identity (:data:`LEGACY_PRINCIPALS`).
+* An approval needs a NAMED approver: a blank approver is refused for every
+  record, at every door. A blank-stamped proposal takes a named approver.
 * A proposal with NO stamp key was not staged by the sink (a legacy or
   hand-written proposal): only an operator door approves it. The operator
   door is a positive grant only (:func:`approving_as`: ``mm review``, the
@@ -67,7 +70,11 @@ from typing import Any, Optional
 from .audit_context import UNATTRIBUTED, current_agent_id, current_audit_context
 
 __all__ = [
+    "ADMIN_PRINCIPAL",
     "GRAPH_PROPOSER_KEY",
+    "LEGACY_PRINCIPALS",
+    "USER_PRINCIPAL",
+    "acl_entry_name",
     "PROPOSER_FIELD",
     "approval_refusal",
     "approving_as",
@@ -94,12 +101,27 @@ __all__ = [
 PROPOSER_FIELD = "ProposedBy"
 #: The ``metadata`` key the graph store writes the transport-bound proposer to.
 GRAPH_PROPOSER_KEY = "proposer"
+#: The principal of ``MIND_MEM_ADMIN_TOKEN`` on every transport.
+ADMIN_PRINCIPAL = "mind-mem-admin"
+#: The principal of ``MIND_MEM_TOKEN`` on every transport.
+USER_PRINCIPAL = "mind-mem-user"
+#: The older name of each static-token principal; it names the same identity.
+LEGACY_PRINCIPALS: Mapping[str, str] = {"admin": ADMIN_PRINCIPAL, "user": USER_PRINCIPAL}
 
 
 def _identity(value: Any) -> str:
-    """Normalised identity; blank and the unattributed sentinel are both ``""``."""
+    """Normalised identity; blank and the unattributed sentinel are both ``""``, a legacy name is its principal."""
     text = str(value or "").strip().casefold()
+    text = LEGACY_PRINCIPALS.get(text, text)
     return "" if text == UNATTRIBUTED else text
+
+
+def acl_entry_name(agent_id: str, entries: Mapping[str, Any]) -> Optional[str]:
+    """The *entries* key *agent_id* matches exactly: its own name, else the legacy name of a static-token principal."""
+    if agent_id in entries:
+        return agent_id
+    legacy = next((old for old, new in LEGACY_PRINCIPALS.items() if new == agent_id), None)
+    return legacy if legacy in entries else None
 
 
 def identity_of(value: Any) -> str:
@@ -134,8 +156,9 @@ def approving_as(identity: str) -> Iterator[str]:
 
     For an operator door (``mm review``) that knows its human: it sets the
     APPROVER only, never the caller principal, so read scoping is unchanged.
+    A blank identity (``""``, ``anonymous``) names nobody: it opens no door.
     """
-    token = _DOOR_APPROVER.set(str(identity or "").strip())
+    token = _DOOR_APPROVER.set(str(identity or "").strip() if _identity(identity) else "")
     try:
         yield _DOOR_APPROVER.get()
     finally:
@@ -239,14 +262,16 @@ def resolve_approver(approver: Optional[str] = None, agent_id: Optional[str] = N
     Inside a transport tool call (:func:`in_transport`): :func:`bound_identity`
     only, so an unidentified remote caller approves as the blank identity,
     never as the server's OS account or a name it passed. Elsewhere: an
-    explicit *approver*, else the ACL *agent_id*, else :func:`bound_identity`,
-    else the local OS operator (:func:`local_operator`).
+    explicit *approver* (a blank one is the blank identity, which
+    :func:`approval_refusal` refuses), else a non-blank ACL *agent_id*, else
+    :func:`bound_identity`, else the local OS operator (:func:`local_operator`).
+    A blank *agent_id* names nobody, so it never replaces the bound identity.
     """
     if in_transport():
         return bound_identity()
     if approver is not None:
         return str(approver).strip()
-    if agent_id:
+    if str(agent_id or "").strip():
         return str(agent_id).strip()
     return bound_identity() or local_operator()
 
@@ -274,7 +299,8 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
     A record with no *field* was not staged by a stamping writer; it is
     refused unless an operator door (:func:`approving_as`) is active. A
     record whose *field* was replaced (a second value after the stage-time
-    stamp) is refused at every door.
+    stamp) is refused at every door. A blank approver is refused for every
+    record: it has no name, so it cannot show that it is not the proposer.
     """
     record = record if isinstance(record, Mapping) else {}
     pid = proposal_id or record.get("ProposalId")
@@ -288,7 +314,14 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
             f"Unstamped proposal refused: {pid or '?'} has no {field} field "
             "(legacy or hand-written); approve it through the operator door (mm review) or the local CLI"
         )
-    return self_approval_refusal(record.get(field), approver, pid)
+    if refusal := self_approval_refusal(record.get(field), approver, pid):
+        return refusal
+    if not _identity(approver):
+        return (
+            f"Unnamed approver refused: {pid or '?'} needs a named approver; approve it through "
+            "the operator door (mm review) or a transport that authenticates the caller"
+        )
+    return None
 
 
 def stamp_recheck_refusal(first: Mapping[str, Any], fresh: Mapping[str, Any], approver: str, proposal_id: Any = None) -> Optional[str]:

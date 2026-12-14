@@ -49,6 +49,7 @@ import posixpath
 import re
 from typing import Any
 
+from .approval_identity import acl_entry_name
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -181,9 +182,8 @@ class NamespaceManager:
 
         agents: dict[str, Any] = self._acl.get("agents", {})
 
-        # Exact match first
-        if self.agent_id in agents:
-            result: dict[str, Any] = agents[self.agent_id]
+        if (exact := acl_entry_name(self.agent_id, agents)) is not None:  # exact, or a static principal's legacy name
+            result: dict[str, Any] = agents[exact]
             return result
 
         # Pattern match (e.g., "reviewer-*" matches "reviewer-1")
