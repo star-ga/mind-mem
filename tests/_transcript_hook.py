@@ -70,6 +70,26 @@ class ReadHook:
             return io.TextIOWrapper(io.BufferedReader(raw), encoding=encoding, errors=errors, newline=newline)
         return raw if buffering == 0 else io.BufferedReader(raw)
 
+    def whole_read(self, original: bytes) -> bytes:
+        """The bytes a whole forward read of the one open returns, when the file held *original* at the open.
+
+        It follows from the mode and the size of the first chunk alone, so a read
+        that stops early, or reads other bytes, differs from it.
+        """
+        if self.mode is None or not self.changed:
+            return original
+        kind, point = self.mode.split("@")
+        first = len(self.chunks[0]) if self.chunks else 0
+        if kind == "rewrite" and point == "open":
+            return self.replacement
+        if kind == "rewrite" and point == "first":
+            return original[:first] + self.replacement[first:]
+        if kind == "append" and point == "first":
+            return original + self.replacement
+        if kind == "truncate":
+            return original[:first]
+        return original  # a rename, an unlink or a change at the end: the open file keeps its bytes
+
     def at(self, when: str) -> None:
         """Change the file if *when* is the point the mode names; once per hook."""
         if self.mode is None or self.changed:

@@ -8,7 +8,8 @@ transcript phase must give what the reference gives: the messages, their
 count, the digest, or the decode error. Each run goes through the read hook
 (``_transcript_hook``), which renames, rewrites, appends to, truncates or
 unlinks the file during the read. The expected result is the reference result
-for the bytes the one read returned, so a second read of the file shows.
+for the bytes a whole read of the one open returns (it follows from the hook
+mode), so a second read of the file, or a read that stops early, shows.
 """
 
 from __future__ import annotations
@@ -142,9 +143,9 @@ def _check_case(case: Case, folder: str, workspace: str, monkeypatch: pytest.Mon
     """Problems of one case, and how many of its runs left other bytes on disk than the read returned."""
     path, side = os.path.join(folder, "t.jsonl"), os.path.join(folder, "side.jsonl")
     _write(path, case.data)
-    whole = reference_read(path)
+    built = reference_read(path)
     problems = []
-    if whole.error is None and "invalid" not in case.features and tuple(m["line"] for m in whole.messages) != case.message_lines:
+    if built.error is None and "invalid" not in case.features and tuple(m["line"] for m in built.messages) != case.message_lines:
         problems.append("the reference differs from the construction")
     pick, moved = random.Random(f"hook:{case.index}"), 0
     for entry in _ENTRIES:
@@ -156,9 +157,13 @@ def _check_case(case: Case, folder: str, workspace: str, monkeypatch: pytest.Mon
         if hook.opens != 1:
             problems.append(f"{entry} [{hook.mode}]: {hook.opens} opens of the transcript, not 1")
             continue
-        _write(side, hook.recorded)
-        moved += not os.path.exists(path) or open(path, "rb").read() != hook.recorded
-        problems += [f"{p} [{hook.mode}]" for p in _compare(entry, got, reference_read(side), path)]
+        whole = hook.whole_read(case.data)
+        _write(side, whole)
+        want = reference_read(side)
+        if not whole.startswith(hook.recorded) or (want.error is None and hook.recorded != whole):
+            problems.append(f"{entry} [{hook.mode}]: read {len(hook.recorded)} bytes, the one open holds {len(whole)}")
+        moved += not os.path.exists(path) or open(path, "rb").read() != whole
+        problems += [f"{p} [{hook.mode}]" for p in _compare(entry, got, want, path)]
     return problems, moved
 
 
@@ -186,7 +191,7 @@ def test_a_written_summary_records_the_reference_of_the_one_read(index, tmp_path
     with monkeypatch.context() as patch:
         hook.install(patch)
         got = _run("cli", path, workspace, patch, capsys, dry_run=False)
-    _write(side, hook.recorded)
+    _write(side, hook.whole_read(case.data))
     want = reference_read(side)
     assert hook.opens == 1
     if want.error is not None:
@@ -237,7 +242,7 @@ def test_the_read_ends_at_the_first_end_of_file(tail, appended, tmp_path, monkey
         hook.install(patch)
         messages, digest = read_transcript(path)
     assert hook.changed, "the positive control: the hook appended at the end of the file"
-    assert hook.recorded == data, "the read asked for bytes after the end of the file"
-    _write(side, hook.recorded)
+    assert hook.recorded == data == hook.whole_read(data), "the read asked for bytes after the end of the file"
+    _write(side, data)
     want = reference_read(side)
     assert (messages, digest) == (list(want.messages), want.digest)
