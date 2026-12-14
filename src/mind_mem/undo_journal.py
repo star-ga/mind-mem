@@ -87,6 +87,7 @@ class Journal:
     status: str = RUNNING
     trails: dict[str, int] = field(default_factory=dict)  # each file's trailing newline count before the apply's first write
     first_write: bool = False  # a reopened rollback journal: its marker says a write of the rollback may have landed
+    failed: str = ""  # the last status line's failure note: a close that raised after it reports the failure again
 
     @property
     def snap_id(self) -> str:
@@ -203,7 +204,7 @@ def load(path: str) -> Journal | None:
     records: dict[tuple[str, str], Record] = {}
     created: set[str] = set()
     trails: dict[str, int] = {}
-    status, first_write = RUNNING, False
+    status, first_write, failed = RUNNING, False, ""
     for raw in lines:
         try:
             line = json.loads(raw) if raw.strip() else None
@@ -215,7 +216,7 @@ def load(path: str) -> Journal | None:
         if kind == "head":
             header = line
         elif kind == "status":
-            status = str(line.get("status"))
+            status, failed = str(line.get("status")), str(line.get("failed") or "")
         elif kind == FIRST_WRITE:
             first_write = True
         elif kind == "file":
@@ -244,7 +245,7 @@ def load(path: str) -> Journal | None:
                 )
     if not header:
         return None
-    return Journal(path, header, records, frozenset(created), status, trails, first_write)
+    return Journal(path, header, records, frozenset(created), status, trails, first_write, failed)
 
 
 def with_rows(journal: Journal, rows: dict[str, Record]) -> Journal:

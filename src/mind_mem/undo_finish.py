@@ -12,6 +12,9 @@ call :func:`finish_undone` after the undo ran. It returns ``(ok, message)``:
   persist leaves the journal ``undo_pending`` (not sealed) and the proposal
   ``deferred``; the next retry runs the undo again (a record already put back
   is ``done``, nothing is written) and completes it.
+* a journal whose close raised after its ``undone`` status line (the seal
+  failed): the retry and the replay close it again; a proposal not on file,
+  noted on that line, is named again. Before, ``mm apply-undo`` refused it.
 * a crashed apply's journal (``running``, the undo ran in the replay): the
   receipt says ``rolled_back``, then the journal closes; the proposal keeps
   its status (a dead apply never left ``staged``; a failed apply whose
@@ -51,6 +54,15 @@ def _rollback(ws: str, path: str, journal: Journal, snap_dir: str, named: str) -
     return True, f"rollback of {journal.snap_id} completed{named}"
 
 
+def _undo_noted(receipt: str) -> bool:
+    """The receipt has its ``UNDO COMPLETED`` line already: a close that raised after it is retried, not written twice."""
+    with open(receipt, encoding="utf-8") as handle:
+        return any(_UNDO_NOTE in line for line in handle)
+
+
+_UNDO_NOTE = "UNDO COMPLETED ("
+
+
 def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bool, str]:
     """Close one undone pending journal: ``(True, message)``, or ``(False, why it stays pending)`` with nothing sealed."""
     from .apply_engine import update_receipt
@@ -61,7 +73,7 @@ def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bo
     named = f"; kept, because another writer wrote them: {_named(kept)}" if kept else ""
     if journal.header.get("door") == "rollback":
         return _rollback(ws, path, journal, snap_dir, named)
-    state, lost = WRITTEN, ""
+    state, lost = (MISSING, journal.failed) if journal.status == UNDONE and journal.failed else (WRITTEN, "")
     if journal.status in (UNDO_PENDING, RUNNING) and result is not None:
         why = "failed apply undone by retry" if journal.status == UNDO_PENDING else "crashed apply undone by replay"
         if journal.status == UNDO_PENDING:  # a dead apply's proposal never left its status (staged, or rolled_back)
@@ -71,10 +83,10 @@ def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bo
             stays = f"the undo stays pending and its journal open: run {retry} again"
             return False, f"the undo of {journal.snap_id} ran{named}, but {lost}; {stays}"
         receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
-        if os.path.isfile(receipt):  # a raise here leaves the journal open: the next retry or replay writes it
-            lines = [f"UNDO COMPLETED ({why}): {len(result.ids)} record(s){named}"]
+        if os.path.isfile(receipt) and not _undo_noted(receipt):  # a raise leaves the journal open: a retry writes it once
+            lines = [f"{_UNDO_NOTE}{why}): {len(result.ids)} record(s){named}"]
             update_receipt(receipt, lines + ([f"PROPOSAL STATUS NOT WRITTEN: {lost}"] if lost else []), {}, "rolled_back")
-    _close(path, snap_dir, UNDONE)  # last: every record the journal names is written, or none can be
+    _close(path, snap_dir, UNDONE, **({"failed": lost} if state == MISSING else {}))  # last; a retry after a raise names it again
     if state == MISSING:
         return False, f"the undo of {journal.snap_id} ran{named} and its journal is closed, but {lost}"
     return True, f"undo of {journal.snap_id} done{named}"

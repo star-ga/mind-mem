@@ -23,7 +23,10 @@ journal) has no status any retry can write. :func:`mark_rolled_back`, the
 one rule of every door (this close and :mod:`mind_mem.undo_finish`), says
 so; the door then closes the journal and reports a failure that names the
 proposal, once. It never stays pending for ever and never reads as done.
-On Postgres the close also sets the snapshot's ``apply_status``.
+On Postgres the close sets the snapshot's ``apply_status`` first, then seals
+the journal. A close that raises reports a failure; while the journal is in
+the WAL folder the reply names ``mm apply-undo`` and ``mm wal-replay``, which
+close it.
 """
 
 from __future__ import annotations
@@ -143,14 +146,35 @@ _STATUS_LOST = (
 )
 
 
-def _closed(ws: str, snap_dir: str, paths: list[str]) -> None:
-    """Close the rollback journals *paths*: the sealed state and (Postgres) ``apply_status`` say ``rolled_back``."""
+def _closed(ws: str, snap_dir: str, paths: list[str]) -> str:
+    """Close the rollback journals *paths*: ``""``, or why the close raised (each journal not moved stays pending).
+
+    The Postgres ``apply_status`` is written first: a journal is sealed only after every write it records."""
     from . import undo_journal
     from .apply_undo import pg_status
 
-    for path in paths:
-        undo_journal.close_rollback(path, snap_dir, "rolled_back")
-    pg_status(ws, snap_dir, "rolled_back")  # the one transition that skipped it
+    try:
+        pg_status(ws, snap_dir, "rolled_back")  # the one transition that skipped it
+        for path in paths:
+            undo_journal.close_rollback(path, snap_dir, "rolled_back")
+    except Exception as exc:  # each write before the seal is repeatable: the retry or the replay completes it
+        reason = f"{exc.__class__.__name__}: {exc}"
+        _log.error("rollback_close_failed", snap_dir=snap_dir, reason=reason)
+        return reason
+    return ""
+
+
+def _close_failed(ws: str, snap_dir: str, paths: list[str], reason: str) -> tuple[bool, str]:
+    """The close raised: never ok; while a journal is in the WAL folder the reply names the commands that close it."""
+    snap = os.path.basename(os.path.normpath(snap_dir))
+    if any(os.path.isfile(path) for path in paths):
+        again = f"`mm apply-undo {ws} {snap}` or `mm wal-replay {ws}`"
+        print(f"WARNING: the close of the rollback of {snap} failed ({reason}); its journal stays pending: run {again}", file=sys.stderr)
+        print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: its close failed; its journal stays pending ═══")
+        return False, f"its close failed ({reason})"
+    print(f"WARNING: the close of the rollback of {snap} raised after its journal was closed ({reason})", file=sys.stderr)
+    print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: its close raised; its journal is closed ═══")
+    return False, f"its close raised after its journal was closed ({reason})"
 
 
 _RECEIPT_GONE = "its receipt is missing: no rollback record was appended"
@@ -166,7 +190,9 @@ def _receipt_vanished(ws: str, snap_dir: str, reason: str, paths: list[str]) -> 
     if state == LOST:
         print(_STATUS_LOST, file=sys.stderr)  # the journal is not sealed before the status it records
         return False, why
-    _closed(ws, snap_dir, paths)
+    failed = _closed(ws, snap_dir, paths)
+    if failed:
+        return False, _RECEIPT_GONE + (f"; {why}" if why else "") + "; " + _close_failed(ws, snap_dir, paths, failed)[1]
     return False, _RECEIPT_GONE + (f"; {why}" if why else "")
 
 
@@ -204,7 +230,9 @@ def finish(ws: str, snap_dir: str, reason: str) -> tuple[bool, str]:
     if not receipt_ok or state == LOST:
         print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: its journal stays pending ═══")
         return False, why
-    _closed(ws, snap_dir, paths)  # last: until here the journal names this rollback
+    failed = _closed(ws, snap_dir, paths)  # last: until here the journal names this rollback
+    if failed:  # a proposal not on file is named again by the retry that closes it
+        return False, (f"{why}; " if why else "") + _close_failed(ws, snap_dir, paths, failed)[1]
     if state == MISSING:
         print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: {why}; its journal is closed ═══")
         return False, why

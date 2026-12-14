@@ -44,6 +44,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from . import undo_journal
+from .commit_point import APPLIED, UNKNOWN, commit_point
 from .observability import get_logger
 from .record_undo import BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
 from .undo_finish import finish_undone
@@ -157,9 +158,10 @@ def pg_status(ws: str, snap_dir: str, status: str) -> None:
         set_status(target, os.path.basename(os.path.normpath(snap_dir)), status)
 
 
-def _close(journal_path: str, snap_dir: str, status: str) -> None:
-    undo_journal.set_status(journal_path, status)
+def _close(journal_path: str, snap_dir: str, status: str, **extra: Any) -> None:
+    """``apply_status`` (Postgres), then the status line, then the seal: a journal is sealed after every write it records."""
     pg_status(os.path.dirname(os.path.dirname(journal_path)), snap_dir, status)
+    undo_journal.set_status(journal_path, status, **extra)
     if status in (UNDONE, COMMITTED) and os.path.isdir(snap_dir):
         undo_journal.seal(journal_path, snap_dir)
 
@@ -278,8 +280,8 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
     """``mm apply-undo <snap_id>``: retry the pending undo of a failed apply or a crashed rollback (the caller holds the apply locks)."""
     path = _journal_of(ws, snap_id)
     journal = undo_journal.load(path) if path else None
-    if path is not None and journal is not None and journal.header.get("door") == "rollback" and journal.status == UNDONE:
-        return _finish(ws, path, journal, None)  # the rollback's undo ran, its receipt or proposal did not
+    if path is not None and journal is not None and journal.status == UNDONE:
+        return _finish(ws, path, journal, None)  # the undo ran; a write of its close (receipt, status, seal) did not
     if path is None or journal is None or journal.status != UNDO_PENDING:
         return False, f"no pending undo for snapshot {snap_id}"
     try:
@@ -298,7 +300,9 @@ def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> 
     except Exception as exc:  # each write before the close is repeatable: the next retry or replay completes it
         reason = f"{exc.__class__.__name__}: {exc}"
         _log.error("undo_journal_close_failed", journal=os.path.basename(path), reason=reason)
-        again = f"`mm apply-undo {ws} {journal.snap_id}` or `mm wal-replay {ws}`"
+        if not os.path.isfile(path):  # the seal moved it: nothing is pending, the raise is reported once
+            return False, f"the close of {journal.snap_id} raised after its journal was closed ({reason})"
+        again = f"`mm apply-undo {ws} {journal.snap_id}` or `mm wal-replay {ws}`"  # both close it (retry_undo, _replay_one)
         return False, f"the close of {journal.snap_id} failed ({reason}); its journal stays pending: run {again} again"
 
 
@@ -310,27 +314,6 @@ def _undo_pending(ws: str, path: str, journal: Journal, actor: str) -> tuple[Und
     if journal.header.get("door") == "rollback":
         return undo_crashed_rollback(ws, path, journal, snap_dir)
     return _undo(ws, journal, snap_dir, BEST_EFFORT, "RESTORE", actor), ""
-
-
-APPLIED, NOT_APPLIED, UNKNOWN = "applied", "not_applied", "unknown"
-
-
-def _commit_point(header: dict[str, Any]) -> tuple[str, str]:
-    """The commit point, the proposal's ``Status: applied`` line: ``(applied | not_applied | unknown, why)`` (never guessed)."""
-    from .block_parser import get_by_id, parse_file
-
-    source, pid = str(header.get("source_file") or ""), str(header.get("proposal_id") or "")
-    if not source or not pid:
-        return UNKNOWN, "the journal names no proposal, so its commit point cannot be read"
-    if not os.path.isfile(source):
-        return UNKNOWN, f"the proposal source {source} is missing, so the commit point cannot be read"
-    try:
-        block = get_by_id(parse_file(source), pid)
-    except (OSError, ValueError) as exc:
-        return UNKNOWN, f"the proposal source {source} cannot be read ({exc})"
-    if block is None:
-        return UNKNOWN, f"proposal {pid} is not in {source}, so the commit point cannot be read"
-    return (APPLIED, "") if str(block.get("Status", "")).strip() == "applied" else (NOT_APPLIED, "")
 
 
 def _settled(path: str, finished: tuple[bool, str], notes: list[str]) -> str | None:
@@ -351,11 +334,15 @@ def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str |
     """Settle one journal of a dead apply or a crashed rollback; ``None`` when settled, else why it stays pending."""
     if journal.header.get("ws") and os.path.realpath(str(journal.header["ws"])) != os.path.realpath(ws):
         return "journal of another workspace folder"
-    if journal.header.get("door") == "rollback" and journal.status == UNDONE:  # crashed after its undo, before its close
+    if journal.status == UNDONE:  # its undo ran; a write of its close did not (a crash, or a close that raised)
         return _settled(path, _finish(ws, path, journal, None), notes)
-    point, why = (APPLIED, "") if journal.status == COMMITTED else _commit_point(journal.header)
-    if journal.status in (COMMITTED, UNDONE) or (journal.status == RUNNING and point == APPLIED):
-        _close(path, _snap_dir(ws, journal.snap_id), COMMITTED if journal.status != UNDONE else UNDONE)
+    point, why = (APPLIED, "") if journal.status == COMMITTED else commit_point(journal.header)
+    if journal.status == COMMITTED or (journal.status == RUNNING and point == APPLIED):
+        try:
+            _close(path, _snap_dir(ws, journal.snap_id), COMMITTED)
+        except Exception as exc:  # one close that raises is named and kept; it never blocks the others
+            _log.error("undo_journal_close_failed", journal=os.path.basename(path), reason=f"{exc.__class__.__name__}: {exc}")
+            return f"the close failed ({exc.__class__.__name__}: {exc})"
         return None
     if journal.status == RUNNING and point == UNKNOWN:
         return why  # kept pending, named; settle with mm wal-resolve --keep-live after a check
