@@ -79,9 +79,10 @@ def test_absent_returns_a_fresh_copy_and_init_leaves_the_default_alone(tmp_path:
     assert DEFAULT_ACL == before
     written = acl_file.load_acl_file(str(tmp_path / "multi"))
     assert written.state is acl_file.AclState.VALID and "coder-1" in written.acl["agents"]
-    (tmp_path / "multi" / "mind-mem-acl.json").write_text("[", encoding="utf-8")
-    acl_file.load_acl_file(str(tmp_path / "multi")).acl["agents"]["eve"] = {"read": ["shared"]}
-    assert acl_file.load_acl_file(str(tmp_path / "multi")).acl == acl_file.DENY_ALL_ACL == {"default_policy": "deny", "agents": {}}
+    for broken in ("[", "[]"):  # one read failure, one validation failure
+        (tmp_path / "multi" / "mind-mem-acl.json").write_text(broken, encoding="utf-8")
+        acl_file.load_acl_file(str(tmp_path / "multi")).acl["agents"]["eve"] = {"read": ["shared"]}
+        assert acl_file.load_acl_file(str(tmp_path / "multi")).acl == acl_file.DENY_ALL_ACL == {"default_policy": "deny", "agents": {}}
 
 
 def test_a_workspace_that_cannot_be_searched_is_invalid_not_absent(ws: Path) -> None:
