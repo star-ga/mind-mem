@@ -31,7 +31,11 @@ line, capture lines, status lines (``running``, ``undo_pending``,
 ``committed``, ``undone``). A capture line is written and fsynced before the
 write id is stamped and the file is replaced (the order of
 ``block_store._atomic_write``), so every crash order is safe; a torn last
-line is a write that did not land, and is ignored. Postgres rows go to the
+line is a write that did not land, and is ignored. A journal an operator
+rollback reopens has the ``done`` ids of its plan in its header and a
+``first_write`` line, fsynced immediately before the rollback's first write
+(:mod:`mind_mem.rollback_undo`); a reader that does not know a line kind
+skips it. Postgres rows go to the
 ``apply_undo`` table in the write's own transaction (:mod:`undo_journal_pg`).
 """
 
@@ -40,6 +44,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any
@@ -54,6 +59,8 @@ SUFFIX = ".undo.jsonl"
 SEALED = "APPLIED_STATE.json"
 SEALED_VERSION = 2
 RUNNING, UNDO_PENDING, COMMITTED, UNDONE = "running", "undo_pending", "committed", "undone"
+#: The line kind a reopened rollback journal gets, fsynced, immediately before the rollback's first write.
+FIRST_WRITE = "first_write"
 
 
 @dataclass(frozen=True)
@@ -79,6 +86,7 @@ class Journal:
     created_files: frozenset[str] = frozenset()
     status: str = RUNNING
     trails: dict[str, int] = field(default_factory=dict)  # each file's trailing newline count before the apply's first write
+    first_write: bool = False  # a reopened rollback journal: its marker says a write of the rollback may have landed
 
     @property
     def snap_id(self) -> str:
@@ -195,7 +203,7 @@ def load(path: str) -> Journal | None:
     records: dict[tuple[str, str], Record] = {}
     created: set[str] = set()
     trails: dict[str, int] = {}
-    status = RUNNING
+    status, first_write = RUNNING, False
     for raw in lines:
         try:
             line = json.loads(raw) if raw.strip() else None
@@ -208,6 +216,8 @@ def load(path: str) -> Journal | None:
             header = line
         elif kind == "status":
             status = str(line.get("status"))
+        elif kind == FIRST_WRITE:
+            first_write = True
         elif kind == "file":
             trails[str(line.get("where"))] = int(line.get("trail") or 0)
             if line.get("created", True):
@@ -234,7 +244,7 @@ def load(path: str) -> Journal | None:
                 )
     if not header:
         return None
-    return Journal(path, header, records, frozenset(created), status, trails)
+    return Journal(path, header, records, frozenset(created), status, trails, first_write)
 
 
 def with_rows(journal: Journal, rows: dict[str, Record]) -> Journal:
@@ -303,18 +313,20 @@ def mark_sealed(snap_dir: str, status: str) -> None:
     os.replace(tmp, path)
 
 
-def reopen(ws: str, journal: Journal, door: str) -> str:
+def reopen(ws: str, journal: Journal, door: str, done: Iterable[str] = ()) -> str:
     """Before an operator rollback's first write: its journal goes back into the WAL folder, ``undo_pending``, fsynced.
 
     A crash inside the rollback then leaves a pending journal that the next replay or
     ``mm apply-undo`` completes, and ``mm record-integrity`` names until it is settled.
     Only the Markdown records are written; the Postgres rows stay in ``apply_undo``.
+    The header gets the ids that were ``done`` at the rollback's plan (*done*).
     """
     folder = os.path.join(os.path.realpath(ws), _WAL_DIR)
     ensure_wal_dir(folder)
     token = f"{door}-{os.getpid()}-{journal.snap_id}"
     path = journal_path(ws, token)
-    lines: list[dict[str, Any]] = [{**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door}]
+    head = {**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door, "done": sorted(done)}
+    lines: list[dict[str, Any]] = [head]
     for where in sorted(set(journal.trails) | set(journal.created_files)):
         lines.append({"k": "file", "where": where, "created": where in journal.created_files, "trail": journal.trails.get(where, 0)})
     for rec in journal.records.values():
@@ -329,6 +341,11 @@ def reopen(ws: str, journal: Journal, door: str) -> str:
         os.fsync(handle.fileno())
     os.replace(tmp, path)
     return path
+
+
+def mark_first_write(path: str) -> None:
+    """The first-write marker of a reopened rollback journal (fsynced): from here a write of the rollback may have landed."""
+    _append(path, {"k": FIRST_WRITE, "at": _now()})
 
 
 def close_rollback(path: str, snap_dir: str, status: str) -> None:

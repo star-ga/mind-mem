@@ -189,8 +189,21 @@ def test_postgres_create_block_waits_for_the_write_gate(folders) -> None:
 
 
 def _pending_journal(path: str, snap: str) -> str:
+    """The pending undo of a failed stand-in apply; its header names a proposal on file, as every apply's does."""
+    import json
+
+    from test_undo_journal_crash_points import _stage
+
     journal = _stand_in_apply(path, snap, [_apply_write(path, TARGET, Rationale="the apply's text")])
     os.makedirs(os.path.join(path, "intelligence", "applied", snap), exist_ok=True)
+    pid = _stage(path)
+    proposal, source = apply_engine.find_proposal(path, pid)
+    assert proposal is not None, "positive control: the stand-in proposal is not on file"
+    with open(journal.path, encoding="utf-8") as handle:
+        lines = handle.read().splitlines(keepends=True)
+    lines[0] = json.dumps({**json.loads(lines[0]), "proposal_id": pid, "source_file": os.path.realpath(source)}) + "\n"
+    with open(journal.path, "w", encoding="utf-8") as handle:
+        handle.write("".join(lines))
     undo_journal.set_status(journal.path, undo_journal.UNDO_PENDING)
     return journal.path
 

@@ -15,8 +15,8 @@ import os
 import re
 import sys
 
-from .apply_undo import rollback_applied
 from .rollback_finish import finish as finish_rollback
+from .rollback_undo import rollback_applied
 
 
 def _snapshot(ws: str, receipt_ts: str) -> str | None:
@@ -98,7 +98,8 @@ def _rollback_locked(ws: str, receipt_ts: str, reason: str, strict: bool) -> tup
         return False, False
     postcheck_ok = _post_checks(ws, receipt_ts)
     # Receipt, proposal status, then the journal: until the journal closes, a crash is named and the replay completes it.
-    if not finish_rollback(ws, snap_dir, reason):
+    finished, _why = finish_rollback(ws, snap_dir, reason)  # the why is on stderr and in the banner
+    if not finished:
         return False, True
     if not postcheck_ok:
         print(f"\n═══ ROLLED BACK from {receipt_ts} — POST-ROLLBACK VALIDATION FAILED ═══")

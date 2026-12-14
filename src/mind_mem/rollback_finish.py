@@ -14,8 +14,16 @@ proposal to ``rolled_back`` (once) and only then closes the journal. Until it
 closes, ``wal-status`` and ``mm record-integrity`` name the journal, and the
 next replay (``mm wal-replay``, the next apply) or ``mm apply-undo <snapshot>``
 completes it with this same step. A step that cannot write (a receipt lock
-that is not free, a proposal status that does not persist) leaves the journal
-pending, so the next replay tries again.
+that is not free, a proposal status that does not persist, a proposal file
+that cannot be read) leaves the journal pending, so the next replay tries
+again.
+
+A proposal that is not on file (or none named by the receipt and the
+journal) has no status any retry can write. :func:`mark_rolled_back`, the
+one rule of every door (this close and :mod:`mind_mem.undo_finish`), says
+so; the door then closes the journal and reports a failure that names the
+proposal, once. It never stays pending for ever and never reads as done.
+On Postgres the close also sets the snapshot's ``apply_status``.
 """
 
 from __future__ import annotations
@@ -30,6 +38,8 @@ from .observability import get_logger
 _log = get_logger("rollback_finish")
 #: The reason a replay or ``mm apply-undo`` writes when it completes a rollback that crashed.
 AFTER_CRASH = "operator rollback completed after a crash"
+#: What :func:`mark_rolled_back` did: the status is written; it did not persist (a retry writes it); no retry can write it.
+WRITTEN, LOST, MISSING = "written", "lost", "missing"
 
 
 def pending_rollbacks(ws: str, snap_id: str) -> list[str]:
@@ -71,25 +81,48 @@ def _not_written(what: str) -> None:
     _log.warning("rollback_proposal_status_not_written", reason=what)
 
 
-def _proposal_marked(ws: str, proposal_id: str, reason: str) -> bool:
-    """Set *proposal_id* to ``rolled_back`` once (with its belief update); ``False`` when the status did not persist.
-
-    A proposal that cannot be found has no status to write: that is named on stderr, and the close goes on."""
+def _unreadable_proposals(ws: str) -> str:
+    """The first proposal file that exists and cannot be parsed (``find_proposal`` skips it), or ``""``."""
     from . import apply_engine as ae
 
+    for name in ae.PROPOSED_FILES:
+        path = os.path.join(ws, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            ae.parse_file(path)
+        except (OSError, UnicodeDecodeError, ValueError):
+            return path
+    return ""
+
+
+def mark_rolled_back(ws: str, proposal_id: str, reason: str) -> tuple[str, str]:
+    """Set *proposal_id* to ``rolled_back`` once, with its belief update: ``(WRITTEN | LOST | MISSING, why)``.
+
+    ``LOST``: the status did not persist, or a proposal file cannot be read; a retry writes it. ``MISSING``: no
+    proposal is named, or none with that id is on file; no retry can write it. Each is named on stderr."""
+    from . import apply_engine as ae
+    from . import proposal_status
+
     if not proposal_id:
-        _not_written("the rollback names no proposal, so no proposal status rolled_back was written")
-        return True
-    proposal, source_file = ae.find_proposal(ws, proposal_id)
-    if proposal is None or not source_file:
-        _not_written(f"proposal {proposal_id} was not found, so its status rolled_back was not written")
-        return True
-    if str(proposal.get("Status", "")).strip() == "rolled_back":
-        return True  # a replay after a crash that came after this step
-    if not ae._mark_proposal_status(source_file, proposal_id, "rolled_back", reason=reason):
-        return False
-    ae._record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
-    return True
+        state, why = MISSING, "the rollback names no proposal, so no proposal status rolled_back was written"
+    else:
+        proposal, source_file = ae.find_proposal(ws, proposal_id)
+        unreadable = _unreadable_proposals(ws) if proposal is None or not source_file else ""
+        if unreadable:
+            why = f"proposal {proposal_id} was not found and {unreadable} cannot be read; its status rolled_back is not written yet"
+            state = LOST
+        elif proposal is None or not source_file:
+            state, why = MISSING, f"proposal {proposal_id} was not found, so its status rolled_back was not written"
+        elif str(proposal.get("Status", "")).strip() == "rolled_back":
+            return WRITTEN, ""  # a replay after a crash that came after this step: the status is written once
+        elif not proposal_status._mark_proposal_status(source_file, proposal_id, "rolled_back", reason=reason):
+            state, why = LOST, f"the proposal status rolled_back of {proposal_id} was not written (it did not persist)"
+        else:
+            ae._record_belief_update(ws, str(proposal.get("TargetBlock", "")), 0.0, "rollback")
+            return WRITTEN, ""
+    _not_written(why)
+    return state, why
 
 
 def _journal_proposal(paths: list[str]) -> str:
@@ -110,52 +143,69 @@ _STATUS_LOST = (
 )
 
 
-def _receipt_vanished(ws: str, snap_dir: str, reason: str, paths: list[str]) -> bool:
-    """The receipt disappeared during the rollback: the proposal status (named by the journal), then the close; always ``False``."""
+def _closed(ws: str, snap_dir: str, paths: list[str]) -> None:
+    """Close the rollback journals *paths*: the sealed state and (Postgres) ``apply_status`` say ``rolled_back``."""
     from . import undo_journal
+    from .apply_undo import pg_status
 
+    for path in paths:
+        undo_journal.close_rollback(path, snap_dir, "rolled_back")
+    pg_status(ws, snap_dir, "rolled_back")  # the one transition that skipped it
+
+
+_RECEIPT_GONE = "its receipt is missing: no rollback record was appended"
+
+
+def _receipt_vanished(ws: str, snap_dir: str, reason: str, paths: list[str]) -> tuple[bool, str]:
+    """The receipt disappeared during the rollback: the proposal status (named by the journal), then the close; never ok."""
     msg = f"WARNING: APPLY_RECEIPT.md in {snap_dir} disappeared during the rollback; no rollback record was appended."
     print(msg)
     print(msg, file=sys.stderr)
     _log.warning("rollback_receipt_vanished", snap_dir=snap_dir)
-    if not _proposal_marked(ws, _journal_proposal(paths), reason):
+    state, why = mark_rolled_back(ws, _journal_proposal(paths), reason)
+    if state == LOST:
         print(_STATUS_LOST, file=sys.stderr)  # the journal is not sealed before the status it records
-        return False
-    for path in paths:
-        undo_journal.close_rollback(path, snap_dir, "rolled_back")
-    return False
+        return False, why
+    _closed(ws, snap_dir, paths)
+    return False, _RECEIPT_GONE + (f"; {why}" if why else "")
 
 
-def finish(ws: str, snap_dir: str, reason: str) -> bool:
-    """After the rollback's undo of *snap_dir*: receipt, proposal status, then the journal. ``False``: the caller fails."""
+def finish(ws: str, snap_dir: str, reason: str) -> tuple[bool, str]:
+    """After the rollback's undo of *snap_dir*: receipt, proposal status, then the journal. ``(False, why)``: the caller fails.
+
+    The journal stays pending when a step a retry can complete did not write; it closes when every step wrote, or when
+    the proposal is not on file (no retry can write its status)."""
     from . import apply_engine as ae
-    from . import undo_journal
 
     fire("rollback_undone")
     try:
         receipt_path = ae._safe_resolve(snap_dir, "APPLY_RECEIPT.md")
     except ValueError as exc:
         print(f"ERROR: receipt path escaped snapshot dir: {exc}", file=sys.stderr)
-        return False
+        return False, f"the receipt path escaped the snapshot folder ({exc})"
     paths = pending_rollbacks(ws, os.path.basename(os.path.normpath(snap_dir)))
     if not os.path.isfile(receipt_path):  # the rollback's refusal checks proved it existed
         return _receipt_vanished(ws, snap_dir, reason, paths)
     receipt_ok = _receipt_written(receipt_path, reason)  # a busy receipt lock keeps the journal pending: the replay writes it
     if receipt_ok:
         fire("rollback_receipt")
-    proposal_id = ae._proposal_id_from_receipt(receipt_path) or ""
-    proposal_ok = _proposal_marked(ws, proposal_id, reason)  # written even when the receipt was not: each step runs once
-    if not proposal_ok:
+    proposal_id = ae._proposal_id_from_receipt(receipt_path) or _journal_proposal(paths)
+    state, why = mark_rolled_back(ws, proposal_id, reason)  # written even when the receipt was not: each step runs once
+    if state == LOST:
         print(_STATUS_LOST, file=sys.stderr)
     if not receipt_ok:
+        why = "its receipt was not written (the receipt lock was not free)" + (f"; {why}" if state == LOST else "")
         print(
             "WARNING: rollback completed on workspace but its receipt was not written (the receipt lock "
             "was not free). The rollback journal stays pending until a replay (mm wal-replay) writes it.",
             file=sys.stderr,
         )
-    if not (receipt_ok and proposal_ok):
-        print(f"\n═══ ROLLBACK INCOMPLETE for {os.path.basename(os.path.normpath(snap_dir))}: its journal stays pending ═══")
-        return False
-    for path in paths:
-        undo_journal.close_rollback(path, snap_dir, "rolled_back")  # last: until here the journal names this rollback
-    return True
+    snap = os.path.basename(os.path.normpath(snap_dir))
+    if not receipt_ok or state == LOST:
+        print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: its journal stays pending ═══")
+        return False, why
+    _closed(ws, snap_dir, paths)  # last: until here the journal names this rollback
+    if state == MISSING:
+        print(f"\n═══ ROLLBACK INCOMPLETE for {snap}: {why}; its journal is closed ═══")
+        return False, why
+    return True, ""

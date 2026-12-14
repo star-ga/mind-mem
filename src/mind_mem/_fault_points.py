@@ -11,7 +11,10 @@ The points: ``after_journal`` (the undo journal line is fsynced),
 replaced), ``after_row_write`` (a Postgres row write inside its transaction),
 ``between_ops``, ``post_checks``, ``after_status`` (the proposal says
 ``applied``, the journal is not sealed yet), ``undo_plan`` (the undo decided,
-before its first write), ``undo_file`` (the undo put back one more file or
+before its first write), ``rollback_reopened`` (an operator rollback's journal
+is back in the WAL folder, its first-write marker is not written),
+``undo_marked`` (the first-write marker is fsynced, no write of the undo
+landed yet), ``undo_file`` (the undo put back one more file or
 one Postgres transaction), ``rollback_undone`` (an operator rollback's undo
 ran, its receipt is not written) and ``rollback_receipt`` (its receipt is
 written, its proposal status is not).
@@ -31,6 +34,8 @@ POINTS = frozenset(
         "post_checks",
         "after_status",
         "undo_plan",
+        "rollback_reopened",
+        "undo_marked",
         "undo_file",
         "rollback_undone",
         "rollback_receipt",

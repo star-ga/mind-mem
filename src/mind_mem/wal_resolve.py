@@ -55,11 +55,16 @@ def wal_replay(ws: str) -> tuple[bool, str]:
     pending, unreadable = wal._scan()
     from .undo_journal import pending as journals
 
+    from .apply_undo import FAILED
+
     left = len(journals(ws))
-    named = "".join(f"; {note}" for note in getattr(wal, "notes", ()) if "kept" in note)  # each record an undo kept
+    notes = getattr(wal, "notes", ())
+    named = "".join(f"; {note}" for note in notes if "kept" in note or note.startswith(FAILED))  # kept records, failed closes
     if pending or unreadable or left:
         still = f"still pending: {pending} entry(ies), {left} undo journal(s), {unreadable} unreadable — see wal-status"
         return False, f"settled {replayed}{named}; {still}"
+    if any(note.startswith(FAILED) for note in notes):  # closed, but not done: reported once, the next replay finds nothing
+        return False, f"settled {replayed}{named}; nothing is pending"
     return True, f"settled {replayed}{named}; nothing is pending"
 
 

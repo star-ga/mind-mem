@@ -314,8 +314,11 @@ def undo_records(
     *,
     target: Any = None,
     scope: Callable[[UndoResult], AbstractContextManager[Any]] | None = None,
+    first_write: Callable[[], None] | None = None,
 ) -> UndoResult:
     """Undo the apply of *journal* (module text). *scope* opens the RESTORE admission with the plan, before any write.
+
+    *first_write*, when given, is called once inside the scope, immediately before the first write.
 
     Raises :class:`UndoWindowBusy` when a lock is not free in time, or (Postgres) when a row moved
     after the plan; nothing was written then.
@@ -338,6 +341,9 @@ def undo_records(
         if preview.refused:
             return preview
         with scope(preview) if scope is not None else nullcontext():
+            if first_write is not None:
+                first_write()  # fsynced before the first write: a replay knows that a write may have landed
+                fire("undo_marked")
             by_file: dict[str, list[Record]] = {}
             for rec in restore:
                 by_file.setdefault(rec.where, []).append(rec)

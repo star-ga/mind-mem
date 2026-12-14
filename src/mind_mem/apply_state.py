@@ -6,7 +6,7 @@ Up to 5.0.3 this module also wrote ``APPLIED_STATE.json``
 rollback when any of them changed. Since 5.0.4 the apply seals its undo
 journal into the snapshot as ``APPLIED_STATE.json`` version 2
 (:mod:`mind_mem.undo_journal`), and the rollback compares each record with
-what the apply wrote, digest and write id (:func:`mind_mem.apply_undo.rollback_applied`).
+what the apply wrote, digest and write id (:func:`mind_mem.rollback_undo.rollback_applied`).
 :func:`holding_apply_locks` runs the rollback, ``mm apply-undo`` and
 ``mm wal-replay`` under the workspace and database apply locks.
 """

@@ -115,7 +115,7 @@ def test_a_proposal_that_does_not_persist_fails_mm_apply_undo_until_a_retry_comp
     assert _journal_status(ws) == ["undone"], "positive control: the rollback did not stop after its undo"
     args = argparse.Namespace(workspace=ws, command="apply-undo", snapshot=snap)
     with monkeypatch.context() as patch:
-        patch.setattr(apply_engine, "_mark_proposal_status", _not_persisted)
+        patch.setattr(proposal_status, "_mark_proposal_status", _not_persisted)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             ok, reply = wal_resolve.apply_undo(ws, snap)
             with pytest.raises(SystemExit) as code:
