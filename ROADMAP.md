@@ -7738,3 +7738,12 @@ Status: Proposed; implementation and validation pending. Deferred source and app
 - Review governed retention/retrieval of authorized technique cards, exact theorem scope and dependencies, verification state, rejected generalizations and counterexamples through existing memory and graph interfaces. Avoid ingesting entire copyrighted commentary or private artifacts without rights. Compare retrieval with/without validated technique context at matched budget; prevent stale or speculative memories from being presented as admitted theorems. Math registry remains sole proof-status owner.
 - Based on recent research. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
 - Acceptance: exact statement and assumption scope, independent reference and negative controls for invalid generalization/transfer, source provenance, matched cost and explicit unresolved obligations. All eligible new owned implementation/tests Pure MIND; name missing prerequisites. No implementation, proof promotion, source/data transfer, research execution, spending, training, deployment or release change authorized by this entry.
+
+
+## Exploration contraction mitigation and governed hypothesis search (2026-12-14)
+
+Status: P0 research/review candidate; NOT_RUN. Based on recent research; verify exact claims and artifact rights before reproduction.
+
+Owned work: Extend existing research provenance and session-lineage contracts for direction IDs, exact assumptions, attempted methods, refutations, partial findings, open obligations, supersession and compact evidence-bound handoff. Reconstruct context from qualified records, retain failed branches, test stale/conflicting summaries, deleted sources, common lineage and scope denial; do not treat novelty or model agreement as evidence. No second memory engine.
+
+Acceptance: fold into existing adaptive-exploration/RFD owners where applicable; freeze rights-cleared fixtures, budgets, independent oracles and stop rules; retain failed directions, negative results, uncertainty and full resource costs. Novelty is not proof; no benchmark leakage, judge manipulation or denominator changes. Pure MIND for eligible new owned implementation/tests; name prerequisites. Roadmap only: no implementation, training, spend, deployment, proof promotion, release or owner-freeze changes authorized.
