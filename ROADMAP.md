@@ -126,6 +126,17 @@ benchmark registry or model-training path.
   committed. Evidence reuses the served-set receipt and Group RE. Scores that enter
   evidence are fixed-point, ties break on the lower chunk id, and no cross-provider
   bit-identity claim is made without proof.
+- [ ] **NM5.1 — Long-context and bounded-state cases (2026-12-13, from the intake
+  "Bounded-state attention, governed recall and ultra-long context qualification").**
+  NM3 and NM4 add cases here, not a second store: a bounded working summary plus
+  recalled exact records; authorization before recall; temporal and version scope;
+  deletion that also reaches every summary derived from the deleted span (the
+  tombstone rule of "Custody of compacted agent context"; today a derivation edge
+  carries ranking weight only); provenance of each recalled record. Retrieval
+  correctness and answer correctness are two scores. Fixtures: rare facts,
+  conflicting updates, long-delay recall, abstention, redaction, restart and
+  adversarial content; a caller with no bound identity is one arm of the
+  cross-session test. A bounded state is never assumed complete.
 - [ ] **NM6 — Optional native kernels.** Only after NM1 correctness and matched
   conformance. Any compiled kernel or ternary representation enters through the
   Pure-MIND Core Port promotion rules (byte-identical to the Python reference,
@@ -7727,12 +7738,3 @@ Status: Proposed; implementation and validation pending. Deferred source and app
 - Review governed retention/retrieval of authorized technique cards, exact theorem scope and dependencies, verification state, rejected generalizations and counterexamples through existing memory and graph interfaces. Avoid ingesting entire copyrighted commentary or private artifacts without rights. Compare retrieval with/without validated technique context at matched budget; prevent stale or speculative memories from being presented as admitted theorems. Math registry remains sole proof-status owner.
 - Based on recent research. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
 - Acceptance: exact statement and assumption scope, independent reference and negative controls for invalid generalization/transfer, source provenance, matched cost and explicit unresolved obligations. All eligible new owned implementation/tests Pure MIND; name missing prerequisites. No implementation, proof promotion, source/data transfer, research execution, spending, training, deployment or release change authorized by this entry.
-
-
-## Bounded-state attention, governed recall and ultra-long context qualification (2026-12-13)
-
-Status: P0 research/review candidate; NOT_RUN. Based on recent research; verify artifact rights and exact claims before reproduction.
-
-Owned work: Review existing governed memory and session-context contracts for bounded working summaries plus selectively recalled exact records, authorization-before-recall, temporal/version scope, deletion and provenance. Separate retrieval correctness from model answer correctness; qualify rare facts, conflicting updates, long-delay recall, abstention, redaction, restart and adversarial content. No second memory store or assumption that lossy state is complete.
-
-Acceptance: reconcile with canonical existing owners; pin models/tokenizers/configs, rights-cleared frozen inputs, matched budgets and independent oracles; report per-task quality, uncertainty, negative results, full memory/storage/compute/IO costs and explicit unknowns. No conflation of bounded resident state with bounded total storage or benchmark non-significance with equivalence. Pure MIND for eligible new owned implementation/tests; identify missing prerequisites. Roadmap only: no implementation, external API invocation, spend, training, deployment, proof promotion or release change authorized; existing freezes and claims gates prevail.
