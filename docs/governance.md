@@ -52,7 +52,12 @@ provides:
    process that started the server, under the same OS account, so the
    namespace ACL is not a boundary against it, and stdio gives no isolation
    between sessions or agents. Per-agent isolation needs an authenticated
-   HTTP principal. When a namespace ACL is configured, the stdio server logs
+   HTTP principal. Anonymous MCP HTTP (`--allow-unauthenticated-localhost`,
+   no token) is not unbound like stdio, because any local process can
+   connect to a loopback socket: while a namespace ACL is configured (or the
+   ACL file is invalid) every tool call and resource read is refused and the
+   server logs `anonymous_local_reads_refused_under_namespace_acl` once at
+   start. With no ACL it keeps the unbound reach below. When a namespace ACL is configured, the stdio server logs
    `stdio_session_unbound_under_namespace_acl` once at start. The reach of an
    unbound session is measured, not "workspace-wide": on a workspace with
    declared ACL agents and canaries in the root corpus, `shared`, `agents/*`
@@ -141,7 +146,7 @@ its rationale does not approve it.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,708 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (13,767 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

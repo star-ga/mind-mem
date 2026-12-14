@@ -18,7 +18,8 @@ both.
 Semantics, identical to the tool path:
 
 * an UNBOUND caller (no transport identity: stdio, a local operator) keeps
-  workspace-level access;
+  workspace-level access; an anonymous MCP HTTP caller is not unbound under a
+  configured ACL: every call it makes is refused (``mcp.infra.anon_http``);
 * a BOUND caller reads a source only if its ACL grants the lexical path AND the
   resolved real path;
 * a caller whose identity cannot be established is DENIED, never promoted to

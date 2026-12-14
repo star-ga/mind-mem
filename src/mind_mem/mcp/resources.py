@@ -80,6 +80,7 @@ from mind_mem.read_authz import CallerUnresolved, caller_principal, readable_blo
 from mind_mem.recall import recall as recall_engine
 
 from .infra.acl import USER_RESOURCES, bind_auth_snapshot, check_tool_acl
+from .infra.anon_http import refusal
 from .infra.constants import MCP_SCHEMA_VERSION
 from .infra.rate_limit import _get_client_id, _get_client_rate_limiter
 from .infra.workspace import _validate_path, _workspace
@@ -326,6 +327,8 @@ def _gated(fn: Callable[..., str]) -> Callable[..., str]:
         with bind_auth_snapshot() as auth:
             if auth.status == "denied":
                 return check_tool_acl(name, "deny") or json.dumps({"error": "Permission denied"})
+            if auth.status == "refused":
+                return refusal(name)
             client_id = _get_client_id()
             allowed, retry_after = _get_client_rate_limiter(client_id).allow()
             if not allowed:

@@ -234,7 +234,13 @@ class _WarningLogger(Protocol):
     def warning(self, event: str, **kw: Any) -> None: ...
 
 
-def log_start_acl_events(workspace: str, logger: _WarningLogger, *, anonymous: bool) -> tuple[str, ...]:
+#: Detail of the anonymous event when REST logs it. MCP HTTP passes its own (every call is refused there).
+REST_ANONYMOUS_DETAIL = "a namespace ACL is configured and no authentication is; reads answer 403. Configure a token or API key."
+
+
+def log_start_acl_events(
+    workspace: str, logger: _WarningLogger, *, anonymous: bool, anonymous_detail: str = REST_ANONYMOUS_DETAIL
+) -> tuple[str, ...]:
     """Log the ACL events a server logs once at start. Returns the event names."""
     loaded = load_acl_file(workspace)
     events: list[str] = []
@@ -245,7 +251,5 @@ def log_start_acl_events(workspace: str, logger: _WarningLogger, *, anonymous: b
         )
     if anonymous and acl_configured(loaded):
         events.append("anonymous_local_reads_refused_under_namespace_acl")
-        logger.warning(
-            events[-1], detail="a namespace ACL is configured and no authentication is; reads answer 403. Configure a token or API key."
-        )
+        logger.warning(events[-1], detail=anonymous_detail)
     return tuple(events)

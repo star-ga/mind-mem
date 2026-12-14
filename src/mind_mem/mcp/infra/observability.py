@@ -38,6 +38,7 @@ from .acl import (
     check_write_mode_acl,
     write_mode_of,
 )
+from .anon_http import refusal
 from .constants import MCP_SCHEMA_VERSION
 from .rate_limit import _get_client_id, _get_client_rate_limiter
 
@@ -243,6 +244,8 @@ def mcp_tool_observe(fn):
         with bind_auth_snapshot() as auth:
             if auth.status == "denied":
                 return check_tool_acl(fn.__name__, "deny")
+            if auth.status == "refused":
+                return refusal(fn.__name__)
             return _observed_body(*args, **kwargs)
 
     @functools.wraps(fn)

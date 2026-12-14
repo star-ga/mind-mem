@@ -24,6 +24,7 @@ from fastmcp import FastMCP
 
 from mind_mem import __version__
 from mind_mem.mcp import resources as _resources
+from mind_mem.mcp.infra import anon_http
 from mind_mem.mcp.infra.http_auth import (
     ALLOW_UNAUTH_ENV,
     _build_http_auth_tokens,
@@ -168,7 +169,8 @@ _tools_public.register(mcp)
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
-#: Every value of ``--transport``; only ``stdio`` logs the unbound-session event.
+#: Every value of ``--transport``. Only ``stdio`` logs the unbound-session event; anonymous
+#: ``http`` logs ``anonymous_local_reads_refused_under_namespace_acl`` and refuses every call.
 TRANSPORTS = ("stdio", "http")
 
 #: Detail of ``stdio_session_unbound_under_namespace_acl``. The reach is a
@@ -246,8 +248,8 @@ def _notice_unbound_stdio_under_acl(workspace: str, transport: str) -> bool:
 
     The stdio peer is the process that started this server, under the same OS
     account, and has no namespace principal, so the ACL does not restrict it.
-    Every other transport is silent here. Called once from :func:`main`; no
-    tool call reaches it.
+    HTTP does not log this event: anonymous HTTP under an ACL is refused and
+    logs its own event in :func:`main`. Called once from :func:`main`.
     """
     if transport != "stdio":
         return False
@@ -362,6 +364,9 @@ def main() -> None:
                 "mcp_http_no_auth",
                 hint="HTTP transport running unauthenticated on loopback (operator opt-in).",
             )
+            from mind_mem.acl_file import log_start_acl_events
+
+            log_start_acl_events(_workspace(), _log, anonymous=True, anonymous_detail=anon_http.START_DETAIL)
         else:
             from fastmcp.server.auth import StaticTokenVerifier
 
@@ -373,7 +378,8 @@ def main() -> None:
         # HTTP (Codex's ``--url``, among others) got 405 on POST /sse and
         # 404 on /mcp, so a remote mind-mem was reachable from Claude Code
         # and from nothing else.
-        mcp.run(transport="http", host=args.host, port=args.port)
+        with anon_http.serving(anonymous=not auth_tokens):  # no token: every call refused under an ACL
+            mcp.run(transport="http", host=args.host, port=args.port)
     else:
         mcp.run()
 

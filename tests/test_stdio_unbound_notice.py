@@ -3,7 +3,8 @@
 
 ``main()`` runs with ``mcp.run`` replaced, on the registry-sweep workspace with
 a namespace ACL. On stdio the event is logged once, before the server serves.
-On every other transport it is not logged. Its text states that the ACL does
+On HTTP it is not logged: anonymous HTTP under an ACL is refused and logs its
+own event (``tests/test_anon_http_gate.py``). Its text states that the ACL does
 not restrict the session and points to the reach table; it names no scope.
 """
 
