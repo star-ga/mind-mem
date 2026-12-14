@@ -7756,3 +7756,12 @@ Status: P0 research/review candidate; NOT_RUN. Based on public engineering resea
 Owned work: Review typed programmatic access to existing governed memory interfaces, progressive tool discovery, bounded result filtering and recall/propose/verify workflows. Preserve authorization, provenance, update proposal and independent admission; direct writes or stale schema must fail closed. Test scope denial, malicious retrieved instructions, redaction, revoked access and per-call audit. No parallel store or unrestricted access.
 
 Acceptance: reconcile existing owners; frozen rights-cleared offline fixtures, matched task success and full token/latency/resource accounting, independent positive/negative controls, explicit unknowns and denied/failed effects. Public documentation MCP remains read-only; any future execution surface separately authenticated and authorized. Pure MIND for eligible new owned implementation/tests, explicit prerequisites and isolated external adapters. Roadmap only: no implementation, live config changes, external calls, spend, deployment, release or freeze changes authorized. Existing gates prevail.
+
+
+## Compiled programmatic tool workflows and progressive discovery qualification (2026-12-14)
+
+Status: P0 research/review candidate; NOT_RUN. Based on public engineering prior art; verify exact claims and artifact rights before reuse.
+
+Owned work: Review bounded programmatic recall/filter/propose/verify using existing memory interfaces and authorization before admission, exact source/version and output projection. Preserve governed write proposals, no direct bypass or bulk unrestricted transcript export; test stale/denied/deleted records, injected tool content, partial failure, duplicate proposals and replay without new writes. Compare intermediate-result and total token costs on frozen fixtures; no new memory engine.
+
+Acceptance: fold into canonical owners; frozen rights-cleared fixtures, matched task/model/tool budgets, independent result/effect checks, latency/token/full-cost measurements, negative controls and explicit unknowns. Pure MIND for eligible new owned implementation/tests; identify missing prerequisites, isolate host adapters. Roadmap only: no implementation, external API invocation, spend, deployment, permission expansion, release or owner-freeze changes authorized; existing claims/security gates prevail.
