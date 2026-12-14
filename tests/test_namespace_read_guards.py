@@ -51,18 +51,22 @@ def _symlink_lab_to_bob(ws: Path) -> None:
     os.symlink(ws / "agents" / "bob", ws / "lab", target_is_directory=True)
 
 
-def _spy_resolver(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+def _spy(monkeypatch: pytest.MonkeyPatch, name: str) -> list[tuple[Any, ...]]:
     from mind_mem.mcp.tools import memory_ops
 
     calls: list[tuple[Any, ...]] = []
-    real: Callable[..., Any] = memory_ops._resolve_block_for_read
+    real: Callable[..., Any] = getattr(memory_ops, name)
 
     def spy(*args: Any, **kwargs: Any) -> Any:
-        calls.append((*args, kwargs))
+        calls.append(args)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(memory_ops, "_resolve_block_for_read", spy)
+    monkeypatch.setattr(memory_ops, name, spy)
     return calls
+
+
+def _spy_resolver(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    return _spy(monkeypatch, "_resolve_block_for_read")
 
 
 # --- get_block: the selector is decided before any source is read --------------------
@@ -92,13 +96,48 @@ def test_get_block_refuses_a_symlinked_namespace_before_reading_it(uws: Path, mo
 # --- the namespace resolver ------------------------------------------------------------
 
 
-def test_the_namespace_resolver_refuses_a_symlinked_namespace(uws: Path) -> None:
+def test_the_namespace_resolver_refuses_a_symlinked_namespace_before_reading_it(uws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.mcp.tools.memory_ops import _resolve_block_in_namespace
 
-    assert _resolve_block_in_namespace(str(uws), "D-LAB-ACT", "lab")[0] is not None  # positive control
+    reads = _spy(monkeypatch, "_read_direct_source")
+    assert _resolve_block_in_namespace(str(uws), "D-LAB-ACT", "lab")[0] is not None and reads, "positive control"
     _symlink_lab_to_bob(uws)
+    reads.clear()
     block, _where = _resolve_block_in_namespace(str(uws), "D-BOB-ACT", "lab")
-    assert block is None, block
+    assert block is None and reads == [], (block, reads)
+
+
+def test_the_namespace_resolver_never_lists_a_namespace_outside_the_workspace(
+    uws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mind_mem.mcp.tools.memory_ops import _resolve_block_in_namespace
+
+    _w(tmp_path / "outside", "lab/decisions/DECISIONS.md", _blk("D-OUT-ACT", "zqOUTSIDEcanary"))
+    os.symlink(tmp_path / "outside", uws / "team", target_is_directory=True)
+    listed = _spy(monkeypatch, "discover_corpus_files")
+    assert _resolve_block_in_namespace(str(uws), "D-LAB-ACT", "lab")[0] is not None and listed, "positive control"
+    listed.clear()
+    block, _where = _resolve_block_in_namespace(str(uws), "D-OUT-ACT", "team/lab")
+    assert block is None and listed == [], (block, listed)
+
+
+def test_the_store_resolver_drops_a_source_the_bound_caller_cannot_read(uws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.mcp.tools import memory_ops
+
+    rows = [{"_id": "D-LAB-ACT", "_source_file": "lab/decisions/DECISIONS.md"}, {"_id": "T-LAB-ACT", "_source_file": "lab/tasks/TASKS.md"}]
+
+    class _Store:
+        def get_all(self, active_only: bool = True) -> list[dict[str, Any]]:
+            return [dict(r) for r in rows]
+
+    monkeypatch.setattr(memory_ops, "_is_markdown_backend", lambda _ws: False)
+    monkeypatch.setattr(memory_ops, "get_block_store", lambda _ws: _Store())
+    _grant_eve(uws, "lab/decisions")
+    with use_workspace(str(uws)), bind_current_agent("eve"):
+        granted, where = memory_ops._resolve_block_in_namespace(str(uws), "D-LAB-ACT", "lab")
+        denied, _where = memory_ops._resolve_block_in_namespace(str(uws), "T-LAB-ACT", "lab")
+    assert granted is not None and where == "store", "positive control: eve reads lab/decisions from the store"
+    assert denied is None, denied
 
 
 def test_the_namespace_resolver_drops_a_file_the_bound_caller_cannot_read(uws: Path) -> None:
