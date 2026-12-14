@@ -18,16 +18,15 @@ transcript is a dedup skip that prints nothing to write.
 
 from __future__ import annotations
 
-import builtins
 import hashlib
 import io
 import json
-import os
 import random
 import sys
 from typing import Any
 
 import pytest
+from _open_audit import OpenAudit
 from _transcript_reference import reference_read
 
 from mind_mem import bootstrap_corpus, session_summarizer
@@ -136,31 +135,13 @@ def test_the_bootstrap_opens_each_transcript_once(dry_run, tmp_path, monkeypatch
     workspace = str(tmp_path / "ws")
     init(workspace)
     transcripts = [_transcript(tmp_path, f"t{k}.jsonl", k) for k in range(2)]
-    opens: dict[str, int] = dict.fromkeys(transcripts, 0)
-    real_open, real_os_open = builtins.open, os.open
-
-    def count(file: Any) -> None:
-        if not isinstance(file, int) and os.path.abspath(os.fsdecode(file)) in opens:
-            opens[os.path.abspath(os.fsdecode(file))] += 1
-
-    def spy_open(file: Any, *args: Any, **kwargs: Any) -> Any:
-        count(file)
-        return real_open(file, *args, **kwargs)
-
-    def spy_os_open(file: Any, *args: Any, **kwargs: Any) -> Any:
-        count(file)
-        return real_os_open(file, *args, **kwargs)
-
     monkeypatch.setattr(bootstrap_corpus, "find_recent_transcripts", lambda days: list(transcripts))
     entity_text: list[str] = []
-    with monkeypatch.context() as patch:
-        patch.setattr(builtins, "open", spy_open)
-        patch.setattr(io, "open", spy_open)
-        patch.setattr(os, "open", spy_os_open)
+    with OpenAudit(transcripts) as audit:  # an audit hook: every way to open a file counts
         found, detected, _, summaries = bootstrap_corpus._phase_transcripts(
             workspace, dry_run=dry_run, max_transcripts=0, today="2026-01-01", entity_text=entity_text, out=io.StringIO()
         )
-    assert opens == dict.fromkeys(transcripts, 1), opens
+    assert audit.opens == dict.fromkeys(transcripts, 1), audit.opens
     assert (found, summaries) == (2, 2) and detected == 8
     assert [("V0-0" in t, "V1-0" in t) for t in entity_text] == [(True, False), (False, True)]
 

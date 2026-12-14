@@ -4,13 +4,12 @@
 A summary that parses the transcript in one read and hashes it in another can
 record the digest of content it never summarised, when the file changes in
 between. Its dedup key then misses the next summary of the summarised content.
-The hook below gives every later read of the transcript a new version of the
-file, so a second read is visible whatever function makes it.
+The audit hook below gives every later open of the transcript a new version of
+the file, so a second read is visible whatever function makes it.
 """
 
 from __future__ import annotations
 
-import builtins
 import hashlib
 import inspect
 import io
@@ -21,6 +20,7 @@ import sys
 from typing import Any
 
 import pytest
+from _open_audit import OpenAudit
 
 from mind_mem import bootstrap_corpus, governance_gate, session_summarizer
 from mind_mem.init_workspace import init
@@ -47,22 +47,11 @@ def _blocks(workspace: str) -> list[str]:
     return re.findall(r"^\[SESS-\d{8}-\d{3}\].*?(?=^---$)", text, re.M | re.S)
 
 
-def _new_version_on_each_reread(monkeypatch: pytest.MonkeyPatch, target: str) -> list[int]:
-    """Before the k-th read-open of *target* (k >= 2), write version k - 1 over it."""
-    reads: list[int] = []
-    real_open = builtins.open
-
-    def spy_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
-        if not isinstance(file, int) and os.path.abspath(os.fsdecode(file)) == target and "r" in mode and "+" not in mode:
-            reads.append(1)
-            if len(reads) >= 2:
-                with real_open(target, "wb") as handle:
-                    handle.write(_content(len(reads) - 1))
-        return real_open(file, mode, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "open", spy_open)
-    monkeypatch.setattr(io, "open", spy_open)
-    return reads
+def _new_version_on_reread(path: str, count: int) -> None:
+    """Before the k-th open of the transcript (k >= 2), write version k - 1 over it."""
+    if count >= 2:
+        with open(path, "wb") as handle:
+            handle.write(_content(count - 1))
 
 
 def _summarise(entry: str, workspace: str, transcript: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -81,9 +70,9 @@ def test_the_block_hash_is_the_digest_of_the_summarised_bytes(entry, tmp_path, m
     init(workspace)
     with open(transcript, "wb") as handle:
         handle.write(_content(0))
-    with monkeypatch.context() as patch:
-        reads = _new_version_on_each_reread(patch, transcript)
-        _summarise(entry, workspace, transcript, patch)
+    with OpenAudit([transcript], on_open=_new_version_on_reread) as audit:  # every way to open a file counts
+        _summarise(entry, workspace, transcript, monkeypatch)
+    reads = audit.opens[transcript]
     assert reads, "the summary never read the transcript"
     [block] = _blocks(workspace)
     recorded = re.search(r"^TranscriptHash: (\w+)$", block, re.M)
@@ -93,7 +82,7 @@ def test_the_block_hash_is_the_digest_of_the_summarised_bytes(entry, tmp_path, m
     version = int(summarised[0])
     assert recorded.group(1) == _digest(_content(version)), (
         f"the block summarises version {version} but records the digest of other bytes",
-        {v: _digest(_content(v)) for v in range(len(reads))},
+        {v: _digest(_content(v)) for v in range(reads)},
         block,
     )
 
@@ -184,9 +173,8 @@ def test_a_summary_of_older_bytes_is_written_after_one_of_newer_bytes(tmp_path) 
 def test_every_recorded_hash_is_the_digest_of_the_summarised_bytes(entry, tmp_path, monkeypatch) -> None:
     """The admission metadata and the bootstrap block id use the one-read digest, as the block does."""
     workspace, transcript = _workspace(tmp_path)
-    with monkeypatch.context() as patch:
+    with monkeypatch.context() as patch, OpenAudit([transcript], on_open=_new_version_on_reread):
         admissions = _admissions(patch)
-        _new_version_on_each_reread(patch, transcript)
         _summarise(entry, workspace, transcript, patch)
     [block] = _blocks(workspace)
     want = _digest(_content(int(re.findall(r"Version(\d+)", block)[0])))
@@ -199,8 +187,7 @@ def test_every_recorded_hash_is_the_digest_of_the_summarised_bytes(entry, tmp_pa
 def test_the_bootstrap_dry_run_prints_the_digest_of_the_summarised_bytes(tmp_path, monkeypatch, capsys) -> None:
     workspace, transcript = _workspace(tmp_path)
     monkeypatch.setattr(bootstrap_corpus, "find_recent_transcripts", lambda days: [transcript])
-    with monkeypatch.context() as patch:
-        _new_version_on_each_reread(patch, transcript)
+    with OpenAudit([transcript], on_open=_new_version_on_reread):
         bootstrap_corpus._phase_transcripts(
             workspace, dry_run=True, max_transcripts=0, today="2026-01-01", entity_text=[], out=io.StringIO()
         )
@@ -215,11 +202,10 @@ def test_with_no_hash_given_the_transcript_is_hashed_in_one_read(tmp_path, monke
     """The fallback for callers whose messages do not come from the file reads it once, for every record."""
     workspace, transcript = _workspace(tmp_path)
     messages = parse_transcript(transcript)
-    with monkeypatch.context() as patch:
+    with monkeypatch.context() as patch, OpenAudit([transcript], on_open=_new_version_on_reread) as audit:
         admissions = _admissions(patch)
-        reads = _new_version_on_each_reread(patch, transcript)
         assert session_summarizer.write_summary(workspace, transcript, messages)
-    assert len(reads) == 1, f"write_summary read the transcript {len(reads)} times"
+    assert audit.opens[transcript] == 1, f"write_summary opened the transcript {audit.opens[transcript]} times"
     [block] = _blocks(workspace)
     assert re.search(r"^TranscriptHash: (\w+)$", block, re.M).group(1) == _digest(_content(0))  # type: ignore[union-attr]
     assert [a["metadata"]["transcript_hash"] for a in admissions] == [_digest(_content(0))]
