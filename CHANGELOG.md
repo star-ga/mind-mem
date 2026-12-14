@@ -93,6 +93,16 @@ All notable changes to MIND-Mem are documented in this file.
   in every form the Markdown parser gives: a scalar, a comma list, a `- <id>` list (also
   after a scalar), ids split by spaces, tabs or a continuation line, an inline `[a, b]`
   list with or without quotes, and the earlier value of a repeated key.
+  The closure reads every corpus a user tool or resource serves: the root corpus and,
+  on a Markdown-family backend, `shared/`, each `agents/<id>/` and each declared custom
+  namespace. Each tombstone is written through the store of the namespace that holds
+  the block. The erase fails closed: a corpus that cannot be read, or a held copy that
+  cannot be tombstoned (ciphertext under a namespace root, a copy outside the canonical
+  file a write reaches, two copies in one corpus), refuses the delete before its
+  authorisation row, and a copy that cannot be read or written when the tombstones are
+  written stops the scope before the source delete. The authorisation row names the
+  namespace of each tombstone, and names apart an id that only an edge reaches and no
+  corpus holds. A failed late tombstone pass still records the removal of the source.
   No apply op removes a block today, so no apply reaches the delete scope; a tombstone
   write made inside an apply's op span would be in its undo journal.
   Every derivation producer names its sources in `DerivedFrom` inside the governed write:

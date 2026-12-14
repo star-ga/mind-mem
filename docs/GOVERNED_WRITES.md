@@ -143,6 +143,19 @@ lifts a tombstone. No apply op removes a block today, so no apply reaches the de
 and there is no apply erase-then-rollback path. A tombstone write made inside an apply's op
 span goes into its undo journal like any other store write.
 
+**The closure reads every served corpus and fails closed.** The walk reads the root corpus
+and, on a Markdown-family backend, `shared/`, each `agents/<id>/` and each declared custom
+namespace: the corpora a user tool or resource serves. Each tombstone is written through
+the store of the namespace that holds the block, and the authorisation row names that
+namespace. A corpus that cannot be read, or a held copy that cannot be tombstoned
+(ciphertext under a namespace root, a copy outside the canonical file a write reaches, two
+copies in one corpus), refuses the whole delete before the authorisation row: nothing is
+written or removed, and the refusal names the block and the reason. A copy that can no
+longer be read or written when the tombstones are written stops the scope before the
+source delete. An id that only an edge reaches and no corpus holds is not a block: the row
+names it apart from the tombstones, so every tombstone it names was written. A late
+tombstone pass that fails after the source went still records the removal.
+
 Every producer that writes a block from corpus text names its sources in `DerivedFrom`, inside
 the governed write of that block: recompaction proposals, relation signals, contradiction and
 drift findings, dream-cycle entity stubs and entity-ingest signals. A producer that mines raw
@@ -152,7 +165,9 @@ tombstoned block is never derived again under a new id.
 *Accepted risk.* `add_block_edge` is a USER-scope door, so a caller can add a `derived_from`
 edge from any block to a source; an erase of that source then withholds that block. The edge
 write has its own admission row, the effect is bounded by the ceiling, and an admin status
-write reverses it.
+write reverses it. Because an erase fails closed, such an edge from a block that cannot be
+tombstoned (for example an id with no canonical file) also stops the erase of its source,
+and the refusal names that block.
 
 ## Restores
 

@@ -48,7 +48,8 @@ block today (the apply op set has no delete), so no apply reaches this scope.
 add a ``derived_from`` edge from any block to a source, and an erase of
 that source then withholds the block. The effect is attributed (the edge
 has its own admission row), reversible by an admin status write, and
-bounded by the ceiling.
+bounded by the ceiling. Such an edge from a block that cannot be tombstoned
+also stops the erase, and the refusal names that block.
 """
 
 from __future__ import annotations
