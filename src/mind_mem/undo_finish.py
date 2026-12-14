@@ -21,6 +21,11 @@ call :func:`finish_undone` after the undo ran. It returns ``(ok, message)``:
   receipt write raised has ``rolled_back`` already). Up to 5.0.4 it only
   closed, and the receipt said ``in_progress`` for good.
 
+A journal whose snapshot folder is gone is never sealed or reported closed:
+nothing is written, the result is ``(False, why)`` naming the snapshot, and
+the journal stays pending. A receipt that is gone after an op ran is named
+like a proposal that is not on file (no retry can write it).
+
 A proposal that is not on file, or none named, is one rule at both doors
 (:func:`mind_mem.rollback_finish.mark_rolled_back`): no retry can write its
 status, so the journal closes and the result is ``(False, why)`` naming it.
@@ -63,6 +68,20 @@ def _undo_noted(receipt: str) -> bool:
 _UNDO_NOTE = "UNDO COMPLETED ("
 
 
+def _wrote(journal: Journal, result: Any) -> bool:
+    """The apply wrote a record (an op ran, so its receipt was written first); a precondition failure has none."""
+    return bool(journal.records or journal.created_files or result.ids or result.done or result.kept)
+
+
+def _snapshot_gone(ws: str, snap_id: str, snap_dir: str, named: str, name: str) -> str:
+    again = f"`mm apply-undo {ws} {snap_id}`"
+    keep = f"`mm wal-resolve {ws} {name} --keep-live`"
+    return (
+        f"the undo of {snap_id} ran{named}, but the snapshot folder of {snap_id} is missing ({snap_dir}), so its journal"
+        f" is not sealed and stays pending: put the folder back and run {again} again, or close the journal with {keep}"
+    )
+
+
 def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bool, str]:
     """Close one undone pending journal: ``(True, message)``, or ``(False, why it stays pending)`` with nothing sealed."""
     from .apply_engine import update_receipt
@@ -71,6 +90,8 @@ def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bo
     snap_dir = _snap_dir(ws, journal.snap_id)
     kept = sorted(result.kept) if result is not None else []
     named = f"; kept, because another writer wrote them: {_named(kept)}" if kept else ""
+    if not os.path.isdir(snap_dir):  # nothing is written: a journal is sealed into its snapshot, so it stays pending
+        return False, _snapshot_gone(ws, journal.snap_id, snap_dir, named, os.path.basename(path))
     if journal.header.get("door") == "rollback":
         return _rollback(ws, path, journal, snap_dir, named)
     state, lost = (MISSING, journal.failed) if journal.status == UNDONE and journal.failed else (WRITTEN, "")
@@ -83,7 +104,10 @@ def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bo
             stays = f"the undo stays pending and its journal open: run {retry} again"
             return False, f"the undo of {journal.snap_id} ran{named}, but {lost}; {stays}"
         receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
-        if os.path.isfile(receipt) and not _undo_noted(receipt):  # a raise leaves the journal open: a retry writes it once
+        if not os.path.isfile(receipt) and _wrote(journal, result):  # an op ran after its receipt was written: it is gone
+            gone = f"its receipt {receipt} is missing, so no undo record was appended"
+            state, lost = MISSING, f"{lost}; {gone}" if lost else gone
+        elif os.path.isfile(receipt) and not _undo_noted(receipt):  # a raise leaves the journal open: a retry writes it once
             lines = [f"{_UNDO_NOTE}{why}): {len(result.ids)} record(s){named}"]
             update_receipt(receipt, lines + ([f"PROPOSAL STATUS NOT WRITTEN: {lost}"] if lost else []), {}, "rolled_back")
     _close(path, snap_dir, UNDONE, **({"failed": lost} if state == MISSING else {}))  # last; a retry after a raise names it again

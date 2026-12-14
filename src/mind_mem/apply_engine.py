@@ -27,7 +27,7 @@ from typing import Any, Final, Optional
 
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
-from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
+from .apply_undo import commit_apply, restore_snapshot_journal
 from .apply_writes import with_kept_note, with_pending_note
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
@@ -42,6 +42,7 @@ from .block_store import (
 )
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
+from .failed_apply_undo import undo_failed_apply
 from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
@@ -2134,11 +2135,9 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     "snapshot restore. If files_touched is incomplete, workspace may be "
                     "inconsistent. Actually modified files: %s" % sorted(actually_modified_files)
                 )
-                done, reply = undo_failed_apply(
+                _done, reply = undo_failed_apply(  # the rollback belief is written there, once, with the rolled_back status
                     ws, snap_dir, receipt_path, post_report, delta, "Post-checks failed, rolled back", "rolled_back"
                 )
-                if done:  # the proposal says rolled_back; a pending undo leaves it deferred (or staged) and names mm apply-undo
-                    _record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
                 raise ApplyAborted(None, reply, stage=STAGE_POST_CHECK)
 
             # 6c. Record the proposal as applied — INSIDE the scope, and

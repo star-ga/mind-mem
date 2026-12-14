@@ -261,11 +261,22 @@ def pending(ws: str) -> list[str]:
     return sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(SUFFIX))
 
 
+class SnapshotMissing(FileNotFoundError):
+    """The snapshot folder a journal is sealed into is gone: the journal is not sealed and stays pending."""
+
+
 def seal(path: str, snap_dir: str) -> None:
-    """Move a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply."""
+    """Move a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply.
+
+    Raises :class:`SnapshotMissing` when the folder is gone and ``ValueError`` when the journal cannot be read: the
+    journal then stays in the WAL folder, named, and no caller reports it closed."""
+    name = os.path.basename(path)
+    if not os.path.isdir(snap_dir):
+        snap = os.path.basename(os.path.normpath(snap_dir))
+        raise SnapshotMissing(f"the snapshot folder of {snap} is missing ({snap_dir}), so the journal {name} is not sealed")
     journal = load(path)
     if journal is None:
-        return
+        raise ValueError(f"the journal {name} cannot be read, so it is not sealed")
     sealed = {
         "version": SEALED_VERSION,
         "status": journal.status,
@@ -282,6 +293,15 @@ def seal(path: str, snap_dir: str) -> None:
         os.fsync(handle.fileno())
     os.replace(tmp, os.path.join(snap_dir, SEALED))
     shutil.move(path, os.path.join(snap_dir, "UNDO_JOURNAL.jsonl"))  # kept, not deleted: the raw lines stay with the snapshot
+
+
+def held_snapshots(ws: str) -> set[str]:
+    """The snapshot ids the pending journals name (from the file name when a journal cannot be read): never removed."""
+    held = set()
+    for path in pending(ws):
+        journal = load(path)
+        held.add(journal.snap_id if journal is not None else os.path.basename(path)[: -len(SUFFIX)].split("-", 2)[-1])
+    return held
 
 
 def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:

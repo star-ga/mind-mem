@@ -6,7 +6,7 @@ its Postgres rows from :mod:`mind_mem.undo_journal_pg`) and calls
 :func:`mind_mem.record_undo.undo_records`. The order is always: window, plan,
 RESTORE admission scope with the plan's ids, execute, close.
 
-* :func:`undo_failed_apply` (``best_effort``): an op, post-check or status
+* :func:`mind_mem.failed_apply_undo.undo_failed_apply` (``best_effort``): an op, post-check or status
   write failed. When the undo cannot take its locks in time nothing is
   written: the journal stays ``undo_pending``, the receipt says
   ``restore_pending``, the proposal is ``deferred``, and the reply names
@@ -159,10 +159,12 @@ def pg_status(ws: str, snap_dir: str, status: str) -> None:
 
 
 def _close(journal_path: str, snap_dir: str, status: str, **extra: Any) -> None:
-    """``apply_status`` (Postgres), then the status line, then the seal: a journal is sealed after every write it records."""
+    """``apply_status`` (Postgres), then the status line, then the seal: a journal is sealed after every write it records.
+
+    A seal that cannot run (the snapshot folder is gone) raises: the journal stays pending and named, never closed."""
     pg_status(os.path.dirname(os.path.dirname(journal_path)), snap_dir, status)
     undo_journal.set_status(journal_path, status, **extra)
-    if status in (UNDONE, COMMITTED) and os.path.isdir(snap_dir):
+    if status in (UNDONE, COMMITTED):
         undo_journal.seal(journal_path, snap_dir)
 
 
@@ -202,70 +204,9 @@ def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
     journal, why = undo_journal.load_sealed(snap_dir)
     if journal is not None and journal.status == COMMITTED:
         raise RestoreRefused(f"the apply of {snap_id} is committed; undo it with rollback (all or nothing, per record)")
+    if journal is not None:  # its undo or rollback completed: nothing is pending
+        raise RestoreRefused(f"the journal of {snap_id} is closed with status {journal.status}; no undo is pending")
     raise RestoreRefused(f"{why}; for an explicit rewind of the whole snapshot call apply_engine.rewind_snapshot")
-
-
-def _status_lost(state: dict[str, Any], status: str, reason: str) -> str:
-    """Set the running apply's proposal to *status*: ``""``, or the reply note when it did not persist."""
-    from . import proposal_status
-
-    pid = str(state.get("proposal_id") or "")
-    if proposal_status._mark_proposal_status(str(state.get("source_file") or ""), pid, status, reason=reason):
-        return ""
-    return f"; the proposal status {status} of {pid} was not written"
-
-
-def _no_journal(ws: str, snap_dir: str, receipt_path: str | None, delta: dict[str, Any], path: str) -> str:
-    """An empty or unreadable undo journal: nothing can be undone. The receipt says so; the reply names the journal."""
-    from .apply_engine import update_receipt
-
-    what = f"its undo journal {os.path.basename(path)} is empty or unreadable" if path else "it has no undo journal"
-    if receipt_path:
-        update_receipt(receipt_path, [f"RESTORE NOT RUN: {what}"], delta, "restore_pending")
-    settle = f"`mm wal-status {ws}` names it; check the records against snapshot {snap_dir}"
-    return f"Apply failed and its undo did NOT run: {what}, so the apply's writes are still in place; {settle}"
-
-
-def undo_failed_apply(
-    ws: str,
-    snap_dir: str,
-    receipt_path: str | None,
-    report: list[str],
-    delta: dict[str, Any],
-    message: str,
-    final_status: str = "",
-) -> tuple[bool, str]:
-    """Undo the running apply after a failure: ``(True, message)``, or ``(False, reply)`` when the undo did not complete.
-
-    *final_status*, the proposal status, when given, is written first, then the receipt, then the journal closes; when it
-    does not persist the journal stays ``undo_pending`` and the reply names ``mm apply-undo``, which completes it."""
-    from .apply_engine import update_receipt
-    from .rollback_rows import _APPLY
-
-    state = _APPLY.get() or {}
-    path = str(state.get("journal") or "")
-    journal = undo_journal.load(path) if path else None
-    if journal is None:  # the undo cannot run: never reported as done
-        return False, _no_journal(ws, snap_dir, receipt_path, delta, path)
-    try:
-        _undo(ws, journal, snap_dir, BEST_EFFORT, "RESTORE", "apply_engine")
-    except UndoWindowBusy as busy:
-        _close(path, snap_dir, UNDO_PENDING)
-        if receipt_path:
-            update_receipt(receipt_path, [f"RESTORE NOT RUN: {busy}"], delta, "restore_pending")
-        why = f"its failed apply's undo is pending; run mm apply-undo <workspace> {os.path.basename(snap_dir)}"
-        return False, busy_reply(snap_dir, busy) + _status_lost(state, "deferred", why)
-    lost = _status_lost(state, final_status, "") if final_status else ""
-    if lost:  # the receipt says what is true: the records are put back, the proposal status is not
-        if receipt_path:
-            update_receipt(receipt_path, [*report, f"PROPOSAL STATUS NOT WRITTEN: {final_status}"], delta, "undo_pending")
-        _close(path, snap_dir, UNDO_PENDING)
-        retry = f"`mm apply-undo {ws} {os.path.basename(os.path.normpath(snap_dir))}`"
-        return False, f"{message}{lost}; the undo journal stays pending until {retry} completes it"
-    if receipt_path:  # every record the journal names is written before it closes
-        update_receipt(receipt_path, report, delta, "rolled_back")
-    _close(path, snap_dir, UNDONE)
-    return True, message
 
 
 def _journal_of(ws: str, snap_id: str) -> str | None:

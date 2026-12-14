@@ -56,6 +56,7 @@ from .lifecycle_evidence import ARCHIVE_VERB as LIFECYCLE_ARCHIVE_VERB
 from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .undo_journal import held_snapshots
 
 _log = get_logger("compaction")
 
@@ -319,7 +320,7 @@ def cleanup_snapshots(ws: str, days: int = 30, dry_run: bool = False) -> list[st
     """Remove snapshot directories older than `days`.
 
     Snapshots are in intelligence/applied/<timestamp>/. Each contains
-    APPLY_RECEIPT.md and a full workspace copy. Old ones can be large.
+    APPLY_RECEIPT.md and a workspace copy; one that a pending undo journal names is kept.
     """
     cleaned: list[str] = []
     applied_dir = os.path.join(ws, "intelligence", "applied")
@@ -327,25 +328,24 @@ def cleanup_snapshots(ws: str, days: int = 30, dry_run: bool = False) -> list[st
         return cleaned
 
     cutoff = datetime.now() - timedelta(days=days)
-
+    held = held_snapshots(ws)  # read first: a pending undo journal is sealed into its snapshot, so that one is kept
     for entry in os.listdir(applied_dir):
         snap_path = os.path.join(applied_dir, entry)
         if not os.path.isdir(snap_path):
             continue
-
-        # Parse timestamp from directory name (YYYYMMDD-HHMMSS)
-        try:
+        try:  # the directory name is the timestamp (YYYYMMDD-HHMMSS)
             snap_dt = datetime.strptime(entry, "%Y%m%d-%H%M%S")
         except ValueError:
             continue
-
-        if snap_dt < cutoff:
-            if dry_run:
-                cleaned.append(f"[dry-run] Would remove snapshot {entry}")
-            else:
-                shutil.rmtree(snap_path, ignore_errors=True)
-                cleaned.append(f"Removed snapshot {entry}")
-
+        if snap_dt >= cutoff:
+            continue
+        if entry in held:
+            cleaned.append(f"Kept snapshot {entry}: a pending undo journal names it")
+        elif dry_run:
+            cleaned.append(f"[dry-run] Would remove snapshot {entry}")
+        else:
+            shutil.rmtree(snap_path, ignore_errors=True)
+            cleaned.append(f"Removed snapshot {entry}")
     return cleaned
 
 
