@@ -278,3 +278,32 @@ def test_an_operator_rollback_whose_close_raises_after_the_move_says_the_journal
     assert undo_journal.pending(ws) == [], "positive control: the close did not move the journal"
     assert ok is False and "ROLLBACK INCOMPLETE" in out and "its journal is closed" in out, out[-1500:]
     assert "planted" in err.getvalue() and "stays pending" not in err.getvalue(), err.getvalue()[-1500:]
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_crashed_rollback_of_a_missing_proposal_names_it_when_its_close_raises(ws, monkeypatch) -> None:
+    pid, snap = _committed(ws, monkeypatch)
+    _stopped_rollback(ws, snap)
+    _erase(ws, pid)
+    calls: list[tuple[str, list[str]]] = []
+    with monkeypatch.context() as patch:
+        _pg_raises(patch, "rolled_back", calls)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            ok, reply = wal_resolve.apply_undo(ws, snap)
+    assert calls, "positive control: no apply_status write ran"
+    assert ok is False and f"proposal {pid} was not found" in reply and "planted" in reply, reply
+    assert "stays pending" in reply and _journal_status(ws) == ["undone"], reply
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_the_replay_closes_an_undone_failed_apply_without_a_second_undo(ws, monkeypatch) -> None:
+    from test_undo_operator_steps import _undo_window_held
+
+    _pid, snap = _busy_failed_apply(ws, monkeypatch)
+    with monkeypatch.context() as patch:
+        _seal_raises_once(patch)
+        ok, reply = wal_resolve.apply_undo(ws, snap)
+    assert ok is False and _journal_status(ws) == ["undone"], "positive control: the seal did not raise after the status line"
+    with _undo_window_held(ws):  # a second undo would wait for this window and keep the journal pending
+        settled, still = apply_undo.replay_pending(ws)
+    assert (settled, still) == (1, []) and undo_journal.pending(ws) == [], still
