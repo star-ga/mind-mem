@@ -43,13 +43,13 @@ door body is done, a block derived from the sources after the plan was frozen
 Tombstone writes made inside an apply's op span go through the store's
 write path, so the apply's undo journal captures them. No apply op removes a
 block today (the apply op set has no delete), so no apply reaches this scope.
+An undo withdraws the records that an apply created, and it does not reach
+their derived blocks yet.
 
-**Accepted risk.** ``add_block_edge`` is a USER-scope door. A caller can
-add a ``derived_from`` edge from any block to a source, and an erase of
-that source then withholds the block. The effect is attributed (the edge
-has its own admission row), reversible by an admin status write, and
-bounded by the ceiling. Such an edge from a block that cannot be tombstoned
-also stops the erase, and the refusal names that block.
+**Edge writers.** The MCP door ``add_block_edge`` is admin scope (``ADMIN_TOOLS``).
+The other writers are the operator CLI and the importer's wikilink pass (kind
+``cites`` only), so no USER-scope caller can change a closure. An admin edge
+from a block that cannot be tombstoned stops the erase, and the refusal names it.
 """
 
 from __future__ import annotations
@@ -222,7 +222,7 @@ def _field_index(blocks: Iterable[Mapping[str, Any]]) -> dict[str, set[str]]:
 
 
 def _edge_index(workspace: str) -> dict[str, set[str]]:
-    """``source id -> ids with a typed derived_from edge to it``. Read-only; no index file means no edges."""
+    """``source id -> ids with a derived_from edge to it``, by ``kind`` or by the ``derives`` custody flag. Read-only."""
     from .retrieval_graph import _db_path
 
     path = _db_path(workspace)
@@ -236,7 +236,8 @@ def _edge_index(workspace: str) -> dict[str, set[str]]:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")} if "co_retrieval" in tables else set()
             if "kind" not in columns:
                 return {}
-            for derived, source in conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?", (EDGE_KIND,)):
+            custody = " OR derives = 1" if "derives" in columns else ""  # no backfill: a row older than the column reads by kind
+            for derived, source in conn.execute(f"SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?{custody}", (EDGE_KIND,)):
                 index.setdefault(str(source), set()).add(str(derived))
         finally:
             conn.close()
@@ -289,6 +290,7 @@ def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] |
     """
     from .derivation_corpora import corpora, corpus_copies, unwritable
 
+    # shortcut: two full corpus reads per erase scope (plan and late pass); upgrade by a new ruling when a measured erase is over budget.
     blocks, copies = corpus_copies(corpora(workspace))
     reached = {bid: rel for bid, rel in derivation_closure(workspace, sources, blocks).items() if bid not in (known or {})}
     held = {bid: rel for bid, rel in reached.items() if bid in copies}

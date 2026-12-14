@@ -141,7 +141,17 @@ seam that admits by id (searchable rows, released withheld rows, the served bloc
 A door delete has no undo; a new derivation (a new id) or an admin governed status write
 lifts a tombstone. No apply op removes a block today, so no apply reaches the delete scope
 and there is no apply erase-then-rollback path. A tombstone write made inside an apply's op
-span goes into its undo journal like any other store write.
+span goes into its undo journal like any other store write. An undo withdraws the records
+that an apply created, and it does not reach their derived blocks yet: no rollback reaches
+a derived block.
+
+**An edge reaches the closure whatever kind its pair held first.** The edge table keeps one
+row per `(src, dst)` pair and its `kind` is set once, so a `derived_from` call on a pair that
+already held `supports`, `cites` or `contradicts` kept the first kind. A set-once `derives`
+column now records each `derived_from` call, the first kind stays, and the closure reads
+`kind = 'derived_from' OR derives = 1` (a row older than the column reads by its kind). A
+`derived_from` call made before this column, on a pair that held another typed kind, is not
+in the table; its admission row in the chain holds the triple.
 
 **The closure reads every served corpus and fails closed.** The walk reads the root corpus
 and, on a Markdown-family backend, `shared/`, each `agents/<id>/` and each declared custom
@@ -162,12 +172,26 @@ drift findings, dream-cycle entity stubs and entity-ingest signals. A producer t
 Markdown reads admitted blocks only (`mind_mem.derivation_sources`), so the text of a
 tombstoned block is never derived again under a new id.
 
-*Accepted risk.* `add_block_edge` is a USER-scope door, so a caller can add a `derived_from`
-edge from any block to a source; an erase of that source then withholds that block. The edge
-write has its own admission row, the effect is bounded by the ceiling, and an admin status
-write reverses it. Because an erase fails closed, such an edge from a block that cannot be
-tombstoned (for example an id with no canonical file) also stops the erase of its source,
-and the refusal names that block.
+**Edge writers.** The MCP door `add_block_edge` is admin scope (`ADMIN_TOOLS`); a USER-scope
+call is denied and writes nothing. The other writers are the operator CLI and the importer's
+wikilink pass (kind `cites` only), so no USER-scope caller can change a closure. The caller
+that writes edges and the caller that erases are one trust class, so the fail-closed refusal
+stays, with no override: an admin edge from a block that cannot be tombstoned (for example
+an id with no canonical file) stops the erase of its source, and the refusal names that block.
+
+**Remedy for each refusal.** The operator acts, then runs the erase again:
+
+| refusal | operator remedy |
+|---|---|
+| closure above the ceiling (names the count) | raise `derivation_closure.max_closure` in `mind-mem.json` |
+| a corpus or the edge table cannot be read | repair the named file or index, so that it reads |
+| a copy outside its canonical file, or two copies in one corpus (names the block) | repair the named copy: move it to its canonical file, or remove the second copy |
+| a copy that vanished or cannot be written at tombstone time (names the block) | repair the named copy, so that it can be read and written |
+| a copy under a ciphertext namespace root (names the block) | no remedy exists yet; the erase of that source stays refused |
+
+**Cost.** An erase reads every served corpus two times: once for the plan and once for the
+late pass. A batch reads them two times for all its ids, and a retire delete reads none. No
+time is given here: a time is stated only with the command and the corpus size that gave it.
 
 ## Restores
 
