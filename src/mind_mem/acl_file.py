@@ -14,27 +14,33 @@ invalid, because a skipped entry would let its agent take the ``*`` grant.
 
 from __future__ import annotations
 
-import copy
 import enum
 import errno
 import json
 import os
-import tempfile
+import secrets
+import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any
 
 ACL_FILENAME = "mind-mem-acl.json"
 
-DEFAULT_ACL: dict[str, Any] = {
-    "default_policy": "read",
-    "agents": {"*": {"namespaces": ["shared"], "write": [], "read": ["shared"]}},
-}
+#: The ACL of a workspace with no file. Read-only at every level: :func:`default_acl` gives a mutable copy.
+DEFAULT_ACL: Mapping[str, Any] = MappingProxyType(
+    {
+        "default_policy": "read",
+        "agents": MappingProxyType({"*": MappingProxyType({"namespaces": ("shared",), "write": (), "read": ("shared",)})}),
+    }
+)
 
-#: What an INVALID file grants a bound caller: nothing.
-DENY_ALL_ACL: dict[str, Any] = {"default_policy": "deny", "agents": {}}
+#: What an INVALID file grants a bound caller: nothing. Read-only, like :data:`DEFAULT_ACL`.
+DENY_ALL_ACL: Mapping[str, Any] = MappingProxyType({"default_policy": "deny", "agents": MappingProxyType({})})
 
-#: Mode of an ACL file that ``init`` creates: a server that runs under another account still reads it.
-ACL_FILE_MODE = 0o644
+#: Create mode before the umask, as ``open(path, "w")``: the operator's umask decides who reads the file.
+_CREATE_MODE = 0o666
+_TMP_ATTEMPTS = 16
 
 _POLICIES = ("read", "deny")
 _POLICY_LISTS = ("namespaces", "write", "read")
@@ -53,6 +59,20 @@ class AclLoad:
     state: AclState
     acl: dict[str, Any] = field(default_factory=dict)
     reason: str = ""
+
+
+def _thaw(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw(item) for item in value]
+    return value
+
+
+def default_acl() -> dict[str, Any]:
+    """A fresh, mutable copy of :data:`DEFAULT_ACL` that shares no object with it."""
+    fresh: dict[str, Any] = _thaw(DEFAULT_ACL)
+    return fresh
 
 
 def acl_path(workspace: str) -> str:
@@ -100,24 +120,42 @@ def load_acl_file(workspace: str) -> AclLoad:
     """Read the workspace ACL file once. Never raises."""
     path = acl_path(workspace)
     if not _present(path):
-        return AclLoad(AclState.ABSENT, copy.deepcopy(DEFAULT_ACL))
+        return AclLoad(AclState.ABSENT, default_acl())
     try:
         with open(path, "r", encoding="utf-8") as handle:
             acl = json.load(handle)
     except (OSError, ValueError, RecursionError) as exc:
-        return AclLoad(AclState.INVALID, copy.deepcopy(DENY_ALL_ACL), f"unreadable: {type(exc).__name__}")
+        return AclLoad(AclState.INVALID, _thaw(DENY_ALL_ACL), f"unreadable: {type(exc).__name__}")
     reason = validation_error(acl)
     if reason:
-        return AclLoad(AclState.INVALID, copy.deepcopy(DENY_ALL_ACL), reason)
+        return AclLoad(AclState.INVALID, _thaw(DENY_ALL_ACL), reason)
     return AclLoad(AclState.VALID, acl)
 
 
-def _create_exclusive(path: str, text: str) -> None:
-    """Create *path* with *text*; ``FileExistsError`` when anything occupies it."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, ACL_FILE_MODE)
+def _create_exclusive(path: str, text: str, *, sync: bool = False) -> None:
+    """Create *path* with *text* under the process umask; ``FileExistsError`` when anything occupies it."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), _CREATE_MODE)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(text)
-    os.chmod(path, ACL_FILE_MODE)  # the create mode passes through the umask
+        if sync:
+            handle.flush()
+            os.fsync(handle.fileno())
+
+
+def _write_temp(workspace: str, text: str) -> str:
+    """A complete, synced temp file next to the ACL path (mode from the umask, like the final file)."""
+    for _ in range(_TMP_ATTEMPTS):
+        tmp = os.path.join(workspace, f".mind-mem-acl-{secrets.token_hex(8)}.tmp")
+        try:
+            _create_exclusive(tmp, text, sync=True)
+        except FileExistsError:
+            continue
+        except BaseException:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
+            raise
+        return tmp
+    raise FileExistsError(errno.EEXIST, "no free temp name for the ACL file", workspace)
 
 
 def create_acl_file(workspace: str, acl: dict[str, Any]) -> bool:
@@ -129,13 +167,8 @@ def create_acl_file(workspace: str, acl: dict[str, Any]) -> bool:
     """
     path = acl_path(workspace)
     text = json.dumps(acl, indent=2)
-    fd, tmp = tempfile.mkstemp(prefix=".mind-mem-acl-", suffix=".tmp", dir=workspace)
+    tmp = _write_temp(workspace, text)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(tmp, ACL_FILE_MODE)
         try:
             os.link(tmp, path)
         except FileExistsError:
@@ -150,6 +183,35 @@ def create_acl_file(workspace: str, acl: dict[str, Any]) -> bool:
                 return False
     finally:
         os.unlink(tmp)
+    return True
+
+
+_logged_invalid: set[tuple[str, str, tuple[int, ...]]] = set()
+_logged_invalid_lock = threading.Lock()
+_LOGGED_INVALID_MAX = 1024
+
+
+def _entry_signature(path: str) -> tuple[int, ...]:
+    """What tells two contents at *path* apart without reading it: kind, inode, size, mtime."""
+    try:
+        st = os.lstat(path)
+    except OSError as exc:
+        return (-1, exc.errno or 0)
+    return (st.st_mode, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+
+
+def first_report_of_invalid(workspace: str, loaded: AclLoad) -> bool:
+    """True once per distinct INVALID state of *workspace*: same entry, same reason reports once."""
+    if loaded.state is not AclState.INVALID:
+        return False
+    path = acl_path(os.path.abspath(workspace))
+    key = (path, loaded.reason, _entry_signature(path))
+    with _logged_invalid_lock:
+        if key in _logged_invalid:
+            return False
+        if len(_logged_invalid) >= _LOGGED_INVALID_MAX:
+            _logged_invalid.clear()  # bounded: a long run with many states logs a state again, never grows
+        _logged_invalid.add(key)
     return True
 
 

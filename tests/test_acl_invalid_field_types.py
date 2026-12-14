@@ -101,7 +101,7 @@ def test_one_wrong_type_makes_the_file_invalid(ws: Path, state: str) -> None:
     _write(ws, STATES[state])
     loaded = acl_file.load_acl_file(str(ws))
     assert loaded.state is acl_file.AclState.INVALID and loaded.reason
-    assert loaded.acl == acl_file.DENY_ALL_ACL
+    assert loaded.acl == {"default_policy": "deny", "agents": {}}
     assert read_authz.namespace_acl_configured(str(ws)) is True
 
 
@@ -123,3 +123,32 @@ def test_the_state_needs_its_own_field_check(ws: Path, state: str, probe: str, m
     except TypeError:
         return  # the unchecked value broke the probe: also not a deny
     assert opened not in (False, [])
+
+
+# Every field is optional: an absent field is not a wrong type. Each row is VALID and gives eve the
+# answer that origin/main gives (measured). A loader that requires the field would deny or mark it invalid.
+SHARED = ["shared/decisions/DECISIONS.md"]
+BOTH = [*SHARED, "agents/eve/decisions/DECISIONS.md"]
+OPTIONAL: dict[str, tuple[object, tuple[bool, bool, list[str]], bool]] = {
+    "no-fields": ({}, (True, False, SHARED), False),
+    "no-agents-read": ({"default_policy": "read"}, (True, False, SHARED), False),
+    "no-agents-deny": ({"default_policy": "deny"}, (False, False, []), True),
+    "no-default_policy": ({"agents": {"eve": EVE}}, (True, True, BOTH), True),
+    "policy-read-only": ({"agents": {"eve": {"read": ["shared"]}}}, (True, False, []), True),
+    "policy-write-only": ({"agents": {"eve": {"write": ["agents/eve"]}}}, (False, True, []), True),
+    "policy-namespaces-only": ({"agents": {"eve": {"namespaces": ["shared"]}}}, (False, False, []), True),
+    "policy-empty": ({"agents": {"eve": {}}}, (False, False, []), True),
+}
+
+
+@pytest.mark.parametrize("state", OPTIONAL)
+def test_an_absent_field_is_valid_and_keeps_its_meaning(ws: Path, state: str) -> None:
+    acl, expected, configured = OPTIONAL[state]
+    _write(ws, acl)
+    loaded = acl_file.load_acl_file(str(ws))
+    assert (loaded.state, loaded.reason) == (acl_file.AclState.VALID, "")
+    assert acl_file.validation_error(acl) == ""
+    assert read_authz.namespace_acl_configured(str(ws)) is configured
+    ns = NamespaceManager(str(ws), agent_id="eve")
+    listing = [Path(path).relative_to(ws).as_posix() for path in ns.resolve_corpus_paths("decisions/DECISIONS.md")]
+    assert (_can_read(ns), _can_write(ns), listing) == expected

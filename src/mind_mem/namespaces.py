@@ -42,14 +42,14 @@ Usage:
 
 from __future__ import annotations
 
-import copy
 import fnmatch
 import os
 import posixpath
 import re
 from typing import Any
 
-from .acl_file import DEFAULT_ACL, AclState, create_acl_file, load_acl_file
+from .acl_file import DEFAULT_ACL as DEFAULT_ACL  # public name kept; read-only since the loader moved
+from .acl_file import create_acl_file, default_acl, first_report_of_invalid, load_acl_file
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -150,7 +150,7 @@ class NamespaceManager:
     def _load_acl(self) -> dict[str, Any]:
         """The workspace ACL: defaults when absent, grant-nothing when the file is invalid."""
         loaded = load_acl_file(self.workspace)
-        if loaded.state is AclState.INVALID:
+        if first_report_of_invalid(self.workspace, loaded):
             _log.warning("acl_invalid", reason=loaded.reason)
         return loaded.acl
 
@@ -440,7 +440,7 @@ def init_multi_agent_workspace(workspace: str, agents: list[str] | None = None) 
             result["agents"][agent_id] = ns.init_agent(agent_id)
 
     # Write the default ACL only when nothing occupies its path
-    acl: dict[str, Any] = copy.deepcopy(DEFAULT_ACL)
+    acl: dict[str, Any] = default_acl()
     for agent_id in agents or []:
         acl["agents"][agent_id] = {"namespaces": ["shared", f"agents/{agent_id}"], "write": [f"agents/{agent_id}"], "read": ["shared"]}
     if create_acl_file(workspace, acl):

@@ -13,7 +13,6 @@ over the same states is ``tests/test_acl_invalid_sweep.py``.
 
 from __future__ import annotations
 
-import copy
 import json
 import os
 from pathlib import Path
@@ -24,7 +23,7 @@ from acl_invalid_states import STATES, plant
 
 from mind_mem import acl_file, read_authz
 from mind_mem.init_workspace import init
-from mind_mem.namespaces import DEFAULT_ACL, NamespaceManager, init_multi_agent_workspace
+from mind_mem.namespaces import NamespaceManager, init_multi_agent_workspace
 
 GRANT = {"namespaces": ["shared", "agents/eve"], "read": ["shared", "agents/eve", "decisions"], "write": ["agents/eve"]}
 VALID = {"default_policy": "deny", "agents": {"eve": GRANT, "admin": GRANT}}
@@ -57,7 +56,7 @@ def test_control_valid_and_absent(ws: Path) -> None:
     assert acl_file.acl_state(str(ws)) == "valid"
     (ws / "mind-mem-acl.json").unlink()
     loaded = acl_file.load_acl_file(str(ws))
-    assert loaded.state is acl_file.AclState.ABSENT and loaded.acl == DEFAULT_ACL
+    assert loaded.state is acl_file.AclState.ABSENT and loaded.acl == acl_file.default_acl()
     assert read_authz.namespace_acl_configured(str(ws)) is False
 
 
@@ -70,19 +69,12 @@ def test_every_state_is_invalid_and_configured(ws: Path, state: str) -> None:
     assert read_authz.namespace_acl_configured(str(ws)) is True
 
 
-def test_absent_returns_a_fresh_copy_and_init_leaves_the_default_alone(tmp_path: Path) -> None:
-    before = copy.deepcopy(DEFAULT_ACL)
-    first = acl_file.load_acl_file(str(tmp_path)).acl
-    first["agents"]["*"]["read"].append("agents")
-    assert acl_file.load_acl_file(str(tmp_path)).acl == before
-    init_multi_agent_workspace(str(tmp_path / "multi"), ["coder-1"])
-    assert DEFAULT_ACL == before
-    written = acl_file.load_acl_file(str(tmp_path / "multi"))
-    assert written.state is acl_file.AclState.VALID and "coder-1" in written.acl["agents"]
+def test_an_invalid_file_gives_a_fresh_deny_all_object(tmp_path: Path) -> None:
+    (tmp_path / "mind-mem-acl.json").write_text("[", encoding="utf-8")
     for broken in ("[", "[]"):  # one read failure, one validation failure
-        (tmp_path / "multi" / "mind-mem-acl.json").write_text(broken, encoding="utf-8")
-        acl_file.load_acl_file(str(tmp_path / "multi")).acl["agents"]["eve"] = {"read": ["shared"]}
-        assert acl_file.load_acl_file(str(tmp_path / "multi")).acl == acl_file.DENY_ALL_ACL == {"default_policy": "deny", "agents": {}}
+        (tmp_path / "mind-mem-acl.json").write_text(broken, encoding="utf-8")
+        acl_file.load_acl_file(str(tmp_path)).acl["agents"]["eve"] = {"read": ["shared"]}
+        assert acl_file.load_acl_file(str(tmp_path)).acl == {"default_policy": "deny", "agents": {}}
 
 
 def test_a_workspace_that_cannot_be_searched_is_invalid_not_absent(ws: Path) -> None:
@@ -113,6 +105,27 @@ def test_an_invalid_file_logs_a_warning_with_its_reason(ws: Path, monkeypatch: p
     plant(ws, "agents_list")
     NamespaceManager(str(ws), agent_id="eve")
     assert seen == [("acl_invalid", {"reason": "agents is not an object"})]
+
+
+def test_the_invalid_warning_fires_once_per_distinct_state(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import namespaces
+
+    seen: list[str] = []
+    monkeypatch.setattr(namespaces._log, "warning", lambda event, **kw: seen.append(kw["reason"]))
+    plant(ws, "agents_list")
+    for agent in ("eve", "admin", None, "eve"):
+        NamespaceManager(str(ws), agent_id=agent)
+    assert seen == ["agents is not an object"]  # one state, four constructions, one line
+    plant(ws, "top_list")
+    NamespaceManager(str(ws), agent_id="eve")
+    NamespaceManager(str(ws), agent_id="eve")
+    assert seen == ["agents is not an object", "top value is not an object"]
+    (ws / "mind-mem-acl.json").write_text('{"agents": ["a", "much", "longer", "list"]}', encoding="utf-8")
+    NamespaceManager(str(ws), agent_id="eve")  # same reason, other content: a distinct state
+    assert seen == ["agents is not an object", "top value is not an object", "agents is not an object"]
+    (ws / "mind-mem-acl.json").write_text(json.dumps(VALID), encoding="utf-8")
+    NamespaceManager(str(ws), agent_id="eve")  # control: a valid file logs nothing
+    assert len(seen) == 3
 
 
 # --- NamespaceManager: bound and unbound ---------------------------------------------
