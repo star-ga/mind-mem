@@ -126,7 +126,7 @@ LABELS = {
     ("propose_slot_update", "actor_id"),  # declared provenance label of a staged slot value
     ("propose_slot_update", "actor_role"),  # declared provenance label of a staged slot value
     ("report_outcome", "actor_id"),  # declared provenance label of an outcome signal
-    ("arch_session_start", "agent_id"),  # admin scope; an arch-mind evidence label
+    ("arch_session_start", "agent_id"),  # admin scope; an architecture-session evidence label
 }
 
 
