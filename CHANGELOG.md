@@ -120,7 +120,14 @@ All notable changes to MIND-Mem are documented in this file.
   summary CLI, the capture CLI and the bootstrap, for a new and for an already
   summarised transcript. Error tests require each of them to raise for a missing
   transcript, a folder, invalid UTF-8 and an I/O error in the middle of the read,
-  also when the bad transcript is the second of three.
+  also when the bad transcript is the second of three. Nine more corpus files test
+  the JSON grammar of one line: a raw control character inside a string (strict
+  JSON skips the line), a repeated `content`, `role` or `message` key (the last
+  value wins), `NaN`, `Infinity` and `-Infinity` outside the content, big integers
+  and floats with exponents, escaped and raw non-ASCII, nested objects and arrays
+  in the content, white space around the line, and a top-level value that is not
+  an object. A planted fault in the line parse, one for each `json.loads` option
+  and one for each of these cases, must make the read differ from the reference.
 - A lone surrogate in a transcript no longer stops a summary or a capture. A
   transcript line can hold a JSON-escaped lone surrogate (`\ud800`) in its content
   or role, and a transcript file name an undecodable byte. UTF-8 cannot encode
@@ -128,7 +135,10 @@ All notable changes to MIND-Mem are documented in this file.
   `UnicodeEncodeError`, in a dry run too. The rule now: `parse_transcript` and
   `read_transcript` give each lone surrogate as its six-character escape, the text
   the transcript itself holds, and every writer of a transcript path does the same
-  (`encodable_text`). Every other character is unchanged. The corpus now holds
+  (`encodable_text`). Every other character is unchanged. The rule has one known
+  ambiguity: a line that holds the six characters `\ud800` as text (the JSON
+  `\\ud800`) and a line that holds the lone surrogate itself read the same after
+  the write, so the written text does not tell them apart. The corpus now holds
   escaped lone surrogates and two files over 16 MiB with messages after 8 MiB and
   at the very end, one in over 16,000 lines, and the error tests add a transcript
   with mode 000 and a file as a folder of the path; each raise must have the exact
