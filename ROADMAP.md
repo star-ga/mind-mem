@@ -126,6 +126,17 @@ benchmark registry or model-training path.
   committed. Evidence reuses the served-set receipt and Group RE. Scores that enter
   evidence are fixed-point, ties break on the lower chunk id, and no cross-provider
   bit-identity claim is made without proof.
+- [ ] **NM5.1 — Long-context and bounded-state cases (2026-12-13, from the intake
+  "Bounded-state attention, governed recall and ultra-long context qualification").**
+  NM3 and NM4 add cases here, not a second store: a bounded working summary plus
+  recalled exact records; authorization before recall; temporal and version scope;
+  deletion that also reaches every summary derived from the deleted span (the
+  tombstone rule of "Custody of compacted agent context"; today a derivation edge
+  carries ranking weight only); provenance of each recalled record. Retrieval
+  correctness and answer correctness are two scores. Fixtures: rare facts,
+  conflicting updates, long-delay recall, abstention, redaction, restart and
+  adversarial content; a caller with no bound identity is one arm of the
+  cross-session test. A bounded state is never assumed complete.
 - [ ] **NM6 — Optional native kernels.** Only after NM1 correctness and matched
   conformance. Any compiled kernel or ternary representation enters through the
   Pure-MIND Core Port promotion rules (byte-identical to the Python reference,
@@ -6002,6 +6013,10 @@ lose far more quality at 1 bit than older ones, so this is a real risk.
 The 4B model keeps its current plan. Its strict gates leave no room for the
 quality loss this format brings at or below 1 bit.
 
+A measurement of these formats on the 4B weights (added 2026-12-11; see the training
+recipe entry of 2026-11-11) is research only. It changes nothing in this paragraph: the
+release 4B does not take this format.
+
 ### Status
 
 Proposed. Runs after the 4B model reaches its gates; needs a GPU training
@@ -6898,6 +6913,7 @@ from the store. Report the hits at rank 1 and the share that needed a lineage fi
   tool-result test red (mutation controls).
 - Result bytes are identical on x86-64 and ARM64. A run in which either leg crashed reports
   "unverified", never a pass.
+- Interoperability cases (2026-12-12, from the intake "Session and execution interoperability qualification"): an interrupted write leaves the whole edge or no edge; a duplicate capture event is stored once; an acknowledgement is a record, and a replay of it returns the recorded result; a revoked grant hides the session at the next read; stale context is reported as stale. A shared session with turns from an admitted and a denied namespace returns no denied turn to the denied caller (negative control) and every admitted turn to the admitted caller (positive control). An agent's own report of an outcome stays apart from admitted evidence. No second memory engine, no new policy authority and no unrestricted transcript export.
 
 ### Falsification
 
@@ -7036,6 +7052,56 @@ fills this gap.
 
 - Every mind-mem gate and memory bench at or above the 4B model's scores,
   with no gate regressing (the same bar as every model round).
+- That line is the floor. The objective and the release rule stay 100% on every
+  applicable benchmark, category and gate. A candidate that equals a 4B result below
+  100% has met the floor and not the release rule.
+
+### Calibration-only arm and measurement scope (added 2026-12-11)
+
+- A conversion with calibration data only (no training run; about 0.26 to 2.10 million
+  calibration tokens in the published reports; gradient steps for each block and for the
+  scales) is one more arm beside the distillation recipe above. Both arms give the same
+  sign-factor layout and use the same inference path.
+- Scope. The 4B release plan does not change. The 4B is the first measurement subject
+  for the uniform 8-bit and 4-bit arms and for the mixed assignment, because its
+  reference weights, its rights record and its gates exist. The calibration-only arm does
+  not start on the 4B: its base has layer types that the published conversion does not
+  cover, and a conversion that skips a layer type reports false bits. That arm starts on
+  a small dense model and comes to the 4B only with a conversion that covers every layer
+  type of it. A compressed 4B is a research artifact until it passes every gate. A larger
+  candidate is measured only after its checkpoint, licence and training rights are
+  qualified.
+- Arms at equal measured bytes: the full-precision reference, uniform 8-bit and 4-bit,
+  ternary, the calibration-only conversion, the distillation recipe, and a mixed
+  assignment of precision for each tensor chosen by measured divergence on the dev set.
+- Measures for each arm: effective bits from the artifact bytes, with scales and
+  uncompressed tensors, and with each component of the artifact named (text body,
+  embedding, output head, any other head or tower); resident and peak memory; conversion
+  time and calibration tokens; perplexity on two corpora; token agreement with the
+  reference; extraction; multi-hop and temporal reasoning; contradiction detection;
+  evidence retrieval; rare-fact preservation; abstention quality; every gate and
+  benchmark of this roadmap with its unchanged denominator; latency, throughput and
+  energy for each generated token; total cost. A size from a nominal bit count is not a
+  measure.
+- Comparison rule. Results are paired by item with the full-precision reference, which is
+  run again on the frozen sets first. A candidate is reported with the count of items that
+  the reference passes and the candidate fails. A release needs that count to be zero and
+  each gate at its full count.
+- Fallback. A candidate that fails a required gate is rejected, and the higher-precision
+  model stays the served model. There is no silent downgrade.
+- Data. The calibration set is frozen and rights-cleared, and holds no row from a
+  question, a turn or a gold answer of any benchmark. Settings are chosen on the dev
+  split only. The held-out split is scored once for a frozen candidate, as an aggregate,
+  by the independent evaluation.
+- Negative results stay in the record.
+- Acceptance of the intake of 2026-12-11, kept for both arms: pinned rights-cleared
+  sources, code/weight/data licences and IP review; frozen calibration/dev/held-out
+  separation, independent reference and negative controls, matched quality/resource
+  baselines, actual end-to-end memory, latency, energy and errors, retained negative
+  results and explicit unsupported states. No weakening of acceptance or independent
+  verification; no unqualified commercial claims. Pure MIND for new owned
+  implementation/tests where supported; document prerequisites. Roadmap only; no
+  implementation, training, spending, deployment or release change authorized.
 
 ### Status
 
@@ -7585,6 +7651,8 @@ Owned work: the record side only. One profile of the existing record contract fo
 
 Acceptance: pinned public fixtures. A stale receipt, a forged receipt, a replayed receipt, a read without access, an edited referenced artifact and a record with no epistemic status are each refused, and removing each check turns its test red. With the feature off, recall results and the built prompt are byte-identical to the build without it. The report gives storage and lookup overhead against the unmodified baseline.
 
+Research-workflow records (2026-12-12, from the intake "Research-workflow feedback dynamics and stability qualification"): the same profile holds the records of a fixed-workflow comparison: hypothesis, exact baseline digest, attempted change, declared budget and actual cost, counterexample, failed experiment, verification scope, verifier identity and supersession. A generated improvement claim has the status claim until an independent check. Each evidence row carries an origin key (the digest of the original source, or the block it derives from through `derived_from`). Corroboration and outcome counts count distinct origin keys, not block ids or rows, so two blocks from one origin count once and repeated reports by one actor count once. The approver of a record is never its proposer. Research records live in their own namespace and never enter a benchmark corpus, a training set or a sealed item; the 100% objective of the saturation entry keeps its metrics and denominators. Acceptance for this part: two blocks with one origin give an independence count of 1, and removing the origin check turns the test red; three reports by one actor with three evidence strings do not reach corroborated; a self-approved record is refused.
+
 ## Native kernel library: float policy, measurement, identity and lifecycle (2026-12-01): [docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md](docs/ROADMAP-KERNEL-LIBRARY-2026-12-01.md)
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
@@ -7601,31 +7669,9 @@ Digest migration (merged from the SHA-512 entry of 2026-12-04): the inventory ab
 
 Renewal links (2026-12-05): original ids and the exact source fallback stay. Memory consumes the renewal links of the evidence owner. It defines no second digest and no second evidence engine. Tests: stale cache, interrupted renewal, tombstones and retention, wrong tenant, records compromised before renewal.
 
-## Typed structural equivalence and hierarchical memory (2026-12-08)
-
-Status: Proposed research for later review; implementation and validation pending. Default off; existing acceptance gates and roadmap priorities remain unchanged.
-
-Explore attributed graph/hypergraph canonicalization for duplicate structural patterns, reversible orbit representatives and multi-scale memory retrieval. Preserve identity, provenance, access control, temporal version and contradiction; never collapse merely isomorphic observations. Compare retrieval recall, false merges, memory and deterministic replay against existing storage.
-
-Acceptance: bounded fixtures, independently checked correctness, deterministic canonical outputs on each actually tested supported backend, matched baselines and reported negative results; no performance or novelty claim without evidence. Review existing implementation and dependencies before assigning work.
-
-## Hardware-aware sparse execution and bounded context infrastructure (2026-12-08)
-
-Status: Proposed research / NOT_RUN. Existing priorities and acceptance gates remain unchanged. Inventory current implementation and related roadmap entries before assigning work; extend existing owners, not duplicate subsystems. Documentation only; no implementation, training, procurement, spend or deployment authorized.
-
-Extend existing retrieval/prefix-stability and predictive prefetch work through shared deterministic selection and authorized cache interfaces. Preserve canonical record/index generations, snapshot consistency, access controls, invalidation/deletion and stable ranked IDs. Prefetch is a performance hint only: on miss fetch exact authorized data or explicitly refuse, never change retrieval semantics silently. Approximate retrieval is a separately versioned quality profile; no direct ownership of transformer KV kernels or duplicate inference cache. Measure recall, tail latency, memory and stale/malformed/refusal controls under matched snapshots.
-
-## Incremental artifact indexing and recoverable state (2026-12-08)
-
-Status: Proposed research for later review; default off, implementation and validation pending. Existing ownership, holds, release gates and priorities unchanged.
-
-Evaluate persistent snapshot indexes, interned metadata, change-journal/watch adapters and reconciliation when events are lost. Preserve provenance, identities, access scope, history and transactional semantics; verify index freshness and restart recovery against full-scan reference. Reuse qualified existing storage and respect upstream write holds.
-
-Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
-
 ## Versioned spatial artifact references (2026-12-09)
 
-Status: BACKLOG / NOT_RUN. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
+Status: Proposed; implementation and validation pending. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
 
 Only after existing write/release holds allow, evaluate storing references to immutable sparse topology/payload snapshots and deltas through existing artifact and memory contracts, with provenance, access scope, frame, generation and freshness. No duplicate volume store, live device-state authority or new persistence engine; compare retrieval and replay with full snapshot controls.
 
@@ -7633,7 +7679,7 @@ Acceptance: pin exact source, numeric profile and inputs; use independent refere
 
 ## Evidence-governed adaptive exploration (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
 
 Within existing write/release holds, assess persistent hypothesis references, parent/assumption dependencies, semantic dedup hints, negative-result retention and downstream invalidation using admitted evidence and current access/provenance rules. No second memory store; retrieved content is not proof or authority.
 
@@ -7641,7 +7687,7 @@ Acceptance: compare against current implementation and matched-budget single/fix
 
 ## Governed external knowledge and freshness (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
 
 Within existing write/release holds, review admitted source version, freshness, rights, immutable snapshot references, corrections, contradiction and deletion propagation using existing provenance/retention contracts; no second store.
 
@@ -7649,7 +7695,7 @@ Acceptance: frozen rights-cleared public scientific/software or synthetic fixtur
 
 ## Evidence-governed compositional retrieval (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
 
 Extend existing hybrid lexical/vector/graph/native retrieval, ambiguity routing and rerankers; compare candidate recall and final recall separately. Review typed query semantics, exact finite-scope set operations, provenance and coverage receipts through existing governed write/read and served-ledger contracts. Unknown coverage is not absence; preserve access and publication holds.
 
@@ -7658,7 +7704,7 @@ Acceptance: frozen rights-cleared fixtures, pinned corpus/query/numeric profile 
 
 ## MIND-Mem — absolute benchmark saturation and model scaling (2026-12-10)
 
-Status: P0 research objective / NOT_RUN for new work. **Target: 100% on every applicable benchmark, category and gate, without relaxing the original evaluation contract.** This extends existing memory/retrieval and qualification lanes; current ownership, holds, priorities and release gates prevail. A target is not an achieved result or a guarantee of universal generalization.
+Status: Proposed; implementation and validation pending. P0 research objective (new work). **Target: 100% on every applicable benchmark, category and gate, without relaxing the original evaluation contract.** This extends existing memory/retrieval and qualification lanes; current ownership, holds, priorities and release gates prevail. A target is not an achieved result or a guarantee of universal generalization.
 
 Own the existing absolute-accuracy programme: extend the in-progress 4B retrain and current-tool-surface alignment to controlled 9B dense and 35B-A3B MoE candidate tracks (base checkpoint, licence, architecture and training feasibility must be verified first). Keep 4B as the fast path; compare all candidates with identical corpora, retrieval budgets and pinned independent judges. Train only on rights-cleared non-benchmark data, including synthetic multi-hop, temporal, contradictory, ambiguous and abstention cases. No adaptation to sealed held-out items.
 - Target 100% on every applicable registered benchmark, every category and every gate under its unchanged official protocol; maintain existing 100% gates. Include full LoCoMo, LongMemEval-S strict retrieval and eligible abstention/end-to-end protocols separately, NIAH, model extraction and current MCP tool-surface coverage. Existing figures are scoped baselines, not new results: LoCoMo 73.8% (external answerer/judge), multi-hop 50.5%, temporal 66.7%; LongMemEval-S strict recall_all@5 81.7% (470 eligible, vector off); NIAH 250/250; published 4B 133/133 (earlier tool surface). Re-run shipped hybrid and model-in-loop variants under pinned contracts. Diagnose candidate coverage, ordering, compression, query decomposition, temporal/graph reasoning, answer and judge separately using dev fixtures; sealed holdout scored only under independent evaluation. No metric substitution, weakened criteria or test-specific branches.
@@ -7669,53 +7715,26 @@ Acceptance: pinned, rights-cleared inputs; independent fixed evaluation with sea
 
 ## Evidence-first engineering and executable institutional learning (2026-12-10)
 
-Status: P0 research objective / NOT_RUN for new work. Extend existing delivery, verification and review lanes; existing owners, priorities, holds and release gates prevail. Prefer independently checkable evidence over repetitive manual review; no reduction of required human approval.
+Status: Proposed; implementation and validation pending. Programme priority P0; record side only, default off. One profile of the record contract of "Governed research and evidence records". It extends "Verdict-labelled lessons and a benchmark leak scan"; it adds no second lesson format, record store or receipt format. Existing ownership, priorities, holds and release gates prevail. Prerequisite of the promotion step: the release with the repaired apply path is installed; until then promotion stays off.
 
-Extend governed engineering memory: store authorized review finding identity, defect class, minimal counterexample, affected scope, executable check reference and version, qualification receipt, owner, supersession and expiry. Retrieve relevant lessons for future tasks, but distinguish advisory memory from authoritative enforcement. Promote a lesson only through existing review/apply and independent qualification; stale comments or model summaries never override an executable gate. Measure recurrence and false associations; preserve access isolation and negative outcomes.
+Owned work: an engineering lesson record is keyed by defect class, not by task. It is the one record of a defect class; a lane ledger reads it and holds no second copy of its fields. Section 2 of "Verdict-labelled lessons" (at most one lesson per task) stays for task reflections; one change may cite several class records. Fields: requirement identity and defect class; finding identity from an authorized review receipt; affected scope and symbols; digest of the minimal reproducible counterexample; root cause; earlier occurrences; reference and version of the executable check; its positive and negative controls; its mutation evidence; identity of the independent verifier; its qualification receipt; owner, applicability and supersession; known limitations; approver; expiry; and the verdict of section 1 (helped, hurt, no observed effect, confounded) measured after admission. The approver and the verifier are not the author of the record or of the check. A record with a missing field is refused and is never served as a lesson; "none known" is a valid value of the limitations field, and an empty field is not. The record keeps two things apart. The lesson text is advisory knowledge: recall may show it to a later task. The check reference names an authoritative executable constraint, and its authority is the gate that runs it, never this record. A lesson never overrides, replaces or disables an executable gate, a similarity hit is no authority, and a stale comment or a model summary is never a lesson. Recurrence after admission and false associations are measured; a negative outcome stays in the record. Access isolation is unchanged.
 
-Acceptance: frozen authorized requirements, independent positive/negative controls and mutation evidence, reproducible receipts tied to exact inputs, no self-approval or acceptance-policy weakening, and measured quality/throughput under matched scope. Pure MIND for new owned implementation/tests where supported; record prerequisites. Roadmap only; no implementation, spending, deployment or release change authorized.
+Acceptance: pinned fixtures. A record with no requirement identity, a record with no counterexample digest, a record with no check reference, a record whose check has no qualification receipt, a record with no independent verifier, a record with approver or verifier equal to author, a record with an empty limitations field, a superseded record and an expired record are each refused or marked, and removing each check turns its test red. A served lesson is marked advisory, and no recall result reports a lesson as a passed check. With the feature off, recall results and the built prompt are byte-identical to the build without it. New owned code and tests are MIND where supported; prerequisites are named. Roadmap only: no implementation, spending, deployment or release change is authorized by this entry.
 
 
 ## Epistemic grounding and independently verified discovery (2026-12-10)
 
-Status: P0 research objective / NOT_RUN for new work. Extend existing evidence, memory and verification lanes; current ownership, priorities, holds and release gates prevail. Distinguish generated claims, observations, derivations and independently verified conclusions within declared scopes. Closed inference cannot acquire independent external information absent a relevant new input; this does not rule out novel computation or mathematical derivation. No claim of universal truth or intelligence follows.
+Status: Proposed; implementation and validation pending. Programme priority P0; record side only, default off. One extension of "Governed research and evidence records" and of Group R (`no shared source, no edge`); it adds no second vocabulary, record store or truth authority. Existing ownership, priorities, holds and release gates prevail. The labels below are dispositions of a record, not an ordered scale. No claim of universal truth or intelligence follows.
 
-Extend existing governed memory admission and absolute benchmark saturation tracks. Review whether current schemas and receipts distinguish generated hypotheses, source observations, derivations from declared premises and independently checked conclusions; these are provenance roles, not a universal ordered truth scale. Preserve source identity, uncertainty, scope, dependencies, contradictions and supersession; never promote model confidence or repeated paraphrases into independent evidence. Evaluate withheld facts, novel derivations, missing evidence, false premises and correlated sources on independent fixtures; use existing retrieval and governance owners.
+Owned work: one mapping, no new type. Origin of a statement, from the source fields that exist: GENERATED (a model or an agent produced it), OBSERVED (read from an identified outside source or instrument, with locator and time), DERIVED (computed from listed premises by a named procedure). Check state, from the epistemic status of "Governed research and evidence records"; that field is proposed and not built, and this part of the mapping takes effect when it is built: UNKNOWN (status `claim`, or no sufficient evidence), CONDITIONAL (status `conditional`, with its open premises listed), VERIFIED (status `independently checked`, with a receipt that names verifier, procedure, scope and input digests), REFUTED (status `failed attempt`, with a linked counterexample or failed check). The status `diagnostic` is a tool output and is no claim. Each record keeps its source identity, its listed assumptions, the premises that it depends on, the time scope in which it holds, its stated uncertainty, its check state and its supersession history. Rules: (1) the provenance-class weight is an injection-risk weight for ranking and is never read as an epistemic status; (2) a marker field on a block never makes a record VERIFIED, only a receipt from a verifier that is not the generator and shares no source lineage with it; (3) statements of one source lineage count as one observation, and votes, repetition, paraphrase, model confidence and recall never promote a record; the existing corroboration combiner (`Corroboration.from_edges`) and the breadth component of block maturity count distinct blocks and distinct projects today, and they are the sites that take the lineage key; (4) an equal replay shows that the same computation ran and never moves a record to VERIFIED; (5) a record with no origin or no check state is refused, and absence is never neutral in this path; (6) recall serves a REFUTED record only as refuted, a CONDITIONAL record with its premises, and UNKNOWN as unknown; (7) a record is never evidence for itself: a check whose receipt depends, through its listed premises or its sources, on the record that it checks is refused as circular. Benchmark link: in the saturation programme an UNKNOWN answer is correct only on an item whose frozen key is "no sufficient evidence"; on each other item it is a miss, and no item moves between the two sets after the freeze. An item whose key is "no sufficient evidence" stays in the denominator of each answer-level score. A reported score is OBSERVED by its producer and becomes VERIFIED only by an independent reproduction. No candidate model size, device or route of the saturation programme replaces missing evidence or an independent check: each candidate runs the frozen protocol with the same items, keys, metrics and denominators, with no stored answer and with no item of an evaluation set in training or tuning.
 
-Acceptance: frozen rights-cleared fixtures and independent truth/checking oracle; pinned inputs, source lineage, assumptions, model/toolchain and budgets; retain negative results, unknowns, limitations and actual costs. Separate derivation correctness from external factual validity; reject circular validation and unqualified evidence promotion. Pure MIND for new owned implementation/tests where supported; document prerequisites. Roadmap only; no implementation, training, spending, deployment, proof promotion or release change authorized.
-
-
-## Unified multimodal representation and latent interoperability (2026-12-10)
-
-Status: research applicability review / NOT_RUN; P0 feasibility for cognitive representation and memory owners, existing priorities and release gates prevail. Consolidate with existing latent communication, compositional retrieval and epistemic grounding work; no new programme. A shared encoder for heterogeneous observations motivates a hypothesis, not established artificial-agent interoperability.
-
-Extend existing governed memory, neural representation and absolute benchmark saturation tracks. Evaluate typed multimodal memory references, masked-state reconstruction and cross-modal retrieval on synthetic or rights-cleared machine-state fixtures. Preserve original admitted evidence and reversible provenance; reconstructed content is a candidate, not an observation or verified fact. Test missing modalities, contradictory inputs, rare facts lost in compression, schema drift and abstention. Compare against exact/lexical/graph/hybrid baselines; retain the 100% target for applicable official benchmarks and gates without denominator changes or holdout leakage.
-
-Acceptance: frozen rights-cleared public machine-data or synthetic fixtures; independently verified train/dev/held-out separation, pinned adapter/encoder identities, comparable baselines and full resource accounting. Evaluate missing/noisy modalities, out-of-distribution inputs, representation collisions, provenance retention and false semantic equivalence. Retain negative results and explicit UNKNOWN; learned representations never substitute for source evidence or authorization. Independently qualify code, weights, dataset rights and commercial eligibility; no restricted-weight or human neural-data use authorized. Pure MIND for new owned implementation/tests where supported; document prerequisites. Roadmap only; no implementation, training, spending, deployment or release change authorized.
-
-
-## Deterministic ultra-low-bit inference and accuracy-preserving model compression (2026-12-11)
-
-Status: P0 research feasibility / NOT_RUN for new work. Extend existing quantization, inference and verification tracks; current ownership, prerequisite gates, holds and release priorities prevail. Binary low-rank PTQ is a lossy candidate method; storage reduction alone does not establish quality, speed or cross-target equivalence.
-
-Extend the existing November 11 sub-2-bit recipe, October 14 looped MoE comparison and absolute benchmark saturation work with low-rank binary post-training quantization (PTQ), including ADMM initialization and reconstruction versus existing QAT/distillation, ternary and mixed-precision baselines. Evaluate 4B vNext first, candidate 9B and 35B-A3B only when checkpoints and rights are qualified. Preserve the uncompressed reference and every existing gate. The target remains 100% on every applicable benchmark, category and gate; no regression, metric substitution, denominator change or holdout tuning. Separate existing release thresholds from this research target, and escalate inconsistent contracts for owner reconciliation. Evaluate sensitivity-driven layer/expert precision, extraction, rare facts, multi-hop and temporal reasoning, abstention and retrieval. Reject compressed candidates that fail required gates; retain qualified higher-precision fallback. Report effective bits including scales/uncompressed tensors, full memory, compression time, accuracy and cost.
-
-Acceptance: pinned rights-cleared sources, code/weight/data licences and IP review; frozen calibration/dev/held-out separation, independent reference and negative controls, matched quality/resource baselines, actual end-to-end memory, latency, energy and errors, retained negative results and explicit unsupported states. No weakening of acceptance or independent verification; no unqualified commercial claims. Pure MIND for new owned implementation/tests where supported; document prerequisites. Roadmap only; no implementation, training, spending, deployment or release change authorized.
+Acceptance: pinned independent fixtures for withheld facts, novel derivations, multi-hop and time-scoped questions, missing evidence, false premises, same-lineage paraphrases, a circular support path, an invalid proof artifact and conflicting sources. Each rule above has one fixture that it refuses and one that it admits, and removing the rule turns its test red. Two blocks that restate one source do not raise the corroborated confidence above that of one block. Engineering objectives, not results: no GENERATED record reaches VERIFIED without its receipt; no circular check and no same-lineage duplicate counts as independent evidence; each VERIFIED record has its full provenance; each admitted mathematical result has its verification evidence; insufficient evidence is stated as UNKNOWN; no existing verification or benchmark gate regresses. With the feature off, recall results and the built prompt are byte-identical to the build without it. Negative results, unknowns and real cost stay in the record. New owned code and tests are MIND where supported; prerequisites are named. Roadmap only: no implementation, training, spending, deployment, proof promotion or release change is authorized by this entry.
 
 
 ## Mathematical technique distillation — expert commentary intake (2026-12-11)
 
-Status: BACKLOG / NOT_RUN; deferred source and applicability review under existing ownership, fit decisions, owner priorities, proof-policy and release gates. Extend existing research infrastructure rather than a new programme.
+Status: Proposed; implementation and validation pending. Deferred source and applicability review under existing ownership, fit decisions, owner priorities, proof-policy and release gates. Extend existing research infrastructure rather than a new programme.
 
 - Review governed retention/retrieval of authorized technique cards, exact theorem scope and dependencies, verification state, rejected generalizations and counterexamples through existing memory and graph interfaces. Avoid ingesting entire copyrighted commentary or private artifacts without rights. Compare retrieval with/without validated technique context at matched budget; prevent stale or speculative memories from being presented as admitted theorems. Math registry remains sole proof-status owner.
-- Source: [Sylvia Serfaty, ten expert commentaries](https://serfatysylvia.github.io/AI-proofs-commentary/index.html), collection last updated 2026-12-06. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
+- Based on recent research. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
 - Acceptance: exact statement and assumption scope, independent reference and negative controls for invalid generalization/transfer, source provenance, matched cost and explicit unresolved obligations. All eligible new owned implementation/tests Pure MIND; name missing prerequisites. No implementation, proof promotion, source/data transfer, research execution, spending, training, deployment or release change authorized by this entry.
-
-
-## Research-workflow feedback dynamics and stability qualification (2026-12-12)
-
-Status: P0 research applicability review / NOT_RUN. Extend existing bounded research, evidence and verification tracks; existing ownership, priorities, holds and release gates prevail. Study feedback dynamics and research bottlenecks as conditional models, not predictions or targets for runaway capability growth. Measurement and offline qualification only.
-
-Extend existing governed institutional learning and epistemic provenance for authorized research-workflow records: preserve hypothesis, exact baseline, attempted changes, costs, counterexamples, negative results, verification scope and supersession. Treat generated improvement claims as candidates; common-source agreement and repeated experiments without independent controls are not new evidence. Test stale, conflicting and incomplete records and retention of failed experiments. Preserve the absolute 100% applicable benchmark/category/gate research objective, existing no-regression requirements and independent admission; no autonomous training or policy changes.
-
-Acceptance: pinned rights-cleared sources, declared assumptions and uncertainty, frozen independent fixtures and matched resource budgets; report negative results, actual costs, explicit unknowns and reproducible evidence. Verify bounded operation, stop/refusal and independent approval where applicable; no automatic self-modification, permission expansion or acceptance-policy weakening. Pure MIND for new owned implementation/tests where supported; record prerequisites. Roadmap only; no implementation, training, spending, deployment or release change authorized.
