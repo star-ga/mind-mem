@@ -151,14 +151,15 @@ STORES: dict[str, tuple[Callable[[str, str], str], Callable[[str, str, str], str
 @pytest.mark.parametrize("store", sorted(STORES))
 @pytest.mark.parametrize(
     ("proposer", "approver", "refused"),
-    [("bob", "bob", True), ("bob", " BOB ", True), (OPERATOR, OPERATOR, True), (OPERATOR, "carol", False), ("bob", "carol", False)],
+    [("bob", "bob", True), ("bob", " BOB ", True), (OPERATOR, OPERATOR, True), (OPERATOR, "carol", False), ("bob", "carol", False)]
+    + [("bob", blank, "Unnamed approver refused") for blank in ("", "   ", "anonymous")],
 )
-def test_the_named_approver_is_the_one_checked(ws: str, store: str, proposer: str, approver: str, refused: bool) -> None:
+def test_the_named_approver_is_the_one_checked(ws: str, store: str, proposer: str, approver: str, refused: Any) -> None:
     stage, approve = STORES[store]
     pid = stage(ws, proposer)
     result = approve(ws, pid, approver)
     if refused:
-        assert f"Self-approval refused: {proposer} proposed" in result
+        assert (refused if isinstance(refused, str) else f"Self-approval refused: {proposer} proposed") in result
     else:
         assert result == "passed"
 

@@ -128,7 +128,7 @@ corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,896 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (13,897 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

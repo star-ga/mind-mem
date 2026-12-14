@@ -24,8 +24,8 @@ from _door_walk import (
     SEEDS,
     SRC,
     call_map,
-    callee_name,
     call_map_of,
+    callee_name,
     dynamic_lookups,
     held_doors,
     package_modules,
@@ -210,7 +210,8 @@ HTTP_STAGING_ROUTES = {
 def test_the_stdlib_http_transport_approves_nothing_and_each_staging_route_is_reviewed() -> None:
     """The stdlib HTTP transport names a token ``http:tok:<digest>``: no route of it may approve, and a staging route is reviewed."""
     tree = ast.parse((SRC / "http_transport.py").read_text(encoding="utf-8"))
-    routes = {callee_name(c.args[2]) for c in ast.walk(tree) if isinstance(c, ast.Call) and callee_name(c.func) == "Route" and len(c.args) > 2}
+    calls = [c for c in ast.walk(tree) if isinstance(c, ast.Call) and callee_name(c.func) == "Route" and len(c.args) > 2]
+    routes = {callee_name(c.args[2]) for c in calls}
     functions = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     assert {"_handle_consolidate", "_handle_delete_memory", "_handle_clear"} <= routes  # positive control: the route table is read
     assert not _closure(functions) & staging_names(APPROVAL_SEEDS), "a stdlib HTTP route reaches an approval function"

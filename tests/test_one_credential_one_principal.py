@@ -290,3 +290,22 @@ def test_a_planted_user_stamp_refuses_the_user_principal(stamp: str, approver: s
     assert "Self-approval refused" in str(approval_refusal({"ProposedBy": stamp}, approver, "P-1"))
     assert "Self-approval refused" in str(graph_approval_refusal({"proposer": stamp}, approver, "P-1"))
     assert approval_refusal({"ProposedBy": stamp}, ADMIN_PRINCIPAL, "P-1") is None  # another principal still approves
+
+
+# --- the namespace ACL entry of the older name still applies ---
+
+
+@pytest.mark.parametrize(("principal", "legacy"), [(ADMIN_PRINCIPAL, "admin"), (USER_PRINCIPAL, "user")])
+def test_a_static_principal_uses_the_acl_entry_of_its_older_name(tmp_path: Any, principal: str, legacy: str) -> None:
+    from mind_mem.namespaces import NamespaceManager
+
+    wide = {"namespaces": ["shared", "agents/*"], "read": ["shared", "agents/*"], "write": ["shared", "agents/*"]}
+    narrow = {"namespaces": ["shared"], "read": ["shared"], "write": []}
+    agents = {legacy: wide, "mind-mem-*": narrow, "*": narrow}
+    with open(tmp_path / "mind-mem-acl.json", "w", encoding="utf-8") as handle:
+        json.dump({"default_policy": "deny", "agents": agents}, handle)
+    assert NamespaceManager(str(tmp_path), principal).can_write("shared/x.md")  # the legacy entry, before the pattern step
+    assert not NamespaceManager(str(tmp_path), "mind-mem-other").can_write("shared/x.md")  # control: the pattern entry
+    with open(tmp_path / "mind-mem-acl.json", "w", encoding="utf-8") as handle:
+        json.dump({"default_policy": "deny", "agents": {**agents, principal: narrow}}, handle)
+    assert not NamespaceManager(str(tmp_path), principal).can_write("shared/x.md")  # its own entry wins
