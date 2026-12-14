@@ -59,9 +59,15 @@ provides:
    and one declared custom namespace, the user-scope tools and resources
    (user scope is the stdio default) with the default arguments of the
    registry sweep reach these namespace classes, and no other user-scope
-   surface reaches any (pinned by `tests/test_stdio_unbound_reach.py`). A
-   `by id` row gives the classes in the answer to an id of each class;
-   lineage and traversal answer with the neighbours of that id:
+   surface reaches any (pinned by `tests/test_stdio_unbound_reach.py`). The
+   `by id` rows sweep every id-like parameter of every user-scope tool
+   (`entity`, a name ending in `_id` or `_ids`) and the `get_block`
+   namespace selector with one probe of each class (a block id, an entity
+   or a task id; for the selector, the namespace of that class with its
+   block id). A row gives the classes in the answer to the probe of each
+   class; lineage and traversal answer with the neighbours of the id. A
+   `(tool, parameter)` pair with no row answers with no class; in
+   particular `get_block` with the namespace `agents/bob` returns nothing:
 
    | Namespace classes reached | Tools and resources |
    |---|---|
@@ -70,9 +76,17 @@ provides:
    | root, shared | `list_edge_proposals` |
    | root, shared, agents | `list_evidence`, `memory_health`, `stale_blocks` |
    | shared | `mind-mem://ledger` |
-   | by id | `block_lineage`: root id -> shared, agents; shared id -> root, shared, agents; agents id -> root, shared |
-   | by id | `get_block`: root id -> root |
-   | by id | `traverse_graph`: root id -> shared, agents; shared id -> root, shared, agents; agents id -> root, shared |
+   | by id | `block_lineage(block_id)`: root -> shared, agents; shared -> root, shared, agents; agents -> root, shared |
+   | by id | `compiled_truth(entity_id)`: root -> root |
+   | by id | `compiled_truth_load(entity_id)`: root -> root |
+   | by id | `get_block(block_id)`: root -> root |
+   | by id | `get_block(namespace)`: root -> root; shared -> shared; custom -> custom |
+   | by id | `graph(entity)`: root -> root; shared -> shared; agents -> agents; custom -> custom |
+   | by id | `graph_query(entity)`: root -> root; shared -> shared; agents -> agents; custom -> custom |
+   | by id | `memory_evolution(block_id)`: root -> shared; shared -> root, shared |
+   | by id | `outcome_stats(task_id)`: root -> root; shared -> shared |
+   | by id | `recall(block_id)`: root -> root, custom; shared -> root, custom; agents -> root, custom; custom -> root, custom |
+   | by id | `traverse_graph(block_id)`: root -> shared, agents; shared -> root, shared, agents; agents -> root, shared |
 
    An identity that cannot be resolved is refused, never read as unbound.
 2. **Rate limits.** Client identifiers can key rate limits but do not grant
@@ -127,7 +141,7 @@ its rationale does not approve it.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,684 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (13,688 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

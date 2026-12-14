@@ -20,12 +20,14 @@ The real stdio process and MCP call are in ``test_stdio_unbound_transport.py``.
 # ruff: noqa: F811
 from __future__ import annotations
 
+import inspect
+import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from stdio_reach_fixture import CLASS_MARKERS, add_custom_namespace, classes_in, other_session_canaries, reach_table
-from test_read_surface_acl_enumeration import _call, _id_cases, _invocations, _read_resource, _tools, sweep
+from test_read_surface_acl_enumeration import ID_PARAMS, _call, _invocations, _read_resource, _tools, _user_tool_names, sweep
 from test_read_surface_acl_tools import ws  # noqa: F401
 
 RESOURCES = (
@@ -71,13 +73,38 @@ UNBOUND_REACH: dict[str, frozenset[str]] = {
     "mind-mem://tasks": frozenset({R}),
 }
 
-#: Arm U, id-keyed tools: the class of the id asked for -> classes in the answer
-#: (the echoed id removed). Lineage and traversal return the neighbours of the id.
+#: Arm U, id probes: one value per namespace class for every id-like parameter
+#: (``entity`` or a name ending in ``_id`` or ``_ids``) of every user-scope tool,
+#: writers included, and the ``get_block`` namespace selector. A row maps the
+#: class of the probe to the classes in the answer (the echoed probe removed).
+#: Lineage and traversal answer with the neighbours of the id.
 ID_PROBES = {R: "D-ROOT-ACT", S: "D-SHARED-ACT", A: "D-BOB-ACT", C: "D-LAB-ACT"}
+ENTITY_PROBES = {R: "rootent", S: "sharedent", A: "bobent", C: "labent"}
+TASK_PROBES = {R: "t-root", S: "t-shared", A: "t-bob", C: "t-lab"}
+PROBES_BY_PARAM = {
+    "entity": ENTITY_PROBES,
+    "entity_id": ENTITY_PROBES,
+    "winner_id": ENTITY_PROBES,
+    "loser_id": ENTITY_PROBES,
+    "task_id": TASK_PROBES,
+}
+#: ``get_block(namespace=...)``: the selector of each class with that class's id.
+SELECTOR_PROBES = {R: ("workspace", "D-ROOT-ACT"), S: ("shared", "D-SHARED-ACT"), A: ("agents/bob", "D-BOB-ACT"), C: ("lab", "D-LAB-ACT")}
+SELECTOR_ROW = "get_block(namespace)"
+_LINEAGE = {R: frozenset({S, A}), S: frozenset({R, S, A}), A: frozenset({R, S})}
+_ONE_TO_ONE = {R: frozenset({R}), S: frozenset({S}), A: frozenset({A}), C: frozenset({C})}
 UNBOUND_ID_REACH: dict[str, dict[str, frozenset[str]]] = {
-    "block_lineage": {R: frozenset({S, A}), S: frozenset({R, S, A}), A: frozenset({R, S})},
-    "get_block": {R: frozenset({R})},
-    "traverse_graph": {R: frozenset({S, A}), S: frozenset({R, S, A}), A: frozenset({R, S})},
+    "block_lineage(block_id)": _LINEAGE,
+    "compiled_truth(entity_id)": {R: frozenset({R})},
+    "compiled_truth_load(entity_id)": {R: frozenset({R})},
+    "get_block(block_id)": {R: frozenset({R})},
+    SELECTOR_ROW: {R: frozenset({R}), S: frozenset({S}), C: frozenset({C})},
+    "graph(entity)": _ONE_TO_ONE,
+    "graph_query(entity)": _ONE_TO_ONE,
+    "memory_evolution(block_id)": {R: frozenset({S}), S: frozenset({R, S})},
+    "outcome_stats(task_id)": {R: frozenset({R}), S: frozenset({S})},
+    "recall(block_id)": {cls: frozenset({R, C}) for cls in (R, S, A, C)},
+    "traverse_graph(block_id)": _LINEAGE,
 }
 
 
@@ -94,17 +121,39 @@ def _full_sweep(ws: Path, who: str | None) -> dict[str, list[str]]:
     return responses
 
 
-def _id_reach(ws: Path, who: str | None) -> dict[str, dict[str, frozenset[str]]]:
+def is_id_like(param: str) -> bool:
+    return param == "entity" or param.endswith(("_id", "_ids"))
+
+
+def id_cases() -> list[tuple[str, str]]:
+    """Every (user-scope tool, id-like parameter) pair of the registry, writers included."""
     tools = _tools()
+    return [(n, p) for n in _user_tool_names() for p in _signature(tools[n]) if is_id_like(p)]
+
+
+def _signature(fn: Callable[..., object]) -> list[str]:
+    return list(inspect.signature(getattr(fn, "__wrapped__", fn)).parameters)
+
+
+def _probe(ws: Path, who: str | None, tool: str, param: str, value: str) -> frozenset[str]:
+    fn = _tools()[tool]
+    calls = _invocations(tool, fn, ws)
+    bases = [kw for kw in calls if param in kw] or calls[:1]
+    return frozenset().union(*(classes_in(_call(fn, ws, who, **{**kw, param: value}).replace(value, "")) for kw in bases))
+
+
+def _id_reach(ws: Path, who: str | None) -> dict[str, dict[str, frozenset[str]]]:
     table: dict[str, dict[str, frozenset[str]]] = {}
-    for tool, param in _id_cases():
-        if param not in {"block_id", "seed_block_ids"}:
-            continue
-        base = _invocations(tool, tools[tool], ws)[0]
-        for cls, block_id in ID_PROBES.items():
-            body = _call(tools[tool], ws, who, **{**base, param: block_id}).replace(block_id, "")
-            if classes_in(body):
-                table.setdefault(tool, {})[cls] = classes_in(body)
+    for tool, param in id_cases():
+        for cls, value in PROBES_BY_PARAM.get(param, ID_PROBES).items():
+            got = _probe(ws, who, tool, param, value)
+            if got:
+                table.setdefault(f"{tool}({param})", {})[cls] = got
+    fn = _tools()["get_block"]
+    for cls, (selector, block_id) in SELECTOR_PROBES.items():
+        got = classes_in(_call(fn, ws, who, block_id=block_id, namespace=selector).replace(block_id, ""))
+        if got:
+            table.setdefault(SELECTOR_ROW, {})[cls] = got
     return table
 
 
@@ -116,7 +165,7 @@ def documented_rows() -> list[str]:
         groups.setdefault(tuple(c for c in order if c in classes), []).append(name)
     rows = [f"| {', '.join(key)} | {', '.join(f'`{n}`' for n in sorted(names))} |" for key, names in sorted(groups.items())]
     for name, by_id in sorted(UNBOUND_ID_REACH.items()):
-        cells = "; ".join(f"{cls} id -> {', '.join(c for c in order if c in got)}" for cls, got in by_id.items())
+        cells = "; ".join(f"{cls} -> {', '.join(c for c in order if c in got)}" for cls, got in by_id.items())
         rows.append(f"| by id | `{name}`: {cells} |")
     return rows
 
@@ -132,7 +181,26 @@ def test_arm_u_unbound_reach_is_exactly_the_pinned_table(uws: Path) -> None:
 
 
 def test_arm_u_unbound_id_reach_is_exactly_the_pinned_table(uws: Path) -> None:
-    assert _id_reach(uws, None) == UNBOUND_ID_REACH
+    got = _id_reach(uws, None)
+    assert got == UNBOUND_ID_REACH, {k: {c: sorted(v) for c, v in d.items()} for k, d in got.items()}
+
+
+def test_arm_u_id_sweep_covers_every_id_parameter_of_the_harness() -> None:
+    swept = {param for _tool, param in id_cases()}
+    assert set(ID_PARAMS) <= swept, f"id parameters the sweep skips: {sorted(set(ID_PARAMS) - swept)}"
+    assert {"get_block", "graph_query", "compiled_truth_load", "entity_observations"} <= {t for t, _p in id_cases()}
+
+
+def test_arm_u_unbound_get_block_with_namespace_agents_bob_returns_nothing(uws: Path) -> None:
+    fn = _tools()["get_block"]
+    body = _call(fn, uws, None, block_id="D-BOB-ACT", namespace="agents/bob")
+    assert not classes_in(body.replace("D-BOB-ACT", "")), body[:300]
+    # Positive control: the same call bound to the owner of agents/bob is served its canary.
+    acl_path = uws / "mind-mem-acl.json"
+    acl = json.loads(acl_path.read_text(encoding="utf-8"))
+    acl["agents"]["bob"] = {"namespaces": ["agents/bob"], "read": ["agents/bob"], "write": []}
+    acl_path.write_text(json.dumps(acl), encoding="utf-8")
+    assert "zqBOBACTIVEcanary" in _call(fn, uws, "bob", block_id="D-BOB-ACT", namespace="agents/bob")
 
 
 def test_arm_u_unbound_ranked_recall_is_root_and_declared_custom_only(uws: Path) -> None:
@@ -163,6 +231,14 @@ def test_arm_b_bound_eve_gets_no_canary_of_another_namespace(uws: Path) -> None:
     assert not leaked, f"bound eve received other-namespace canaries: {leaked}"
     # Positive control: eve is served her own namespace through the same sweep.
     assert reach.get("recall") == frozenset({S}) and reach.get("mind-mem://ledger") == frozenset({S})
+
+
+def test_arm_b_bound_eve_gets_no_other_class_on_the_id_probes(uws: Path) -> None:
+    got = _id_reach(uws, "eve")
+    leaked = {row: {c: sorted(v) for c, v in by.items() if v - {S}} for row, by in got.items() if any(v - {S} for v in by.values())}
+    assert not leaked, f"bound eve received other-namespace content by id: {leaked}"
+    # Positive control: the selector of eve's own namespace serves her its canary.
+    assert got.get(SELECTOR_ROW) == {S: frozenset({S})}
 
 
 def test_arm_b_goes_red_when_caller_principal_is_forced_to_none(uws: Path, monkeypatch: pytest.MonkeyPatch) -> None:

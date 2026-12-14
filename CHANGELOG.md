@@ -73,8 +73,12 @@ All notable changes to MIND-Mem are documented in this file.
   `tests/test_stdio_unbound_reach.py` pins the exact (tool or resource,
   namespace class) reach of an unbound session on a workspace with canaries
   in the root corpus, `shared`, `agents/*` and a declared custom namespace
-  (ranked recall serves the root corpus and declared custom namespaces only),
-  shows a bound caller gets no canary of another namespace, and shows an
+  (ranked recall serves the root corpus and declared custom namespaces only).
+  Its id rows sweep every id-like parameter of every user-scope tool
+  (`entity`, a name ending in `_id` or `_ids`) and the `get_block` namespace
+  selector with one probe per class; unbound `get_block` with the namespace
+  `agents/bob` returns nothing. The tests show a bound caller gets no canary
+  of another namespace, by sweep or by id probe, and show an
   unresolved identity is refused. One arm runs a real stdio server process
   through an MCP call. The table is in `docs/governance.md` (L3) and a
   threat-model row is in `SECURITY.md`. When a namespace ACL is configured,

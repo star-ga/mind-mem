@@ -10,18 +10,18 @@ not restrict the session and points to the reach table; it names no scope.
 # ruff: noqa: F811
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-from stdio_reach_fixture import add_custom_namespace
+from stdio_reach_fixture import add_custom_namespace, is_auth_env
 from test_read_surface_acl_tools import ws  # noqa: F401
 
 EVENT = "stdio_session_unbound_under_namespace_acl"
 GOVERNANCE = Path(__file__).resolve().parents[1] / "docs" / "governance.md"
-_AUTH_ENV = ("MIND_MEM_TOKEN", "MIND_MEM_ADMIN_TOKEN", "MIND_MEM_API_KEY_DB", "OIDC_ISSUER", "OIDC_AUDIENCE")
 #: Scope words the event must not use: the reach is a measured table.
 _SCOPE_CLAIMS = re.compile(r"workspace|whole|entire|every namespace|all namespaces|global", re.IGNORECASE)
 
@@ -58,7 +58,7 @@ def trail(uws: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, di
     from mind_mem.mcp import server
     from mind_mem.mcp.infra.http_auth import ALLOW_UNAUTH_ENV
 
-    for var in _AUTH_ENV:
+    for var in [k for k in os.environ if is_auth_env(k)]:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv(ALLOW_UNAUTH_ENV, "")  # main() sets it; monkeypatch restores it
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(uws))

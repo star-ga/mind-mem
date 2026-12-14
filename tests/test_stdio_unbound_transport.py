@@ -17,14 +17,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from stdio_reach_fixture import add_custom_namespace, classes_in
+from stdio_reach_fixture import add_custom_namespace, classes_in, is_auth_env, server_env
 from test_read_surface_acl_enumeration import QUERY
 from test_read_surface_acl_tools import ws  # noqa: F401
-from test_stdio_unbound_reach import UNBOUND_REACH
+from test_stdio_unbound_reach import SELECTOR_PROBES, SELECTOR_ROW, UNBOUND_ID_REACH, UNBOUND_REACH
 
 EVENT = "stdio_session_unbound_under_namespace_acl"
 SRC = Path(__file__).resolve().parents[1] / "src"
-_CREDENTIAL_ENV = ("MIND_MEM_TOKEN", "MIND_MEM_ADMIN_TOKEN", "MIND_MEM_PG_DSN", "MIND_MEM_TEST_PG_DSN", "DATABASE_URL")
 
 
 @pytest.fixture
@@ -33,47 +32,68 @@ def uws(ws: Path) -> Path:  # noqa: F811
     return ws
 
 
-def _server_env() -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in _CREDENTIAL_ENV}
-    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(SRC), env.get("PYTHONPATH", "")) if p)
-    return env
+def _text(result: Any) -> str:
+    return json.dumps([getattr(c, "text", str(c)) for c in result.content])
 
 
-async def _session(ws: Path, errlog: Any) -> tuple[str, str, str]:
+async def _session(ws: Path, errlog: Any) -> tuple[str, str, str, dict[str, str]]:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    params = StdioServerParameters(command=sys.executable, args=["-m", "mind_mem.mcp.server"], env=_server_env(), cwd=str(ws))
+    params = StdioServerParameters(command=sys.executable, args=["-m", "mind_mem.mcp.server"], env=server_env(SRC), cwd=str(ws))
     async with stdio_client(params, errlog=errlog) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
             first = await session.call_tool("recall", {"query": QUERY, "limit": 50})
             second = await session.call_tool("recall", {"query": QUERY, "limit": 50, "backend": "bm25"})
             decisions = await session.read_resource("mind-mem://decisions")
-    texts = [json.dumps([getattr(c, "text", str(c)) for c in r.content]) for r in (first, second)]
+            selected = {
+                cls: _text(await session.call_tool("get_block", {"block_id": block_id, "namespace": selector})).replace(block_id, "")
+                for cls, (selector, block_id) in SELECTOR_PROBES.items()
+            }
     resource = json.dumps([getattr(c, "text", str(c)) for c in decisions.contents])
-    return texts[0], texts[1], resource
+    return _text(first), _text(second), resource, selected
 
 
-def _run(ws: Path, tmp_path: Path) -> tuple[tuple[str, str, str], str]:
+def _run(ws: Path, tmp_path: Path) -> tuple[tuple[str, str, str, dict[str, str]], str]:
     log = tmp_path / "stdio-server.err"
     with log.open("w", encoding="utf-8") as errlog:
         got = asyncio.run(asyncio.wait_for(_session(ws, errlog), timeout=240))
     return got, log.read_text(encoding="utf-8")
 
 
+def test_the_server_under_test_inherits_no_identity_scope_or_store_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "MIND_MEM_TOKEN",
+        "MIND_MEM_SCOPE",
+        "MIND_MEM_ACL_DISABLED",
+        "MIND_MEM_API_KEY_DB",
+        "OIDC_ISSUER",
+        "OIDC_AUDIENCE",
+        "DATABASE_URL",
+    ):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", "/w")
+    env = server_env(SRC)
+    assert not [k for k in env if is_auth_env(k)], sorted(env)
+    assert env["MIND_MEM_WORKSPACE"] == "/w" and str(SRC) in env["PYTHONPATH"].split(os.pathsep)
+
+
 def test_real_stdio_session_reaches_exactly_the_pinned_classes(uws: Path, tmp_path: Path) -> None:
-    (first, second, decisions), stderr = _run(uws, tmp_path)
+    (first, second, decisions, selected), stderr = _run(uws, tmp_path)
     assert classes_in(first) == UNBOUND_REACH["recall"], first[:300]
     assert classes_in(second) == UNBOUND_REACH["recall"], second[:300]
     assert classes_in(decisions) == UNBOUND_REACH["mind-mem://decisions"], decisions[:300]
+    # The namespace selector over the transport: agents/bob answers with nothing.
+    got = {cls: classes_in(body) for cls, body in selected.items() if classes_in(body)}
+    assert got == UNBOUND_ID_REACH[SELECTOR_ROW], {cls: body[:200] for cls, body in selected.items()}
     # One startup event, not one per call: three calls were made above.
     assert stderr.count(EVENT) == 1, stderr[-2000:]
 
 
 def test_real_stdio_session_without_an_acl_logs_no_event(uws: Path, tmp_path: Path) -> None:
     (uws / "mind-mem-acl.json").unlink()
-    (first, _second, _decisions), stderr = _run(uws, tmp_path)
+    (first, _second, _decisions, _selected), stderr = _run(uws, tmp_path)
     assert "zqROOT" in first, "positive control: the server answered the call"
     assert EVENT not in stderr, stderr[-2000:]
 
