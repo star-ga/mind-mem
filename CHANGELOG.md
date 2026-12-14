@@ -69,6 +69,23 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- An erase now reaches every block derived from what it erases. A governed delete
+  removed the named block only, so a summary or a re-compression written from it kept
+  serving the erased text. The gate's delete scope now computes the full reverse
+  derivation closure (a derived block's `DerivedFrom` field, united with typed
+  `derived_from` lineage edges; iterative, cycle-safe, no depth cap) and writes
+  `Status: tombstoned` on every block in it, after the delete's authorisation row (which
+  names the frozen closure ids and the relation that reached each) and before the source
+  is removed. The shared admission predicate refuses a tombstone ahead of the per-call
+  allow-list and the release set. A closure larger than `derivation_closure.max_closure`
+  (default 1000) refuses the whole delete and removes nothing. Gate-owned code sets the
+  class per door: the expiry sweep of resolved signals retires (no propagation), every
+  other door erases; no caller argument sets it. Typed lineage edges are exempt from the
+  30-day retention prune, tombstone writes inside an apply are in its undo journal, and a
+  recompaction proposal names every source in `DerivedFrom` instead of 14 source tags.
+  Accepted risk: `add_block_edge` is a USER-scope door, so a caller can make an erase of
+  a source withhold another block; the edge write is attributed, the effect is bounded by
+  the ceiling, and an admin status write lifts it.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

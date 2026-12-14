@@ -9,7 +9,6 @@ Tables (created in recall.db alongside FTS5 index):
     retrieval_log: per-query log (query_text, mem_ids, scores, timestamp)
     co_retrieval:  weighted undirected edges between co-returned blocks
     hard_negatives: blocks that BM25 liked but cross-encoder rejected
-
 Zero external deps — sqlite3, json, hashlib (all stdlib).
 """
 
@@ -22,6 +21,7 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
+from .derivation_closure import prune_stale_edges
 from .observability import get_logger
 from .scoring_instant import resolve_scoring_instant
 
@@ -243,7 +243,7 @@ def log_retrieval(
         if _retention_counter % 100 == 0:
             try:
                 conn.execute("DELETE FROM retrieval_log WHERE timestamp < datetime('now', '-30 days')")
-                conn.execute("DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')")
+                prune_stale_edges(conn)  # typed lineage edges are exempt: an erase walks them
                 _log.debug("retention_cleanup", counter=_retention_counter)
             except Exception as cleanup_exc:
                 _log.debug("retention_cleanup_failed", error=str(cleanup_exc))

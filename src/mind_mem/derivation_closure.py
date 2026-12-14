@@ -1,0 +1,283 @@
+# Copyright 2026 STARGA, Inc.
+"""An erase reaches every block derived from what it erases.
+
+A governed delete removed the named block and nothing else, so a summary,
+a re-compression or any other block written from it kept serving the
+erased text. This module closes that gap at the gate's delete scope, the
+one seam all four delete doors share.
+
+**Relation.** A derived block names its sources in its own
+:data:`DERIVED_FROM_FIELD` field, written by the producer inside the
+governed write of that block. The closure of a source set is the reverse
+of that field over the corpus, united with the reverse of typed
+``derived_from`` lineage edges. The walk is iterative, keeps a visited
+set (which ends every cycle) and has no depth cap: a truncated walk is a
+leak. One configured ceiling bounds the closure size; above it the whole
+delete is refused before anything is written, and the refusal names the
+count.
+
+**Class.** Gate-owned code gives each door a class. :data:`ERASE` (the
+default) propagates. :data:`RETIRE` does not, and only the doors in
+:data:`RETIRE_DOORS` (expiry garbage collection) have it. No caller
+argument sets the class.
+
+**State.** The tombstone is the derived block's own ``Status``
+(:data:`TOMBSTONE_STATUS`), written through the store under a RESTAMP
+batch scope, with no side table. :func:`is_tombstoned` is checked by the
+shared admission predicate before the per-call allow-list and before the
+release set, so neither can readmit a tombstoned block. Only a new
+derivation (a new id) or an admin governed status write lifts it.
+
+**Order.** The delete's authorisation row (source ids, frozen closure ids,
+the relation that reached each) is written first, then the tombstones,
+then the source delete. A crash withholds too much, never too little.
+Tombstone writes made inside an apply's op span go through the store's
+write path, so the apply's undo journal captures them.
+
+**Accepted risk.** ``add_block_edge`` is a USER-scope door. A caller can
+add a ``derived_from`` edge from any block to a source, and an erase of
+that source then withholds the block. The effect is attributed (the edge
+has its own admission row), reversible by an admin status write, and
+bounded by the ceiling.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from collections import deque
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+from .admission import GovernanceBypassError
+from .observability import get_logger
+
+_log = get_logger("derivation_closure")
+
+#: Block field in which a derived block names every source it was made from.
+DERIVED_FROM_FIELD: Final = "DerivedFrom"
+#: Typed lineage edge kind (``src`` derived from ``dst``) that also reaches a derived block.
+EDGE_KIND: Final = "derived_from"
+#: The status an erase writes on each derived block. Outside the recognised
+#: statuses, and refused by the admission predicate ahead of allow and release.
+TOMBSTONE_STATUS: Final = "tombstoned"
+
+ERASE: Final = "erase"
+RETIRE: Final = "retire"
+#: Gate-owned allow-list of the doors whose deletes retire (do not propagate).
+RETIRE_DOORS: Final[frozenset[str]] = frozenset({"compaction.compact_signals"})
+
+#: ``mind-mem.json`` section and key of the closure ceiling.
+CONFIG_SECTION: Final = "derivation_closure"
+CEILING_KEY: Final = "max_closure"
+DEFAULT_CEILING: Final = 1000
+
+RELATION_FIELD: Final = f"field:{DERIVED_FROM_FIELD}"
+RELATION_EDGE: Final = f"edge:{EDGE_KIND}"
+
+_DERIVING: ContextVar[tuple[str, ...]] = ContextVar("mind_mem_deriving_from", default=())
+
+
+class ClosureRefused(GovernanceBypassError):
+    """The delete was refused before any write: the closure is over the ceiling or cannot be read."""
+
+
+@dataclass(frozen=True)
+class ErasePlan:
+    """What one delete scope will tombstone, frozen before its authorisation row."""
+
+    sources: frozenset[str]
+    delete_class: str
+    reached: Mapping[str, str] = field(default_factory=dict)
+
+    def stamp(self, metadata: Mapping[str, object] | None) -> dict[str, object]:
+        """The door's metadata plus the class, the frozen closure ids and the relation that reached each."""
+        stamped: dict[str, object] = {**(metadata or {}), "delete_class": self.delete_class}
+        if self.delete_class == ERASE:
+            stamped.update(closure_ids=sorted(self.reached), closure_relations=dict(sorted(self.reached.items())))
+        return stamped
+
+
+def is_tombstoned(status: object) -> bool:
+    """True when *status* is the tombstone an erase wrote. Spelling is normalised like every status check."""
+    return isinstance(status, str) and status.strip().lower() == TOMBSTONE_STATUS
+
+
+def delete_class(door: object) -> str:
+    """The class gate-owned code gives *door*: :data:`RETIRE` for the allow-list, :data:`ERASE` otherwise."""
+    return RETIRE if isinstance(door, str) and door in RETIRE_DOORS else ERASE
+
+
+def source_ids_of(block: Mapping[str, Any]) -> tuple[str, ...]:
+    """The source ids a block names in :data:`DERIVED_FROM_FIELD` (a comma list or a list field)."""
+    raw = block.get(DERIVED_FROM_FIELD)
+    items = raw if isinstance(raw, (list, tuple)) else str(raw or "").split(",")
+    return tuple(text for item in items if (text := str(item).strip()))
+
+
+@contextmanager
+def deriving_from(source_ids: Iterable[str]) -> Iterator[tuple[str, ...]]:
+    """Inside this scope a governed signal write names *source_ids* in its ``DerivedFrom`` field."""
+    sources = tuple(dict.fromkeys(str(item) for item in source_ids))
+    token = _DERIVING.set(sources)
+    try:
+        yield sources
+    finally:
+        _DERIVING.reset(token)
+
+
+def current_derivation() -> tuple[str, ...]:
+    """The source ids of the derivation open in this context, or ``()``."""
+    return _DERIVING.get()
+
+
+def closure_ceiling(workspace: str) -> int:
+    """The configured closure ceiling. A missing or malformed setting is the default, never unlimited."""
+    try:
+        with open(os.path.join(workspace, "mind-mem.json"), encoding="utf-8") as handle:
+            config = json.load(handle)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return DEFAULT_CEILING
+    section = config.get(CONFIG_SECTION) if isinstance(config, dict) else None
+    value = section.get(CEILING_KEY) if isinstance(section, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else DEFAULT_CEILING
+
+
+def _field_index(blocks: Iterable[Mapping[str, Any]]) -> dict[str, set[str]]:
+    """``source id -> ids of the blocks that name it in DerivedFrom``."""
+    index: dict[str, set[str]] = {}
+    for block in blocks:
+        derived = str(block.get("_id") or "")
+        for source in source_ids_of(block) if derived else ():
+            index.setdefault(source, set()).add(derived)
+    return index
+
+
+def _edge_index(workspace: str) -> dict[str, set[str]]:
+    """``source id -> ids with a typed derived_from edge to it``. Read-only; no index file means no edges."""
+    from .retrieval_graph import _db_path
+
+    path = _db_path(workspace)
+    if not os.path.isfile(path):
+        return {}
+    index: dict[str, set[str]] = {}
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        try:
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")} if "co_retrieval" in tables else set()
+            if "kind" not in columns:
+                return {}
+            for derived, source in conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?", (EDGE_KIND,)):
+                index.setdefault(str(source), set()).add(str(derived))
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ClosureRefused(f"refusing the erase: the lineage edges cannot be read ({exc}), so its closure is unknown") from exc
+    return index
+
+
+def derivation_closure(workspace: str, sources: Iterable[str], blocks: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+    """Every block derived, at any depth, from *sources*: ``id -> the relation that first reached it``.
+
+    The source ids themselves are not in the result. Iterative, with a visited
+    set, and no depth cap.
+    """
+    by_field, by_edge = _field_index(blocks), _edge_index(workspace)
+    roots = frozenset(str(item) for item in sources)
+    reached: dict[str, str] = {}
+    queue = deque(sorted(roots))
+    visited = set(roots)
+    while queue:
+        current = queue.popleft()
+        for relation, index in ((RELATION_FIELD, by_field), (RELATION_EDGE, by_edge)):
+            for derived in sorted(index.get(current, ())):
+                if derived not in visited:
+                    visited.add(derived)
+                    reached[derived] = relation
+                    queue.append(derived)
+    return reached
+
+
+def plan_delete(workspace: str, covers: Iterable[str], metadata: Mapping[str, object] | None) -> ErasePlan:
+    """The plan of a delete scope over *covers*, from gate-owned code. Raises :class:`ClosureRefused` over the ceiling."""
+    sources = frozenset(str(item) for item in covers)
+    door_class = delete_class((metadata or {}).get("door"))
+    if door_class == RETIRE:
+        return ErasePlan(sources, RETIRE)
+    from .storage import get_block_store
+
+    reached = derivation_closure(workspace, sources, get_block_store(workspace).get_all(active_only=False))
+    ceiling = closure_ceiling(workspace)
+    if len(reached) > ceiling:
+        raise ClosureRefused(
+            f"refusing the erase of {len(sources)} block(s): {len(reached)} derived blocks exceed the "
+            f"configured ceiling of {ceiling} ({CONFIG_SECTION}.{CEILING_KEY}); nothing was removed"
+        )
+    return ErasePlan(sources, ERASE, reached)
+
+
+def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) -> tuple[str, ...]:
+    """Write :data:`TOMBSTONE_STATUS` on every block of *plan*, under one RESTAMP batch scope. Returns the ids written."""
+    if plan.delete_class != ERASE or not plan.reached:
+        return ()
+    from .block_cas import read_for_write, write_unchanged
+    from .enums import IngestTier
+    from .storage import get_block_store
+
+    store = get_block_store(gate._ws)
+    ids = sorted(plan.reached)
+    written: list[str] = []
+    with gate.admit_batch(
+        action="WRITE",
+        batch_id=f"tombstone:{','.join(sorted(plan.sources))[:200]}",
+        block_ids=ids,
+        content="\n".join(ids),
+        tier=IngestTier.RESTAMP,
+        actor=actor,
+        target_file=target_file,
+        metadata={"door": "derivation_closure.tombstone", "sources": sorted(plan.sources), "closure_relations": dict(plan.reached)},
+    ):
+        for block_id in ids:
+            block, seen = read_for_write(store, block_id)
+            if block is None or is_tombstoned(block.get("Status")):
+                continue
+            write_unchanged(store, {**block, "Status": TOMBSTONE_STATUS}, seen)
+            written.append(block_id)
+    _log.info("derived_blocks_tombstoned", sources=len(plan.sources), tombstoned=len(written))
+    return tuple(written)
+
+
+def prune_stale_edges(conn: sqlite3.Connection) -> None:
+    """The 30-day retention prune of ``co_retrieval``, sparing typed lineage edges."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")}
+    typed = " AND kind = 'cooccurrence'" if "kind" in columns else ""
+    conn.execute(f"DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days'){typed}")  # noqa: S608 - fixed text
+
+
+__all__ = [
+    "CEILING_KEY",
+    "CONFIG_SECTION",
+    "DEFAULT_CEILING",
+    "DERIVED_FROM_FIELD",
+    "ERASE",
+    "RETIRE",
+    "RETIRE_DOORS",
+    "TOMBSTONE_STATUS",
+    "ClosureRefused",
+    "ErasePlan",
+    "closure_ceiling",
+    "current_derivation",
+    "delete_class",
+    "derivation_closure",
+    "deriving_from",
+    "is_tombstoned",
+    "plan_delete",
+    "prune_stale_edges",
+    "source_ids_of",
+    "tombstone_closure",
+]

@@ -68,6 +68,7 @@ from __future__ import annotations
 import re
 from typing import Any, Final, Iterable, Mapping, Sequence
 
+from .derivation_closure import is_tombstoned
 from .enums import INITIAL_STATUS, TaskStatus, is_servable, mints_quarantine
 from .observability import get_logger, metrics
 
@@ -290,11 +291,11 @@ def release_ids(blocks: Iterable[Mapping[str, Any]]) -> frozenset[str]:
 
 
 def _admitted(item: Mapping[str, Any], status_key: str, releases: frozenset[str], allow: frozenset[str]) -> bool:
-    """``admissible := recognised-and-admitted status, released, or allowed``."""
+    """``admissible := not tombstoned, and a recognised-and-admitted status, released, or allowed``."""
     status = item.get(status_key)
-    if is_admissible_status(status):
-        return True
-    if isinstance(status, str) and status.strip().lower() in allow:
+    if is_tombstoned(status):  # an erased source's derived block: refused ahead of the allow-list and the release set
+        return False
+    if is_admissible_status(status) or (isinstance(status, str) and status.strip().lower() in allow):
         return True
     return _block_id(item) in releases
 
@@ -306,11 +307,7 @@ def admissible(
     status_key: str = "Status",
     allow: frozenset[str] = frozenset(),
 ) -> frozenset[str]:
-    """The ids in *blocks* recall may serve.
-
-    One pass for the release set, one pass for the answer, both over
-    headers the caller has already parsed. No IO.
-    """
+    """The ids in *blocks* recall may serve: one pass for the release set, one for the answer, no IO."""
     admitted = releases if releases is not None else release_ids(blocks)
     return frozenset(bid for block in blocks if (bid := _block_id(block)) and _admitted(block, status_key, admitted, allow))
 
