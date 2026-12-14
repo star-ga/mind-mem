@@ -280,6 +280,21 @@ def test_an_unreadable_day_file_stops_a_summarised_transcript(dry: bool, env: di
     assert _summary(env, dry) is None, "the positive control: a readable day file gives the dedup skip"
 
 
+@pytest.mark.parametrize("dry", [True, False], ids=["dry-run", "real-run"])
+def test_a_day_file_that_is_a_folder_stops_the_summary(dry: bool, env: dict[str, str], monkeypatch: Any) -> None:
+    """A folder in place of the day file is not an empty day: the run raises and prints nothing to write."""
+    os.rename(env["day"], env["day"] + ".held")
+    os.mkdir(env["day"])
+    printed = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", printed)
+    with pytest.raises(PermissionError if sys.platform == "win32" else IsADirectoryError):
+        _summary(env, dry)
+    assert "Would write" not in printed.getvalue() and os.listdir(env["day"]) == []
+    os.rmdir(env["day"])
+    os.rename(env["day"] + ".held", env["day"])
+    assert _summary(env, dry) is None, "the positive control: the held day file gives the dedup skip"
+
+
 def test_a_symbolic_link_loop_in_the_transcript_folder_reaches_the_caller(env: dict[str, str]) -> None:
     loop = os.path.join(env["projects"], "loop.jsonl")
     assert transcript_capture.find_recent_transcripts() == [env["t"]], "the positive control"
