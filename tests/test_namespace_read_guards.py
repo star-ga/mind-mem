@@ -100,11 +100,13 @@ def test_the_namespace_resolver_refuses_a_symlinked_namespace_before_reading_it(
     from mind_mem.mcp.tools.memory_ops import _resolve_block_in_namespace
 
     reads = _spy(monkeypatch, "_read_direct_source")
-    assert _resolve_block_in_namespace(str(uws), "D-LAB-ACT", "lab")[0] is not None and reads, "positive control"
+    listed = _spy(monkeypatch, "discover_corpus_files")
+    assert _resolve_block_in_namespace(str(uws), "D-LAB-ACT", "lab")[0] is not None and reads and listed, "positive control"
     _symlink_lab_to_bob(uws)
     reads.clear()
+    listed.clear()
     block, _where = _resolve_block_in_namespace(str(uws), "D-BOB-ACT", "lab")
-    assert block is None and reads == [], (block, reads)
+    assert block is None and reads == [] and listed == [], (block, reads, listed)
 
 
 def test_the_namespace_resolver_never_lists_a_namespace_outside_the_workspace(
