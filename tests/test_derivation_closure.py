@@ -93,6 +93,7 @@ def test_the_closure_follows_both_relations_through_a_cycle_with_no_depth_cap(ws
     assert reached[E] == RELATION_EDGE and reached[D1] == RELATION_FIELD and reached["IMP-G6"] == RELATION_FIELD
     assert S not in reached and T not in reached
     assert derivation_closure(ws, {T}, get_block_store(ws).get_all()) == {M: RELATION_FIELD}, "a later DerivedFrom entry was missed"
+    assert "" not in derivation_closure(ws, {S}, [{"DerivedFrom": S}]), "a row with no id entered the closure"
 
 
 @pytest.mark.parametrize("door", [_mcp_erase, _http_erase])
