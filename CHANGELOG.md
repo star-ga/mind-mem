@@ -69,6 +69,23 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A rollback reason with a lone carriage return (or a vertical tab, form feed,
+  `\x1c` to `\x1e`, `\x85`, `\u2028` or `\u2029`) added a status line at
+  column 0: `rollback` returned success, but the proposal then read `applied`.
+  The reason is now cut at every line end that a reader honours before it is
+  written. The MCP `rollback_proposal` door takes the same path.
+- `cleanup_snapshots` said `Removed snapshot` when the removal failed. It now
+  says `Could not remove snapshot`.
+- A refused rollback whose journal could not move into its snapshot folder
+  stayed in the WAL folder with the status `refused`. It now keeps
+  `undo_pending`, and the error is raised as before.
+- A replay that finds the undo window busy keeps its journal `undo_pending`,
+  a journal whose proposal is not in its source keeps pending (never undone by
+  a guess), a journal whose header cannot be read is named on stderr by the
+  apply door, and a rollback refused because its undo window was busy is closed
+  `refused`, so a later replay does not roll it back with no report. Each of
+  these lines, and each other except branch, early return and status write of
+  the undo doors, now has a test that goes red when the line is dropped.
 - The reply and the exit status of every operator command are now pinned by
   tests: `mm apply-undo`, `mm wal-replay`, the apply door and the rollback door
   (`python -m mind_mem.apply_engine`), for each outcome (done, pending,
