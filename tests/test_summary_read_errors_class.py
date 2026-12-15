@@ -298,8 +298,11 @@ def test_a_day_file_that_is_a_folder_stops_the_summary(dry: bool, env: dict[str,
 
 
 def test_a_symbolic_link_loop_in_the_transcript_folder_reaches_the_caller(env: dict[str, str]) -> None:
+    if sys.platform == "win32":
+        pytest.skip("a symbolic link needs a privilege on Windows")
     loop = os.path.join(env["projects"], "loop.jsonl")
-    assert transcript_capture.find_recent_transcripts() == [env["t"]], "the positive control"
+    found = transcript_capture.find_recent_transcripts()
+    assert [os.path.normcase(os.path.normpath(p)) for p in found] == [os.path.normcase(os.path.normpath(env["t"]))], "the positive control"
     os.symlink(loop, loop)
     with pytest.raises(OSError):
         transcript_capture.find_recent_transcripts()
