@@ -192,8 +192,10 @@ All notable changes to MIND-Mem are documented in this file.
   journal holds back from cleanup and `mm wal-resolve <journal>` never act on
   `S-2` (the id of a second apply in the same second). Tests also pin the count
   that the apply door prints for a replay, the `resolved_keep_live` status of
-  `mm wal-resolve --keep-live`, and the reply for an undo that kept every
-  record of an apply whose receipt is gone.
+  `mm wal-resolve --keep-live`, the reply for an undo that kept every
+  record of an apply whose receipt is gone, the whole reply for a rollback whose
+  receipt vanished, the refusals of `restore_snapshot`, the error log of a
+  replay, and the rule that an op failure records no rollback belief.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
