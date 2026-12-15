@@ -77,6 +77,7 @@ def _template(tmp_path_factory: Any) -> Any:
     env = _env(root)
     patch = pytest.MonkeyPatch()
     patch.setenv("HOME", env["home"])
+    patch.setenv("USERPROFILE", env["home"])  # Windows reads the home folder from here
     try:
         bootstrap_corpus.run_bootstrap(env["ws"], out=io.StringIO())
     finally:
@@ -89,6 +90,7 @@ def _template(tmp_path_factory: Any) -> Any:
 def env(_template: Any, tmp_path: Any, monkeypatch: Any) -> dict[str, str]:
     shutil.copytree(_template, tmp_path / "e", symlinks=True)
     monkeypatch.setenv("HOME", str(tmp_path / "e" / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "e" / "home"))  # Windows reads the home folder from here
     monkeypatch.setattr(bootstrap_corpus, "flag_enabled", lambda: True)
     paths = _env_paths(tmp_path / "e")
     held = open(paths["day"], encoding="utf-8").read()
