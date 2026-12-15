@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1930 | **Est. tokens:** ~5,512,688
-**Generated:** 2026-12-15 16:20 UTC
+**Files:** 1930 | **Est. tokens:** ~5,512,687
+**Generated:** 2026-12-15 16:23 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,959 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 303 | ~1,210,799 |
+| `src/mind_mem/` | 303 | ~1,210,798 |
 | `src/mind_mem/api/` | 5 | ~29,086 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -1078,7 +1078,7 @@
 - `preimage.py` (~1329 tok, large) — # Copyright 2026 STARGA, Inc.
 - `project_key.py` (~3203 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `project_profile.py` (~1681 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `proposal_status.py` (~1938 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `proposal_status.py` (~1937 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `protection.py` (~2372 tok, huge) — Runtime protection layer for mind-mem (v3.3.0+).
 - `provenance_class.py` (~2682 tok, huge) — Provenance class — the FIFTH deterministic component of the validity gate.
 - `py.typed` (~0 tok, tiny)

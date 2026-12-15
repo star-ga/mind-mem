@@ -18,7 +18,6 @@ import sys
 
 from .mind_filelock import FileLock, LockTimeout
 
-
 _LINE_END = re.compile("\r\n|[\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]")  # the ends of line of ``str.splitlines`` and of a text-mode read
 
 
