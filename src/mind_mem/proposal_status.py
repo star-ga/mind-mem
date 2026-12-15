@@ -19,6 +19,9 @@ import sys
 from .mind_filelock import FileLock, LockTimeout
 
 
+_LINE_END = re.compile("\r\n|[\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]")  # the ends of line of ``str.splitlines`` and of a text-mode read
+
+
 def _sanitize_reason_for_markdown(reason: str) -> str:
     """Escape Markdown control chars so a rationale can't break block framing.
 
@@ -27,7 +30,7 @@ def _sanitize_reason_for_markdown(reason: str) -> str:
     terminate the block early (``[TYPE-id]``) or inject new headers
     / block-quotes that could mimic a status change.
     """
-    normalized = reason.replace("\r\n", "\n")
+    normalized = _LINE_END.sub("\n", reason)  # every separator a reader honours, so none can start a line it does not see
     out_lines = []
     for ln in normalized.split("\n"):
         if re.match(r"^\[[A-Z]+-[^\]]+\]", ln):

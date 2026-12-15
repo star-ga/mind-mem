@@ -345,7 +345,7 @@ def cleanup_snapshots(ws: str, days: int = 30, dry_run: bool = False) -> list[st
             cleaned.append(f"[dry-run] Would remove snapshot {entry}")
         else:
             shutil.rmtree(snap_path, ignore_errors=True)
-            cleaned.append(f"Removed snapshot {entry}")
+            cleaned.append(f"Could not remove snapshot {entry}" if os.path.exists(snap_path) else f"Removed snapshot {entry}")
     return cleaned
 
 

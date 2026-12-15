@@ -374,4 +374,9 @@ def close_rollback(path: str, snap_dir: str, status: str) -> None:
     set_status(path, UNDONE if status == "rolled_back" else status)
     if status == "rolled_back":
         mark_sealed(snap_dir, status)
-    shutil.move(path, os.path.join(snap_dir, f"ROLLBACK_JOURNAL-{os.path.basename(path)}"))
+    try:
+        shutil.move(path, os.path.join(snap_dir, f"ROLLBACK_JOURNAL-{os.path.basename(path)}"))
+    except Exception:
+        if status != "rolled_back":
+            set_status(path, UNDO_PENDING)  # a refused journal never stays in the WAL folder: it is the crashed rollback it was
+        raise
