@@ -69,6 +69,8 @@ def test_the_audit_sees_every_way_to_open_a_file(way, tmp_path) -> None:
             pytest.skip("needs a symbolic link")
         for target in (transcript, other):
             os.symlink(target, target + ".link")
+    if way == "dir_fd-relative" and os.open not in os.supports_dir_fd:
+        pytest.skip("this platform has no dir_fd for os.open")
     action, want = _WAYS[way]
     with OpenAudit([transcript]) as audit:
         action(other)

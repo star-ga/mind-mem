@@ -99,8 +99,10 @@ def test_an_unreadable_transcript_gives_no_stand_in_digest(tmp_path) -> None:
 def _refuse(path: str) -> Any:
     real = open
 
+    want = os.path.normcase(os.path.normpath(path))
+
     def opener(name: Any, *args: Any, **kwargs: Any) -> Any:
-        if name == path:
+        if isinstance(name, (str, os.PathLike)) and os.path.normcase(os.path.normpath(os.fspath(name))) == want:
             raise PermissionError(13, "refused by the test", name)
         return real(name, *args, **kwargs)
 
@@ -147,17 +149,22 @@ def test_a_stat_error_of_a_recent_transcript(error, tmp_path, monkeypatch) -> No
     for path in (bad, good):
         open(path, "w", encoding="utf-8").close()
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    assert sorted(transcript_capture.find_recent_transcripts(days=1)) == [bad, good], "the positive control"
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Windows reads the home folder from here
+    found = transcript_capture.find_recent_transcripts(days=1)
+    assert sorted(os.path.normcase(os.path.normpath(p)) for p in found) == sorted(
+        os.path.normcase(os.path.normpath(p)) for p in (bad, good)
+    ), "the positive control"
     real = os.path.getmtime
 
     def getmtime(path: Any) -> float:
-        if path == bad:
+        if os.path.normcase(os.path.normpath(os.fspath(path))) == os.path.normcase(os.path.normpath(bad)):
             raise error(2, "the stat of the test", path)
         return real(path)
 
     monkeypatch.setattr(os.path, "getmtime", getmtime)
     if error is FileNotFoundError:
-        assert transcript_capture.find_recent_transcripts(days=1) == [good]
+        found = transcript_capture.find_recent_transcripts(days=1)
+        assert [os.path.normcase(os.path.normpath(p)) for p in found] == [os.path.normcase(os.path.normpath(good))]
     else:
         with pytest.raises(PermissionError):
             transcript_capture.find_recent_transcripts(days=1)
