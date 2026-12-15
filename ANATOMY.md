@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1935 | **Est. tokens:** ~5,517,674
-**Generated:** 2026-12-15 22:06 UTC
+**Files:** 1936 | **Est. tokens:** ~5,518,653
+**Generated:** 2026-12-15 22:25 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 887 | ~2,515,866 |
+| `tests/` | 888 | ~2,516,845 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1861,7 +1861,7 @@
 - `test_operator_replies_undo.py` (~3816 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_integrity.py` (~2113 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_window.py` (~1301 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_op_failure_records_no_belief.py` (~423 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `test_op_failure_records_no_belief.py` (~655 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_optional_requirements_lock.py` (~561 tok, large) — Checks for the reproducible optional dependency lock."""
 - `test_outcome_attribution_bounds.py` (~3311 tok, huge) — Abuse bounds for outcome attribution — one reporter, one vote.
 - `test_outcome_attribution.py` (~4161 tok, huge) — Regression gate for outcome attribution — did the memory actually help?
@@ -2169,6 +2169,7 @@
 - `test_undo_door_results.py` (~2713 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_dropped_reports.py` (~1339 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_undo_exact_ids_and_receipt_text.py` (~1923 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_undo_failed_apply_no_journal.py` (~747 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_undo_journal_crash_points.py` (~3053 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_journal_rules.py` (~3330 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_operator_steps.py` (~3029 tok, huge) — # Copyright 2026 STARGA, Inc.
