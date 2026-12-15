@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1935 | **Est. tokens:** ~5,517,323
-**Generated:** 2026-12-15 22:04 UTC
+**Files:** 1935 | **Est. tokens:** ~5,517,674
+**Generated:** 2026-12-15 22:06 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 887 | ~2,515,515 |
+| `tests/` | 887 | ~2,515,866 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2173,7 +2173,7 @@
 - `test_undo_journal_rules.py` (~3330 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_operator_steps.py` (~3029 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_reason_and_close_carried.py` (~1508 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_report_lines_pinned.py` (~1017 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_undo_report_lines_pinned.py` (~1368 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_undo_report_truth.py` (~3091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_rollback_close.py` (~2602 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_vanished_receipt_reply.py` (~765 tok, large) — # Copyright 2026 STARGA, Inc.

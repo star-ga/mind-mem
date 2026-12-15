@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+from dataclasses import replace
 
 import pytest
 from test_replay_report_truth import _refused_rollback, _Spy
@@ -42,9 +43,8 @@ def test_the_apply_door_prints_nothing_when_nothing_was_replayed(ws) -> None:
     assert out.getvalue() == ""
 
 
-@pytest.mark.parametrize("store_ws", ["markdown"], indirect=True)
-def test_an_undo_that_kept_every_record_and_lost_its_receipt_is_not_done(store_ws, monkeypatch) -> None:
-    """The Postgres shape on Markdown: the journal file has a header and no records, every record is kept, the receipt is gone."""
+def _pending_journal(store_ws: str, monkeypatch) -> tuple[str, undo_journal.Journal]:
+    """The Postgres shape on Markdown: a journal file with a header and no records, a snapshot folder with no receipt."""
     snap = "20261204-020202"
     os.makedirs(os.path.join(store_ws, "intelligence", "applied", snap))
     path = undo_journal.journal_path(store_ws, f"apply-1-{snap}")
@@ -55,8 +55,35 @@ def test_an_undo_that_kept_every_record_and_lost_its_receipt_is_not_done(store_w
     monkeypatch.setattr(undo_finish, "mark_rolled_back", lambda *_args: (WRITTEN, ""))
     journal = undo_journal.load(path)
     assert not journal.records and not journal.created_files, "positive control: the journal itself shows no op"
-    ok, message = undo_finish.finish_undone(store_ws, path, journal, UndoResult(kept={"R9": "changed"}))
+    return path, journal
+
+
+_RECORD = undo_journal.Record("decisions/DECISIONS.md", "D-1", None, "", "text", "w1")
+SIGNS = {
+    "a record of the journal": (lambda j: replace(j, records={(_RECORD.where, _RECORD.block_id): _RECORD}), UndoResult()),
+    "a file the apply created": (lambda j: replace(j, created_files=frozenset({"decisions/NEW.md"})), UndoResult()),
+    "a record put back": (lambda j: j, UndoResult(restored=("R9",))),
+    "a record withdrawn": (lambda j: j, UndoResult(withdrawn=("R9",))),
+    "a record done": (lambda j: j, UndoResult(done=("R9",))),
+    "a record kept": (lambda j: j, UndoResult(kept={"R9": "changed"})),
+}
+
+
+@pytest.mark.parametrize("sign", sorted(SIGNS))
+@pytest.mark.parametrize("store_ws", ["markdown"], indirect=True)
+def test_an_apply_that_ran_an_op_and_lost_its_receipt_is_not_reported_done(store_ws, monkeypatch, sign) -> None:
+    """Each sign of an op that ran is enough: on Postgres the journal file holds no records, so the result is the only sign."""
+    path, journal = _pending_journal(store_ws, monkeypatch)
+    change, result = SIGNS[sign]
+    ok, message = undo_finish.finish_undone(store_ws, path, change(journal), result)
     assert not ok and "its receipt" in message and "is missing" in message, message
+
+
+@pytest.mark.parametrize("store_ws", ["markdown"], indirect=True)
+def test_an_apply_that_failed_before_any_op_and_has_no_receipt_is_reported_done(store_ws, monkeypatch) -> None:
+    path, journal = _pending_journal(store_ws, monkeypatch)
+    ok, message = undo_finish.finish_undone(store_ws, path, journal, UndoResult())
+    assert ok and message == f"undo of {journal.snap_id} done", message
 
 
 @pytest.mark.parametrize("store_ws", ["markdown"], indirect=True)
