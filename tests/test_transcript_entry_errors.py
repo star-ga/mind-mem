@@ -83,10 +83,13 @@ def _bad(fault: str, folder: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str,
         with open(path, "ab") as handle:
             handle.write(b'{"role": "user", "content": "We decided to use \xff here"}\n')
         return path, UnicodeDecodeError
-    _good(path, "Slow", count=io.DEFAULT_BUFFER_SIZE // 12)  # many read chunks
-    assert os.path.getsize(path) > 3 * io.DEFAULT_BUFFER_SIZE
+    fail_after = 1 if fault == "read_error_in_prefix" else 100_000
+    # Many read chunks on every Python (the buffer size differs: 8 KB before 3.14, 128 KB from it), and a file
+    # long enough that the read after the 64 KB digest prefix is reached.
+    _good(path, "Slow", count=max(io.DEFAULT_BUFFER_SIZE // 12, 4_000))
+    assert os.path.getsize(path) > max(3 * io.DEFAULT_BUFFER_SIZE, 2 * fail_after)
     # The first read after the first chunk fails, or the first after the 64 KB digest prefix.
-    ReadHook(path, None, b"", fail_after=1 if fault == "read_error_in_prefix" else 100_000).install(monkeypatch)
+    ReadHook(path, None, b"", fail_after=fail_after).install(monkeypatch)
     return path, OSError
 
 
