@@ -46,7 +46,12 @@ from .failed_apply_undo import undo_failed_apply
 from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
-from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
+from .proposal_status import (  # noqa: F401  (moved; re-exported)
+    _mark_proposal_status,
+    _proposal_status_line,
+    _sanitize_reason_for_markdown,
+    continued,
+)
 from .read_own_write import get_all_current
 from .record_restore import orphan_removable
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
@@ -830,7 +835,7 @@ def write_receipt(snap_dir, proposal, ts, pre_checks, status="in_progress"):
     lines.append("")
 
     with open(receipt_path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines))
+        fh.write("\n".join(continued(line) for line in lines))  # a value with a line end never starts a field at column 0
     return receipt_path
 
 
@@ -839,16 +844,14 @@ def update_receipt(receipt_path, post_checks, delta, status, diff_text=None):
     with open(receipt_path, "a", encoding="utf-8") as fh:
         fh.write("PostChecks:\n")
         for c in post_checks:
-            fh.write(f"- {c}\n")
+            fh.write(f"- {continued(c)}\n")
         fh.write("Delta:\n")
         for k, v in delta.items():
-            fh.write(f"- {k}: {v}\n")
+            fh.write(f"- {continued(k)}: {continued(v)}\n")
 
         if diff_text:
             fh.write("DIFF:\n")
-            # Indent diff lines for block inclusion
-            for line in diff_text.split("\n"):
-                fh.write(f"  {line}\n")
+            fh.write(f"  {continued(diff_text)}\n")  # indented for block inclusion, whatever line end the text holds
 
         fh.write(f"Result: {status}\n")
 

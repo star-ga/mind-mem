@@ -33,7 +33,7 @@ from mind_mem.record_undo import UndoWindowBusy
 
 
 def test_a_proposal_that_is_not_in_its_source_keeps_the_dead_applys_journal_pending(ws) -> None:
-    """N52: the commit point of an id the source does not hold is unknown, never 'not applied'; the replay undoes nothing."""
+    """the commit point of an id the source does not hold is unknown, never 'not applied'; the replay undoes nothing."""
     source = _crashed_apply(ws, "the crashed op's text")
     (path,) = undo_journal.pending(ws)
     pid = str(undo_journal.load(path).header["proposal_id"])
@@ -48,7 +48,7 @@ def test_a_proposal_that_is_not_in_its_source_keeps_the_dead_applys_journal_pend
 
 
 def test_a_busy_undo_window_in_the_replay_keeps_the_journal_for_mm_apply_undo(ws, monkeypatch) -> None:
-    """N30: the replay that finds the window held leaves the journal ``undo_pending``; ``mm apply-undo`` then runs the undo."""
+    """the replay that finds the window held leaves the journal ``undo_pending``; ``mm apply-undo`` then runs the undo."""
     _crashed_apply(ws, "the crashed op's text")
     monkeypatch.setattr(record_undo, "UNDO_LOCK_WAIT", 0.3)
     with _undo_window_held(ws):
@@ -63,7 +63,7 @@ def test_a_busy_undo_window_in_the_replay_keeps_the_journal_for_mm_apply_undo(ws
 
 
 def test_the_apply_door_names_a_journal_whose_header_cannot_be_read(ws, capsys) -> None:
-    """N32: ``unreadable header`` is on stderr at the replay the apply runs; the journal stays and nothing else changes."""
+    """``unreadable header`` is on stderr at the replay the apply runs; the journal stays and nothing else changes."""
     path = undo_journal.journal_path(ws, "apply-1-20261204-010101")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
@@ -77,7 +77,7 @@ def test_the_apply_door_names_a_journal_whose_header_cannot_be_read(ws, capsys) 
 
 @pytest.mark.parametrize("store_ws", ["markdown"], indirect=True)
 def test_a_rollback_refused_for_a_busy_window_is_not_rolled_back_by_a_later_replay(store_ws, monkeypatch) -> None:
-    """E19: the refusal closes its journal ``refused``; the replay then settles nothing and the apply stays committed."""
+    """the refusal closes its journal ``refused``; the replay then settles nothing and the apply stays committed."""
     pid, snap = _committed(store_ws, monkeypatch)
     before = {bid: _lineage(store_ws, bid) for bid in ("c1", "c2")}
 

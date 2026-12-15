@@ -49,6 +49,14 @@ def _sanitize_reason_for_markdown(reason: str) -> str:
     return "\n".join(out_lines)
 
 
+def continued(text: object) -> str:
+    """*text* as one field of a receipt: every line after the first is indented, so free text never starts a field at column 0.
+
+    A line end of any kind (:data:`_LINE_END`) counts, because a reader of the receipt honours every one of them.
+    """
+    return "\n  ".join(_LINE_END.sub("\n", str(text)).split("\n"))
+
+
 _PROPOSAL_BLOCK_HEADER_RE = re.compile(r"^\[[A-Z]+-[^\]]+\]")
 
 

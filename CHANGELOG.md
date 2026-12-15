@@ -180,6 +180,20 @@ All notable changes to MIND-Mem are documented in this file.
   the rollback is refused: nothing changes, the apply stays `committed`, and the
   reply names the moved records. The close of a rollback now also sets the
   Postgres `apply_status` of its snapshot to `rolled_back`.
+- A line end in free text can no longer start a field of an `APPLY_RECEIPT.md`.
+  `write_receipt` and `update_receipt` indented only the lines of a diff. A
+  pre-check, a post-check, a delta key or value, or a diff that held a line end
+  and `Result: applied` added a second `Result:` line, and the receipt then read
+  as applied. Every line after the first of any such field is now indented, for
+  each line end a reader honours. The reason of a rollback was already indented;
+  a test now pins it.
+- A snapshot is looked up by its whole id at every door. Tests now pin that
+  `mm apply-undo S`, the rollback journals of `S`, the snapshots that a pending
+  journal holds back from cleanup and `mm wal-resolve <journal>` never act on
+  `S-2` (the id of a second apply in the same second). Tests also pin the count
+  that the apply door prints for a replay, the `resolved_keep_live` status of
+  `mm wal-resolve --keep-live`, and the reply for an undo that kept every
+  record of an apply whose receipt is gone.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
