@@ -17,8 +17,12 @@ import stat
 import pytest
 from test_undo_operator_steps import _receipt, _status
 from test_undo_operator_steps import ws as store_ws  # noqa: F401  (a fixture)
-from test_undo_rollback_close import _committed, _rollback
-from test_wal_replay_per_record import SNAP, _crashed_apply, ws
+from test_undo_rollback_close import _committed
+from test_wal_replay_per_record import (
+    SNAP,
+    _crashed_apply,
+    ws,  # noqa: F401  (a fixture)
+)
 
 from mind_mem import undo_journal
 from mind_mem.apply_engine import _sanitize_reason_for_markdown

@@ -19,7 +19,13 @@ import pytest
 from test_undo_operator_steps import _status, _undo_window_held
 from test_undo_operator_steps import ws as store_ws  # noqa: F401  (a fixture)
 from test_undo_rollback_close import _committed, _rollback
-from test_wal_replay_per_record import OP, SNAP, _crashed_apply, _get, ws
+from test_wal_replay_per_record import (
+    OP,
+    SNAP,
+    _crashed_apply,
+    _get,
+    ws,  # noqa: F401  (a fixture)
+)
 
 from mind_mem import apply_engine, record_undo, undo_journal, wal_resolve, write_ahead_log
 from mind_mem.backup_restore import WAL

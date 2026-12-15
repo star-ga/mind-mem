@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1929 | **Est. tokens:** ~5,510,163
-**Generated:** 2026-12-15 15:31 UTC
+**Files:** 1930 | **Est. tokens:** ~5,512,688
+**Generated:** 2026-12-15 16:17 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 881 | ~2,508,443 |
+| `tests/` | 882 | ~2,510,968 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2163,12 +2163,13 @@
 - `test_unanchored_blocks.py` (~4814 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_uncertainty_propagation.py` (~2158 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_uncertainty_propagation_wiring.py` (~5002 tok, huge) — ``uncertainty_propagation`` wired into the two multi-hop walks that need it.
+- `test_undo_class_branches.py` (~2504 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_door_results.py` (~2713 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_dropped_reports.py` (~1331 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_undo_dropped_reports.py` (~1344 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_undo_journal_crash_points.py` (~3053 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_journal_rules.py` (~3330 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_operator_steps.py` (~3029 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_reason_and_close_carried.py` (~1500 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_undo_reason_and_close_carried.py` (~1508 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_report_truth.py` (~3091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_rollback_close.py` (~2602 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_unicode_edge_cases.py` (~2155 tok, huge) — Tests for Unicode and edge case handling across mind-mem modules."""
