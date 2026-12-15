@@ -135,6 +135,7 @@ def _main(uws: Path, monkeypatch: pytest.MonkeyPatch, *argv: str) -> tuple[_Log,
     monkeypatch.setenv(ALLOW_UNAUTH_ENV, "")
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(uws))
     monkeypatch.setattr(server, "_log", log)
+    monkeypatch.setattr(server.mcp, "auth", getattr(server.mcp, "auth", None), raising=False)  # main() may install a verifier
     monkeypatch.setattr(server.mcp, "run", lambda **kw: (held.append(anon_http._anonymous_http), log.trail.append(("run", "mcp.run", kw))))
     monkeypatch.setattr(sys, "argv", ["mind-mem-mcp", *argv])
     server.main()

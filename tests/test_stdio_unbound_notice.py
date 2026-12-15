@@ -65,6 +65,7 @@ def trail(uws: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, di
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(uws))
     got: list[tuple[str, str, dict[str, Any]]] = []
     monkeypatch.setattr(server, "_log", _Log(got))
+    monkeypatch.setattr(server.mcp, "auth", getattr(server.mcp, "auth", None), raising=False)  # main() may install a verifier
     monkeypatch.setattr(server.mcp, "run", lambda **kw: got.append(("run", "mcp.run", kw)))
     return got
 
