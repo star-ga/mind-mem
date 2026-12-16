@@ -106,3 +106,52 @@ def workspace(tmp_path):
     os.makedirs(ws)
     init_workspace(ws)
     return ws
+
+
+#: Test modules that approve, through a transport door, proposals an
+#: unidentified caller made. ``approve_apply``, ``approve_edge`` and
+#: ``approve_entity_merge`` refuse a blank approver of a blank proposal
+#: (separation of duties, ``mind_mem.approval_identity``), so these modules
+#: approve as a named reviewer. Listed here, not marked in each module, so
+#: no test module grows for it.
+_REVIEWER_MODULES = frozenset(
+    {
+        "test_core_export_wiring",
+        "test_correction_supersede_loop",
+        "test_e3_apply_provenance_refusal",
+        "test_event_fanout_wiring",
+        "test_governed_signal_and_edge",
+        "test_importers_quarantine",
+        "test_lint_autofix",
+        "test_lint_wiring",
+        "test_m4_closed_set_slots",
+        "test_mcp_entity_merge",
+        "test_mcp_graph_hitl",
+        "test_readback_every_door",
+        "test_undo_operator_steps",
+        "test_undo_rollback_close",
+    }
+)
+
+
+@pytest.fixture
+def reviewer_identity():
+    """Approve as the named reviewer ``test-reviewer`` (the approver only, not a principal).
+
+    Binding a whole principal would also narrow what the other tools may
+    read; ``approving_as`` names the APPROVER and nothing else.
+    """
+    from mind_mem.approval_identity import approving_as
+
+    with approving_as("test-reviewer") as reviewer:
+        yield reviewer
+
+
+@pytest.fixture(autouse=True)
+def _reviewer_for_listed_modules(request):
+    """Enter :func:`reviewer_identity` for every test of a :data:`_REVIEWER_MODULES` module."""
+    if request.node.path.stem not in _REVIEWER_MODULES:
+        yield
+        return
+    request.getfixturevalue("reviewer_identity")
+    yield

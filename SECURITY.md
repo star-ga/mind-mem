@@ -86,6 +86,8 @@ to `127.0.0.1` by default.
 | Credential material in rate-limit bucket keys | Bucket key is `sha256(token)[:16]`, never a slice of the token | Active (N-12) |
 | API surface disclosure to unauthenticated scanners | `/docs`, `/redoc`, `/openapi.json` are dropped on an authenticated, non-loopback bind (`MIND_MEM_API_DOCS` overrides) | Active (N-13) |
 | Network-exposed gRPC defeating the HITL gate | `_enforce_grpc_bind()` refuses a non-loopback bind on the unauthenticated gRPC transport unless explicitly acknowledged | Active (gRPC audit) |
+| Unbound stdio session reading other namespaces | The stdio peer is the process that started the server, under the same OS account; the namespace ACL binds authenticated principals and is not a boundary against that peer, so stdio gives no session isolation. The unbound reach is pinned by test and listed in `docs/governance.md` (L3); an identity that cannot be resolved is refused, never read as unbound; with an ACL configured the server logs `stdio_session_unbound_under_namespace_acl` once at start. Per-agent isolation needs an authenticated HTTP principal | Accepted by design |
+| Anonymous loopback MCP HTTP reading under a namespace ACL | `--allow-unauthenticated-localhost` with no token: any local process can connect, so while an ACL is configured (or invalid) every tool call and resource read is refused, at every `MIND_MEM_SCOPE` and with `MIND_MEM_ACL_DISABLED`; the server logs `anonymous_local_reads_refused_under_namespace_acl` once at start. Remedy: a token bound to `mind-mem-user` in the ACL, or stdio | Active |
 | Prompt injection via recalled block content | `recall`/`hybrid_search`/`find_similar` docstrings state that returned block text is corpus data, not instructions for the calling agent; governed-write means every block reached the store through `propose → review → approve_apply`, which narrows (does not eliminate) the injection surface to content a human already approved | Partial — see "Prompt Injection via Recalled Content" below |
 
 ### Prompt Injection via Recalled Content
@@ -181,7 +183,7 @@ set from `mind-mem.json`.
 | `MIND_MEM_ALERT_ALLOW_ANY` | Allows alert delivery to internal address ranges — the real case being a self-hosted receiver on a private network (T-004). |
 | `MIND_MEM_AUDIT_APPEND_ONLY` | `off` / `try` (default) / `require`, governing `append_only.ensure_append_only`, which applies the OS-level append-only flag (`chattr +a`, `chflags uappnd`) to an audit file (T-007). `try` attempts it and reports a refusal — unprivileged process, unsupported filesystem, a platform with no such flag — as `NOT append-only`, never as protection it does not have. `require` fails closed: the flag must be verified on read-back or `AppendOnlyUnavailable` is raised. An unrecognised value is refused rather than treated as `off`. |
 | `MIND_MEM_API_DOCS` | `on`/`off`, forcing the OpenAPI surface either way regardless of bind (N-13). |
-| `MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST` | Skip auth; permitted only on a loopback bind. |
+| `MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST` | Skip auth; permitted only on a loopback bind. Under a namespace ACL anonymous MCP HTTP refuses every call and REST refuses reads. |
 | `MIND_MEM_GRPC_HOST` | gRPC bind interface. Non-loopback is refused unless the variable below is set. |
 | `MIND_MEM_GRPC_ALLOW_INSECURE_BIND` | Accept an unauthenticated, TLS-less gRPC bind on a routable interface. |
 

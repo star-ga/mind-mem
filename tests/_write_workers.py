@@ -65,8 +65,16 @@ def proposal_worker(args: tuple[str, int, int]) -> int:
 
 
 def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
-    """``(workspace, writer tag, writes)`` -> the session id each ``write_summary`` returned."""
+    """``(workspace, writer tag, writes)`` -> the session id each ``write_summary`` returned.
+
+    The worker creates a transcript whole, in one step: it writes the bytes to
+    a temp file in the same folder and links the temp file to the transcript
+    path. ``os.link`` refuses a path that exists, so a reader never sees an
+    empty or partial transcript, and the worker never opens a transcript for
+    writing or replaces one. Only FileExistsError is ignored.
+    """
     import os
+    import tempfile
 
     from mind_mem.session_summarizer import write_summary
 
@@ -74,8 +82,16 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
     out: list[str | None] = []
     for i in range(writes):
         path = os.path.join(workspace, "transcripts", f"t-{tag}-{i}.jsonl")
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(f"transcript {tag} {i}\n")
+        fd, temp = tempfile.mkstemp(suffix=".tmp", dir=os.path.dirname(path))
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(summary_transcript_bytes(tag, i))
+            try:
+                os.link(temp, path)
+            except FileExistsError:
+                pass
+        finally:
+            os.unlink(temp)
         messages = [
             {"role": "user", "content": f"We decided to ship build {tag}-{i} on friday."},
             {"role": "assistant", "content": f"OK, build {tag}-{i} ships friday; task: write notes {tag}-{i}."},
@@ -83,6 +99,11 @@ def summary_worker(args: tuple[str, str, int]) -> list[str | None]:
         ]
         out.append(write_summary(workspace, path, messages))
     return out
+
+
+def summary_transcript_bytes(tag: str, i: int) -> bytes:
+    """The bytes ``summary_worker`` writes to the transcript it creates."""
+    return f"transcript {tag} {i}\n".encode()
 
 
 def apply_worker(args: tuple[str, str, Any]) -> tuple[str, bool, str]:

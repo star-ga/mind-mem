@@ -1,4 +1,29 @@
 {
+ "src/mind_mem/acl_file.py::_create_exclusive::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
+ },
+ "src/mind_mem/acl_file.py::_create_exclusive::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
+ },
+ "src/mind_mem/acl_file.py::_write_temp::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
+ },
+ "src/mind_mem/acl_file.py::create_acl_file::os.link": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
+ },
+ "src/mind_mem/acl_file.py::create_acl_file::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

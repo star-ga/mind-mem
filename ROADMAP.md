@@ -1477,7 +1477,7 @@ _Rationale: when multiple agents work on the same project, isolated memories div
 - [x] **Mesh protocol** — MIND-Mem instances discover peers via mDNS or explicit peer list
 - [x] **7 sync scopes** — memories, actions, semantic, procedural, relations, graph, governance (each independently toggleable)
 - [x] **Conflict resolution** — last-write-wins for Tier 0-1, governance-gated merge for Tier 2-3
-- [x] **Namespace isolation** — shared vs private memory with per-scope access control
+- [x] **Namespace isolation** — shared vs private memory with per-scope access control for bound callers (an unbound local stdio session is not restricted by the namespace ACL; see docs/governance.md)
 - [x] **Sync audit log** — every sync event recorded with peer ID, scope, blocks transferred, conflicts resolved
 - [ ] **`mesh_status` MCP resource** — no such MCP resource is registered; connected-peer, sync-lag, and scope-health reporting remain open.
 

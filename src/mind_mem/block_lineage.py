@@ -63,6 +63,8 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from .admission import OP_WRITE, require_admission
+from .lineage_kinds import ensure_kinds_table, kind_neighbours, kind_pairs, record_kind
+from .preimage import checked_join
 from .project_key import resolve_project_key
 from .retrieval_graph import _connect, ensure_graph_tables
 
@@ -187,6 +189,7 @@ def ensure_lineage_schema(workspace: str) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_co_ret_kind_src ON co_retrieval (kind, mem1_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_co_ret_kind_dst ON co_retrieval (kind, mem2_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_co_ret_origin_dst ON co_retrieval (mem2_id, origin_project)")
+        ensure_kinds_table(conn)
         conn.commit()
     finally:
         conn.close()
@@ -202,8 +205,7 @@ def lineage_edge_id(src: str, dst: str, kind: str) -> str:
     """
     import hashlib  # noqa: PLC0415 — stdlib, kept off the module import path
 
-    digest = hashlib.sha256("\x00".join((str(src), str(kind), str(dst))).encode("utf-8")).hexdigest()[:16]
-    return f"{EDGE_ID_PREFIX}{digest}"
+    return EDGE_ID_PREFIX + hashlib.sha256(checked_join("\x00", (str(src), str(kind), str(dst))).encode("utf-8")).hexdigest()[:16]
 
 
 def _write_lineage_edge(
@@ -229,7 +231,9 @@ def _write_lineage_edge(
     rather than mints, and why its confinement is the frozen id set on
     the receipt instead.
     """
-    # `origin_project` follows the same first-writer-wins rule as `kind`:
+    # The row keeps its first explicit `kind`; every explicit kind of the pair
+    # is kept by `record_kind` (a later `derived_from` is never lost).
+    # `origin_project` follows the first-writer-wins rule of the row `kind`:
     # a row that has no provenance yet (pre-migration rows, and rows
     # written by the co-occurrence logger) adopts the incoming key, and a
     # row that already names a project keeps it.
@@ -263,6 +267,7 @@ def _write_lineage_edge(
         """,
         (src, dst, float(weight), now, kind, project, int(kind == "derived_from")),
     )
+    record_kind(conn, src, dst, kind)  # type: ignore[arg-type]
 
 
 def add_block_edge(
@@ -418,12 +423,7 @@ def _outgoing(workspace: str, block_id: str, *, kind_filter: str | None = None) 
                 (block_id, block_id),
             ).fetchall()
         else:
-            rows = conn.execute(
-                "SELECT mem2_id, kind FROM co_retrieval WHERE mem1_id = ? AND kind = ? "
-                "UNION ALL "
-                "SELECT mem1_id, kind FROM co_retrieval WHERE mem2_id = ? AND kind = ?",
-                (block_id, kind_filter, block_id, kind_filter),
-            ).fetchall()
+            rows = kind_neighbours(conn, block_id, kind_filter)
         return [(r[0], r[1]) for r in rows]
     finally:
         conn.close()
@@ -538,10 +538,7 @@ def lineage_adjacency(
         if kind_filter is None:
             rows: Iterable[tuple[str, str]] = conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval").fetchall()
         else:
-            rows = conn.execute(
-                "SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?",
-                (kind_filter,),
-            ).fetchall()
+            rows = kind_pairs(conn, kind_filter)
         adj: dict[str, list[str]] = {}
         for src, dst in rows:
             adj.setdefault(src, []).append(dst)

@@ -108,7 +108,7 @@ def _stage_proposal(ws: str, proposal_id: str, decision_id: str) -> None:
     os.makedirs(proposed_dir, exist_ok=True)
     with open(os.path.join(proposed_dir, "DECISIONS_PROPOSED.md"), "a", encoding="utf-8") as handle:
         handle.write(
-            f"\n[{proposal_id}]\nProposalId: {proposal_id}\n"
+            f"\n[{proposal_id}]\nProposalId: {proposal_id}\nProposedBy: anonymous\n"
             f"Type: edit\nTargetBlock: {decision_id}\n"
             f"Risk: low\nStatus: staged\nEvidence: wiring test\n"
             f"Rollback: revert the status change\nFingerprint: {fingerprint}\n"

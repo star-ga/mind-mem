@@ -48,6 +48,7 @@ from .derivation_closure import is_tombstoned
 from .enums import TaskStatus
 from .extractor import extract_facts
 from .observability import get_logger, metrics
+from .preimage import checked_join
 from .recall import (
     _BLOCK_ID_RE,
     _QUERY_TYPE_PARAMS,
@@ -195,11 +196,15 @@ def _admit_ids(
 ) -> set[str]:
     """The ids in ``(block_id, status)`` *pairs* the index may serve.
 
-    The predicate is :func:`admissibility.is_admissible_status` (the one
-    allow-list, so a new withheld status needs no edit here) plus the
-    governance release set, which never readmits a tombstone an erase wrote.
-    The release set is resolved **lazily**: an all-admissible batch pays no
-    probe. Pass *releases* when the caller resolved it once for a whole pass.
+    The predicate is :func:`admissibility.is_admissible_status` — the one
+    allow-list — plus the governance release set, which never readmits a tombstone an erase
+    wrote. Nothing here restates
+    the status vocabulary, so a tier that mints a new withheld status
+    withholds its blocks from the index with no edit in this module.
+
+    The release set is resolved **lazily**: an all-admissible batch
+    returns without touching the filesystem, so the common case pays no
+    probe. Pass *releases* when the caller already resolved it once for a whole index pass.
     """
     kept = {bid for bid, status in pairs if is_admissible_status(status)}
     if len(kept) == len(pairs):
@@ -212,7 +217,7 @@ def _admit_ids(
 
 def _release_set_hash(releases: frozenset[str]) -> str:
     """Stable digest of the release set, for build-to-build comparison."""
-    return hashlib.sha256("\x00".join(sorted(releases)).encode("utf-8")).hexdigest()
+    return hashlib.sha256(checked_join("\x00", sorted(releases)).encode("utf-8")).hexdigest()
 
 
 def _db_path(workspace: str) -> str:

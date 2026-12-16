@@ -22,6 +22,7 @@ from typing import Any, Callable, Iterator
 
 from fastmcp.server.dependencies import get_access_token
 
+from mind_mem.mcp.infra.anon_http import unbound_status
 from mind_mem.observability import get_logger, metrics
 from mind_mem.scopes import ADMIN_SCOPES  # the single definition
 
@@ -32,9 +33,9 @@ _log = get_logger("mcp_server")
 class AuthSnapshot:
     """The one authentication lookup used by an observed tool call.
 
-    ``status`` is intentionally small and internal: ``authenticated`` has a
-    validated namespace principal, ``unbound`` is the legitimate no-token
-    stdio case, and ``denied`` covers an unavailable or malformed authority.
+    ``status`` is small and internal: ``authenticated`` has a validated principal,
+    ``unbound`` is a no-token call (stdio), ``refused`` is a no-token call on anonymous
+    MCP HTTP under a namespace ACL, and ``denied`` is an unavailable or bad authority.
     Keeping this in a task-local context prevents a later token lookup from
     changing the identity after rate/scope admission has already happened.
     """
@@ -76,7 +77,7 @@ def _snapshot_from_token(*, require_principal: bool = True) -> AuthSnapshot:
         bound = current_agent_id.get()
         if bound != UNATTRIBUTED:
             return AuthSnapshot("authenticated", bound)
-        return AuthSnapshot("unbound")
+        return AuthSnapshot(unbound_status())
 
     try:
         claims: Any = getattr(access_token, "claims", None)
@@ -207,9 +208,8 @@ def authenticated_agent_id() -> str | None:
     static and JWT providers carry the subject in ``claims['sub']`` (or the
     token subject). A token's client id is retained for rate limiting and is
     never treated as a namespace principal.
-    Direct stdio calls have no access token and retain the existing
-    workspace-level behavior.  A pre-bound internal transport context wins so
-    REST/gRPC adapters and source-bound tests use the same principal seam.
+    A stdio call has no token and is unbound (``None``); anonymous MCP HTTP under
+    an ACL raises. A pre-bound transport context (REST, gRPC, tests) wins.
     """
     snapshot = current_auth_snapshot()
     from mind_mem.audit_context import UNATTRIBUTED, current_agent_id
@@ -224,7 +224,7 @@ def authenticated_agent_id() -> str | None:
     # silently becoming workspace-wide after an authn failure.
     if snapshot is None:
         snapshot = _snapshot_from_token()
-    if snapshot.status == "denied":
+    if snapshot.status in ("denied", "refused"):
         raise ValueError("authentication context unavailable")
     if snapshot.status == "authenticated":
         return snapshot.principal
@@ -534,23 +534,23 @@ _W = StoreReader("writer")
 _R = StoreReader("report")
 _S = StoreReader("schema")
 
-#: Every function that touches a staged store -- one a user-scope tool writes,
-#: or one taken out of user scope because a reader serves it -- directly,
-#: through plumbing, or through a module/class constant that names it, keyed
-#: by ``staging_store_token``. tests/test_acl_staging_readers.py derives the
-#: touching set from the source (AST, transitively) and fails on any function
-#: missing here, so a new reader -- and the config key that turns it on -- is
-#: classified in the change that adds it; a serving reader makes every MCP
-#: writer of its store admin, and the all-readers-on template in
-#: tests/test_acl_user_scope_read_only.py enables every such key.
+#: Every function that touches a staged store -- one a user-scope tool writes, or one taken out of user scope
+#: because a reader serves it -- directly, through plumbing, or through a module/class constant that names it,
+#: keyed by ``staging_store_token``. tests/test_acl_staging_readers.py derives the touching set from the source
+#: (AST, transitively) and fails on any function missing here, so a new reader -- and the config key that turns
+#: it on -- is classified in the change that adds it; a serving reader makes every MCP writer of its store
+#: admin, and the all-readers-on template in tests/test_acl_user_scope_read_only.py enables every such key.
 STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
     "recall_outcome": {
         "mind_mem.calibration._init_calibration_schema": _S,
+        "mind_mem.outcome_actors.init_outcome_schema": _S,
+        "mind_mem.outcome_actors._has_verified_column": _S,
         "mind_mem.outcome_store.record_outcome": _W,
         "mind_mem.calibration.CalibrationManager.record_outcome": _W,
         "mind_mem.outcome_attribution.report_outcome": _W,
         "mind_mem.mcp.tools.calibration.report_outcome": _W,
         "mind_mem.outcome_store.get_outcome_signals": _P,
+        "mind_mem.outcome_actors.read_actor_signals": _P,
         "mind_mem.calibration.CalibrationManager.get_outcome_signals": _P,
         "mind_mem.outcome_attribution.load_outcome_signals": _P,
         "mind_mem.validity_gate._load_outcome_signals": StoreReader(
@@ -888,13 +888,13 @@ def _get_request_scope() -> str | None:
         logged so operators have signal.
       • A counter is bumped so dashboards can alert on the rate.
 
-    ``access_token is None`` is the legitimate "no auth context"
-    branch (stdio, unauthenticated HTTP) and still returns ``None`` so
-    the caller's default-scope policy applies.
+    ``access_token is None`` (stdio) returns ``None`` for the default
+    scope; anonymous MCP HTTP under a namespace ACL is ``refused`` and
+    returns ``"deny"`` (see :mod:`mind_mem.mcp.infra.anon_http`).
     """
     snapshot = current_auth_snapshot()
     if snapshot is None:
         snapshot = _snapshot_from_token(require_principal=False)
-    if snapshot.status == "denied":
+    if snapshot.status in ("denied", "refused"):
         return "deny"
     return snapshot.scope

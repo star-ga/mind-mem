@@ -21,6 +21,7 @@ import json
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from .approval_identity import stamp_graph_proposer
 from .block_create import WriteVerificationError, check_readback
 
 if TYPE_CHECKING:
@@ -58,7 +59,7 @@ def claim_entity_merge(
 
     winner, loser, text = _checked(winner_id, loser_id, rationale)
     proposal_id = _entity_merge_proposal_id(winner, loser)
-    meta = json.dumps(dict(metadata or {}), separators=(",", ":"), sort_keys=True, default=str)
+    meta = json.dumps(stamp_graph_proposer(metadata), separators=(",", ":"), sort_keys=True, default=str)
     row = (proposal_id, winner, loser, text, PROPOSAL_STAGED, meta)
     with kg._lock:
         found = kg._conn.execute("SELECT id FROM entities WHERE id IN (?, ?)", (winner, loser)).fetchall()

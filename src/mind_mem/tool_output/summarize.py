@@ -30,6 +30,8 @@ import hashlib
 import re
 from dataclasses import dataclass, replace
 
+from ..preimage import checked_join
+
 # Bump when the summary FORMAT or the pattern/threshold config changes — the
 # version is stamped into the summary so a byte-comparison is version-scoped.
 SUMMARIZER_VERSION = 1
@@ -216,7 +218,6 @@ def make_handle(text: str, source: str) -> str:
     (``to-`` + first 16 hex of sha256(source ‖ text)). Same output → same handle,
     so a re-run of an identical command reuses the same handle (idempotent store)."""
     h = hashlib.sha256()
-    h.update(source.encode("utf-8"))
-    h.update(b"\x00")
+    h.update(checked_join("\x00", (source, "")).encode("utf-8"))  # the source ends at the one NUL; the text is last
     h.update(text.encode("utf-8"))
     return "to-" + h.hexdigest()[:16]

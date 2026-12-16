@@ -2080,6 +2080,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
 
 def _cmd_graph_backfill(args: argparse.Namespace) -> int:
     """Corpus → knowledge-graph backfill (yield measurement built in)."""
+    from mind_mem.approval_identity import approving_as, local_operator
     from mind_mem.graph_ingest import (
         approve_relation_signals,
         attach_source_excerpts,
@@ -2103,17 +2104,17 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
         for key, value in report["components"].items():
             print(f"  {key:<24}: {value}")
         print("  edges by schema id:")
-        if report["versions"]:
-            for version, count in report["versions"].items():
-                print(f"    {version or '(unstamped)':<20} {count}")
-        else:
+        if not report["versions"]:
             print("    (no edges)")
+        for version, count in report["versions"].items():
+            print(f"    {version or '(unstamped)':<20} {count}")
         print(f"  stale edges             : {report['stale_edges']}")
         print(f"  blocks to re-extract    : {len(report['stale_blocks'])} (run `mm graph-backfill --reextract-stale`)")
         return 0
 
     if args.approve:
-        report = approve_relation_signals(ws, args.approve)
+        with approving_as(local_operator()):  # the operator at this terminal is the operator door
+            report = approve_relation_signals(ws, args.approve)
         for sig_id in report["applied"]:
             print(f"applied  {sig_id}")
         for sig_id, reason in report["errors"].items():
@@ -2178,11 +2179,10 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
     print(f"  edges per block      : {report['edges_per_block']:.3f}")
     print(f"  dropped (invalid)    : {report['edges_dropped_invalid']}")
     print("  predicate histogram  :")
-    if report["predicate_histogram"]:
-        for pred, count in report["predicate_histogram"].items():
-            print(f"    {pred:<16} {count}")
-    else:
+    if not report["predicate_histogram"]:
         print("    (none)")
+    for pred, count in report["predicate_histogram"].items():
+        print(f"    {pred:<16} {count}")
     if not dry_run:
         print(f"  signals staged       : {report['signals_written']} (approve with `mm graph-backfill --approve SIG-...`)")
     return 0

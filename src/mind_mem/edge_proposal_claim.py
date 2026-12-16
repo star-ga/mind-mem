@@ -16,6 +16,7 @@ from contextlib import AbstractContextManager
 from typing import Any
 
 from .block_create import check_readback
+from .preimage import checked_join
 
 _INSERT = (
     "INSERT OR IGNORE INTO edge_proposals "
@@ -43,7 +44,7 @@ def claim_edge_row(conn: sqlite3.Connection, lock: AbstractContextManager[Any], 
         stored = conn.execute("SELECT confidence, valid_from, valid_until FROM edge_proposals WHERE proposal_id = ?", (base_id,)).fetchone()
         if stored is not None and _content_key(stored[0], stored[1], stored[2]) == wanted:
             return base_id, False
-        digest = hashlib.sha256(f"{base_id}\x00{wanted!r}".encode()).hexdigest()[:16]
+        digest = hashlib.sha256(checked_join("\x00", (base_id, repr(wanted))).encode()).hexdigest()[:16]
         changed_id = f"EP-{digest}"
         created = conn.execute(_INSERT, (changed_id, *row)).rowcount == 1
         conn.commit()
