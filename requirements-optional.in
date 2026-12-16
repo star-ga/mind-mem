@@ -6,6 +6,6 @@
 # reproducible and an upstream release of a transitive package cannot turn the
 # drift check red. Bump it deliberately when relocking.
 # exclude-newer: 2026-12-05T00:00:00Z
-onnxruntime==1.24.3
-tokenizers==0.23.2
-sentence-transformers==6.0.1
+onnxruntime==1.32.0
+tokenizers==0.23.3
+sentence-transformers==6.3.0

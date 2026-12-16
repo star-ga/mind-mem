@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1982 | **Est. tokens:** ~5,615,976
-**Generated:** 2026-12-16 05:02 UTC
+**Files:** 1982 | **Est. tokens:** ~5,617,427
+**Generated:** 2026-12-16 07:02 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~76,166 |
+| `./` | 39 | ~77,619 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~16,063 |
 | `audits/` | 5 | ~23,699 |
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~824 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 99 | ~247,987 |
+| `docs/` | 99 | ~247,985 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -153,7 +153,7 @@
 - `pyproject.toml` (~4074 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
-- `requirements-optional.txt` (~23966 tok, huge) — # mind-mem optional ML stack — universal, marker-aware SHA256 lock.
+- `requirements-optional.txt` (~25419 tok, huge) — # mind-mem optional ML stack — universal, marker-aware SHA256 lock.
 - `.run-ledger.jsonl` (~148 tok, small) — {"ended_at": "2026-05-11T03:10:20+00:00", "eval_summary": "127/131 (109 main + 1
 - `SECURITY_AUDIT_2026-04.md` (~2404 tok, huge) — Security Audit — MIND-Mem v3.1.9 (April 2026)
 - `SECURITY.md` (~3265 tok, huge) — Security Policy
@@ -521,7 +521,7 @@
 ### `docs/`
 
 - `security-model.md` (~931 tok, large) — Security Model
-- `setup.md` (~2310 tok, huge) — Setup
+- `setup.md` (~2308 tok, huge) — Setup
 - `SOTA_GAP_RULING_2026-09-03.md` (~8072 tok, huge) — mind-mem SOTA gap ruling, 2026-09-03
 ### `docs/specs/`
 
