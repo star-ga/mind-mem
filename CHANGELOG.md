@@ -6,6 +6,11 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- The author identity guard accepts one more name and e-mail pair,
+  `Nikolai Nedovodin <info@star.ga>`, beside `STARGA Inc <noreply@star.ga>`.
+  A commit passes only when its author pair and its committer pair are each an
+  allowed pair; a name with the e-mail of the other pair is refused
+  (`tests/test_author_identity_pairs.py`). History is not rewritten.
 - The pre-push identity hook checks only the commits that origin does not have
   yet. A branch that merges main is no longer refused for commits main already
   published; a new commit with a foreign identity is still refused
