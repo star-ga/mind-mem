@@ -29,7 +29,9 @@ mind-mem-mcp --watch                           # reindex when workspace .md file
 The server reads `MIND_MEM_WORKSPACE` like the CLI. Admin tools (approvals,
 applies) require `MIND_MEM_SCOPE=admin` on stdio, or an admin token over
 HTTP. The HTTP transport refuses to start without a token unless
-`--allow-unauthenticated-localhost` is given on a loopback bind.
+`--allow-unauthenticated-localhost` is given on a loopback bind. That
+anonymous server refuses every tool call and resource read while a namespace
+ACL is configured: use a token bound in the ACL, or stdio.
 
 ## Tool-to-command map
 

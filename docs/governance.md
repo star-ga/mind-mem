@@ -47,7 +47,53 @@ provides:
 1. **Authentication and scope.** HTTP bearer authentication supplies a verified
    subject and tool scope. One request snapshot binds namespace identity;
    missing or inconsistent authentication context cannot become a broad read.
-   Local stdio scope is a separate deployment setting.
+   Local stdio scope is a separate deployment setting. A stdio session is
+   unbound: it has no token and no bound principal. The stdio peer is the
+   process that started the server, under the same OS account, so the
+   namespace ACL is not a boundary against it, and stdio gives no isolation
+   between sessions or agents. Per-agent isolation needs an authenticated
+   HTTP principal. Anonymous MCP HTTP (`--allow-unauthenticated-localhost`,
+   no token) is not unbound like stdio, because any local process can
+   connect to a loopback socket: while a namespace ACL is configured (or the
+   ACL file is invalid) every tool call and resource read is refused and the
+   server logs `anonymous_local_reads_refused_under_namespace_acl` once at
+   start. With no ACL it keeps the unbound reach below. When a namespace ACL is configured, the stdio server logs
+   `stdio_session_unbound_under_namespace_acl` once at start. The reach of an
+   unbound session is measured, not "workspace-wide": on a workspace with
+   declared ACL agents and canaries in the root corpus, `shared`, `agents/*`
+   and one declared custom namespace, the user-scope tools and resources
+   (user scope is the stdio default) with the default arguments of the
+   registry sweep reach these namespace classes, and no other user-scope
+   surface reaches any (pinned by `tests/test_stdio_unbound_reach.py`). The
+   `by id` rows sweep every id-like parameter of every user-scope tool
+   (`entity`, a name ending in `_id` or `_ids`) and the `get_block`
+   namespace selector with one probe of each class (a block id, an entity
+   or a task id; for the selector, the namespace of that class with its
+   block id). A row gives the classes in the answer to the probe of each
+   class; lineage and traversal answer with the neighbours of the id. A
+   `(tool, parameter)` pair with no row answers with no class; in
+   particular `get_block` with the namespace `agents/bob` returns nothing:
+
+   | Namespace classes reached | Tools and resources |
+   |---|---|
+   | root | `audit_model_tool`, `category_summary`, `lint`, `mind-mem://contradictions`, `mind-mem://decisions`, `mind-mem://tasks`, `pipeline_status`, `resume_brief`, `similar_trajectories` |
+   | root, custom | `agent_inject`, `chat_with_memory`, `compile_truth_walkthrough`, `hybrid_search`, `mind-mem://recall/frost%20telemetry%20rollout`, `pack_recall_budget`, `prefetch`, `recall`, `recall_with_axis`, `recall_with_guardrails`, `recall_with_persona` |
+   | root, shared | `list_edge_proposals` |
+   | root, shared, agents | `list_evidence`, `memory_health`, `stale_blocks` |
+   | shared | `mind-mem://ledger` |
+   | by id | `block_lineage(block_id)`: root -> shared, agents; shared -> root, shared, agents; agents -> root, shared |
+   | by id | `compiled_truth(entity_id)`: root -> root |
+   | by id | `compiled_truth_load(entity_id)`: root -> root |
+   | by id | `get_block(block_id)`: root -> root |
+   | by id | `get_block(namespace)`: root -> root; shared -> shared; custom -> custom |
+   | by id | `graph(entity)`: root -> root; shared -> shared; agents -> agents; custom -> custom |
+   | by id | `graph_query(entity)`: root -> root; shared -> shared; agents -> agents; custom -> custom |
+   | by id | `memory_evolution(block_id)`: root -> shared; shared -> root, shared |
+   | by id | `outcome_stats(task_id)`: root -> root; shared -> shared |
+   | by id | `recall(block_id)`: root -> root, custom; shared -> root, custom; agents -> root, custom; custom -> root, custom |
+   | by id | `traverse_graph(block_id)`: root -> shared, agents; shared -> root, shared, agents; agents -> root, shared |
+
+   An identity that cannot be resolved is refused, never read as unbound.
 2. **Rate limits.** Client identifiers can key rate limits but do not grant
    namespace identity. Namespace access follows the workspace's explicit ACL.
 3. **Tool dispatch.** 107 MCP tools have typed schemas and capability checks.
@@ -100,7 +146,7 @@ its rationale does not approve it.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,814 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (13,998 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

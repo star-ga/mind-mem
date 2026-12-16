@@ -7,6 +7,14 @@ All notable changes to MIND-Mem are documented in this file.
 ### Changed
 
 - Python 3.10 (end of life) is no longer supported; the minimum is 3.11.
+- Anonymous loopback MCP HTTP (`--allow-unauthenticated-localhost`, no token)
+  now refuses every tool call and resource read while a namespace ACL is
+  configured or the ACL file is invalid. It used to serve the unbound stdio
+  reach with the scope of `MIND_MEM_SCOPE`. The server still starts and logs
+  `anonymous_local_reads_refused_under_namespace_acl` once. Remedy: set
+  `MIND_MEM_TOKEN`, send it as a bearer token and grant `mind-mem-user` in
+  `mind-mem-acl.json` (and `mind-mem-admin` for the admin token), or use stdio.
+  With no ACL file nothing changes. See `docs/acl-behaviour-changes.md`.
 
 ### Added
 
@@ -66,6 +74,41 @@ All notable changes to MIND-Mem are documented in this file.
 - `mm skill install [--target DIR] [--force] [--dry-run]` copies the bundled
   skill into an agent skills directory (default `~/.claude/skills`). The skill
   ships in the wheel under `share/mind-mem/skills/mind-mem`.
+
+- Unbound stdio reach is pinned and documented. A stdio session has no token
+  and no bound principal, so the namespace ACL does not restrict it; that
+  default stays, and no text claims session isolation on stdio.
+  `tests/test_stdio_unbound_reach.py` pins the exact (tool or resource,
+  namespace class) reach of an unbound session on a workspace with canaries
+  in the root corpus, `shared`, `agents/*` and a declared custom namespace
+  (ranked recall serves the root corpus and declared custom namespaces only).
+  Its id rows sweep every id-like parameter of every user-scope tool
+  (`entity`, a name ending in `_id` or `_ids`) and the `get_block` namespace
+  selector with one probe per class; unbound `get_block` with the namespace
+  `agents/bob` returns nothing, also over a real stdio process.
+  `tests/test_namespace_read_guards.py` pins each namespace guard of the read
+  path on its own (the `get_block` selector and symlink checks, the namespace
+  resolver, `read_authz`, the indexed-hit filter, the recall resource
+  post-filter and the read-scope refusal), so a layer cannot be removed while
+  a later layer hides it. The tests show a bound caller gets no canary
+  of another namespace, by sweep or by id probe, and show an
+  unresolved identity is refused. One arm runs a real stdio server process
+  through an MCP call. The table is in `docs/governance.md` (L3) and a
+  threat-model row is in `SECURITY.md`. When a namespace ACL is configured,
+  the stdio server now logs `stdio_session_unbound_under_namespace_acl` once
+  at start (no per-call cost). Every other transport logs no such event. The
+  event text states that the ACL does not restrict this session and points to
+  the reach table in `docs/governance.md` (L3); it names no scope
+  (`tests/test_stdio_unbound_notice.py`).
+  Two documents said otherwise and are corrected: `docs/security-model.md`
+  no longer claims a caller-supplied `agent_id` on recall or per-agent
+  isolation, and `docs/client-integrations.md` no longer says that stdio
+  clients are partitioned by agent id (a separate workspace is the only
+  isolation between stdio clients). The README ACL lines, the `namespaces`
+  docstring and `docs/local-viewer.md` carry the same carve-out.
+  `tests/test_stdio_isolation_claims.py` fails when such a claim shape comes
+  back in any document, README or docstring, and when an MCP tool publishes a
+  new identity-like parameter.
 
 ### Fixed
 
@@ -196,6 +239,152 @@ All notable changes to MIND-Mem are documented in this file.
   record of an apply whose receipt is gone, the whole reply for a rollback whose
   receipt vanished, the refusals of `restore_snapshot`, the error log of a
   replay, and the rule that an op failure records no rollback belief.
+- The two-process session summary test no longer fails at random. Its worker
+  rewrote the shared transcript with a truncating open, so the other process could
+  hash zero bytes, miss the dedup and write a second summary block. The worker now
+  creates a transcript whole: it writes the bytes to a temp file in the same folder
+  and links that file to the transcript path, so a reader sees all the bytes or no
+  file. It never opens a transcript for writing or replaces one, and it ignores
+  only an existing path. The test runs with the shared transcript created before
+  the workers start, and with the workers racing to create it. A structural test holds the worker to the link, and behaviour
+  tests check that existing transcripts keep their bytes, inode and mtime (also in
+  a warm process), that the summary records the digest of the created bytes, and
+  that any other creation error is raised.
+- A session summary's `TranscriptHash` now describes the bytes it summarised. The
+  summariser parsed the transcript in one read and hashed it in a second read, so a
+  file that changed in between got the digest of content it never summarised, and
+  the next summary of that content missed the dedup. `read_transcript` opens the
+  file once and reads it in one forward pass, in chunks, so it never holds the
+  whole file in memory. It parses every message from those bytes with the decoding
+  `parse_transcript` uses, and hashes the first 64 KB of the same bytes. The digest
+  still covers only that 64 KB prefix, as before: two transcripts that differ only
+  after it get one digest, and the second is a dedup skip. The CLI and the corpus
+  bootstrap use `read_transcript`, and the bootstrap takes its signals, its entity
+  text and its summary from that one read. Both dedup checks, the block, the
+  admission metadata, the bootstrap block id and the dry-run output carry that
+  digest. A differential test compares `read_transcript` and `parse_transcript`
+  with a text-mode read on long lines, CRLF, lone CR, U+2028 and invalid UTF-8, and
+  with a whole-file read across byte 65,536. New tests cover the kept 64 KB limit,
+  the memory bound, each record, one open per transcript and a dry-run dedup skip.
+  Fault tests cover a file that starts with a UTF-8 byte order mark (decoded as a
+  text-mode read does), a read error in the middle of the stream (raised, never a
+  partial message list), short reads that cross byte 65,536 at odd offsets and a
+  pipe (the digest covers exactly the first 64 KB), and an unreadable or invalid
+  transcript in the bootstrap and the CLI scans (raised, never a silent skip).
+  `write_summary` now raises `ValueError` for a `transcript_hash` that is not a
+  16-character hex digest, where an empty value used to read the file again.
+- A transcript read now ends at the first end of file, and a dry run creates
+  nothing. `read_transcript` asked the file for more bytes after its end, so bytes
+  that a writer appended at that moment joined a line the read had already ended,
+  or added an empty line, and the line numbers moved. A dry run of the summary CLI
+  or the corpus bootstrap created the `summaries/daily` folder in a workspace that
+  had none. A seeded corpus of 320 generated transcripts (encoded surrogates and
+  other invalid UTF-8 at random offsets, decomposed and composed accents, lines over
+  1 MiB, files over 2 MiB with the messages at the end, 1 to 500 messages, LF, CRLF,
+  lone CR, a byte order mark, empty lines) now holds `read_transcript`,
+  `parse_transcript`, the summary CLI and the bootstrap to an independent reference
+  reader: the same messages, count and digest, or the same decode error. A read hook
+  renames, rewrites, appends to, truncates or unlinks the file during each read, and
+  the result must still be the reference result for the bytes of that one read.
+  Integrity tests hash every file and folder before and after each dry run of the
+  summary CLI, the capture CLI and the bootstrap, for a new and for an already
+  summarised transcript. Error tests require each of them to raise for a missing
+  transcript, a folder, invalid UTF-8 and an I/O error in the middle of the read,
+  also when the bad transcript is the second of three. Nine more corpus files test
+  the JSON grammar of one line: a raw control character inside a string (strict
+  JSON skips the line), a repeated `content`, `role` or `message` key (the last
+  value wins), `NaN`, `Infinity` and `-Infinity` outside the content, big integers
+  and floats with exponents, escaped and raw non-ASCII, nested objects and arrays
+  in the content, white space around the line, and a top-level value that is not
+  an object. A planted fault in the line parse, one for each `json.loads` option
+  and one for each of these cases, must make the read differ from the reference.
+- A lone surrogate in a transcript no longer stops a summary or a capture. A
+  transcript line can hold a JSON-escaped lone surrogate (`\ud800`) in its content
+  or role, and a transcript file name an undecodable byte. UTF-8 cannot encode
+  either, so the summary CLI, the capture CLI and the corpus bootstrap raised
+  `UnicodeEncodeError`, in a dry run too. The rule now: `parse_transcript` and
+  `read_transcript` give each lone surrogate as its six-character escape, the text
+  the transcript itself holds, and every writer of a transcript path does the same
+  (`encodable_text`). Every other character is unchanged. The rule has one known
+  ambiguity: a line that holds the six characters `\ud800` as text (the JSON
+  `\\ud800`) and a line that holds the lone surrogate itself read the same after
+  the write, so the written text does not tell them apart. The corpus now holds
+  escaped lone surrogates and two files over 16 MiB with messages after 8 MiB and
+  at the very end, one in over 16,000 lines, and the error tests add a transcript
+  with mode 000 and a file as a folder of the path; each raise must have the exact
+  type, and no entry has an exception handler in its transcript loop.
+- A failed check or read on the summary and bootstrap paths now reaches the
+  caller. The bootstrap summary door logged a gate that it could not build and
+  skipped the summary; it now raises that error and still writes nothing.
+  `file_hash` gave the digest of the path for a transcript it could not read, and
+  `write_summary` with no `transcript_hash` recorded that digest as the
+  `TranscriptHash`; it now raises the `OSError`. The bootstrap ignored a read error
+  of a daily log, `CLAUDE.md` or `MEMORY.md` when it collected entity text, and
+  `find_recent_transcripts` ignored every stat error; the first now raises, and the
+  second skips only a transcript removed after the folder walk listed it. A test
+  holds `write_summary`, the summary CLI and the bootstrap to raise when the
+  read-after-write check of the summary block fails. Upgrade note: a bootstrap run
+  with no governance gate now stops with the gate error. Two more corpus files hold
+  role and content text that a reader keeps as written: roles with compatibility
+  characters, composed and decomposed accents and other scripts, and escaped and
+  raw control characters inside the content. A planted fault for each transform of
+  the role or the content (each Unicode normal form, case change, removal or edge
+  strip of a character class, replacement of a control character, and cut at a
+  length up to 1 MiB) must make the read differ from the reference. The dry-run
+  integrity tests also compare the modification time of every file and folder, and
+  run again with a read-only summary folder: a dry run takes no lock.
+- A file that cannot be read on the summary, capture and bootstrap paths now stops
+  the run; only a missing file or folder reads as empty. The summary dedup read of
+  the day file, the transcript folder walk, the daily log folder, `CLAUDE.md` and
+  `MEMORY.md`, the entities folder and `SIGNALS.md` were checked with `os.path`
+  tests that report a permission error as "no file". So a day file that held the
+  digest but could not be read gave a dry run that printed "Would write", and a
+  transcript folder that could not be listed was left out of the scan. Each now
+  raises the `OSError`. An empty day file now gets the day header. A table test
+  makes one read fail for each reader on these paths (a file with mode 000 or 200,
+  a folder that cannot be searched, a symbolic link loop) and requires the error
+  at the caller with no summary or signal block written; an inventory test fails
+  when a reader on these paths has no case. Upgrade note: a scan of
+  `~/.claude/projects` with a folder the user cannot list now stops with
+  `PermissionError`.
+- `write_summary` with no `transcript_hash` now takes the digest from
+  `read_transcript`: the same buffered reader, the full 64 KB prefix across short
+  reads, and the same strict UTF-8 decoding of the whole file. `file_hash` made one
+  plain read of the first 64 KB, so a pipe that paused before byte 65,536 gave the
+  digest of fewer bytes, and a file that `read_transcript` refuses still got a
+  digest. Upgrade note: `file_hash` now raises `UnicodeDecodeError` for a file that
+  is not UTF-8 text. An audit hook now counts the opens of each transcript in the
+  tests, so every way to open a file counts (`open`, `io.open`, `os.open`,
+  `io.FileIO`, `pathlib`, `os.fdopen`): every entry opens each transcript exactly
+  once. A transcript hash with a non-ASCII digit or letter (each Unicode digit
+  class, full-width forms) raises `ValueError`. A JSON line with more digits than
+  `int()` takes (`ValueError`) or nested deeper than the recursion limit
+  (`RecursionError`) reaches the caller of every entry, and a day file that is a
+  folder stops the summary.
+- An ACL file that exists but is invalid now fails closed. `mind-mem-acl.json`
+  that is truncated, empty, not valid UTF-8, unreadable, a dangling link, a
+  directory, not an object, or that has an `agents` field or an agent policy
+  that is not an object, a `read` / `write` / `namespaces` field that is not a
+  list of strings, or a `default_policy` other than `read` or `deny` used to
+  give every bound agent the shared-read default (or raise). Now a bound agent,
+  the admin-token principal included, reads nothing, writes nothing and has no
+  namespace until the file is repaired; one bad entry invalidates the whole
+  file. The unbound stdio caller is unchanged. The workspace counts as
+  configured, so the stdlib HTTP and gRPC reads and the anonymous REST loopback
+  opt-in are refused; liveness answers and no transport refuses to start. The
+  REST launcher logs `namespace_acl_invalid`. One loader
+  (`mind_mem.acl_file`) serves both `NamespaceManager` and
+  `namespace_acl_configured`. `init_multi_agent_workspace` creates the ACL
+  only when its path is free: a temp file is hard-linked into place, so a
+  reader never sees a torn file and a file that another process creates first
+  is kept. The new file is created owner-only (mode 0600, narrowed by the process umask). An
+  operator who runs the server under another account grants that account read access.
+  `DEFAULT_ACL` (also exported by `mind_mem.namespaces`) is now a read-only
+  mapping with tuple lists, so no caller can change the shared default;
+  `mind_mem.acl_file.default_acl()` returns a fresh mutable copy. The
+  `acl_invalid` warning is logged once per distinct invalid state, not on
+  every `NamespaceManager` construction. An empty `MIND_MEM_ADMIN_TOKEN`
+  grants nothing.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
