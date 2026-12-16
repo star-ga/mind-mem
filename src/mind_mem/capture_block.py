@@ -111,6 +111,10 @@ def _signal_block(sig: dict, sig_id: str, date_str: str) -> dict[str, Any]:
 
     prefix = "D-" if sig["type"] == "decision" else "T-"
     block["Action"] = f"Review and formalize as {prefix} block if warranted"
+    if sig["type"] == "relation":  # a staged graph edge: the proposal sink stamps its proposer
+        from .proposal_sink import stamped_signal_block
+
+        return stamped_signal_block(block)
     return block
 
 

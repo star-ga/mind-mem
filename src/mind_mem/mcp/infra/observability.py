@@ -26,6 +26,7 @@ import os
 import sqlite3
 import time
 
+from mind_mem.approval_identity import transport_call
 from mind_mem.observability import get_logger, log_context_active, metrics
 
 from .acl import (
@@ -241,7 +242,9 @@ def mcp_tool_observe(fn):
         # Resolve token, scope, principal and rate identity once.  The
         # snapshot remains bound through the body and is reset in the
         # contextmanager's finally block, including early ACL returns.
-        with bind_auth_snapshot() as auth:
+        # ``transport_call`` is the one marker that a call came over a transport:
+        # an approval inside it approves as the bound identity only.
+        with bind_auth_snapshot() as auth, transport_call():
             if auth.status == "denied":
                 return check_tool_acl(fn.__name__, "deny")
             if auth.status == "refused":

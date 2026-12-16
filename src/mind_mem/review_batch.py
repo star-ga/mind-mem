@@ -167,10 +167,12 @@ def governed_approve(workspace: str, proposal_id: str, *, dry_run: bool) -> tupl
     contradiction check, the snapshot, the receipt, the recall-cache
     invalidation and the apply rate limit on the path.
     """
+    from .approval_identity import approving_as, local_operator
     from .mcp.infra.workspace import use_workspace
     from .mcp.tools import governance
 
-    with use_workspace(workspace):
+    # The operator at this terminal is the approver (never the proposal's author).
+    with use_workspace(workspace), approving_as(local_operator()):
         payload = governance.approve_apply(proposal_id, dry_run=dry_run)
     return _outcome_of(payload)
 

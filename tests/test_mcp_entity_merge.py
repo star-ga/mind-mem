@@ -366,7 +366,7 @@ def test_entity_merge_tool_scope_covers_only_its_exact_edge(ws, monkeypatch, ope
     original = getattr(KnowledgeGraph, operation)
     calls = []
 
-    def checked(self, proposal_id):
+    def checked(self, proposal_id, **kwargs):
         receipt = current_admission()
         assert receipt is not None
         assert receipt.kind == EDGE
@@ -378,7 +378,7 @@ def test_entity_merge_tool_scope_covers_only_its_exact_edge(ws, monkeypatch, ope
             store.write_block({"_id": "D-20260914-999", "Statement": "unrelated corpus write", "Status": "active"})
         assert store.get_by_id("D-20260914-999") is None
         calls.append(receipt.entry_id)
-        return original(self, proposal_id)
+        return original(self, proposal_id, **kwargs)
 
     monkeypatch.setattr(KnowledgeGraph, operation, checked)
     result = json.loads(getattr(graph_tools, operation)(pid))

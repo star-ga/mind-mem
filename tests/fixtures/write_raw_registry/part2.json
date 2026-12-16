@@ -139,11 +139,6 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/importers/quarantine.py::propose_import_release::open": {
-  "class": "STAGE_APPEND",
-  "count": 1,
-  "reason": "appends a staged proposal to the proposals file"
- },
  "src/mind_mem/inbox_archive.py::claim_name::os.open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -199,11 +194,6 @@
   "count": 1,
   "reason": "intelligence reports, state and derived snapshot files"
  },
- "src/mind_mem/intel_scan.py::_generate_proposals::open": {
-  "class": "STAGE_APPEND",
-  "count": 1,
-  "reason": "appends staged proposals to the proposals file"
- },
  "src/mind_mem/intel_scan.py::generate_snapshot::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -238,11 +228,6 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
- },
- "src/mind_mem/lint_autofix.py::lint_autofix::open": {
-  "class": "STAGE_APPEND",
-  "count": 1,
-  "reason": "appends a staged proposal to the proposals file"
  },
  "src/mind_mem/llm_noise_profile.py::LLMNoiseProfiler.save::open": {
   "class": "NON_CORPUS",

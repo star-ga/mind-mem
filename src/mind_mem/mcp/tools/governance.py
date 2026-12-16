@@ -21,7 +21,9 @@ import re as _re_mod
 import sqlite3
 from typing import Any
 
+from mind_mem.approval_identity import approval_refusal, bound_identity, declared_actor
 from mind_mem.block_parser import get_active, parse_blocks, parse_file
+from mind_mem.contradiction_summary import contradiction_scan_summary, incomplete_contradiction_summary
 from mind_mem.event_fanout import (
     EVENT_CONTRADICTION_DETECTED,
     EVENT_PROPOSAL_APPLIED,
@@ -243,6 +245,10 @@ def propose_update(
     ``contradicts`` list whose ``supersedes`` field is the id to pass back.
     """
     ws = _workspace()
+    try:  # a bound caller is its principal: another declared actor is refused before any write
+        actor_id = declared_actor(actor_id, fill=False)
+    except ValueError as exc:
+        return json.dumps({"error": str(exc), "field": "actor_id"})
 
     from mind_mem.block_provenance import (
         CONTENT_SOURCE_PARAM,
@@ -900,7 +906,7 @@ def _detect_statement_contradictions(blocks: list[dict[str, Any]]) -> list[dict[
                 contradictions.append({"block_a": id_a, "block_b": id_b, "reason": reason})
     if truncated:
         # Disclosed in-band to the one product caller. This row is coverage
-        # metadata, never a contradiction finding: _contradiction_scan_summary
+        # metadata, never a contradiction finding: contradiction_scan_summary
         # removes it before computing the public `raw` count.
         contradictions.append(
             {
@@ -916,53 +922,6 @@ def _detect_statement_contradictions(blocks: list[dict[str, Any]]) -> list[dict[
             }
         )
     return contradictions
-
-
-def _contradiction_scan_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
-    """Summarize detector output without counting its truncation marker.
-
-    Complete results retain the pre-SEC03 public shape. A partial result adds
-    explicit coverage fields so it cannot be mistaken for a clean scan.
-    """
-    findings = [result for result in results if not result.get("truncated")]
-    summary: dict[str, Any] = {"raw": len(findings), "resolvable": 0}
-    marker = next((result for result in results if result.get("truncated") is True), None)
-    if marker is None:
-        return summary
-
-    blocks_total = marker.get("blocks_total")
-    pairs_examined = marker.get("pairs_examined")
-    if not isinstance(blocks_total, int) or blocks_total < 0:
-        blocks_total = None
-    if not isinstance(pairs_examined, int) or pairs_examined < 0:
-        pairs_examined = None
-    pairs_total = blocks_total * (blocks_total - 1) // 2 if blocks_total is not None else None
-    summary.update(
-        {
-            "complete": False,
-            "truncated": True,
-            "coverage": {
-                "status": "partial",
-                "blocks_total": blocks_total,
-                "pairs_examined": pairs_examined,
-                "pairs_total": pairs_total,
-            },
-            "reason": str(marker.get("reason") or "contradiction scan stopped before completion"),
-        }
-    )
-    return summary
-
-
-def _incomplete_contradiction_summary(reason: str) -> dict[str, Any]:
-    """Return a fail-closed contradiction summary for detector errors."""
-    return {
-        "raw": 0,
-        "resolvable": 0,
-        "complete": False,
-        "truncated": False,
-        "coverage": {"status": "unavailable"},
-        "reason": reason,
-    }
 
 
 def _word_in(word: str, text: str) -> bool:
@@ -1153,10 +1112,10 @@ def scan() -> str:
         # findings, so partial inspection cannot look like a clean scan.
         try:
             store_contradictions = _detect_statement_contradictions(active_blocks)
-            checks["contradictions"] = _contradiction_scan_summary(store_contradictions)
+            checks["contradictions"] = contradiction_scan_summary(store_contradictions)
         except Exception as exc:
             _log.warning("scan_store_contradiction_check_failed", error=str(exc))
-            checks["contradictions"] = _incomplete_contradiction_summary("statement-level contradiction scan failed before completion")
+            checks["contradictions"] = incomplete_contradiction_summary("statement-level contradiction scan failed before completion")
 
     drift_path = os.path.join(ws, "intelligence", "DRIFT.md")
     if os.path.isfile(drift_path):
@@ -1272,7 +1231,7 @@ def propose_slot_update(
             slot,
             value,
             rationale=rationale,
-            actor_id=actor_id,
+            actor_id=declared_actor(actor_id, fill=False),
             actor_role=actor_role,
             session_id=session_id,
             tool_id=tool_id,
@@ -1284,6 +1243,8 @@ def propose_slot_update(
         return json.dumps({"error": "redaction_refused", "reason": str(exc), "namespace": namespace, "slot": slot}, indent=2)
     except ClosedSlotError as exc:
         return json.dumps({"error": str(exc), "namespace": namespace, "slot": slot}, indent=2)
+    except ValueError as exc:  # declared_actor: a bound caller declared another actor
+        return json.dumps({"error": str(exc), "field": "actor_id", "namespace": namespace, "slot": slot}, indent=2)
     metrics.inc("mcp_slot_proposals")
     return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **result}, indent=2)
 
@@ -1309,7 +1270,8 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     contra_report = proposal = None
     try:
         proposal, _source = find_proposal(ws, proposal_id)
-        if proposal:
+        # A self-approval is refused below, before this check can touch any sidecar.
+        if proposal and not approval_refusal(proposal, bound_identity()):
             contra_report = check_proposal_contradictions(ws, proposal)
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))
@@ -1333,7 +1295,7 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     capture = io.StringIO()
     try:
         with contextlib.redirect_stdout(capture):
-            success, message = apply_proposal(ws, proposal_id, dry_run=dry_run)
+            success, message = apply_proposal(ws, proposal_id, dry_run=dry_run, approver=bound_identity())
     except ProvenanceRequired as exc:
         # A staged proposal is checked against the current policy at the
         # actual apply boundary. Return the tool's established failure shape
@@ -1457,8 +1419,8 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             {
                 "_schema_version": MCP_SCHEMA_VERSION,
                 "error": (
-                    "rejection failed: could not persist the new status + rationale to the "
-                    "proposal file (lock contention or I/O error). Check stderr for details "
+                    "rejection failed: the proposal file refused the new status + rationale (a reason "
+                    "with a carriage return, lock contention or I/O error). Check stderr for details "
                     "and retry. No state change was committed."
                 ),
                 "proposal_id": proposal_id,

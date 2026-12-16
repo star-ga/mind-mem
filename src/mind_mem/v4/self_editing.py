@@ -25,7 +25,8 @@ Schema (idempotent):
         proposed_at  TEXT NOT NULL,
         status       TEXT NOT NULL DEFAULT 'pending',
         approved_at  TEXT,
-        approver     TEXT
+        approver     TEXT,
+        proposed_by  TEXT   -- the transport-bound proposer; NULL on a legacy row
     )
 
 Status transitions:
@@ -37,6 +38,9 @@ mutate ``blocks.content`` directly — the audit chain in
 :mod:`mind_mem.audit_chain` handles the actual write through the v3
 governance layer when an applied edit is detected. This keeps the
 self-edit surface compatible with the existing audit trail.
+
+``propose_edit`` stamps ``proposed_by`` from the bound principal; ``approve_edit``
+refuses that proposer (and an unstamped legacy row outside the operator door).
 
 Feature-flag gated under ``v4.self_editing``.
 
@@ -51,6 +55,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..approval_identity import PROPOSER_FIELD, proposer_stamp, require_approval, resolve_approver, stamp_record
 from ..observability import get_logger
 from .feature_flags import require_enabled
 
@@ -96,12 +101,7 @@ class Edit:
 
 # ---------------------------------------------------------------------------
 # Connection discipline
-# ---------------------------------------------------------------------------
-#
-# Every connection in this module is opened as::
-#
-#     with closing(sqlite3.connect(...)) as conn, conn:
-#
+# Every connection here is opened as ``with closing(sqlite3.connect(...)) as conn, conn:``.
 # ``with conn`` commits (or rolls back) and leaves the handle OPEN, and a
 # ``sqlite3.Connection`` is kept alive by its own prepared-statement cache — a
 # reference cycle — so refcounting never reclaims it and the process keeps a
@@ -129,7 +129,8 @@ CREATE TABLE IF NOT EXISTS block_edits (
     proposed_at  TEXT NOT NULL,
     status       TEXT NOT NULL DEFAULT 'pending',
     approved_at  TEXT,
-    approver     TEXT
+    approver     TEXT,
+    proposed_by  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_block_edits_block
     ON block_edits (block_id, status);
@@ -146,6 +147,8 @@ def ensure_edit_schema(workspace: str | Path) -> None:
         db.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
         conn.executescript(_SCHEMA_SQL)
+        if "proposed_by" not in {row[1] for row in conn.execute("PRAGMA table_info(block_edits)")}:
+            conn.execute("ALTER TABLE block_edits ADD COLUMN proposed_by TEXT")  # older rows stay NULL: legacy
         conn.commit()
 
 
@@ -199,30 +202,53 @@ def propose_edit(
             # its version chain will start from an unknown revision.
             _log.warning("self_edit_old_content_unavailable", block_id=block_id)
         cursor = conn.execute(
-            "INSERT INTO block_edits (block_id, old_content, new_content, reason, proposed_at, status) VALUES (?, ?, ?, ?, ?, ?)",
-            (block_id, old_content, new_content, reason, now, EditStatus.PENDING),
+            "INSERT INTO block_edits (block_id, old_content, new_content, reason, proposed_at, status, proposed_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (block_id, old_content, new_content, reason, now, EditStatus.PENDING, proposer_stamp()[PROPOSER_FIELD]),
         )
         edit_id = int(cursor.lastrowid or 0)
         conn.commit()
     return edit_id
 
 
-def approve_edit(workspace: str | Path, edit_id: int, approver: str = "system") -> Edit | None:
+def approve_edit(workspace: str | Path, edit_id: int, approver: str | None = None) -> Edit | None:
     """Mark a pending edit applied. Returns the resulting :class:`Edit`
     record or ``None`` if the edit doesn't exist or isn't pending.
 
     The actual ``blocks.content`` write is left to the v3 audit-chain
     apply path; this function only flips status. Keeps the v3
     governance contract authoritative for the source-of-truth content.
+    Raises :class:`PermissionError`, writing nothing, when the resolved
+    approver proposed the edit, or it is an unstamped row and no operator door is active.
     """
     require_enabled(FLAG)
-    return _transition_edit(workspace, edit_id, EditStatus.APPLIED, approver)
+    who = resolve_approver(approver)
+    pending, stamp = _edit_stamp(workspace, edit_id)
+    if pending:
+        require_approval(stamp_record(stamp), who, f"edit-{edit_id}")
+    return _transition_edit(workspace, edit_id, EditStatus.APPLIED, who)
 
 
 def reject_edit(workspace: str | Path, edit_id: int, approver: str = "system") -> Edit | None:
     """Mark a pending edit rejected. Mirror image of :func:`approve_edit`."""
     require_enabled(FLAG)
     return _transition_edit(workspace, edit_id, EditStatus.REJECTED, approver)
+
+
+def _edit_stamp(workspace: str | Path, edit_id: int) -> tuple[bool, str | None]:
+    """``(pending, proposed_by)`` of *edit_id*; ``proposed_by`` is ``None`` on a legacy row."""
+    db = Path(workspace) / "index.db"
+    if not db.is_file():
+        return False, None
+    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+        if not _table_exists(conn, "block_edits"):
+            return False, None
+        column = "proposed_by" if "proposed_by" in {r[1] for r in conn.execute("PRAGMA table_info(block_edits)")} else "NULL"
+        row = conn.execute(
+            f"SELECT {column} FROM block_edits WHERE edit_id = ? AND status = ?",  # nosec B608 — column is one of two literals
+            (edit_id, EditStatus.PENDING),
+        ).fetchone()
+    return (False, None) if row is None else (True, row[0])
 
 
 def _transition_edit(

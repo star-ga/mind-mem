@@ -240,7 +240,7 @@ def _signal_id(
     new_query: str,
     timestamp: str,
 ) -> str:
-    payload = f"{session_id}\x1f{previous_query}\x1f{new_query}\x1f{timestamp}"
+    payload = json.dumps([session_id, previous_query, new_query, timestamp], ensure_ascii=True)  # a join could move a boundary
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 

@@ -112,7 +112,10 @@ The `api.auth` section controls how the REST API authenticates requests.
 ### MCP Static-token Namespace Identity
 
 The MCP HTTP server's built-in static verifier assigns the user and admin
-credentials the verified principals `mind-mem-user` and `mind-mem-admin`.
+credentials the verified principals `mind-mem-user` and `mind-mem-admin`; REST
+and the stdlib HTTP transport give the same credentials the same principals.
+An ACL entry named `user` or `admin` (the older REST names) applies to the
+static token when the file has no entry for its canonical principal.
 Their `client_id` values identify rate-limit buckets; `client_id` alone is
 never a namespace identity. A custom token verifier must provide a verified
 `sub` (or `agent_id`) claim for a namespaced call. A present token without a

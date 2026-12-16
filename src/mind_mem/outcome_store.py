@@ -24,9 +24,11 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
-from .calibration import _DB_REL_PATH, _MAX_OUTCOME_PAGE, _OUTCOME_TO_FEEDBACK, _init_calibration_schema
+from .approval_identity import identity_of, is_verified_actor
+from .calibration import _DB_REL_PATH, _MAX_OUTCOME_PAGE, _OUTCOME_TO_FEEDBACK
 from .connection_manager import ConnectionManager
 from .observability import get_logger, metrics
+from .outcome_actors import ANONYMOUS_ACTOR, init_outcome_schema, read_actor_signals
 from .outcome_attribution import (
     MIN_OUTCOME_EVIDENCE,
     OutcomeSignal,
@@ -48,7 +50,7 @@ __all__ = [
 #: Calibration-projection identity used when a report carries no ``actor_id``.
 #: Unattributed reports deliberately share this one vote instead of each
 #: minting a fresh one, so an anonymous reporter can never outvote a named one.
-_ANONYMOUS_ACTOR = "anonymous"
+_ANONYMOUS_ACTOR = ANONYMOUS_ACTOR
 
 #: Ceiling applied to per-block outcome counts before they reach a score.
 #: Twice :data:`MIN_OUTCOME_EVIDENCE` — enough for a pattern to be visible and
@@ -66,11 +68,12 @@ def _projection_query_id(actor_id: str) -> str:
     minted a fresh vote per distinct report, which let one caller move a
     block's calibration weight without bound.
 
-    A blank ``actor_id`` falls back to the fixed :data:`_ANONYMOUS_ACTOR`
-    sentinel: unattributed reports share one vote rather than each getting
-    their own.
+    The actor is folded as every identity is (strip, casefold, legacy name),
+    so one reporter is one vote whatever its spelling. A blank or unverified
+    ``actor_id`` falls back to the fixed
+    :data:`_ANONYMOUS_ACTOR` sentinel: such reports share one vote.
     """
-    return f"outcome:{actor_id or _ANONYMOUS_ACTOR}"
+    return f"outcome:{identity_of(actor_id) or _ANONYMOUS_ACTOR}"
 
 
 def _workspace_of(mgr: ConnectionManager) -> str:
@@ -260,35 +263,25 @@ def record_outcome(
     )
     stamp = recorded_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     feedback = _OUTCOME_TO_FEEDBACK[verdict]
-    projected_query_id = _projection_query_id(actor_id)
+    verified = int(is_verified_actor(actor_id))  # an unverified actor_id is kept for audit and votes as the anonymous actor
+    projected_query_id = _projection_query_id(actor_id if verified else "")
     recorded = 0
     projected = 0
 
     with mgr.write_lock:
         conn = mgr.get_write_connection()
         conn.row_factory = sqlite3.Row
-        _init_calibration_schema(conn)
-
+        init_outcome_schema(conn)
         for bid in ids:
             cur = conn.execute(
                 """INSERT INTO recall_outcome
                    (outcome_id, block_id, outcome, query_id, task_id, actor_id,
-                    session_id, tool_id, evidence, payload_hash, recorded_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(outcome_id, block_id) DO NOTHING""",
-                (
-                    outcome_id,
-                    bid,
-                    verdict,
-                    query_id,
-                    task_id,
-                    actor_id,
-                    session_id,
-                    tool_id,
-                    evidence,
-                    payload_hash,
-                    stamp,
-                ),
+                    session_id, tool_id, evidence, payload_hash, recorded_at, actor_verified)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(outcome_id, block_id) DO UPDATE SET actor_verified = 1
+                   WHERE excluded.actor_verified = 1 AND recall_outcome.actor_verified = 0
+                   AND recall_outcome.actor_id = excluded.actor_id""",  # a verified replay upgrades only its own actor's row
+                (outcome_id, bid, verdict, query_id, task_id, actor_id, session_id, tool_id, evidence, payload_hash, stamp, verified),
             )
             recorded += max(0, cur.rowcount)
 
@@ -372,38 +365,17 @@ def get_outcome_signals(mgr: ConnectionManager, block_ids: list[str]) -> dict[st
     clamp is a no-op at honest volumes (any count at or below the cap is
     returned unchanged) and is applied only on this scored path;
     :func:`get_outcome_stats` still reports true totals for operators.
+    ``corroborated`` counts DISTINCT actors (:mod:`mind_mem.outcome_actors`).
     """
     if not block_ids:
         return {}
 
     conn = mgr.get_read_connection()
     conn.row_factory = sqlite3.Row
-    placeholders = ",".join("?" for _ in block_ids)
     try:
-        rows = conn.execute(
-            f"""SELECT block_id, outcome, COUNT(*) AS cnt
-                FROM recall_outcome
-                WHERE block_id IN ({placeholders})
-                GROUP BY block_id, outcome""",  # nosec B608 — placeholders is `? * N`; every id is a bind param
-            list(block_ids),
-        ).fetchall()
+        return dict(read_actor_signals(conn, list(block_ids), cap=_OUTCOME_COUNT_CAP))
     except sqlite3.OperationalError:
         return {}
-
-    counts: dict[str, dict[str, int]] = {}
-    for row in rows:
-        bucket = counts.setdefault(row["block_id"], {})
-        bucket[row["outcome"]] = row["cnt"]
-
-    return {
-        bid: OutcomeSignal(
-            block_id=bid,
-            success=min(bucket.get("success", 0), _OUTCOME_COUNT_CAP),
-            failure=min(bucket.get("failure", 0), _OUTCOME_COUNT_CAP),
-            neutral=min(bucket.get("neutral", 0), _OUTCOME_COUNT_CAP),
-        )
-        for bid, bucket in counts.items()
-    }
 
 
 def list_outcomes(
@@ -469,10 +441,7 @@ def get_outcome_stats(mgr: ConnectionManager, top_n: int = 20) -> dict[str, Any]
     conn.row_factory = sqlite3.Row
 
     try:
-        rows = conn.execute(
-            """SELECT block_id, outcome, COUNT(*) AS cnt
-               FROM recall_outcome GROUP BY block_id, outcome"""
-        ).fetchall()
+        signals = list(read_actor_signals(conn).values())
         reports = conn.execute("SELECT COUNT(DISTINCT outcome_id) AS cnt FROM recall_outcome").fetchone()["cnt"]
     except (sqlite3.OperationalError, TypeError):
         return {
@@ -483,20 +452,6 @@ def get_outcome_stats(mgr: ConnectionManager, top_n: int = 20) -> dict[str, Any]
             "implicated": [],
             "message": "No outcome data available.",
         }
-
-    counts: dict[str, dict[str, int]] = {}
-    for row in rows:
-        counts.setdefault(row["block_id"], {})[row["outcome"]] = row["cnt"]
-
-    signals = [
-        OutcomeSignal(
-            block_id=bid,
-            success=bucket.get("success", 0),
-            failure=bucket.get("failure", 0),
-            neutral=bucket.get("neutral", 0),
-        )
-        for bid, bucket in counts.items()
-    ]
 
     corroborated = sorted(
         (s for s in signals if s.corroborated),

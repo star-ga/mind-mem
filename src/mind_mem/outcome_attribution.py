@@ -82,6 +82,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -183,6 +184,8 @@ def bounded_field(name: str, value: str | None) -> str:
     text = str(value).strip()
     if len(text) > MAX_OUTCOME_FIELD_LEN:
         raise ValueError(f"{name} exceeds {MAX_OUTCOME_FIELD_LEN} chars (got {len(text)})")
+    if _CONTROL_RE.search(text):  # a control character could move a field boundary or forge a line
+        raise ValueError(f"{name} must not contain a control character")
     return text
 
 
@@ -190,9 +193,8 @@ def bounded_field(name: str, value: str | None) -> str:
 # Identity (deterministic, provenance-bearing)
 # ---------------------------------------------------------------------------
 
-#: Field separator inside a canonical payload; record separator between ids.
-_FIELD_SEP = "\x1f"
-_RECORD_SEP = "\x1e"
+#: C0 controls, DEL and C1 controls: refused in every provenance field.
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def canonical_outcome_id(
@@ -212,19 +214,11 @@ def canonical_outcome_id(
     tamper-evident record of exactly what was reported. ``outcome_id`` is
     its short, human-pasteable prefix and the idempotency key.
     """
-    # Preserve the historical payload for unbound reports.  An explicit run
-    # binding gets a domain/version marker and the served-run identity, so the
-    # same block/verdict reported for two different runs cannot deduplicate.
-    # The new form is a JSON array rather than separator concatenation: the
-    # latter lets a field containing ``_FIELD_SEP`` collide with its neighbor.
-    if run_id:
-        payload = json.dumps(
-            ["outcome-v2", run_id, outcome, task_id, actor_id, session_id, tool_id, evidence, list(block_ids)],
-            ensure_ascii=True,
-            separators=(",", ":"),
-        )
-    else:
-        payload = _FIELD_SEP.join((outcome, task_id, actor_id, session_id, tool_id, evidence, _RECORD_SEP.join(block_ids)))
+    # One JSON array for every report, never a separator join: a join lets a
+    # field that holds the separator move a boundary, so two reports by two
+    # actors could share one id. ``run_id`` is blank for an unbound report.
+    fields = ["outcome-v2", run_id, outcome, task_id, actor_id, session_id, tool_id, evidence, list(block_ids)]
+    payload = json.dumps(fields, ensure_ascii=True, separators=(",", ":"))
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
     return f"out-{digest[:24]}", digest
 

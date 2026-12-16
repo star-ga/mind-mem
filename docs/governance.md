@@ -144,9 +144,37 @@ provenance class. `off` and `flag` retain their non-rewriting behavior.
 The signal still requires the ordinary governed approval process; retaining
 its rationale does not approve it.
 
+### Separation of duties
+
+The identity that proposed a change cannot approve it. Every staging store has
+one writer that records the principal the transport authenticated, or the
+unattributed identity: `ProposedBy` on proposal files and relation signals,
+`metadata.proposer` on edge and entity-merge proposals, `proposed_by` on v4
+self-edits. The stamp is fixed at staging: every later change of a proposal file
+passes one rewrite that refuses a line break in any value and any change to
+`ProposedBy`, and a proposal with a second `ProposedBy` value is refused at every
+door. A bound caller cannot
+declare a different `actor_id`. `approve_apply`, `approve_edge`,
+`approve_entity_merge`, `approve_relation_signals` and `approve_edit` refuse an approver equal to
+that recorded proposer before any write, and the store-level approve functions
+refuse it by themselves. Inside a transport tool call the approver is the bound
+identity only. An approval needs a named approver: a blank approver (an
+unauthenticated caller over stdio MCP, unauthenticated gRPC, or the loopback
+opt-in of REST and MCP HTTP) is refused for every record, so these transports
+approve nothing; use `mm review` or a transport that authenticates the caller.
+One credential is one identity on every transport: `MIND_MEM_ADMIN_TOKEN` is
+`mind-mem-admin` and `MIND_MEM_TOKEN` is `mind-mem-user` on MCP HTTP, REST and
+the stdlib HTTP transport, and the older names `admin` and `user` are the same
+identity. A record with no stamp (legacy or hand-written) is approved only
+through an operator door that the code grants by name: `mm review`, the apply
+CLI and `mm graph-backfill --approve`, which approve as the local operator. The
+rule separates each transport principal from every other principal and from the
+operator door; a person or agent with a shell in the workspace can write the
+corpus files directly and is outside the rule.
+
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (13,852 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (14,093 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

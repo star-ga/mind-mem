@@ -193,7 +193,7 @@ class TestProposalGoldenDiff(unittest.TestCase):
         self.assertEqual(
             self._stage(RULE_STALE_DATE),
             "\n[P-20260827-001]\n"
-            "ProposalId: P-20260827-001\n"
+            "ProposalId: P-20260827-001\nProposedBy: anonymous\n"  # the sink stamp: an unbound caller
             "Type: edit\n"
             "TargetBlock: D-20260102-002\n"
             "Risk: low\n"
@@ -219,7 +219,7 @@ class TestProposalGoldenDiff(unittest.TestCase):
         self.assertEqual(
             self._stage(RULE_MISSING_METADATA),
             "\n[P-20260827-001]\n"
-            "ProposalId: P-20260827-001\n"
+            "ProposalId: P-20260827-001\nProposedBy: anonymous\n"  # the sink stamp: an unbound caller
             "Type: edit\n"
             "TargetBlock: D-20260103-003\n"
             "Risk: low\n"
@@ -245,7 +245,7 @@ class TestProposalGoldenDiff(unittest.TestCase):
         self.assertEqual(
             self._stage(RULE_DUPLICATE_BLOCK),
             "\n[P-20260827-001]\n"
-            "ProposalId: P-20260827-001\n"
+            "ProposalId: P-20260827-001\nProposedBy: anonymous\n"  # the sink stamp: an unbound caller
             "Type: edit\n"
             "TargetBlock: D-20260104-004\n"
             "Risk: high\n"

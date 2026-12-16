@@ -35,6 +35,7 @@ from ..block_provenance import attach_provenance
 from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
+from ..preimage import checked_join
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -274,8 +275,7 @@ def _as_field_value(text: str) -> str:
     before the value is ever rendered.
 
     Mirrors ``block_provenance.sanitize_provenance_value``, which already
-    does this for the provenance fields, and ``_shared.flatten_metadata``,
-    which already does it for parsed metadata values.
+    does this for the provenance fields, and ``_shared.flatten_metadata``, which already does it for parsed metadata values.
     """
     return " ".join(_BREAK_RUN_RE.sub(" ", text).split())
 
@@ -323,8 +323,8 @@ def _as_block_value(text: str) -> str:
 
 
 def _record_digest(record: ImportRecord) -> str:
-    """Stable content digest for *record* (reuses ``capture.content_hash``)."""
-    return content_hash("\x1f".join((record.system, record.external_id, record.text)))
+    """Stable content digest for *record*: the text is last, so a separator in it moves no boundary."""
+    return content_hash(checked_join("\x1f", (record.system, record.external_id)) + "\x1f" + record.text)
 
 
 def block_id_for(record: ImportRecord) -> str:

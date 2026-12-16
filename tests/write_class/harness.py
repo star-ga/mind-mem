@@ -166,7 +166,7 @@ def stage(ws: str, rng: random.Random, seed: int, fault: str, plain: bool = True
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": target, "Ops": ops})
     lines = [f"[{pid}]", f"ProposalId: {pid}", "Type: edit", f"TargetBlock: {target}", "Risk: low", "Status: staged"]
     lines += ["Evidence:", "- property suite", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:", *render_ops(ops)]
-    lines += ["FilesTouched:", "- decisions/DECISIONS.md", "Sources:", "- property suite", "", "---", ""]
+    lines += ["FilesTouched:", "- decisions/DECISIONS.md", "Sources:", "- property suite", "ProposedBy: test-proposer", "", "---", ""]
     with open(os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md"), "a", encoding="utf-8") as handle:
         handle.write("\n" + "\n".join(lines))
     return pid, nonces, gaps

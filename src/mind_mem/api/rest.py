@@ -33,12 +33,9 @@ except ImportError as _err:  # pragma: no cover
 
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
+from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
-from mind_mem.mcp.infra.http_auth import (
-    _check_token,
-    auth_is_configured,
-    verify_token,
-)
+from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verify_token
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.schema_version import CURRENT_SCHEMA_VERSION
@@ -207,13 +204,13 @@ def _verify_bearer(
     JWT. Callers hand the scopes to :func:`_has_admin_scope` and/or
     stash them on ``request.state`` for cross-dependency reads.
 
-    Priority:
-    1. MIND_MEM_ADMIN_TOKEN match → agent_id "admin"
+    Priority (a static token is the same principal as on MCP HTTP):
+    1. MIND_MEM_ADMIN_TOKEN match → agent_id ``ADMIN_PRINCIPAL`` (mind-mem-admin)
     2. ``mmk_live_*`` or ``mmk_test_*`` → look up in APIKeyStore
     3. OIDC JWT (when OIDC_ISSUER + OIDC_AUDIENCE configured) →
        agent_id from ``sub``/``email`` claim, scopes extracted from
        ``scope``/``scopes``/``roles`` claims.
-    4. MIND_MEM_TOKEN match → agent_id "user"
+    4. MIND_MEM_TOKEN match → agent_id ``USER_PRINCIPAL`` (mind-mem-user)
     5. No auth configured → fail CLOSED (v3.7.0 H4); operator must opt
        in via ``MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST=1`` for tests
        or loopback-only deployments. Pre-v3.7.0 anonymous access is
@@ -229,7 +226,7 @@ def _verify_bearer(
         import hmac
 
         if hmac.compare_digest(token, admin):
-            return True, "admin", ()
+            return True, ADMIN_PRINCIPAL, ()
 
     # 2. API key (mmk_live_* / mmk_test_*)
     if token.startswith("mmk_live_") or token.startswith("mmk_test_"):
@@ -254,7 +251,7 @@ def _verify_bearer(
     # 4. User bearer token
     headers = {"Authorization": f"Bearer {token}"}
     if verify_token(headers, allow_unauthenticated=allow_unauthenticated):
-        return True, "user", ()
+        return True, USER_PRINCIPAL, ()
     return False, "anonymous", ()
 
 

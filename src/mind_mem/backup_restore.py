@@ -28,6 +28,7 @@ from .block_parser import parse_blocks, parse_file
 from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
 from .observability import get_logger, metrics
+from .preimage import id_set_digest as _id_digest
 from .write_ahead_log import WAL  # noqa: F401  (moved; the WAL lives in write_ahead_log)
 
 _log = get_logger("backup_restore")
@@ -292,11 +293,6 @@ def _live_block_ids(ws: str) -> list[str]:
                         seen.add(bid)
                         ids.append(bid)
     return ids
-
-
-def _id_digest(ids: list[str]) -> str:
-    """SHA-256 over the canonical sorted id list."""
-    return hashlib.sha256("\n".join(sorted(ids)).encode("utf-8")).hexdigest()
 
 
 def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> dict:

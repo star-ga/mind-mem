@@ -262,6 +262,121 @@ All notable changes to MIND-Mem are documented in this file.
   `acl_invalid` warning is logged once per distinct invalid state, not on
   every `NamespaceManager` construction. An empty `MIND_MEM_ADMIN_TOKEN`
   grants nothing.
+- Claim corroboration counts lineages, not derived copies. `Corroboration.from_edges`
+  deduplicated only by `source_block_id`, so a block derived from another block
+  (`derived_from`, directly or through a chain) counted as a second independent
+  source. Blocks in one `derived_from` lineage now count as ONE source and keep the
+  strongest confidence of the group; a cycle is one group and never loops; the result
+  stays sorted and deterministic. A lineage edge asserted by a block outside the
+  admitted source set does not move a visible score. The combiner moved to
+  `mind_mem.corroboration` (still importable from `mind_mem.knowledge_graph`).
+  Lineage also includes `derived_from` edges recorded through
+  `block_lineage.add_block_edge`, read read-only when the graph sits at its
+  workspace path (`KnowledgeGraph.workspace`); a graph opened elsewhere reads only
+  its own `derived_from` edges.
+- Outcome corroboration counts distinct VERIFIED reporters. Three success reports
+  by one `actor_id` could mark a block `corroborated`, and one unauthenticated caller
+  could declare three `actor_id` values. The outcome signals and the `outcome_stats`
+  health report now count distinct verified actors (success and failure sides alike):
+  a report is verified only when its `actor_id` is the principal the transport bound
+  (new `recall_outcome.actor_verified` column, added in place to an older table, whose
+  rows stay unverified). Every other report counts as the one anonymous actor, and so
+  does its calibration-projection vote; the declared value stays in the row for audit.
+  Identities fold after strip and casefold, also in the calibration-projection vote
+  key, so one reporter is one vote whatever its spelling (vote rows written before this
+  release keep their old spelling). Row counts and the utility factor are
+  unchanged (`mind_mem.outcome_actors`). The MCP `report_outcome` tool refuses a bound
+  caller's `actor_id` that names another identity.
+- The approver of a proposal must differ from its proposer. Each staging store now
+  has one writer that stamps the principal the transport bound, or the unattributed
+  identity: `mind_mem.proposal_sink` writes `ProposedBy` on every staged proposal
+  (`propose_update` with `supersedes`, `propose_slot_update`, `lint_autofix`, scan
+  proposals, import releases) and on relation signals, and reads its own output back
+  before a byte lands, the way the file reader reads it (one block, one `ProposalId`,
+  one `ProposedBy`, no replaced value). No stamp writer stores a principal that holds
+  a line separator (CR, LF, VT, FF, FS, GS, RS, NEL, LS, PS) or any other control
+  character, and an approver or a stored stamp that holds one is refused at every
+  door; the graph store writes `metadata.proposer` on edge and entity-merge
+  proposals. A CI test walks the live tool registry, so a new staging or approval
+  door without its driver fails. A bound caller that declares a different
+  `actor_id` is refused before any write. `apply_proposal`, `approve_apply`,
+  `KnowledgeGraph.approve_edge`, `KnowledgeGraph.approve_entity_merge` (new
+  `approver` argument on each) and `graph_ingest.approve_relation_signals` refuse
+  an approval by the stamped identity (compared after strip and casefold) with an
+  explicit `Self-approval refused` error, before any write; the caller-declared
+  `ActorId` is never read. An approval needs a named approver: a blank approver is
+  refused for every record, at every door. A record with no stamp (legacy or hand-written) is approved
+  only through an operator door granted by name (`mind_mem.approval_identity.approving_as`:
+  `mm review`, the apply CLI, `mm graph-backfill --approve`). Inside a transport
+  tool call the approver is the bound identity only, never the server's OS account
+  or a name the caller passed. A refused `derived_from` edge never reaches the
+  lineage rule above.
+- A staged proposal keeps the stamp it was staged with. `reject_proposal` wrote its
+  reason into the proposal block, and a reason with a carriage return gave the file
+  reader new `Status` and `ProposedBy` lines, so a proposer could re-stage its own
+  proposal under another stamp and approve it. Every later change of a proposal file
+  (apply, reject, rollback, defer) now passes one rewrite,
+  `proposal_sink.write_proposal_status`: it refuses a carriage return or line feed in
+  every value it writes, may not set `Status`, `ProposalId` or `ProposedBy` as an
+  annotation, and reads the result back (same blocks, the target changed only in
+  `Status` and its annotations); otherwise it writes nothing. The approval rule
+  refuses a proposal that holds a second `ProposedBy` value at every door.
+  `apply_proposal` reads the proposal again under the workspace lock and refuses it,
+  before any write, when its `ProposedBy` changed since the first check. The
+  rollback annotation key is now `RolledBack:` (it was `Rolled_back:`, which the
+  block parser did not read as a field).
+- v4 self-edits take the same two-key rule. `propose_edit` stamps the bound principal
+  (or the unattributed identity) in a new `block_edits.proposed_by` column, added in
+  place to an older table whose rows stay unstamped; `approve_edit` refuses its
+  proposer, and an unstamped row outside the operator door, before any write. Its
+  `approver` argument now defaults to the resolved approver instead of `"system"`.
+- Every explicit lineage kind of a block pair is kept. `co_retrieval` holds one row
+  and one kind per pair, so a `derived_from` written after a `cites` on the same pair
+  was dropped and corroboration counted the derived block as a second source. A new
+  `lineage_kinds` table (seeded from the existing rows) keeps each kind of a pair;
+  corroboration, `block_lineage` with a kind filter, `lineage_adjacency` with a kind
+  filter, the contradicts-first kernel and the consolidation contradiction reader
+  read it.
+- An outcome report cannot share the id of another actor's report. The id of a report
+  without a run binding joined its fields on a separator that a field could hold, so
+  two reports by two actors could get one id, and a verified replay then marked the
+  other actor's row verified. Every outcome id is now the SHA-256 of one JSON array.
+  Every provenance field (`query_id`, `run_id`, `task_id`, `actor_id`, `session_id`,
+  `tool_id`, `evidence`) refuses a control character (C0, DEL, C1), and a verified
+  replay upgrades a row only when the stored `actor_id` is the verified reporter.
+- Every other id or key built from several fields reads back one way. Ids that other
+  records keep (graph edge and proposal ids, lineage and causal edge ids, import block
+  and batch ids, the skill mutation fingerprint, the graph schema and pipeline hashes,
+  release-set and id-set digests, tool-output handles) keep their join and their
+  values, and refuse a separator inside any field before the last one
+  (`mind_mem.preimage.checked_join`). The interaction signal id, the structured
+  capture signal key and the read-back record digest are now JSON arrays. The corpus
+  stamp bypasses the recall cache for a file name that holds its separator, and the
+  extraction statistics key refuses a colon in the operation or content type.
+- Upgrade note: with no bound identity (the default stdio transport), no caller
+  approves an unattributed proposal over MCP or REST (use `mm review`), and all
+  outcome reports count as one actor. Proposals and relation signals staged before
+  this release carry no stamp: approve them through `mm review`, the apply CLI or
+  `mm graph-backfill --approve`. An edge or entity-merge proposal staged before it by
+  an unbound caller has no `metadata.proposer`: stage it again, or approve it from a
+  library call inside `approving_as`. The id of an outcome report with no run binding
+  changed format (the SHA-256 of one JSON array, no longer of a separator join): a
+  report filed before this release and filed again after it gets a new id, so it
+  stores one more row. Row counts change; the corroboration counts do not, because
+  they count distinct verified actors. A structured capture signal
+  landed before this release and captured again after it is not matched as a duplicate.
+  A blank approver approves nothing: unauthenticated gRPC, stdio MCP and the
+  loopback opt-in of REST and MCP HTTP refuse every approval (use `mm review`).
+  REST and the stdlib HTTP transport now name the static tokens as MCP HTTP does:
+  `MIND_MEM_ADMIN_TOKEN` is `mind-mem-admin` and `MIND_MEM_TOKEN` is
+  `mind-mem-user` (REST said `admin` and `user`, the stdlib HTTP transport a token
+  digest), so REST audit records, `ActorId` and the stdlib HTTP audit actor show the
+  canonical names. The older names `admin` and `user` are the same approval
+  identity, so an API key or OIDC subject named `admin` or `user` is the static
+  token for the self-approval rule. A static-token caller with no ACL entry for its
+  canonical name uses the entry of its older name before the pattern step; an
+  entry named `admin` or `user` that was written for another subject now applies to
+  the static token on MCP HTTP too.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

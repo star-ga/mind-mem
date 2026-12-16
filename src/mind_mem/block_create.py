@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 import os
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -159,8 +160,7 @@ def _written_fields(block: Mapping[str, Any]) -> dict[str, str]:
 
 def block_digest(block: Mapping[str, Any]) -> str:
     """A short digest of the content fields of *block* (names and normalised values)."""
-    parts = [f"{name}={value}" for name, value in sorted(_written_fields(block).items())]
-    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(json.dumps(sorted(_written_fields(block).items()), ensure_ascii=True).encode("utf-8")).hexdigest()[:16]
 
 
 def check_readback(

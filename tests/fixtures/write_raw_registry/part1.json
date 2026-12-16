@@ -49,11 +49,6 @@
   "count": 1,
   "reason": "apply receipts, intel state and the live config file"
  },
- "src/mind_mem/apply_engine.py::stage_supersede_decision::open": {
-  "class": "STAGE_APPEND",
-  "count": 1,
-  "reason": "appends a staged proposal to intelligence/proposed (proposal file, not a record of the corpus)"
- },
  "src/mind_mem/apply_engine.py::update_receipt::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -303,11 +298,6 @@
   "class": "NON_CORPUS",
   "count": 2,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/closed_slots.py::stage_slot_update::open": {
-  "class": "STAGE_APPEND",
-  "count": 1,
-  "reason": "appends a staged proposal to the proposals file"
  },
  "src/mind_mem/compaction.py::cleanup_daily_logs::open": {
   "class": "NON_CORPUS",

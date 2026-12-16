@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import hmac
 import os
+from collections.abc import Sequence
 from typing import Any
 
+from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from mind_mem.observability import metrics
 
 
@@ -178,17 +180,38 @@ def _build_http_auth_tokens() -> dict[str, dict[str, Any]]:
     user_token = _check_token()
     if user_token:
         tokens[user_token] = {
-            "client_id": "mind-mem-user",
+            "client_id": USER_PRINCIPAL,
             "scopes": ["user"],
-            "sub": "mind-mem-user",
+            "sub": USER_PRINCIPAL,
         }
 
     admin_token = os.environ.get("MIND_MEM_ADMIN_TOKEN")
     if admin_token:
         tokens[admin_token] = {
-            "client_id": "mind-mem-admin",
+            "client_id": ADMIN_PRINCIPAL,
             "scopes": ["user", "admin"],
-            "sub": "mind-mem-admin",
+            "sub": ADMIN_PRINCIPAL,
         }
 
     return tokens
+
+
+def static_principal(presented: str | None, admin_tokens: Sequence[str] = ()) -> str:
+    """The principal of a static credential, else ``""``.
+
+    ``MIND_MEM_ADMIN_TOKEN`` (or one of *admin_tokens*, the rotation set a
+    transport parsed from it) is :data:`ADMIN_PRINCIPAL` and
+    ``MIND_MEM_TOKEN`` is :data:`USER_PRINCIPAL`, as on MCP HTTP and REST,
+    so one credential is one identity on every transport. Constant time per
+    candidate, compared as bytes.
+    """
+    if not presented:
+        return ""
+    sent = presented.encode("utf-8", "surrogatepass")
+    admin = [t for t in (os.environ.get("MIND_MEM_ADMIN_TOKEN"), *admin_tokens) if t]
+    if any([hmac.compare_digest(sent, t.encode("utf-8", "surrogatepass")) for t in admin]):
+        return ADMIN_PRINCIPAL
+    user = _check_token()
+    if user is not None and hmac.compare_digest(sent, user.encode("utf-8", "surrogatepass")):
+        return USER_PRINCIPAL
+    return ""

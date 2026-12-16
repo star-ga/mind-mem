@@ -41,6 +41,7 @@ from typing import Any, Literal, overload
 
 from . import __version__ as _pkg_version
 from .enums import IngestTier
+from .preimage import checked_join
 
 __all__ = [
     "current_pipeline_hash",
@@ -112,14 +113,15 @@ def _sha256_file(path: str) -> str:
 
 def compute_pipeline_hash(inputs: PipelineHashInputs) -> str:
     """Deterministic hex SHA-256 over a NUL-separated preimage."""
-    preimage = "\x00".join(
+    preimage = checked_join(
+        "\x00",
         [
             inputs.package_version,
             inputs.backend,
             inputs.model,
             inputs.extractor_source_sha256,
             inputs.prompt_template_sha256,
-        ]
+        ],
     )
     return hashlib.sha256(preimage.encode("utf-8")).hexdigest()
 

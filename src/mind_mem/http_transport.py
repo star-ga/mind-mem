@@ -95,6 +95,8 @@ from typing import Any, Callable
 from . import audit_context as _audit_ctx
 from .admission import admit_read
 from .block_cas import record_digest
+from .mcp.infra.http_auth import static_principal
+from .preimage import checked_join
 from .protection import AUTH_HEADER
 from .token_expiry import active_token_values
 
@@ -1261,8 +1263,7 @@ def _clear_batch_id(block_ids: list[str]) -> str:
     changes between two identical calls tells an auditor nothing while
     making the record impossible to reproduce.
     """
-    digest = hashlib.sha256("\n".join(block_ids).encode("utf-8")).hexdigest()
-    return f"clear-{digest[:16]}"
+    return f"clear-{hashlib.sha256(checked_join(chr(10), block_ids).encode('utf-8')).hexdigest()[:16]}"
 
 
 def _valid_block_id(block_id: str) -> bool:
@@ -2212,9 +2213,10 @@ def build_handler(
         def _door_actor(self) -> str:
             """Who this request is, for the record a mutating route writes.
 
-            Derived from the credential that just passed
-            :meth:`_authenticated` — at the dispatcher, once, so no
-            handler has to remember. Two shapes and no third:
+            Derived from the credential that just passed :meth:`_authenticated`,
+            at the dispatcher, once. A static token (``MIND_MEM_ADMIN_TOKEN``,
+            ``MIND_MEM_TOKEN``) is its principal on every transport
+            (:func:`~mind_mem.mcp.infra.http_auth.static_principal`). Else:
 
             ``http:tok:<sha256(token)[:12]>``
                 a request that presented a token on the active set. The
@@ -2224,16 +2226,14 @@ def build_handler(
                 the operator started this server with
                 ``--allow-unauthenticated-localhost`` on a loopback bind.
                 There is no credential to name, and the record says that
-                rather than borrowing a word that reads like a failed
-                lookup.
+                rather than borrow a word that reads like a failed lookup.
 
-            Only ever called after :meth:`_guards_passed`, so the header
-            read here is the one that passed the constant-time compare.
+            Called only after :meth:`_guards_passed`: the header is the one that passed.
             """
-            snapshot = self._auth_snapshot()
+            snapshot, sent = self._auth_snapshot(), self.headers.get(AUTH_HEADER, "")
             if loopback_anonymous_opt_in and not snapshot.auth_configured:
                 return HTTP_UNAUTHENTICATED_ACTOR
-            return _token_actor(self.headers.get(AUTH_HEADER, ""))
+            return static_principal(sent, snapshot.admin_tokens) or _token_actor(sent)
 
         def _reject_auth(self) -> None:
             _write_status(self, 401, "missing or invalid token")

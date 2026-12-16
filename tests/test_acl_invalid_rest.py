@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from mind_mem.api import rest  # noqa: E402
 from mind_mem.api.api_keys import APIKeyStore  # noqa: E402
+from mind_mem.approval_identity import ADMIN_PRINCIPAL  # noqa: E402
 from mind_mem.read_authz import WORKSPACE_LEVEL_TRANSPORT_REFUSAL  # noqa: E402
 
 ADMIN_TOKEN = "adm-invalid-acl-probe-token-0001"
@@ -136,7 +137,7 @@ def test_the_launcher_logs_an_invalid_acl_once_and_still_starts(ws: Path, monkey
 def test_an_empty_admin_token_grants_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", "")
     assert rest._has_admin_scope("", ()) is False
-    assert rest._verify_bearer("")[1] != "admin"
+    assert rest._verify_bearer("")[1] != ADMIN_PRINCIPAL
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", ADMIN_TOKEN)  # control
     assert rest._has_admin_scope(ADMIN_TOKEN, ()) is True
-    assert rest._verify_bearer(ADMIN_TOKEN)[1] == "admin"
+    assert rest._verify_bearer(ADMIN_TOKEN)[1] == ADMIN_PRINCIPAL

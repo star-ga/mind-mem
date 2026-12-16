@@ -50,6 +50,7 @@ from typing import Any
 
 from .acl_file import DEFAULT_ACL as DEFAULT_ACL  # public name kept; read-only since the loader moved
 from .acl_file import create_acl_file, default_acl, first_report_of_invalid, load_acl_file
+from .approval_identity import acl_entry_name
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -166,9 +167,8 @@ class NamespaceManager:
 
         agents: dict[str, Any] = self._acl.get("agents", {})
 
-        # Exact match first
-        if self.agent_id in agents:
-            result: dict[str, Any] = agents[self.agent_id]
+        if (exact := acl_entry_name(self.agent_id, agents)) is not None:  # exact, or a static principal's legacy name
+            result: dict[str, Any] = agents[exact]
             return result
 
         # Pattern match (e.g., "reviewer-*" matches "reviewer-1")

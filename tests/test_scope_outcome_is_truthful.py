@@ -116,7 +116,7 @@ def _stage_proposal(ws: str) -> None:
     _write(
         os.path.join(ws, "intelligence/proposed/DECISIONS_PROPOSED.md"),
         f"\n[{PROPOSAL_ID}]\n"
-        f"ProposalId: {PROPOSAL_ID}\n"
+        f"ProposalId: {PROPOSAL_ID}\nProposedBy: test-proposer\n"
         f"Type: edit\n"
         f"TargetBlock: {TARGET_ID}\n"
         f"Risk: low\n"
