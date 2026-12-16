@@ -6,25 +6,25 @@
     "max_mcp_tool_overlap": 2,
     "module_count": 518,
     "pure_modules": 367,
-    "redundancy_body_tokens": 511794,
-    "redundancy_duplicate_functions": 59,
-    "redundancy_duplicate_groups": 24,
+    "redundancy_body_tokens": 511696,
+    "redundancy_duplicate_functions": 61,
+    "redundancy_duplicate_groups": 25,
     "redundancy_excess": 33,
-    "redundancy_functions_analysed": 3847,
-    "redundancy_redundant_tokens": 1696,
-    "sum_abs_symbol_diffs": 2123954,
-    "sum_decision_points": 29704,
+    "redundancy_functions_analysed": 3848,
+    "redundancy_redundant_tokens": 1722,
+    "sum_abs_symbol_diffs": 2125912,
+    "sum_decision_points": 29712,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4241,
+    "sum_symbols": 4242,
     "total_edges": 132,
     "total_mcp_tools": 41
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 511794,
-    "functions_analysed": 3847,
+    "body_tokens_total": 511696,
+    "functions_analysed": 3848,
     "groups": [
       {
         "copies": 5,
@@ -427,6 +427,24 @@
         "copies": 2,
         "functions": [
           {
+            "line": 176,
+            "name": "_snap_dir",
+            "path": "src/mind_mem/apply_undo.py"
+          },
+          {
+            "line": 99,
+            "name": "_snap_dir",
+            "path": "src/mind_mem/receipt_complete.py"
+          }
+        ],
+        "hash": "63ceeccc7edf9db8",
+        "redundant_tokens": 26,
+        "tokens": 26
+      },
+      {
+        "copies": 2,
+        "functions": [
+          {
             "line": 116,
             "name": "_db_path",
             "path": "src/mind_mem/maturity_breadth_scan.py"
@@ -514,12 +532,12 @@
         "tokens": 20
       }
     ],
-    "groups_total": 24,
+    "groups_total": 25,
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
     "redundancy_score": 9967,
-    "redundant_tokens": 1696
+    "redundant_tokens": 1722
   },
   "_repo_root": ".",
   "_scanner": {
@@ -549,7 +567,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1525,
+      "python": 1526,
       "rust": 0,
       "typescript": 17
     },
