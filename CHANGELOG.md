@@ -470,7 +470,8 @@ All notable changes to MIND-Mem are documented in this file.
   An erase plan is frozen, compares and shows only its closure (not the copies it holds),
   stamps its closure in id order, and its default ceiling is 1000.
   `mind_mem.read_own_write` gives the primary read and the fallback read their own typed
-  names, so the type check passes on mypy 2.5 too.
+  names, and the hard-negative summary of `mind_mem.retrieval_graph` is typed as a map of
+  numbers, so the type check passes on mypy 2.5 too.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
