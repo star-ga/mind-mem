@@ -120,9 +120,14 @@ class WAL:
         entry is logged and stays pending, named, for ``mm wal-resolve``.
         """
         from .apply_undo import FAILED, replay_pending
+        from .receipt_complete import heal_sealed_receipts
 
         self.notes: list[str] = []
         settled, still = replay_pending(self.workspace, self.notes)
+        healed, unhealed = heal_sealed_receipts(self.workspace, self.notes)  # a crash after the seal, before the receipt said applied
+        settled += healed
+        self.unhealed = unhealed
+        still = still + unhealed
         self.still = still
         for why in still:
             _log.error("undo_journal_pending", reason=why)

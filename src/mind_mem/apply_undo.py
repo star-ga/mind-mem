@@ -50,7 +50,7 @@ from typing import Any
 from . import undo_journal
 from .commit_point import APPLIED, UNKNOWN, commit_point
 from .observability import get_logger
-from .receipt_complete import complete_receipt
+from .receipt_complete import complete_receipt, heal_one, rollback_advice, rollback_refusal
 from .record_undo import BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
 from .undo_finish import finish_undone
 from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal
@@ -210,6 +210,8 @@ def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
     if journal is not None and journal.status == COMMITTED:
         if why := complete_receipt(snap_dir):  # the rollback refuses an in_progress receipt: it is completed first
             raise RestoreRefused(f"the apply of {snap_id} is committed, but {why}; rollback refuses it until that is written")
+        if refused := rollback_refusal(ws, snap_id):  # a reply names rollback only when it runs
+            raise RestoreRefused(f"the apply of {snap_id} is committed; rollback refuses it: {refused}")
         raise RestoreRefused(f"the apply of {snap_id} is committed; undo it with rollback (all or nothing, per record)")
     if journal is not None:  # its undo or rollback completed: nothing is pending
         raise RestoreRefused(f"the journal of {snap_id} is closed with status {journal.status}; no undo is pending")
@@ -235,6 +237,12 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
     if found is None:
         if snap_id in undo_journal.held_snapshots(ws):  # a pending journal named by its file whose header cannot be read
             return False, f"the undo journal of snapshot {snap_id} is unreadable; `mm wal-status {ws}` names it"
+        written, why = heal_one(ws, snap_id)  # a sealed committed journal whose receipt never said applied
+        if why:
+            return False, f"no pending undo for snapshot {snap_id}; {why}, so rollback refuses it until that is written"
+        if written:
+            advice = rollback_advice(ws, snap_id)
+            return False, f"no pending undo for snapshot {snap_id}; its receipt was completed from its sealed journal ({advice})"
         return False, f"no pending undo for snapshot {snap_id}"
     path, journal = found
     if journal.status == UNDONE:
@@ -266,7 +274,8 @@ def _settle_open(ws: str, path: str, journal: Journal) -> tuple[bool, str]:
     if failed:
         return False, "; ".join(failed)
     if committed:
-        return False, f"the apply of {snap_id} is committed; its journal is closed and nothing was undone (undo it with rollback)"
+        # the receipt may be missing or a symlink: no completion can make rollback accept it
+        return False, f"the apply of {snap_id} is committed; its journal is closed and nothing was undone ({rollback_advice(ws, snap_id)})"
     return True, "; ".join(notes)  # the finished close always adds its note: "undo of S done", and the kept records
 
 

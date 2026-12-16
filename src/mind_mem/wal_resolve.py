@@ -54,13 +54,16 @@ def wal_replay(ws: str) -> tuple[bool, str]:
         return False, str(replayed)
     pending, unreadable = wal._scan()
     from .apply_undo import FAILED
+    from .receipt_complete import HEALED
     from .undo_journal import pending as journals
 
     left = len(journals(ws))
     notes = getattr(wal, "notes", ())
-    named = "".join(f"; {note}" for note in notes if "kept" in note or note.startswith(FAILED))  # kept records, failed closes
-    if pending or unreadable or left:
+    named = "".join(f"; {note}" for note in notes if "kept" in note or note.startswith(FAILED) or note.endswith(HEALED))  # kept, failed
+    unhealed = list(getattr(wal, "unhealed", ()))
+    if pending or unreadable or left or unhealed:
         still = f"still pending: {pending} entry(ies), {left} undo journal(s), {unreadable} unreadable — see wal-status"
+        named += "".join(f"; {why}" for why in unhealed)  # a sealed apply whose receipt could not be completed
         return False, f"settled {replayed}{named}; {still}"
     if any(note.startswith(FAILED) for note in notes):  # closed, but not done: reported once, the next replay finds nothing
         return False, f"settled {replayed}{named}; nothing is pending"

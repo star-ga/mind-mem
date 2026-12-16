@@ -121,6 +121,24 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A crash between the seal of an apply journal (`committed`) and the receipt
+  update left the receipt `in_progress`, and the rollback refuses it. `mm
+  wal-replay` and the replay that starts every apply now complete the receipt
+  of each such snapshot from its sealed journal (newest 32 snapshots), and `mm
+  apply-undo <snapshot>` does it for the one it names; a receipt that cannot be
+  written is named and the command exits non-zero. A snapshot with no sealed
+  `committed` journal, a symlinked receipt and a symlinked snapshot folder are
+  never written.
+- `mm apply-undo` and `restore_snapshot` said "undo it with rollback" when the
+  receipt was missing or a symlink, and the rollback refused. A reply now names
+  the rollback only when it would run (the same refusal check the rollback
+  uses) and otherwise says why it refuses. Tests: `tests/test_undo_sealed_receipt_heal.py`.
+- Faults of the undo replies and the receipt that no test caught are now each
+  closed by a test that goes red on them: the escape of a rollback reason in
+  the receipt, no write through a symlinked receipt, the completion note, every
+  pending row named up to the cap, the `wal-status` command with its
+  workspace, `--restore` for a per-op row, and the `--restore does not apply`
+  refusal (`tests/test_undo_reply_faults_closed.py`).
 - A reply that said "undo it with rollback" named a step that refused. An apply
   that ended after its proposal said `applied` and before its receipt said so
   left the receipt `in_progress`, and the rollback refuses such a receipt.
