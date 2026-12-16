@@ -136,13 +136,20 @@ All notable changes to MIND-Mem are documented in this file.
   only when it runs. Tests: `tests/test_receipt_heal_read_faults.py`,
   `tests/test_receipt_heal_sweep_window.py`.
 - The rollback refuses a receipt that is not UTF-8 text instead of raising, and
-  a sealed apply journal of the wrong shape is reported as unreadable instead
-  of raising into the replay.
-- A `ConnectionManager` dropped without `close()` now closes its connections
+  a sealed apply journal of the wrong shape, nested too deep for the JSON
+  parser, or not UTF-8 is reported as unreadable instead of raising into the
+  replay. When such a seal sits over a receipt that is not `applied`, `mm
+  wal-replay`, `mm apply-undo` and the `mm wal-status` row name the sealed
+  journal file (not the receipt) and the repair that comes before the command.
+  A `mm wal-status` row for a file that cannot be read, or for a snapshot
+  folder that cannot be listed, names that repair first, as the replies do.
+  Test: `tests/test_receipt_heal_named_steps.py`.
+- A `BlockMetadataManager` dropped without `close()` now closes its connections
   at once. A SQLite connection holds a reference cycle through its statement
   cache, so each recall left its block metadata store open (six descriptors)
   until a full garbage collection, and a long single-process test run hit
-  "Too many open files". Test:
+  "Too many open files". A connection taken from a `ConnectionManager` stays
+  open while its holder keeps it, whether or not the manager is kept. Test:
   `tests/test_connection_manager_drop_releases_descriptors.py`.
 - `mm apply-undo` and `restore_snapshot` said "undo it with rollback" when the
   receipt was missing or a symlink, and the rollback refused. A reply now names
