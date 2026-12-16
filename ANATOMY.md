@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1982 | **Est. tokens:** ~5,617,427
-**Generated:** 2026-12-16 07:04 UTC
+**Files:** 1983 | **Est. tokens:** ~5,619,393
+**Generated:** 2026-12-16 10:33 UTC
 
 ## Token Budget Guide
 
@@ -44,7 +44,7 @@
 | `docs/benchmarks/ablation/` | 2 | ~12,181 |
 | `docs/benchmarks/head-20260907/` | 8 | ~7,240 |
 | `docs/benchmarks/memory-ab-420s-runs/` | 26 | ~84,421 |
-| `docs/decisions/` | 1 | ~1,984 |
+| `docs/decisions/` | 1 | ~2,029 |
 | `docs/design/` | 11 | ~18,674 |
 | `docs/evidence/5.0.2-f1/` | 12 | ~188,585 |
 | `docs/plans/` | 1 | ~6,120 |
@@ -64,7 +64,7 @@
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,640 |
 | `.roo/` | 1 | ~22 |
-| `scripts/` | 29 | ~91,645 |
+| `scripts/` | 29 | ~91,718 |
 | `sdk/go/` | 11 | ~9,920 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 928 | ~2,601,432 |
+| `tests/` | 929 | ~2,603,280 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -428,7 +428,7 @@
 - `content-lifecycle.md` (~1035 tok, large) — Content-category lifetimes
 ### `docs/decisions/`
 
-- `author-identity.md` (~1984 tok, huge) — Commit author identity: policy and guard
+- `author-identity.md` (~2029 tok, huge) — Commit author identity: policy and guard
 ### `docs/design/`
 
 - `eval-set-ground-truth.md` (~1740 tok, huge) — Design: the ground-truth eval set — the shared blocker for L1 and M7
@@ -664,7 +664,7 @@
 - `bandit_gate.py` (~3203 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `build_integrity_manifest.py` (~681 tok, large) — Bake ``_integrity_manifest.json`` into the package before wheel build.
 - `build_release_sbom.py` (~5125 tok, huge) — Generate and validate the release SBOM for the built wheel.
-- `check_author_identity.sh` (~2019 tok, huge) — check_author_identity.sh — enforce the single-author identity rule.
+- `check_author_identity.sh` (~2092 tok, huge) — check_author_identity.sh — enforce the single-author identity rule.
 - `check_built_integrity.py` (~3938 tok, huge) — Fail-closed verification of the integrity manifest in release archives.
 - `check_ci_green.py` (~5240 tok, huge) — Release gate: CI must have concluded success for the EXACT commit being released.
 - `check_claims.sh` (~385 tok, medium) — Cross-repo docs-claim regression gate (mind-mem side).
@@ -1445,6 +1445,7 @@
 - `test_atomicity_maintenance_scope.py` (~1325 tok, large) — v3.2.0 §2.2 — regression test for the ``maintenance/`` atomicity fix.
 - `test_audit_chain.py` (~2552 tok, huge) — Tests for mind-mem hash-chain mutation log (audit_chain.py)."""
 - `test_audit_pinned.py` (~3323 tok, huge) — Pinned-model audit pipeline — release-CI gate.
+- `test_author_identity_pairs.py` (~1848 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_author_identity_trailers.py` (~709 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_auto_resolver.py` (~1185 tok, large) — Tests for mind-mem auto contradiction resolution (auto_resolver.py)."""
 - `test_axis_recall_mcp.py` (~1381 tok, large) — # Copyright 2026 STARGA, Inc.
