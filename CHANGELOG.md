@@ -463,7 +463,10 @@ All notable changes to MIND-Mem are documented in this file.
   result window, ahead of weaker rows. The date bound (`since`, `until`) and the
   caller's readable root files narrow the released rows in the same query, before its
   limit. The read after the tombstone writes reads a namespace whose only planned copy
-  is the twin of an id whose first copy is in the root corpus.
+  is the twin of an id whose first copy is in the root corpus. Tests also pin that a block
+  whose status is not text is withheld under a per-call allow-list without an error, that a
+  typed lineage edge keeps its weight as a real number and refuses a weight that is not a
+  number, and that a landed signal names every source its producer gave, in order, as text.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
