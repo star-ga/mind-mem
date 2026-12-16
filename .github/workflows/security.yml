@@ -26,16 +26,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4
         with:
           languages: python
           queries: +security-extended
 
       - name: Autobuild
-        uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/autobuild@819595899d1cfe1cc8699600736abce75d59edb3  # v4
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4
         with:
           category: /language:python
 
@@ -153,7 +153,7 @@ jobs:
         # report exists.
         # Code scanning upload needs GitHub Advanced Security on a private repo; the gate step below reads the local SARIF and still runs.
         if: always() && hashFiles('bandit.sarif') != '' && !github.event.repository.private
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4
         with:
           sarif_file: bandit.sarif
           category: bandit
@@ -246,7 +246,7 @@ jobs:
 
       - name: Attach SBOM to release (tag pushes only)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           files: sbom.cdx.json
 
@@ -320,7 +320,7 @@ jobs:
       - name: Upload Trivy SARIF
         # Code scanning upload needs GitHub Advanced Security on a private repo; run only when public.
         if: always() && steps.df_changed.outputs.changed == 'true' && !github.event.repository.private
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4
         with:
           sarif_file: trivy-image.sarif
           category: ${{ matrix.image.category }}
