@@ -115,7 +115,9 @@ def test_exit_never_waits_on_a_reader_that_still_holds_its_connection(tmp_path) 
     import time
 
     src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
-    done = subprocess.run([sys.executable, "-c", _EXIT_SCRIPT, str(tmp_path / "z.db"), src], capture_output=True, text=True, timeout=120)
+    done = subprocess.run(
+        [sys.executable, "-c", _EXIT_SCRIPT, str(tmp_path / "z.db"), src], capture_output=True, text=True, encoding="utf-8", timeout=120
+    )
     ended = time.monotonic()
     assert done.returncode == 0 and done.stdout.strip(), done.stderr[-2000:]
     exit_took = ended - float(done.stdout.split()[-1])

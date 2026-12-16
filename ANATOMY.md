@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2019 | **Est. tokens:** ~5,696,811
-**Generated:** 2026-12-16 16:32 UTC
+**Files:** 2019 | **Est. tokens:** ~5,696,819
+**Generated:** 2026-12-16 16:38 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 959 | ~2,667,150 |
+| `tests/` | 959 | ~2,667,158 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1542,7 +1542,7 @@
 - `test_conflict_resolver_id_counter.py` (~744 tok, large) — Proposal ids must never be re-minted over ids already in the file.
 - `test_conflict_resolver.py` (~2363 tok, huge) — Tests for conflict_resolver.py — zero external deps (stdlib unittest)."""
 - `test_connection_manager_close_all_threads.py` (~1926 tok, huge) — Regression tests: close() must reach read connections in every thread.
-- `test_connection_manager_drop_releases_descriptors.py` (~1182 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_connection_manager_drop_releases_descriptors.py` (~1190 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_connection_manager.py` (~2536 tok, huge) — Tests for ConnectionManager — SQLite connection pooling with read/write separation (#466)."""
 - `test_connection_release_belief_and_v4_probes.py` (~2634 tok, huge) — Every SQLite connection these modules open is CLOSED, not just committed.
 - `test_conn_manager_cache_is_bounded.py` (~847 tok, large) — # Copyright 2026 STARGA, Inc.
