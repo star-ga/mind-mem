@@ -126,7 +126,7 @@ def reach_of(calls: dict[str, frozenset[str]], seeds: frozenset[str]) -> frozens
 @functools.lru_cache(maxsize=None)
 def package_modules() -> tuple[tuple[str, ast.Module], ...]:
     """``(path relative to the package, parsed module)`` for every module (parsed once per run)."""
-    return tuple((str(p.relative_to(SRC)), ast.parse(p.read_text(encoding="utf-8"))) for p in sorted(SRC.rglob("*.py")))
+    return tuple((p.relative_to(SRC).as_posix(), ast.parse(p.read_text(encoding="utf-8"))) for p in sorted(SRC.rglob("*.py")))
 
 
 def package_trees() -> tuple[ast.Module, ...]:

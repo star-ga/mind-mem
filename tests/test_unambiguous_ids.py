@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sys
 import time
 from typing import Any, Callable
 
@@ -134,6 +135,7 @@ def test_the_extraction_stats_key_refuses_a_colon_after_the_model() -> None:
         _stats_key("family", "small:entities", "general")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names cannot hold control characters")
 def test_the_corpus_stamp_bypasses_the_cache_for_a_name_that_holds_its_separator(tmp_path: Any) -> None:
     from mind_mem.init_workspace import init
     from mind_mem.recall_cache import corpus_stamp
