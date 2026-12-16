@@ -4,9 +4,13 @@ Status: **policy in force; enforced by the guard below** · Scope: all public ST
 
 ## Policy
 
-Every commit in a public repository must be authored *and* committed by
-`STARGA Inc. <noreply@star.ga>`. Published work is single-author; no personal
-identity belongs in public history.
+Every commit in a public repository must be authored *and* committed by an
+allowed identity pair: `STARGA Inc. <noreply@star.ga>` (or the spelling
+`STARGA Inc`) or `Nikolai Nedovodin <info@star.ga>`. A pair is a name and an
+e-mail together: `Nikolai Nedovodin <noreply@star.ga>` and
+`STARGA Inc <info@star.ga>` are refused. The author and the committer are each
+checked, and may be different allowed pairs. No other personal identity belongs
+in public history.
 
 **Three** spellings of the name occur in public history, and they are not
 interchangeable to a string check:
@@ -22,7 +26,7 @@ supplies one, the documented recipe supplies the other), so a guard hard-coded
 to either would reject the other, and both are allowlisted. The comma form is
 deliberately *not* allowlisted: blessing a third spelling to make one commit
 pass would entrench the drift this section exists to remove.
-**The email is the load-bearing field**; it is what identifies a person.
+The name and the e-mail are checked together as a pair; neither is judged alone.
 
 ### Identities the guard rejects
 
@@ -32,10 +36,9 @@ pass would entrench the drift this section exists to remove.
    do not commit under the organization identity is the path by which such
    commits occur. See *Access control* below.
 3. **A coding tool's default identity.**
-4. **A non-canonical organization email** (`info@star.ga` rather than
-   `noreply@star.ga`). This is not a personal-identity leak: it is the company
-   contact address and it names the company rather than a person. It is policy
-   drift, and materially less severe than classes 1 to 3.
+4. **A mixed pair**: an allowed name with the e-mail of the other pair, such
+   as `STARGA Inc <info@star.ga>`. It is policy drift, and materially less
+   severe than classes 1 to 3.
 
 To list the identities that appear in a repository:
 
@@ -80,8 +83,9 @@ gh api repos/star-ga/mind-mem/commits/<sha> -q .commit.verification.reason
 
 ## Decision
 
-Two standing rules interact: *never rewrite public history* and *no personal
-identity in public history*. Public history is not rewritten. The policy is
+Two standing rules interact: *never rewrite public history* and *only an
+allowed identity pair in new public history* (the Policy section is binding).
+Public history is not rewritten. The policy is
 enforced from now on by the account setting above and by the guard below.
 
 - Addresses already published are cloned, forked and served by the commits API.
