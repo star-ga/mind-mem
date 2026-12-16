@@ -202,18 +202,19 @@ def test_a_planned_done_id_the_rollback_journal_never_named_counts_as_landed(tmp
     assert not _landed(journal, UndoResult(done=()))
 
 
-def test_the_rollback_names_no_proposal_for_a_receipt_that_names_none(ws, monkeypatch) -> None:
+@pytest.mark.parametrize(("line", "named"), [("", ""), ("Proposal: P-20261205-123\n", "P-20261205-123")])
+def test_the_rollback_names_the_proposal_its_receipt_names_and_none_otherwise(ws, monkeypatch, line, named) -> None:
     from mind_mem import rollback_door
 
     seen: list[dict] = []
     receipt = os.path.join(_snap_dir(ws), "APPLY_RECEIPT.md")
     with open(receipt, "w", encoding="utf-8") as handle:
-        handle.write(f"[AR-{SNAP}]\nResult: applied\n")  # no Proposal line
+        handle.write(f"[AR-{SNAP}]\n{line}Result: applied\n")
     monkeypatch.setattr(apply_engine, "_rollback_refusal", lambda _ws, _snap, _ts: (None, receipt))
     monkeypatch.setattr(rollback_door, "rollback_applied", lambda _ws, _snap, metadata: seen.append(metadata) or "planted refusal")
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         assert rollback_door.rollback_outcome(ws, SNAP) == (False, False)
-    assert [m["proposal_id"] for m in seen] == [""], seen
+    assert [m["proposal_id"] for m in seen] == [named], seen
 
 
 def test_a_proposal_file_that_cannot_be_opened_is_named_and_keeps_a_missing_proposal_pending(ws) -> None:
