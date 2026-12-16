@@ -98,6 +98,33 @@ def test_a_schema_that_cannot_be_read_is_bootstrapped_once(tmp_path: Path, monke
     assert len(bootstraps) == 1 and pool.failing == 0
 
 
+class _RowPool(_Pool):
+    """A stand-in pool that holds a source, a pending middle block and the active block derived from it."""
+
+    ROWS = (
+        {"id": "D-20260901-001", "active": True, "metadata": {"Status": "active"}},
+        {"id": "D-20260901-002", "active": False, "metadata": {"Status": "pending", "DerivedFrom": "D-20260901-001"}},
+        {"id": "D-20260901-003", "active": True, "metadata": {"Status": "active", "DerivedFrom": "D-20260901-002"}},
+    )
+
+    def execute(self, sql: Any, params: tuple = ()) -> None:
+        self.active_only = "active = TRUE" in str(sql)
+        super().execute(sql, params)
+
+    def fetchall(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self.ROWS if row["active"] or not self.active_only]
+
+
+def test_the_read_after_a_bootstrap_keeps_the_inactive_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.derivation_closure import plan_delete
+
+    pool = _RowPool(failing=1)
+    ws, bootstraps = _postgres_workspace(tmp_path, monkeypatch, pool)
+    plan = plan_delete(ws, {"D-20260901-001"})
+    assert len(bootstraps) == 1 and pool.failing == 0, "positive control: the first read failed and the plan read again"
+    assert sorted(plan.reached) == ["D-20260901-002", "D-20260901-003"], "the read after the bootstrap dropped the pending middle block"
+
+
 def _replicated(ws: str) -> Any:
     from mind_mem.storage import get_block_store
 

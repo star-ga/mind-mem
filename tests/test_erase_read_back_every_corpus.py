@@ -91,3 +91,19 @@ def test_the_read_back_runs_when_no_tombstone_was_written(corpus: Path, monkeypa
     assert body.get("error") == REFUSED and f"{TWIN} keep a live copy" in body.get("detail", ""), body
     assert _status(corpus, LONE) == "active", f"the source went although the twin in {held_in} stays live"
     assert _statuses(corpus, WHERE[held_in], TWIN) == ["tombstoned", "active"], "no tombstone was written: the write reaches the first copy"
+
+
+def test_the_read_back_reads_a_namespace_twin_behind_a_root_copy(corpus: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The id's first copy sits in the root corpus; its twin in ``shared/`` is the only reason to read that corpus back."""
+    from mind_mem.derivation_closure import plan_delete
+
+    _w(corpus, "decisions/DECISIONS.md", _blk(LONE, "zqLONEsource"))
+    _w(corpus, WHERE["root"], _blk(TWIN, "zqTWIN9root", extra=f"\nDerivedFrom: {LONE}"))
+    _twins(corpus, WHERE["shared"], LONE)
+    _take_the_copy_check_out(monkeypatch)
+    plan = plan_delete(str(corpus), {LONE})
+    assert sorted(plan.reached) == [TWIN], "positive control: the twin is the only reached id"
+    assert [copy.corpus.namespace for copy in plan.copies[TWIN]] == ["", "shared", "shared"], "positive control: root copy first"
+    body = _erase(corpus, LONE)
+    assert body.get("error") == REFUSED and f"{TWIN} keep a live copy" in body.get("detail", ""), body
+    assert _status(corpus, LONE) == "active", "the source went although the shared twin stays live"

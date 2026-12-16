@@ -458,8 +458,12 @@ All notable changes to MIND-Mem are documented in this file.
   runs there too. The erase plan reads a Postgres store as its schema stands and runs no
   schema bootstrap on the store, its primary or any replica (that bootstrap created a
   dropped deletion journal again, so a delete with no journal removed its row); only a
-  schema that cannot be read is bootstrapped. The released withheld rows of the
-  strongest match fill the result window, ahead of weaker rows.
+  schema that cannot be read is bootstrapped, and the read after that bootstrap keeps
+  the inactive rows too. The released withheld rows of the strongest match fill the
+  result window, ahead of weaker rows. The date bound (`since`, `until`) and the
+  caller's readable root files narrow the released rows in the same query, before its
+  limit. The read after the tombstone writes reads a namespace whose only planned copy
+  is the twin of an id whose first copy is in the root corpus.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
