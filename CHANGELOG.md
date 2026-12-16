@@ -467,6 +467,8 @@ All notable changes to MIND-Mem are documented in this file.
   whose status is not text is withheld under a per-call allow-list without an error, that a
   typed lineage edge keeps its weight as a real number and refuses a weight that is not a
   number, and that a landed signal names every source its producer gave, in order, as text.
+  An erase plan is frozen, compares and shows only its closure (not the copies it holds),
+  stamps its closure in id order, and its default ceiling is 1000.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
