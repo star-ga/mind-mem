@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check_author_identity.sh — enforce the single-author identity rule.
+# check_author_identity.sh — enforce the allowed author and committer identity pairs.
 #
 # Policy: this repository is published under a closed set of identities. Every
 # commit must be BOTH authored and committed by one of these name+email PAIRS:

@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1983 | **Est. tokens:** ~5,619,393
-**Generated:** 2026-12-16 10:35 UTC
+**Files:** 1983 | **Est. tokens:** ~5,619,408
+**Generated:** 2026-12-16 10:45 UTC
 
 ## Token Budget Guide
 
@@ -44,7 +44,7 @@
 | `docs/benchmarks/ablation/` | 2 | ~12,181 |
 | `docs/benchmarks/head-20260907/` | 8 | ~7,240 |
 | `docs/benchmarks/memory-ab-420s-runs/` | 26 | ~84,421 |
-| `docs/decisions/` | 1 | ~2,029 |
+| `docs/decisions/` | 1 | ~2,040 |
 | `docs/design/` | 11 | ~18,674 |
 | `docs/evidence/5.0.2-f1/` | 12 | ~188,585 |
 | `docs/plans/` | 1 | ~6,120 |
@@ -64,7 +64,7 @@
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,640 |
 | `.roo/` | 1 | ~22 |
-| `scripts/` | 29 | ~91,718 |
+| `scripts/` | 29 | ~91,722 |
 | `sdk/go/` | 11 | ~9,920 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
@@ -428,7 +428,7 @@
 - `content-lifecycle.md` (~1035 tok, large) — Content-category lifetimes
 ### `docs/decisions/`
 
-- `author-identity.md` (~2029 tok, huge) — Commit author identity: policy and guard
+- `author-identity.md` (~2040 tok, huge) — Commit author identity: policy and guard
 ### `docs/design/`
 
 - `eval-set-ground-truth.md` (~1740 tok, huge) — Design: the ground-truth eval set — the shared blocker for L1 and M7
@@ -664,7 +664,7 @@
 - `bandit_gate.py` (~3203 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `build_integrity_manifest.py` (~681 tok, large) — Bake ``_integrity_manifest.json`` into the package before wheel build.
 - `build_release_sbom.py` (~5125 tok, huge) — Generate and validate the release SBOM for the built wheel.
-- `check_author_identity.sh` (~2092 tok, huge) — check_author_identity.sh — enforce the single-author identity rule.
+- `check_author_identity.sh` (~2096 tok, huge) — check_author_identity.sh — enforce the allowed author and committer identity pairs.
 - `check_built_integrity.py` (~3938 tok, huge) — Fail-closed verification of the integrity manifest in release archives.
 - `check_ci_green.py` (~5240 tok, huge) — Release gate: CI must have concluded success for the EXACT commit being released.
 - `check_claims.sh` (~385 tok, medium) — Cross-repo docs-claim regression gate (mind-mem side).

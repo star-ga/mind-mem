@@ -83,8 +83,9 @@ gh api repos/star-ga/mind-mem/commits/<sha> -q .commit.verification.reason
 
 ## Decision
 
-Two standing rules interact: *never rewrite public history* and *no personal
-identity in public history*. Public history is not rewritten. The policy is
+Two standing rules interact: *never rewrite public history* and *only an
+allowed identity pair in new public history* (the Policy section is binding).
+Public history is not rewritten. The policy is
 enforced from now on by the account setting above and by the guard below.
 
 - Addresses already published are cloned, forked and served by the commits API.
