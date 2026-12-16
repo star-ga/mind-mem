@@ -81,7 +81,8 @@ class ConnectionManager:
         # A manager dropped without close() closes its connections at once: a sqlite3.Connection holds a reference
         # cycle through its statement cache, so an unclosed one waits for the cyclic collector, descriptors and all.
         # The finalizer holds the instance dict, never the instance, so it does not keep the manager alive.
-        weakref.finalize(self, _close_state, self.__dict__).atexit = False  # exit keeps its old path (the caches' atexit)
+        # atexit=False: exit keeps its old path (the caches' atexit); typeshed lists no setter for this documented property.
+        weakref.finalize(self, _close_state, self.__dict__).atexit = False  # type: ignore[misc]
 
     @property
     def db_path(self) -> str:
