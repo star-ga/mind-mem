@@ -27,12 +27,11 @@ from .undo_journal import UNDO_PENDING, UNDONE
 _log = get_logger("apply_undo")
 
 
-def _status_lost(state: dict[str, Any], status: str, reason: str) -> str:
-    """Set the running apply's proposal to *status*: ``""``, or the reply note when it did not persist."""
+def _status_lost(pid: str, source: str, status: str, reason: str) -> str:
+    """Set the running apply's proposal (*pid* in *source*) to *status*: ``""``, or the reply note when it did not persist."""
     from . import proposal_status
 
-    pid = str(state.get("proposal_id") or "")
-    if proposal_status._mark_proposal_status(str(state.get("source_file") or ""), pid, status, reason=reason):
+    if proposal_status._mark_proposal_status(source, pid, status, reason=reason):
         return ""
     return f"; the proposal status {status} of {pid} was not written"
 
@@ -82,7 +81,8 @@ def undo_failed_apply(
 
     state = _APPLY.get() or {}
     path = str(state.get("journal") or "")
-    journal = undo_journal.load(path) if path else None
+    pid, source = str(state.get("proposal_id") or ""), str(state.get("source_file") or "")
+    journal = undo_journal.load(path)  # None for no path too
     if journal is None:  # the undo cannot run: never reported as done
         return False, _no_journal(ws, snap_dir, receipt_path, delta, path)
     try:
@@ -92,10 +92,10 @@ def undo_failed_apply(
         if receipt_path:
             update_receipt(receipt_path, [f"RESTORE NOT RUN: {busy}"], delta, "restore_pending")
         why = f"its failed apply's undo is pending; run mm apply-undo <workspace> {os.path.basename(snap_dir)}"
-        return False, au.busy_reply(snap_dir, busy) + held + _status_lost(state, "deferred", why)
-    lost = _status_lost(state, final_status, "") if final_status else ""
+        return False, au.busy_reply(snap_dir, busy) + held + _status_lost(pid, source, "deferred", why)
+    lost = _status_lost(pid, source, final_status, "") if final_status else ""
     if final_status == "rolled_back" and not lost:  # once, with the status it records: a retry never writes it again
-        _rollback_belief(ws, str(state.get("proposal_id") or ""))
+        _rollback_belief(ws, pid)
     if lost:  # the receipt says what is true: the records are put back, the proposal status is not
         if receipt_path:
             update_receipt(receipt_path, [*report, f"PROPOSAL STATUS NOT WRITTEN: {final_status}"], delta, "undo_pending")
@@ -119,5 +119,5 @@ def undo_failed_apply(
 def _rollback_belief(ws: str, proposal_id: str) -> None:
     from .apply_engine import _record_belief_update, find_proposal
 
-    proposal = find_proposal(ws, proposal_id)[0] if proposal_id else None
+    proposal = find_proposal(ws, proposal_id)[0]  # (None, None) for an id that is on file nowhere, an empty one too
     _record_belief_update(ws, str((proposal or {}).get("TargetBlock", "")), 0.0, "rollback")

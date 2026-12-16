@@ -111,11 +111,11 @@ def mark_rolled_back(ws: str, proposal_id: str, reason: str) -> tuple[str, str]:
         state, why = MISSING, "the rollback names no proposal, so no proposal status rolled_back was written"
     else:
         proposal, source_file = ae.find_proposal(ws, proposal_id)
-        unreadable = _unreadable_proposals(ws) if proposal is None or not source_file else ""
+        unreadable = _unreadable_proposals(ws) if proposal is None else ""  # find_proposal: both None, or both set
         if unreadable:
             why = f"proposal {proposal_id} was not found and {unreadable} cannot be read; its status rolled_back is not written yet"
             state = LOST
-        elif proposal is None or not source_file:
+        elif proposal is None:
             state, why = MISSING, f"proposal {proposal_id} was not found, so its status rolled_back was not written"
         elif str(proposal.get("Status", "")).strip() == "rolled_back":
             return WRITTEN, ""  # a replay after a crash that came after this step: the status is written once

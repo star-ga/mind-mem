@@ -21,7 +21,7 @@ from test_undo_door_results import _beliefs
 from test_undo_journal_crash_points import _stage
 from test_undo_operator_steps import _status, _undo_window_held, ws  # noqa: F401  (ws is a fixture)
 from test_undo_report_truth import _post_check_fails
-from test_wal_replay_per_record import OP, OTHER, SNAP, _get
+from test_wal_replay_per_record import OP, OTHER, SNAP, _door, _get
 from test_wal_replay_per_record import _crashed_apply as _crash
 
 from mind_mem import apply_engine, apply_undo, proposal_status, record_undo, undo_journal, wal_resolve, write_ahead_log
@@ -246,3 +246,94 @@ def test_an_unreadable_journal_of_the_snapshot_is_named_not_denied(replay_ws) ->
 def test_no_pending_undo_is_said_when_no_journal_of_the_snapshot_exists(replay_ws) -> None:
     ok, message = wal_resolve.apply_undo(replay_ws, SNAP)  # positive control for the wording above
     assert not ok and message == f"no pending undo for snapshot {SNAP}"
+
+
+def test_a_running_journal_whose_receipt_is_gone_closes_and_reports_the_failure(replay_ws) -> None:
+    _crash(replay_ws, "the crashed op's text")  # no receipt: an op ran after its receipt was written, so it is gone
+    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    assert not ok and "receipt" in message and "missing" in message, message
+    assert undo_journal.pending(replay_ws) == [], "no retry can write a receipt that is gone: the journal closes"
+    assert _get(replay_ws, OP)["Rationale"] != "the crashed op's text", "the undo ran"
+
+
+def test_a_journal_a_crashed_keep_live_resolve_left_is_named_with_its_status(replay_ws) -> None:
+    _crashed_apply(replay_ws, "the crashed op's text")
+    (path,) = undo_journal.pending(replay_ws)
+    undo_journal.set_status(path, "resolved_keep_live")  # wal-resolve --keep-live died between this line and its move
+    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    assert not ok and "resolved_keep_live" in message and "no pending undo" not in message, message
+    assert undo_journal.pending(replay_ws) == [path], "nothing was settled on a status the retry does not know"
+    assert _get(replay_ws, OP)["Rationale"] == "the crashed op's text"
+
+
+def test_a_settled_running_journal_names_the_record_a_door_wrote_after_the_crash(replay_ws) -> None:
+    _crashed_apply(replay_ws, "the crashed op's text")
+    _door(replay_ws, {**_get(replay_ws, OP), "Rationale": "a door's rewrite after the crash"})
+    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    assert ok and f"undo of {SNAP} done" in message and f"kept, because another writer wrote them: {OP}" in message, message
+    assert _get(replay_ws, OP)["Rationale"] == "a door's rewrite after the crash", "the door's write is not undone"
+
+
+def _receipt_text(ws: str) -> str:
+    with open(os.path.join(ws, "intelligence", "applied", SNAP, "APPLY_RECEIPT.md"), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def test_a_settled_running_journal_adds_one_undo_line_and_no_status_failure_to_its_receipt(replay_ws) -> None:
+    _crashed_apply(replay_ws, "the crashed op's text")
+    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    receipt = _receipt_text(replay_ws)
+    assert ok and receipt.count("UNDO COMPLETED (crashed apply undone by replay): ") == 1, receipt
+    assert "PROPOSAL STATUS NOT WRITTEN" not in receipt, receipt
+
+
+def test_the_reply_for_a_gone_receipt_names_it_alone_when_the_proposal_is_on_file(replay_ws) -> None:
+    _crash(replay_ws, "the crashed op's text")
+    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    receipt = os.path.join(replay_ws, "intelligence", "applied", SNAP, "APPLY_RECEIPT.md")
+    gone = f"its receipt {receipt} is missing, so no undo record was appended"
+    assert (ok, message) == (False, f"the undo of {SNAP} ran and its journal is closed, but {gone}")
+
+
+def test_the_reply_for_a_gone_receipt_names_a_proposal_that_is_not_on_file_first(replay_ws) -> None:
+    source = _crash(replay_ws, "the crashed op's text")
+    (path,) = undo_journal.pending(replay_ws)
+    undo_journal.set_status(path, "undo_pending")  # a failed apply: the retry writes its proposal status
+    os.replace(source, source + ".away")
+    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    assert not ok, message
+    receipt = os.path.join(replay_ws, "intelligence", "applied", SNAP, "APPLY_RECEIPT.md")
+    gone = f"its receipt {receipt} is missing, so no undo record was appended"
+    pid = message.split("proposal ", 1)[1].split(" ", 1)[0]
+    lost = f"proposal {pid} was not found, so its status rolled_back was not written"
+    assert message.endswith(f"and its journal is closed, but {lost}; {gone}"), message
+
+
+def test_an_unreadable_proposal_file_never_keeps_a_proposal_on_file_from_its_status(replay_ws) -> None:
+    source = _crashed_apply(replay_ws, "the crashed op's text")
+    (path,) = undo_journal.pending(replay_ws)
+    pid = str(undo_journal.load(path).header["proposal_id"])  # type: ignore[union-attr]
+    undo_journal.set_status(path, "undo_pending")  # a failed apply: the retry writes its proposal status
+    other = next(os.path.join(replay_ws, n) for n in apply_engine.PROPOSED_FILES if os.path.join(replay_ws, n) != source)
+    os.makedirs(os.path.dirname(other), exist_ok=True)
+    with open(other, "wb") as handle:
+        handle.write(b"\xff\xfe\x00 not utf-8")  # another proposal file that cannot be parsed
+    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    assert ok, message
+    assert _status(replay_ws, pid) == "rolled_back" and undo_journal.pending(replay_ws) == []
+
+
+def test_the_proposal_of_a_rollback_is_taken_from_the_first_journal_that_names_one(replay_ws, tmp_path) -> None:
+    from mind_mem import rollback_finish
+
+    _crashed_apply(replay_ws, "the crashed op's text")
+    (good,) = undo_journal.pending(replay_ws)
+    broken = str(tmp_path / "broken.undo.jsonl")
+    with open(broken, "w", encoding="utf-8") as handle:
+        handle.write("not a journal\n")
+    nameless = str(tmp_path / "nameless.undo.jsonl")
+    with open(nameless, "w", encoding="utf-8") as handle:
+        handle.write('{"k": "head", "snap_id": "S"}\n')
+    named = str(undo_journal.load(good).header["proposal_id"])  # type: ignore[union-attr]
+    assert rollback_finish._journal_proposal([str(tmp_path / "gone.undo.jsonl"), broken, nameless, good]) == named
+    assert rollback_finish._journal_proposal([broken, nameless]) == ""

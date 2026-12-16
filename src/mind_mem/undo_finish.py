@@ -45,7 +45,7 @@ import os
 from typing import Any
 
 from .rollback_finish import LOST, MISSING, WRITTEN, mark_rolled_back
-from .undo_journal import RUNNING, UNDO_PENDING, UNDONE, Journal
+from .undo_journal import UNDO_PENDING, UNDONE, Journal
 
 
 def _rollback(ws: str, path: str, journal: Journal, snap_dir: str, named: str) -> tuple[bool, str]:
@@ -107,8 +107,8 @@ def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bo
         return False, _snapshot_gone(ws, journal.snap_id, snap_dir, named, os.path.basename(path))
     if journal.header.get("door") == "rollback":
         return _rollback(ws, path, journal, snap_dir, named)
-    state, lost = (MISSING, journal.failed) if journal.status == UNDONE and journal.failed else (WRITTEN, "")
-    if journal.status in (UNDO_PENDING, RUNNING) and result is not None:
+    state, lost = (MISSING, journal.failed) if journal.failed else (WRITTEN, "")  # a failed note is on an ``undone`` line only
+    if result is not None:  # the undo ran now, from a ``running`` or ``undo_pending`` journal; ``undone`` is closed with no result
         failed = journal.status == UNDO_PENDING or _failed_apply(journal)
         why = "failed apply undone by retry" if failed else "crashed apply undone by replay"
         if failed:  # a dead apply's proposal never left its status (staged)

@@ -27,7 +27,7 @@ from test_wal_replay_per_record import (
 )
 
 from mind_mem import apply_engine, rollback_finish, undo_journal, wal_resolve
-from mind_mem.apply_undo import _journal_of
+from mind_mem.apply_undo import _pending_of
 from mind_mem.compaction import cleanup_snapshots
 
 LONGER = SNAP + "-2"  # the id a second apply in the same second gets; SNAP is a prefix of it
@@ -58,15 +58,15 @@ def test_apply_undo_never_takes_the_journal_of_a_snapshot_whose_id_starts_with_t
     lines[0] = json.dumps({**head, "snap_id": other}, sort_keys=True)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
-    assert _journal_of(store_ws, other) == path, "positive control: the full id finds the journal"
+    assert (_pending_of(store_ws, other) or ("",))[0] == path, "positive control: the full id finds the journal"
     assert wal_resolve.apply_undo(store_ws, snap) == (False, f"no pending undo for snapshot {snap}")
     assert undo_journal.load(path).status == undo_journal.UNDO_PENDING, "the undo of another snapshot ran"
 
 
 def test_each_snapshot_lookup_matches_the_whole_id(ws) -> None:
     longer = _plant_journal(ws, LONGER)
-    assert _journal_of(ws, LONGER) == longer, "positive control: the full id is found"
-    assert _journal_of(ws, SNAP) is None
+    assert (_pending_of(ws, LONGER) or ("",))[0] == longer, "positive control: the full id is found"
+    assert _pending_of(ws, SNAP) is None
     rollback = _plant_journal(ws, LONGER, door="rollback")
     assert rollback_finish.pending_rollbacks(ws, LONGER) == [rollback], "positive control: the full id is found"
     assert rollback_finish.pending_rollbacks(ws, SNAP) == []

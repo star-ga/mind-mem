@@ -209,11 +209,12 @@ def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
     raise RestoreRefused(f"{why}; for an explicit rewind of the whole snapshot call apply_engine.rewind_snapshot")
 
 
-def _journal_of(ws: str, snap_id: str) -> str | None:
+def _pending_of(ws: str, snap_id: str) -> tuple[str, Journal] | None:
+    """The readable pending journal of *snap_id* (its whole id) with its path, or ``None``."""
     for path in undo_journal.pending(ws):
         journal = undo_journal.load(path)
         if journal is not None and journal.snap_id == snap_id:
-            return path
+            return path, journal
     return None
 
 
@@ -223,12 +224,12 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
     Every journal of *snap_id* in the WAL folder is settled here, whatever its status: ``undo_pending`` and ``running``
     (the close of a failed apply raised before its status line) are undone and closed, ``undone`` and ``committed`` are
     closed. "No pending undo" is said only when no journal of *snap_id* is pending."""
-    path = _journal_of(ws, snap_id)
-    journal = undo_journal.load(path) if path is not None else None
-    if path is None or journal is None:
+    found = _pending_of(ws, snap_id)
+    if found is None:
         if snap_id in undo_journal.held_snapshots(ws):  # a pending journal named by its file whose header cannot be read
             return False, f"the undo journal of snapshot {snap_id} is unreadable; `mm wal-status {ws}` names it"
         return False, f"no pending undo for snapshot {snap_id}"
+    path, journal = found
     if journal.status == UNDONE:
         return _finish(ws, path, journal, None)  # the undo ran; a write of its close (receipt, status, seal) did not
     if journal.status in (RUNNING, COMMITTED):
@@ -259,7 +260,7 @@ def _settle_open(ws: str, path: str, journal: Journal) -> tuple[bool, str]:
         return False, "; ".join(failed)
     if committed:
         return False, f"the apply of {snap_id} is committed; its journal is closed and nothing was undone (undo it with rollback)"
-    return True, "; ".join(notes) or f"undo of {snap_id} done"
+    return True, "; ".join(notes)  # the finished close always adds its note: "undo of S done", and the kept records
 
 
 def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> tuple[bool, str]:
@@ -299,20 +300,27 @@ def _settled(path: str, finished: tuple[bool, str], notes: list[str]) -> str | N
     return None
 
 
+def _seal_committed(ws: str, path: str, journal: Journal) -> str | None:
+    """Close a committed journal into its snapshot: ``None``, or why it stays pending (one close that raises never blocks the others)."""
+    try:
+        _close(path, _snap_dir(ws, journal.snap_id), COMMITTED)
+    except Exception as exc:
+        _log.error("undo_journal_close_failed", journal=os.path.basename(path), reason=f"{exc.__class__.__name__}: {exc}")
+        return f"the close failed ({exc.__class__.__name__}: {exc})"
+    return None
+
+
 def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str | None:
     """Settle one journal of a dead apply or a crashed rollback; ``None`` when settled, else why it stays pending."""
     if journal.header.get("ws") and os.path.realpath(str(journal.header["ws"])) != os.path.realpath(ws):
         return "journal of another workspace folder"
     if journal.status == UNDONE:  # its undo ran; a write of its close did not (a crash, or a close that raised)
         return _settled(path, _finish(ws, path, journal, None), notes)
-    point, why = (APPLIED, "") if journal.status == COMMITTED else commit_point(journal.header)
-    if journal.status == COMMITTED or (journal.status == RUNNING and point == APPLIED):
-        try:
-            _close(path, _snap_dir(ws, journal.snap_id), COMMITTED)
-        except Exception as exc:  # one close that raises is named and kept; it never blocks the others
-            _log.error("undo_journal_close_failed", journal=os.path.basename(path), reason=f"{exc.__class__.__name__}: {exc}")
-            return f"the close failed ({exc.__class__.__name__}: {exc})"
-        return None
+    if journal.status == COMMITTED:
+        return _seal_committed(ws, path, journal)
+    point, why = commit_point(journal.header)
+    if journal.status == RUNNING and point == APPLIED:
+        return _seal_committed(ws, path, journal)
     if journal.status == RUNNING and point == UNKNOWN:
         return why  # kept pending, named; settle with mm wal-resolve --keep-live after a check
     try:
