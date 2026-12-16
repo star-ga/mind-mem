@@ -239,7 +239,7 @@ Automated workspace maintenance: archive completed blocks, clean up old snapshot
 Structured JSON logging (via stdlib), in-process metrics counters, and timing context managers. All scripts emit machine-parseable events. Controlled via `MIND_MEM_LOG_LEVEL` env var.
 
 ### Multi-Agent Namespaces & ACL
-Workspace-level + per-agent private namespaces with JSON-based ACL. fnmatch pattern matching for agent policies. Shared fact ledger for cross-agent propagation with dedup and review gate.
+Workspace-level + per-agent namespaces with JSON-based ACL. The ACL binds the verified principal of an authenticated HTTP request; an unbound stdio session is not restricted by it (measured reach: [docs/governance.md (L3)](docs/governance.md#l3--inference-time)). fnmatch pattern matching for agent policies. Shared fact ledger for cross-agent propagation with dedup and review gate.
 
 ### Automated Conflict Resolution
 Graduated resolution pipeline: timestamp priority, confidence priority, scope specificity, manual fallback. Generates supersede proposals with integrity hashes. Human veto loop — never auto-applies without review.
@@ -1030,7 +1030,7 @@ your-workspace/
 │   └── intelligence/
 │       └── LEDGER.md        # Cross-agent fact ledger
 │
-├── agents/                  # Per-agent private namespaces
+├── agents/                  # Per-agent namespaces (ACL binds authenticated principals)
 │   └── <agent-id>/
 │       ├── decisions/
 │       ├── tasks/
@@ -1166,7 +1166,7 @@ Compared against every major memory solution for AI agents, checked against each
 | Validation | <sub>**Structural**</sub> | — | — | — | — | n/v | ◐ | ✓ | — | ◐ | — | ◐ | <sub>Schema</sub> | ✓ |
 | Impact graph | **✓** | — | — | — | — | — | — | — | — | ◐ | — | — | — | ◐ |
 | Coverage | **✓** | — | — | — | — | — | — | — | — | — | — | — | — | — |
-| Multi-agent | <sub>**ACL-based**</sub> | ◐ | ✓ | ◐ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ |
+| Multi-agent | <sub>**ACL-based** (authenticated HTTP; stdio is unbound)</sub> | ◐ | ✓ | ◐ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ |
 | Conflict res. | <sub>**Automatic**</sub> | ◐ | ◐ | — | — | ◐ | ◐ | ◐ | — | ◐ | — | ↓<sup>4</sup> | ◐ | ◐ |
 | WAL/crash | **✓** | — | n/v | ◐ | — | n/v | — | ◐ | n/v | ✓ | ◐ | ✓ | ↓<sup>5</sup> | ◐ |
 | Backup/restore | **✓** | ◐ | — | ◐ | ◐ | — | — | — | — | — | — | <sub>JSON</sub> | <sub>Cloud</sub> | ✓ |
@@ -1432,7 +1432,7 @@ User reviews signals
 python3 -m mind_mem.namespaces workspace/ --init coder-1 reviewer-1
 ```
 
-Creates `shared/` (visible to all) and `agents/coder-1/`, `agents/reviewer-1/` (private) directories with ACL config.
+Creates `shared/` (visible to all) and `agents/coder-1/`, `agents/reviewer-1/` directories with ACL config. The ACL binds the verified principal of an authenticated HTTP request. A stdio session is unbound and is not restricted by it; its measured reach is the table in [docs/governance.md (L3)](docs/governance.md#l3--inference-time).
 
 ### Access Control
 
@@ -1810,7 +1810,10 @@ MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST=1 \
 
 The flag is a no-op if the bind host isn't `127.0.0.1` / `::1` /
 `localhost` — the server still refuses to start. Production
-deployments should always set a token.
+deployments should always set a token. While `mind-mem-acl.json` declares
+agents or `default_policy: deny` (or is invalid), the anonymous server refuses
+every tool call and resource read; set `MIND_MEM_TOKEN` and grant
+`mind-mem-user` in the ACL, or use stdio.
 
 The standalone `mm http-serve` adapter also enforces route privileges when
 `MIND_MEM_ADMIN_TOKEN` is configured. Send either credential through
@@ -1827,7 +1830,7 @@ a persistent connection, so a token rotation takes effect on the next request.
 - **`propose_update` never writes to DECISIONS.md or TASKS.md.** All proposals go to SIGNALS.md.
 - **`approve_apply` defaults to dry_run=True.** Creates a snapshot before applying for rollback.
 - **All resources are read-only.** No MCP client can mutate source of truth through resources.
-- **Namespace-aware.** Multi-agent workspaces scope resources by agent ACL.
+- **Namespace-aware.** Multi-agent workspaces scope resources by agent ACL for an authenticated principal. An unbound stdio session is not restricted by the ACL and gets no session isolation; its measured reach is the table in [docs/governance.md (L3)](docs/governance.md#l3--inference-time).
 
 ---
 
