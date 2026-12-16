@@ -236,3 +236,16 @@ def test_a_block_derived_while_the_scope_is_open_is_tombstoned_too(ws: str, rais
     assert late not in _admitted_rows(ws)[-1]["closure_ids"], "the authorisation row names the closure frozen before the body"
     tombstone_rows = [row["metadata"] for row in _chain(ws) if row["metadata"].get("door") == "derivation_closure.tombstone"]
     assert list(tombstone_rows[-1]["closure_relations"]) == [late], "the late tombstone write is not its own attributed row"
+
+
+def test_each_retire_door_name_is_the_code_the_class_keys_on() -> None:
+    import importlib
+    import inspect
+
+    from mind_mem.derivation_closure import RETIRE_DOORS, _retire_codes
+
+    named = set()
+    for door in sorted(RETIRE_DOORS):
+        module, _, name = door.partition(":")
+        named.add(inspect.unwrap(getattr(importlib.import_module(module), name)).__code__)
+    assert named == set(_retire_codes()) and len(named) == len(RETIRE_DOORS)

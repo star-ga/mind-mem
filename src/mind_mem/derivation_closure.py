@@ -56,7 +56,6 @@ from a block that cannot be tombstoned stops the erase, and the refusal names it
 from __future__ import annotations
 
 import functools
-import importlib
 import inspect
 import json
 import os
@@ -148,12 +147,10 @@ def is_tombstoned(status: object) -> bool:
 
 @functools.lru_cache(maxsize=1)
 def _retire_codes() -> frozenset[CodeType]:
-    """The code objects of :data:`RETIRE_DOORS`, resolved once from the modules that define them."""
-    codes = set()
-    for door in RETIRE_DOORS:
-        module, _, name = door.partition(":")
-        codes.add(inspect.unwrap(getattr(importlib.import_module(module), name)).__code__)
-    return frozenset(codes)
+    """The code objects of :data:`RETIRE_DOORS`, each imported by its name in code (no lookup by a computed name)."""
+    from .compaction import compact_signals  # deferred: compaction reaches the gate, which imports this module
+
+    return frozenset({inspect.unwrap(compact_signals).__code__})
 
 
 def door_class(code: CodeType | None) -> str:
@@ -331,6 +328,7 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
         return ()
     from .block_cas import read_for_write, write_unchanged
     from .block_create import BlockStoreError
+    from .derivation_corpora import still_live
     from .enums import IngestTier
 
     ids = sorted(plan.reached)
@@ -365,6 +363,8 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
                     raise ClosureRefused(f"refusing the erase: {where} cannot be tombstoned ({exc}); the source was not removed") from exc
             if not copies:
                 raise ClosureRefused(f"refusing the erase: derived block {block_id} has no stored copy to tombstone")
+        if live := still_live({block_id: plan.copies.get(block_id) or () for block_id in ids}):
+            raise ClosureRefused(f"refusing the erase: derived block(s) {', '.join(live)} keep a live copy after the tombstone write")
     _log.info("derived_blocks_tombstoned", sources=len(plan.sources), tombstoned=len(written))
     return tuple(dict.fromkeys(written))
 

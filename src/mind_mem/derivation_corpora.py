@@ -18,7 +18,8 @@ not a block: nothing serves it, and it is reported apart from the tombstones.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Iterator
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -80,15 +81,36 @@ def _files(corpus: Corpus) -> Iterator[tuple[str | None, list[dict[str, Any]]]]:
     from .block_parser import parse_file
     from .block_store import MarkdownBlockStore
     from .block_store_encrypted import EncryptedBlockStore
-    from .read_own_write import get_all_current
 
     store = corpus.store
-    if not isinstance(store, (MarkdownBlockStore, EncryptedBlockStore)):
-        yield None, get_all_current(store, active_only=False)  # a write decision: the primary, never a lagging replica
+    if not isinstance(store, (MarkdownBlockStore, EncryptedBlockStore)):  # an encrypted root keeps each file path
+        yield None, _rows(store)
         return
     parse = store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else parse_file
     for path in store.list_blocks():
         yield path, parse(path)
+
+
+def _rows(store: Any) -> list[dict[str, Any]]:
+    """Every row of a row store, from the primary (a write decision), read as its schema stands.
+
+    An erase plan runs no schema bootstrap: the bootstrap of a fresh Postgres instance creates a dropped
+    deletion journal again, and the delete then met a new empty journal, not the missing one. Only a
+    schema that cannot be read as it stands is bootstrapped, as the first read of any instance does.
+    """
+    from .block_create import BlockStoreError
+    from .read_own_write import get_all_current
+
+    parts: tuple[Any, ...] = (store, getattr(store, "_primary", None))
+    fresh = [part for part in parts if getattr(part, "_schema_ready", None) is False]
+    for part in fresh:
+        part._schema_ready = True  # this plan owns the instance: no other caller reads it
+    try:
+        return get_all_current(store, active_only=False)
+    except BlockStoreError:
+        for part in fresh:
+            part._schema_ready = False
+        return get_all_current(store, active_only=False)
 
 
 def corpus_copies(cs: Iterable[Corpus]) -> tuple[list[dict[str, Any]], dict[str, list[Copy]]]:
@@ -114,13 +136,13 @@ def unwritable(block_id: str, held: Iterable[Copy]) -> str | None:
     from .block_store import _resolve_block_file
 
     held = tuple(held)
-    pending = [copy for copy in held if not is_tombstoned(copy.status)]
-    per_corpus = [copy.corpus.namespace for copy in held]
-    for copy in pending:
+    # every copy counts, a tombstoned one too: a write reaches the first copy of the id in its corpus, whatever its status
+    per_corpus = Counter(copy.corpus.namespace for copy in held)
+    for copy in (copy for copy in held if not is_tombstoned(copy.status)):
         where = f"derived block {block_id} in {copy.corpus.label}"
         if not copy.corpus.writable:
             return f"{where} is ciphertext under a namespace root, which an erase cannot tombstone"
-        if per_corpus.count(copy.corpus.namespace) > 1:
+        if per_corpus[copy.corpus.namespace] > 1:
             return f"{where} has more than one copy there, and one write reaches only one"
         if copy.path is not None and copy.corpus.root is not None:
             target = _resolve_block_file(copy.corpus.root, block_id)
@@ -129,4 +151,15 @@ def unwritable(block_id: str, held: Iterable[Copy]) -> str | None:
     return None
 
 
-__all__ = ["Copy", "Corpus", "corpora", "corpus_copies", "unwritable"]
+def still_live(copies: Mapping[str, Iterable[Copy]]) -> list[str]:
+    """The ids of *copies* that a new read of the corpora holding them finds with a copy that is not a tombstone.
+
+    The check after the tombstone writes, apart from :func:`unwritable`: a write that reached another
+    copy than the live one (a twin, a file the plan misread) leaves the id served, and this finds it.
+    """
+    touched = {copy.corpus.namespace: copy.corpus for held in copies.values() for copy in held}
+    _blocks, now = corpus_copies(touched[namespace] for namespace in sorted(touched))
+    return sorted(bid for bid in copies if any(not is_tombstoned(copy.status) for copy in now.get(bid, ())))
+
+
+__all__ = ["Copy", "Corpus", "corpora", "corpus_copies", "still_live", "unwritable"]
