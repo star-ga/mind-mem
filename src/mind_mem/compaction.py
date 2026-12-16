@@ -56,6 +56,7 @@ from .lifecycle_evidence import ARCHIVE_VERB as LIFECYCLE_ARCHIVE_VERB
 from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .preimage import checked_join
 from .undo_journal import held_snapshots
 
 _log = get_logger("compaction")
@@ -92,8 +93,7 @@ def _sweep_batch_id(prefix: str, block_ids: list[str]) -> str:
     identical runs tells an auditor nothing while making the record
     impossible to reproduce.
     """
-    digest = hashlib.sha256("\n".join(block_ids).encode("utf-8")).hexdigest()
-    return f"{prefix}-{digest[:16]}"
+    return f"{prefix}-{hashlib.sha256(checked_join(chr(10), block_ids).encode('utf-8')).hexdigest()[:16]}"
 
 
 def _load_config(ws: str) -> dict:

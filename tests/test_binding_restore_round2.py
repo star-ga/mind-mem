@@ -181,9 +181,9 @@ def _staged(ws: str, *, status_first: bool) -> None:
     ops = [{"op": "set_status", "file": DECISION_FILE, "target": TARGET_ID, "status": "superseded"}]
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": TARGET_ID, "Ops": ops})
     if status_first:
-        head = f"\n[{PROPOSAL_ID}]\nStatus: staged\nProposalId: {PROPOSAL_ID}\n"
+        head = f"\n[{PROPOSAL_ID}]\nStatus: staged\nProposalId: {PROPOSAL_ID}\nProposedBy: test-proposer\n"
     else:
-        head = f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nStatus: staged\n"
+        head = f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nProposedBy: test-proposer\nStatus: staged\n"
     _write(
         os.path.join(ws, PROPOSED),
         head + f"Type: edit\nTargetBlock: {TARGET_ID}\nRisk: low\nEvidence:\n- fixture\nRollback: snap\n"

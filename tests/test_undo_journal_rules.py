@@ -54,7 +54,7 @@ def _stage_ops(ws: str, pid: str, ops: list[dict[str, str]]) -> str:
     lines += ["Evidence:", "- test evidence", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:"]
     for op in ops:
         lines += [f"- op: {op['op']}"] + [f"  {k}: {v}" for k, v in op.items() if k != "op"]
-    lines += ["FilesTouched:", f"- {CORPUS}", "Sources:", "- test evidence", "", "---", ""]
+    lines += ["FilesTouched:", f"- {CORPUS}", "Sources:", "- test evidence", "ProposedBy: test-proposer", "", "---", ""]
     with open(os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md"), "a", encoding="utf-8") as handle:
         handle.write("\n" + "\n".join(lines))
     return pid

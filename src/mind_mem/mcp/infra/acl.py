@@ -534,23 +534,23 @@ _W = StoreReader("writer")
 _R = StoreReader("report")
 _S = StoreReader("schema")
 
-#: Every function that touches a staged store -- one a user-scope tool writes,
-#: or one taken out of user scope because a reader serves it -- directly,
-#: through plumbing, or through a module/class constant that names it, keyed
-#: by ``staging_store_token``. tests/test_acl_staging_readers.py derives the
-#: touching set from the source (AST, transitively) and fails on any function
-#: missing here, so a new reader -- and the config key that turns it on -- is
-#: classified in the change that adds it; a serving reader makes every MCP
-#: writer of its store admin, and the all-readers-on template in
-#: tests/test_acl_user_scope_read_only.py enables every such key.
+#: Every function that touches a staged store -- one a user-scope tool writes, or one taken out of user scope
+#: because a reader serves it -- directly, through plumbing, or through a module/class constant that names it,
+#: keyed by ``staging_store_token``. tests/test_acl_staging_readers.py derives the touching set from the source
+#: (AST, transitively) and fails on any function missing here, so a new reader -- and the config key that turns
+#: it on -- is classified in the change that adds it; a serving reader makes every MCP writer of its store
+#: admin, and the all-readers-on template in tests/test_acl_user_scope_read_only.py enables every such key.
 STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
     "recall_outcome": {
         "mind_mem.calibration._init_calibration_schema": _S,
+        "mind_mem.outcome_actors.init_outcome_schema": _S,
+        "mind_mem.outcome_actors._has_verified_column": _S,
         "mind_mem.outcome_store.record_outcome": _W,
         "mind_mem.calibration.CalibrationManager.record_outcome": _W,
         "mind_mem.outcome_attribution.report_outcome": _W,
         "mind_mem.mcp.tools.calibration.report_outcome": _W,
         "mind_mem.outcome_store.get_outcome_signals": _P,
+        "mind_mem.outcome_actors.read_actor_signals": _P,
         "mind_mem.calibration.CalibrationManager.get_outcome_signals": _P,
         "mind_mem.outcome_attribution.load_outcome_signals": _P,
         "mind_mem.validity_gate._load_outcome_signals": StoreReader(

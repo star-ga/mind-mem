@@ -29,6 +29,7 @@ from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_undo import commit_apply, restore_snapshot_journal
 from .apply_writes import with_kept_note, with_pending_note
+from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
 from .block_store import (
@@ -43,9 +44,12 @@ from .block_store import (
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
 from .failed_apply_undo import undo_failed_apply
+from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .preimage import id_set_digest as _id_digest
+from .proposal_sink import stage_proposal_block
 from .proposal_status import (  # noqa: F401  (moved; re-exported)
     _mark_proposal_status,
     _proposal_status_line,
@@ -644,11 +648,6 @@ def _live_block_ids(ws):
                 seen.add(bid)
                 ids.append(bid)
     return ids
-
-
-def _id_digest(ids):
-    """SHA-256 over the canonical sorted id list."""
-    return hashlib.sha256("\n".join(sorted(ids)).encode("utf-8")).hexdigest()
 
 
 def _snapshot_target_file(ws, snap_dir):
@@ -1586,11 +1585,10 @@ def stage_supersede_decision(
         duplicate, duplicate_id = check_fingerprint_dedup(ws, proposal)
         if duplicate:
             raise SupersedeStagingError(f"an identical supersede proposal is already staged as {duplicate_id}")
-        with open(path, "a", encoding="utf-8") as handle:
-            handle.write(_render_supersede_proposal(proposal))
+        written = stage_proposal_block(path, _render_supersede_proposal(proposal))
         from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock
 
-        proposal["_record_digest"] = verify_text_block(path, _render_supersede_proposal(proposal))
+        proposal["_record_digest"] = verify_text_block(path, written)
     return proposal
 
 
@@ -1802,7 +1800,7 @@ def _get_workspace_lock_path(ws):
     return os.path.join(ws, ".mind-mem-apply")
 
 
-def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
+def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None):
     """Main apply pipeline. Returns (success, message).
 
     Args:
@@ -1810,6 +1808,10 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         proposal_id: Proposal ID to apply.
         dry_run: Validate without executing.
         agent_id: Optional agent ID for namespace ACL enforcement.
+        approver: Approving identity (:func:`~mind_mem.approval_identity.resolve_approver`;
+            inside a transport call, the bound identity only). It must differ from the
+            ``ProposedBy`` stamp, and a proposal with no stamp needs the operator door
+            (``approving_as``); the refusal returns before any write.
     """
     # Resolve symlinks early so all downstream code uses canonical paths.
     # Fixes macOS /var → /private/var mismatch in relpath computations.
@@ -1835,6 +1837,10 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         return False, "Proposal not found"
 
     print(f"Found in: {source_file}")
+    refusal = approval_refusal(proposal, who := resolve_approver(approver, agent_id))
+    if refusal:
+        print(f"ERROR: {refusal}")
+        return False, refusal
     print(f"Type: {proposal.get('Type')}  Risk: {proposal.get('Risk')}  Status: {proposal.get('Status')}")
 
     # 2. Validate proposal
@@ -1946,63 +1952,14 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         return False, "Workspace lock timeout; see the server log"
 
     try:
-        _migrate_maintenance_layout(ws)
-        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock))
+        migrate_for_apply(ws)
+        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, who))
     finally:
         lock.release()
 
 
-def _migrate_maintenance_layout(ws):
-    """First-run ``maintenance/`` subdivision, gated on ``v4.maintenance_layout``.
-
-    v3.2.0 §2.2 moved the apply engine's snapshot scope from "exclude
-    ``maintenance/`` wholesale" to "snapshot ``maintenance/tracked/``,
-    exclude ``maintenance/append-only/``" — see :data:`SNAPSHOT_DIRS` and
-    :data:`SNAPSHOT_EXCLUDE_DIRS`. A workspace created before that split
-    still keeps its behavioural state flat in ``maintenance/``, where it
-    is neither snapshotted (only the ``tracked/`` subdir is) nor
-    explicitly excluded — so it silently escapes snapshot AND rollback,
-    which is the exact atomicity hole §2.2 closed. ``maintenance_migrate``
-    was written to perform that split and its docstring has always named
-    this auto-invocation; the call was never written, so the fix has only
-    ever applied to workspaces that happened to be laid out correctly
-    already.
-
-    Placement is load-bearing, on three counts:
-
-    * under the workspace apply lock, so two concurrent applies cannot
-      both walk ``maintenance/`` and race each other's ``shutil.move``;
-    * before ``_list_workspace_files`` records the pre-apply inventory,
-      so files that land in ``maintenance/tracked/`` (a SNAPSHOT_DIR) are
-      not seen as post-apply orphans and deleted by rollback cleanup;
-    * before ``create_snapshot``, so this apply's snapshot already covers
-      the relocated state rather than the run after it.
-
-    OFF by default: with the flag unset ``migrate_if_enabled`` returns
-    ``None`` without touching the filesystem or printing anything, so the
-    apply transcript is byte-identical to the pre-wiring engine.
-    """
-    from .maintenance_migrate import migrate_if_enabled
-
-    try:
-        counts = migrate_if_enabled(ws)
-    except OSError as exc:
-        # A layout migration must never be the thing that fails an apply:
-        # the pre-§2.2 flat layout is what the engine did for years, so
-        # falling back to it is a degradation, not a corruption. Loud,
-        # though — a silent skip here is indistinguishable from the flag
-        # being off, and the operator would never learn their state files
-        # are still outside the snapshot.
-        print(f"  WARNING: maintenance layout migration skipped: {exc}")
-        _log.warning("maintenance_migrate_failed", workspace=ws, error=str(exc))
-        return
-    if counts and (counts["tracked"] or counts["append-only"]):
-        print(f"\n  Maintenance layout: split flat maintenance/ → tracked={counts['tracked']} append-only={counts['append-only']}")
-        _log.info("maintenance_migrated", workspace=ws, tracked=counts["tracked"], append_only=counts["append-only"])
-
-
-def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
-    """Execute the apply pipeline while holding the workspace lock."""
+def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approver):
+    """Execute the apply pipeline while holding the workspace lock; *approver* is the identity apply_proposal resolved."""
 
     # 2d. Re-read + re-validate status UNDER the lock (TOCTOU guard): a
     # concurrent apply may have advanced the proposal past 'staged' since
@@ -2012,9 +1969,9 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         return False, f"Proposal {proposal_id} no longer present (applied or removed by a concurrent apply)"
     if fresh_proposal.get("Status") != "staged":
         return False, f"Proposal {proposal_id} is no longer staged (status: '{fresh_proposal.get('Status')}') — concurrent apply"
-    # Operate on the freshly-read copy + its current source file.
-    proposal = fresh_proposal
-    source_file = fresh_source
+    if refusal := stamp_recheck_refusal(proposal, fresh_proposal, approver, proposal_id):  # the stamp may have moved since the first read
+        return False, refusal
+    proposal, source_file = fresh_proposal, fresh_source  # operate on the freshly-read copy and its current source file
 
     from .apply_create import taken_new_ids
 
@@ -2349,6 +2306,7 @@ if __name__ == "__main__":
     if not args.proposal_id:
         parser.error("proposal_id is required (or use --rollback)")
 
-    ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
+    with approving_as(local_operator()):  # the operator at this terminal is the operator door
+        ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
     print(f"\n{msg}")
     sys.exit(0 if ok else 1)

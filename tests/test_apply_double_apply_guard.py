@@ -42,7 +42,7 @@ def test_apply_locked_aborts_when_not_staged_on_disk(tmp_path: Path) -> None:
     lock = FileLock(_get_workspace_lock_path(ws), timeout=5.0)
     lock.acquire()
     try:
-        ok, msg = _apply_proposal_locked(ws, stale, "P-20260605-001", "proposed/x.md", lock)
+        ok, msg = _apply_proposal_locked(ws, stale, "P-20260605-001", "proposed/x.md", lock, "reviewer")
     finally:
         lock.release()
 

@@ -255,7 +255,7 @@ def staged_ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": TARGET_ID, "Ops": ops})
     _write(
         os.path.join(ws, PROPOSED),
-        f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nType: edit\nTargetBlock: {TARGET_ID}\n"
+        f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nProposedBy: test-proposer\nType: edit\nTargetBlock: {TARGET_ID}\n"
         f"Risk: low\nStatus: staged\nEvidence:\n- fixture\nRollback: restore the snapshot\n"
         f"Fingerprint: {fingerprint}\nOps:\n- op: set_status\n  file: {DECISION_FILE}\n"
         f"  target: {TARGET_ID}\n  status: superseded\n",

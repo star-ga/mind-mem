@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 from collections.abc import Mapping
@@ -329,15 +330,14 @@ def _free_signal_ids(store: Any, today_compact: str, counter: int, wanted: int) 
 def signal_key(sig: dict) -> str:
     """The identity of a proposal: its text, and the rationale, tags and confidence that go with it.
 
-    A bare text keeps the plain :func:`content_hash`, so stores written by
-    earlier versions are matched as before.
-    """
+    A bare text keeps the plain :func:`content_hash`, so earlier stores match. The structured form is a JSON array."""
     structure = sig.get("structure") or {}
     rationale = str(structure.get("rationale") or "")
-    tags = ",".join(str(tag) for tag in structure.get("tags") or [])
+    tags = [str(tag) for tag in structure.get("tags") or []]
     if not rationale:
         return content_hash(sig["text"])
-    return content_hash(f"{sig['text']}\n{rationale}\n{tags}\n{sig.get('confidence', '')}\n{sig.get('type', '')}")
+    extra = [str(sig.get(key, "")) for key in ("confidence", "type")]
+    return content_hash(json.dumps(["signal-v2", str(sig["text"]), rationale, tags, *extra]))  # a JSON array: no boundary moves
 
 
 def _hash_index(text: str) -> dict[str, str]:

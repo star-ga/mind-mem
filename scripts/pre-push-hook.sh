@@ -26,17 +26,15 @@ if [ ! -x "$guard" ]; then
 fi
 
 rc=0
-while read -r _local_ref local_sha _remote_ref remote_sha; do
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
   [ -n "${local_sha:-}" ] || continue
   # Branch deletion pushes nothing new.
   [ "$local_sha" = "$ZERO" ] && continue
 
-  if [ "$remote_sha" = "$ZERO" ]; then
-    # New branch: everything it introduces that origin does not already have.
-    "$guard" range "$local_sha" --not --remotes=origin || rc=1
-  else
-    "$guard" range "${remote_sha}..${local_sha}" || rc=1
-  fi
+  # Every commit this push brings that origin does not already have. A commit
+  # already published (e.g. on main, reached through a merge) cannot be un-leaked
+  # by refusing this push, and CI checks only base..head for the same reason.
+  "$guard" range "$local_sha" --not --remotes=origin || rc=1
 done
 
 if [ "$rc" -ne 0 ]; then

@@ -45,6 +45,7 @@ from types import MappingProxyType
 from typing import Any, Iterable, Mapping, Protocol, runtime_checkable
 
 from .block_maturity import maturity_score
+from .lineage_kinds import kind_pairs
 from .observability import get_logger
 
 __all__ = [
@@ -239,7 +240,7 @@ def collect_contradicted_block_ids(workspace: str) -> frozenset[str]:
         try:
             conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=10.0)
             try:
-                rows = conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = 'contradicts'").fetchall()
+                rows = kind_pairs(conn, "contradicts")  # every explicit kind of a pair
             finally:
                 conn.close()
             for left, right in rows:

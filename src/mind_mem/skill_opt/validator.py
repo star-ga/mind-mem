@@ -10,6 +10,7 @@ from typing import Any
 
 from ..enums import INITIAL_STATUS, IngestTier
 from ..observability import get_logger
+from ..preimage import checked_join
 from ._types import Mutation, SkillScore, SkillSpec, TestCase, ValidationResult
 from .analyzer import aggregate_analysis, analyze_skill
 from .config import SkillOptConfig
@@ -178,6 +179,13 @@ SIGNAL_STATUS = _SIGNAL_STATUS_OR_NONE
 _SIGNAL_PREFIX = "SIG"
 
 
+def mutation_fingerprint(mutation: Mutation) -> str:
+    """Short SHA-256 of skill id, mutation id and content; the content is last, so a separator in it moves no boundary."""
+    return hashlib.sha256(
+        (checked_join("\x1f", (mutation.skill_id, mutation.mutation_id)) + "\x1f" + mutation.proposed_content).encode()
+    ).hexdigest()[:16]
+
+
 def _next_signal_id(store: Any, today_compact: str) -> str:
     """The next free ``SIG-<date>-###`` id, read from the STORE.
 
@@ -226,8 +234,7 @@ def submit_to_governance(
     now = datetime.now(timezone.utc)
     today_compact = now.strftime("%Y%m%d")
 
-    preimage = f"{mutation.skill_id}\x1f{mutation.mutation_id}\x1f{mutation.proposed_content}"
-    fingerprint = hashlib.sha256(preimage.encode()).hexdigest()[:16]
+    fingerprint = mutation_fingerprint(mutation)
     for block in store.get_all(active_only=False):
         if str(block.get("_id") or "").startswith(f"{_SIGNAL_PREFIX}-") and str(block.get("ContentHash") or "") == fingerprint:
             raise SkillGovernanceError(

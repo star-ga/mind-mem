@@ -212,7 +212,11 @@ def report_outcome(
             workspace's served ledger validates it; omitted block IDs
             then mean every block in that run.
         task_id: What was being done (build id, ticket, test name).
-        actor_id: Who/what is reporting.
+        actor_id: Who/what is reporting. A caller the transport bound
+            reports as its principal: a different ``actor_id`` is refused,
+            so distinct-actor corroboration counts verified identities.
+            An unbound caller's ``actor_id`` is kept for audit only: it is
+            unverified and counts as the one anonymous actor.
         session_id: Session provenance.
         tool_id: Reporting tool provenance.
         evidence: Free-text proof, e.g. a test summary line.
@@ -226,6 +230,7 @@ def report_outcome(
     ws = _workspace()
 
     try:
+        from mind_mem.approval_identity import declared_actor
         from mind_mem.outcome_attribution import report_outcome as _report
 
         result = _report(
@@ -235,7 +240,7 @@ def report_outcome(
             query_id=query_id,
             run_id=run_id,
             task_id=task_id,
-            actor_id=actor_id,
+            actor_id=declared_actor(actor_id),
             session_id=session_id,
             tool_id=tool_id,
             evidence=evidence,
