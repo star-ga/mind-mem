@@ -129,3 +129,17 @@ def test_a_heal_reply_names_the_rollback_when_it_runs(ws, monkeypatch) -> None:
     replay = mm("wal-replay", ws)
     assert replay.code == 0 and f"receipt of {snap} completed from its sealed journal (undo it with rollback)" in replay.out, replay
     _rollback_works(ws, pid, snap)
+
+
+@MD
+def test_the_reply_of_an_apply_never_reads_every_receipt(ws, monkeypatch) -> None:
+    """Only ``mm wal-status`` reads every receipt: the pending note of each apply reply reads the WAL folder alone."""
+    from test_undo_journal_crash_points import _stage
+
+    calls: list[str] = []
+    monkeypatch.setattr(receipt_complete, "receipt_rows", lambda path: calls.append(path) or [])
+    monkeypatch.setattr(apply_engine, "check_preconditions", lambda _ws: (True, ["ok"]))
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        ok, reply = apply_engine.apply_proposal(ws, _stage(ws))
+    assert ok is True and calls == [], (reply, calls)
+    assert json.loads(mm("wal-status", ws).out) == [] and calls == [ws], "positive control: wal-status reads the receipts"
