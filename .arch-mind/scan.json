@@ -6,25 +6,25 @@
     "max_mcp_tool_overlap": 2,
     "module_count": 508,
     "pure_modules": 357,
-    "redundancy_body_tokens": 507292,
+    "redundancy_body_tokens": 507234,
     "redundancy_duplicate_functions": 63,
     "redundancy_duplicate_groups": 26,
     "redundancy_excess": 35,
-    "redundancy_functions_analysed": 3783,
+    "redundancy_functions_analysed": 3784,
     "redundancy_redundant_tokens": 1820,
-    "sum_abs_symbol_diffs": 2057098,
-    "sum_decision_points": 29409,
+    "sum_abs_symbol_diffs": 2058012,
+    "sum_decision_points": 29399,
     "sum_evidence_calls": 300,
     "sum_protected_decls": 9,
-    "sum_symbols": 4177,
+    "sum_symbols": 4178,
     "total_edges": 125,
     "total_mcp_tools": 41
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 507292,
-    "functions_analysed": 3783,
+    "body_tokens_total": 507234,
+    "functions_analysed": 3784,
     "groups": [
       {
         "copies": 5,
@@ -585,7 +585,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1482,
+      "python": 1483,
       "rust": 0,
       "typescript": 17
     },
