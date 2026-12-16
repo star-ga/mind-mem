@@ -437,6 +437,13 @@ All notable changes to MIND-Mem are documented in this file.
   any namespace while the delete scope was open. Released withheld rows are matched with
   tombstones excluded in the query, before its result limit, so tombstones named by a
   release can no longer fill the window and hide a released pending match.
+  Erasing a derived block never reaches its source: each place a `derived_from` link
+  is kept (the `DerivedFrom` field, the row kind, `lineage_kinds`, the `derives` flag)
+  is read from the derived block to its source. On a row store the closure reads
+  pending, quarantined and tombstoned rows too, from the primary or from a single
+  store, so a block derived from an inactive block is reached. Every tombstone check
+  reads the status in any spelling (`Tombstoned`, `TOMBSTONED`), and a derived block
+  that is already a tombstone stays in the frozen closure and in the ceiling count.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
