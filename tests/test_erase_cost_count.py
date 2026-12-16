@@ -2,8 +2,10 @@
 """What one erase reads, counted (not timed).
 
 An erase reads every served corpus two times: once for the plan and once for
-the late pass. A batch pays the two reads one time for all its ids. A retire
-delete reads no corpus and no edge table.
+the late pass. When the plan reaches a derived block, one more read of the
+corpora that hold a planned id checks the tombstone writes before the source
+goes. A batch pays these reads one time for all its ids. A retire delete reads
+no corpus and no edge table.
 """
 
 from __future__ import annotations
@@ -37,15 +39,21 @@ def reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     return counts
 
 
-def test_a_single_erase_reads_the_corpora_two_times(ws: str, reads: dict[str, int]) -> None:  # noqa: F811
+def test_a_single_erase_reads_the_corpora_three_times(ws: str, reads: dict[str, int]) -> None:  # noqa: F811
     _gate_delete(ws, (S,))
+    assert reads["corpus_copies"] == 3, reads
+
+
+def test_an_erase_that_reaches_no_derived_block_reads_the_corpora_two_times(ws: str, reads: dict[str, int]) -> None:  # noqa: F811
+    _append(ws, "decisions/DECISIONS.md", _blk(LONE, "a source nothing derives from"))
+    _gate_delete(ws, (LONE,))
     assert reads["corpus_copies"] == 2, reads
 
 
-def test_a_batch_of_three_ids_reads_the_corpora_two_times(ws: str, reads: dict[str, int]) -> None:  # noqa: F811
+def test_a_batch_of_three_ids_reads_the_corpora_three_times(ws: str, reads: dict[str, int]) -> None:  # noqa: F811
     _append(ws, "decisions/DECISIONS.md", _blk(LONE, "a third source"))
     _gate_delete(ws, (S, T, LONE))
-    assert reads["corpus_copies"] == 2, reads
+    assert reads["corpus_copies"] == 3, reads
 
 
 def test_a_retire_delete_reads_no_corpus_and_no_edge_table(ws: str, reads: dict[str, int]) -> None:  # noqa: F811

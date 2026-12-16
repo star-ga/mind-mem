@@ -292,7 +292,7 @@ def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] |
     """
     from .derivation_corpora import corpora, corpus_copies, unwritable
 
-    # shortcut: two full corpus reads per erase scope (plan and late pass); upgrade when a measured erase is over budget.
+    # shortcut: two full corpus reads per erase scope (plan, late pass) and one of the written corpora; upgrade when over budget.
     blocks, copies = corpus_copies(corpora(workspace))
     done = frozenset(known or ())
     closure = derivation_closure(workspace, sources, blocks)
