@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1977 | **Est. tokens:** ~5,606,189
-**Generated:** 2026-12-16 02:52 UTC
+**Files:** 1977 | **Est. tokens:** ~5,606,894
+**Generated:** 2026-12-16 03:34 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 304 | ~1,215,433 |
+| `src/mind_mem/` | 304 | ~1,215,435 |
 | `src/mind_mem/api/` | 5 | ~29,025 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 927 | ~2,595,448 |
+| `tests/` | 927 | ~2,596,151 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1229,7 +1229,7 @@
 - `truth_score.py` (~1975 tok, huge) — Probabilistic truth score for memory blocks (v3.3.0).
 - `turbo_quant.py` (~1295 tok, large) — # Copyright 2026 STARGA, Inc.
 - `uncertainty_propagation.py` (~1262 tok, large) — # Copyright 2026 STARGA, Inc.
-- `undo_finish.py` (~1926 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `undo_finish.py` (~1928 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `undo_journal_pg.py` (~1542 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `undo_journal.py` (~4214 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `union_recall.py` (~1312 tok, large) — Union-style retrieval for decomposed queries (v3.4.0).
@@ -2208,8 +2208,8 @@
 - `test_undo_journal_rules.py` (~3330 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_operator_steps.py` (~3029 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_reason_and_close_carried.py` (~1508 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_reply_defaults_pinned.py` (~2195 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_reply_names_working_command.py` (~4667 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_undo_reply_defaults_pinned.py` (~2873 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_undo_reply_names_working_command.py` (~4692 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_report_lines_pinned.py` (~1368 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_undo_report_truth.py` (~3091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_rollback_close.py` (~2602 tok, huge) — # Copyright 2026 STARGA, Inc.

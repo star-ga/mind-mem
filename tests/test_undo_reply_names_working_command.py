@@ -316,9 +316,13 @@ def test_an_unreadable_proposal_file_never_keeps_a_proposal_on_file_from_its_sta
     undo_journal.set_status(path, "undo_pending")  # a failed apply: the retry writes its proposal status
     other = next(os.path.join(replay_ws, n) for n in apply_engine.PROPOSED_FILES if os.path.join(replay_ws, n) != source)
     os.makedirs(os.path.dirname(other), exist_ok=True)
-    with open(other, "wb") as handle:
-        handle.write(b"\xff\xfe\x00 not utf-8")  # another proposal file that cannot be parsed
-    ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    with open(other, "w", encoding="utf-8") as handle:
+        handle.write("[T-1]\nProposalId: T-1\n")
+    os.chmod(other, 0)  # another proposal file that cannot be opened
+    try:
+        ok, message = wal_resolve.apply_undo(replay_ws, SNAP)
+    finally:
+        os.chmod(other, 0o600)
     assert ok, message
     assert _status(replay_ws, pid) == "rolled_back" and undo_journal.pending(replay_ws) == []
 

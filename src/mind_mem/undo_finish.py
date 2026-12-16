@@ -52,8 +52,9 @@ def _rollback(ws: str, path: str, journal: Journal, snap_dir: str, named: str) -
     from . import undo_journal
     from .rollback_finish import AFTER_CRASH, finish
 
-    if journal.status != UNDONE:
-        undo_journal.set_status(path, UNDONE)  # the undo ran; finish writes receipt and proposal, then closes it
+    undo_journal.set_status(
+        path, UNDONE
+    )  # the undo ran (a retry writes the line again); finish writes receipt and proposal, then closes it
     finished, why = finish(ws, snap_dir, AFTER_CRASH + named)
     if not finished:
         if not os.path.isfile(path):  # closed: the receipt is gone or the proposal is not on file; no retry writes it

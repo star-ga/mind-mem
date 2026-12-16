@@ -200,3 +200,56 @@ def test_a_planned_done_id_the_rollback_journal_never_named_counts_as_landed(tmp
     assert journal is not None and journal.first_write
     assert _landed(journal, UndoResult(done=("D-1",)))
     assert not _landed(journal, UndoResult(done=()))
+
+
+def test_the_rollback_names_no_proposal_for_a_receipt_that_names_none(ws, monkeypatch) -> None:
+    from mind_mem import rollback_door
+
+    seen: list[dict] = []
+    receipt = os.path.join(_snap_dir(ws), "APPLY_RECEIPT.md")
+    with open(receipt, "w", encoding="utf-8") as handle:
+        handle.write(f"[AR-{SNAP}]\nResult: applied\n")  # no Proposal line
+    monkeypatch.setattr(apply_engine, "_rollback_refusal", lambda _ws, _snap, _ts: (None, receipt))
+    monkeypatch.setattr(rollback_door, "rollback_applied", lambda _ws, _snap, metadata: seen.append(metadata) or "planted refusal")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        assert rollback_door.rollback_outcome(ws, SNAP) == (False, False)
+    assert [m["proposal_id"] for m in seen] == [""], seen
+
+
+def test_a_proposal_file_that_cannot_be_opened_is_named_and_keeps_a_missing_proposal_pending(ws) -> None:
+    path = os.path.join(ws, apply_engine.PROPOSED_FILES[1])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("[T-1]\nProposalId: T-1\n")
+    os.chmod(path, 0)
+    try:
+        assert rollback_finish._unreadable_proposals(ws) == path
+        assert rollback_finish.mark_rolled_back(ws, "P-NONE-0", "r")[0] == rollback_finish.LOST
+    finally:
+        os.chmod(path, 0o600)
+
+
+def test_a_settled_journal_records_no_failure_note_when_nothing_failed(ws) -> None:
+    _crash(ws, "the crashed op's text")
+    with open(os.path.join(_snap_dir(ws), "APPLY_RECEIPT.md"), "w", encoding="utf-8") as handle:
+        handle.write(f"[AR-{SNAP}]\nProposal: P\nResult: in_progress\nSnapshot: {SNAP}\n")
+    from mind_mem import wal_resolve
+
+    ok, message = wal_resolve.apply_undo(ws, SNAP)
+    assert ok, message
+    with open(os.path.join(_snap_dir(ws), "UNDO_JOURNAL.jsonl"), encoding="utf-8") as handle:
+        sealed = handle.read()
+    assert '"status": "undone"' in sealed and '"failed"' not in sealed, sealed
+
+
+@pytest.mark.parametrize(("status", "left"), [("rolled_back", "undone"), ("refused", "undo_pending")])
+def test_a_rollback_journal_that_cannot_move_keeps_the_status_of_its_close(ws, monkeypatch, status, left) -> None:
+    import shutil
+
+    _crash(ws, "the crashed op's text")
+    (path,) = undo_journal.pending(ws)
+    monkeypatch.setattr(undo_journal, "mark_sealed", lambda *_a, **_k: None)
+    monkeypatch.setattr(shutil, "move", lambda *_a, **_k: (_ for _ in ()).throw(OSError("planted: the move failed")))
+    with pytest.raises(OSError, match="planted"):
+        undo_journal.close_rollback(path, _snap_dir(ws), status)
+    assert undo_journal.load(path).status == left  # type: ignore[union-attr]
