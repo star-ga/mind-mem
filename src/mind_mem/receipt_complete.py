@@ -23,6 +23,8 @@ _SWEEP = 32
 _SNAP_ID = re.compile(r"\d{8}-\d{6}(?:-\d{1,2})?\Z")  # the snapshot id the rollback door accepts: never a path
 HEALED = "completed from its sealed journal"  # a replay note: "receipt of <snap> completed from its sealed journal (<advice>)"
 NOTE = "post-checks passed before the proposal was recorded as applied; receipt completed from its journal"
+_LISTED = "that folder can be listed"  # the repair a reply names when intelligence/applied cannot be listed
+_REPAIRED = "that fault is repaired"  # the repair a reply names for a fault no reader expects
 
 
 def _read_result(receipt: str) -> tuple[str | None, str]:
@@ -81,33 +83,51 @@ def rollback_advice(ws: str, snap_id: str) -> str:
     return f"rollback refuses it: {refused}" if refused else "undo it with rollback"
 
 
-def _committed(snap_dir: str) -> bool:
-    """True when the sealed journal of *snap_dir* says ``committed``; a missing or unreadable seal proves nothing."""
-    from .undo_journal import COMMITTED, load_sealed
+def _seal(snap_dir: str) -> tuple[bool, str]:
+    """``(committed, why)``: *committed* when the sealed journal of *snap_dir* says ``committed``; *why* names a seal that is there
+    but cannot be read. No seal (a refused apply) proves nothing and is not named."""
+    from .undo_journal import COMMITTED, SEALED, load_sealed
 
-    journal, _why = load_sealed(snap_dir)  # None: a snapshot with no seal (a refused apply) or a seal it cannot read
-    return journal is not None and journal.status == COMMITTED
+    journal, why = load_sealed(snap_dir)
+    if journal is not None:
+        return journal.status == COMMITTED, ""
+    seal = os.path.join(snap_dir, SEALED)
+    there = os.path.isfile(seal) and not os.path.islink(seal)  # a linked seal is none this workspace wrote: never read
+    return False, (f"its sealed journal {seal} could not be read ({why})" if there else "")
+
+
+def _snap_dir(ws: str, snap_id: str) -> str:
+    return os.path.join(os.path.realpath(ws), "intelligence", "applied", snap_id)
+
+
+def _gap(ws: str, snap_id: str) -> tuple[str, str]:
+    """Reads only: ``(state, why)`` of the receipt of *snap_id*. ``in_progress``: under a ``committed`` seal, the heal completes it.
+    ``unreadable``: *why* names the file (the seal first, then the receipt). ``""``: nothing of *snap_id* waits for the heal."""
+    snap_dir = _snap_dir(ws, snap_id)
+    if not _SNAP_ID.match(snap_id) or os.path.islink(snap_dir) or not os.path.isdir(snap_dir):
+        return "", ""  # not a snapshot id, or a linked folder: nothing outside intelligence/applied is read or written
+    committed, seal_why = _seal(snap_dir)
+    if not committed and not seal_why:
+        return "", ""  # a refused or undone apply: its receipt is not this door's to complete, and it is not read
+    state, why = _read_result(os.path.join(snap_dir, "APPLY_RECEIPT.md"))
+    if not why and state != "in_progress":
+        return "", ""
+    if seal_why or why:
+        return "unreadable", seal_why or why
+    return "in_progress", "its receipt reads in_progress under a committed journal"
 
 
 def heal_one(ws: str, snap_id: str) -> tuple[bool, str]:
     """``(written, why not)`` for *snap_id*: its ``in_progress`` receipt is completed only if its sealed journal says ``committed``."""
-    if not _SNAP_ID.match(snap_id):
-        return False, ""  # not a snapshot id: nothing outside intelligence/applied is read or written
-    snap_dir = os.path.join(os.path.realpath(ws), "intelligence", "applied", snap_id)
-    if os.path.islink(snap_dir) or not os.path.isdir(snap_dir) or not _committed(snap_dir):
-        return False, ""  # a refused or undone apply: its receipt is not this door's to complete
-    return _complete(snap_dir)
+    state, why = _gap(ws, snap_id)
+    if state != "in_progress":
+        return False, why
+    return _complete(_snap_dir(ws, snap_id))
 
 
-def _gap(ws: str, snap_id: str) -> tuple[str, str]:
-    """Reads only: ``(state, why)`` when the receipt of *snap_id* waits under a ``committed`` seal (``in_progress`` or unreadable)."""
-    snap_dir = os.path.join(os.path.realpath(ws), "intelligence", "applied", snap_id)
-    if not _SNAP_ID.match(snap_id) or os.path.islink(snap_dir) or not os.path.isdir(snap_dir) or not _committed(snap_dir):
-        return "", ""
-    state, why = _read_result(os.path.join(snap_dir, "APPLY_RECEIPT.md"))
-    if why:
-        return "unreadable", why
-    return ("in_progress", "its receipt reads in_progress under a committed journal") if state == "in_progress" else ("", "")
+def _again(ws: str, repair: str = "that file can be read and written") -> str:
+    """The step a reply or a ``mm wal-status`` row names: the repair first, then the command that completes the receipt."""
+    return f"once {repair}, `mm wal-replay {ws}` completes it"
 
 
 def _snapshots(ws: str, full: bool) -> list[str]:
@@ -124,18 +144,18 @@ def heal_sealed_receipts(ws: str, notes: list[str], *, full: bool = False) -> tu
     snapshot healed, with what the rollback does now. A snapshot with no sealed ``committed`` journal (a refused apply) is never touched.
     Each failure is named with the step that completes it, and the sweep goes on to the next snapshot."""
     healed, failed = 0, []
-    again = f"once that file can be read and written, `mm wal-replay {ws}` completes it"
     try:
         names = _snapshots(ws, full)
     except OSError as exc:
-        return 0, [f"the snapshot folder could not be listed ({exc.__class__.__name__}: {exc}); {again}"]
+        return 0, [f"the snapshot folder could not be listed ({exc.__class__.__name__}: {exc}); {_again(ws, _LISTED)}"]
     for name in names:
         try:
             written, why = heal_one(ws, name)
             if written:
                 notes.append(f"receipt of {name} {HEALED} ({rollback_advice(ws, name)})")
+            again = _again(ws)
         except Exception as exc:  # one snapshot never stops the replay: it is named, and the sweep goes on
-            written, why = False, f"its receipt could not be read ({exc.__class__.__name__}: {exc})"
+            written, why, again = False, f"it could not be checked ({exc.__class__.__name__}: {exc})", _again(ws, _REPAIRED)
         if why:
             failed.append(f"{name}: {why}; {again}")
         elif written:
@@ -145,17 +165,18 @@ def heal_sealed_receipts(ws: str, notes: list[str], *, full: bool = False) -> tu
 
 def receipt_rows(ws: str) -> list[dict[str, str]]:
     """``mm wal-status``: one row per snapshot of *ws* whose receipt waits for the heal (every snapshot is read). Reads only."""
-    settle = f"mm wal-replay {ws}"
     try:
         names = _snapshots(ws, True)
     except OSError as exc:  # shown, never hidden: wal-status reads only
-        return [{"entry": "intelligence/applied", "kind": "receipt", "status": "unreadable", "why": str(exc), "settle": settle}]
+        listed = _again(ws, _LISTED)
+        return [{"entry": "intelligence/applied", "kind": "receipt", "status": "unreadable", "why": str(exc), "settle": listed}]
     rows = []
     for name in names:
         try:
             state, why = _gap(ws, name)
+            settle = f"mm wal-replay {ws}" if state == "in_progress" else _again(ws)  # a file that cannot be read: its repair first
         except Exception as exc:  # shown, never hidden
-            state, why = "unreadable", f"{exc.__class__.__name__}: {exc}"
+            state, why, settle = "unreadable", f"{exc.__class__.__name__}: {exc}", _again(ws, _REPAIRED)
         if why:
             rows.append({"entry": name, "kind": "receipt", "snapshot": name, "status": state, "why": why, "settle": settle})
     return rows

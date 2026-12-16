@@ -186,10 +186,10 @@ def test_a_sealed_journal_of_the_wrong_shape_stops_neither_replay_nor_apply_undo
     data = json.loads(open(seal, encoding="utf-8").read())
     with open(seal, "w", encoding="utf-8") as handle:
         json.dump({**data, "records": records}, handle)
-    replay = mm("wal-replay", ws)
-    assert replay.code == 0 and "nothing is pending" in replay.out, replay  # an unreadable seal proves no commit: left as is
+    replay = mm("wal-replay", ws)  # an unreadable seal proves no commit: named as the seal, and the receipt is left as is
+    assert replay.code == 1 and f"its sealed journal {os.path.realpath(seal)} could not be read" in replay.out, replay
     undo = mm("apply-undo", ws, snap)
-    assert "no pending undo" in undo.out and "Traceback" not in undo.out + undo.err, undo
+    assert "no pending undo" in undo.out and os.path.realpath(seal) in undo.out and "Traceback" not in undo.out + undo.err, undo
     assert "Result: in_progress" in _receipt(ws, snap)
 
 

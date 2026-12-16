@@ -208,7 +208,7 @@ def load(path: str) -> Journal | None:
     for raw in lines:
         try:
             line = json.loads(raw) if raw.strip() else None
-        except ValueError:
+        except (RecursionError, ValueError):  # RecursionError: nested too deep for the parser
             continue  # a torn line: a write that did not land
         if not isinstance(line, dict):
             continue
@@ -312,8 +312,8 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
     try:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
-    except (OSError, ValueError) as exc:
-        return None, f"{SEALED} is unreadable: {exc}"
+    except (OSError, RecursionError, ValueError) as exc:  # every error the parser raises: a bad seal is named, never raised
+        return None, f"{SEALED} is unreadable: {exc.__class__.__name__}: {exc}"
     if not isinstance(data, dict) or data.get("version") != SEALED_VERSION or not isinstance(data.get("records"), list):
         return None, f"{SEALED} is not a version {SEALED_VERSION} apply journal"
     try:  # a record, header or trail of the wrong shape: unreadable, named, never raised into a replay

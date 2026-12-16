@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2019 | **Est. tokens:** ~5,696,819
-**Generated:** 2026-12-16 16:38 UTC
+**Files:** 2020 | **Est. tokens:** ~5,699,748
+**Generated:** 2026-12-16 22:08 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 314 | ~1,232,604 |
+| `src/mind_mem/` | 314 | ~1,232,821 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 959 | ~2,667,158 |
+| `tests/` | 960 | ~2,669,870 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -848,7 +848,7 @@
 - `block_lineage.py` (~6190 tok, huge) — Typed block-lineage edges + bounded BFS reader (v3.11.0+, Pattern 3).
 - `block_lookup.py` (~920 tok, large) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `block_maturity.py` (~3317 tok, huge) — Block maturity metric — consolidation gate (Group H, v4.0.x).
-- `block_metadata.py` (~5685 tok, huge) — mind-mem A-MEM — auto-evolving block metadata.
+- `block_metadata.py` (~5741 tok, huge) — mind-mem A-MEM — auto-evolving block metadata.
 - `block_parser.py` (~8731 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
 - `block_provenance.py` (~2729 tok, huge) — Provenance-rich blocks — optional actor/session/tool/source metadata.
 - `block_store_encrypted.py` (~5828 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -899,7 +899,7 @@
 
 - `compressors.py` (~2253 tok, huge) — Real `Compressor` implementations for mind_mem.recompaction. Zero new deps.
 - `conflict_resolver.py` (~5810 tok, huge) — mind-mem Automated Conflict Resolution Pipeline. Zero external deps.
-- `connection_manager.py` (~3353 tok, huge) — SQLite connection manager with read/write separation and WAL mode.
+- `connection_manager.py` (~3185 tok, huge) — SQLite connection manager with read/write separation and WAL mode.
 - `_conn_lease.py` (~599 tok, large) — In-flight protection for cached ConnectionManagers.
 - `consensus_vote.py` (~2067 tok, huge) — Quorum-based consensus voting on contradictions (v3.3.0).
 - `consolidation_maturity_gate.py` (~2590 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1115,7 +1115,7 @@
 - `_recall_tokenization.py` (~784 tok, large) — Recall engine tokenization — Porter stemmer and tokenizer."""
 - `recall_vector.py` (~24411 tok, huge) — mind-mem Vector Recall Backend (Semantic Search with Embeddings).
 - `_recall_workspace.py` (~1990 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `receipt_complete.py` (~2161 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `receipt_complete.py` (~2445 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recompact_cli.py` (~4070 tok, huge) — Safe CLI orchestration for proposal-only memory recompaction.
 - `recompaction.py` (~2489 tok, huge) — mind-mem Iterative Re-Compression ("sleep") Engine. Zero external deps.
 - `record_diff.py` (~989 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1241,7 +1241,7 @@
 - `uncertainty_propagation.py` (~1262 tok, large) — # Copyright 2026 STARGA, Inc.
 - `undo_finish.py` (~2091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `undo_journal_pg.py` (~1542 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `undo_journal.py` (~4290 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `undo_journal.py` (~4335 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `union_recall.py` (~1312 tok, large) — Union-style retrieval for decomposed queries (v3.4.0).
 - `usage_meter.py` (~5249 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/v4/`
@@ -1542,7 +1542,7 @@
 - `test_conflict_resolver_id_counter.py` (~744 tok, large) — Proposal ids must never be re-minted over ids already in the file.
 - `test_conflict_resolver.py` (~2363 tok, huge) — Tests for conflict_resolver.py — zero external deps (stdlib unittest)."""
 - `test_connection_manager_close_all_threads.py` (~1926 tok, huge) — Regression tests: close() must reach read connections in every thread.
-- `test_connection_manager_drop_releases_descriptors.py` (~1190 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_connection_manager_drop_releases_descriptors.py` (~1357 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_connection_manager.py` (~2536 tok, huge) — Tests for ConnectionManager — SQLite connection pooling with read/write separation (#466)."""
 - `test_connection_release_belief_and_v4_probes.py` (~2634 tok, huge) — Every SQLite connection these modules open is CLOSED, not just committed.
 - `test_conn_manager_cache_is_bounded.py` (~847 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2039,7 +2039,8 @@
 - `test_recall_vector.py` (~5496 tok, huge) — Tests for recall_vector.py — VectorBackend semantic search."""
 - `test_recall_wire_owner.py` (~3251 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_workspace_zero_index_probe.py` (~917 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_receipt_heal_read_faults.py` (~2829 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_receipt_heal_named_steps.py` (~2515 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_receipt_heal_read_faults.py` (~2859 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_receipt_heal_sweep_window.py` (~1660 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recompact_cli.py` (~4755 tok, huge) — Production-path controls for the proposal-only H1 recompaction command."""
 - `test_recompaction_bench.py` (~7347 tok, huge) — Tests for bench/recompaction_bench.py — the recompaction scalar metric.

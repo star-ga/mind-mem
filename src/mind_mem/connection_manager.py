@@ -24,8 +24,7 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 import threading
-import weakref
-from typing import Any, Iterator, Optional
+from typing import Iterator, Optional
 
 from .observability import get_logger
 
@@ -78,11 +77,6 @@ class ConnectionManager:
         # last close() must build a new one instead of using the closed
         # handle it is still holding.
         self._generation = 0
-        # A manager dropped without close() closes its connections at once: a sqlite3.Connection holds a reference
-        # cycle through its statement cache, so an unclosed one waits for the cyclic collector, descriptors and all.
-        # The finalizer holds the instance dict, never the instance, so it does not keep the manager alive.
-        # atexit=False: exit keeps its old path (the caches' atexit); typeshed lists no setter for this documented property.
-        weakref.finalize(self, _close_state, self.__dict__).atexit = False  # type: ignore[misc]
 
     @property
     def db_path(self) -> str:
@@ -232,50 +226,45 @@ class ConnectionManager:
         is running on it is a use-after-free in the C layer: it SEGFAULTS the
         interpreter rather than raising, so no ``except`` could contain it.
         """
-        _close_state(self.__dict__)
+        with self._read_lock:
+            closing = [(k, c, lk) for k, (_owner, c, lk) in self._read_conns.items()]
+            self._generation += 1
+        deferred = 0
+        for key, conn, use_lock in closing:
+            # NEVER close a connection that might be executing a statement.
+            # Closing a sqlite3 handle mid-query is a use-after-free in the C
+            # layer: it SEGFAULTS the interpreter rather than raising, so no
+            # `except` could contain it. Most callers hold the raw connection
+            # and cannot be made to take a lock, so the only safe rule is to
+            # close what is provably idle and defer the rest.
+            if use_lock.acquire(timeout=_CLOSE_ACQUIRE_TIMEOUT):
+                try:
+                    conn.close()
+                except sqlite3.Error:
+                    pass
+                finally:
+                    use_lock.release()
+                with self._read_lock:
+                    self._read_conns.pop(key, None)
+            else:
+                # In flight. The generation bump above already means its owner
+                # will not reuse it; the owner closes it itself at its next
+                # get_read_connection, which is the one moment that thread is
+                # provably not inside a query.
+                deferred += 1
+        self._local.read_conn = None
+        self._local.read_generation = None
 
-
-def _close_state(state: dict[str, Any]) -> None:
-    """:meth:`ConnectionManager.close` on the manager's instance dict: called by close() and by the drop of the manager."""
-    with state["_read_lock"]:
-        closing = [(k, c, lk) for k, (_owner, c, lk) in state["_read_conns"].items()]
-        state["_generation"] += 1
-    deferred = 0
-    for key, conn, use_lock in closing:
-        # NEVER close a connection that might be executing a statement.
-        # Closing a sqlite3 handle mid-query is a use-after-free in the C
-        # layer: it SEGFAULTS the interpreter rather than raising, so no
-        # `except` could contain it. Most callers hold the raw connection
-        # and cannot be made to take a lock, so the only safe rule is to
-        # close what is provably idle and defer the rest.
-        if use_lock.acquire(timeout=_CLOSE_ACQUIRE_TIMEOUT):
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
-            finally:
-                use_lock.release()
-            with state["_read_lock"]:
-                state["_read_conns"].pop(key, None)
-        else:
-            # In flight. The generation bump above already means its owner
-            # will not reuse it; the owner closes it itself at its next
-            # get_read_connection, which is the one moment that thread is
-            # provably not inside a query.
-            deferred += 1
-    state["_local"].read_conn = None
-    state["_local"].read_generation = None
-
-    # Serialize the write-connection teardown under write_lock: a writer
-    # holds write_lock while executing on _write_conn, so closing it
-    # without the lock is a use-after-close (and races _write_conn=None
-    # against get_write_connection()'s None-check, which can create two
-    # write connections). Acquire the same lock writers use.
-    with state["_write_lock"]:
-        if state["_write_conn"] is not None:
-            try:
-                state["_write_conn"].close()
-            except sqlite3.Error:
-                pass
-            state["_write_conn"] = None
-    _log.debug("connections_closed", read_connections=len(closing) - deferred, deferred_in_flight=deferred)
+        # Serialize the write-connection teardown under write_lock: a writer
+        # holds write_lock while executing on _write_conn, so closing it
+        # without the lock is a use-after-close (and races _write_conn=None
+        # against get_write_connection()'s None-check, which can create two
+        # write connections). Acquire the same lock writers use.
+        with self._write_lock:
+            if self._write_conn is not None:
+                try:
+                    self._write_conn.close()
+                except sqlite3.Error:
+                    pass
+                self._write_conn = None
+        _log.debug("connections_closed", read_connections=len(closing) - deferred, deferred_in_flight=deferred)
