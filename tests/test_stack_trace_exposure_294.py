@@ -40,6 +40,26 @@ from mind_mem.mcp.infra.workspace import _check_workspace, use_workspace  # noqa
 from mind_mem.mcp.tools import governance  # noqa: E402
 
 SECRET = "postgresql://svc:hunter2@10.0.0.7:5432/prod"
+_REAL_GET_BLOCK_STORE = sys.modules["mind_mem.storage"].get_block_store
+
+
+@pytest.fixture(autouse=True)
+def _no_stub_outlives_the_test() -> Generator[None, None, None]:
+    """A module first imported while the store stub is installed binds the stub for the rest of the run: fail the test that did it.
+
+    ``from ..storage import get_block_store`` at module level copies the name, and the monkeypatch undo restores only
+    ``mind_mem.storage`` (this check runs before that undo and skips that module). Before this guard,
+    ``mcp.tools.memory_ops`` was first imported inside a REST request here, and every later test that deleted through it
+    saw "cannot open postgresql://..." instead of its store."""
+    yield
+    held = sorted(
+        name
+        for name, mod in list(sys.modules.items())
+        if name.startswith("mind_mem")
+        and name != "mind_mem.storage"  # the module the test patches: its own undo restores it
+        and getattr(getattr(mod, "get_block_store", None), "__module__", "") == __name__
+    )
+    assert not held, f"a store stub of this file is bound in {held}: import those modules before the stub is installed"
 
 
 class _Recorder:
@@ -126,6 +146,7 @@ def test_mcp_scan_result_carries_no_exception_text(tmp_path: Path, monkeypatch: 
 def rest_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Any, None, None]:
     from fastapi.testclient import TestClient  # in the [test] extra: a missing install fails, never skips
 
+    import mind_mem.mcp.tools.memory_ops  # noqa: F401  (a REST request imports it; it copies get_block_store when first imported)
     from mind_mem.api.rest import _enforce_fail_closed, create_app
 
     ws = tmp_path / "ws"

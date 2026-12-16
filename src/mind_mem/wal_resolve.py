@@ -192,6 +192,16 @@ def _resolve_journal(ws: str, path: str) -> tuple[bool, str]:
     return True, f"journal {os.path.basename(path)} closed; every record is kept as it is now; the journal is under resolved/"
 
 
+def _journal_refusal(ws: str, path: str) -> str:
+    """Why ``wal-resolve`` of an undo journal needs ``--keep-live`` alone, with the two commands that settle it."""
+    from .undo_journal import load
+
+    journal = load(path)
+    keep = f"`mm wal-resolve {ws} {os.path.basename(path)} --keep-live`"
+    undo = f" or `mm apply-undo {ws} {journal.snap_id}`" if journal is not None and journal.snap_id else ""
+    return f"an undo journal settles with {keep} (no write; every record is kept as it is){undo}; --restore does not apply to it"
+
+
 def wal_resolve(ws: str, entry_id: str, *, keep_live: bool = False, restore: dict[str, str] | None = None) -> tuple[bool, str]:
     """``wal-resolve``: settle one refused per-op entry, or close one pending undo journal (``--keep-live``), under the apply locks."""
     from .undo_journal import pending
@@ -199,7 +209,7 @@ def wal_resolve(ws: str, entry_id: str, *, keep_live: bool = False, restore: dic
     journals = [p for p in pending(ws) if os.path.basename(p) == entry_id]
     if journals:
         if not keep_live or restore:
-            return False, "an undo journal settles with --keep-live (no write) or with mm apply-undo"
+            return False, _journal_refusal(ws, journals[0])
         ok, result = _locked(ws, lambda: _resolve_journal(ws, journals[0]))
         return result if ok else (False, str(result))
     found = [(path, entry) for path, entry in _entries(ws) if str(entry.get("id")) == entry_id]

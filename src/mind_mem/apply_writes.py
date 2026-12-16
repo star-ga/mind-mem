@@ -143,8 +143,16 @@ def with_pending_note(ws: str, message: str) -> str:
         return f"{message}; pending write-ahead entries could not be read ({exc})"
     if not rows:
         return message
-    named = ", ".join(str(row.get("entry")) for row in rows[:_MAX_NAMED])
-    return f"{message}; still pending, settle with mm wal-status and mm wal-resolve or mm apply-undo: {named}"
+    named = "; ".join(_settle_with(ws, row) for row in rows[:_MAX_NAMED])
+    return f"{message}; still pending (`mm wal-status {ws}` shows each): {named}"
+
+
+def _settle_with(ws: str, row: dict[str, Any]) -> str:
+    """The commands that settle one pending row, each with the arguments it takes: ``mm apply-undo`` takes a snapshot, not a file."""
+    entry, keep = str(row.get("entry")), f"`mm wal-resolve {ws} {row.get('entry')} --keep-live`"
+    if row.get("kind") == "undo_journal" and row.get("snapshot"):
+        return f"{entry}: `mm apply-undo {ws} {row['snapshot']}` or {keep}"
+    return f"{entry}: {keep}" + (" or --restore id=<digest> (from mm wal-status)" if row.get("kind") == "per_op" else "")
 
 
 def with_kept_note(message: str) -> str:

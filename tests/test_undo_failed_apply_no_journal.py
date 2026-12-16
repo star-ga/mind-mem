@@ -40,7 +40,7 @@ def _tail(receipt: str) -> str:
 def test_a_failed_apply_with_no_journal_says_so_and_is_not_undone(ws) -> None:
     done, reply, receipt = _failed(ws, "")
     snap_dir = os.path.dirname(receipt)
-    settle = f"`mm wal-status {ws}` names it; check the records against snapshot {snap_dir}"
+    settle = f"check the records against snapshot {snap_dir}"  # no journal: wal-status has nothing to name
     assert (done, reply) == (
         False,
         f"Apply failed and its undo did NOT run: it has no undo journal, so the apply's writes are still in place; {settle}",
@@ -55,6 +55,7 @@ def test_a_failed_apply_with_an_unreadable_journal_names_the_journal_file(ws) ->
     what = "its undo journal gone.undo.jsonl is empty or unreadable"
     assert not done and f"Apply failed and its undo did NOT run: {what}, so the apply's writes are still in place" in reply, reply
     assert f"RESTORE NOT RUN: {what}" in _tail(receipt) and apply_engine._receipt_result(receipt) == "restore_pending"
+    assert f"`mm wal-status {ws}` names it" in reply, reply  # an unreadable journal is listed by wal-status
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)

@@ -95,7 +95,7 @@ def _stage_create(ws: str) -> str:
     ops.append({"op": "append_list_item", "file": CORPUS, "target": R2, "list": "Lineage", "item": "n2"})
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": R2, "Ops": ops})
     lines = [f"[{pid}]", f"ProposalId: {pid}", "Type: edit", f"TargetBlock: {R2}", "Risk: low", "Status: staged", "Evidence:"]
-    lines += ["- replay rule", "Rollback: undo journal", f"Fingerprint: {fingerprint}", "Ops:"]
+    lines += ["- replay rule", "Rollback: undo journal", "ProposedBy: test-proposer", f"Fingerprint: {fingerprint}", "Ops:"]
     lines += ["- op: append_block", f"  file: {CORPUS}", "  patch: |", *(f"    {line}" for line in patch.splitlines())]
     lines += ["- op: append_list_item", f"  file: {CORPUS}", f"  target: {R2}", "  list: Lineage", "  item: n2"]
     lines += ["FilesTouched:", f"- {CORPUS}", "Sources:", "- replay rule", "", "---", ""]

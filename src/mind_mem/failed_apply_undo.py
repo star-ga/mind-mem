@@ -58,7 +58,8 @@ def _no_journal(ws: str, snap_dir: str, receipt_path: str | None, delta: dict[st
     what = f"its undo journal {os.path.basename(path)} is empty or unreadable" if path else "it has no undo journal"
     if receipt_path:
         update_receipt(receipt_path, [f"RESTORE NOT RUN: {what}"], delta, "restore_pending")
-    settle = f"`mm wal-status {ws}` names it; check the records against snapshot {snap_dir}"
+    named = f"`mm wal-status {ws}` names it; " if path else ""  # with no journal there is nothing for wal-status to name
+    settle = f"{named}check the records against snapshot {snap_dir}"
     return f"Apply failed and its undo did NOT run: {what}, so the apply's writes are still in place; {settle}"
 
 

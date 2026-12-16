@@ -29,6 +29,10 @@ RESTORE admission scope with the plan's ids, execute, close.
   rollback is refused and closed with nothing changed
   (:mod:`mind_mem.rollback_undo`).
 
+A journal closed as committed (the replay rule, :func:`_seal_committed`, or ``restore_snapshot``) first sets an
+``in_progress`` receipt to ``applied`` (:mod:`mind_mem.receipt_complete`): the rollback that its reply names refuses
+any other receipt state.
+
 A close that could not write every record it names reports a failure: a
 proposal status that did not persist keeps the journal pending (a retry
 writes it); a proposal that is not on file closes the journal (no retry can
@@ -46,6 +50,7 @@ from typing import Any
 from . import undo_journal
 from .commit_point import APPLIED, UNKNOWN, commit_point
 from .observability import get_logger
+from .receipt_complete import complete_receipt
 from .record_undo import BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
 from .undo_finish import finish_undone
 from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal
@@ -203,6 +208,8 @@ def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
         return
     journal, why = undo_journal.load_sealed(snap_dir)
     if journal is not None and journal.status == COMMITTED:
+        if why := complete_receipt(snap_dir):  # the rollback refuses an in_progress receipt: it is completed first
+            raise RestoreRefused(f"the apply of {snap_id} is committed, but {why}; rollback refuses it until that is written")
         raise RestoreRefused(f"the apply of {snap_id} is committed; undo it with rollback (all or nothing, per record)")
     if journal is not None:  # its undo or rollback completed: nothing is pending
         raise RestoreRefused(f"the journal of {snap_id} is closed with status {journal.status}; no undo is pending")
@@ -301,9 +308,14 @@ def _settled(path: str, finished: tuple[bool, str], notes: list[str]) -> str | N
 
 
 def _seal_committed(ws: str, path: str, journal: Journal) -> str | None:
-    """Close a committed journal into its snapshot: ``None``, or why it stays pending (one close that raises never blocks the others)."""
+    """Close a committed journal into its snapshot: ``None``, or why it stays pending (one close that raises never blocks the others).
+
+    Its receipt is completed first (``applied``): the rollback that a reply names refuses an ``in_progress`` receipt."""
+    snap_dir = _snap_dir(ws, journal.snap_id)
+    if why := complete_receipt(snap_dir) if os.path.isdir(snap_dir) else "":
+        return why
     try:
-        _close(path, _snap_dir(ws, journal.snap_id), COMMITTED)
+        _close(path, snap_dir, COMMITTED)
     except Exception as exc:
         _log.error("undo_journal_close_failed", journal=os.path.basename(path), reason=f"{exc.__class__.__name__}: {exc}")
         return f"the close failed ({exc.__class__.__name__}: {exc})"

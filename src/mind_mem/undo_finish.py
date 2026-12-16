@@ -16,7 +16,8 @@ call :func:`finish_undone` after the undo ran. It returns ``(ok, message)``:
   failed): the retry and the replay close it again; a proposal not on file,
   noted on that line, is named again. Before, ``mm apply-undo`` refused it.
 * a crashed apply's journal (``running``, the undo ran in the replay): the
-  receipt says ``rolled_back``, then the journal closes; the proposal keeps
+  receipt says ``rolled_back``, then the journal closes (an op or status failure whose close raised is labelled
+  "failed apply undone before its close raised": its receipt said ``rolled_back`` already); the proposal keeps
   its status (a dead apply never left ``staged``; a failed apply whose
   receipt write raised has ``rolled_back`` already). Up to 5.0.4 it only
   closed, and the receipt said ``in_progress`` for good.
@@ -82,6 +83,17 @@ def _failed_apply(journal: Journal) -> bool:
     return proposal_status(journal.header)[0] in ("deferred", "rolled_back")
 
 
+def _open_apply(snap_dir: str) -> str:
+    """The label of a ``running`` journal whose proposal reads ``staged``: a failed apply whose close raised, or a dead apply.
+
+    A failed apply writes its receipt ``rolled_back`` before its close; a dead apply never wrote that word."""
+    from .apply_engine import _receipt_result
+
+    if _receipt_result(os.path.join(snap_dir, "APPLY_RECEIPT.md")) == "rolled_back":
+        return "failed apply undone before its close raised"
+    return "crashed apply undone by replay"
+
+
 def _wrote(journal: Journal, result: Any) -> bool:
     """The apply wrote a record (an op ran, so its receipt was written first); a precondition failure has none."""
     return bool(journal.records or journal.created_files or result.ids or result.done or result.kept)
@@ -111,7 +123,7 @@ def finish_undone(ws: str, path: str, journal: Journal, result: Any) -> tuple[bo
     state, lost = (MISSING, journal.failed) if journal.failed else (WRITTEN, "")  # a failed note is on an ``undone`` line only
     if result is not None:  # the undo ran now, from a ``running`` or ``undo_pending`` journal; ``undone`` is closed with no result
         failed = journal.status == UNDO_PENDING or _failed_apply(journal)
-        why = "failed apply undone by retry" if failed else "crashed apply undone by replay"
+        why = "failed apply undone by retry" if failed else _open_apply(snap_dir)
         if failed:  # a dead apply's proposal never left its status (staged)
             state, lost = mark_rolled_back(ws, str(journal.header.get("proposal_id") or ""), why)
         if state == LOST:

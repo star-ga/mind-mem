@@ -116,6 +116,26 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A reply that said "undo it with rollback" named a step that refused. An apply
+  that ended after its proposal said `applied` and before its receipt said so
+  left the receipt `in_progress`, and the rollback refuses such a receipt.
+  `mm apply-undo`, `mm wal-replay` and `restore_snapshot` now write the receipt
+  `applied` (the post-checks ran before the proposal was recorded) before they
+  close the journal as committed, so the rollback they name runs; a receipt
+  that cannot be written keeps the journal pending and says why.
+- Every command an operator reply names is now run by a test in the state the
+  reply describes. They found and closed these: the reply for an undo journal
+  that `wal-resolve` refused with `--restore` named `mm apply-undo` with no
+  arguments (it now names both commands whole); the pending note of an apply
+  reply named `mm apply-undo <journal file>`, which answers "no pending undo"
+  (it now names the snapshot, and `mm wal-resolve ... --keep-live`); the reply
+  of a failed apply with no journal said `mm wal-status` names it; the receipt
+  of an op or status failure whose close raised said "crashed apply undone by
+  replay" (it now says "failed apply undone before its close raised").
+- `tests/test_stack_trace_exposure_294.py` left a store stub bound in a module
+  that a REST request imported first, so later delete tests read "cannot open
+  postgresql://..." only when run after it. The module loads before the stub,
+  and a check fails any test that leaves a stub bound.
 - A rollback reason with a lone carriage return (or a vertical tab, form feed,
   `\x1c` to `\x1e`, `\x85`, `\u2028` or `\u2029`) added a status line at
   column 0: `rollback` returned success, but the proposal then read `applied`.
