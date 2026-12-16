@@ -38,7 +38,7 @@ def _git(cwd: Path, *args: str, who: tuple[str, str] = STARGA) -> str:
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_SYSTEM": os.devnull,
     }
-    out = subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True)
+    out = subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True, encoding="utf-8")
     return out.stdout.strip()
 
 
@@ -77,6 +77,7 @@ def _run_hook(work: Path, remote_sha: str) -> subprocess.CompletedProcess[str]:
         input=line,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
     )
 

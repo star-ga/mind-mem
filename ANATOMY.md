@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1982 | **Est. tokens:** ~5,615,965
-**Generated:** 2026-12-16 03:58 UTC
+**Files:** 1982 | **Est. tokens:** ~5,615,976
+**Generated:** 2026-12-16 05:02 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 928 | ~2,601,421 |
+| `tests/` | 928 | ~2,601,432 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1912,7 +1912,7 @@
 - `test_post_train_chain_receipts.py` (~824 tok, large) — Regression controls for the post-training receipt comparison shell path."""
 - `test_prefetch_context.py` (~1496 tok, large) — Tests for prefetch_context() in recall.py."""
 - `test_prefix_cache.py` (~3140 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_pre_push_hook_published_commits.py` (~927 tok, large) — # Copyright (c) 2026 STARGA, Inc. All rights reserved.
+- `test_pre_push_hook_published_commits.py` (~938 tok, large) — # Copyright (c) 2026 STARGA, Inc. All rights reserved.
 - `test_proposal_field_screening.py` (~1229 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_proposal_rewrite_bounds.py` (~2175 tok, huge) — The proposal sink: each comparison field and each scan boundary is pinned.
 - `test_proposal_rewrite.py` (~3900 tok, huge) — Every change of a staged proposal file passes the one rewrite, and the stamp never moves.
