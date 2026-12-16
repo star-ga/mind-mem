@@ -8,7 +8,7 @@ stay green; each now goes red on that fault:
 * a journal whose header names no proposal or no source, and a source that raises, keep the journal pending
   (the commit point is unknown, never guessed);
 * a journal of another workspace folder is named and left alone;
-* ``mm apply-undo`` finds nothing pending in a journal that is only ``running``;
+* ``mm apply-undo`` settles a journal that is only ``running`` by the replay rule (the commit point decides);
 * a close or an undo that raises is logged, named in the reply and kept pending, and the undo keeps its
   ``undo_pending`` status so ``mm apply-undo`` runs it;
 * a second rollback of a proposal put back to ``applied`` is refused at the sealed state;
@@ -97,13 +97,16 @@ def test_a_journal_of_another_workspace_folder_is_named_and_left_alone(ws) -> No
     assert apply_undo.replay_pending(ws) == (0, [f"{SNAP}: journal of another workspace folder"])
 
 
-def test_mm_apply_undo_finds_nothing_pending_in_a_running_journal(ws) -> None:
-    """A journal that is only ``running`` belongs to the replay (it reads the commit point); the retry does not undo it."""
+def test_mm_apply_undo_settles_a_running_journal_by_the_replay_rule(ws) -> None:
+    """A journal that is only ``running`` reads the commit point, as the replay does: not applied, so the apply is undone."""
     _source, path = _crashed(ws)
     assert undo_journal.load(path).status == undo_journal.RUNNING, "positive control"
+    with open(os.path.join(ws, "intelligence", "applied", SNAP, "APPLY_RECEIPT.md"), "w", encoding="utf-8") as handle:
+        handle.write(f"[AR-{SNAP}]\nProposal: P\nResult: in_progress\nSnapshot: {SNAP}\n")  # the op wrote its receipt first
     ok, reply = wal_resolve.apply_undo(ws, SNAP)
-    assert (ok, reply) == (False, f"no pending undo for snapshot {SNAP}"), reply
-    _untouched(ws, path)
+    assert ok and f"undo of {SNAP} done" in reply, reply
+    assert _get(ws, OP)["Rationale"] != CRASHED, "the crashed apply was not undone"
+    assert undo_journal.pending(ws) == [], "the journal was not closed"
 
 
 class _Events(logging.Handler):

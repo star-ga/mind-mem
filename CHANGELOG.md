@@ -239,6 +239,21 @@ All notable changes to MIND-Mem are documented in this file.
   record of an apply whose receipt is gone, the whole reply for a rollback whose
   receipt vanished, the refusals of `restore_snapshot`, the error log of a
   replay, and the rule that an op failure records no rollback belief.
+- A reply that names `mm apply-undo` now names a command that settles the journal.
+  A close that raised before its status line (the `undone` or `undo_pending` write,
+  or the Postgres `apply_status`) left the journal `running`. The failed-apply reply
+  and the replay stderr then told the operator to run `mm apply-undo`, which refused
+  with "no pending undo for snapshot S" (and `restore_snapshot` refused the same
+  way) while the journal was still pending; only `mm wal-replay` settled it. Now
+  `mm apply-undo` settles a pending journal of the snapshot in every status. A
+  `running` journal follows the replay rule: the proposal's `applied` line closes it
+  as committed (reported as a refusal: nothing was undone), a commit point that
+  cannot be read keeps it pending and named, anything else undoes the apply. A
+  failed apply whose proposal reads `deferred` or `rolled_back` is set to
+  `rolled_back` once, as the retry does. The refusal "no pending undo" is said only
+  when no journal of the snapshot exists; a journal whose header cannot be read is
+  named instead. The two writes that mark a journal `undo_pending` no longer raise
+  out of the failed apply: the reply says that the journal stays `running`.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

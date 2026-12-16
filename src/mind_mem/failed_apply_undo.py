@@ -37,6 +37,21 @@ def _status_lost(state: dict[str, Any], status: str, reason: str) -> str:
     return f"; the proposal status {status} of {pid} was not written"
 
 
+def _held(path: str, snap_dir: str) -> str:
+    """Mark the journal ``undo_pending``: ``""``, or the reply note when that write raised.
+
+    The journal then stays ``running``; ``mm apply-undo`` settles it too."""
+    from . import apply_undo as au
+
+    try:
+        au._close(path, snap_dir, UNDO_PENDING)
+    except Exception as exc:  # the apply's reply still names the undo; it never turns into a raise
+        reason = f"{exc.__class__.__name__}: {exc}"
+        _log.error("undo_journal_close_failed", journal=os.path.basename(path), reason=reason)
+        return f"; marking its undo journal pending failed ({reason}); it stays running"
+    return ""
+
+
 def _no_journal(ws: str, snap_dir: str, receipt_path: str | None, delta: dict[str, Any], path: str) -> str:
     """An empty or unreadable undo journal: nothing can be undone. The receipt says so; the reply names the journal."""
     from .apply_engine import update_receipt
@@ -73,19 +88,21 @@ def undo_failed_apply(
     try:
         au._undo(ws, journal, snap_dir, BEST_EFFORT, "RESTORE", "apply_engine")
     except UndoWindowBusy as busy:
-        au._close(path, snap_dir, UNDO_PENDING)
+        held = _held(path, snap_dir)
         if receipt_path:
             update_receipt(receipt_path, [f"RESTORE NOT RUN: {busy}"], delta, "restore_pending")
         why = f"its failed apply's undo is pending; run mm apply-undo <workspace> {os.path.basename(snap_dir)}"
-        return False, au.busy_reply(snap_dir, busy) + _status_lost(state, "deferred", why)
+        return False, au.busy_reply(snap_dir, busy) + held + _status_lost(state, "deferred", why)
     lost = _status_lost(state, final_status, "") if final_status else ""
     if final_status == "rolled_back" and not lost:  # once, with the status it records: a retry never writes it again
         _rollback_belief(ws, str(state.get("proposal_id") or ""))
     if lost:  # the receipt says what is true: the records are put back, the proposal status is not
         if receipt_path:
             update_receipt(receipt_path, [*report, f"PROPOSAL STATUS NOT WRITTEN: {final_status}"], delta, "undo_pending")
-        au._close(path, snap_dir, UNDO_PENDING)
+        held = _held(path, snap_dir)
         retry = f"`mm apply-undo {ws} {os.path.basename(os.path.normpath(snap_dir))}`"
+        if held:  # the journal still reads running: the retry closes it, and the proposal keeps the status it reads now
+            return False, f"{message}{lost}{held}; the undo journal stays open until {retry} closes it"
         return False, f"{message}{lost}; the undo journal stays pending until {retry} completes it"
     if receipt_path:  # every record the journal names is written before it closes
         update_receipt(receipt_path, report, delta, "rolled_back")

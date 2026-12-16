@@ -196,7 +196,7 @@ def restore_snapshot_journal(ws: str, snap_dir: str) -> None:
 
 def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
     snap_id = os.path.basename(os.path.normpath(snap_dir))
-    if _journal_of(ws, snap_id) is not None:  # loaded after the locks are held: a second retry finds it closed
+    if snap_id in undo_journal.held_snapshots(ws):  # loaded after the locks are held: a second retry finds it closed
         ok, message = retry_undo(ws, snap_id)
         if not ok:
             raise RestoreRefused(message)
@@ -218,13 +218,23 @@ def _journal_of(ws: str, snap_id: str) -> str | None:
 
 
 def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
-    """``mm apply-undo <snap_id>``: retry the pending undo of a failed apply or a crashed rollback (the caller holds the apply locks)."""
+    """``mm apply-undo <snap_id>``: settle the pending journal of a failed apply or a crashed rollback (the caller holds the apply locks).
+
+    Every journal of *snap_id* in the WAL folder is settled here, whatever its status: ``undo_pending`` and ``running``
+    (the close of a failed apply raised before its status line) are undone and closed, ``undone`` and ``committed`` are
+    closed. "No pending undo" is said only when no journal of *snap_id* is pending."""
     path = _journal_of(ws, snap_id)
-    journal = undo_journal.load(path) if path else None
-    if path is not None and journal is not None and journal.status == UNDONE:
-        return _finish(ws, path, journal, None)  # the undo ran; a write of its close (receipt, status, seal) did not
-    if path is None or journal is None or journal.status != UNDO_PENDING:
+    journal = undo_journal.load(path) if path is not None else None
+    if path is None or journal is None:
+        if snap_id in undo_journal.held_snapshots(ws):  # a pending journal named by its file whose header cannot be read
+            return False, f"the undo journal of snapshot {snap_id} is unreadable; `mm wal-status {ws}` names it"
         return False, f"no pending undo for snapshot {snap_id}"
+    if journal.status == UNDONE:
+        return _finish(ws, path, journal, None)  # the undo ran; a write of its close (receipt, status, seal) did not
+    if journal.status in (RUNNING, COMMITTED):
+        return _settle_open(ws, path, journal)
+    if journal.status != UNDO_PENDING:
+        return False, f"the undo journal of {snap_id} has the status {journal.status}; `mm wal-status {ws}` names it"
     try:
         result, refused = _undo_pending(ws, path, journal, "apply_undo.retry")
     except UndoWindowBusy as busy:
@@ -232,6 +242,24 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
     if result is None:  # a crashed rollback refused and closed: nothing changed
         return False, refused
     return _finish(ws, path, journal, result)
+
+
+def _settle_open(ws: str, path: str, journal: Journal) -> tuple[bool, str]:
+    """A journal that never left ``running`` (or ``committed``, its seal not written): the replay's rule, by the operator's command.
+
+    The proposal's status line decides, as in the replay (:func:`_replay_one`): ``applied`` closes the journal with no
+    undo and is reported as a refusal (nothing was undone); anything else undoes the apply."""
+    snap_id, notes = journal.snap_id, list[str]()
+    committed = journal.status == COMMITTED or commit_point(journal.header)[0] == APPLIED
+    why = _replay_one(ws, path, journal, notes)
+    if why is not None:
+        return False, why
+    failed = [note[len(FAILED) :] for note in notes if note.startswith(FAILED)]
+    if failed:
+        return False, "; ".join(failed)
+    if committed:
+        return False, f"the apply of {snap_id} is committed; its journal is closed and nothing was undone (undo it with rollback)"
+    return True, "; ".join(notes) or f"undo of {snap_id} done"
 
 
 def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> tuple[bool, str]:
