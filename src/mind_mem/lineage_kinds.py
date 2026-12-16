@@ -18,13 +18,12 @@ from __future__ import annotations
 
 import sqlite3
 
-__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind", "retention_prune_sql"]
+__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind", "untyped_edge_filter"]
 
 #: The table of every explicit ``(mem1_id, mem2_id, kind)`` lineage edge.
 KINDS_TABLE = "lineage_kinds"
 
-_PRUNE_ALL = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')"
-_PRUNE_UNTYPED = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days') AND kind = 'cooccurrence'"
+_UNTYPED = " AND kind = 'cooccurrence'"
 
 
 def _has_table(conn: sqlite3.Connection) -> bool:
@@ -42,7 +41,7 @@ def ensure_kinds_table(conn: sqlite3.Connection) -> None:
     conn.execute(f"CREATE INDEX IF NOT EXISTS idx_lineage_kinds_dst ON {KINDS_TABLE} (mem2_id, kind)")
     # A kind dropped before this table existed is gone; the kind a row still holds is kept.
     conn.execute(
-        f"INSERT OR IGNORE INTO {KINDS_TABLE} (mem1_id, mem2_id, kind) "
+        f"INSERT OR IGNORE INTO {KINDS_TABLE} (mem1_id, mem2_id, kind) "  # nosec B608 — constant table name
         "SELECT mem1_id, mem2_id, kind FROM co_retrieval WHERE kind != 'cooccurrence'"
     )
 
@@ -74,7 +73,7 @@ def kind_neighbours(conn: sqlite3.Connection, block_id: str, kind: str) -> list[
     return [(other, kind) for other in seen]
 
 
-def retention_prune_sql(conn: sqlite3.Connection) -> str:
-    """The 30-day ``co_retrieval`` retention prune: co-occurrence rows only, so a typed lineage edge is never pruned."""
+def untyped_edge_filter(conn: sqlite3.Connection) -> str:
+    """The constant clause that limits the ``co_retrieval`` retention prune to co-occurrence rows (typed edges stay)."""
     columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")}
-    return _PRUNE_UNTYPED if "kind" in columns else _PRUNE_ALL
+    return _UNTYPED if "kind" in columns else ""

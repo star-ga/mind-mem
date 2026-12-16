@@ -21,7 +21,7 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
-from .lineage_kinds import retention_prune_sql
+from .lineage_kinds import untyped_edge_filter
 from .observability import get_logger
 from .scoring_instant import resolve_scoring_instant
 
@@ -243,7 +243,7 @@ def log_retrieval(
         if _retention_counter % 100 == 0:
             try:
                 conn.execute("DELETE FROM retrieval_log WHERE timestamp < datetime('now', '-30 days')")
-                conn.execute(retention_prune_sql(conn))
+                conn.execute("DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')" + untyped_edge_filter(conn))  # nosec B608 — the suffix is one constant clause or empty
                 _log.debug("retention_cleanup", counter=_retention_counter)
             except Exception as cleanup_exc:
                 _log.debug("retention_cleanup_failed", error=str(cleanup_exc))
