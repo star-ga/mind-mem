@@ -4,6 +4,8 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+## [5.0.4] - 2026-12-13
+
 ### Changed
 
 - The author identity guard accepts one more name and e-mail pair,
@@ -476,7 +478,6 @@ All notable changes to MIND-Mem are documented in this file.
   historical 6,000; `MIND_MEM_EVIDENCE_MAX_CHARS` overrides), so raising `top_k` no longer
   silently drops retrieved blocks from the prompt.
 
-## [5.0.4] - 2026-09-15
 
 ### Added
 
