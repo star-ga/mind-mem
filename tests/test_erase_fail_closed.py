@@ -71,7 +71,7 @@ def test_a_namespace_that_cannot_be_read_refuses_the_erase(corpus: Path, monkeyp
     real = block_parser.parse_file
 
     def broken(path: str, *args: Any, **kwargs: Any) -> Any:
-        if "/agents/bob/" in str(path):
+        if "/agents/bob/" in Path(path).as_posix():  # every platform separator
             raise OSError("disk error")
         return real(path, *args, **kwargs)
 
