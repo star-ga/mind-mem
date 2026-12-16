@@ -174,3 +174,20 @@ def test_apply_undo_never_completes_a_receipt_outside_the_applied_folder(ws, mon
     assert open(os.path.join(elsewhere, "APPLY_RECEIPT.md"), "rb").read() == before, "a receipt outside intelligence/applied changed"
     ok, message = wal_resolve.apply_undo(ws, os.path.join("..", "..", "elsewhere"))
     assert ok is False and open(os.path.join(elsewhere, "APPLY_RECEIPT.md"), "rb").read() == before, message
+
+
+@MD
+@pytest.mark.parametrize("records", [[{"where": "x"}], ["not a record"], [{"where": "a", "block_id": "b", "bogus": 1}]])
+def test_a_sealed_journal_of_the_wrong_shape_stops_neither_replay_nor_apply_undo(ws, monkeypatch, records) -> None:
+    from mind_mem import undo_journal
+
+    _pid, snap = _sealed_gap(ws, monkeypatch)
+    seal = os.path.join(ws, "intelligence", "applied", snap, undo_journal.SEALED)
+    data = json.loads(open(seal, encoding="utf-8").read())
+    with open(seal, "w", encoding="utf-8") as handle:
+        json.dump({**data, "records": records}, handle)
+    replay = mm("wal-replay", ws)
+    assert replay.code == 0 and "nothing is pending" in replay.out, replay  # an unreadable seal proves no commit: left as is
+    undo = mm("apply-undo", ws, snap)
+    assert "no pending undo" in undo.out and "Traceback" not in undo.out + undo.err, undo
+    assert "Result: in_progress" in _receipt(ws, snap)

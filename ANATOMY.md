@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2018 | **Est. tokens:** ~5,694,449
-**Generated:** 2026-12-16 15:33 UTC
+**Files:** 2018 | **Est. tokens:** ~5,694,679
+**Generated:** 2026-12-16 15:35 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 958 | ~2,664,976 |
+| `tests/` | 958 | ~2,665,206 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2038,7 +2038,7 @@
 - `test_recall_vector.py` (~5496 tok, huge) — Tests for recall_vector.py — VectorBackend semantic search."""
 - `test_recall_wire_owner.py` (~3251 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_workspace_zero_index_probe.py` (~917 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_receipt_heal_read_faults.py` (~2039 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_receipt_heal_read_faults.py` (~2269 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_receipt_heal_sweep_window.py` (~1458 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_recompact_cli.py` (~4755 tok, huge) — Production-path controls for the proposal-only H1 recompaction command."""
 - `test_recompaction_bench.py` (~7347 tok, huge) — Tests for bench/recompaction_bench.py — the recompaction scalar metric.
