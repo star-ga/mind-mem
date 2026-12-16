@@ -8,9 +8,9 @@ from pathlib import Path
 LOCK = Path(__file__).parents[1] / "requirements-optional.txt"
 INPUT = Path(__file__).parents[1] / "requirements-optional.in"
 ROOTS = {
-    "onnxruntime": "1.24.3",
-    "tokenizers": "0.23.2",
-    "sentence-transformers": "6.0.1",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "sentence-transformers": "6.3.0",
 }
 _REQUIREMENT = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==([^ ;\\]+)")
 

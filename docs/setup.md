@@ -48,7 +48,7 @@ uv pip compile requirements-optional.in --universal --generate-hashes \
 
 The resolver emits Python and platform markers. Wheel availability still limits
 installation. Metadata resolution was checked for CPython 3.11–3.14 on x86_64
-Linux (manylinux 2.28) and Windows. The preserved ONNX Runtime 1.24.3 pin has
+Linux (manylinux 2.28) and Windows. The ONNX Runtime 1.32.0 pin has
 no CPython 3.10 wheel. Windows ARM is unresolved for the pinned Torch dependency.
 The generic macOS ARM probe targets macOS 13, while the published ONNX wheel
 requires macOS 14; that profile has not been validated.
