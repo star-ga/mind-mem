@@ -246,8 +246,8 @@ def _write_lineage_edge(
     # takes. Upgrade path: carry the set in a side table keyed (mem1_id, mem2_id, project)
     # rather than widening this row, which would change the primary key.
     # `derives` is set once by a derived_from call and never cleared; `kind` keeps its first-writer rule.
-    # deferred: a derived_from call made before this column, on a pair that held another typed kind, is not
-    # in this table; its admission row holds the triple. Upgrade path: the (src, dst, kind) key, by its own ruling.
+    # deferred: a derived_from call made before lineage_kinds existed, on a pair that held another typed kind, is
+    # in neither table; its admission row holds the triple. Upgrade path: the (src, dst, kind) key, by its own decision.
     require_admission(edge_id, status=None, operation=OP_WRITE)
     conn.execute(  # type: ignore[attr-defined]
         """

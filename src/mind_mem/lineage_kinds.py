@@ -18,10 +18,13 @@ from __future__ import annotations
 
 import sqlite3
 
-__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind"]
+__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind", "retention_prune_sql"]
 
 #: The table of every explicit ``(mem1_id, mem2_id, kind)`` lineage edge.
 KINDS_TABLE = "lineage_kinds"
+
+_PRUNE_ALL = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')"
+_PRUNE_UNTYPED = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days') AND kind = 'cooccurrence'"
 
 
 def _has_table(conn: sqlite3.Connection) -> bool:
@@ -69,3 +72,9 @@ def kind_neighbours(conn: sqlite3.Connection, block_id: str, kind: str) -> list[
         ).fetchall():
             seen.setdefault(str(other), None)
     return [(other, kind) for other in seen]
+
+
+def retention_prune_sql(conn: sqlite3.Connection) -> str:
+    """The 30-day ``co_retrieval`` retention prune: co-occurrence rows only, so a typed lineage edge is never pruned."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")}
+    return _PRUNE_UNTYPED if "kind" in columns else _PRUNE_ALL

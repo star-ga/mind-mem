@@ -80,10 +80,11 @@ def _files(corpus: Corpus) -> Iterator[tuple[str | None, list[dict[str, Any]]]]:
     from .block_parser import parse_file
     from .block_store import MarkdownBlockStore
     from .block_store_encrypted import EncryptedBlockStore
+    from .read_own_write import get_all_current
 
     store = corpus.store
     if not isinstance(store, (MarkdownBlockStore, EncryptedBlockStore)):
-        yield None, store.get_all(active_only=False)
+        yield None, get_all_current(store, active_only=False)  # a write decision: the primary, never a lagging replica
         return
     parse = store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else parse_file
     for path in store.list_blocks():

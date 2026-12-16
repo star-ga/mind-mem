@@ -10,7 +10,8 @@ one seam all four delete doors share.
 :data:`DERIVED_FROM_FIELD` field, written by the producer inside the
 governed write of that block. The closure of a source set is the reverse
 of that field over the corpus, united with the reverse of typed
-``derived_from`` lineage edges. The walk is iterative, keeps a visited
+``derived_from`` lineage edges (the row ``kind``, every kind ``lineage_kinds``
+kept, and the set-once ``derives`` flag). The walk is iterative, keeps a visited
 set (which ends every cycle) and has no depth cap: a truncated walk is a
 leak. One configured ceiling bounds the closure size; above it the whole
 delete is refused before anything is written, and the refusal names the
@@ -222,7 +223,8 @@ def _field_index(blocks: Iterable[Mapping[str, Any]]) -> dict[str, set[str]]:
 
 
 def _edge_index(workspace: str) -> dict[str, set[str]]:
-    """``source id -> ids with a derived_from edge to it``, by ``kind`` or by the ``derives`` custody flag. Read-only."""
+    """``source id -> ids with a derived_from edge to it``: row ``kind``, the kinds ``lineage_kinds`` kept, ``derives``."""
+    from .lineage_kinds import kind_pairs
     from .retrieval_graph import _db_path
 
     path = _db_path(workspace)
@@ -236,8 +238,10 @@ def _edge_index(workspace: str) -> dict[str, set[str]]:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")} if "co_retrieval" in tables else set()
             if "kind" not in columns:
                 return {}
-            custody = " OR derives = 1" if "derives" in columns else ""  # no backfill: a row older than the column reads by kind
-            for derived, source in conn.execute(f"SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?{custody}", (EDGE_KIND,)):
+            pairs = kind_pairs(conn, EDGE_KIND)  # a derived_from call on a pair that held another kind first is kept there
+            if "derives" in columns:
+                pairs += conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE derives = 1").fetchall()
+            for derived, source in pairs:
                 index.setdefault(str(source), set()).add(str(derived))
         finally:
             conn.close()
@@ -284,15 +288,19 @@ def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
 
 
 def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] | None = None) -> ErasePlan:
-    """The closure of *sources* over every served corpus, minus *known*, each id resolved to the copies that hold it.
+    """The closure of *sources* over every served corpus, each id resolved to the copies that hold it.
 
-    Raises :class:`ClosureRefused` when a corpus cannot be read or a held copy cannot be tombstoned.
+    An id of *known* comes back only while one of its copies, in any corpus, is not a tombstone (a copy made
+    after the plan). Raises :class:`ClosureRefused` when a corpus cannot be read or a held copy cannot be tombstoned.
     """
     from .derivation_corpora import corpora, corpus_copies, unwritable
 
-    # shortcut: two full corpus reads per erase scope (plan and late pass); upgrade by a new ruling when a measured erase is over budget.
+    # shortcut: two full corpus reads per erase scope (plan and late pass); upgrade when a measured erase is over budget.
     blocks, copies = corpus_copies(corpora(workspace))
-    reached = {bid: rel for bid, rel in derivation_closure(workspace, sources, blocks).items() if bid not in (known or {})}
+    done = frozenset(known or ())
+    closure = derivation_closure(workspace, sources, blocks)
+    pending = {bid for bid, held in copies.items() if any(not is_tombstoned(copy.status) for copy in held)}
+    reached = {bid: rel for bid, rel in closure.items() if bid not in done or bid in pending}
     held = {bid: rel for bid, rel in reached.items() if bid in copies}
     for block_id in sorted(held):
         if (reason := unwritable(block_id, copies[block_id])) is not None:
@@ -305,8 +313,8 @@ def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
     """The blocks derived from *plan*'s sources after it was frozen (a producer raced the delete scope).
 
     Read when the door body is done, so a derived block written between the plan and the source
-    removal is still tombstoned. No ceiling: the source is gone by then, and withholding too much is
-    the safe failure. A retire plan has none.
+    removal is still tombstoned, and so is a new copy of a planned id in any corpus. No ceiling:
+    the source is gone by then, and withholding too much is the safe failure. A retire plan has none.
     """
     if plan.delete_class != ERASE:
         return plan
@@ -361,12 +369,6 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
     return tuple(dict.fromkeys(written))
 
 
-def untyped_edge_filter(conn: sqlite3.Connection) -> str:
-    """The clause that limits the ``co_retrieval`` retention prune to co-occurrence rows, sparing typed lineage edges."""
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")}
-    return " AND kind = 'cooccurrence'" if "kind" in columns else ""
-
-
 __all__ = [
     "CEILING_KEY",
     "CONFIG_SECTION",
@@ -389,5 +391,4 @@ __all__ = [
     "plan_delete",
     "source_ids_of",
     "tombstone_closure",
-    "untyped_edge_filter",
 ]

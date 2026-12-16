@@ -148,10 +148,18 @@ a derived block.
 **An edge reaches the closure whatever kind its pair held first.** The edge table keeps one
 row per `(src, dst)` pair and its `kind` is set once, so a `derived_from` call on a pair that
 already held `supports`, `cites` or `contradicts` kept the first kind. A set-once `derives`
-column now records each `derived_from` call, the first kind stays, and the closure reads
-`kind = 'derived_from' OR derives = 1` (a row older than the column reads by its kind). A
-`derived_from` call made before this column, on a pair that held another typed kind, is not
-in the table; its admission row in the chain holds the triple.
+column now records each `derived_from` call, and the first kind stays. The closure reads the
+row `kind`, every kind the `lineage_kinds` table kept for the pair, and `derives = 1`, so a
+`derived_from` call made before the `derives` column is still read from `lineage_kinds`. A
+`derived_from` call made before `lineage_kinds` existed, on a pair that held another typed
+kind, is in neither table; its admission row in the chain holds the triple.
+
+**The erase reads what the primary holds.** With read replicas configured, the plan and the
+late pass read the corpus from the primary, so a derived block a replica has not received
+yet is still tombstoned. The late pass also tombstones a new copy of a planned id that a
+writer made in any namespace while the delete scope was open. A released withheld row is
+matched with tombstones excluded in the query itself, so tombstones never fill the result
+window and hide a released match.
 
 **The closure reads every served corpus and fails closed.** The walk reads the root corpus
 and, on a Markdown-family backend, `shared/`, each `agents/<id>/` and each declared custom

@@ -426,9 +426,17 @@ All notable changes to MIND-Mem are documented in this file.
   derived blocks yet.
   A `derived_from` edge now reaches the closure when its pair first held another kind
   (`supports`, `cites`, `contradicts`): a set-once `derives` column records the call and
-  the first kind stays. The intel scan reads its sources through the shared admission
+  the first kind stays. The closure also reads every kind the `lineage_kinds` table
+  kept, so a `derived_from` call made before the `derives` column existed is reached
+  too. The intel scan reads its sources through the shared admission
   filter, so it no longer mines a block with an unadmitted or unrecognised status or a
   revoked credential.
+  With `block_store.replicas` configured, the erase plan and its late pass read the
+  corpus from the primary, so a derived block a replica has not received yet is still
+  tombstoned. The late pass tombstones a new copy of a planned id that a writer made in
+  any namespace while the delete scope was open. Released withheld rows are matched with
+  tombstones excluded in the query, before its result limit, so tombstones named by a
+  release can no longer fill the window and hide a released pending match.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
