@@ -6,6 +6,10 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- The pre-push identity hook checks only the commits that origin does not have
+  yet. A branch that merges main is no longer refused for commits main already
+  published; a new commit with a foreign identity is still refused
+  (`tests/test_pre_push_hook_published_commits.py`).
 - Python 3.10 (end of life) is no longer supported; the minimum is 3.11.
 - Anonymous loopback MCP HTTP (`--allow-unauthenticated-localhost`, no token)
   now refuses every tool call and resource read while a namespace ACL is
