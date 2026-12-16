@@ -123,12 +123,27 @@ All notable changes to MIND-Mem are documented in this file.
 
 - A crash between the seal of an apply journal (`committed`) and the receipt
   update left the receipt `in_progress`, and the rollback refuses it. `mm
-  wal-replay` and the replay that starts every apply now complete the receipt
-  of each such snapshot from its sealed journal (newest 32 snapshots), and `mm
-  apply-undo <snapshot>` does it for the one it names; a receipt that cannot be
-  written is named and the command exits non-zero. A snapshot with no sealed
-  `committed` journal, a symlinked receipt and a symlinked snapshot folder are
-  never written.
+  wal-replay` (every snapshot) and the replay that starts every apply (the
+  newest 32 snapshots) now complete the receipt of each such snapshot from its
+  sealed journal, and `mm apply-undo <snapshot>` does it for the one it names.
+  A receipt that cannot be read (bytes that are not UTF-8) or written is named
+  with the step that completes it, `mm wal-status` shows it, the next apply
+  names it in its reply, and `mm wal-replay` exits non-zero; the sweep goes on
+  to the next snapshot. A snapshot with no sealed `committed` journal, a
+  receipt that is a symlink, a FIFO or a device, a symlinked snapshot folder
+  and a name that is not a snapshot id are never read or written, so no such
+  file stops or hangs a replay or an apply. Each heal note names the rollback
+  only when it runs. Tests: `tests/test_receipt_heal_read_faults.py`,
+  `tests/test_receipt_heal_sweep_window.py`.
+- The rollback refuses a receipt that is not UTF-8 text instead of raising, and
+  a sealed apply journal of the wrong shape is reported as unreadable instead
+  of raising into the replay.
+- A `ConnectionManager` dropped without `close()` now closes its connections
+  at once. A SQLite connection holds a reference cycle through its statement
+  cache, so each recall left its block metadata store open (six descriptors)
+  until a full garbage collection, and a long single-process test run hit
+  "Too many open files". Test:
+  `tests/test_connection_manager_drop_releases_descriptors.py`.
 - `mm apply-undo` and `restore_snapshot` said "undo it with rollback" when the
   receipt was missing or a symlink, and the rollback refused. A reply now names
   the rollback only when it would run (the same refusal check the rollback
