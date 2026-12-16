@@ -28,5 +28,10 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+ },
+ "src/mind_mem/receipt_complete.py::_read_result::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens an apply receipt read-only (O_RDONLY, O_NOFOLLOW, O_NONBLOCK) to read its last Result line; writes nothing"
  }
 }
