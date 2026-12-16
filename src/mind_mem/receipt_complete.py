@@ -72,10 +72,7 @@ def rollback_refusal(ws: str, snap_id: str) -> str:
     from .apply_engine import _rollback_refusal
 
     snap_dir = os.path.join(os.path.realpath(ws), "intelligence", "applied", snap_id)
-    try:
-        return str(_rollback_refusal(ws, snap_dir, snap_id)[0] or "")
-    except (OSError, ValueError) as exc:  # the rollback reads the same files: it refuses them too
-        return f"its receipt or proposal could not be read ({exc.__class__.__name__}: {exc})"
+    return str(_rollback_refusal(ws, snap_dir, snap_id)[0] or "")  # it reads only, and names each read error as a refusal
 
 
 def rollback_advice(ws: str, snap_id: str) -> str:

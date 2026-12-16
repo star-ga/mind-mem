@@ -191,3 +191,47 @@ def test_a_sealed_journal_of_the_wrong_shape_stops_neither_replay_nor_apply_undo
     undo = mm("apply-undo", ws, snap)
     assert "no pending undo" in undo.out and "Traceback" not in undo.out + undo.err, undo
     assert "Result: in_progress" in _receipt(ws, snap)
+
+
+@MD
+@pytest.mark.parametrize("where", ["near the top", "after the first read"])
+def test_rollback_and_apply_undo_refuse_a_receipt_that_is_not_utf8_and_never_raise(ws, monkeypatch, where) -> None:
+    pid, snap = _sealed_gap(ws, monkeypatch)
+    path = _receipt_path(ws, snap)
+    good = open(path, "rb").read()
+    pad = b"" if where == "near the top" else b"Note: " + b"x" * 65536 + b"\n"  # the Proposal line decodes, a later chunk does not
+    with open(path, "ab") as handle:
+        handle.write(pad + b"Note: \xff\xfe\nResult: applied\n")
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert apply_engine.rollback(ws, snap, reason="an unreadable receipt") is False
+    undo = mm("apply-undo", ws, snap)
+    assert undo.code == 1 and "UnicodeDecodeError" in undo.out and f"`mm apply-undo {ws} {snap}`" in undo.out, undo
+    with open(path, "wb") as handle:  # the step the reply names: repair the file, then mm apply-undo
+        handle.write(good)
+    again = mm("apply-undo", ws, snap)
+    assert "completed from its sealed journal (undo it with rollback)" in again.out, again
+    _rollback_works(ws, pid, snap)
+
+
+@MD
+def test_a_fault_in_one_snapshot_is_named_and_the_sweep_goes_on_to_the_next(ws, monkeypatch) -> None:
+    from mind_mem import undo_journal
+
+    pid, snap = _sealed_gap(ws, monkeypatch)
+    _stray(ws)
+    real = undo_journal.load_sealed
+
+    def planted(snap_dir: str):
+        if os.path.basename(snap_dir) == "20991231-235959":
+            raise RuntimeError("planted: a fault no reader expects")
+        return real(snap_dir)
+
+    monkeypatch.setattr(undo_journal, "load_sealed", planted)
+    replay = mm("wal-replay", ws)
+    assert replay.code == 1 and "20991231-235959" in replay.out and "RuntimeError" in replay.out, replay
+    assert f"receipt of {snap} completed from its sealed journal" in replay.out, replay  # the sweep went on
+    rows = json.loads(mm("wal-status", ws).out)
+    assert [(row["snapshot"], row["status"]) for row in rows if row.get("kind") == "receipt"] == [("20991231-235959", "unreadable")]
+    monkeypatch.setattr(undo_journal, "load_sealed", real)
+    assert mm("wal-replay", ws).code == 0  # the named step, once the fault is gone
+    _rollback_works(ws, pid, snap)
