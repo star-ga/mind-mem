@@ -106,3 +106,38 @@ def test_the_served_block_count_does_not_count_a_released_tombstone(canary: Path
     release(canary, D1)
     after = counts()
     assert after == (before[0] + 1, before[1]), f"the release decision is one more served block, the tombstone none ({before=}, {after=})"
+
+
+def test_the_strongest_released_live_rows_fill_the_window(tmp_path: Path) -> None:
+    from mind_mem import sqlite_index
+    from mind_mem.block_store import _render_block
+    from mind_mem.init_workspace import init
+
+    term, root = "zqordwindow", tmp_path / "window"
+    root.mkdir()
+    init(str(root))
+    ids = [f"INBOX-20260101-{n:03d}" for n in range(1, 31)]  # weaker with each id: fewer terms, more filler
+    blocks = [
+        {"_id": bid, "Statement": " ".join([term] * (30 - i) + [f"filler{j}" for j in range(i * 3)]), "Date": "2026-01-01", "Type": "inbox",
+         "Status": "tombstoned" if i < 2 else "pending"}
+        for i, bid in enumerate(ids)
+    ]  # fmt: skip
+    (root / "memory" / "INBOX.md").write_text("\n".join(_render_block(block) for block in blocks), encoding="utf-8")
+    sqlite_index.build_index(str(root), incremental=False)
+    decision = {
+        "_id": "D-20260102-001",
+        "Statement": "Release approved.",
+        "Date": "2026-01-02",
+        "Status": "active",
+        "Type": "decision",
+        "Releases": ids,
+    }
+    (root / "decisions" / "DECISIONS.md").write_text(_render_block(decision), encoding="utf-8")
+    with sqlite3.connect(sqlite_index._db_path(str(root))) as conn:
+        conn.row_factory = sqlite3.Row
+        parked = conn.execute("SELECT COUNT(*) FROM blocks_fts_withheld").fetchone()[0]
+        rows = sqlite_index._released_withheld_rows(conn, str(root), term, weights=sqlite_index._bm25_weights(), limit=3)
+    assert parked >= 30, f"positive control: every released row waits in the withheld table ({parked})"
+    assert [row["id"] for row in rows] == ids[2:5], "the window held weaker rows or a tombstone, not the strongest live rows"
+    narrow = [hit["_id"] for hit in sqlite_index.query_index(str(root), term, limit=3, rerank=False, retrieve_wide_k=3)]
+    assert ids[2] in narrow and not set(narrow) & set(ids[:2]), f"a narrow window lost the strongest live row ({narrow})"

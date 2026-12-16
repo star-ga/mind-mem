@@ -452,11 +452,14 @@ All notable changes to MIND-Mem are documented in this file.
   A tombstoned copy never hides a live copy of the same id in its corpus: every copy
   counts, so two copies in one corpus refuse the erase, and a tombstoned copy in another
   corpus refuses nothing. After the tombstone writes, a new read of each corpus they
-  touched stops the erase before the source goes when a copy of a planned id is still
-  live. The encrypted root is read file by file, so the check of the canonical file
+  touched (the root corpus and each namespace) stops the erase before the source goes
+  when a copy of a planned id is still live; this read runs also when no tombstone was
+  written. The encrypted root is read file by file, so the check of the canonical file
   runs there too. The erase plan reads a Postgres store as its schema stands and runs no
-  schema bootstrap (that bootstrap created a dropped deletion journal again, so a delete
-  with no journal removed its row); only a schema that cannot be read is bootstrapped.
+  schema bootstrap on the store, its primary or any replica (that bootstrap created a
+  dropped deletion journal again, so a delete with no journal removed its row); only a
+  schema that cannot be read is bootstrapped. The released withheld rows of the
+  strongest match fill the result window, ahead of weaker rows.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

@@ -97,12 +97,12 @@ def _rows(store: Any) -> list[dict[str, Any]]:
     An erase plan runs no schema bootstrap: the bootstrap of a fresh Postgres instance creates a dropped
     deletion journal again, and the delete then met a new empty journal, not the missing one. Only a
     schema that cannot be read as it stands is bootstrapped, as the first read of any instance does.
+    This holds for every instance the store reads through: the store, its primary and each replica.
     """
     from .block_create import BlockStoreError
     from .read_own_write import get_all_current
 
-    parts: tuple[Any, ...] = (store, getattr(store, "_primary", None))
-    fresh = [part for part in parts if getattr(part, "_schema_ready", None) is False]
+    fresh = [part for part in _instances(store) if getattr(part, "_schema_ready", None) is False]
     for part in fresh:
         part._schema_ready = True  # this plan owns the instance: no other caller reads it
     try:
@@ -111,6 +111,12 @@ def _rows(store: Any) -> list[dict[str, Any]]:
         for part in fresh:
             part._schema_ready = False
         return get_all_current(store, active_only=False)
+
+
+def _instances(store: Any) -> tuple[Any, ...]:
+    """*store* and every store instance it reads through: its primary and each replica."""
+    replicas = tuple(getattr(rep, "store", None) for rep in getattr(store, "_replicas", ()) or ())
+    return (store, getattr(store, "_primary", None), *replicas)
 
 
 def corpus_copies(cs: Iterable[Corpus]) -> tuple[list[dict[str, Any]], dict[str, list[Copy]]]:
