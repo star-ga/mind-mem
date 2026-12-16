@@ -239,7 +239,8 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
             return False, f"the undo journal of snapshot {snap_id} is unreadable; `mm wal-status {ws}` names it"
         written, why = heal_one(ws, snap_id)  # a sealed committed journal whose receipt never said applied
         if why:
-            return False, f"no pending undo for snapshot {snap_id}; {why}, so rollback refuses it until that is written"
+            again = f"once that file can be read and written, `mm apply-undo {ws} {snap_id}` completes it"  # heal_one again
+            return False, f"no pending undo for snapshot {snap_id}; {why}, so rollback refuses it until it reads applied; {again}"
         if written:
             advice = rollback_advice(ws, snap_id)
             return False, f"no pending undo for snapshot {snap_id}; its receipt was completed from its sealed journal ({advice})"

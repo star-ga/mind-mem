@@ -113,18 +113,19 @@ class WAL:
             return False
         return replay_legacy_entry(self, entry_id, entry_path, entry, target)
 
-    def replay(self) -> int:
+    def replay(self, *, full: bool = False) -> int:
         """Crash recovery, under the apply locks: settle the undo journals, then each pending per-op entry (strict rule).
 
         Returns the number of journals settled and entries closed. A refused
         entry is logged and stays pending, named, for ``mm wal-resolve``.
+        The receipt heal reads every snapshot when *full* (``mm wal-replay``), else the newest ones.
         """
         from .apply_undo import FAILED, replay_pending
         from .receipt_complete import heal_sealed_receipts
 
         self.notes: list[str] = []
         settled, still = replay_pending(self.workspace, self.notes)
-        healed, unhealed = heal_sealed_receipts(self.workspace, self.notes)  # a crash after the seal, before the receipt said applied
+        healed, unhealed = heal_sealed_receipts(self.workspace, self.notes, full=full)  # sealed, receipt not yet applied
         settled += healed
         self.unhealed = unhealed
         still = still + unhealed
@@ -209,5 +210,5 @@ def replay_reported(ws: str) -> int:
     failed = [note for note in wal.notes if note.startswith(FAILED)]
     for line in failed + [f"still pending: {why}" for why in wal.still]:
         print(f"  WAL: {line}", file=sys.stderr)
-    note_replay_failed(failed)
+    note_replay_failed(failed + [f"receipt of {why}" for why in wal.unhealed])  # the reply names each receipt it could not complete
     return replayed

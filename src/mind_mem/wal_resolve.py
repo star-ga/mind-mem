@@ -49,7 +49,7 @@ def wal_replay(ws: str) -> tuple[bool, str]:
     from .write_ahead_log import WAL
 
     wal = WAL(ws)
-    ok, replayed = _locked(ws, wal.replay)
+    ok, replayed = _locked(ws, lambda: wal.replay(full=True))  # every snapshot: "nothing is pending" is said only after all are read
     if not ok:
         return False, str(replayed)
     pending, unreadable = wal._scan()
@@ -59,11 +59,12 @@ def wal_replay(ws: str) -> tuple[bool, str]:
 
     left = len(journals(ws))
     notes = getattr(wal, "notes", ())
-    named = "".join(f"; {note}" for note in notes if "kept" in note or note.startswith(FAILED) or note.endswith(HEALED))  # kept, failed
+    named = "".join(f"; {note}" for note in notes if "kept" in note or note.startswith(FAILED) or HEALED in note)  # kept, failed, healed
     unhealed = list(getattr(wal, "unhealed", ()))
     if pending or unreadable or left or unhealed:
-        still = f"still pending: {pending} entry(ies), {left} undo journal(s), {unreadable} unreadable — see wal-status"
-        named += "".join(f"; {why}" for why in unhealed)  # a sealed apply whose receipt could not be completed
+        receipts = f"{len(unhealed)} receipt(s), " if unhealed else ""  # wal-status shows each receipt row too
+        still = f"still pending: {pending} entry(ies), {left} undo journal(s), {receipts}{unreadable} unreadable — see wal-status"
+        named += "".join(f"; {why}" for why in unhealed)  # a sealed apply whose receipt could not be completed, with its step
         return False, f"settled {replayed}{named}; {still}"
     if any(note.startswith(FAILED) for note in notes):  # closed, but not done: reported once, the next replay finds nothing
         return False, f"settled {replayed}{named}; nothing is pending"
@@ -93,8 +94,8 @@ def _target(ws: str, entry: dict[str, Any]) -> str:
     return target
 
 
-def wal_status(ws: str) -> list[dict[str, Any]]:
-    """Each pending entry and undo journal, with what differs. Reads only."""
+def wal_status(ws: str, *, receipts: bool = True) -> list[dict[str, Any]]:
+    """Each pending entry and undo journal, with what differs, then (*receipts*) each receipt the heal waits on. Reads only."""
     from .apply_writes import _digest, record_segments
     from .undo_journal import load, pending
     from .wal_legacy import _read_text, backup_of, differing
@@ -122,6 +123,10 @@ def wal_status(ws: str) -> list[dict[str, Any]]:
             continue
         rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": journal.status, "snapshot": journal.snap_id,
                      "door": journal.header.get("door", "apply"), "plan": _plan(ws, journal)})  # fmt: skip
+    if receipts:
+        from .receipt_complete import receipt_rows
+
+        rows.extend(receipt_rows(ws))
     return rows
 
 

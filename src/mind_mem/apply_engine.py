@@ -2173,7 +2173,7 @@ def _proposal_id_from_receipt(receipt_path):
             for line in fh:
                 if line.startswith("Proposal:"):
                     return line.split(":", 1)[1].strip()
-    except OSError:
+    except (OSError, ValueError):  # ValueError: bytes that are not UTF-8
         return None
     return None
 
@@ -2192,7 +2192,7 @@ def _receipt_result(receipt_path):
             for line in fh:
                 if line.startswith("Result:"):
                     result = line.split(":", 1)[1].strip()
-    except OSError:
+    except (OSError, ValueError):  # ValueError: bytes that are not UTF-8
         return None
     return result
 
@@ -2237,7 +2237,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
         return "APPLY_RECEIPT.md is not a regular file", None
     proposal_id = _proposal_id_from_receipt(receipt_path)
     if not proposal_id:
-        return "the receipt names no Proposal", None
+        return "the receipt names no Proposal, or is not UTF-8 text", None
     state = _receipt_result(receipt_path)
     if state != "applied":
         return f"receipt state is {state!r}, not 'applied'", None
@@ -2245,7 +2245,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
         with open(receipt_path, "r", encoding="utf-8") as fh:
             if any(line.startswith("RolledBack:") for line in fh):
                 return "the receipt records an earlier rollback", None
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         return f"receipt unreadable: {exc}", None
     proposal, _source = find_proposal(ws, proposal_id)
     if proposal is not None:

@@ -316,10 +316,13 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
         return None, f"{SEALED} is unreadable: {exc}"
     if not isinstance(data, dict) or data.get("version") != SEALED_VERSION or not isinstance(data.get("records"), list):
         return None, f"{SEALED} is not a version {SEALED_VERSION} apply journal"
-    records = {(str(r["where"]), str(r["block_id"])): Record(**r) for r in data["records"]}
-    header = dict(data.get("header") or {})
-    trails = {str(k): int(v) for k, v in (data.get("trails") or {}).items()}
-    return Journal(path, header, records, frozenset(data.get("created_files") or ()), str(data.get("status")), trails), ""
+    try:  # a record, header or trail of the wrong shape: unreadable, named, never raised into a replay
+        records = {(str(r["where"]), str(r["block_id"])): Record(**r) for r in data["records"]}
+        header = dict(data.get("header") or {})
+        trails = {str(k): int(v) for k, v in (data.get("trails") or {}).items()}
+        return Journal(path, header, records, frozenset(data.get("created_files") or ()), str(data.get("status")), trails), ""
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        return None, f"{SEALED} is not a version {SEALED_VERSION} apply journal ({exc.__class__.__name__}: {exc})"
 
 
 def mark_sealed(snap_dir: str, status: str) -> None:
