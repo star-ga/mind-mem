@@ -221,7 +221,7 @@ def _verify_bearer(
         return verify_token(headers, allow_unauthenticated=allow_unauthenticated), "anonymous", ()
 
     # 1. Admin token — fast path (checks env directly, not ContextVar)
-    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN")
+    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN") or None
     if admin is not None:
         import hmac
 
@@ -366,7 +366,7 @@ def _has_admin_scope(token: str | None, oidc_scopes: tuple[str, ...] = ()) -> bo
         return False
 
     # Static admin token match
-    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN")
+    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN") or None
     if admin is not None:
         import hmac
 
@@ -1585,16 +1585,10 @@ def run(
         raise ValueError("tls_client_ca requires tls_certfile: mutual TLS is a property of a TLS listener")
 
     local_anonymous_capability = _enforce_fail_closed(host, allow_unauthenticated_localhost)
-    if local_anonymous_capability is not None:
-        from mind_mem.read_authz import namespace_acl_configured
+    from mind_mem.acl_file import log_start_acl_events
+    from mind_mem.observability import get_logger as _get_logger
 
-        if namespace_acl_configured(_active_workspace(workspace)):
-            from mind_mem.observability import get_logger as _get_logger
-
-            _get_logger("rest").warning(
-                "anonymous_local_reads_refused_under_namespace_acl",
-                detail="a namespace ACL is configured and no authentication is; reads answer 403. Configure a token or API key.",
-            )
+    log_start_acl_events(_active_workspace(workspace), _get_logger("rest"), anonymous=local_anonymous_capability is not None)
     # N-13: create_app() has no view of the bind, so publish it here.
     os.environ[BIND_HOST_ENV] = host
 

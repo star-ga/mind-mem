@@ -200,20 +200,19 @@ def find_today_log(workspace: str) -> tuple[str | None, str]:
 
 
 def find_all_logs(workspace: str, days: int = 7) -> list[tuple[str, str]]:
-    """Find recent daily log files for batch scanning."""
+    """Find recent daily log files for batch scanning. Only a missing ``memory`` folder gives none: every other error raises."""
+    try:
+        with os.scandir(os.path.join(workspace, "memory")) as entries:
+            files = {entry.name: entry.path for entry in entries if entry.is_file()}
+    except FileNotFoundError:
+        return []
     logs: list[tuple[str, str]] = []
-    memory_dir = os.path.join(workspace, "memory")
-    if not os.path.isdir(memory_dir):
-        return logs
-
     cutoff = datetime.now()
-    for i in range(days):
+    for _ in range(days):
         date = cutoff.strftime("%Y-%m-%d")
-        path = os.path.join(memory_dir, f"{date}.md")
-        if os.path.isfile(path):
-            logs.append((path, date))
+        if f"{date}.md" in files:
+            logs.append((files[f"{date}.md"], date))
         cutoff = cutoff - timedelta(days=1)
-
     return logs
 
 
@@ -425,13 +424,14 @@ def land_signals(
     again from a fresh read. No stored signal is replaced, and every landed
     block is read back by its id before the call returns.
 
-    **Retries are told apart from new content.** A signal whose
-    :func:`signal_key` is already stored lands nothing and is reported in
-    ``SignalLanding.duplicates`` with the id that holds it. A signal that
-    shares only its opening words with a stored one is a new signal.
+    **Retries are told apart from new content.** A signal whose :func:`signal_key` is already
+    stored lands nothing and is reported in ``SignalLanding.duplicates`` with the id that holds
+    it. A signal that shares only its opening words with a stored one is a new signal.
     """
     signals_path = os.path.join(workspace, "intelligence", "SIGNALS.md")
-    if not os.path.isfile(signals_path):
+    try:  # no SIGNALS.md: nothing lands; every other stat error reaches the caller
+        os.stat(signals_path)
+    except FileNotFoundError:
         return SignalLanding()
 
     from .block_create import land_batch

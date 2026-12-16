@@ -16,10 +16,17 @@ Usage:
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
 import re
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from _typeshed import WriteableBuffer
 
 from .capture import CONFIDENCE_TO_PRIORITY, append_signals, extract_structure
 from .observability import get_logger, metrics
@@ -78,8 +85,96 @@ def _content_text(raw: object) -> str:
     return ""
 
 
+#: Bytes of a transcript that its dedup digest covers. Existing summary
+#: blocks carry digests of this prefix, so the width is part of the format:
+#: two transcripts that differ only after the first 64 KB have one digest,
+#: and the second is a dedup skip. A full-content digest would be a new field.
+DIGEST_PREFIX_BYTES = 65536
+
+
+def encodable_text(text: str) -> str:
+    """*text* as UTF-8 can write it: each lone surrogate becomes its escape (``\\ud800``).
+
+    A transcript line can hold a JSON-escaped lone surrogate, and a file name an
+    undecodable byte (``\\udcff`` after the file system decoding). Neither is a
+    character UTF-8 can encode, so a writer of either text raised. The escape is
+    the six characters the transcript itself holds and names the exact code
+    point; every other character stays. Text that already holds those six
+    characters reads the same after the write.
+    """
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def transcript_digest(data: bytes) -> str:
+    """The dedup digest of transcript bytes: SHA-256 of the first 64KB, 16 hex chars."""
+    return hashlib.sha256(data[:DIGEST_PREFIX_BYTES]).hexdigest()[:16]
+
+
+class _PrefixHashingReader(io.RawIOBase):
+    """A raw reader that passes a file's bytes on and hashes the first 64 KB that pass.
+
+    The first end of file ends the read: a text reader asks again after it, and
+    bytes a writer appends then would join a line the read already ended.
+    """
+
+    def __init__(self, source: io.RawIOBase) -> None:
+        super().__init__()
+        self._source = source
+        self._sha = hashlib.sha256()
+        self._hashed = 0
+        self._ended = False
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: WriteableBuffer) -> int:
+        if self._ended:
+            return 0
+        n = self._source.readinto(buffer)
+        if not n:
+            self._ended = True
+            return 0
+        if self._hashed < DIGEST_PREFIX_BYTES:
+            take = min(n, DIGEST_PREFIX_BYTES - self._hashed)
+            self._sha.update(memoryview(buffer)[:take])
+            self._hashed += take
+        return n
+
+    def digest(self) -> str:
+        """``transcript_digest`` of the bytes read so far; call it after the last line."""
+        return self._sha.hexdigest()[:16]
+
+
+def decode_transcript(stream: io.BufferedReader) -> io.TextIOWrapper:
+    """The text lines of a binary transcript *stream*: UTF-8, strict errors, universal newlines.
+
+    It is the decoding of ``open(path, "r", encoding="utf-8")``, and the one
+    decoding every reader of a transcript uses. Lines are decoded as they are
+    read: the file is never held in memory whole.
+    """
+    return io.TextIOWrapper(stream, encoding="utf-8", errors="strict", newline=None)
+
+
+def read_transcript(jsonl_path: str) -> tuple[list[dict], str]:
+    """Read a transcript ONCE: ``(messages, digest)`` of the same bytes.
+
+    One open, one forward pass that ends at the first end of file. Every
+    message comes from the bytes of that pass, and the digest is the
+    ``transcript_digest`` of the first 64 KB of the same bytes, taken after
+    the last line. A summary that parses the file and hashes it in two reads
+    can record a digest of content it never summarised when the file changes
+    in between. The digest covers only the first 64 KB
+    (``DIGEST_PREFIX_BYTES``): a change after that prefix keeps the digest.
+    """
+    with open(jsonl_path, "rb", buffering=0) as raw:
+        reader = _PrefixHashingReader(raw)
+        text = decode_transcript(io.BufferedReader(reader))
+        messages = _parse_lines(text, jsonl_path)
+        return messages, reader.digest()
+
+
 def parse_transcript(jsonl_path: str) -> list[dict]:
-    """Parse a JSONL transcript file into message dicts.
+    """Parse a JSONL transcript file into message dicts (the messages of ``read_transcript``).
 
     A conversational line stores its turn under ``message`` as an object
     (``{"role": ..., "content": ...}``), not as a string — reading only
@@ -94,50 +189,54 @@ def parse_transcript(jsonl_path: str) -> list[dict]:
     Returns:
         List of message dicts with role, content, and line number
     """
+    return read_transcript(jsonl_path)[0]
+
+
+def _parse_lines(lines: Iterable[str], jsonl_path: str) -> list[dict]:
+    """The messages of transcript *lines*; *jsonl_path* only names them in the log."""
     messages = []
     skipped = 0
-    with open(jsonl_path, "r", encoding="utf-8") as f:
-        for i, line in enumerate(f, 1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                msg = json.loads(line)
-            except json.JSONDecodeError:
-                skipped += 1
-                continue
-            if not isinstance(msg, dict):
-                skipped += 1
-                continue
+    for i, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            skipped += 1
+            continue
+        if not isinstance(msg, dict):
+            skipped += 1
+            continue
 
-            # Extract text content: top-level first, then the nested turn.
-            content = _content_text(msg.get("content"))
-            role = msg.get("role")
-            nested = msg.get("message")
-            if isinstance(nested, dict):
-                if not content:
-                    content = _content_text(nested)
-                if not isinstance(role, str) or not role:
-                    role = nested.get("role")
-            elif isinstance(nested, str) and not content:
-                content = nested
+        # Extract text content: top-level first, then the nested turn.
+        content = _content_text(msg.get("content"))
+        role = msg.get("role")
+        nested = msg.get("message")
+        if isinstance(nested, dict):
+            if not content:
+                content = _content_text(nested)
+            if not isinstance(role, str) or not role:
+                role = nested.get("role")
+        elif isinstance(nested, str) and not content:
+            content = nested
 
-            if content.strip():
-                if not isinstance(role, str) or not role:
-                    role = msg.get("type") if isinstance(msg.get("type"), str) else None
-                messages.append(
-                    {
-                        "line": i,
-                        "role": role or "unknown",
-                        "content": content.strip(),
-                    }
-                )
-            else:
-                # Lines with no readable text (tool calls, snapshots,
-                # attachments) are expected — count them so a transcript
-                # that yields nothing is visibly a parse miss, not a
-                # quiet success.
-                skipped += 1
+        if content.strip():
+            if not isinstance(role, str) or not role:
+                role = msg.get("type") if isinstance(msg.get("type"), str) else None
+            messages.append(
+                {
+                    "line": i,
+                    "role": encodable_text(role or "unknown"),
+                    "content": encodable_text(content.strip()),
+                }
+            )
+        else:
+            # Lines with no readable text (tool calls, snapshots,
+            # attachments) are expected — count them so a transcript
+            # that yields nothing is visibly a parse miss, not a
+            # quiet success.
+            skipped += 1
 
     _log.info("transcript_parsed", path=jsonl_path, messages=len(messages), skipped=skipped)
     return messages
@@ -153,7 +252,11 @@ def scan_transcript(jsonl_path: str, role_filter: str | None = None) -> list[dic
     Returns:
         List of signal dicts compatible with append_signals()
     """
-    messages = parse_transcript(jsonl_path)
+    return scan_messages(parse_transcript(jsonl_path), jsonl_path, role_filter)
+
+
+def scan_messages(messages: list[dict], jsonl_path: str, role_filter: str | None = None) -> list[dict]:
+    """The signals of parsed transcript *messages*; *jsonl_path* only names them in the log."""
     signals = []
 
     for msg in messages:
@@ -194,6 +297,12 @@ def scan_transcript(jsonl_path: str, role_filter: str | None = None) -> list[dic
     return signals
 
 
+def _walk_error(error: OSError) -> None:
+    """``os.walk`` hands over a folder it cannot list: a missing one is skipped, every other error raises."""
+    if not isinstance(error, FileNotFoundError):
+        raise error
+
+
 def find_recent_transcripts(days: int = 3) -> list[str]:
     """Find recent Claude Code transcript JSONL files.
 
@@ -211,17 +320,16 @@ def find_recent_transcripts(days: int = 3) -> list[str]:
 
     # Check ~/.claude/projects/
     claude_dir = os.path.expanduser("~/.claude/projects")
-    if os.path.isdir(claude_dir):
-        for root, dirs, files in os.walk(claude_dir):
-            for f in files:
-                if f.endswith(".jsonl"):
-                    path = os.path.join(root, f)
-                    try:
-                        mtime = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
-                        if mtime >= cutoff:
-                            paths.append((path, mtime))
-                    except OSError:
-                        pass
+    for root, dirs, files in os.walk(claude_dir, onerror=_walk_error):
+        for f in files:
+            if f.endswith(".jsonl"):
+                path = os.path.join(root, f)
+                try:
+                    mtime = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
+                    if mtime >= cutoff:
+                        paths.append((path, mtime))
+                except FileNotFoundError:
+                    continue  # removed after the walk listed it: not in the window; other errors reach the caller
 
     # Sort by modification time, newest first
     paths.sort(key=lambda x: x[1], reverse=True)
@@ -267,7 +375,7 @@ def main() -> None:
             total_written += written
 
         if signals:
-            print(f"\n{t_path}:")
+            print(f"\n{encodable_text(t_path)}:")
             for sig in signals[:5]:  # Show first 5
                 role_tag = f" [{sig.get('source_role', '?')}]" if sig.get("source_role") else ""
                 print(f"  [{sig['confidence']}] {sig['type']}{role_tag}: {sig['text'][:80]}...")

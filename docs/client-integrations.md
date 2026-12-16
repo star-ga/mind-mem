@@ -1226,11 +1226,15 @@ falling back to the current directory.
 ## Shared workspace policy
 
 All clients write to one workspace by default so memory is portable.
-To give a single client its own isolated namespace, pass
-`MIND_MEM_WORKSPACE` in its environment or (for JSON-config clients)
-edit the installed stanza to point elsewhere. The `NamespaceManager`
-then partitions queries by agent-id so concurrent writes from
-different clients don't cross-contaminate.
+An installed client starts the server over stdio, and a stdio session
+has no agent id: it is unbound, so the namespace ACL does not partition
+stdio clients by agent. Clients that share a workspace share its memory.
+The only isolation between stdio clients is a separate workspace: pass
+a different `MIND_MEM_WORKSPACE` in the client's environment or (for
+JSON-config clients) edit the installed stanza to point elsewhere. The
+measured reach of an unbound stdio session is the table in
+[docs/governance.md (L3)](governance.md#l3--inference-time). Per-agent
+namespaces apply only to an authenticated HTTP principal.
 
 ## Troubleshooting
 

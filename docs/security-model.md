@@ -21,11 +21,11 @@ Any applied proposal can be rolled back via `rollback_proposal`, providing recov
 
 ## Access Control
 
-### Agent ID Filtering
-Recall supports `agent_id` parameter for namespace-based access control. Each agent sees only its authorized blocks.
+### Namespace Access Control
+No MCP tool takes a namespace identity from the caller: `recall` has no `agent_id` parameter. The namespace ACL applies only to the verified principal of an authenticated HTTP request. A stdio session is unbound: it has no token and no bound principal. The namespace ACL does not restrict it, and stdio gives no isolation between sessions or agents. The measured reach of an unbound stdio session is the table in [docs/governance.md (L3)](governance.md#l3--inference-time).
 
 ### Workspace Isolation
-Each workspace is a self-contained directory. Multiple workspaces can run independently without interference.
+Each workspace is a self-contained directory. Multiple workspaces can run independently without interference. On stdio, a separate workspace is the only isolation between clients.
 
 ## Audit Trail
 

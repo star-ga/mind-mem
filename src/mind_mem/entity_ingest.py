@@ -134,10 +134,11 @@ def load_existing_entities(workspace: str) -> dict[str, set[str]]:
     }
 
     entities_dir = os.path.join(workspace, "entities")
-    if not os.path.isdir(entities_dir):
+    try:
+        names = os.listdir(entities_dir)
+    except FileNotFoundError:  # no entities folder: none exist; every other error reaches the caller
         return entities
-
-    for fname in os.listdir(entities_dir):
+    for fname in names:
         if not fname.endswith(".md"):
             continue
         fpath = os.path.join(entities_dir, fname)
