@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2013 | **Est. tokens:** ~5,681,195
-**Generated:** 2026-12-16 09:14 UTC
+**Files:** 2013 | **Est. tokens:** ~5,681,391
+**Generated:** 2026-12-16 09:32 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 314 | ~1,229,904 |
+| `src/mind_mem/` | 314 | ~1,230,065 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 953 | ~2,655,876 |
+| `tests/` | 953 | ~2,655,911 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1087,7 +1087,7 @@
 - `project_key.py` (~3203 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `project_profile.py` (~1681 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `proposal_sink.py` (~2604 tok, huge) — The one writer of a staged governance proposal's proposer stamp.
-- `proposal_status.py` (~1451 tok, large) — # Copyright 2026 STARGA, Inc.
+- `proposal_status.py` (~1568 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `protection.py` (~2372 tok, huge) — Runtime protection layer for mind-mem (v3.3.0+).
 - `provenance_class.py` (~2682 tok, huge) — Provenance class — the FIFTH deterministic component of the validity gate.
 - `py.typed` (~0 tok, tiny)
@@ -1140,7 +1140,7 @@
 - `review_queue.py` (~2612 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_render.py` (~1836 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_session.py` (~1739 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `rollback_door.py` (~1254 tok, large) — # Copyright 2026 STARGA, Inc.
+- `rollback_door.py` (~1298 tok, large) — # Copyright 2026 STARGA, Inc.
 - `rollback_finish.py` (~3073 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_rows.py` (~3007 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_undo.py` (~1431 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2242,7 +2242,7 @@
 - `test_undo_named_commands_more.py` (~1697 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_named_commands_run.py` (~2002 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_operator_steps.py` (~3029 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_reason_and_close_carried.py` (~1508 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_undo_reason_and_close_carried.py` (~1543 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_reply_defaults_pinned.py` (~2902 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_reply_names_working_command.py` (~4692 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_reply_rollback_works.py` (~1978 tok, huge) — # Copyright 2026 STARGA, Inc.

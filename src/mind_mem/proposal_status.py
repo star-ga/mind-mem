@@ -18,6 +18,9 @@ import sys
 from .mind_filelock import FileLock, LockTimeout
 
 _LINE_END = re.compile("\r\n|[\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]")  # the ends of line of ``str.splitlines`` and of a text-mode read
+#: The same without a lone CR: a status writer refuses a CR in a reason (the proposal sink), so only the other separators are
+#: one line end here. A door whose free text must not be refused (the rollback) turns every line end into LF first.
+_REASON_END = re.compile("\r\n|[\v\f\x1c\x1d\x1e\x85\u2028\u2029]")
 
 
 def _sanitize_reason_for_markdown(reason: str) -> str:
@@ -28,7 +31,7 @@ def _sanitize_reason_for_markdown(reason: str) -> str:
     terminate the block early (``[TYPE-id]``) or inject new headers
     / block-quotes that could mimic a status change.
     """
-    normalized = _LINE_END.sub("\n", reason)  # every separator a reader honours, so none can start a line it does not see
+    normalized = _REASON_END.sub("\n", reason)  # every separator a reader honours but a lone CR (the writer refuses it)
     out_lines = []
     for ln in normalized.split("\n"):
         if re.match(r"^\[[A-Z]+-[^\]]+\]", ln):
@@ -48,12 +51,17 @@ def _sanitize_reason_for_markdown(reason: str) -> str:
     return "\n".join(out_lines)
 
 
+def line_ends_as_lf(text: object) -> str:
+    """*text* with every line end a reader honours (:data:`_LINE_END`) as one LF."""
+    return _LINE_END.sub("\n", str(text))
+
+
 def continued(text: object) -> str:
     """*text* as one field of a receipt: every line after the first is indented, so free text never starts a field at column 0.
 
     A line end of any kind (:data:`_LINE_END`) counts, because a reader of the receipt honours every one of them.
     """
-    return "\n  ".join(_LINE_END.sub("\n", str(text)).split("\n"))
+    return "\n  ".join(line_ends_as_lf(text).split("\n"))
 
 
 def _proposal_status_line(lines, proposal_id):

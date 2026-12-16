@@ -29,7 +29,17 @@ from mind_mem.apply_engine import _sanitize_reason_for_markdown
 from mind_mem.compaction import cleanup_snapshots
 from mind_mem.mcp.tools import governance
 
-SEPARATORS = ["\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
+SEPARATORS = [
+    "\r\n",  # a lone CR is refused by the status writer (test_proposal_rewrite); the rollback door turns it into LF
+    "\v",
+    "\f",
+    "\x1c",
+    "\x1d",
+    "\x1e",
+    "\x85",
+    " ",
+    " ",
+]
 
 
 @pytest.mark.parametrize("sep", SEPARATORS)

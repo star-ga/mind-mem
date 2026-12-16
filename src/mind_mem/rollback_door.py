@@ -63,7 +63,9 @@ def _post_checks(ws: str, receipt_ts: str) -> bool:
 def rollback_outcome(ws: str, receipt_ts: str, reason: str = "", strict: bool = False) -> tuple[bool, bool]:
     """``apply_engine.rollback`` as ``(ok, restored)``, under both apply locks: *restored* says the records were put back."""
     from .apply_state import holding_apply_locks
+    from .proposal_status import line_ends_as_lf
 
+    reason = line_ends_as_lf(reason)  # a CR in a rollback's reason is a line end, not a refusal of the proposal's status write
     outcome: list[tuple[bool, bool]] = []
 
     @holding_apply_locks

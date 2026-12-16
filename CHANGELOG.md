@@ -136,6 +136,10 @@ All notable changes to MIND-Mem are documented in this file.
   that a REST request imported first, so later delete tests read "cannot open
   postgresql://..." only when run after it. The module loads before the stub,
   and a check fails any test that leaves a stub bound.
+- A rollback reason with a lone carriage return is turned into a line end by the
+  rollback door, and the status writer keeps refusing a carriage return in a
+  reason (as for every other door); the rollback no longer loses its status
+  line to that refusal.
 - A rollback reason with a lone carriage return (or a vertical tab, form feed,
   `\x1c` to `\x1e`, `\x85`, `\u2028` or `\u2029`) added a status line at
   column 0: `rollback` returned success, but the proposal then read `applied`.
