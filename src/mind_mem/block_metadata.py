@@ -15,6 +15,7 @@ import math
 import os
 import sqlite3
 import threading
+import weakref
 from datetime import datetime, timezone
 
 from .block_provenance import PROVENANCE_FIELDS, clean_provenance_value
@@ -156,6 +157,8 @@ class BlockMetadataManager:
         self.db_path = db_path
         self._ensure_store_dir(db_path)
         self._conn_mgr = ConnectionManager(db_path)
+        # Dropped without close(): close now, not at the cyclic collection a sqlite3.Connection waits for; never at exit.
+        weakref.finalize(self, self._conn_mgr.close).atexit = False  # type: ignore[misc]  # typeshed lists no setter
         self._lock = threading.RLock()
         self._ensure_table()
 
@@ -163,15 +166,11 @@ class BlockMetadataManager:
     def _ensure_store_dir(db_path: str) -> None:
         """Create the store's directory on first use.
 
-        ``init_workspace`` scaffolds :data:`BLOCK_META_DIR` for new
-        workspaces, but no existing workspace will ever be re-inited, and
-        every caller of this manager used to require the directory to
-        already exist -- so on every workspace ever created the store was
-        absent, the manager was never built, and ``record_access`` /
-        ``evolve_keywords`` never ran once. Creating it here, at the layer
-        that owns the file, is the same pattern ``sqlite_index._connect``
-        and ``extraction_feedback._save`` already use for their own state
-        directories.
+        ``init_workspace`` scaffolds :data:`BLOCK_META_DIR` for new workspaces, but no existing workspace will ever be
+        re-inited, and every caller of this manager used to require the directory to already exist -- so on every
+        workspace ever created the store was absent, the manager was never built, and ``record_access`` /
+        ``evolve_keywords`` never ran once. Creating it here, at the layer that owns the file, is the same pattern
+        ``sqlite_index._connect`` and ``extraction_feedback._save`` already use for their own state directories.
 
         Degrades silently on an unwritable path: the rest of this manager
         answers neutrally when the DB is unavailable, and a constructor
