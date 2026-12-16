@@ -91,3 +91,32 @@ def test_recall_leaves_no_descriptor_on_its_block_metadata_store(tmp_path, colle
         assert os.path.isfile(os.path.join(ws, ".mind-mem", "block_meta.db")), "positive control: no block metadata store"
         left = _open_on(os.path.join(ws, ".mind-mem", "block_meta.db"))
         assert left == [], f"recall {i} left {len(left)} descriptor(s) on its block metadata store: {left}"
+
+
+_EXIT_SCRIPT = """
+import sys, threading, time
+sys.path.insert(0, sys.argv[2])
+from mind_mem.connection_manager import ConnectionManager
+mgr = ConnectionManager(sys.argv[1])
+held = threading.Event()
+def reader():
+    with mgr.read_connection():
+        held.set()
+        time.sleep(60)
+threading.Thread(target=reader, daemon=True).start()
+held.wait(30)
+print(time.monotonic(), flush=True)
+"""
+
+
+def test_exit_never_waits_on_a_reader_that_still_holds_its_connection(tmp_path) -> None:
+    """Exit keeps its old path: the drop finalizer is not run at exit, so a long query in flight never delays the exit."""
+    import subprocess
+    import time
+
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+    done = subprocess.run([sys.executable, "-c", _EXIT_SCRIPT, str(tmp_path / "z.db"), src], capture_output=True, text=True, timeout=120)
+    ended = time.monotonic()
+    assert done.returncode == 0 and done.stdout.strip(), done.stderr[-2000:]
+    exit_took = ended - float(done.stdout.split()[-1])
+    assert exit_took < 1.5, f"the exit waited {exit_took:.2f} s on a connection a reader still held"
