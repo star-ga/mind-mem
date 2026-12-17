@@ -1,0 +1,277 @@
+{
+ "contract": "memory-contract-v1",
+ "description": "Shared parity corpus: blocks, typed edges with provenance, f32 vectors with stable u64 ids, and a filter set.",
+ "vector_dimension": 4,
+ "blocks": [
+  {
+   "id": "D-20261024-001",
+   "vector_id": 1,
+   "statement": "Memory contract block aardvark.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "D-20261024-002",
+   "vector_id": 2,
+   "statement": "Memory contract block bison.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "D-20261024-003",
+   "vector_id": 3,
+   "statement": "Memory contract block cheetah.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "D-20261024-004",
+   "vector_id": 4,
+   "statement": "Memory contract block dingo.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "D-20261024-005",
+   "vector_id": 5,
+   "statement": "Memory contract block egret.",
+   "status": "superseded",
+   "tags": "memory-contract",
+   "vector": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "D-20261024-006",
+   "vector_id": 6,
+   "statement": "Memory contract block ferret.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    1.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "D-20261024-007",
+   "vector_id": 7,
+   "statement": "Memory contract block gecko.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "id": "D-20261024-008",
+   "vector_id": 8,
+   "statement": "Memory contract block heron.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    2.0,
+    0.0,
+    3.0,
+    1.0
+   ]
+  },
+  {
+   "id": "D-20261024-009",
+   "vector_id": 9,
+   "statement": "Memory contract block ibis.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    0.0,
+    0.0,
+    100.0,
+    1.0
+   ]
+  },
+  {
+   "id": "D-20261024-010",
+   "vector_id": 10,
+   "statement": "Memory contract block jackal.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    0.0,
+    0.0,
+    101.0,
+    1.0
+   ]
+  },
+  {
+   "id": "D-20261024-011",
+   "vector_id": 11,
+   "statement": "Memory contract block koala.",
+   "status": "superseded",
+   "tags": "memory-contract",
+   "vector": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "id": "D-20261024-012",
+   "vector_id": 12,
+   "statement": "Memory contract block lemur.",
+   "status": "active",
+   "tags": "memory-contract",
+   "vector": [
+    0.0,
+    0.0,
+    0.0,
+    2.0
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "subject": "alpha",
+   "predicate": "depends_on",
+   "object": "beta",
+   "provenance": "D-20261024-001"
+  },
+  {
+   "subject": "alpha",
+   "predicate": "depends_on",
+   "object": "beta",
+   "provenance": "D-20261024-002"
+  },
+  {
+   "subject": "beta",
+   "predicate": "part_of",
+   "object": "gamma",
+   "provenance": "D-20261024-003"
+  },
+  {
+   "subject": "gamma",
+   "predicate": "supports",
+   "object": "alpha",
+   "provenance": "D-20261024-004"
+  },
+  {
+   "subject": "delta",
+   "predicate": "contradicts",
+   "object": "alpha",
+   "provenance": "D-20261024-006"
+  },
+  {
+   "subject": "epsilon",
+   "predicate": "derived_from",
+   "object": "delta",
+   "provenance": "D-20261024-007"
+  },
+  {
+   "subject": "beta",
+   "predicate": "related_to",
+   "object": "delta",
+   "provenance": "D-20261024-009"
+  },
+  {
+   "subject": "gamma",
+   "predicate": "refines",
+   "object": "epsilon",
+   "provenance": "D-20261024-012"
+  }
+ ],
+ "filters": {
+  "active": {
+   "status": [
+    "active"
+   ]
+  }
+ },
+ "queries": [
+  {
+   "name": "exact-ties",
+   "vector": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "k": 4,
+   "filter": "active"
+  },
+  {
+   "name": "filtered-axis",
+   "vector": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "k": 3,
+   "filter": "active"
+  },
+  {
+   "name": "near-ties",
+   "vector": [
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "k": 3,
+   "filter": "active"
+  },
+  {
+   "name": "filter-before-admission",
+   "vector": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "k": 2,
+   "filter": "active"
+  },
+  {
+   "name": "mixed",
+   "vector": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "k": 5,
+   "filter": "active"
+  }
+ ]
+}

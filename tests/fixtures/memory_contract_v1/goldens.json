@@ -1,0 +1,56 @@
+{
+  "adjacency_sha256": "211cdbed6054e1239af051788ac7388a1021359bea1f5758c651218fd2b376f1",
+  "blocks": {
+    "D-20261024-001": "3dcd7b45268b358046165b06bede47fdf6eb3bea42a49550dadc33f73045b9c8",
+    "D-20261024-002": "6e1ff429999670fa8ad03beb3c9501b8aa8bb9a91f6a3cff3ab57cda8a77cf67",
+    "D-20261024-003": "a0eb920d6e4a36a7cc53c0b04616973d97717ce6a9b50f95bb17b88d7f2d82f1",
+    "D-20261024-004": "32e8b89f78becd79db630d2dcdfb7d66bdb641f041813c27a651c6b1ba0cfc47",
+    "D-20261024-005": "b7d05078213b34047af60ab6cb20a24771387ad51552d348c32f06b7122205c5",
+    "D-20261024-006": "5e0370b75aca2f42c621784c21261c8c6f9af3b6bada320fb3c088249cf9b1dc",
+    "D-20261024-007": "f70aaa1c53f517cdfa57c20ef1c5f3477e0bb7786b92cea80574d4cea58167a0",
+    "D-20261024-008": "8a542c3ac425a0185bf962cd576a4e05b6cccefd6c75605022e4baf99438e416",
+    "D-20261024-009": "9f0759de8a5cfb68fdb8fdf3394f60d9acccdb350e3939bf6d3ceda2f1d6d7a6",
+    "D-20261024-010": "b3b7fbf8dba4e437b7b9d66bb6f419a5d8e08f88f8e2caa07b7be6274815bf31",
+    "D-20261024-011": "fa597642b47ffdd85f8f3de9c1c7b2eb2909d1b0f97a9b53ecf54057f89b26b2",
+    "D-20261024-012": "416a88fd66afb32c43df78b396dadbc2bdb5da96876c3b6b37bac54f8e4fe4b1"
+  },
+  "comparator": "cosine-f64 desc, stable id asc on ties, filter before admission",
+  "contract": "memory-contract-v1",
+  "corpus_sha256": "75bce457a43eac01267b0782bbb194c8ad50bb8e61708a1fd0e58b914c181761",
+  "topk": {
+    "exact-ties": [
+      1,
+      2,
+      3,
+      6
+    ],
+    "filter-before-admission": [
+      12,
+      8
+    ],
+    "filtered-axis": [
+      4,
+      6,
+      1
+    ],
+    "mixed": [
+      8,
+      6,
+      9,
+      10,
+      1
+    ],
+    "near-ties": [
+      7,
+      10,
+      9
+    ]
+  },
+  "topk_sha256": {
+    "exact-ties": "f0c87e161195179bed940aedf9a8920cec8611f65680bfa10819806bc9d0ff49",
+    "filter-before-admission": "6d3d6b3911bb725d586f8389d8bd1f2acedefbd8c0a1ba87cc1ebd023df46201",
+    "filtered-axis": "23aab3680bf1476220573da03dc153f233aa26f303338b37f37b890529c9d3ca",
+    "mixed": "50213b8fa3913ab7218744674606766b61d291ae9adb01b531a1a9824598b939",
+    "near-ties": "67d8ddfbe62a3de673a39611e7e52d599fb29404852e868a09eaa026d1dc1d03"
+  }
+}

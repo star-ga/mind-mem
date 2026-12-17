@@ -20,6 +20,7 @@ or dropped fails this page instead of silently outdating it.
 | Dependency Review | `dependency-review.yml` | PR | Checks dependency security on incoming changes |
 | Docs | `docs.yml` | push to `main` / PR touching `docs/**`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`; manual | Documentation validation |
 | Label Sync | `label-sync.yml` | push to `main` touching `.github/labels.yml`; manual | Syncs repo labels from the checked-in definition |
+| Memory contract | `memory-contract.yml` | push to `main`, PR to `main` | Memory contract v1: the reference reproduces the frozen goldens and this repository reproduces them byte for byte on x86-64 and ARM64; on a PR, a MIND engine or port change passes only when that gate holds before and after |
 | pr-review | `pr-review.yml` | PR opened, synchronized, reopened or edited (same-repo branches only; Dependabot skipped) | Posts an automated review comment and fails if the diff, new file names, commit messages, title or body carry private or attribution text; fails closed when the leak list is unavailable |
 | Public-text gates | `public-text-gates.yml` | push to `main`, PR to `main` | Runs `scripts/public_text_gates.py` over every tracked text file; a push to the home repository fails when the private-name list secret is missing |
 | Red Team Audit | `red-team.yml` | tag push (`v*`) | Adversarial `petri-audit` sweep before a tag is promoted |

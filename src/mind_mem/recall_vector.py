@@ -60,6 +60,7 @@ from .recall import (
     get_excerpt,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .topk_order import topk_key
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 _log = get_logger("recall_vector")
@@ -1629,7 +1630,7 @@ class VectorBackend(RecallBackend):
             query_emb = self.embed([query])[0]
 
         # Compute similarity scores
-        results = []
+        ranked: list[tuple[float, dict[str, Any]]] = []
         # Missing status and explicit inactivity are different observations.
         # Both remain withheld, but a legacy index cannot prove status at all;
         # that loss of evidence must be carried to the caller.
@@ -1679,10 +1680,9 @@ class VectorBackend(RecallBackend):
                 result_item["DiaID"] = block["DiaID"]
             if block.get("Date") or block.get("date"):
                 result_item["Date"] = block.get("Date") or block.get("date")
-            results.append(result_item)
+            ranked.append((score, result_item))
 
-        # Sort by score descending
-        results.sort(key=lambda r: r["score"], reverse=True)
+        results = [item for _, item in sorted(ranked, key=lambda p: topk_key(p[0], str(p[1]["_id"])))]
         if dropped_absent and self.last_index_diagnostic == "legacy_list_shape":
             from .hybrid_recall import RecallResults
 

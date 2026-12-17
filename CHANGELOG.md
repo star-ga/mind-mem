@@ -27,6 +27,12 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Memory contract v1 parity corpus and gates (`docs/memory-contract-v1.md`): a
+  shared corpus with goldens frozen from an independent double-precision
+  reference, a gate that checks `mm recall`, the graph query API and the local
+  vector backend against them byte for byte (crashed or zero-match legs report
+  `unverified`), a CI job that runs it on x86-64 and ARM64, and a swap guard
+  that fails a MIND engine or port change unless the gate holds before and after.
 - Pinecone and Weaviate endpoint migration imports for `mm import`
   (`--from pinecone|weaviate --endpoint URL --collection NAME`). Both readers are
   read-only and bounded (request count, record count, per-response and total bytes,
@@ -135,6 +141,10 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The local vector backend ordered tied scores by index position and sorted on
+  the score after rounding it to four decimals. It now sorts on the raw score
+  with ascending block id on ties (`mind_mem.topk_order.topk_key`), so the
+  order no longer depends on how the index was built.
 - `mm import` under a `required` provenance policy: the importer now hands
   the write gate the same four fields it stamps on every block (ActorId,
   ActorRole, ToolId, Purpose), so a policy that names those four lets the

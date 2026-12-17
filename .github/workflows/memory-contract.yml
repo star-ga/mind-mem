@@ -1,0 +1,60 @@
+name: Memory contract
+
+# Group U of the roadmap. U.2: this repository reproduces the frozen goldens of
+# the shared parity corpus, byte for byte, on x86-64 and on ARM64. U.4: a change
+# that swaps a Python leg for a MIND engine, or moves a Pure-MIND port unit,
+# passes only when U.2 holds both before and after it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    # One row per architecture the contract measures. Both rows are required:
+    # the goldens are produced once by the double-precision reference and must
+    # be reproduced bit for bit on each.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Reference reproduces the frozen goldens
+        run: python3 scripts/memory_contract_reference.py --check
+      - name: This repository reproduces the goldens (U.2)
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: python3 scripts/memory_contract_gate.py --source src
+
+  swap-guard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          # The guard checks out the base commit beside the head.
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Migration behind parity (U.4)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/memory_contract_swap_guard.py --base "$BASE" --head "$HEAD_SHA"
