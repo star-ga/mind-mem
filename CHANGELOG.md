@@ -27,6 +27,12 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Package surface gate (`scripts/package_surface.py`): the release job builds
+  the sdist and the wheel and fails when their entry points, MCP tools,
+  dependencies, install hooks, network hosts, subprocess targets, dynamic
+  execution, encoded blobs or vendored files differ from the reviewed
+  allow-list `security/package-surface.json`. Releases now also carry a
+  `SHA256SUMS` file written and verified by `scripts/release_checksums.py`.
 - Memory contract v1 parity corpus and gates (`docs/memory-contract-v1.md`): a
   shared corpus with goldens frozen from an independent double-precision
   reference, a gate that checks `mm recall`, the graph query API and the local

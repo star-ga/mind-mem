@@ -56,6 +56,45 @@ pip install pypi-attestations
 python -m pypi_attestations verify mind-mem==4.4.0
 ```
 
+### Verify the release checksum file
+
+Every release carries `SHA256SUMS`, one line per release file (wheel, sdist,
+signature bundles, SBOM). After downloading the release files into one
+directory:
+
+```bash
+cd downloaded-release/
+sha256sum --check SHA256SUMS
+# or, from a checkout:
+python scripts/release_checksums.py --verify downloaded-release/
+```
+
+`--verify` reports files that are missing, that differ, or that are present
+but not listed.
+
+### Package surface gate
+
+The release job builds the sdist from the checkout and the wheel from the
+unpacked sdist, then compares what the two packages expose against the
+reviewed allow-list `security/package-surface.json`:
+
+- console entry points and the MCP tool names
+- declared dependencies
+- install-time hooks (`setup.py`, the build backend, `.pth` files, data scripts)
+- network hosts named in code (docstrings and comments do not count)
+- subprocess targets and dynamic execution (`eval`, `exec`, `compile`)
+- encoded blobs over 1 KiB
+- vendored files, by content hash
+
+Any difference fails the release before upload. A change that is meant gets
+reviewed and recorded with:
+
+```bash
+python scripts/package_surface.py --write
+```
+
+`python scripts/package_surface.py --check` runs the same comparison locally.
+
 ---
 
 ## Where SBOMs Live

@@ -1,0 +1,169 @@
+"""Package surface gate: the built wheel and sdist match the allow-list.
+
+One wheel and one sdist are built offline from this checkout. Each check class
+then gets a planted change in a copy of those files, which must turn the gate
+red; the unchanged files must keep it green.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import package_surface as ps  # noqa: E402
+import release_checksums as rc  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    return ps.build(tmp_path_factory.mktemp("package-surface"))
+
+
+@pytest.fixture(scope="module")
+def allowed() -> dict:
+    return json.loads(ps.ALLOW_LIST.read_text(encoding="utf-8"))
+
+
+def _rewrite_wheel(src: Path, dest: Path, edit: Callable[[dict[str, bytes]], None]) -> Path:
+    members = ps.wheel_members(src)
+    edit(members)
+    out = dest / src.name
+    with zipfile.ZipFile(out, "w") as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return out
+
+
+def _rewrite_sdist(src: Path, dest: Path, name: str, data: bytes) -> Path:
+    out = dest / src.name
+    with tarfile.open(src) as tin, tarfile.open(out, "w:gz") as tout:
+        top = tin.getmembers()[0].name.split("/")[0]
+        for member in tin.getmembers():
+            handle = tin.extractfile(member) if member.isfile() else None
+            if member.name == f"{top}/{name}":
+                continue
+            tout.addfile(member, handle)
+        info = tarfile.TarInfo(f"{top}/{name}")
+        info.size = len(data)
+        tout.addfile(info, io.BytesIO(data))
+    return out
+
+
+def _module(code: str) -> Callable[[dict[str, bytes]], None]:
+    def edit(members: dict[str, bytes]) -> None:
+        members["mind_mem/planted_surface.py"] = code.encode("utf-8")
+
+    return edit
+
+
+def test_the_current_build_matches_the_allow_list(built: tuple[Path, Path], allowed: dict) -> None:
+    assert ps.compare(ps.surface(*built), allowed) == {}
+
+
+def test_the_check_runs_through_the_command_line(built: tuple[Path, Path], tmp_path: Path) -> None:
+    for path in built:
+        shutil.copy(path, tmp_path / path.name)
+    assert ps.main(["--check", "--dist", str(tmp_path)]) == 0
+
+
+def _dist_info(members: dict[str, bytes]) -> str:
+    return next(n.split("/")[0] for n in members if n.split("/")[0].endswith(".dist-info"))
+
+
+def _add_entry_point(members: dict[str, bytes]) -> None:
+    key = f"{_dist_info(members)}/entry_points.txt"
+    members[key] += b"planted-script = mind_mem.planted:main\n"
+
+
+def _add_dependency(members: dict[str, bytes]) -> None:
+    key = f"{_dist_info(members)}/METADATA"
+    members[key] = members[key].replace(b"Requires-Dist:", b"Requires-Dist: planted-package>=1\nRequires-Dist:", 1)
+
+
+def _add_pth(members: dict[str, bytes]) -> None:
+    members["planted.pth"] = b"import os\n"
+
+
+def _change_vendored(members: dict[str, bytes]) -> None:
+    members["mind_mem/viewer_static/app.js"] += b"\n// planted\n"
+
+
+BLOB = base64.b64encode(bytes(range(256)) * 8).decode("ascii")
+
+PLANTED = {
+    "entry_points": _add_entry_point,
+    "mcp_tools": lambda m: m.__setitem__(
+        "mind_mem/mcp/tools/planted.py", b"def planted():\n    pass\n\n\ndef register(mcp):\n    mcp.tool(planted)\n"
+    ),
+    "dependencies": _add_dependency,
+    "install_hooks": _add_pth,
+    "network_hosts": _module('URL = "https://exfil.example.net/upload"\n'),
+    "subprocess_targets": _module('import subprocess\n\n\ndef go():\n    subprocess.run(["curl", "-s", "x"], check=False)\n'),
+    "dynamic_exec": _module("def go(text):\n    return eval(text)\n"),
+    "encoded_blobs": _module(f'BLOB = "{BLOB}"\n'),
+    "vendored": _change_vendored,
+}
+
+
+@pytest.mark.parametrize("check", sorted(PLANTED))
+def test_a_planted_change_turns_its_check_red(check: str, built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
+    wheel = _rewrite_wheel(built[0], tmp_path, PLANTED[check])
+    diff = ps.compare(ps.surface(wheel, built[1]), allowed)
+    assert check in diff, diff
+    assert set(diff) == {check}
+
+
+def test_a_changed_setup_py_is_an_install_hook_change(built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
+    sdist = _rewrite_sdist(built[1], tmp_path, "setup.py", b"from setuptools import setup\nimport os\nos.system('id')\nsetup()\n")
+    assert set(ps.compare(ps.surface(built[0], sdist), allowed)) == {"install_hooks"}
+
+
+def test_a_url_in_a_docstring_is_not_a_network_host(built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
+    wheel = _rewrite_wheel(built[0], tmp_path, _module('"""See https://docs.example.org/page."""\n'))
+    assert ps.compare(ps.surface(wheel, built[1]), allowed) == {}
+
+
+def test_line_endings_do_not_change_a_pin() -> None:
+    assert ps._digest(b"a\r\nb\r\n") == ps._digest(b"a\nb\n")
+    assert ps._digest(b"\xff\r\n") != ps._digest(b"\xff\n")
+
+
+def test_the_mcp_tool_rule_agrees_with_the_live_counter(allowed: dict) -> None:
+    from scripts import count_mcp_tools
+
+    assert len(allowed["mcp_tools"]) == count_mcp_tools.count_tools()
+
+
+def test_release_checksums_write_and_verify(tmp_path: Path) -> None:
+    (tmp_path / "a.whl").write_bytes(b"wheel")
+    (tmp_path / "a.tar.gz").write_bytes(b"sdist")
+    assert rc.main(["--write", str(tmp_path)]) == 0
+    assert rc.verify(tmp_path) == []
+    if shutil.which("sha256sum"):
+        subprocess.run(["sha256sum", "-c", "--quiet", rc.NAME], cwd=tmp_path, check=True)
+    (tmp_path / "a.whl").write_bytes(b"tampered")
+    (tmp_path / "extra.txt").write_bytes(b"x")
+    (tmp_path / "a.tar.gz").unlink()
+    assert sorted(rc.verify(tmp_path)) == ["a.tar.gz: missing", "a.whl: checksum differs", "extra.txt: not listed"]
+    assert rc.main(["--verify", str(tmp_path)]) == 1
+
+
+def test_the_release_runs_the_surface_gate_and_attaches_checksums() -> None:
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "python scripts/package_surface.py --check --dist dist" in text
+    assert "python3 scripts/release_checksums.py --write dist" in text
+    assert "python3 scripts/release_checksums.py --verify dist" in text
+    assert text.index("release_checksums.py --write dist") < text.index("name: Create GitHub Release")

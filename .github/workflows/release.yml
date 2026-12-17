@@ -290,6 +290,12 @@ jobs:
         # see after an install with zero checked files.
         run: python scripts/check_built_integrity.py --dist dist --source-root src
 
+      - name: Package surface gate
+        # The built wheel and sdist must match security/package-surface.json:
+        # entry points, MCP tools, dependencies, install hooks, network hosts,
+        # subprocess targets, dynamic exec, encoded blobs and vendored files.
+        run: python scripts/package_surface.py --check --dist dist
+
       - name: Upload dist artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -463,6 +469,15 @@ jobs:
           print("SBOM is bound to the downloaded signed wheel")
           PY
 
+      - name: Write the release checksum file
+        # dist/SHA256SUMS lists every file attached below (wheel, sdist, their
+        # signature bundles and the SBOM); `sha256sum -c SHA256SUMS` checks a
+        # download. The SBOM moves into dist/ so one glob attaches everything.
+        run: |
+          mv sbom.cdx.json dist/sbom.cdx.json
+          python3 scripts/release_checksums.py --write dist
+          python3 scripts/release_checksums.py --verify dist
+
       - name: Create GitHub Release
         # v3.7.0 M9: dropped ``libmindmem.so`` from the file list. The
         # MIND kernel is built by ``mindc`` (STARGA's internal toolchain)
@@ -485,7 +500,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/*
-            sbom.cdx.json
 
   # ── Post-publish proof: install the released version from the index ──────────
   # (h) Every gate above this line reasons about the tree, the tag or the API.
