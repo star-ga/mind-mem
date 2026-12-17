@@ -77,15 +77,21 @@ class PairedSummary:
         }
 
 
-def mcnemar_exact(memory_only: int, control_only: int) -> Fraction:
-    """Two-sided exact McNemar p-value over the discordant pairs."""
+def _discordant_total(memory_only: int, control_only: int) -> int:
+    """The discordant pair count of both exact tests; refuses a negative count or more than ``MAX_PAIRS``."""
     if min(memory_only, control_only) < 0:
         raise ValueError("discordant counts cannot be negative")
     total = memory_only + control_only
-    if total == 0 or memory_only == control_only:
-        return Fraction(1)
     if total > MAX_PAIRS:
         raise ValueError(f"{total} discordant pairs exceeds the {MAX_PAIRS} guard")
+    return total
+
+
+def mcnemar_exact(memory_only: int, control_only: int) -> Fraction:
+    """Two-sided exact McNemar p-value over the discordant pairs."""
+    total = _discordant_total(memory_only, control_only)
+    if total == 0 or memory_only == control_only:
+        return Fraction(1)
     smaller = min(memory_only, control_only)
     tail = sum(comb(total, i) for i in range(smaller + 1))
     return min(Fraction(1), Fraction(2 * tail, 2**total))
@@ -201,13 +207,9 @@ def noninferiority_p_value(memory_only: int, control_only: int, delta: Fraction)
     "not worse" claim (it may need more pairs than an unconditional test).
     """
     _check_margin(delta)
-    if min(memory_only, control_only) < 0:
-        raise ValueError("discordant counts cannot be negative")
-    total = memory_only + control_only
+    total = _discordant_total(memory_only, control_only)
     if total == 0:
         return Fraction(1)
-    if total > MAX_PAIRS:
-        raise ValueError(f"{total} discordant pairs exceeds the {MAX_PAIRS} guard")
     loss = (1 + delta) / 2
     num, den = loss.numerator, loss.denominator
     tail = sum(comb(total, i) * num**i * (den - num) ** (total - i) for i in range(control_only + 1))

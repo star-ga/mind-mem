@@ -119,3 +119,28 @@ def test_door_create_app_serves_well_known(tmp_path: Path, monkeypatch: pytest.M
     resp = TestClient(create_app(), raise_server_exceptions=False).get("/.well-known/mind-mem")
     assert resp.status_code == 200
     assert resp.json()["name"] == "mind-mem"
+
+
+#: Served ``/v1`` routes that the discovery document does not advertise: operator, admin and login-callback routes.
+UNADVERTISED = {"/v1/metrics", "/v1/auth/oidc/callback", "/v1/admin/api_keys", "/v1/admin/api_keys/{key_id}", "/v1/admin/api_keys/{key_id}/rotate"}
+
+
+def test_the_advertised_endpoints_are_exactly_the_served_public_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _client(tmp_path, monkeypatch, token="t" * 32).app
+    served = {route.path for route in app.routes if getattr(route, "path", "").startswith("/v1/")}
+    advertised = build_discovery_document(str(tmp_path))["endpoints"]
+    assert len(advertised) == len(set(advertised))
+    assert set(advertised) == served - UNADVERTISED
+    assert UNADVERTISED <= served  # positive control: each excluded name is a real route
+
+
+@pytest.mark.parametrize("raw", ['"abc"', '{"k": "v"}', "7", "null"])
+def test_public_keys_that_are_not_a_list_publish_nothing(tmp_path: Path, raw: str) -> None:
+    (tmp_path / "mind-mem.json").write_text('{"discovery": {"public_keys": ' + raw + "}}", encoding="utf-8")
+    assert build_discovery_document(str(tmp_path))["public_keys"] == []
+
+
+@pytest.mark.parametrize("text", ['{"discovery": "x"}', '{"discovery": []}', "[1, 2]", "{bad json", ""])
+def test_a_discovery_section_that_is_not_an_object_publishes_nothing(tmp_path: Path, text: str) -> None:
+    (tmp_path / "mind-mem.json").write_text(text, encoding="utf-8")
+    assert build_discovery_document(str(tmp_path))["public_keys"] == []

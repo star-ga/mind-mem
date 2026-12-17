@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2037 | **Est. tokens:** ~5,722,706
-**Generated:** 2026-12-17 05:57 UTC
+**Files:** 2040 | **Est. tokens:** ~5,726,968
+**Generated:** 2026-12-17 07:39 UTC
 
 ## Token Budget Guide
 
@@ -82,12 +82,12 @@
 | `src/` | 1 | ~280 |
 | `src/mind_mem/` | 327 | ~1,239,093 |
 | `src/mind_mem/api/` | 6 | ~29,206 |
-| `src/mind_mem/bench/` | 18 | ~51,586 |
+| `src/mind_mem/bench/` | 18 | ~51,599 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,486 |
 | `src/mind_mem/mcp/` | 4 | ~9,390 |
 | `src/mind_mem/mcp/infra/` | 10 | ~22,178 |
-| `src/mind_mem/mcp/tools/` | 31 | ~138,051 |
+| `src/mind_mem/mcp/tools/` | 31 | ~138,137 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 3 | ~12,351 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 955 | ~2,653,062 |
+| `tests/` | 958 | ~2,657,225 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -834,7 +834,7 @@
 - `ab_margins.py` (~695 tok, large) — The frozen non-inferiority margin file.
 - `ab_report.py` (~3042 tok, huge) — Pool several A/B run artifacts into one delta, with its uncertainty.
 - `ab_seed.py` (~2521 tok, huge) — Seed the memory arm from material that existed BEFORE the task's commit.
-- `ab_stats.py` (~2541 tok, huge) — The delta, with its uncertainty attached.
+- `ab_stats.py` (~2554 tok, huge) — The delta, with its uncertainty attached.
 - `ab_task.py` (~1210 tok, large) — The unit of the with-memory versus without-memory comparison.
 - `eval_adapter.py` (~1250 tok, large) — Pluggable retrieval-eval adapter contract + pipeline self-assertion.
 - `eval_adapters.py` (~8254 tok, huge) — Concrete retrieval-eval adapters.
@@ -1030,7 +1030,7 @@
 - `calibration.py` (~3271 tok, huge) — Calibration MCP tools — feedback (quality) + outcome attribution (utility).
 - `chat.py` (~1130 tok, large) — Chat surface — grounded question answering over the workspace.
 - `consolidation.py` (~8665 tok, huge) — Memory-consolidation MCP tools.
-- `consolidation_tier.py` (~768 tok, large) — Tier-filtered ``consolidate`` MCP tool (dry run).
+- `consolidation_tier.py` (~854 tok, large) — Tier-filtered ``consolidate`` MCP tool (dry run).
 - `core.py` (~3203 tok, huge) — Context-core MCP tools — ``.mmcore`` bundle lifecycle.
 - `encryption.py` (~2670 tok, huge) — At-rest encryption MCP tools — ``encrypt_file`` / ``decrypt_file``.
 - `frames.py` (~2195 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1420,6 +1420,7 @@
 - `_review_fixtures.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stdio_reach_fixture.py` (~1098 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_supersede_scenarios.py` (~1708 tok, huge) — Workspaces and recall legs shared by the supersede-chain and index-namespace tests.
+- `test_ab_noninferiority_bounds.py` (~1388 tok, large) — P7604: the exact alpha boundary, the floor boundary, the count guards and the margin-file rules."""
 - `test_ab_noninferiority.py` (~2807 tok, huge) — A "not worse" verdict for paired benchmarks (ROADMAP: paired benchmarks, 2026-11-23).
 - `test_ab_report_unstated_comparability.py` (~1031 tok, large) — An unstated comparability field is not agreement.
 - `test_abstention_classifier.py` (~3963 tok, huge) — Tests for the adversarial abstention classifier."""
@@ -1579,6 +1580,7 @@
 - `test_consolidation_namespace_acl.py` (~1860 tok, huge) — Consolidation previews must use the caller's canonical admitted corpus."""
 - `test_consolidation_supersede_window.py` (~773 tok, large) — plan_consolidation scans a bounded window of blocks (``ORDER BY id LIMIT``).
 - `test_consolidation_tier_filter.py` (~761 tok, large) — ``consolidate(tier=...)`` restricts the dry-run plan to one memory tier.
+- `test_consolidation_tier_output.py` (~914 tok, large) — ``consolidate(tier=...)``: the filtered total, the echoed tier, errors passed through, and an unreadable tier store."""
 - `test_constants.py` (~1221 tok, large) — Tests for recall constants module."""
 - `test_content_addressed_landing.py` (~1116 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_content_lifecycle.py` (~3227 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1611,7 +1613,7 @@
 - `test_detection.py` (~326 tok, medium) — Tests for query detection module."""
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dialogue_diversity.py` (~1519 tok, huge) — One conversation must not be able to occupy the whole answer.
-- `test_discovery_well_known.py` (~1439 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_discovery_well_known.py` (~1818 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_docs_claims.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~1338 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
@@ -1938,6 +1940,7 @@
 - `test_p7519_config_bounds.py` (~1324 tok, large) — P7519: config dimensions and norm tensor offsets are checked before any use.
 - `test_p7519_followup.py` (~4668 tok, huge) — P7519 follow-up: registry compatibility, not-checked summary, report/enforce switch, opt-in weight scan."""
 - `test_p7519_guards.py` (~1657 tok, huge) — P7519: the guards of the shape, norm and weight-scan checks, each seen red when removed."""
+- `test_p7519_heads_and_gates.py` (~1482 tok, large) — P7519: grouped-query heads, an explicit head size, BF16 gains, MoE router names, and the base id of a failed audit."""
 - `test_paired_scorecard_gate.py` (~6587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_payload_admission.py` (~5425 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_personas.py` (~1336 tok, large) — Tests for the v3.9 persona-aware recall projection."""

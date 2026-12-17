@@ -23,6 +23,13 @@ _PLAN_LISTS = ("mark", "archive", "forget")
 _UNTRACKED_TIER = 1
 
 
+def _stored_tier(raw: object) -> int:
+    """A stored tier value; anything but an integer makes the whole store unreadable (no partial filter)."""
+    if not isinstance(raw, int):  # sqlite3 gives int, float, str, bytes or None, never bool
+        raise ValueError(f"tier value {raw!r} is not an integer")
+    return raw
+
+
 def _tier_of_blocks(ws: str) -> dict[str, int]:
     """Tier value per tracked block, read-only; ``{}`` when no tier store exists."""
     path = os.path.join(ws, "intelligence", "tiers.db")
@@ -31,10 +38,10 @@ def _tier_of_blocks(ws: str) -> dict[str, int]:
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30.0)
         try:
-            return {row[0]: int(row[1]) for row in conn.execute("SELECT id, tier FROM block_tiers")}
+            return {row[0]: _stored_tier(row[1]) for row in conn.execute("SELECT id, tier FROM block_tiers")}
         finally:
             conn.close()
-    except sqlite3.Error as exc:
+    except (sqlite3.Error, ValueError) as exc:
         _log.warning("consolidation_tiers_unreadable", path=path, error=str(exc))
         return {}
 
