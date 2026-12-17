@@ -155,3 +155,17 @@ def test_control_a_direct_plain_store_reads_the_corpus_on_a_failed_start(pairs, 
     with counting(ws) as opens:
         MarkdownBlockStore(ws).get_all()
     assert opens
+
+
+_DECRYPT_SITES = [
+    s for s in sorted(SITES) if s.split(":")[0] in ("hybrid_recall.py", "namespace_retrieval.py", "review_evidence.py", "mm_cli.py")
+]
+
+
+@pytest.mark.parametrize("site", _DECRYPT_SITES)
+def test_a_sealed_file_that_does_not_decrypt_is_a_refusal_never_a_skipped_file(pairs, tmp_path, monkeypatch, site) -> None:
+    """A wrong passphrase starts the store and fails the MAC check: the broad handlers pass that on too."""
+    ws = _copy(pairs, tmp_path, monkeypatch, "backend")
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "another-passphrase-long-enough")
+    with pytest.raises(BlockStoreError, match="cannot decrypt"):
+        SITES[site](ws)
