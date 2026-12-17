@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import re
 
+from .evidence_time_order import pack_time_ordered, time_order_enabled
 from .observability import get_logger
 
 _log = get_logger("evidence_packer")
@@ -165,7 +166,12 @@ def format_chain_of_note(
         Key facts: <extracted facts>
         Relevance: <keyword overlap note>
     """
-    notes = []
+    return "\n".join(_chain_of_note_parts(hits, question, max_chars)[0])
+
+
+def _chain_of_note_parts(hits: list[dict], question: str, max_chars: int) -> tuple[list[str], list[dict]]:
+    notes: list[str] = []  # note blocks that fit max_chars, and (kept) the hits they came from
+    kept: list[dict] = []
     total = 0
     note_num = 0
     for r in hits:
@@ -196,8 +202,9 @@ def format_chain_of_note(
         if total + len(block) + 1 > max_chars:
             break
         notes.append(block)
+        kept.append(r)
         total += len(block) + 1  # +1 for separator newline
-    return "\n".join(notes)
+    return notes, kept
 
 
 def check_abstention(
@@ -254,6 +261,8 @@ def pack_evidence(
     """
     packing_mode = (config or {}).get("evidence_packing", "chain_of_note")
     _log.debug("pack_evidence", hits=len(hits), query_type=query_type, mode=packing_mode)
+    if time_order_enabled(config):  # opt-in A/B arm, default off
+        return pack_time_ordered(hits, question, query_type, max_chars, packing_mode)
 
     # Adversarial always uses its own specialized format
     if query_type == "adversarial" and is_true_adversarial(question):
@@ -343,7 +352,7 @@ def _pack_multihop(hits: list[dict], max_chars: int = 6000) -> str:
     return "\n".join(lines)
 
 
-def _pack_adversarial(hits: list[dict], question: str, max_chars: int = 6000) -> str:
+def _pack_adversarial(hits: list[dict], question: str, max_chars: int = 6000, keep_order: bool = False) -> str:
     """Structured evidence packing for adversarial/verification questions.
 
     Deterministic — no LLM, no starvation risk.
@@ -353,7 +362,7 @@ def _pack_adversarial(hits: list[dict], question: str, max_chars: int = 6000) ->
     query_tokens = set(re.findall(r"[a-z]{2,}", question.lower()))
 
     # Sort by overlap with query (most relevant first)
-    sorted_hits = sorted(hits, key=lambda r: _overlap_score(r, query_tokens), reverse=True)
+    sorted_hits = hits if keep_order else sorted(hits, key=lambda r: _overlap_score(r, query_tokens), reverse=True)
 
     evidence_lines = []
     denial_lines = []
