@@ -7630,9 +7630,9 @@ Status: Proposed; implementation and validation pending.
 
 This package owns standalone governed durable memory: record admission, retrieval and replay. A new record kind is a profile of the existing record and receipt contracts. The package exposes versioned references for external index adapters and does not require them. It stores no model checkpoint, edits no model and depends on no private service.
 
-## Package surface gate for supply-chain changes (2026-11-29, Proposed)
+## Package surface gate for supply-chain changes (2026-11-29)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Documentation only. Existing gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction).
+Status: Built; the two-host result is open (see Status below). Existing technical and release requirements remain in force. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the package does at install time or at run time without anyone seeing it in review. Add a test that fails when the shipped surface grows and the same change does not update an allow-list.
 
@@ -7651,7 +7651,7 @@ mind-mem ships on PyPI and runs as an MCP server, so a change can widen what the
 
 ### Status
 
-Proposed. No code written.
+- [~] In progress (commit de872d1a). Built: `scripts/package_surface.py` builds the sdist from the checkout and the wheel from the unpacked sdist and compares nine classes (entry points, MCP tools, dependencies, install hooks, network hosts, subprocess targets, dynamic execution, encoded blobs over 1 KiB, vendored files by SHA-256) with the allow-list `security/package-surface.json`; the release job runs it before upload. `scripts/release_checksums.py` writes and verifies `SHA256SUMS`, which the release job attaches. Evidence: `tests/test_package_surface.py` (17 tests) plants one change per class and sees each fail, then passes on the unchanged tree; the current tree passes with the first allow-list; the build runs offline. Open: the same result on two hosts, first seen when the release workflow runs.
 
 ## Opaque governed references: expiry, revocation and tombstones (2026-11-30)
 
