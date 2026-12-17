@@ -189,3 +189,10 @@ def test_the_field_names_each_source_as_text_whatever_its_type() -> None:
     assert derived_from_field([7, " A-1 ", None, 7]) == {"DerivedFrom": "7, A-1, None"}
     assert derived_from_field(item for item in ("B-2", "A-1", "B-2")) == {"DerivedFrom": "B-2, A-1"}
     assert derived_from_field(iter(())) == {}
+
+
+def test_a_file_that_opens_with_a_blank_line_keeps_its_line_numbers() -> None:
+    text = "\n[D-20260101-001]\n[D-20260101-002]\nStatement: x"
+    assert excerpt_sources(text, "[D-20260101-002]") == ("D-20260101-002",)
+    assert excerpt_sources(text, "\n[D-20260101-001]") == ("D-20260101-001",)
+    assert excerpt_sources(text, "x") == ("D-20260101-002",)
