@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2009 | **Est. tokens:** ~5,673,564
-**Generated:** 2026-12-17 17:40 UTC
+**Files:** 2009 | **Est. tokens:** ~5,674,286
+**Generated:** 2026-12-17 19:30 UTC
 
 ## Token Budget Guide
 
@@ -91,12 +91,12 @@
 | `src/mind_mem/mcp/tools/` | 28 | ~111,567 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 4 | ~13,634 |
+| `src/mind_mem/storage/` | 4 | ~13,698 |
 | `src/mind_mem/templates/` | 19 | ~1,041 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 952 | ~2,651,309 |
+| `tests/` | 952 | ~2,651,967 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1189,7 +1189,7 @@
 - `staleness.py` (~1179 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
-- `corpus_files.py` (~1815 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `corpus_files.py` (~1879 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~5119 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
 - `refusal.py` (~545 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).
@@ -1612,7 +1612,7 @@
 - `test_embed_fallback_error_provenance.py` (~880 tok, large) — Fallback diagnostics must preserve genuine loader and encoder failures."""
 - `test_embed_last_resort_is_cache_only.py` (~1235 tok, large) — The last-resort embedding fallback must not perform an unbounded download.
 - `test_encrypted_start_broad_handlers.py` (~703 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_cli_door.py` (~1367 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_placements.py` (~1711 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_entry_sweep.py` (~2908 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_good_run.py` (~2197 tok, huge) — # Copyright 2026 STARGA, Inc.

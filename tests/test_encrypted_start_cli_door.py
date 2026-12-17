@@ -129,3 +129,61 @@ def test_mm_vault_scan_of_a_corpus_folder_starts_its_workspace(tmp_path, monkeyp
     with pytest.raises(SystemExit) as stop:
         mm_cli.main(["vault", "scan", os.path.join(ws, "decisions")])
     assert stop.value.code == 1 and "cause: passphrase_too_short" in capsys.readouterr().err
+
+
+def _no_config(tmp_path) -> str:
+    """A sealed workspace with its config removed: its corpus folders still make it a workspace."""
+    from mind_mem.block_store_encrypted import encrypt_workspace
+
+    ws = _workspace(tmp_path)
+    with open(os.path.join(ws, "decisions", "DECISIONS.md"), "a", encoding="utf-8") as fh:
+        fh.write("\n[D-20261217-001]\nStatement: the zetaftoken plan\nStatus: active\n")
+    encrypt_workspace(ws)
+    os.remove(os.path.join(ws, "mind-mem.json"))
+    return ws
+
+
+def test_a_corpus_folder_of_a_workspace_with_no_config_starts_that_workspace(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    ws = _no_config(tmp_path)
+    for folder in ("decisions", "intelligence", os.path.join("intelligence", "proposed")):
+        assert seam.store_root(os.path.join(ws, folder)) == os.path.realpath(ws), folder
+    (tmp_path / "away" / "notes").mkdir(parents=True)
+    assert seam.store_root(str(tmp_path / "away" / "notes")) is None
+
+
+@pytest.mark.parametrize("folder", ["decisions", "intelligence"])
+def test_mm_vault_scan_of_a_corpus_folder_with_no_config_refuses_and_reads_nothing(tmp_path, monkeypatch, capsys, folder) -> None:
+    from _f6_sites import counting
+
+    from mind_mem import mm_cli
+
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    ws = _no_config(tmp_path)
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short1")
+    monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)
+    (tmp_path / "away").mkdir()
+    monkeypatch.chdir(tmp_path / "away")
+    with counting(ws) as opens, pytest.raises(SystemExit) as stop:
+        mm_cli.main(["vault", "scan", os.path.join(ws, folder)])
+    captured = capsys.readouterr()
+    assert stop.value.code == 1 and "cause: passphrase_too_short" in captured.err
+    assert opens == [] and "zetaftoken" not in captured.out
+
+
+def test_mcp_vault_scan_of_a_corpus_folder_with_no_config_refuses_and_reads_nothing(tmp_path, monkeypatch) -> None:
+    import json
+
+    from _f6_sites import counting
+    from _f6_sweep import call_mcp
+
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    ws = _no_config(tmp_path)
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short1")
+    monkeypatch.setenv("MIND_MEM_VAULT_ALLOW_ANY", "true")
+    (tmp_path / "away").mkdir()
+    with counting(ws) as opens:
+        answer = call_mcp("vault_scan", {"vault_root": os.path.join(ws, "decisions")}, str(tmp_path / "away"), "")
+    body = json.loads(answer)
+    assert body.get("cause") == "passphrase_too_short", answer[:300]
+    assert opens == [] and "zetaftoken" not in answer

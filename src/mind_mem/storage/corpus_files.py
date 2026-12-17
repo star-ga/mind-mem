@@ -95,20 +95,25 @@ def is_workspace(path: str) -> bool:
 
 
 def store_root(path: str) -> str | None:
-    """The workspace whose store a door starts for *path*: itself when a workspace, else the nearest folder above with ``mind-mem.json``.
+    """The workspace whose store a door starts for *path*, by the one rule of :func:`is_workspace`.
 
-    None when there is none: no file of the set is under *path*, so there is no store to start (and no key folder is made there).
+    *path* itself when it is a workspace, else the nearest folder above that holds *path* in its set: a folder
+    with ``mind-mem.json``, or a workspace with *path* in one of its corpus folders (``mm vault scan $WS/decisions``,
+    with or without the config). None when there is none: no file of the set is under *path*, so there is no store
+    to start (and no key folder is made there).
     """
     import os
+
+    from ..corpus_registry import CORPUS_DIRS
 
     here = os.path.realpath(path)
     if is_workspace(here):
         return here
-    up = os.path.dirname(here)
-    while up != here:  # a corpus folder of a workspace (``mm vault scan $WS/decisions``) starts that workspace
-        here, up = up, os.path.dirname(up)
-        if os.path.isfile(os.path.join(here, "mind-mem.json")):
-            return here
+    child, up = here, os.path.dirname(here)
+    while up != child:
+        if os.path.isfile(os.path.join(up, "mind-mem.json")) or (os.path.basename(child) in CORPUS_DIRS and is_workspace(up)):
+            return up
+        child, up = up, os.path.dirname(up)
     return None
 
 
