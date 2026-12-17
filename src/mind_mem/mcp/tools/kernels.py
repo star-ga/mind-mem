@@ -21,7 +21,7 @@ from mind_mem.mind_ffi import get_mind_dir, load_all_kernel_configs, load_kernel
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
-from ..infra.workspace import _check_encrypted_start, _resolve_backend, _workspace
+from ..infra.workspace import _workspace
 from ._helpers import get_logger, metrics
 
 _log = get_logger("mcp_server")
@@ -173,9 +173,6 @@ def compiled_truth_add_evidence(
 ) -> str:
     """Add evidence to a compiled truth page and auto-recompile."""
     ws = _workspace()
-    if refused := _check_encrypted_start(ws, _resolve_backend(ws)):
-        return refused  # a failed encrypted start, before the page under entities/ is written
-
     try:
         from datetime import datetime, timezone
 

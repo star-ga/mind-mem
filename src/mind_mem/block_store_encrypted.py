@@ -45,9 +45,10 @@ from typing import Any, Iterator, Optional, cast
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
-from .block_store import BlockStore, BlockStoreError, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
+from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .corpus_registry import CORPUS_DIRS
 from .observability import get_logger
+from .storage.refusal import StoreRefused, cause_of_start
 
 _log = get_logger("block_store_encrypted")
 
@@ -403,19 +404,17 @@ class EncryptedBlockStore(InnerCreateMixin):
             # governance pass over a corpus it believes is empty is far
             # worse than one that refuses to run.
             #
-            # BlockStoreError deliberately does not subclass ValueError:
-            # the corpus walk skips a single unreadable file on
-            # OSError/ValueError, and a passphrase failure is not one bad
-            # file, it is the whole workspace.
+            # The refusal deliberately does not subclass ValueError: the corpus walk skips a single
+            # unreadable file on OSError/ValueError, and a passphrase failure is the whole workspace.
             _log.error("encrypted_read_failed", path=fpath, error=str(exc))
-            raise BlockStoreError(
+            raise StoreRefused(
                 f"cannot decrypt {os.path.basename(fpath)!r}: {exc}. The workspace passphrase "
-                "(MIND_MEM_ENCRYPTION_PASSPHRASE) may be wrong or rotated, or the file may be corrupt."
+                "(MIND_MEM_ENCRYPTION_PASSPHRASE) may be wrong or rotated, or the file may be corrupt.",
+                cause="decrypt_failed",
+                workspace=self._workspace,
             ) from exc
 
-        # Write to a tempfile so parse_file can read it; fall back to a
-        # string-based parse when block_parser exposes it. The temp is
-        # unlinked immediately after parse.
+        # Write to a tempfile so parse_file can read it; the temp is unlinked immediately after parse.
         import tempfile
 
         tmp_fd, tmp_path = tempfile.mkstemp(suffix=".md", prefix=".mm-decrypt-")
@@ -441,13 +440,14 @@ def start_encrypted_store(workspace: str, passphrase: str | None, *, key_root: s
     owner = key_root or workspace
     if not passphrase:
         need = "requires the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
-        raise BlockStoreError(f"the encrypted store of {owner!r} {need}")
+        raise StoreRefused(f"the encrypted store of {owner!r} {need}", cause="passphrase_missing", workspace=owner)
     try:
         return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase, key_root=key_root))  # duck-types the Protocol
     except Exception as exc:
-        cause = f"{type(exc).__name__}: {str(exc).replace(passphrase, '<passphrase>')}"
-        _log.error("encrypted_block_store_start_failed", workspace=owner, error=cause)
-        raise BlockStoreError(f"the encrypted store of {owner!r} cannot start ({cause}); the plain store is not opened") from exc
+        detail = f"{type(exc).__name__}: {str(exc).replace(passphrase, '<passphrase>')}"
+        _log.error("encrypted_block_store_start_failed", workspace=owner, error=detail)
+        message = f"the encrypted store of {owner!r} cannot start ({detail}); the plain store is not opened"
+        raise StoreRefused(message, cause=cause_of_start(exc), workspace=owner) from exc
 
 
 def get_block_store(workspace: str) -> BlockStore:

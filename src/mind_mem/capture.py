@@ -34,6 +34,7 @@ from .capture_block import SignalLanding, _one_line, _signal_block, _signal_stat
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door
 
 _log = get_logger("capture")
 
@@ -54,8 +55,7 @@ _DERIVE_LOCK_SUFFIX = ".capture"
 _DERIVE_LOCK_WAIT = 60.0
 
 
-# ---------------------------------------------------------------------------
-# Pattern definitions with confidence and priority
+# --------------------------------------------------------------------------- Pattern definitions with confidence and priority
 # ---------------------------------------------------------------------------
 
 DECISION_PATTERNS = [
@@ -529,7 +529,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None):
-    args = _parse_args(argv)
+    args = cli_door(_parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     workspace = os.path.abspath(args.workspace)
 
     scan_all = args.scan_all

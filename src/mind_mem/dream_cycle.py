@@ -73,8 +73,7 @@ def _is_markdown_backend(workspace: str) -> bool:
     source of truth for the same backend classification.
     """
     # Lazy import: avoids an import cycle (storage -> block_store -> ...) at
-    # module-import time and matches the lazy ``from .storage import``
-    # convention used elsewhere in the package.
+    # module-import time and matches the lazy ``from .storage import`` convention used elsewhere in the package.
     from .storage import _MARKDOWN_BACKENDS, _backend_name
 
     return _backend_name(workspace) in _MARKDOWN_BACKENDS
@@ -176,8 +175,7 @@ class DreamCycleReport:
     stale_blocks: tuple[StaleBlock, ...] = ()
     consolidation_candidates: tuple[ConsolidationCandidate, ...] = ()
     # Proposal-only H1 sleep pass.  The payloads carry source digests and are
-    # deliberately excluded from ``total_findings``: a proposed rewrite is a
-    # review action, not a detected defect.
+    # deliberately excluded from ``total_findings``: a proposed rewrite is a review action, not a detected defect.
     recompaction_proposals: tuple[dict[str, Any], ...] = ()
     repair_actions: tuple = ()  # tuple[RepairAction, ...]
     errors: tuple[str, ...] = ()
@@ -564,8 +562,7 @@ def _pass_citation_repair_store(workspace: str, defined_ids: set[str]) -> list[B
         for line_num, line in enumerate(text.split("\n"), start=1):
             for m in _BLOCK_ID_RE.finditer(line):
                 cited_id = m.group(1)
-                # A block referencing its own ID is a definition, not a
-                # dangling citation.
+                # A block referencing its own ID is a definition, not a dangling citation.
                 if cited_id == bid or cited_id in defined_ids:
                     continue
                 broken.append(
@@ -1605,6 +1602,9 @@ def main() -> None:
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
+    from .storage.corpus_files import cli_start
+
+    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     print(f"mind-mem dream cycle: {ws}")
     if args.dry_run:
         print("  (dry-run mode)")

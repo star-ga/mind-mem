@@ -322,9 +322,9 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Show entities without writing")
     args = parser.parse_args()
     ws = os.path.abspath(args.workspace)
-    from .storage import corpus_store
+    from .storage.corpus_files import cli_start
 
-    corpus_store(ws)  # a failed encrypted start refuses before any corpus file is opened
+    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     existing = load_existing_entities(ws)
     _log.info(
         "registry_loaded",

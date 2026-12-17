@@ -98,8 +98,7 @@ from .hash_chain_v2 import HashChainV2
 from .merkle_tree import MerkleTree
 from .spec_binding import SpecBindingCorruptedError, SpecBindingManager
 
-# ---------------------------------------------------------------------------
-# Exit codes
+# --------------------------------------------------------------------------- Exit codes
 # ---------------------------------------------------------------------------
 
 
@@ -172,8 +171,7 @@ NON_LEDGER_CHECKS: tuple[str, ...] = (
 )
 
 
-# ---------------------------------------------------------------------------
-# Report
+# --------------------------------------------------------------------------- Report
 # ---------------------------------------------------------------------------
 
 
@@ -243,8 +241,7 @@ class VerifyReport:
         }
 
 
-# ---------------------------------------------------------------------------
-# Individual checks
+# --------------------------------------------------------------------------- Individual checks
 # ---------------------------------------------------------------------------
 
 
@@ -256,8 +253,7 @@ def check_hash_chain(workspace: str, report: VerifyReport, *, strict: bool = Fal
     """
     db_path = os.path.join(workspace, "memory", "hash_chain_v2.db")
     if not os.path.isfile(db_path):
-        # An empty workspace with no writes yet is still valid — unless
-        # the caller asked for strict, in which case a deleted ledger
+        # An empty workspace with no writes yet is still valid — unless the caller asked for strict, in which case a deleted ledger
         # must not read the same as one that was never written.
         report.record_absent(
             "hash_chain",
@@ -1017,6 +1013,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if os.path.isdir(args.workspace):
+        from .storage.corpus_files import cli_start
+
+        cli_start(os.path.realpath(args.workspace))  # a failed encrypted start: ERROR, the cause and the workspace on stderr
     report = verify_workspace(args.workspace, snapshot=args.snapshot, strict=args.strict)
 
     if args.json:

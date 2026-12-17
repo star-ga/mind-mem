@@ -114,6 +114,14 @@ def _build(root: str, mode: str) -> dict[str, str]:
         return {"ws": ws, "ts": ts, "staged": staged, "proposal_file": os.path.realpath(source), "mode": mode}
 
 
+def assert_refusal_body(answer: str, ws: str, cause: str) -> None:
+    """A network answer to a refusal: the code, the cause, the base name; no passphrase and no absolute path."""
+    body = json.loads(answer)
+    assert body["code"] == "encrypted_store_refused" and body["cause"] == cause, body
+    assert body["workspace"] == os.path.basename(ws), body
+    assert GOOD not in answer and SHORT not in answer and ws not in answer and os.path.dirname(ws) not in answer
+
+
 def _proposal_file(ws: str, proposal_id: str) -> str:
     for root, _dirs, names in os.walk(os.path.join(ws, "intelligence", "proposed")):
         for name in names:
@@ -178,6 +186,13 @@ CAUSES: dict[str, Callable[[str, pytest.MonkeyPatch], str]] = {
     "key-dir-unwritable": _key_dir_unwritable,
     "no-passphrase": _no_passphrase,
 }
+#: The cause code of each cause, as a network door answers it.
+CODES = {
+    "short-passphrase": "passphrase_too_short",
+    "damaged-salt": "salt_damaged",
+    "key-dir-unwritable": "key_dir_unwritable",
+    "no-passphrase": "passphrase_missing",
+}
 MODES = ("backend", "passphrase")
 CASES = [f"{mode}:{cause}" for mode in MODES for cause in sorted(CAUSES) if (mode, cause) != ("passphrase", "no-passphrase")]
 
@@ -201,20 +216,22 @@ def _as_admin(ws: str):
     return stack
 
 
-def _door_mcp(env: dict[str, str]) -> None:
+def _door_mcp(env: dict[str, str]) -> str:
     from mind_mem.mcp.tools.governance import approve_apply
 
     with _as_admin(env["ws"]):
-        approve_apply(proposal_id=env["staged"], dry_run=False)
+        return approve_apply(proposal_id=env["staged"], dry_run=False)
 
 
-def _door_rest(env: dict[str, str]) -> None:
+def _door_rest(env: dict[str, str]) -> str:
     from fastapi.testclient import TestClient
 
     from mind_mem.api.rest import create_app
 
     with TestClient(create_app(env["ws"])) as client:
-        client.post("/v1/rollback_proposal", json={"receipt_ts": env["ts"], "reason": REASON}, headers={"Authorization": f"Bearer {ADMIN}"})
+        return client.post(
+            "/v1/rollback_proposal", json={"receipt_ts": env["ts"], "reason": REASON}, headers={"Authorization": f"Bearer {ADMIN}"}
+        ).text
 
 
 def _door_mcp_get_block(env: dict[str, str]) -> str:
@@ -267,12 +284,13 @@ def test_each_cause_refuses_through_each_door_and_touches_no_corpus_file(templat
     ws = env["ws"]
     before = _state(ws)
     with _counting_opens(_corpus(ws)) as opens:
-        try:  # the refusal is raised, or it is the error envelope of a door that answers with one
-            message = json.loads(IN_PROCESS[door](env))["error"]
+        try:  # the refusal is raised (the full text), or it is the refusal body of a door that answers (a code)
+            answer = IN_PROCESS[door](env)
         except BlockStoreError as exc:
-            message = str(exc)
-    assert named in message and ws in message
-    assert GOOD not in message
+            assert named in str(exc) and ws in str(exc) and GOOD not in str(exc)
+            assert getattr(exc, "cause", None) == CODES[case.split(":")[1]]
+        else:
+            assert_refusal_body(answer, ws, CODES[case.split(":")[1]])
     assert opens == [], f"{door} opened corpus files before the refusal: {sorted(set(opens))}"
     assert _state(ws) == before
 
@@ -286,9 +304,8 @@ def test_each_cause_refuses_through_the_mcp_delete_tool(templates, tmp_path, mon
     ws = env["ws"]
     before = _state(ws)
     with _counting_opens(_corpus(ws)) as opens, _as_admin(ws):
-        answer = json.loads(delete_memory_item(block_id=OTHER, rationale="delete in a start-failure test"))
-    assert "cannot start" in answer["error"] or "requires the MIND_MEM_ENCRYPTION_PASSPHRASE" in answer["error"]
-    assert named in answer["error"] and GOOD not in answer["error"]
+        answer = delete_memory_item(block_id=OTHER, rationale="delete in a start-failure test")
+    assert_refusal_body(answer, ws, CODES[case.split(":")[1]])
     assert opens == [] and _state(ws) == before
 
 
@@ -331,7 +348,7 @@ def test_each_cause_refuses_through_the_cli(templates, monkeypatch, tmp_path, ca
     before = _state(ws)
     proc, opens = _cli_rollback(env, tmp_path)
     assert proc.returncode != 0
-    assert "BlockStoreError" in proc.stderr and named in proc.stderr
+    assert "StoreRefused" in proc.stderr and named in proc.stderr  # the CLI keeps the full text on stderr
     assert GOOD not in proc.stderr + proc.stdout
     assert opens == [] and _state(ws) == before
 

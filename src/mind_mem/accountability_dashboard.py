@@ -68,14 +68,14 @@ from typing import Any, Final
 
 # The read-only rail is imported, never re-spelled: one opener that refuses to
 # create a database, used by every accountability surface. A second copy is a
-# second thing to get wrong, and this module is the one most likely to be
-# extended by someone in a hurry.
+# second thing to get wrong, and this module is the one most likely to be extended by someone in a hurry.
 from .accountability_views import _read_only_connect, _rows, accountability_report
 from .admissibility import admit_corpus
 from .memory_tiers import MemoryTier
 from .observability import get_logger
 from .retention_class import RETENTION_CLASSES, retention_class
 from .served_ledger import ledger_enabled, ledger_path, read_served_runs, verify_served_chain
+from .storage.corpus_files import cli_door
 
 _log = get_logger("accountability_dashboard")
 
@@ -592,7 +592,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--workspace", default=".", help="Workspace root (default: the current directory).")
     parser.add_argument("--json", action="store_true", help="Emit the report as JSON instead of text.")
     parser.add_argument("--indent", type=int, default=2, help="JSON indent (0 for one line).")
-    args = parser.parse_args(argv)
+    args = cli_door(parser.parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     report = dashboard(args.workspace)
     if args.json:
         print(json.dumps(report, indent=args.indent or None, sort_keys=True))

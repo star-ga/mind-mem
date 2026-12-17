@@ -102,29 +102,50 @@ def _check_workspace(ws: str) -> str | None:
         decisions_dir = os.path.join(ws, "decisions")
         if not os.path.isdir(decisions_dir):
             return json.dumps({"error": ("Workspace is missing the 'decisions/' directory. Run: mind-mem-init <path>")})
-        return _check_encrypted_start(ws, backend)
+        return None  # the encrypted start is the door of every tool (see _door_refusal), before the tool body
 
     return _check_store_backend(ws, backend)
+
+
+#: Tools that answer without the store on a failed start: the key tools, which check their own passphrase.
+NO_STORE_TOOLS: frozenset[str] = frozenset({"encrypt_file", "decrypt_file"})
+
+
+def _door_refusal(tool_name: str) -> str | None:
+    """The door start of every MCP tool, before its body: the refusal body on a failed encrypted start, else None."""
+    if tool_name in NO_STORE_TOOLS:
+        return None
+    from ...storage.corpus_files import is_workspace
+
+    ws = _workspace()
+    if not is_workspace(ws):
+        return None  # no workspace: the tool answers that itself, and no key folder is made in a stray folder
+    backend = _resolve_backend(ws)
+    return _check_encrypted_start(ws, backend) if backend in _MARKDOWN_BACKENDS else None
 
 
 def _check_encrypted_start(ws: str, backend: str) -> str | None:
     """Start the store when encryption is selected (the passphrase, or the ``encrypted`` backend).
 
     A failed start is the tool's answer, before the tool opens a corpus file:
-    the error names the cause and the workspace, never the passphrase. With no
+    the refusal body names the cause as a code and the workspace's base name,
+    never the passphrase, the path or the error text (the log keeps those). With no
     passphrase and no ``encrypted`` backend this reads one variable and returns.
     """
     from ...block_store import BlockStoreError
-    from ...block_store_encrypted import _passphrase
+    from ...storage.corpus_files import encryption_selected, is_refusal
+    from ...storage.refusal import refusal_body
 
-    if not _passphrase() and backend != "encrypted":
+    if not encryption_selected(backend):
         return None
     try:
         from ...storage import corpus_store
 
         corpus_store(ws)
     except BlockStoreError as exc:
-        return json.dumps({"error": str(exc)})
+        if not is_refusal(exc):
+            raise
+        return json.dumps(refusal_body(exc))
     return None
 
 

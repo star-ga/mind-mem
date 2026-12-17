@@ -62,6 +62,7 @@ from .entity_ingest import entities_to_signals, extract_entities, filter_new_ent
 from .enums import IngestTier
 from .observability import get_logger
 from .session_summarizer import write_summary
+from .storage.corpus_files import cli_door
 from .transcript_capture import encodable_text, find_recent_transcripts, read_transcript, scan_messages
 
 __all__ = [
@@ -388,10 +389,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("workspace", help="Path to mind-mem workspace")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be written without writing")
     parser.add_argument("--max-transcripts", type=int, default=0, help="Limit number of transcripts to process (0 = unlimited)")
-    args = parser.parse_args(argv)
+    args = cli_door(parser.parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
-    # The flag check comes BEFORE anything is read, so an OFF run touches no
-    # transcript, opens no workspace, and creates no gate.
+    # The flag check comes BEFORE anything is read, so an OFF run touches no transcript, opens no workspace, and creates no gate.
     if not flag_enabled():
         print(FLAG_OFF_MESSAGE, file=sys.stderr)
         return 2

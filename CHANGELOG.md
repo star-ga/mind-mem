@@ -44,6 +44,27 @@ All notable changes to MIND-Mem are documented in this file.
   `mind-mem-validate`, `mind-mem-resolve`, the recall, category, contradiction
   and entity-ingest command lines. On a failed start each one gives the
   refusal with its cause and writes no report, derived file or state file.
+- Every reader of a corpus file in the package now takes its reader from a
+  started store: `storage.corpus_files.start_reader` for a walk whose blocks go
+  to a derived file or a report, or the decrypting reader of the store. So a
+  failed encrypted start refuses before any corpus file is opened on every
+  entry: each MCP tool (also `propose_update`, `staged_change` and
+  `propose_slot_update` with a rationale or a declared closed slot, which read
+  `SIGNALS.md` and the staged proposals first before), each REST and HTTP route,
+  every `mm` verb that serves a workspace (`mm anchor` read the corpus before),
+  and `python -m mind_mem.sqlite_index` (`build` copied a plaintext corpus into
+  the index before). An index or vector builder refuses before it makes or
+  changes its file. A walk into a derived file still gets no block from a
+  sealed file, so no text of a sealed file reaches a derived file in the clear.
+  `category_distiller` lost its fallback reader, which reported an empty corpus.
+- A network door answers a refusal with status 500 and the body
+  `{"error": "encrypted store cannot start", "code": "encrypted_store_refused",
+  "cause": "<cause>", "workspace": "<base name>"}`, never the path, the error
+  text or the passphrase. The cause is one of `passphrase_missing`,
+  `passphrase_too_short`, `salt_damaged`, `key_dir_unwritable`, `start_failed`
+  and `decrypt_failed`. The MCP tools give the same body, and `GET /status` of
+  the HTTP transport answers `ok: false` with it. A command line prints
+  `ERROR:`, the full message, the cause and the workspace on stderr and exits 1.
 
 ### Changed
 

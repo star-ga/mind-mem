@@ -54,6 +54,7 @@ from datetime import datetime, timezone
 
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door
 
 _log = get_logger("compiled_truth")
 
@@ -69,8 +70,7 @@ _log = get_logger("compiled_truth")
 #: ``tests/test_governed_artifact_writes.py``.
 PAGE_ID_PREFIX = "CT-"
 
-# ---------------------------------------------------------------------------
-# Valid entity types and confidence levels
+# --------------------------------------------------------------------------- Valid entity types and confidence levels
 # ---------------------------------------------------------------------------
 
 VALID_ENTITY_TYPES: frozenset[str] = frozenset(
@@ -911,7 +911,7 @@ if __name__ == "__main__":
     p_contra.add_argument("workspace", help="Workspace directory")
     p_contra.add_argument("entity_id", help="Entity ID to analyse")
 
-    args = parser.parse_args()
+    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     if args.command == "load":
         page = load_truth_page(args.workspace, args.entity_id)

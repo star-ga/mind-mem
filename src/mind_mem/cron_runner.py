@@ -32,6 +32,7 @@ import sys
 import time
 
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door
 
 _log = get_logger("cron_runner")
 
@@ -268,7 +269,7 @@ def main() -> int:
     parser.add_argument("workspace", nargs="?", default=".", help="workspace path (default: cwd)")
     parser.add_argument("--job", choices=ALL_JOBS + OPT_IN_JOBS + ["all"], default="all", help="which job to run")
     parser.add_argument("--install-cron", action="store_true", help="print crontab install instructions")
-    args = parser.parse_args()
+    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     workspace = os.path.abspath(args.workspace)
 

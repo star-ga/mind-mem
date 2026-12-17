@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1994 | **Est. tokens:** ~5,647,077
-**Generated:** 2026-12-17 13:10 UTC
+**Files:** 1996 | **Est. tokens:** ~5,650,272
+**Generated:** 2026-12-17 13:11 UTC
 
 ## Token Budget Guide
 
@@ -90,12 +90,12 @@
 | `src/mind_mem/mcp/tools/` | 28 | ~111,427 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 3 | ~12,572 |
+| `src/mind_mem/storage/` | 4 | ~13,117 |
 | `src/mind_mem/templates/` | 19 | ~1,041 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 939 | ~2,627,243 |
+| `tests/` | 940 | ~2,629,893 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1185,6 +1185,7 @@
 
 - `corpus_files.py` (~1298 tok, large) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~5119 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
+- `refusal.py` (~545 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).
 ### `src/mind_mem/`
 
@@ -1601,6 +1602,7 @@
 - `test_embed_fallback_error_provenance.py` (~880 tok, large) — Fallback diagnostics must preserve genuine loader and encoder failures."""
 - `test_embed_last_resort_is_cache_only.py` (~1235 tok, large) — The last-resort embedding fallback must not perform an unbounded download.
 - `test_encrypted_start_entry_sweep.py` (~2610 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_readers.py` (~2650 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_doors.py` (~3823 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses.py` (~3058 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.

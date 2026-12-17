@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 from .capture import CONFIDENCE_TO_PRIORITY, append_signals, extract_structure
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door
 
 _log = get_logger("transcript_capture")
 
@@ -346,7 +347,7 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=3, help="Days to look back (default: 3)")
     parser.add_argument("--role", choices=["user", "assistant"], default=None, help="Only scan messages from this role")
     parser.add_argument("--dry-run", action="store_true", help="Show signals without writing")
-    args = parser.parse_args()
+    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     ws = os.path.abspath(args.workspace)
     today = datetime.now().strftime("%Y-%m-%d")

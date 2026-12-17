@@ -116,6 +116,7 @@ from .recall_digests import query_hash
 from .retention_class import PROTECTED, RETENTION_CLASSES, protected_reason, retention_class
 from .retrieval_graph import graph_db_path
 from .served_ledger import ledger_enabled, read_served_runs, run_id
+from .storage.corpus_files import cli_door
 
 _log = get_logger("accountability_views")
 
@@ -219,8 +220,7 @@ def _rows(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
         return []
 
 
-# ---------------------------------------------------------------------------
-# The join key
+# --------------------------------------------------------------------------- The join key
 # ---------------------------------------------------------------------------
 
 
@@ -1018,7 +1018,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--workspace", default=".", help="Workspace root (default: the current directory).")
     parser.add_argument("--indent", type=int, default=2, help="JSON indent (0 for one line).")
-    args = parser.parse_args(argv)
+    args = cli_door(parser.parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     report = accountability_report(args.workspace)
     print(json.dumps(report, indent=args.indent or None, sort_keys=True))
     return 0

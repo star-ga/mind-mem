@@ -42,6 +42,8 @@ import tempfile
 from typing import Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
+from .storage.corpus_files import cli_door
+
 __all__ = [
     "POSTGRES_SCHEMES",
     "REDIS_SCHEMES",
@@ -313,7 +315,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns a process exit code; prints only redacted values."""
     parser = _build_arg_parser()
-    args = parser.parse_args(argv)
+    args = cli_door(parser.parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     dsn = args.dsn or os.environ.get("MIND_MEM_DSN") or None
     redis_url = args.redis_url or os.environ.get("MIND_MEM_REDIS_URL") or None
