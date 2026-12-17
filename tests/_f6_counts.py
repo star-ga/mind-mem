@@ -3,7 +3,8 @@
 
 One derivation is 600,000 rounds of PBKDF2-HMAC-SHA256. A count above its row
 fails the run of tests/test_encrypted_start_good_run.py; a row only goes down.
-A CLI entry counts the derivations of its own process.
+A CLI entry counts the derivations of its own process. A row went up only where the order rule made a row start
+its own root (the index build and the validator: the door start is not the starter of a row).
 """
 
 COUNTS: dict[str, int] = {
@@ -161,7 +162,7 @@ COUNTS: dict[str, int] = {
     "module:mind_mem.spec.export_asyncapi": 0,
     "module:mind_mem.spec.export_openapi": 0,
     "module:mind_mem.transcript_capture": 1,
-    "module:mind_mem.validate_py": 1,
+    "module:mind_mem.validate_py": 2,
     "module:mind_mem.verify_cli": 3,
     "rest:DELETE /v1/admin/api_keys/{key_id}": 0,
     "rest:GET /v1/admin/api_keys": 0,
@@ -194,7 +195,7 @@ COUNTS: dict[str, int] = {
     "script:mind-mem-recall": 3,
     "script:mind-mem-resolve": 2,
     "script:mind-mem-scan": 4,
-    "script:mind-mem-validate": 1,
+    "script:mind-mem-validate": 2,
     "script:mind-mem-verify": 3,
     "sub:backup_restore apply-undo": 2,
     "sub:backup_restore backup": 2,
@@ -286,8 +287,8 @@ COUNTS: dict[str, int] = {
     "sub:mm wal-replay": 2,
     "sub:mm wal-resolve": 1,
     "sub:mm wal-status": 1,
-    "sub:sqlite_index build": 2,
-    "sub:sqlite_index build --full": 2,
+    "sub:sqlite_index build": 3,
+    "sub:sqlite_index build --full": 3,
     "sub:sqlite_index query": 3,
     "sub:sqlite_index status": 1,
 }

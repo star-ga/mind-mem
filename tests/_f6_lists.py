@@ -48,6 +48,7 @@ NO_STORE_WORK: dict[str, str] = {entry: reason for entry, reason in ANSWERS_WITH
 #: The reader table: ``file:function`` of each walk that takes a reader of the seam -> its class (D decrypts, S starts only).
 READER_ROWS: dict[str, str] = {
     "_recall_core.py:recall": "DS",
+    "admissibility.py:_parse_statuses": "S",
     "admissibility.py:live_statuses": "S",
     "admissibility.py:workspace_release_ids": "S",
     "anchoring.py:corpus_block_ids": "S",
@@ -102,8 +103,12 @@ READER_ROWS: dict[str, str] = {
     "recall_vector.py:rebuild_index": "S",
     "review_queue.py:load_queue": "S",
     "session_summarizer.py:write_summary": "S",
+    "sqlite_index.py:_index_file": "S",
     "sqlite_index.py:build_index": "S",
     "validate_py.py:__init__": "S",
+    "validate_py.py:_check_blocks": "S",
+    "validate_py.py:_check_provenance": "S",
+    "validate_py.py:_check_signatures_v11": "S",
     "validity_gate.py:_load_contradicted_party_ids": "S",
 }
 

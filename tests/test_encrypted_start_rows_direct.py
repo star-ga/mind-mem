@@ -138,6 +138,12 @@ HELPERS: dict[str, str] = {
     "block_lookup.py:get_by_id_in_file": "a helper of a store: the block lookup of MarkdownBlockStore.get_by_id",
     "sqlite_index.py:_file_hash": "a helper of build_index: it hashes one path that the started build gives it",
     "capture.py:plan": "a nested function of land_signals: its starter is the store that land_signals starts first",
+    "admissibility.py:_parse_statuses": "a helper of live_statuses: it reads the paths with the reader that live_statuses started",
+    "sqlite_index.py:_index_file": "a helper of build_index: it reads one path with the reader that the started build gives it",
+    **{
+        f"validate_py.py:{m}": "a method of the Validator: the constructor starts the root (its own direct call)"
+        for m in ("_check_blocks", "_check_provenance", "_check_signatures_v11")
+    },
 }
 
 
@@ -182,7 +188,7 @@ def test_every_row_has_a_direct_call_or_a_named_helper_reason() -> None:
         if row in HELPERS:
             continue
         assert callable(_call(row)), row
-    assert set(DIRECT) <= set(_rows()) and set(HELPERS) <= set(RAW_OPEN_ROWS)
+    assert set(DIRECT) <= set(_rows()) and set(HELPERS) <= set(_rows())
 
 
 @pytest.fixture(scope="module")

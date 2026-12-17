@@ -150,8 +150,7 @@ class Resolver:
             line = getattr(node, "lineno", 0)
             if isinstance(node, ast.Name) and node.id in names:
                 out.add((line, fn))
-            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in refs:
-                target = refs[node.value.id]
+            elif isinstance(node, ast.Attribute) and (target := _receiver_module(node.value, refs, mod)):
                 if (target, node.attr) in self.pinned or (node.attr == "__dict__" and target in binding_mods):
                     out.add((line, fn))
             elif isinstance(node, ast.ImportFrom) and not self.exempt_checks and any((a.asname or a.name) in names for a in node.names):
@@ -172,11 +171,29 @@ class Resolver:
         if fname in ("vars", "globals") and not node.args:
             return mod in binding_mods
         if fname in ("getattr", "vars") and node.args:
-            recv = node.args[0]
-            is_module = isinstance(recv, ast.Name) and refs.get(recv.id) in binding_mods
+            is_module = _receiver_module(node.args[0], refs, mod) in binding_mods
             computed = fname == "vars" or (len(node.args) > 1 and not isinstance(node.args[1], ast.Constant))
             return is_module and computed
         return False
+
+
+def _receiver_module(node: ast.AST, refs: dict[str, str], mod: str) -> str:
+    """The package module that *node* is: a name bound to a module, or ``import_module("X")`` / ``__import__("X")``
+    with a constant name (a relative name is taken from *mod*'s package). Empty when it is not one."""
+    if isinstance(node, ast.Name):
+        return refs.get(node.id, "")
+    if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)):
+        return ""
+    func = node.func
+    fname = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+    name = node.args[0].value
+    if fname not in ("import_module", "__import__") or not isinstance(name, str):
+        return ""
+    if name.startswith("."):
+        base = mod.split(".")[:-1]
+        dots = len(name) - len(name.lstrip("."))
+        name = ".".join([*base[: len(base) - (dots - 1)], name.lstrip(".")])
+    return name
 
 
 def _assignments(node: ast.AST) -> Iterable[tuple[str, ast.AST]]:

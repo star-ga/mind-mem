@@ -27,7 +27,7 @@ from .corpus_registry import VALIDATE_DIRS
 from .enums import TaskStatus
 
 # Allow importing block_parser from same directory
-from .storage.corpus_files import Reader, cli_door, start_reader
+from .storage.corpus_files import cli_door, start_reader
 
 _log = logging.getLogger("mind_mem.validate_py")
 
@@ -79,9 +79,9 @@ REQUIRED_FIELDS_BY_PREFIX = {
 
 
 class Validator:
-    def __init__(self, workspace, read: Reader | None = None):
+    def __init__(self, workspace):
         self.ws = os.path.abspath(workspace)
-        self._read = read or start_reader(self.ws)  # one start for the run: a failed encrypted start refuses here
+        self._read = start_reader(self.ws)  # the validator starts its own root, one time for the run
         self.checks = 0
         self.passed = 0
         self.issues = 0
@@ -583,8 +583,8 @@ def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(prog="mind-mem-validate", description="Validate a mind-mem workspace's structure and block files.")
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
     workspace = parser.parse_args(argv).workspace
-    with cli_door(workspace) as read:  # a failed encrypted start refuses before any corpus file is opened
-        sys.exit(Validator(workspace, read=read).run())
+    with cli_door(workspace):  # a failed encrypted start refuses before any corpus file is opened
+        sys.exit(Validator(workspace).run())
 
 
 if __name__ == "__main__":

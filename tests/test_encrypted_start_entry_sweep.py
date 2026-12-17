@@ -41,7 +41,8 @@ from _f6_entries import (
     sub_argv,
     subcommands,
 )
-from _f6_lists import ANSWERS_WITHOUT_STORE, NO_ENTRY_PATH, NO_STORE_WORK, RAW_OPEN_ROWS, READER_ROWS
+from _f6_lists import ANSWERS_WITHOUT_STORE, NO_ENTRY_PATH, NO_STORE_WORK, READER_ROWS
+from _f6_order import pin_problems
 from _f6_sites import TOKEN, build
 from _f6_sweep import (
     SELECTION,
@@ -69,7 +70,6 @@ _FULL_CAUSES = frozenset(
 )
 #: The doors that answer over the network (a body with the code and the cause); every other door is a CLI.
 NETWORK = ("mcp", "rest", "http", "resource", "grpc")
-_STORE_FILES = ("block_parser.py", "block_store.py", "block_store_encrypted.py", "block_create.py", "encryption.py", "storage/")
 
 
 def _entries() -> dict[str, tuple]:
@@ -181,9 +181,17 @@ def test_with_the_good_passphrase_each_corpus_open_is_a_store_the_seam_or_a_row(
     template = templates("backend")
     ws = copy(template, "sealed", tmp_path, monkeypatch, None)
     _answer, seen = run(entry, ws, template["staged"], tmp_path)
-    stray = sorted({f for _p, f in seen["opens"] if f != "<index>" and not f.startswith(_STORE_FILES) and f not in RAW_OPEN_ROWS})
-    assert stray == [], f"{entry}: a corpus open outside a store, the seam and the table: {stray}"
+    problems = pin_problems(seen)
+    _record_pin(entry, problems)
+    assert problems == [], f"{entry}: {problems}"
     assert not [f for f in seen["built"] if not f.startswith(("storage/__init__.py", "block_store_encrypted.py"))], seen["built"]
+
+
+def _record_pin(entry: str, problems: list[str]) -> None:
+    path = os.environ.get("F6_RECORD_PIN")
+    if path:  # the measurement of the frame and order rules
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("".join(f"{entry}\t{p}\n" for p in problems))
 
 
 def test_on_the_plain_twin_each_entry_reaches_store_work_and_the_sweep_runs_each_reader_row(templates, tmp_path_factory) -> None:
@@ -259,3 +267,28 @@ def test_control_a_reader_with_no_start_planted_in_a_swept_entry_is_red(template
     ws = copy(template, "sealed", tmp_path, monkeypatch, "backend:short-passphrase")
     _answer, seen = run("mcp:propose_update#1", ws, template["staged"], tmp_path)
     assert [f for _p, f in seen["opens"]] == ["mcp/tools/governance.py:propose_update"]  # the first src frame: the caller of the plant
+
+
+def _plant(name: str, read_ws: str) -> object:
+    """A function whose frame is in ``mcp/tools/governance.py`` (compiled with that file name) that parses a corpus file with no start."""
+    from _f6_sweep import SRC
+
+    code = f"def {name}(ws, *, now=None):\n    from mind_mem.block_parser import parse_file\n"
+    code += f"    parse_file(ws + '/{read_ws}')\n    return []\n"
+    scope: dict = {}
+    exec(compile(code, os.path.join(SRC, "mcp", "tools", "governance.py"), "exec"), scope)  # noqa: S102 - a fixed test plant
+    return scope[name]
+
+
+@pytest.mark.parametrize(
+    ("name", "rule"), [("_recent_statements", "order: mcp/tools/governance.py:_recent_statements"), ("f6_planted", "frame: ")]
+)
+def test_control_a_parsed_read_with_no_start_of_its_own_behind_the_door_is_red(templates, tmp_path, monkeypatch, name, rule) -> None:
+    """With the good passphrase: a row with its start removed (order rule), and a reader that is no row (frame rule)."""
+    import mind_mem.mcp.tools.governance as governance
+
+    monkeypatch.setattr(governance, "_recent_statements", _plant(name, "intelligence/SIGNALS.md"))
+    template = templates("backend")
+    ws = copy(template, "sealed", tmp_path, monkeypatch, None)
+    _answer, seen = run("mcp:propose_update#1", ws, template["staged"], tmp_path)
+    assert any(p.startswith(rule) for p in pin_problems(seen)), pin_problems(seen)

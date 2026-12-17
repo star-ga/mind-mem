@@ -32,7 +32,10 @@ SRC = os.path.realpath(os.path.dirname(mind_mem.__file__))
 TS = "20261201-000000"
 SELECTION = ("backend:short-passphrase", "passphrase:short-passphrase", "backend:no-passphrase")
 _SEAM_FILES = ("storage/corpus_files.py", "storage/__init__.py")
-_PIN: dict[str, Any] = {"watch": set(), "index": "", "opens": [], "built": [], "readers": [], "kdf": 0, "stores": []}
+#: PASS files make no choice of a file: the reader frame of an open is the innermost src frame outside them.
+#: ``block_create.py`` is one: it reads only the path that its caller gives, with the reader that its caller gives.
+PASS_FILES = ("block_parser.py", "encryption.py", "block_create.py")
+_PIN: dict[str, Any] = {"watch": set(), "index": "", "opens": [], "built": [], "readers": [], "kdf": 0, "stores": [], "events": []}
 
 
 def _first_src_frame(skip: int = 2, past: tuple[str, ...] = ()) -> str:
@@ -51,7 +54,9 @@ def _audit(event: str, args: tuple) -> None:
         return
     path = os.path.realpath(os.fsdecode(args[0]))
     if path in _PIN["watch"]:
-        _PIN["opens"].append((path, _first_src_frame()))
+        frame = _first_src_frame(past=PASS_FILES)  # the reader frame (the frame rule)
+        _PIN["opens"].append((path, frame))
+        _PIN["events"].append(("open", path, frame))
     elif path == _PIN["index"]:
         _PIN["opens"].append((path, "<index>"))
 
@@ -70,7 +75,7 @@ def _install_wrappers() -> None:
     if getattr(MarkdownBlockStore.__init__, "_f6_pin", False):
         return
     real_init, real_store = MarkdownBlockStore.__init__, storage.corpus_store
-    real_kdf, real_enc = encryption._pbkdf2, EncryptedBlockStore.__init__
+    real_kdf, real_enc, real_local = encryption._pbkdf2, EncryptedBlockStore.__init__, storage._local_store
 
     def init(self, *a, **kw):
         if _PIN["watch"]:
@@ -96,6 +101,13 @@ def _install_wrappers() -> None:
             _PIN["readers"].append(_first_src_frame(past=_SEAM_FILES))
         return real_store(*a, **kw)
 
+    def local_store(workspace, backend, *, root=None):  # every start of a local store (the seam and the factory)
+        if _PIN["watch"]:
+            _PIN["events"].append(("start", os.path.realpath(root or workspace), _first_src_frame(past=_SEAM_FILES)))
+        return real_local(workspace, backend, root=root)
+
+    storage._local_store = local_store
+
     init._f6_pin = True  # type: ignore[attr-defined]
     MarkdownBlockStore.__init__ = init  # type: ignore[method-assign]
     storage.corpus_store = corpus_store
@@ -107,12 +119,13 @@ def pinned(ws: str):
     _install_wrappers()
     from mind_mem.sqlite_index import _db_path
 
-    _PIN.update(watch=watched(ws), index=os.path.realpath(_db_path(ws)), opens=[], built=[], readers=[], kdf=0, stores=[])
+    _PIN.update(watch=watched(ws), index=os.path.realpath(_db_path(ws)), opens=[], built=[], readers=[], kdf=0, stores=[], events=[])
     seen: dict[str, Any] = {}
     try:
         yield seen
     finally:
         seen.update(opens=list(_PIN["opens"]), built=list(_PIN["built"]), readers=list(_PIN["readers"]), kdf=_PIN["kdf"])
+        seen["events"] = list(_PIN["events"])
         seen["stores"] = list(_PIN["stores"])  # weak references: the caller collects, then each must be dead
         _PIN["watch"] = set()
 
@@ -222,7 +235,8 @@ src = os.environ.pop("F6_SRC")
 watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
 index = os.environ.pop("F6_INDEX")
 out = os.environ.pop("F6_OUT")
-rec = {"opens": [], "built": [], "readers": [], "kdf": 0}
+rec = {"opens": [], "built": [], "readers": [], "kdf": 0, "events": []}
+PASS = ("block_parser.py", "encryption.py", "block_create.py")
 def frame(past=()):
     f = sys._getframe(2)
     while f is not None:
@@ -235,7 +249,8 @@ def hook(event, args):
     if event == "open" and isinstance(args[0], (str, bytes)):
         p = os.path.realpath(os.fsdecode(args[0]))
         if p in watch:
-            rec["opens"].append([p, frame()])
+            rec["opens"].append([p, frame(PASS)])
+            rec["events"].append(["open", p, frame(PASS)])
         elif p == index:
             rec["opens"].append([p, "<index>"])
 sys.addaudithook(hook)
@@ -253,6 +268,11 @@ def corpus_store(*a, **kw):
     rec["readers"].append(frame(("storage/corpus_files.py", "storage/__init__.py")))
     return _store(*a, **kw)
 storage.corpus_store = corpus_store
+_local = storage._local_store
+def local_store(workspace, backend, *, root=None):
+    rec["events"].append(["start", os.path.realpath(root or workspace), frame(("storage/corpus_files.py", "storage/__init__.py"))])
+    return _local(workspace, backend, root=root)
+storage._local_store = local_store
 import mind_mem.encryption as encryption
 _kdf = encryption._pbkdf2
 def kdf(*a, **kw):

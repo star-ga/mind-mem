@@ -64,6 +64,10 @@ PLANTED = {
     "partial": "import functools\nfrom mind_mem.block_store import MarkdownBlockStore\nmake = functools.partial(MarkdownBlockStore)\n",
     "vars": "from mind_mem import block_store\nvars(block_store)['MarkdownBlockStore'](ws)\n",
     "computed getattr": "from mind_mem import block_store\ngetattr(block_store, name)(ws)\n",
+    "computed name on import_module": (
+        "import importlib as il\nn = 'Markdown' + 'BlockStore'\ngetattr(il.import_module('mind_mem.block_store'), n)(ws)\n"
+    ),
+    "dunder dict of __import__": "__import__('mind_mem.block_store', fromlist=['x']).__dict__['Markdown' + 'BlockStore'](ws)\n",
     "string constant": "import operator\nfrom mind_mem import block_store\noperator.attrgetter('MarkdownBlockStore')(block_store)(ws)\n",
     "local class": "class MarkdownBlockStore:\n    pass\nMarkdownBlockStore()\n",
     "conditional alias": "from mind_mem import block_store\nStore = block_store.MarkdownBlockStore if x else None\nStore(ws)\n",

@@ -1554,7 +1554,7 @@ def _build_index_from_store(workspace: str, conn: sqlite3.Connection, start: dat
     return summary
 
 
-def build_index(workspace: str, incremental: bool = True, *, read: Reader | None = None) -> dict:
+def build_index(workspace: str, incremental: bool = True) -> dict:
     """Build or incrementally update the FTS5 index.
 
     Uses ConnectionManager (#466) for write connection pooling with
@@ -1580,7 +1580,7 @@ def build_index(workspace: str, incremental: bool = True, *, read: Reader | None
     """
     ws = os.path.abspath(workspace)
     start = datetime.now()
-    read = read or start_reader(ws)  # before the index file is made or changed: a failed encrypted start refuses here
+    read = start_reader(ws)  # the build starts its own root, before the index file is made or changed
     markdown_backend = _is_markdown_backend(workspace)
 
     mgr = _get_conn_manager(workspace)
@@ -3239,10 +3239,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main():
     args = build_parser().parse_args()
-    with cli_door(os.path.abspath(args.workspace) if args.command else None) as read:  # every verb serves the workspace
+    with cli_door(os.path.abspath(args.workspace) if args.command else None):  # every verb serves the workspace
         if args.command == "build":
             ws = os.path.abspath(args.workspace)
-            result = build_index(ws, incremental=not args.full, read=read)
+            result = build_index(ws, incremental=not args.full)
             print("Index build complete:")
             print(f"  Files checked: {result['files_checked']}")
             print(f"  Files indexed: {result['files_indexed']}")

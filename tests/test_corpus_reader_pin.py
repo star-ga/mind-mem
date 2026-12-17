@@ -71,6 +71,9 @@ PLANTED = {
     "string constant": "import operator\nfrom . import block_parser as bp\noperator.attrgetter('parse_file')(bp)(p)\n",
     "local def": "def parse_file(path):\n    return []\n",
     "dunder dict": "from . import block_parser as bp\nbp.__dict__[name](p)\n",
+    "computed name on import_module": "import importlib\ngetattr(importlib.import_module('mind_mem.block_parser'), 'parse' + '_file')(p)\n",
+    "dunder dict of __import__": "__import__('mind_mem.block_parser', fromlist=['x']).__dict__['parse' + '_file'](p)\n",
+    "attribute of a relative import_module": "import importlib\nimportlib.import_module('.block_parser', 'mind_mem').parse_file(p)\n",
 }
 
 
