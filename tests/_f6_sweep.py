@@ -32,7 +32,7 @@ SRC = os.path.realpath(os.path.dirname(mind_mem.__file__))
 TS = "20261201-000000"
 SELECTION = ("backend:short-passphrase", "passphrase:short-passphrase", "backend:no-passphrase")
 _SEAM_FILES = ("storage/corpus_files.py", "storage/__init__.py")
-_PIN: dict[str, Any] = {"watch": set(), "index": "", "opens": [], "built": [], "readers": []}
+_PIN: dict[str, Any] = {"watch": set(), "index": "", "opens": [], "built": [], "readers": [], "kdf": 0, "stores": []}
 
 
 def _first_src_frame(skip: int = 2, past: tuple[str, ...] = ()) -> str:
@@ -60,17 +60,36 @@ sys.addaudithook(_audit)  # inert while the watch set is empty
 
 
 def _install_wrappers() -> None:
+    import weakref
+
+    import mind_mem.encryption as encryption
     import mind_mem.storage as storage
     from mind_mem.block_store import MarkdownBlockStore
+    from mind_mem.block_store_encrypted import EncryptedBlockStore
 
     if getattr(MarkdownBlockStore.__init__, "_f6_pin", False):
         return
     real_init, real_store = MarkdownBlockStore.__init__, storage.corpus_store
+    real_kdf, real_enc = encryption._pbkdf2, EncryptedBlockStore.__init__
 
     def init(self, *a, **kw):
         if _PIN["watch"]:
             _PIN["built"].append(_first_src_frame())
+            _PIN["stores"].append(weakref.ref(self))
         real_init(self, *a, **kw)
+
+    def enc_init(self, *a, **kw):
+        if _PIN["watch"]:
+            _PIN["stores"].append(weakref.ref(self))
+        real_enc(self, *a, **kw)
+
+    def kdf(*a, **kw):  # one key derivation: 600,000 rounds of PBKDF2
+        if _PIN["watch"]:
+            _PIN["kdf"] += 1
+        return real_kdf(*a, **kw)
+
+    encryption._pbkdf2 = kdf
+    EncryptedBlockStore.__init__ = enc_init  # type: ignore[method-assign]
 
     def corpus_store(*a, **kw):  # every reader of the seam starts here (a late-bound import at each call)
         if _PIN["watch"]:
@@ -88,12 +107,13 @@ def pinned(ws: str):
     _install_wrappers()
     from mind_mem.sqlite_index import _db_path
 
-    _PIN.update(watch=watched(ws), index=os.path.realpath(_db_path(ws)), opens=[], built=[], readers=[])
+    _PIN.update(watch=watched(ws), index=os.path.realpath(_db_path(ws)), opens=[], built=[], readers=[], kdf=0, stores=[])
     seen: dict[str, Any] = {}
     try:
         yield seen
     finally:
-        seen.update(opens=list(_PIN["opens"]), built=list(_PIN["built"]), readers=list(_PIN["readers"]))
+        seen.update(opens=list(_PIN["opens"]), built=list(_PIN["built"]), readers=list(_PIN["readers"]), kdf=_PIN["kdf"])
+        seen["stores"] = list(_PIN["stores"])  # weak references: the caller collects, then each must be dead
         _PIN["watch"] = set()
 
 
@@ -176,7 +196,7 @@ src = os.environ.pop("F6_SRC")
 watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
 index = os.environ.pop("F6_INDEX")
 out = os.environ.pop("F6_OUT")
-rec = {"opens": [], "built": [], "readers": []}
+rec = {"opens": [], "built": [], "readers": [], "kdf": 0}
 def frame(past=()):
     f = sys._getframe(2)
     while f is not None:
@@ -207,6 +227,12 @@ def corpus_store(*a, **kw):
     rec["readers"].append(frame(("storage/corpus_files.py", "storage/__init__.py")))
     return _store(*a, **kw)
 storage.corpus_store = corpus_store
+import mind_mem.encryption as encryption
+_kdf = encryption._pbkdf2
+def kdf(*a, **kw):
+    rec["kdf"] += 1
+    return _kdf(*a, **kw)
+encryption._pbkdf2 = kdf
 kind, target = sys.argv[1], sys.argv[2]
 sys.argv = [target, *sys.argv[3:]]
 if kind == "module":

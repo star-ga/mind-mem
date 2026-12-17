@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2002 | **Est. tokens:** ~5,665,004
-**Generated:** 2026-12-17 16:02 UTC
+**Files:** 2005 | **Est. tokens:** ~5,670,713
+**Generated:** 2026-12-17 16:23 UTC
 
 ## Token Budget Guide
 
@@ -87,7 +87,7 @@
 | `src/mind_mem/importers/` | 10 | ~34,541 |
 | `src/mind_mem/mcp/` | 3 | ~8,318 |
 | `src/mind_mem/mcp/infra/` | 9 | ~22,645 |
-| `src/mind_mem/mcp/tools/` | 28 | ~111,427 |
+| `src/mind_mem/mcp/tools/` | 28 | ~111,542 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 4 | ~13,574 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 946 | ~2,643,280 |
+| `tests/` | 949 | ~2,648,874 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1033,7 +1033,7 @@
 - `kernels.py` (~2153 tok, huge) — MIND kernel + compiled-truth MCP tools.
 - `lineage.py` (~968 tok, large) — MCP wrapping for the v3.11.0 typed block-lineage graph (Pattern 3).
 - `lint.py` (~1611 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `memory_ops.py` (~19268 tok, huge) — Memory operations MCP tools — index / lifecycle / health / export.
+- `memory_ops.py` (~19383 tok, huge) — Memory operations MCP tools — index / lifecycle / health / export.
 - `mic_map.py` (~2436 tok, huge) — MIC/MAP serialization MCP tools — wraps ``mind_mem.mic_map``.
 - `model.py` (~4291 tok, huge) — Model audit / signing MCP tools — wraps ``mind_mem.model_audit``,
 - `ontology.py` (~969 tok, large) — Ontology MCP tools — ``ontology_load`` + ``ontology_validate``.
@@ -1303,10 +1303,12 @@
 - `conftest.py` (~4624 tok, huge) — Shared test fixtures.
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
+- `_f6_counts.py` (~2374 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_entries.py` (~3595 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~2421 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_sites.py` (~2028 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_sweep.py` (~3023 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_sweep.py` (~3275 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
 
 - `ci_jobs_advisory_red.json` (~2657 tok, huge) — Keys: _provenance, workflow_runs, 90000000001
@@ -1606,6 +1608,7 @@
 - `test_encrypted_start_cli_door.py` (~1367 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_placements.py` (~1711 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_entry_sweep.py` (~2908 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_good_run.py` (~2196 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3124 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_doors.py` (~3869 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses.py` (~3058 tok, huge) — # Copyright 2026 STARGA, Inc.

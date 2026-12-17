@@ -64,8 +64,11 @@ def state(ws: str) -> dict[str, tuple[bytes, int, int]]:
     return out
 
 
-def build(root: str, mode: str) -> dict[str, str]:
-    """A workspace sealed by ``encrypt_workspace`` (and its namespace file), with the plain twin copied before the seal."""
+def build(root: str, mode: str, *, index_first: bool = True) -> dict[str, str]:
+    """A workspace sealed by ``encrypt_workspace`` (and its namespace file), with the plain twin copied before the seal.
+
+    With *index_first* False, the workspace is sealed before its first index build (the no-new-plaintext run).
+    """
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
         mp.setenv("MIND_MEM_SCOPE", "admin")
@@ -82,7 +85,8 @@ def build(root: str, mode: str) -> dict[str, str]:
                 fh.write(text)
         from mind_mem.sqlite_index import build_index
 
-        build_index(ws, incremental=False)  # an index of the plain corpus, built before the seal
+        if index_first:
+            build_index(ws, incremental=False)  # an index of the plain corpus, built before the seal
         plain = os.path.join(root, "plain")
         shutil.copytree(ws, plain, symlinks=True)
         assert encrypt_workspace(ws)["failed"] == 0

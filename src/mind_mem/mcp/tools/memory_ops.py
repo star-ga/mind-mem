@@ -25,6 +25,7 @@ import json
 import os
 import re as _re_mod
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from mind_mem.admission import AdmissionReceipt, admit_read, admit_read_one
@@ -111,8 +112,7 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
             out["pq"] = {
                 "codebook": name,
                 "trained": cb is not None,
-                # Bytes per encoded vector == subvector count: one 8-bit
-                # centroid index per subvector position.
+                # Bytes per encoded vector == subvector count: one 8-bit centroid index per subvector position.
                 "bytes_per_vector": cb.cfg.subvectors if cb is not None else None,
             }
         except Exception as exc:  # noqa: BLE001
@@ -151,11 +151,9 @@ _BLOCK_PREFIX_MAP = {
     "D": ("decisions", "DECISIONS.md"),
     "T": ("tasks", "TASKS.md"),
     "C": ("intelligence", "CONTRADICTIONS.md"),
-    # 5.0.2 (GAP-1): drift findings became writable through the store. Keep
-    # in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # 5.0.2 (GAP-1): drift findings became writable through the store. Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "DREF": ("intelligence", "DRIFT.md"),
-    # 5.0.2 (GAP-2): captured signals became writable through the store. Keep
-    # in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # 5.0.2 (GAP-2): captured signals became writable through the store. Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "SIG": ("intelligence", "SIGNALS.md"),
     "INC": ("entities", "incidents.md"),
     "PRJ": ("entities", "projects.md"),
@@ -163,11 +161,9 @@ _BLOCK_PREFIX_MAP = {
     "TOOL": ("entities", "tools.md"),
     # v3.9: inbox folder ingestion (text + PDF) writes here.
     "INBOX": ("memory", "INBOX.md"),
-    # v4.0.19: agent-to-agent messaging (`mm send` / `mm inbox`). Keep in
-    # lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # v4.0.19: agent-to-agent messaging (`mm send` / `mm inbox`). Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "MSG": ("memory", "MESSAGES.md"),
-    # Migration importers (roadmap Group G) (`mm import --from ...`). Keep in
-    # lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # Migration importers (roadmap Group G) (`mm import --from ...`). Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "IMP": ("memory", "IMPORTED.md"),
     # 5.0.1: `mm ingest-serve` webhook door. Keep in lockstep with
     # ``block_store._BLOCK_PREFIX_MAP``.
@@ -1190,6 +1186,7 @@ def _resolve_block_for_read(ws: str, block_id: str, *, namespace: str | None = N
     preferred = _find_block_file(ws, block_id)
     found: dict | None = None
     found_preferred = False
+    read = _direct_reader(ws)  # one start for the walk below
     for subdir in CORPUS_DIRS:
         dir_path = os.path.join(ws, subdir)
         if not os.path.isdir(dir_path):
@@ -1199,7 +1196,7 @@ def _resolve_block_for_read(ws: str, block_id: str, *, namespace: str | None = N
                 continue
             fpath = os.path.join(dir_path, fn)
             try:
-                blocks = _read_direct_source(ws, fpath)
+                blocks = _read_direct_source(ws, fpath, read)
             except (OSError, ValueError, BlockCorruptedError) as exc:
                 _log.debug("get_block_parse_failed", file=fpath, error=str(exc))
                 continue
@@ -1217,20 +1214,22 @@ def _resolve_block_for_read(ws: str, block_id: str, *, namespace: str | None = N
     return None, "corpus"
 
 
-def _read_direct_source(ws: str, path: str) -> list[dict[str, Any]]:
-    """Read a confined source through the configured plaintext/cipher reader."""
-    from mind_mem.content_lifecycle import _safe_source_path
+def _direct_reader(ws: str) -> Callable[[str], list[dict[str, Any]]]:
+    """The plaintext/cipher reader of one walk over confined sources: one store start for the walk, not one per file."""
     from mind_mem.request_context import context_config_for
     from mind_mem.storage import _corpus_parse_fn
 
-    relative = os.path.relpath(path, ws).replace(os.sep, "/")
-    safe = _safe_source_path(ws, relative)
-    if safe is None:
-        return []
     bound = context_config_for(ws)
-    config = dict(bound) if bound is not None else None
-    read = _corpus_parse_fn(ws, _backend_name(ws, config), sources=[relative])
-    return read(safe)
+    return _corpus_parse_fn(ws, _backend_name(ws, dict(bound) if bound is not None else None))
+
+
+def _read_direct_source(ws: str, path: str, read: Callable[[str], list[dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
+    """Read a confined source through the configured plaintext/cipher reader (*read*, else a reader of its own)."""
+    from mind_mem.content_lifecycle import _safe_source_path
+
+    read = read or _direct_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
+    safe = _safe_source_path(ws, os.path.relpath(path, ws).replace(os.sep, "/"))
+    return [] if safe is None else read(safe)
 
 
 def _resolve_block_in_namespace(ws: str, block_id: str, namespace: str) -> tuple[dict | None, str]:
@@ -1270,6 +1269,7 @@ def _resolve_block_in_namespace(ws: str, block_id: str, namespace: str) -> tuple
         # Resolve only files registered by corpus_registry.  An unrestricted
         # recursive ``.md`` walk would make arbitrary namespace files part of
         # the public corpus and would bypass the store's source boundary.
+        read = _direct_reader(ws)  # one start for the walk below
         for _label, local_rel in discover_corpus_files(root):
             path = os.path.join(root, *local_rel.split("/"))
             if not os.path.isfile(path) or os.path.islink(path):
@@ -1283,7 +1283,7 @@ def _resolve_block_in_namespace(ws: str, block_id: str, namespace: str) -> tuple
             if not manager.can_read(rel):
                 continue
             try:
-                blocks = _read_direct_source(ws, path)
+                blocks = _read_direct_source(ws, path, read)
             except (OSError, UnicodeDecodeError, ValueError, BlockCorruptedError):
                 continue
             for block in blocks:
