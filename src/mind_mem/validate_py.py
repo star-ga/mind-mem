@@ -578,12 +578,12 @@ class Validator:
 
 
 def main(argv: list[str] | None = None):
-    parser = argparse.ArgumentParser(
-        prog="mind-mem-validate",
-        description="Validate a mind-mem workspace's structure and block files.",
-    )
+    parser = argparse.ArgumentParser(prog="mind-mem-validate", description="Validate a mind-mem workspace's structure and block files.")
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
     workspace = parser.parse_args(argv).workspace
+    from .storage import corpus_store
+
+    corpus_store(workspace)  # a failed encrypted start refuses before any corpus file is opened
     validator = Validator(workspace)
     sys.exit(validator.run())
 

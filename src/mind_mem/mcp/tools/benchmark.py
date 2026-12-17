@@ -168,6 +168,10 @@ def governance_health_bench() -> str:
         pass/fail counts.
     """
     ws = _workspace()
+    from mind_mem.mcp.infra.workspace import _check_encrypted_start, _resolve_backend
+
+    if refused := _check_encrypted_start(ws, _resolve_backend(ws)):
+        return refused  # a failed encrypted start, before the bench opens a corpus file
     try:
         from mind_mem.governance_bench import GovernanceBench
 

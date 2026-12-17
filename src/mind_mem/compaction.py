@@ -396,16 +396,11 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     Only removes signals with Status: resolved or Status: rejected.
     Pending signals are never removed.
 
-    **The fourth door that killed content with no record**, found while
-    closing the third. Measured on a workspace built by
-    ``mind-mem-init``: a sweep returned ``["Removed signal SIG-…
-    (resolved)"]``, the blocks left ``intelligence/SIGNALS.md`` — a file
-    in ``CORPUS_FILES``, so recall had been serving them — and
-    ``memory/evidence_chain.jsonl`` gained **zero** rows while
-    ``memory/deleted_blocks.jsonl`` gained no entry either. Same defect
-    class as the MCP tool's Markdown leg, for the same reason: this
-    function never called a block store, it spliced the corpus file
-    itself, so the store's ``delete_block`` gate could not see it.
+    **The fourth door that killed content with no record**: a sweep once
+    spliced ``intelligence/SIGNALS.md`` itself, so the store's
+    ``delete_block`` gate, ``memory/evidence_chain.jsonl`` and
+    ``memory/deleted_blocks.jsonl`` saw nothing. It goes through the store
+    of :func:`~mind_mem.storage.corpus_store`, started before the first read: a failed encrypted start refuses with no file opened.
 
     **A compaction is a batch.** One
     :meth:`~mind_mem.governance_gate.GovernanceGate.admit_delete_batch`
@@ -436,7 +431,11 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     if not os.path.isfile(signals_path):
         return cleaned
 
-    blocks = parse_file(signals_path)
+    from .storage import corpus_store
+    from .storage.corpus_files import reader_of
+
+    store = corpus_store(ws)
+    blocks = reader_of(store)(signals_path)
     cutoff = datetime.now() - timedelta(days=days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
 
@@ -456,7 +455,6 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     # the governance layer and the block store are dependencies of
     # *running* a sweep, not of importing this module.
     from .block_cas import delete_unchanged, record_digest
-    from .block_store import MarkdownBlockStore
     from .governance_gate import get_gate
 
     status = {str(b["_id"]): b.get("Status") for b in removable}
@@ -474,7 +472,7 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     ) as receipt:
         # Through the store's delete (journal, removal record, file lock), compare-and-set against what this sweep read:
         # a signal another door changed since the read is kept and named, never removed under a stale decision.
-        outcome = delete_unchanged(MarkdownBlockStore(ws), {str(b["_id"]): record_digest(b) for b in removable})
+        outcome = delete_unchanged(store, {str(b["_id"]): record_digest(b) for b in removable})
         cleaned.extend(f"Removed signal {bid} ({status[bid]})" for bid in outcome.removed)
         cleaned.extend(f"Kept signal {bid}: it changed after the sweep read it" for bid in outcome.refused)
         removed = outcome.removed
@@ -521,7 +519,9 @@ def main() -> None:
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
+    from .storage import corpus_store
 
+    corpus_store(ws)  # before any corpus read: a failed encrypted start refuses with no file opened
     # Override from config
     cfg = _load_config(ws)
     archive_days = cfg.get("archive_days", args.archive_days)

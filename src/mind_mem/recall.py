@@ -576,11 +576,11 @@ def recall(
         served_leg = ServedResults(raw_leg)
         _carry_degraded(raw_leg, served_leg)
         return served_leg
-    # SNAPSHOT BEFORE THE ENGINE RUNS. This capture was placed AFTER _engine_recall, so a policy
-    # change landing between ranking and the capture was recorded as if it had governed the
-    # retrieval — an independent probe reproduced it: retrieval under
-    # hash 4b586a38…, row and attestation carrying 734aaf80…, served_proof="recorded", no refusal.
-    # Threading the values was correct; taking them late made the threading meaningless.
+    from .storage import corpus_store
+
+    corpus_store(workspace)  # the serving door: a failed encrypted start refuses before the engine opens a corpus file
+    # SNAPSHOT BEFORE THE ENGINE RUNS. Captured after _engine_recall, a policy change between ranking and
+    # capture was recorded as if it had governed the retrieval (hash 4b586a38… ranked, 734aaf80… recorded).
     _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
     # AND BIND IT SO THE ENGINE READS IT. Capturing early is necessary and not sufficient: the
     # engine loads policy on its own at eight `_get_config` sites plus `sqlite_index.query_index`,

@@ -1381,10 +1381,10 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             characters. Multi-line reasons are preserved verbatim.
     """
     ws = _workspace()
-
+    if ws_err := _check_workspace(ws):
+        return ws_err  # a failed encrypted start, before a proposal file is read
     if not proposal_id or not proposal_id.strip():
         return json.dumps({"error": "proposal_id is required"})
-
     if len(reason.strip()) < 8:
         return json.dumps(
             {

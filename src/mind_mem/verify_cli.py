@@ -939,10 +939,8 @@ def verify_workspace(
     the same reason: a row that appears only when there is something to
     say cannot be distinguished from a check that did not run.
 
-    ``strict`` turns every absent artifact into a failure. Without it a
-    workspace whose ledgers were deleted verifies exactly like a fresh
-    one: the messages disclose the state, but ``ok`` / ``exit_code`` —
-    the layer a CI gate reads — cannot tell the two apart.
+    ``strict`` turns every absent artifact into a failure: without it a workspace whose
+    ledgers were deleted verifies like a fresh one in ``ok`` / ``exit_code``.
 
     The one deliberate exception is ``served_ledger`` when the workspace
     has opted out: a ledger that was told not to record has no rows to
@@ -957,7 +955,9 @@ def verify_workspace(
         report.record("workspace", False, f"not a directory: {workspace}")
         report.exit_code = EXIT_GENERIC
         return report
+    from .storage import corpus_store
 
+    corpus_store(workspace)  # a failed encrypted start raises BlockStoreError here, before any ledger or corpus read
     check_hash_chain(workspace, report, strict=strict)
     check_chain_head_seal(workspace, report, strict=strict)
     check_spec_binding(workspace, report, strict=strict)

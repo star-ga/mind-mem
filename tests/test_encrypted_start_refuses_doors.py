@@ -217,20 +217,20 @@ def _door_rest(env: dict[str, str]) -> None:
         client.post("/v1/rollback_proposal", json={"receipt_ts": env["ts"], "reason": REASON}, headers={"Authorization": f"Bearer {ADMIN}"})
 
 
-def _door_mcp_get_block(env: dict[str, str]) -> None:
+def _door_mcp_get_block(env: dict[str, str]) -> str:
     from mind_mem.mcp.tools.memory_ops import get_block
 
     with _as_admin(env["ws"]):
-        get_block(block_id=TARGET)
+        return get_block(block_id=TARGET)
 
 
-def _door_rest_get_block(env: dict[str, str]) -> None:
+def _door_rest_get_block(env: dict[str, str]) -> str:
     from fastapi.testclient import TestClient
 
     from mind_mem.api.rest import create_app
 
     with TestClient(create_app(env["ws"])) as client:
-        client.get(f"/v1/block/{TARGET}", headers={"Authorization": f"Bearer {ADMIN}"})
+        return client.get(f"/v1/block/{TARGET}", headers={"Authorization": f"Bearer {ADMIN}"}).text
 
 
 def _door_apply(env: dict[str, str]) -> None:
@@ -266,10 +266,13 @@ def test_each_cause_refuses_through_each_door_and_touches_no_corpus_file(templat
     env, named = _case(templates, tmp_path, monkeypatch, case)
     ws = env["ws"]
     before = _state(ws)
-    with _counting_opens(_corpus(ws)) as opens, pytest.raises(BlockStoreError) as caught:
-        IN_PROCESS[door](env)
-    assert named in str(caught.value) and ws in str(caught.value)
-    assert GOOD not in str(caught.value)
+    with _counting_opens(_corpus(ws)) as opens:
+        try:  # the refusal is raised, or it is the error envelope of a door that answers with one
+            message = json.loads(IN_PROCESS[door](env))["error"]
+        except BlockStoreError as exc:
+            message = str(exc)
+    assert named in message and ws in message
+    assert GOOD not in message
     assert opens == [], f"{door} opened corpus files before the refusal: {sorted(set(opens))}"
     assert _state(ws) == before
 

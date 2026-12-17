@@ -1,9 +1,9 @@
 """Storage factory for mind-mem block stores (v3.2.0).
 
-Provides a single entry point for constructing a BlockStore from
-workspace config. Callers should migrate from direct
-``MarkdownBlockStore(workspace)`` construction to ``get_block_store(workspace)``
-at their own pace. The Postgres adapter ships in v3.2.0 PR-5.
+Provides the single entry point for constructing a BlockStore from
+workspace config: :func:`get_block_store`, and :func:`corpus_store` for a
+reader of the local corpus files. Nothing else in the package constructs
+``MarkdownBlockStore`` (a test pins it).
 
 Usage::
 
@@ -23,7 +23,7 @@ from typing import Any, cast
 from ..block_store import BlockStore, MarkdownBlockStore
 from ..observability import get_logger
 
-__all__ = ["get_block_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
+__all__ = ["get_block_store", "corpus_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
 
 _SUPPORTED_BACKENDS = ("markdown", "encrypted", "postgres")
 
@@ -47,15 +47,10 @@ _log = get_logger("storage")
 def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, Any]:
     """Load ``mind-mem.json`` from *workspace*; empty dict on failure.
 
-    The empty dict is a *degrade*, and the degrade is load-bearing: with
-    no config, :func:`get_block_store` builds a ``MarkdownBlockStore``
-    and the corpus walk reads ``decisions/DECISIONS.md``. So a workspace
-    configured for Postgres whose config file is corrupt or unreadable
-    silently starts reading and writing the local Markdown corpus
-    instead of the database — a data-destination change, reported as
-    success. The failure used to be swallowed by a bare ``pass``; it is
-    now logged with the path and the reason, which is the difference
-    between a diagnosable downgrade and an invisible one.
+    The empty dict is a load-bearing *degrade*: with no config the store is
+    the local Markdown corpus, so a Postgres workspace with a corrupt config
+    reads and writes local files. It is logged with the path and the reason,
+    so the downgrade is diagnosable, never invisible.
 
     Never raises: every caller (including the never-raising
     :func:`_backend_name`) depends on that.
@@ -94,20 +89,11 @@ def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, 
 def _block_store_section(config: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """Validate ``config["block_store"]``; return ``(section, error)``.
 
-    One predicate for both entry points. They used to enforce different
-    ones on the same value: :func:`_backend_name` checked
-    ``isinstance(bs_cfg, dict)`` and degraded, while
-    :func:`get_block_store` called ``.get`` on whatever was there — so
-    ``{"block_store": "postgres"}`` made the router answer "markdown"
-    (quietly reading the wrong store) and the constructor raise
-    ``AttributeError: 'str' object has no attribute 'get'``, which is not
-    the ``ValueError`` its docstring promises. Two entry points, one
-    config, two different and both-wrong answers.
-
-    *error* is the empty string when the section is usable. The two
-    callers dispose of it differently — the constructor raises, the
-    never-raising router logs and degrades — but they now agree on
-    *whether* the config is malformed.
+    One predicate for both entry points, so :func:`_backend_name` and
+    :func:`get_block_store` agree on *whether* the config is malformed
+    (``{"block_store": "postgres"}`` once made one read the wrong store and
+    the other raise ``AttributeError``). *error* is empty when the section is
+    usable; the constructor raises on it, the never-raising router logs and degrades.
     """
     section = config.get("block_store", {})
     if section is None:
@@ -147,29 +133,14 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
                      ``psycopg[binary]`` is not installed.
     """
     if config is None:
-        # A serving request may already have captured one policy mapping and
-        # bound it to the current context.  Consume that snapshot here too:
-        # this factory is used below the recall engine, and re-reading the
-        # workspace file would let a backend constructor select a different
-        # store than the bound metadata path selected.  Outside a request
-        # context this remains the historical disk-loaded behavior.
-        from ..request_context import context_config_for
-
-        bound = context_config_for(workspace)
-        config = dict(bound) if bound is not None else _load_workspace_config(workspace)
-
+        config = _config_of(workspace)
     bs_cfg, cfg_error = _block_store_section(config)
     if cfg_error:
         raise ValueError(f"Malformed block_store configuration: {cfg_error}")
     backend: str = bs_cfg.get("backend", "markdown")
 
     if backend in _MARKDOWN_BACKENDS:
-        from ..block_store_encrypted import _passphrase, start_encrypted_store
-
-        # The passphrase alone selects the encrypted store too. No passphrase on the
-        # encrypted backend, or a failed start, raises BlockStoreError; never the plain store.
-        passphrase = _passphrase()
-        return start_encrypted_store(workspace, passphrase) if passphrase or backend == "encrypted" else MarkdownBlockStore(workspace)
+        return _local_store(workspace, backend)
 
     if backend == "postgres":
         dsn: str = bs_cfg.get("dsn", "")
@@ -205,18 +176,54 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
     raise ValueError(f"Unknown block_store.backend={backend!r}. Supported values: {', '.join(repr(b) for b in _SUPPORTED_BACKENDS)}")
 
 
+def _config_of(workspace: str) -> dict[str, Any]:
+    """The config a request bound to its context, else ``mind-mem.json`` on disk.
+
+    This factory runs below the recall engine; re-reading the file would let a
+    store constructor choose another store than the bound request chose.
+    """
+    from ..request_context import context_config_for
+
+    bound = context_config_for(workspace)
+    return dict(bound) if bound is not None else _load_workspace_config(workspace)
+
+
+def _local_store(workspace: str, backend: str, *, root: str | None = None) -> BlockStore:
+    """The factory branch for a corpus on local files, with the keys of *root* (default: *workspace*).
+
+    The passphrase alone selects the encrypted store too. No passphrase on the ``encrypted``
+    backend, or a failed start, raises ``BlockStoreError``; never the plain store.
+    """
+    from ..block_store_encrypted import _passphrase, start_encrypted_store
+
+    passphrase = _passphrase()
+    if passphrase or backend == "encrypted":
+        return start_encrypted_store(workspace, passphrase, key_root=root)
+    return MarkdownBlockStore(workspace)
+
+
+def corpus_store(workspace: str, *, root: str | None = None) -> BlockStore:
+    """The store of the local corpus files under *workspace*, from the branch of :func:`get_block_store`.
+
+    A sub-root (a namespace folder, a preview sandbox) passes its workspace *root*: the root's
+    config and keys decide, and no key folder or salt is made under the sub-root. On a backend
+    that keeps its blocks elsewhere (``postgres``) it is the plain store of the local files, as before.
+
+    Raises:
+        BlockStoreError: the encrypted store is selected and cannot start (the cause is named).
+    """
+    owner = root or workspace
+    backend = _backend_name(owner, _config_of(owner))
+    return _local_store(workspace, backend, root=root) if backend in _MARKDOWN_BACKENDS else MarkdownBlockStore(workspace)
+
+
 def _backend_name(workspace: str, config: dict[str, Any] | None = None) -> str:
     """Return the configured ``block_store.backend`` for *workspace*.
 
-    Defaults to ``"markdown"`` when no config or no ``block_store``
-    section is present — matching :func:`get_block_store`. Never raises;
-    a malformed config degrades to the markdown default so the SQLite /
-    Markdown zero-config path is unaffected — but the degrade is
-    **logged**, and the malformed-ness is decided by
-    :func:`_block_store_section`, the same predicate
-    :func:`get_block_store` rejects on. The two disagreeing about what
-    counts as malformed is what let one silently read the local corpus
-    while the other raised ``AttributeError``.
+    Defaults to ``"markdown"`` when no config or no ``block_store`` section
+    is present, as :func:`get_block_store` does. Never raises: a malformed
+    config degrades to the markdown default, **logged**, decided by
+    :func:`_block_store_section`, the predicate the factory rejects on.
     """
     if config is None:
         config = _load_workspace_config(workspace)
@@ -294,12 +301,12 @@ def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | N
 
     if backend not in _MARKDOWN_BACKENDS:
         return parse_file
-    from ..block_store_encrypted import EncryptedBlockStore, _passphrase, start_encrypted_store
+    from ..block_store_encrypted import _passphrase
+    from .corpus_files import reader_of
 
-    passphrase = _passphrase()
-    if not passphrase and backend != "encrypted":
+    if not _passphrase() and backend != "encrypted":
         return parse_file
-    return cast(EncryptedBlockStore, start_encrypted_store(workspace, passphrase))._parse_maybe_encrypted
+    return reader_of(_local_store(workspace, backend))
 
 
 def _iter_markdown_active_blocks(
@@ -423,20 +430,11 @@ def iter_blocks(workspace: str, config: dict[str, Any] | None = None, *, active_
     if backend in _MARKDOWN_BACKENDS:
         return _iter_markdown_active_blocks(workspace, active_only=active_only, parse=_corpus_parse_fn(workspace, backend))
     store = get_block_store(workspace, config=config)
-    # Every row, then the admission function — never the store's own
-    # ``active_only`` filter. Two reasons, and both are load-bearing:
-    #
-    # 1. A store's notion of "active" is a *column*, and a column is a
-    #    cache of a governance fact that can be stale, hand-edited, or
-    #    (as ``blocks.active`` was up to 5.0.1) a constant. Asking
-    #    ``admit_corpus`` is asking the authority.
-    # 2. Admission is not a per-row predicate: an active release decision
-    #    in ``decisions/DECISIONS.md`` readmits ids a status alone
-    #    withholds, and ``admit_corpus`` can only see that decision if the
-    #    row it admits is still in the list. Filtering in the store first
-    #    would drop the released block before the release could apply.
-    #
-    # Same shape, and for the same reasons, as
+    # Every row, then the admission function, never the store's ``active_only``:
+    # (1) "active" is a column, a cache of a governance fact that can be stale or
+    # (as ``blocks.active`` was up to 5.0.1) a constant; ``admit_corpus`` is the
+    # authority. (2) Admission is not per row: a release decision readmits ids a
+    # status withholds, and only a full list lets it apply. Same shape as
     # ``online_trainer.workspace_admitted_ids``.
     blocks = store.get_all(active_only=False)
     if not active_only:

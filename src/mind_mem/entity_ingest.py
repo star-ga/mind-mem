@@ -321,8 +321,10 @@ def main() -> None:
     parser.add_argument("--source", help="Scan a specific file instead of workspace")
     parser.add_argument("--dry-run", action="store_true", help="Show entities without writing")
     args = parser.parse_args()
-
     ws = os.path.abspath(args.workspace)
+    from .storage import corpus_store
+
+    corpus_store(ws)  # a failed encrypted start refuses before any corpus file is opened
     existing = load_existing_entities(ws)
     _log.info(
         "registry_loaded",

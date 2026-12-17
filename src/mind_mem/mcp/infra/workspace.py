@@ -102,9 +102,30 @@ def _check_workspace(ws: str) -> str | None:
         decisions_dir = os.path.join(ws, "decisions")
         if not os.path.isdir(decisions_dir):
             return json.dumps({"error": ("Workspace is missing the 'decisions/' directory. Run: mind-mem-init <path>")})
-        return None
+        return _check_encrypted_start(ws, backend)
 
     return _check_store_backend(ws, backend)
+
+
+def _check_encrypted_start(ws: str, backend: str) -> str | None:
+    """Start the store when encryption is selected (the passphrase, or the ``encrypted`` backend).
+
+    A failed start is the tool's answer, before the tool opens a corpus file:
+    the error names the cause and the workspace, never the passphrase. With no
+    passphrase and no ``encrypted`` backend this reads one variable and returns.
+    """
+    from ...block_store import BlockStoreError
+    from ...block_store_encrypted import _passphrase
+
+    if not _passphrase() and backend != "encrypted":
+        return None
+    try:
+        from ...storage import corpus_store
+
+        corpus_store(ws)
+    except BlockStoreError as exc:
+        return json.dumps({"error": str(exc)})
+    return None
 
 
 # Backends whose blocks of record live on the local Markdown corpus, so a

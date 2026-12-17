@@ -97,18 +97,18 @@ class EncryptedBlockStore(InnerCreateMixin):
     encrypted.
     """
 
-    def __init__(self, workspace: str, *, passphrase: str, inner: BlockStore | None = None) -> None:
+    def __init__(self, workspace: str, *, passphrase: str, inner: BlockStore | None = None, key_root: str | None = None) -> None:
         if not passphrase:
             raise ValueError("EncryptedBlockStore requires a non-empty passphrase")
         self._workspace = workspace
         self._passphrase = passphrase
         self._inner = inner or MarkdownBlockStore(workspace)
 
-        # Lazy-import EncryptionManager so unit-test workloads that
-        # never decrypt anything skip the hashlib startup cost.
+        # Lazy import: a workload that never decrypts skips the hashlib startup cost. A sub-root (a namespace
+        # folder, a preview sandbox) uses the keys of its workspace root (*key_root*): no salt is made under it.
         from .encryption import EncryptionManager
 
-        self._em = EncryptionManager(workspace, passphrase)
+        self._em = EncryptionManager(key_root or workspace, passphrase)
 
     # ------------------------------------------------------------------
     # BlockStore protocol
@@ -435,21 +435,19 @@ class EncryptedBlockStore(InnerCreateMixin):
 # ---------------------------------------------------------------------------
 
 
-def start_encrypted_store(workspace: str, passphrase: str | None) -> BlockStore:
-    """The encrypted store of *workspace*, never a plain store in its place.
-
-    Raises :class:`BlockStoreError` (never ``ValueError``: the corpus walk skips one
-    file on it) that names the cause and the workspace, never the passphrase.
-    """
+def start_encrypted_store(workspace: str, passphrase: str | None, *, key_root: str | None = None) -> BlockStore:
+    """The encrypted store of *workspace*, never a plain store in its place. Raises :class:`BlockStoreError` (never
+    ``ValueError``: the walk skips one file on it) naming the cause and the workspace (*key_root* of a sub-root), never the passphrase."""
+    owner = key_root or workspace
     if not passphrase:
         need = "requires the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
-        raise BlockStoreError(f"the encrypted store of {workspace!r} {need}")
+        raise BlockStoreError(f"the encrypted store of {owner!r} {need}")
     try:
-        return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase))  # duck-types the Protocol
+        return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase, key_root=key_root))  # duck-types the Protocol
     except Exception as exc:
         cause = f"{type(exc).__name__}: {str(exc).replace(passphrase, '<passphrase>')}"
-        _log.error("encrypted_block_store_start_failed", workspace=workspace, error=cause)
-        raise BlockStoreError(f"the encrypted store of {workspace!r} cannot start ({cause}); the plain store is not opened") from exc
+        _log.error("encrypted_block_store_start_failed", workspace=owner, error=cause)
+        raise BlockStoreError(f"the encrypted store of {owner!r} cannot start ({cause}); the plain store is not opened") from exc
 
 
 def get_block_store(workspace: str) -> BlockStore:

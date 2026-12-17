@@ -26,6 +26,24 @@ All notable changes to MIND-Mem are documented in this file.
   `get_block` tool and route start the store before any check reads a corpus
   file, so a refused start reads and writes no corpus file. Every reader takes
   the passphrase through one function, with the same strip of spaces at its ends.
+- The corpus readers that built the plain `MarkdownBlockStore` themselves (signal
+  compaction, relation-signal approval, `mm migrate-store`, `mm inspect`, the
+  graph, knowledge-graph and entity legs of hybrid recall, always-injected
+  namespaces, and the review excerpt and preview) now take their store from
+  `storage.corpus_store`, the branch of `storage.get_block_store`. On a failed
+  encrypted start each one refuses before it opens a corpus file; before, they
+  read ciphertext as text, and compaction wrote `SIGNALS.md` back in plaintext.
+  A namespace folder and the review sandbox use the keys of the workspace root
+  and make no key folder of their own. The broad handlers on these paths pass
+  the refusal on, and do not turn it into an empty result or a note. On the
+  `postgres` backend these readers read the local files as before.
+- The entries that read the corpus start the store first: the MCP workspace
+  check (so every tool that calls it), `governance_health_bench`,
+  `reject_proposal`, `compiled_truth_add_evidence`, `verify_chain`, the serving
+  `recall`, the dream cycle, `mind-mem-scan`, `mind-mem-compact`,
+  `mind-mem-validate`, `mind-mem-resolve`, the recall, category, contradiction
+  and entity-ingest command lines. On a failed start each one gives the
+  refusal with its cause and writes no report, derived file or state file.
 
 ### Changed
 

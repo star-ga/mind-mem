@@ -688,11 +688,7 @@ class CategoryDistiller:
 
 
 def main() -> None:
-    """Run the category distiller from the command line.
-
-    Usage:
-        python3 -m mind_mem.category_distiller /path/to/workspace [--json] [--query "..."]
-    """
+    """Run the category distiller from the command line: ``python3 -m mind_mem.category_distiller WS [--json] [--query "..."]``."""
     import argparse
 
     parser = argparse.ArgumentParser(description="mind-mem Category Distiller — deterministic thematic summaries")
@@ -718,11 +714,13 @@ def main() -> None:
         help="Max categories to return for --query (default: 3)",
     )
     args = parser.parse_args()
-
     workspace = os.path.abspath(args.workspace)
     if not os.path.isdir(workspace):
         print(f"Error: workspace directory does not exist: {workspace}", file=sys.stderr)
         sys.exit(1)
+    from .storage import corpus_store
+
+    corpus_store(workspace)  # a failed encrypted start refuses before any corpus file is opened
 
     distiller = CategoryDistiller()
 

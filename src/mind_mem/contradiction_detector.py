@@ -721,18 +721,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="mind-mem Contradiction Detector")
     parser.add_argument("proposal_id", help="Proposal ID to check (e.g., P-20260227-001)")
     parser.add_argument("workspace", nargs="?", default=".", help="Workspace path")
-    parser.add_argument(
-        "--threshold",
-        type=float,
-        default=DEFAULT_SIMILARITY_THRESHOLD,
-        help=f"Similarity threshold (default: {DEFAULT_SIMILARITY_THRESHOLD})",
-    )
+    help_threshold = f"Similarity threshold (default: {DEFAULT_SIMILARITY_THRESHOLD})"
+    parser.add_argument("--threshold", type=float, default=DEFAULT_SIMILARITY_THRESHOLD, help=help_threshold)
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     args = parser.parse_args()
-
     ws = os.path.abspath(args.workspace)
-
     from .apply_engine import find_proposal
+    from .storage import corpus_store
+
+    corpus_store(ws)  # a failed encrypted start refuses before any corpus file is opened
 
     proposal, source_file = find_proposal(ws, args.proposal_id)
     if not proposal:

@@ -216,6 +216,10 @@ def prefetch_entity_blocks(
     candidates = extract_entity_candidates(query)
     if not candidates:
         return []
+    from .storage.corpus_files import corpus_files, is_refusal
+
+    # With no corpus handed in, the store starts before the first read: a failed encrypted start refuses with no file opened.
+    own = corpus_files(workspace) if corpus is None and max_hops > 0 else None
 
     # This tier reads ``entities/`` itself rather than the shared corpus,
     # so it needs the rule applied to its own load: a withheld entity block
@@ -258,21 +262,17 @@ def prefetch_entity_blocks(
             if corpus is not None:
                 all_blocks = corpus
             else:
-                # graph_expand needs the full block corpus for neighbour
-                # resolution. Load it lazily. ``graph_expand`` applies the
-                # admissibility rule to whatever it is handed, so this
-                # legacy load cannot be the one that bypasses it.
-                from .block_parser import parse_file
-                from .block_store import MarkdownBlockStore
-
-                store = MarkdownBlockStore(workspace)
+                # graph_expand needs the full block corpus for neighbour resolution, and applies
+                # the admissibility rule to whatever it is handed, so this load cannot bypass it.
+                paths, read = own if own is not None else corpus_files(workspace)
                 all_blocks = []
-                for path in store.list_blocks():
+                for path in paths:
                     try:
-                        all_blocks.extend(parse_file(path))
+                        all_blocks.extend(read(path))
                     except Exception as exc:  # pragma: no cover
+                        if is_refusal(exc):
+                            raise
                         _log.debug("entity_store_block_parse_skipped", error=str(exc))
-                        continue
             out = graph_expand(
                 out,
                 all_blocks,
@@ -285,6 +285,8 @@ def prefetch_entity_blocks(
             for b in out:
                 b.setdefault("_prefetch", "entity_neighbour")
         except Exception as exc:  # pragma: no cover — defensive
+            if is_refusal(exc):
+                raise
             _log.warning("entity_prefetch_graph_expand_failed", error=str(exc))
 
     _log.info(

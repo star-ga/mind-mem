@@ -3331,10 +3331,10 @@ def main():
     from ._recall_workspace import resolve_workspace
 
     workspace = resolve_workspace(args.workspace)
+    from .storage import corpus_store
 
-    # The CLI is a door: what it prints is served to whoever ran it, so it owes
-    # the same proof every other door owes. Two things follow.
-    #
+    corpus_store(workspace)  # a failed encrypted start refuses before any corpus file is opened
+    # The CLI is a door: what it prints is served to whoever ran it, so it owes the same proof every other door owes.
     # The scope is claimed for the whole retrieval below because the sqlite
     # branch can fall back into the serving entry from underneath (a missing
     # FTS database sends ``query_index`` there), and a fallback leg is not a

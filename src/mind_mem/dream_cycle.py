@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .recompaction import RecompactionConfig
+from .storage import corpus_store
 
 _log = get_logger("dream_cycle")
 
@@ -1388,15 +1389,13 @@ def run_dream_cycle(
 ) -> DreamCycleReport:
     """Run all 5 enrichment passes. Errors in one pass do not block others.
 
-    *instant* is the report's wall-clock stamp, the seam this module shares
-    with :mod:`mind_mem.scoring_instant`: one instant resolved at the
-    boundary and threaded through, never read again inside. Omit it and
-    exactly one clock read happens, here, before any pass runs. Supply it
-    and the summary is a pure function of (workspace, instant) — which is
-    what lets two runs be compared byte for byte instead of only outside
-    the two lines that carry the stamp.
+    *instant* is the report's wall-clock stamp (see :mod:`mind_mem.scoring_instant`):
+    omitted, exactly one clock read happens here, before any pass; supplied, the
+    summary is a pure function of (workspace, instant), comparable byte for byte.
+    The store starts first, so a failed encrypted start raises ``BlockStoreError``.
     """
     ws = os.path.abspath(workspace)
+    corpus_store(ws)  # before any pass: a failed encrypted start refuses with no corpus file opened
     timestamp = (instant if instant is not None else _read_report_instant()).strftime("%Y-%m-%dT%H:%M:%S")
     errors: list[str] = []
 

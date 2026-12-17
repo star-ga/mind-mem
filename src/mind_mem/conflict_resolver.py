@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""mind-mem Automated Conflict Resolution Pipeline. Zero external deps.
-
-Goes beyond contradiction detection to graduated resolution:
+"""mind-mem Automated Conflict Resolution Pipeline. Zero external deps. Goes beyond contradiction detection to graduated resolution:
 1. Detection (already in intel_scan.py)
 2. Strategy selection (timestamp, confidence, scope priority)
 3. Proposal generation (supersede proposals for high-confidence resolutions)
@@ -507,9 +505,10 @@ def main() -> None:
     parser.add_argument("--propose", action="store_true", help="Generate resolution proposals")
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     args = parser.parse_args()
-
     ws = os.path.abspath(args.workspace)
+    from .storage import corpus_store
 
+    corpus_store(ws)  # a failed encrypted start refuses before any corpus file is opened
     if args.analyze or not args.propose:
         resolutions = resolve_contradictions(ws)
         if not resolutions:

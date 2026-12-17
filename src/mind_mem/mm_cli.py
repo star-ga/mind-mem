@@ -698,7 +698,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     import datetime
     import time
 
-    from mind_mem.block_store import MarkdownBlockStore
+    from mind_mem.storage import corpus_store
 
     if args.from_backend != "markdown" or args.to_backend != "postgres":
         print(
@@ -736,7 +736,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     ws = _workspace()
     redacted_dsn = _redact_dsn(args.dsn)
 
-    src = MarkdownBlockStore(ws)
+    src = corpus_store(ws)
     blocks = src.get_all()
     with_id = [b for b in blocks if b.get("_id")]
 
@@ -1607,9 +1607,9 @@ def _render_inspect_text(block: dict[str, Any], provenance: dict[str, Any]) -> s
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
     ws = _workspace()
-    from mind_mem.block_store import MarkdownBlockStore
+    from mind_mem.storage import corpus_store
 
-    store = MarkdownBlockStore(ws)
+    store = corpus_store(ws)
     block = store.get_by_id(args.block_id)
     if block is None:
         print(json.dumps({"error": f"Block not found: {args.block_id}"}, indent=2), file=sys.stderr)
