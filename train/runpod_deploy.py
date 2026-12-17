@@ -42,8 +42,10 @@ import urllib.request
 from pathlib import Path, PurePosixPath
 
 try:
+    from .runpod_release_files import RELEASE_FILES
     from .spend_guard import ApprovalError, launch_config_sha256, validate_approval
 except ImportError:  # direct ``python train/runpod_deploy.py`` invocation
+    from runpod_release_files import RELEASE_FILES
     from spend_guard import ApprovalError, launch_config_sha256, validate_approval
 
 # ---------------------------------------------------------------------------
@@ -93,22 +95,7 @@ REMOTE_EVAL_REPORT = f"{REMOTE_TRAIN_ROOT}/eval_report.json"
 REMOTE_HOLDOUT_REPORT = f"{REMOTE_TRAIN_ROOT}/eval_holdout_report.json"
 REMOTE_TOKEN_FILE = f"{REMOTE_ROOT}/.hf_token"
 
-# These are the source files needed by training, both gated evaluations, the
-# receipt validator, the model-card builder, and the canonical Qwen loader.
-# Every destination keeps its checkout-relative train/src/scripts path.
-RELEASE_FILES = (
-    "train/runpod_full_ft.py",
-    "train/_causal_lm_import.py",
-    "train/eval_harness.py",
-    "train/eval_holdout.py",
-    "train/eval_receipt.py",
-    "train/build_corpus.py",
-    "train/build_model_card.py",
-    "train/upload_to_hf.py",
-    "src/mind_mem/causal_lm_loader.py",
-    "src/mind_mem/__init__.py",
-    "scripts/count_mcp_tools.py",
-)
+# The staged source list lives in runpod_release_files.py.
 
 
 def _api_key() -> str:
