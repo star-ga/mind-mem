@@ -361,8 +361,8 @@
  },
  "src/mind_mem/wal_resolve.py::_resolved::shutil.move": {
   "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "moves a settled WAL entry and its copy into .mind-mem-wal/resolved"
+  "count": 2,
+  "reason": "moves a settled WAL entry and its copy into .mind-mem-wal/resolved, and an entry file that cannot be read there unchanged"
  },
  "src/mind_mem/write_ahead_log.py::WAL.begin::open": {
   "class": "NON_CORPUS",
