@@ -37,7 +37,7 @@ PLAINTEXT_AT_BASE: dict[tuple[str, str], tuple[str, str, str]] = {
         "the delete journal: it keeps each deleted block as written, by its contract; its sealing at rest is its own change",
     ),
 }
-#: The entries of readers ruling item 4, and each entry whose count is 3 or more: the count does not grow with the corpus.
+#: The reading entries named in the cost line of the changelog, and each entry whose count is 3 or more: no start for each file.
 PER_FILE = sorted(
     {"mcp:recall", "mcp:approve_apply#1", "mcp:scan", "sub:sqlite_index build", "mcp:propose_update#1", "sub:mm anchor"}
     | {e for e, n in COUNTS.items() if n >= 3}
