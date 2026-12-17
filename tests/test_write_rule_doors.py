@@ -144,7 +144,8 @@ def test_the_signal_sweep_keeps_a_signal_changed_after_its_read(tmp_path, monkey
     signals = os.path.join(path, "intelligence", "SIGNALS.md")
     with open(signals, "a", encoding="utf-8") as handle:
         handle.write(f"\n[{sig}]\nDate: 2024-01-01\nStatus: resolved\nStatement: old signal\n\n---\n")
-    real = compaction.parse_file
+    from mind_mem.block_parser import parse_file as real
+    from mind_mem.storage import corpus_files
 
     def parse_then_race(p):
         blocks = real(p)
@@ -154,7 +155,7 @@ def test_the_signal_sweep_keeps_a_signal_changed_after_its_read(tmp_path, monkey
             handle.write(text.replace("Statement: old signal", "Statement: reopened by the operator"))
         return blocks
 
-    monkeypatch.setattr(compaction, "parse_file", parse_then_race)
+    monkeypatch.setattr(corpus_files, "reader_of", lambda store: parse_then_race)  # the sweep reads through its store's reader
     actions = compaction.compact_signals(path, days=30)
     assert any(sig in a and "Kept" in a for a in actions), actions
     with open(signals, encoding="utf-8") as handle:

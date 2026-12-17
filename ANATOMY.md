@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1992 | **Est. tokens:** ~5,637,370
-**Generated:** 2026-12-17 10:15 UTC
+**Files:** 1992 | **Est. tokens:** ~5,637,416
+**Generated:** 2026-12-17 10:38 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 937 | ~2,620,376 |
+| `tests/` | 937 | ~2,620,422 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1791,7 +1791,7 @@
 - `test_maintenance_migrate_wiring.py` (~3998 tok, huge) — ``maintenance_migrate`` is actually reachable — from apply and from ``mm``.
 - `test_maintenance_scripts_ship.py` (~1434 tok, large) — Every maintenance script listed must actually reach an install.
 - `test_make_typecheck_gate.py` (~1661 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_markdown_store_construction_pin.py` (~1764 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_markdown_store_construction_pin.py` (~1777 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_markdown_update_delete_readback.py` (~1397 tok, large) — Read-after-write for update and delete on the Markdown store.
 - `test_mcp_agent_inject.py` (~5423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_anchor_tools.py` (~2280 tok, huge) — The external-anchor tools wired onto the audit family in 5.0.0.
@@ -2298,7 +2298,7 @@
 - `test_write_class_regressions.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_write_door_registry.py` (~1604 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_write_path_guarantee.py` (~1559 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_write_rule_doors.py` (~2782 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_write_rule_doors.py` (~2815 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_tls_certs.py` (~1957 tok, huge) — Throwaway CA, leaf certificates and a recording TLS peer for the TLS tests.
 - `_toml_compat.py` (~284 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_transcript_corpus.py` (~2857 tok, huge) — # Copyright 2026 STARGA, Inc.

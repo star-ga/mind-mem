@@ -149,7 +149,9 @@ def test_control_a_planted_file_in_the_package_fails_the_pin(tmp_path, monkeypat
 
     tree = tmp_path / "mind_mem"
     shutil.copytree(SRC, tree, ignore=shutil.ignore_patterns("__pycache__"))
-    (tree / "planted_base.py").write_text("from .block_store import MarkdownBlockStore\nclass Planted(MarkdownBlockStore):\n    pass\n")
-    (tree / "planted_use.py").write_text("from .planted_base import Planted\nPlanted('.')\n")
+    (tree / "planted_base.py").write_text(
+        "from .block_store import MarkdownBlockStore\nclass Planted(MarkdownBlockStore):\n    pass\n", encoding="utf-8"
+    )
+    (tree / "planted_use.py").write_text("from .planted_base import Planted\nPlanted('.')\n", encoding="utf-8")
     monkeypatch.setattr(sys.modules[__name__], "SRC", tree)
     assert set(violations()) == {"planted_base.py", "planted_use.py"}
