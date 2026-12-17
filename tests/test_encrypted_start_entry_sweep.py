@@ -274,7 +274,7 @@ def test_control_a_reader_with_no_start_planted_in_a_swept_entry_is_red(template
     import mind_mem.mcp.infra.workspace as door
 
     monkeypatch.setattr(governance, "_recent_statements", planted)
-    monkeypatch.setattr(door, "_door_refusal", lambda tool_name: None)  # and no door start in front of it
+    monkeypatch.setattr(door, "_door_refusal", lambda tool_name, roots=(): None)  # and no door start in front of it
     template = templates("backend")
     ws = copy(template, "sealed", tmp_path, monkeypatch, "backend:short-passphrase")
     _answer, seen = run("mcp:propose_update#1", ws, template["staged"], tmp_path)
