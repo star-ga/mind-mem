@@ -86,7 +86,10 @@ def test_a_live_copy_outside_its_canonical_file_is_refused_with_the_file_name(tm
     os.makedirs(os.path.join(c["root"].root or "", "decisions"), exist_ok=True)
     Path(_canonical(c["root"])).write_text("", encoding="utf-8")
     link = tmp_path / "link.md"
-    link.symlink_to(_canonical(c["root"]))
+    try:
+        link.symlink_to(_canonical(c["root"]))
+    except (OSError, NotImplementedError) as exc:  # a platform without symlink rights
+        pytest.skip(f"no symlink here: {exc}")
     assert unwritable(D, [Copy(c["root"], str(link), "active")]) is None, "a link to the canonical file is that file"
 
 

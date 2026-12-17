@@ -61,7 +61,10 @@ def test_a_corpus_directory_reached_through_a_link_is_compared_by_its_real_path(
     (real / "decisions").mkdir(parents=True)
     (real / "decisions" / "DECISIONS.md").write_text("", encoding="utf-8")
     link = tmp_path / "link"
-    link.symlink_to(real, target_is_directory=True)
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:  # a platform without symlink rights
+        pytest.skip(f"no symlink here: {exc}")
     corpus = Corpus("", MarkdownBlockStore(str(link)), str(link))
     assert unwritable("D-20260101-001", [Copy(corpus, str(real / "decisions" / "DECISIONS.md"), "active")]) is None
     stray = Copy(corpus, str(real / "decisions" / "OTHER.md"), "active")
