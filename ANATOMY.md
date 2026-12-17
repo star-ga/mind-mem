@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2037 | **Est. tokens:** ~5,722,613
-**Generated:** 2026-12-17 05:37 UTC
+**Files:** 2037 | **Est. tokens:** ~5,722,639
+**Generated:** 2026-12-17 05:38 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,180 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 327 | ~1,239,067 |
+| `src/mind_mem/` | 327 | ~1,239,093 |
 | `src/mind_mem/api/` | 6 | ~29,206 |
 | `src/mind_mem/bench/` | 18 | ~51,586 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -1112,7 +1112,7 @@
 - `query_expansion.py` (~5349 tok, huge) — Multi-query expansion for improved recall.
 - `query_planner.py` (~2869 tok, huge) — Query decomposition for multi-hop questions (v3.3.0 Tier 1 #1).
 - `read_authz.py` (~3445 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `read_own_write.py` (~412 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `read_own_write.py` (~433 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `recall_abstention.py` (~4573 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recall_attestation.py` (~13053 tok, huge) — Per-run recall attestation — runtime evidence of *how* an answer was produced.
 - `recall_cache.py` (~6879 tok, huge) — v3.2.0 — distributed recall result cache (Redis + in-process LRU fallback).
@@ -1150,7 +1150,7 @@
 - `rerank_ensemble.py` (~4393 tok, huge) — Reranker ensemble via Borda count (v3.3.0 Tier 4 #9).
 - `resume_brief.py` (~2720 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `retention_class.py` (~1840 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `retrieval_graph.py` (~8339 tok, huge) — Retrieval logger + co-retrieval graph for usage-based score propagation.
+- `retrieval_graph.py` (~8344 tok, huge) — Retrieval logger + co-retrieval graph for usage-based score propagation.
 - `retrieval_receipts.py` (~6274 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `retrieval_trace.py` (~1394 tok, large) — Per-feature retrieval attribution (v3.3.0 architect audit item #7).
 - `review_batch.py` (~3147 tok, huge) — # Copyright 2026 STARGA, Inc.
