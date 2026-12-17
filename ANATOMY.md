@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1985 | **Est. tokens:** ~5,626,120
-**Generated:** 2026-12-17 08:49 UTC
+**Files:** 1985 | **Est. tokens:** ~5,626,254
+**Generated:** 2026-12-17 09:15 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 931 | ~2,609,969 |
+| `tests/` | 931 | ~2,610,028 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -110,7 +110,7 @@
 | `tests/integration/` | 2 | ~1,982 |
 | `tests/red_team/` | 3 | ~806 |
 | `tests/red_team/transcripts/` | 1 | ~0 |
-| `tests/write_class/` | 8 | ~11,158 |
+| `tests/write_class/` | 8 | ~11,233 |
 | `train/` | 37 | ~89,611 |
 | `web/` | 6 | ~1,759 |
 | `web/app/` | 2 | ~1,204 |
@@ -1521,7 +1521,7 @@
 - `test_companion_baseline_attestation.py` (~5755 tok, huge) — A legacy recovery anchor may be bound forward, never blessed.
 - `test_competitive_intel.py` (~1881 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_compiled_truth.py` (~4665 tok, huge) — Tests for mind-mem compiled truth pages (compiled_truth.py)."""
-- `test_compliance_export_corpus_boundary.py` (~1547 tok, huge) — Export reads the configured corpus, including released ingestion records.
+- `test_compliance_export_corpus_boundary.py` (~1606 tok, huge) — Export reads the configured corpus, including released ingestion records.
 - `test_compliance_export.py` (~4108 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_compliance_provenance.py` (~3329 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_compliance_redaction.py` (~6835 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2306,7 +2306,7 @@
 - `fixture_parts.py` (~386 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `harness_crash.py` (~660 tok, large) — # Copyright 2026 STARGA, Inc.
 - `harness_ops.py` (~1294 tok, large) — # Copyright 2026 STARGA, Inc.
-- `harness.py` (~4915 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `harness.py` (~4990 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~8 tok, tiny) — # Copyright 2026 STARGA, Inc.
 - `lineage_oracle.py` (~1861 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/`
