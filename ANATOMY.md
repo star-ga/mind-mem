@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2043 | **Est. tokens:** ~5,730,784
-**Generated:** 2026-12-17 07:48 UTC
+**Files:** 2044 | **Est. tokens:** ~5,731,525
+**Generated:** 2026-12-17 07:54 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 960 | ~2,660,683 |
+| `tests/` | 961 | ~2,661,424 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1840,6 +1840,7 @@
 - `test_mcp_graph_hitl.py` (~1868 tok, huge) — MCP-surface tests for the HITL typed-edge flow + provenance (v4.4.0 Finding 1)
 - `test_mcp_http_gate_matches_enforcement.py` (~2775 tok, huge) — The MCP HTTP startup gate must agree with what actually enforces auth.
 - `test_mcp_integration.py` (~5530 tok, huge) — MCP transport and auth integration tests (#474).
+- `test_mcp_lifecycle_bound_reach.py` (~741 tok, large) — A stale index row that claims the shared namespace: a bound caller gets it with the shared file's lifecycle.
 - `test_mcp_list_cores.py` (~3526 tok, huge) — ``list_cores`` — the read side of the ``.mmcore`` lifecycle, previously unpinned.
 - `test_mcp_list_evidence.py` (~4569 tok, huge) — ``list_evidence`` — the audit family's only *reader* of the evidence chain.
 - `test_mcp_namespace_direct_get.py` (~4909 tok, huge) — Namespace-selected MCP direct reads remain ACL- and admission-bound."""
