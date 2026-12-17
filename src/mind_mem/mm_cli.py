@@ -3203,17 +3203,17 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         store_class = type(bs).__name__
         report["block_store_class"] = store_class
     except ModuleNotFoundError as exc:
-        # Most common cause: backend=postgres configured in mind-mem.json
-        # but the optional psycopg dependency is not installed (it is
-        # gated behind the ``[postgres]`` extra to keep the default
-        # install lean). Emit a clear one-line hint so users don't have
-        # to interpret a bare ImportError trace.
+        # Most common cause: backend=postgres but the optional psycopg is not installed (the ``[postgres]`` extra keeps
+        # the default install lean). Emit a clear one-line hint so users don't have to read a bare ImportError trace.
         report["block_store_error"] = str(exc)
         if "psycopg" in str(exc):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
         store_class = ""
         bs = None
     except Exception as exc:
+        from mind_mem.storage.corpus_files import pass_refusal
+
+        pass_refusal(exc)  # a refused start is the answer of the door, never a report line
         report["block_store_error"] = str(exc)
         store_class = ""
         bs = None

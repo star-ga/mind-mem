@@ -29,7 +29,7 @@ from .block_parser import parse_blocks
 from .fact_slots import changed_fact
 from .granularity_align import _marked_superseded
 from .observability import get_logger, metrics
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import pass_refusal, start_reader
 
 _log = get_logger("contradiction_detector")
 
@@ -400,8 +400,8 @@ def _store_block(workspace: str, block_id: str) -> dict | None:
             return None
         admitted = admit_corpus([block], workspace=workspace)
         return admitted[0] if admitted else None
-    except Exception:  # a store that cannot answer leaves the recall hit as the only text
-        return None
+    except Exception as exc:  # a store that cannot answer leaves the recall hit as the only text
+        return pass_refusal(exc)  # None, or the refusal raised again: a refusal is the answer
 
 
 def _superseded_ids(blocks: list[dict]) -> set[str]:

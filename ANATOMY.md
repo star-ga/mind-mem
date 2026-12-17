@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2012 | **Est. tokens:** ~5,679,089
-**Generated:** 2026-12-17 20:13 UTC
+**Files:** 2013 | **Est. tokens:** ~5,681,034
+**Generated:** 2026-12-17 20:24 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 308 | ~1,222,030 |
+| `src/mind_mem/` | 308 | ~1,222,091 |
 | `src/mind_mem/api/` | 5 | ~29,419 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 955 | ~2,656,512 |
+| `tests/` | 956 | ~2,658,396 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -910,7 +910,7 @@
 - `consolidation_maturity_gate.py` (~2590 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `content_lifecycle.py` (~3292 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `context_core.py` (~4313 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `contradiction_detector.py` (~7429 tok, huge) — mind-mem Contradiction Detector — Surface conflicts at the governance gate.
+- `contradiction_detector.py` (~7453 tok, huge) — mind-mem Contradiction Detector — Surface conflicts at the governance gate.
 - `contradiction_summary.py` (~585 tok, large) — Summaries of a statement-level contradiction scan, for the ``scan`` tool.
 - `core_export.py` (~8336 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `corpus_registry.py` (~5767 tok, huge) — Central corpus path registry for mind-mem.
@@ -1118,7 +1118,7 @@
 - `_recall_temporal.py` (~2214 tok, huge) — Recall engine temporal filtering — resolve relative time references and filter blocks."""
 - `_recall_tokenization.py` (~784 tok, large) — Recall engine tokenization — Porter stemmer and tokenizer."""
 - `recall_vector.py` (~24519 tok, huge) — mind-mem Vector Recall Backend (Semantic Search with Embeddings).
-- `_recall_workspace.py` (~1990 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_recall_workspace.py` (~2027 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recompact_cli.py` (~4070 tok, huge) — Safe CLI orchestration for proposal-only memory recompaction.
 - `recompaction.py` (~2489 tok, huge) — mind-mem Iterative Re-Compression ("sleep") Engine. Zero external deps.
 - `record_diff.py` (~989 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1385,7 +1385,7 @@
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_open_audit.py` (~744 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_pg_pool_guard.py` (~696 tok, large) — Close the Postgres pools a test opened, so per-test schemas do not pile up.
-- `_pin_resolver.py` (~3458 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_pin_resolver.py` (~3562 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_clock_sentinel.py` (~3033 tok, huge) — Two independent instruments for proving the recall scoring path reads no clock.
 ### `tests/red_team/`
@@ -1503,6 +1503,7 @@
 - `test_bootstrap_corpus_wiring.py` (~5310 tok, huge) — Wiring + quarantine proof for the ``mind-mem-bootstrap`` ingest door.
 - `test_boundary_witness_cli_e2e.py` (~3954 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_boundary_witness.py` (~2442 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_broad_handler_seam_pin.py` (~1780 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_built_integrity.py` (~1862 tok, huge) — Source-bound controls for the wheel/sdist integrity release gate."""
 - `test_calibration_fd_bound.py` (~908 tok, large) — The calibration connection cache must stay bounded under workspace churn.
 - `test_calibration.py` (~3269 tok, huge) — Tests for calibration feedback loop.

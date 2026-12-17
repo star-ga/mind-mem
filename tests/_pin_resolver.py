@@ -57,6 +57,15 @@ class Resolver:
         self._classes = {m: [n for n in nodes if isinstance(n, ast.ClassDef) and n.bases] for m, nodes in self._nodes.items()}
         self._fixpoint()
 
+    def pinning(self, module: str, name: str) -> Resolver:
+        """A resolver of another object (*module*, *name*) on the same parsed package (no second parse)."""
+        other = object.__new__(Resolver)
+        other.__dict__.update(self.__dict__)
+        other.root_module, other.root_name = module, name
+        other.pinned, other._refs = {(module, name)}, {}
+        other._fixpoint()
+        return other
+
     # -- binding -------------------------------------------------------
     def _is_pkg(self, mod: str) -> bool:
         return self.paths[mod].name == "__init__.py" if mod in self.paths else False

@@ -2225,18 +2225,18 @@ class HybridBackend:
     def _store_has_blocks(self, workspace: str) -> bool:
         """Best-effort: does the CONFIGURED store hold >=1 active block?
 
-        Routes through the backend-aware ``iter_active_blocks`` (``config=None``
-        auto-loads the workspace's mind-mem.json, so a Postgres store's blocks
-        are counted rather than the empty local Markdown corpus). Returns
-        ``False`` on any failure so an unavailable store never manufactures a
-        false ``index_empty`` degradation on a genuinely fresh workspace. Only
-        reached on the empty-FTS path, so its cost stays off the hot path.
+        Routes through the backend-aware ``iter_active_blocks`` (``config=None`` auto-loads mind-mem.json, so a Postgres
+        store's blocks are counted, not the empty local corpus). ``False`` on any failure but a refusal, so an unavailable
+        store never makes a false ``index_empty`` degradation on a fresh workspace. Only on the empty-FTS path.
         """
+        from .storage.corpus_files import pass_refusal
+
         try:
             from .storage import iter_active_blocks
 
             return bool(iter_active_blocks(workspace, config=None))
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)  # a refused start is the answer of the recall, never "no blocks"
             _log.debug("bm25_store_probe_failed", error=str(exc))
             return False
 
