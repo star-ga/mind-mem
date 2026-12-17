@@ -159,9 +159,11 @@ def test_the_last_withheld_block_is_blanked_to_the_end_of_the_file(ws: str, tmp_
 
 def test_an_empty_workspace_name_is_the_current_directory(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
     text = "[D-20260101-001]\nStatus: active\nStatement: kept\n[D-20260101-002]\nStatus: tombstoned\nStatement: gone"
+    text += "\n[D-20260101-003]\nStatus: active"
     monkeypatch.chdir(ws)
     assert admitted_text_lines("", "memory/x.md", text) == admitted_text_lines(ws, "memory/x.md", text)
-    assert admitted_text_lines("", "memory/x.md", text) == ["[D-20260101-001]", "Status: active", "Statement: kept", "", "", ""]
+    expected = ["[D-20260101-001]", "Status: active", "Statement: kept", "", "", "", "[D-20260101-003]", "Status: active"]
+    assert admitted_text_lines("", "memory/x.md", text) == expected
 
 
 def test_each_block_is_admitted_against_the_file_it_was_read_from(tmp_path: Path) -> None:
