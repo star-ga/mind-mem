@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 132,
+    "intra_package_edges": 136,
     "longest_path": 5,
-    "max_mcp_tool_overlap": 2,
-    "module_count": 513,
+    "max_mcp_tool_overlap": 3,
+    "module_count": 514,
     "pure_modules": 363,
-    "redundancy_body_tokens": 507327,
+    "redundancy_body_tokens": 507993,
     "redundancy_duplicate_functions": 57,
     "redundancy_duplicate_groups": 23,
     "redundancy_excess": 32,
-    "redundancy_functions_analysed": 3805,
+    "redundancy_functions_analysed": 3813,
     "redundancy_redundant_tokens": 1673,
-    "sum_abs_symbol_diffs": 2088772,
-    "sum_decision_points": 29476,
+    "sum_abs_symbol_diffs": 2095594,
+    "sum_decision_points": 29517,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4198,
-    "total_edges": 132,
+    "sum_symbols": 4207,
+    "total_edges": 136,
     "total_mcp_tools": 41
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 507327,
-    "functions_analysed": 3805,
+    "body_tokens_total": 507993,
+    "functions_analysed": 3813,
     "groups": [
       {
         "copies": 5,
@@ -396,7 +396,7 @@
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 301,
+            "line": 295,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
@@ -409,7 +409,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 1136,
+            "line": 1135,
             "name": "_hit_score",
             "path": "src/mind_mem/_recall_core.py"
           },
@@ -427,7 +427,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 116,
+            "line": 117,
             "name": "_db_path",
             "path": "src/mind_mem/maturity_breadth_scan.py"
           },
@@ -463,7 +463,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 370,
+            "line": 369,
             "name": "_norm_marker",
             "path": "src/mind_mem/guardrails.py"
           },
@@ -531,7 +531,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1498,
+      "python": 1504,
       "rust": 0,
       "typescript": 17
     },
