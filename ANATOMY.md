@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2036 | **Est. tokens:** ~5,721,054
-**Generated:** 2026-12-17 05:21 UTC
+**Files:** 2037 | **Est. tokens:** ~5,722,613
+**Generated:** 2026-12-17 05:37 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,180 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 326 | ~1,238,466 |
+| `src/mind_mem/` | 327 | ~1,239,067 |
 | `src/mind_mem/api/` | 6 | ~29,206 |
 | `src/mind_mem/bench/` | 18 | ~51,586 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 955 | ~2,652,099 |
+| `tests/` | 955 | ~2,653,057 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1260,6 +1260,7 @@
 - `trust_signals.py` (~2118 tok, huge) — Workspace signal loaders for the validity gate's provenance component.
 - `truth_score.py` (~1975 tok, huge) — Probabilistic truth score for memory blocks (v3.3.0).
 - `turbo_quant.py` (~1295 tok, large) — # Copyright 2026 STARGA, Inc.
+- `unbound_reach.py` (~601 tok, large) — What an unbound caller (no principal, e.g. a stdio session) is served from an indexed or store-backed leg.
 - `uncertainty_propagation.py` (~1262 tok, large) — # Copyright 2026 STARGA, Inc.
 - `undo_journal_pg.py` (~1542 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `undo_journal.py` (~3604 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1747,7 +1748,7 @@
 - `test_hybrid_degraded_marker.py` (~4151 tok, huge) — Tests for the in-band recall degradation marker (Task 2).
 - `test_hybrid_expansion_reentrancy.py` (~4145 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_hybrid_recall_fusion_noise.py` (~2099 tok, huge) — Regression gate for the hybrid-recall NOISE bug (empty BM25 arm → 1/(k+1) floor).
-- `test_hybrid_recall.py` (~3107 tok, huge) — Tests for hybrid_recall.py -- HybridBackend + RRF fusion."""
+- `test_hybrid_recall.py` (~3291 tok, huge) — Tests for hybrid_recall.py -- HybridBackend + RRF fusion."""
 - `test_hybrid_search.py` (~832 tok, large) — Tests for hybrid search functionality."""
 - `test_identity_seam_is_transport_neutral.py` (~5628 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_id_space_exhaustion.py` (~632 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1761,7 +1762,7 @@
 - `test_inbox_id_collision.py` (~1299 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_inbox.py` (~2729 tok, huge) — Tests for the v3.9 inbox folder ingestion."""
 - `test_indexed_filter_metadata.py` (~2103 tok, huge) — Real SQLite/public-path coverage for compound recall filters."""
-- `test_indexed_namespace_acl.py` (~3227 tok, huge) — Namespace ACLs must guard indexed recall before any result processing."""
+- `test_indexed_namespace_acl.py` (~3807 tok, huge) — Namespace ACLs must guard indexed recall before any result processing."""
 - `test_indexed_source_admission.py` (~1124 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_indexed_source_hash_admission.py` (~636 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_indexed_source_status_overlay.py` (~471 tok, medium) — # Copyright 2026 STARGA, Inc.
@@ -1811,7 +1812,7 @@
 - `test_locomo_suite.py` (~2743 tok, huge) — Tests for the LoCoMo recall harness (self-asserting adapters).
 - `test_longmemeval_full_run.py` (~1696 tok, huge) — The full-run driver must score the same pool the canonical harness does.
 - `test_m2_custom_namespace_direct_get.py` (~2256 tok, huge) — M2: direct reads and recall for explicitly declared custom roots."""
-- `test_m2_deployment_matrix.py` (~3913 tok, huge) — M2: the namespace-property round trip across every deployment form we ship.
+- `test_m2_deployment_matrix.py` (~3881 tok, huge) — M2: the namespace-property round trip across every deployment form we ship.
 - `test_m2_m3_namespace_contract.py` (~3147 tok, huge) — Source-bound M2/M3 namespace reachability and floor controls."""
 - `test_m4_closed_set_slots.py` (~5837 tok, huge) — M4 closed-set slots: declaration, staging, and governed supersession."""
 - `test_m5_enforcement_boundaries.py` (~2959 tok, huge) — M5 output enforcement controls for summaries and evidence scope."""
@@ -1900,7 +1901,7 @@
 - `test_multi_modal_wiring.py` (~8022 tok, huge) — ``multi_modal`` is actually reachable — and the door it opens quarantines.
 - `test_named_approver.py` (~2215 tok, huge) — An approval needs a named approver.
 - `test_namespace_reachability.py` (~2646 tok, huge) — M2: namespace direct-get versus production recall reachability.
-- `test_namespace_read_guards.py` (~2522 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_namespace_read_guards.py` (~2598 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_namespaces.py` (~5908 tok, huge) — Tests for namespaces.py — zero external deps (stdlib unittest)."""
 - `test_native_c_abi.py` (~2252 tok, huge) — Required, opt-in ABI gate for the checked-in C kernel reference.
 - `test_network_audit_headers.py` (~5752 tok, huge) — Audit headers propagate end-to-end — roadmap v4.0.0 Group D (RM-2291).
@@ -2089,7 +2090,7 @@
 - `test_release_runtime.py` (~457 tok, medium) — Serving-boundary tests use invented questions and fake retrieval only."""
 - `test_release_sbom.py` (~3035 tok, huge) — Fail-closed controls for the wheel-bound release SBOM helper."""
 - `test_release_scoring.py` (~1295 tok, large) — Synthetic tests of evidence binding, correction selection and offline metrics."""
-- `test_remote_vector_admission.py` (~2441 tok, huge) — Remote vector hits must be checked against the current corpus authority."""
+- `test_remote_vector_admission.py` (~2591 tok, huge) — Remote vector hits must be checked against the current corpus authority."""
 - `test_replay_check.py` (~4122 tok, huge) — Replay — does the ledger corroborate what one recall attestation claims?
 - `test_replica_read_after_write.py` (~6313 tok, huge) — Read-after-write on a replicated block store whose replica is behind the primary (fakes, no Postgres).
 - `test_repo_task_generation.py` (~3390 tok, huge) — Tests for the real-repo A/B task generator.

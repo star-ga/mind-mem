@@ -85,6 +85,7 @@ from .retrieval_graph import (
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .telemetry import traced as _traced
+from .unbound_reach import unbound_hits
 from .validity_gate import apply_validity_gate
 
 if TYPE_CHECKING:
@@ -208,9 +209,9 @@ def _filter_indexed_hits_for_agent(
     namespace_manager: NamespaceManager | None,
     check_realpath: bool = True,
 ) -> list[dict]:
-    """Apply namespace ACL before indexed hits reach validity or ranking work."""
+    """Apply namespace ACL before indexed hits reach validity or ranking work; an unbound caller gets the scan leg's reach."""
     if agent_id is None or agent_id == "":
-        return hits
+        return unbound_hits(hits, lambda: _get_config(workspace))
     if namespace_manager is None:
         # An authenticated namespace request must fail closed if its ACL
         # authority cannot be imported; it must never become workspace-wide.

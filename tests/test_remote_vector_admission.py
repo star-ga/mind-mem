@@ -239,12 +239,24 @@ def test_pending_remote_hit_requires_explicit_include_pending(tmp_path, monkeypa
     assert result[0]["status"] == "pending"
 
 
-def test_remote_same_id_with_foreign_source_or_digest_is_refused(tmp_path, monkeypatch):
+def test_remote_same_id_with_a_foreign_digest_is_refused(tmp_path, monkeypatch):
+    workspace, payload = _workspace(tmp_path)
+    payload["source_digest"] = "0" * 64
+    result = _run(workspace, monkeypatch, payload)
+    assert result == []
+
+
+def test_remote_same_id_with_a_foreign_source_is_not_served(tmp_path, monkeypatch):
+    """The remote row claims another agent's namespace: an unbound caller never gets it.
+
+    With the remote leg empty the scan leg answers, and it serves only the local block of record.
+    """
     workspace, payload = _workspace(tmp_path)
     payload["file"] = "agents/other/DECISIONS.md"
     payload["source_digest"] = "0" * 64
     result = _run(workspace, monkeypatch, payload)
-    assert result == []
+    assert [row.get("file") for row in result] in ([], ["decisions/DECISIONS.md"]), result
+    assert all(row.get("score") != 0.99 for row in result), "the remote row's score was served"
 
 
 def test_remote_source_status_is_not_replaced_by_foreign_id_status(tmp_path, monkeypatch):

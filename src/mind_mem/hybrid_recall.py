@@ -882,8 +882,7 @@ class HybridBackend:
             check_source_realpath = _backend_name(workspace, dict(bound_config) if bound_config is not None else None) != "postgres"
 
         def _filter_agent(results: list[dict]) -> list[dict]:
-            if not agent_id:
-                return results
+            # unbound too: the shared filter cuts an unbound caller's hits to the scan leg's reach
             from ._recall_core import _filter_indexed_hits_for_agent
 
             return _filter_indexed_hits_for_agent(

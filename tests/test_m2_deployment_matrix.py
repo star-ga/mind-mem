@@ -22,7 +22,8 @@ never a miss.  The three gaps of the first build are closed: REST
 ``GET /v1/block/{id}`` takes the ``namespace`` selector, recall reads encrypted
 files through the store's decrypting reader, and an unbound PostgreSQL search
 keeps to the namespaces the markdown search reads (its PostgreSQL leg runs only
-where ``MIND_MEM_TEST_PG_DSN`` is set; the stand-in store test covers the query).
+where ``MIND_MEM_TEST_PG_DSN`` is set; the stand-in store test of
+``tests/test_indexed_namespace_acl.py`` covers the shared query code).
 """
 
 from __future__ import annotations
@@ -50,7 +51,6 @@ DOORS = tuple(PROBES)
 CALLERS = ("owner", "other", "anon")
 # the shipped token maps to the principal "mind-mem-user", whose ACL equals bob's
 SHIPPED_CALLERS = {"shipped": "other", "wrongtoken": "anon", "nocred": "anon"}
-GAP_PG_UNBOUND = "GAP postgres-unbound-search-spans-namespaces"
 
 
 def intended(door: str, caller: str, nsk: str) -> tuple[str, bool]:
@@ -74,11 +74,8 @@ def direct_gaps(backend: str, door: str, caller: str, nsk: str) -> list[str]:
 
 
 def search_gaps(backend: str, door: str, caller: str, nsk: str) -> list[str]:
-    """The named defects that break the SEARCH of this cell at this head."""
-    gaps = []
-    if backend == "postgres" and caller == "anon" and door == "mcp_inprocess":
-        gaps.append(GAP_PG_UNBOUND)
-    return gaps
+    """The named defects that break the SEARCH of this cell at this head (none open)."""
+    return []
 
 
 def check_direct(probe: Probe, backend: str, door: str, caller: str, nsk: str) -> str:
