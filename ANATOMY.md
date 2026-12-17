@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2021 | **Est. tokens:** ~5,700,887
-**Generated:** 2026-12-17 01:41 UTC
+**Files:** 2021 | **Est. tokens:** ~5,702,091
+**Generated:** 2026-12-17 01:54 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 314 | ~1,232,834 |
+| `src/mind_mem/` | 314 | ~1,233,241 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 961 | ~2,670,675 |
+| `tests/` | 961 | ~2,671,472 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -813,7 +813,7 @@
 - `apply_restore_record.py` (~394 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `apply_state.py` (~656 tok, large) — # Copyright 2026 STARGA, Inc.
 - `apply_undo.py` (~4828 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `apply_writes.py` (~1924 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `apply_writes.py` (~2061 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `approval_identity.py` (~3944 tok, huge) — Separation of duties: the approver is not the proposer.
 - `audit_chain.py` (~6665 tok, huge) — mind-mem field-level audit sidecar — tamper-evident append-only ledger.
 - `audit_context.py` (~4198 tok, huge) — Request-scoped audit attribution for mind-mem's network transports.
@@ -1120,7 +1120,7 @@
 - `recompaction.py` (~2489 tok, huge) — mind-mem Iterative Re-Compression ("sleep") Engine. Zero external deps.
 - `record_diff.py` (~989 tok, large) — # Copyright 2026 STARGA, Inc.
 - `record_gaps.py` (~1001 tok, large) — # Copyright 2026 STARGA, Inc.
-- `record_integrity.py` (~2022 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `record_integrity.py` (~2039 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `record_restore.py` (~719 tok, large) — # Copyright 2026 STARGA, Inc.
 - `record_undo.py` (~4155 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `relation_review.py` (~449 tok, medium) — Review aids for staged relation signals (``mm graph-backfill``).
@@ -1288,14 +1288,14 @@
 
 - `walkthrough.py` (~2449 tok, huge) — Dependency-ordered walkthrough — `compile_walkthrough` (v3.9.0 candidate).
 - `wal_legacy.py` (~866 tok, large) — # Copyright 2026 STARGA, Inc.
-- `wal_resolve.py` (~3491 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `wal_resolve.py` (~3682 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `watcher.py` (~1453 tok, large) — Mind-Mem File Watcher — auto-reindex on workspace changes. Zero external deps.
 - `world_anchors.py` (~2986 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_git_probe.py` (~1660 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_staleness_config.py` (~1676 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_staleness.py` (~3891 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_symbol_probe.py` (~1454 tok, large) — # Copyright 2026 STARGA, Inc.
-- `write_ahead_log.py` (~2344 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `write_ahead_log.py` (~2406 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `write_ids.py` (~1152 tok, large) — # Copyright 2026 STARGA, Inc.
 - `write_version.py` (~751 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `tests/`
@@ -2311,7 +2311,7 @@
 - `test_vocabulary_wiring.py` (~2980 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_walkthrough.py` (~2441 tok, huge) — Tests for the v3.9 dependency-ordered walkthrough."""
 - `test_wal_replay_per_record.py` (~2919 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_wal_replay_unreadable_entry.py` (~805 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_wal_replay_unreadable_entry.py` (~1602 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_watcher.py` (~2037 tok, huge) — Tests for watcher.py — file change detection for auto-reindex."""
 - `test_wide_retrieval.py` (~346 tok, medium) — Tests for wide retrieval parameter."""
 - `test_withheld_not_in_stats.py` (~8180 tok, huge) — # Copyright 2026 STARGA, Inc.

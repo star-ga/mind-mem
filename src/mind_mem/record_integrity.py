@@ -132,10 +132,11 @@ def survey(workspace: str) -> dict[str, Any]:
 
 
 def _pending_writes(workspace: str) -> list[dict[str, Any]]:
-    """Refused 5.0.3 WAL entries and pending undo journals (``mm wal-status``): loud until the operator settles them."""
+    """Refused or unreadable 5.0.3 WAL entries and pending undo journals (``mm wal-status``): loud until the operator settles them."""
     from .wal_resolve import wal_status
 
-    return [row for row in wal_status(workspace, receipts=False) if row.get("kind") == "undo_journal" or row.get("refused")]
+    rows = wal_status(workspace, receipts=False)
+    return [row for row in rows if row.get("kind") == "undo_journal" or row.get("refused") or row.get("status") == "unreadable"]
 
 
 def _print(report: dict[str, Any]) -> None:

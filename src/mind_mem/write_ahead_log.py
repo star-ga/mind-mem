@@ -194,14 +194,15 @@ class WAL:
 
 
 def replay_reported(ws: str) -> int:
-    """The replay at the start of an apply (under its locks): the count on stdout; each failed close and each journal kept
-    pending on stderr, and each failed close in the apply's reply (:func:`mind_mem.apply_writes.with_pending_note`).
+    """The replay at the start of an apply (under its locks): the count on stdout; each failed close, each journal kept
+    pending and each WAL entry that cannot be read (with its step) on stderr, and each failed close in the apply's reply
+    (:func:`mind_mem.apply_writes.with_pending_note`).
 
     Up to 5.0.4 the apply read only the count: a refused crashed rollback closed with no report anywhere."""
     import sys
 
     from .apply_undo import FAILED
-    from .apply_writes import note_replay_failed
+    from .apply_writes import note_replay_failed, unreadable_steps
 
     wal = WAL(ws)
     replayed = wal.replay()
@@ -210,5 +211,7 @@ def replay_reported(ws: str) -> int:
     failed = [note for note in wal.notes if note.startswith(FAILED)]
     for line in failed + [f"still pending: {why}" for why in wal.still]:
         print(f"  WAL: {line}", file=sys.stderr)
+    for step in unreadable_steps(ws):  # each WAL entry that cannot be read, by its file name, with its step
+        print(f"  WAL: still pending: {step}", file=sys.stderr)
     note_replay_failed(failed + [f"receipt of {why}" for why in wal.unhealed])  # the reply names each receipt it could not complete
     return replayed

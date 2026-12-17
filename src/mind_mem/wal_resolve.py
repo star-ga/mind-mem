@@ -11,7 +11,8 @@ of an apply running in another).
   apply journal its status and records.
 * ``wal-resolve <entry> --keep-live`` closes a refused per-op entry with no
   write. The entry and its copy move to ``.mind-mem-wal/resolved/<entry>/``:
-  kept, not deleted.
+  kept, not deleted. An entry file that cannot be read is named by its file
+  name and settles with ``--keep-live`` alone; it moves there unchanged.
 * ``wal-resolve <entry> --restore <id>=<live digest>[,...]`` puts back each
   named record from the copy, under the file lock and inside a RESTORE
   admission, only while its live digest still equals the given one
@@ -54,6 +55,7 @@ def wal_replay(ws: str) -> tuple[bool, str]:
         return False, str(replayed)
     pending, unreadable = wal._scan()
     from .apply_undo import FAILED
+    from .apply_writes import unreadable_steps
     from .receipt_complete import HEALED
     from .undo_journal import pending as journals
 
@@ -65,6 +67,7 @@ def wal_replay(ws: str) -> tuple[bool, str]:
         receipts = f"{len(unhealed)} receipt(s), " if unhealed else ""  # wal-status shows each receipt row too
         still = f"still pending: {pending} entry(ies), {left} undo journal(s), {receipts}{unreadable} unreadable — see wal-status"
         named += "".join(f"; {why}" for why in unhealed)  # a sealed apply whose receipt could not be completed, with its step
+        named += "".join(f"; {step}" for step in unreadable_steps(ws))  # each entry that cannot be read, with its step
         return False, f"settled {replayed}{named}; {still}"
     if any(note.startswith(FAILED) for note in notes):  # closed, but not done: reported once, the next replay finds nothing
         return False, f"settled {replayed}{named}; nothing is pending"
@@ -80,8 +83,8 @@ def _entries(ws: str) -> list[tuple[str, dict[str, Any]]]:
         try:
             with open(os.path.join(folder, name), encoding="utf-8") as handle:
                 entry = json.load(handle)
-        except (OSError, ValueError):
-            entry = {"id": name[:-5], "status": "unreadable"}
+        except (OSError, ValueError, RecursionError):  # named by its file name: nothing in it can be read
+            entry = {"id": name, "status": "unreadable"}
         if isinstance(entry, dict) and entry.get("status") in ("pending", "unreadable"):
             out.append((os.path.join(folder, name), entry))
     return out
@@ -108,6 +111,9 @@ def wal_status(ws: str, *, receipts: bool = True) -> list[dict[str, Any]]:
             "target": entry.get("target"),
             "refused": entry.get("replay_refused"),
         }
+        if entry.get("status") == "unreadable":  # no target and no copy to compare; settles with --keep-live alone
+            rows.append({**row, "status": "unreadable"})
+            continue
         try:
             live = _read_text(_target(ws, entry))
             copy = _read_text(backup_of(os.path.dirname(path), entry)) if entry.get("backup") else None
@@ -147,6 +153,9 @@ def _resolved(entry_path: str, entry: dict[str, Any]) -> None:
     folder = os.path.dirname(entry_path)
     dest = os.path.join(folder, "resolved", str(entry.get("id")))
     os.makedirs(dest, exist_ok=True)
+    if entry.get("status") == "unreadable":  # its bytes move unchanged: a file or a folder, nothing in it was read
+        shutil.move(entry_path, os.path.join(dest, os.path.basename(entry_path)))
+        return
     if entry.get("backup") and os.path.isfile(os.path.join(folder, str(entry["backup"]))):
         shutil.move(os.path.join(folder, str(entry["backup"])), os.path.join(dest, str(entry["backup"])))
     with open(os.path.join(dest, "entry.json"), "w", encoding="utf-8") as handle:

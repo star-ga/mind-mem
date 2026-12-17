@@ -152,7 +152,17 @@ def _settle_with(ws: str, row: dict[str, Any]) -> str:
     entry, keep = str(row.get("entry")), f"`mm wal-resolve {ws} {row.get('entry')} --keep-live`"
     if row.get("kind") == "undo_journal" and row.get("snapshot"):
         return f"{entry}: `mm apply-undo {ws} {row['snapshot']}` or {keep}"
-    return f"{entry}: {keep}" + (" or --restore id=<digest> (from mm wal-status)" if row.get("kind") == "per_op" else "")
+    restore = " or --restore id=<digest> (from mm wal-status)" if row.get("kind") == "per_op" else ""
+    if restore and row.get("status") == "unreadable":  # a WAL entry with no copy that can be read: --restore does not apply
+        return f"WAL entry {entry} cannot be read: {keep}"
+    return f"{entry}: {keep}{restore}"
+
+
+def unreadable_steps(ws: str) -> list[str]:
+    """Each WAL entry file of *ws* that cannot be read, by its file name, with the one step that settles it."""
+    from .record_integrity import _pending_writes
+
+    return [_settle_with(ws, row) for row in _pending_writes(ws) if row.get("kind") == "per_op" and row.get("status") == "unreadable"]
 
 
 def with_kept_note(message: str) -> str:

@@ -8,17 +8,28 @@ crash cut short, or that cannot be opened at all counts as failed, logs
 ``wal_entry_unreadable`` with its file name, and the replay settles the
 pending entry beside it. ``mm wal-replay`` then reports the entry as
 unreadable instead of raising.
+
+Each reply names each such entry by its file name with the one step that
+settles it, ``mm wal-resolve <ws> <entry> --keep-live`` (never ``--restore``:
+no copy can be read): the stderr ``WAL:`` line and the reply of an apply, and
+``mm wal-replay``, which exits 1 while the entry is there. The step, run as
+printed, keeps the file's bytes unchanged under ``resolved/<entry>/``.
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
+import re
 from typing import Any
 
 import pytest
-from test_wal_replay_per_record import _legacy_entry, ws  # noqa: F401  (ws is a fixture)
+from operator_cli import mm
+from test_apply_rollback_rows import _stage
+from test_wal_replay_per_record import OP, OTHER, _legacy_entry, ws  # noqa: F401  (ws is a fixture)
 
-from mind_mem import wal_resolve, write_ahead_log
+from mind_mem import apply_engine, wal_resolve, write_ahead_log
 
 BAD = {
     "not-utf8.json": b'{"id": "not-utf8", "status": "pending", "note": "\xff\xfe"}',
@@ -74,3 +85,49 @@ def test_mm_wal_replay_names_an_unreadable_entry_and_settles_the_good_one(ws, na
     assert not ok, message
     assert message.startswith("settled 1") and "still pending: 0 entry(ies)" in message and "1 unreadable" in message, message
     assert not os.path.exists(os.path.join(ws, ".mind-mem-wal", entry_id + ".json"))
+
+
+def _apply(ws: str, target: str, who: str, monkeypatch) -> tuple[bool, str, str]:
+    """Stage and apply one proposal (no no-touch window between two applies): ``(ok, reply, stderr)``."""
+    monkeypatch.setattr(apply_engine, "check_no_touch_window", lambda _ws: (True, "planted: no window"))
+    pid, _new = _stage(ws, target, who)
+    err = io.StringIO()
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        ok, reply = apply_engine.apply_proposal(ws, pid)
+    return ok, reply, err.getvalue()
+
+
+def _named(text: str, name: str) -> str:
+    """The one part of *text* that names *name*; the step it gives must be ``--keep-live`` alone."""
+    parts = [part for part in re.split(r"; |\n", text) if name in part]
+    assert len(parts) == 1, f"{name} is not named once: {text}"
+    assert "--restore" not in parts[0], f"--restore is offered for an entry with no readable copy: {parts[0]}"
+    return parts[0]
+
+
+@pytest.mark.parametrize("name", sorted(BAD))
+def test_each_reply_names_an_unreadable_entry_with_its_step_and_the_step_keeps_its_bytes(ws, monkeypatch, name) -> None:
+    entry_id = _plant(ws, name)
+    step = f"mm wal-resolve {ws} {name} --keep-live"
+    ok, reply, err = _apply(ws, OTHER, "delta", monkeypatch)
+    assert ok, reply
+    assert not os.path.exists(os.path.join(ws, ".mind-mem-wal", entry_id + ".json")), "the good pending entry was not settled"
+    assert f"`{step}`" in _named(reply, name), "the apply reply does not name the entry with its step: " + reply
+    wal_line = [line for line in err.splitlines() if line.strip().startswith("WAL:") and name in line]
+    assert len(wal_line) == 1 and f"`{step}`" in _named(wal_line[0], name), "stderr has no WAL line for the entry: " + err
+    replay = mm("wal-replay", ws)
+    assert replay.code == 1 and f"`{step}`" in _named(replay.out, name), replay
+    printed = re.findall(r"`(mm wal-resolve [^`]*)`", _named(reply, name))
+    assert printed == [step], printed
+    run = mm(*printed[0].split()[1:])  # the step as the reply prints it, in the same state
+    assert run.code == 0, run
+    replay = mm("wal-replay", ws)
+    assert replay.code == 0 and "nothing is pending" in replay.out, replay
+    ok, reply, _err = _apply(ws, OP, "echo", monkeypatch)
+    assert ok and name not in reply and "still pending" not in reply, reply
+    kept = os.path.join(ws, ".mind-mem-wal", "resolved", name, name)
+    if BAD[name] is None:
+        assert os.path.isdir(kept), "the folder is not kept under resolved/"
+    else:
+        with open(kept, "rb") as handle:
+            assert handle.read() == BAD[name], "the bytes of the unreadable entry were not kept unchanged"
