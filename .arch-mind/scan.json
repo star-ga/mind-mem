@@ -5,15 +5,15 @@
     "longest_path": 5,
     "max_mcp_tool_overlap": 2,
     "module_count": 512,
-    "pure_modules": 361,
-    "redundancy_body_tokens": 506955,
-    "redundancy_duplicate_functions": 59,
-    "redundancy_duplicate_groups": 24,
+    "pure_modules": 362,
+    "redundancy_body_tokens": 506901,
+    "redundancy_duplicate_functions": 57,
+    "redundancy_duplicate_groups": 23,
     "redundancy_excess": 33,
     "redundancy_functions_analysed": 3797,
-    "redundancy_redundant_tokens": 1696,
+    "redundancy_redundant_tokens": 1673,
     "sum_abs_symbol_diffs": 2081080,
-    "sum_decision_points": 29441,
+    "sum_decision_points": 29439,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
     "sum_symbols": 4190,
@@ -23,7 +23,7 @@
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 506955,
+    "body_tokens_total": 506901,
     "functions_analysed": 3797,
     "groups": [
       {
@@ -445,24 +445,6 @@
         "copies": 2,
         "functions": [
           {
-            "line": 55,
-            "name": "_passphrase",
-            "path": "src/mind_mem/block_store_encrypted.py"
-          },
-          {
-            "line": 103,
-            "name": "_encryption_passphrase",
-            "path": "src/mind_mem/mcp/tools/encryption.py"
-          }
-        ],
-        "hash": "689baf241133590f",
-        "redundant_tokens": 23,
-        "tokens": 23
-      },
-      {
-        "copies": 2,
-        "functions": [
-          {
             "line": 61,
             "name": "_read",
             "path": "src/mind_mem/record_restore.py"
@@ -514,12 +496,12 @@
         "tokens": 20
       }
     ],
-    "groups_total": 24,
+    "groups_total": 23,
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
     "redundancy_score": 9967,
-    "redundant_tokens": 1696
+    "redundant_tokens": 1673
   },
   "_repo_root": ".",
   "_scanner": {
