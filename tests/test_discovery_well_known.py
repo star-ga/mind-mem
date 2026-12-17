@@ -46,27 +46,27 @@ def test_withholds_host_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_public_keys_come_from_workspace_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": ["ed25519:AAAA"]}}))
+    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": ["ed25519:AAAA"]}}), encoding="utf-8")
     client = _client(tmp_path, monkeypatch)
     assert client.get("/.well-known/mind-mem").json()["public_keys"] == ["ed25519:AAAA"]
 
 
 def test_malformed_public_keys_are_dropped(tmp_path: Path) -> None:
     cfg = {"discovery": {"public_keys": ["ok", 5, "x\r\ny", "z" * 5000]}}
-    (tmp_path / "mind-mem.json").write_text(json.dumps(cfg))
+    (tmp_path / "mind-mem.json").write_text(json.dumps(cfg), encoding="utf-8")
     assert build_discovery_document(str(tmp_path))["public_keys"] == ["ok"]
 
 
 @pytest.mark.parametrize("bad", ["", "a\rb", "a\nb", "a\0b", "z" * 4097])
 def test_each_bad_public_key_is_dropped_on_its_own(tmp_path: Path, bad: str) -> None:
     """One input per rule: a guard removed for CR, LF, NUL, empty or length must fail here."""
-    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": ["ok", bad]}}))
+    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": ["ok", bad]}}), encoding="utf-8")
     assert build_discovery_document(str(tmp_path))["public_keys"] == ["ok"]
 
 
 def test_key_at_the_length_bound_is_kept(tmp_path: Path) -> None:
     edge = "k" * 4096
-    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": [edge]}}))
+    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": [edge]}}), encoding="utf-8")
     assert build_discovery_document(str(tmp_path))["public_keys"] == [edge]
 
 
@@ -86,7 +86,7 @@ def test_oidc_advertised_when_configured(tmp_path: Path, monkeypatch: pytest.Mon
 
 def test_public_key_list_is_capped_at_sixteen(tmp_path: Path) -> None:
     keys = [f"ed25519:{n:04d}" for n in range(20)]
-    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": keys}}))
+    (tmp_path / "mind-mem.json").write_text(json.dumps({"discovery": {"public_keys": keys}}), encoding="utf-8")
     published = build_discovery_document(str(tmp_path))["public_keys"]
     assert published == keys[:16]
 

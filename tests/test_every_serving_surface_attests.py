@@ -249,18 +249,18 @@ def _invoke(tool: str, kwargs: dict, workspace: str) -> str:
     module = importlib.import_module(tool_module(tool))
     fn = getattr(module, tool)
     resolved = {k: (v.replace(WS, workspace) if isinstance(v, str) else v) for k, v in kwargs.items()}
-    previous = os.environ.get("MIND_MEM_SCOPE")
-    os.environ["MIND_MEM_SCOPE"] = "admin"
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
+    # Restore all three: a leaked MIND_MEM_CONFIG decides the v4 flags of every later test file.
+    saved = {key: os.environ.get(key) for key in ("MIND_MEM_SCOPE", "MIND_MEM_WORKSPACE", "MIND_MEM_CONFIG")}
+    os.environ.update(MIND_MEM_SCOPE="admin", MIND_MEM_WORKSPACE=workspace, MIND_MEM_CONFIG=os.path.join(workspace, "mind-mem.json"))
     try:
         with use_workspace(workspace):
             result = fn(**resolved)
     finally:
-        if previous is None:
-            os.environ.pop("MIND_MEM_SCOPE", None)
-        else:
-            os.environ["MIND_MEM_SCOPE"] = previous
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
     return result if isinstance(result, str) else json.dumps(result, default=str)
 
 
