@@ -37,7 +37,7 @@ from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
-from mind_mem.storage.corpus_files import start_reader
+from mind_mem.storage.corpus_files import pass_refusal, start_reader
 
 from ..infra.config import _load_config, _load_extra_categories
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -165,8 +165,7 @@ _BLOCK_PREFIX_MAP = {
     "MSG": ("memory", "MESSAGES.md"),
     # Migration importers (roadmap Group G) (`mm import --from ...`). Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "IMP": ("memory", "IMPORTED.md"),
-    # 5.0.1: `mm ingest-serve` webhook door. Keep in lockstep with
-    # ``block_store._BLOCK_PREFIX_MAP``.
+    # 5.0.1: `mm ingest-serve` webhook door. Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "INGEST": ("memory", "INGEST.md"),
 }
 
@@ -691,6 +690,7 @@ def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: Admissio
         store = get_block_store(ws)
         outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
     except Exception as exc:
+        pass_refusal(exc)  # the refusal body of the door, never the message with its path
         _log.warning("mcp_delete_memory_item_corpus_failed", block_id=block_id, error=str(exc))
         return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": f"Delete failed: {exc}", "block_id": block_id})
     if outcome.refused:

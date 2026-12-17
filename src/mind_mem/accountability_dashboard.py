@@ -75,7 +75,7 @@ from .memory_tiers import MemoryTier
 from .observability import get_logger
 from .retention_class import RETENTION_CLASSES, retention_class
 from .served_ledger import ledger_enabled, ledger_path, read_served_runs, verify_served_chain
-from .storage.corpus_files import cli_door
+from .storage.corpus_files import cli_door, pass_refusal
 
 _log = get_logger("accountability_dashboard")
 
@@ -172,6 +172,7 @@ def _admitted_blocks(workspace: str) -> list[dict]:
     try:
         blocks = get_block_store(workspace).get_all()
     except Exception as exc:  # pragma: no cover — a missing corpus is an empty one
+        pass_refusal(exc)  # a refused start or a sealed file that does not open is the answer, never an empty corpus
         _log.debug("dashboard_corpus_read_failed", error=str(exc))
         blocks = []
     return admit_corpus(blocks, workspace=workspace)
@@ -232,8 +233,7 @@ def tier_census(workspace: str) -> TierCensus:
     if not table:
         # Distinguished from "empty" deliberately. ``_rows`` answers ``[]`` for a
         # missing table as well as an empty one, and reporting both as "nothing
-        # has been registered" would state a fact about the ladder that was
-        # really a fact about the schema.
+        # has been registered" would state a fact about the ladder that was really a fact about the schema.
         return _unavailable_census(
             store,
             "the tier store exists but has no block_tiers table: it was created by something other "

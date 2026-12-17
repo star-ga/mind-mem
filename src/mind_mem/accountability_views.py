@@ -116,7 +116,7 @@ from .recall_digests import query_hash
 from .retention_class import PROTECTED, RETENTION_CLASSES, protected_reason, retention_class
 from .retrieval_graph import graph_db_path
 from .served_ledger import ledger_enabled, read_served_runs, run_id
-from .storage.corpus_files import cli_door
+from .storage.corpus_files import cli_door, pass_refusal
 
 _log = get_logger("accountability_views")
 
@@ -773,8 +773,7 @@ def waste_view(workspace: str) -> WasteView:
 
     Two rails on the read, both load-bearing:
 
-    * the corpus is filtered through
-      :func:`~mind_mem.admissibility.admit_corpus` — the shared gate, called
+    * the corpus is filtered through :func:`~mind_mem.admissibility.admit_corpus` — the shared gate, called
       and never re-implemented — so a quarantined or unrecognised-status
       block cannot be *named* by this view. Withheld content is reported
       as a count and nothing else, which keeps the number honest without
@@ -796,7 +795,8 @@ def waste_view(workspace: str) -> WasteView:
 
     try:
         blocks = get_block_store(workspace).get_all()
-    except Exception as exc:  # pragma: no cover — a missing corpus is an empty one
+    except Exception as exc:  # pragma: no cover — a missing corpus is an empty one; a refusal is the answer
+        pass_refusal(exc)
         _log.debug("accountability_corpus_read_failed", error=str(exc))
         blocks = []
     admitted = admit_corpus(blocks, workspace=workspace)

@@ -25,6 +25,7 @@ __all__ = [
     "encryption_selected",
     "is_refusal",
     "is_workspace",
+    "pass_refusal",
     "reader_of",
     "refusal_line",
     "start_reader",
@@ -51,6 +52,12 @@ def is_refusal(exc: BaseException) -> bool:
     unreadable file, which a walk skips as before.
     """
     return isinstance(exc, BlockStoreError) and not isinstance(exc, ValueError)
+
+
+def pass_refusal(exc: BaseException) -> None:
+    """Raise *exc* again when it is a refusal (see :func:`is_refusal`): the first statement of a broad handler on a read path."""
+    if is_refusal(exc):
+        raise exc
 
 
 def reader_of(store: BlockStore) -> Reader:

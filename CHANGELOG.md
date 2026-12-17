@@ -65,6 +65,20 @@ All notable changes to MIND-Mem are documented in this file.
   and `decrypt_failed`. The MCP tools give the same body, and `GET /status` of
   the HTTP transport answers `ok: false` with it. A command line prints
   `ERROR:`, the full message, the cause and the workspace on stderr and exits 1.
+- A command line starts the store of each folder it serves: each folder
+  argument (`--workspace`, a workspace or vault path), then `MIND_MEM_WORKSPACE`
+  or the current folder when the command uses them. A folder inside a workspace
+  (`mm vault scan <workspace>/decisions`) starts that workspace. Before, the door
+  started only the variable or the current folder, so `mm vault scan <workspace>`
+  run from another folder read and printed the corpus on a failed start. A
+  refusal at any depth of a command is the one `ERROR:` line and exit status 1,
+  never a traceback. `mind-mem-baseline`, `python -m mind_mem.compiled_truth`
+  and `python -m mind_mem.apply_engine` now refuse a failed start too.
+- With encryption selected, a call derives the key one time or more (600,000
+  rounds of PBKDF2-HMAC-SHA256 each): 5 times for an MCP `recall`, 5 for one
+  governed apply (`approve_apply`), 2 for one index build
+  (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`. With no
+  passphrase and no `encrypted` backend no call derives a key.
 
 ### Changed
 
