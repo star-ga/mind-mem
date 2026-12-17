@@ -363,7 +363,7 @@ def replay_samples(
     }
     if not overlaps:
         return {**report, "status": "unverified"}
-    chance = sum(expected_chance_overlap(size, k) for size in sizes) / len(sizes)
+    chance = sum((expected_chance_overlap(size, k) for size in sizes), Fraction(0)) / len(sizes)
     return {
         **report,
         "status": "ok",

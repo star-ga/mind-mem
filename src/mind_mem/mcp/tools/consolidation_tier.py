@@ -67,7 +67,7 @@ def consolidate(
     with no tier record counts as ``working``. Empty means no filter: the JSON
     is byte-for-byte what ``plan_consolidation`` returns.
     """
-    base = plan_consolidation(
+    base: str = plan_consolidation(
         importance_threshold=importance_threshold,
         stale_days=stale_days,
         archive_after_days=archive_after_days,
