@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2007 | **Est. tokens:** ~5,672,426
-**Generated:** 2026-12-17 16:33 UTC
+**Files:** 2008 | **Est. tokens:** ~5,673,486
+**Generated:** 2026-12-17 16:35 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 308 | ~1,221,922 |
+| `src/mind_mem/` | 308 | ~1,222,047 |
 | `src/mind_mem/api/` | 5 | ~29,419 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 951 | ~2,650,359 |
+| `tests/` | 952 | ~2,651,294 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1270,7 +1270,7 @@
 
 - `validate_py.py` (~5815 tok, huge) — Mind Mem Integrity Validator — canonical engine.
 - `validate.sh` (~1350 tok, large) — src/mind_mem/validate.sh — thin forwarder to the Python validator.
-- `validate.sh.pre-forwarder` (~7135 tok, huge) — #!/usr/bin/env bash
+- `validate.sh.pre-forwarder` (~7260 tok, huge) — #!/usr/bin/env bash
 - `validity_gate.py` (~4382 tok, huge) — Phase-2 recall validity gate — flag-gated, deterministic demotion.
 - `vector_inertness.py` (~3125 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `verify_cli.py` (~10598 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1616,6 +1616,7 @@
 - `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_sites.py` (~1961 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rows_direct.py` (~2630 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_shell_engine.py` (~935 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_subcommand_registry.py` (~782 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_wrong_key.py` (~1127 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""

@@ -59,6 +59,16 @@ if [[ ! -f "$WS/mind-mem.json" ]]; then
   exit 1
 fi
 
+# The store door, before the first read and the first write: a failed encrypted start prints ERROR and the cause, and exits 1.
+command -v python3 >/dev/null || { echo "ERROR: no python3 for the store door of '$WS'; nothing was read" >&2; exit 1; }
+python3 -c 'import sys
+try:
+    from mind_mem.storage.corpus_files import cli_door
+except Exception as exc:
+    sys.exit(f"ERROR: the store door cannot run ({type(exc).__name__}); nothing was read")
+with cli_door(sys.argv[1]):
+    pass' "$WS" || exit 1
+
 REPORT="$WS/maintenance/validation-report.txt"
 ISSUES=0
 CHECKS=0
