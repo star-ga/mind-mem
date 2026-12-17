@@ -150,6 +150,7 @@ def _write_config(ws: Path, config: object) -> str:
         ("{not json", DEFAULT_CEILING),
         ("", DEFAULT_CEILING),
     ],
+    ids=lambda value: None if isinstance(value, int) else "case",
 )
 def test_the_ceiling_takes_only_a_whole_number_at_or_above_zero(tmp_path: Path, config: object, expected: int) -> None:
     assert closure_ceiling(_write_config(tmp_path / "ws", config)) == expected
@@ -177,6 +178,7 @@ def test_an_absent_or_unreadable_config_is_the_default_ceiling(tmp_path: Path) -
         (1, False),
         (["tombstoned"], False),
     ],
+    ids=[f"status{n}" for n in range(9)],
 )
 def test_only_the_tombstone_text_in_any_case_and_spacing_is_a_tombstone(status: object, expected: bool) -> None:
     assert is_tombstoned(status) is expected
@@ -261,3 +263,9 @@ def test_a_plan_made_on_a_bare_thread_with_no_outside_frame_still_runs(tmp_path:
         time.sleep(0.01)
     assert _thread._count() == before, "the thread did not end"
     # An exception in that thread (a stack with no frame outside the scope modules) fails this test as unraisable.
+
+
+def test_each_level_of_the_walk_is_in_id_order(tmp_path: Path) -> None:
+    root, derived = "A-000", [f"B-{n:03d}" for n in range(12, 0, -1)]
+    blocks = [{"_id": bid, "DerivedFrom": root} for bid in derived]
+    assert list(derivation_closure(str(tmp_path), [root], blocks)) == sorted(derived)
