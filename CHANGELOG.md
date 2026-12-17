@@ -128,6 +128,13 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- Expanded-query recall reranks the configured depth per variant, not the
+  whole candidate pool. Each variant searched with the wide pool as its limit,
+  and the rerank depth is floored at the limit it is resolved against, so every
+  variant reranked 200 candidates instead of 50. The depth is now resolved once
+  against the caller's limit and passed to each variant; a caller's explicit
+  depth reaches every variant too (`tests/test_expanded_rerank_depth.py`). The
+  single-query scan path keeps its own reranker default.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

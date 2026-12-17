@@ -977,6 +977,7 @@ class HybridBackend:
                         scoring_instant=scoring_instant,
                         _skip_validity=_skip_validity,
                         agent_id=agent_id,
+                        rerank_depth=rerank_depth,
                         **kwargs,
                     )
             except DailyTokenCapExceeded as exc:
@@ -1043,6 +1044,7 @@ class HybridBackend:
                         scoring_instant=scoring_instant,
                         _skip_validity=_skip_validity,
                         agent_id=agent_id,
+                        rerank_depth=rerank_depth,
                         **kwargs,
                     )
             except Exception as exc:
@@ -1364,6 +1366,7 @@ class HybridBackend:
         rerank: bool = True,
         scoring_instant: date | None = None,
         _skip_validity: bool = False,
+        rerank_depth: int | None = None,
         **kwargs: Any,
     ) -> list[dict]:
         """Search with multiple query variants and fuse results via RRF.
@@ -1381,6 +1384,7 @@ class HybridBackend:
             graph_boost: Enable cross-reference graph boosting.
             retrieve_wide_k: Candidate pool size per backend per query.
             rerank: Enable BM25 reranker.
+            rerank_depth: Reranker depth per variant; resolved against ``limit``, never ``retrieve_wide_k``.
             **kwargs: Forwarded to underlying search.
 
         Returns:
@@ -1403,24 +1407,30 @@ class HybridBackend:
         # WAL-mode and safe for concurrent reads, and the vector
         # backend is read-only at query time. Single-query callers
         # take the in-line path to avoid pool-spinup overhead.
+        # The depth is resolved ONCE, against the caller's ``limit``. Each variant searches with
+        # ``limit=retrieve_wide_k``, and the resolver floors the depth at the limit it is given, so
+        # leaving it to the variant made every variant rerank its whole wide pool instead of the depth.
+        depth = rerank_depth if rerank_depth is not None else resolve_rerank_depth(self._config, limit)
+
+        def _one(q: str) -> list[dict]:
+            return self.search(
+                q,
+                workspace,
+                limit=retrieve_wide_k,
+                active_only=active_only,
+                graph_boost=graph_boost,
+                retrieve_wide_k=retrieve_wide_k,
+                rerank=rerank,
+                _skip_auto_features=True,
+                scoring_instant=scoring_instant,
+                _skip_validity=True,
+                rerank_depth=depth,
+                **kwargs,
+            )
+
         per_query_results: list[list[dict]] = []
         if len(queries) <= 1:
-            for q in queries:
-                per_query_results.append(
-                    self.search(
-                        q,
-                        workspace,
-                        limit=retrieve_wide_k,
-                        active_only=active_only,
-                        graph_boost=graph_boost,
-                        retrieve_wide_k=retrieve_wide_k,
-                        rerank=rerank,
-                        _skip_auto_features=True,
-                        scoring_instant=scoring_instant,
-                        _skip_validity=True,
-                        **kwargs,
-                    )
-                )
+            per_query_results = [_one(q) for q in queries]
         else:
             from concurrent.futures import ThreadPoolExecutor
 
@@ -1432,21 +1442,6 @@ class HybridBackend:
             # RetrievalTrace to the worker explicitly (a re-entrant activation
             # helper on retrieval_trace) rather than copying the context, since
             # one Context cannot be entered by two threads at once.
-            def _one(q: str) -> list[dict]:
-                return self.search(
-                    q,
-                    workspace,
-                    limit=retrieve_wide_k,
-                    active_only=active_only,
-                    graph_boost=graph_boost,
-                    retrieve_wide_k=retrieve_wide_k,
-                    rerank=rerank,
-                    _skip_auto_features=True,
-                    scoring_instant=scoring_instant,
-                    _skip_validity=True,
-                    **kwargs,
-                )
-
             max_workers = min(len(queries), 4)
             with ThreadPoolExecutor(max_workers=max_workers) as ex:
                 # ``bind_current(_one)``, evaluated HERE in the submitting thread. The trace comment
