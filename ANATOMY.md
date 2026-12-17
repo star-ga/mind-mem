@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1829 | **Est. tokens:** ~5,337,349
-**Generated:** 2026-12-17 03:33 UTC
+**Files:** 1833 | **Est. tokens:** ~5,339,505
+**Generated:** 2026-12-17 03:34 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,685 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 270 | ~1,163,447 |
+| `src/mind_mem/` | 273 | ~1,164,500 |
 | `src/mind_mem/api/` | 6 | ~29,173 |
 | `src/mind_mem/bench/` | 18 | ~51,536 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 829 | ~2,412,578 |
+| `tests/` | 830 | ~2,413,681 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1032,7 +1032,10 @@
 - `mm_cli_audit_model.py` (~794 tok, large) — ``mm audit-model``: parser registration and command, split out of ``mm_cli``."""
 - `model_audit.py` (~4948 tok, huge) — Model checkpoint audit — scan for remote-code hooks, unsafe pickle, tokenizer injection.
 - `model_gate_override.py` (~362 tok, medium) — Verdict of the operator-override path of ``model_gate.gate_check``."""
-- `model_gate.py` (~7432 tok, huge) — Load-gate registry for ``mm audit-model`` checkpoints.
+- `model_gate.py` (~3482 tok, huge) — Load-gate registry for ``mm audit-model`` checkpoints.
+- `model_gate_store.py` (~697 tok, large) — On-disk store of the model load gate: registry path, atomic JSON write, clock.
+- `model_promotion_ledger.py` (~2383 tok, huge) — Persisted weight-promotion ledger: active, candidate and rollback slots plus the event log.
+- `model_promotion.py` (~1923 tok, huge) — Weight-promotion rule of the model load gate: evaluate, promote, revert.
 - `model_provenance.py` (~2127 tok, huge) — Provenance allowlist check for ``mm audit-model`` checkpoints.
 - `model_shapes.py` (~3723 tok, huge) — Tensor-shape checks for a local checkpoint (roadmap P7519).
 - `model_signing.py` (~2998 tok, huge) — Ed25519 manifest signing for ``mm audit-model`` checkpoints.
@@ -1753,6 +1756,7 @@
 - `test_model_audit_unreadable_files.py` (~1411 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_model_card_training_metrics.py` (~364 tok, medium) — Model cards must not replace missing run evidence with invented metrics."""
 - `test_model_gate.py` (~3410 tok, huge) — Tests for ``mind_mem.model_gate`` — load-gate registry."""
+- `test_model_gate_split.py` (~1103 tok, large) — The load gate split keeps every name importable from ``mind_mem.model_gate``.
 - `test_model_provenance.py` (~2391 tok, huge) — Tests for ``mind_mem.model_provenance`` — base_model allowlist."""
 - `test_model_shapes.py` (~2153 tok, huge) — P7519: tensor shapes must match the declared config."""
 - `test_model_signing.py` (~2301 tok, huge) — Tests for ``mind_mem.model_signing`` — Ed25519 manifest signing."""
