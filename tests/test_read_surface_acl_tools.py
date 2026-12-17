@@ -98,11 +98,7 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
                 "default_policy": "deny",
                 "agents": {
                     "eve": {"namespaces": ["shared"], "read": ["shared"], "write": []},
-                    "alice": {
-                        "namespaces": ["shared", "agents/alice"],
-                        "read": ["shared", "agents/alice", *ALICE_ROOT_READ],
-                        "write": [],
-                    },
+                    "alice": {"namespaces": ["shared", "agents/alice"], "read": ["shared", "agents/alice", *ALICE_ROOT_READ], "write": []},
                     "ops": {"namespaces": ALL_READ, "read": ALL_READ, "write": []},
                 },
             }
@@ -111,7 +107,7 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     cfg_path = root / "mind-mem.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    cfg.setdefault("v4", {}).update({"lint": {"enabled": True}, "entity_observations": {"enabled": True}, "trajectory": {"enabled": True}})
+    cfg.setdefault("v4", {}).update({k: {"enabled": True} for k in ("lint", "entity_observations", "trajectory", "agent_ergonomics")})
     cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(root))
     monkeypatch.setenv("MIND_MEM_CONFIG", str(cfg_path))
@@ -535,6 +531,7 @@ VERDICTS: dict[str, str] = {
     "block_lineage": "gated",
     "calibration_stats": "gated",
     "category_summary": "gated",
+    "build_context": "scoped",
     "chat_with_memory": "scoped",
     "check_dead_ends": "gated",
     "check_guardrails": "gated",
@@ -606,6 +603,7 @@ def _sweep_kwargs(tool: str, ext: str) -> dict[str, Any]:
     q = "frost telemetry rollout"
     return {
         "agent_inject": {"query": q},
+        "build_context": {"uri": "memory://topic/architecture", "depth": 3, "limit": 50},
         "chat_with_memory": {"question": q},
         "compile_truth_walkthrough": {"topic": q},
         "find_similar": {"block_id": "D-SHARED-ACT"},

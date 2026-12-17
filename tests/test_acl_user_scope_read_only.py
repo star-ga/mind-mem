@@ -138,6 +138,7 @@ def _probe_args(ext: str) -> dict[str, dict[str, Any]]:
         "anchor_history": {},
         "audit_model_tool": dict(path=model, include_manifest=True),
         "block_lineage": dict(block_id=D1),
+        "build_context": dict(uri=f"memory://block/{D1}", depth=3, limit=50),
         "calibration_stats": {},
         "category_summary": dict(topic="frost"),
         "chat_with_memory": dict(question="frost?"),
@@ -461,8 +462,8 @@ def _runner(template: str, registered: dict[str, Callable[..., Any]], monkeypatc
 
 
 def test_the_registered_surface_is_the_one_measured(registered: dict[str, Callable[..., Any]]) -> None:
-    """All 107 tools are classified, and every user tool has a probe."""
-    assert len(registered) == 107
+    """All 108 tools are classified, and every user tool has a probe."""
+    assert len(registered) == 108
     assert set(registered) == ADMIN_TOOLS | USER_TOOLS
     missing = sorted(USER_TOOLS - set(_probe_args("/x")))
     assert missing == [], f"user-scope tools with no write probe: {missing}"
@@ -479,11 +480,7 @@ def test_user_scope_tool_writes_nothing(name: str, run_tool) -> None:
 
 def test_staging_exceptions_are_exactly_pinned() -> None:
     """The HITL staging set is a ratchet: adding to it is a reviewed decision."""
-    assert set(USER_STAGING_WRITES) == {
-        "observe_signal",
-        "propose_edge",
-        "propose_entity_merge",
-    }
+    assert set(USER_STAGING_WRITES) == {"observe_signal", "propose_edge", "propose_entity_merge"}
     assert set(USER_STAGING_WRITES) <= USER_TOOLS
 
 

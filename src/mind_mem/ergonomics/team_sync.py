@@ -1,0 +1,139 @@
+# Copyright 2026 STARGA, Inc.
+"""Git-portable team sync (``mm sync export`` / ``mm sync import``).
+
+Export writes the admitted active corpus as append-only, content-addressed
+chunk files under ``<dir>/chunks/`` (``<sha256>.json``, canonical JSON). A
+chunk is created once and never rewritten, so a team shares memory through an
+ordinary git repository and every change is a new file. A block that leaves
+the admitted active set is not deleted: a lifecycle record (``"retired"``)
+travels instead. A block that comes back gets a new chunk with a higher
+``generation``.
+
+Import reads a chunk folder and stages every live decision or task the
+receiving workspace does not already hold as a ``propose_update`` signal.
+Nothing is applied: the receiving workspace reviews each one like any other
+proposal. Chunks whose name is not the digest of their bytes are refused.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from ..block_cas import record_fields
+from .corpus import admitted_blocks, canonical_bytes, sha256_hex
+
+SURFACE = "team_sync"
+DEFAULT_DIR = os.path.join(".mind-mem", "sync")
+_KINDS = {"D-": "decision", "T-": "task"}
+
+
+class SyncError(ValueError):
+    """A chunk folder this sync may not read or write."""
+
+
+def _chunks_dir(sync_dir: str) -> Path:
+    return Path(sync_dir) / "chunks"
+
+
+def read_chunks(sync_dir: str) -> list[dict[str, Any]]:
+    """Every chunk in *sync_dir*, verified against its name. Raises :class:`SyncError` on a mismatch."""
+    folder = _chunks_dir(sync_dir)
+    if not folder.is_dir():
+        return []
+    chunks: list[dict[str, Any]] = []
+    for path in sorted(folder.glob("*.json")):
+        data = path.read_bytes()
+        if sha256_hex(data) != path.stem:
+            raise SyncError(f"chunk {path.name} does not match its content digest")
+        record = json.loads(data.decode("utf-8"))
+        if not isinstance(record, dict) or record.get("kind") not in ("block", "lifecycle"):
+            raise SyncError(f"chunk {path.name} is not a block or lifecycle record")
+        chunks.append({**record, "_chunk": path.stem})
+    return chunks
+
+
+def live_blocks(chunks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """``{id: newest block chunk}`` for ids whose newest generation is not retired."""
+    retired: dict[str, int] = {}
+    for chunk in chunks:
+        if chunk["kind"] == "lifecycle" and chunk.get("event") == "retired":
+            retired[chunk["id"]] = max(retired.get(chunk["id"], -1), int(chunk.get("generation", 0)))
+    live: dict[str, dict[str, Any]] = {}
+    for chunk in chunks:
+        if chunk["kind"] != "block":
+            continue
+        gen = int(chunk.get("generation", 0))
+        if gen <= retired.get(chunk["id"], -1):
+            continue
+        if chunk["id"] not in live or gen > int(live[chunk["id"]].get("generation", 0)):
+            live[chunk["id"]] = chunk
+    return live
+
+
+def _write_chunk(folder: Path, record: dict[str, Any]) -> bool:
+    data = canonical_bytes(record)
+    path = folder / f"{sha256_hex(data)}.json"
+    if path.exists():
+        return False
+    with open(path, "xb") as handle:  # create-only: a chunk is never rewritten
+        handle.write(data)
+    return True
+
+
+def export(workspace: str, sync_dir: str) -> dict[str, int]:
+    """Write new block chunks and retire records into *sync_dir*. Returns counts."""
+    folder = _chunks_dir(sync_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    chunks = read_chunks(sync_dir)
+    live = live_blocks(chunks)
+    retired_gens: dict[str, int] = {}
+    for chunk in chunks:
+        if chunk["kind"] == "lifecycle":
+            retired_gens[chunk["id"]] = max(retired_gens.get(chunk["id"], -1), int(chunk.get("generation", 0)))
+    current = {str(b["_id"]): record_fields(b) for b in admitted_blocks(workspace, surface=SURFACE)}
+    written = retired = 0
+    for block_id, fields in sorted(current.items()):
+        known = live.get(block_id)
+        if known is not None and known.get("fields") == fields:
+            continue
+        generation = max(int(known.get("generation", 0)) if known else -1, retired_gens.get(block_id, -1)) + 1
+        written += _write_chunk(folder, {"kind": "block", "id": block_id, "generation": generation, "fields": fields})
+    for block_id in sorted(set(live) - set(current)):
+        gen = int(live[block_id].get("generation", 0))
+        retired += _write_chunk(folder, {"kind": "lifecycle", "id": block_id, "event": "retired", "generation": gen})
+    return {"written": written, "retired": retired, "live": len(current)}
+
+
+def _local_ids(workspace: str) -> set[str]:
+    from ..storage import iter_blocks
+
+    return {str(b.get("_id", "")) for b in iter_blocks(workspace, active_only=False)}
+
+
+def import_chunks(workspace: str, sync_dir: str) -> dict[str, Any]:
+    """Stage every live decision or task in *sync_dir* that *workspace* lacks. Returns counts and replies."""
+    from ..mcp.infra.workspace import use_workspace
+    from ..mcp.tools.governance import propose_update
+
+    live = live_blocks(read_chunks(sync_dir))
+    have = _local_ids(workspace)
+    staged: list[dict[str, Any]] = []
+    skipped = 0
+    for block_id, chunk in sorted(live.items()):
+        kind = _KINDS.get(block_id[:2])
+        fields = chunk.get("fields") or {}
+        statement = str(fields.get("Statement", "")).strip()
+        if block_id in have or kind is None or not statement:
+            skipped += 1
+            continue
+        tags = fields.get("Tags", "")
+        tags = ",".join(tags) if isinstance(tags, list) else str(tags)
+        rationale = f"team sync: block {block_id} from chunk {chunk['_chunk']} (generation {chunk.get('generation', 0)})"
+        with use_workspace(workspace):
+            reply = json.loads(propose_update(kind, statement, rationale=rationale, tags=tags, purpose="team sync"))
+        staged.append({"id": block_id, "chunk": chunk["_chunk"], "reply": reply})
+    done = sum(1 for item in staged if item["reply"].get("status") in ("proposed", "duplicate"))
+    return {"staged": done, "refused": len(staged) - done, "skipped": skipped, "proposals": staged}

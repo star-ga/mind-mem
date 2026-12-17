@@ -88,6 +88,7 @@ def tool_module(name: str) -> str:
 CLASSIFICATION: dict[str, str] = {
     # --- content: the response can carry workspace block content -----------
     "agent_inject": CONTENT,
+    "build_context": CONTENT,
     "category_summary": CONTENT,
     "chat_with_memory": CONTENT,
     "export_memory": CONTENT,
@@ -236,6 +237,7 @@ WS = "$WS"
 #: longer registered is harmless (it sets a config key nobody reads) rather than
 #: a failure, so a flag deleted elsewhere cannot red-light this file.
 SWEEP_FLAGS: tuple[str, ...] = (
+    "agent_ergonomics",
     "backpressure",
     "block_kinds",
     "block_metadata",
@@ -310,6 +312,11 @@ TOOL_INVOCATIONS: dict[str, tuple[dict, ...]] = {
     "approve_apply": ({"proposal_id": "no-such-proposal", "dry_run": True},),
     "approve_edge": ({"proposal_id": "no-such-proposal"},),
     "approve_entity_merge": ({"proposal_id": "no-such-entity-merge"},),
+    "build_context": (
+        {"uri": "memory://topic/architecture", "depth": 2, "limit": 20},
+        {"uri": "memory://entity/frost telemetry", "depth": 1, "limit": 5},
+        {"uri": f"memory://block/{QUARANTINED_ID}", "depth": 3, "limit": 50},
+    ),
     # The fixture path is required, not optional: without it these four bound
     # nothing and every call died in ``TypeError: ... missing 1 required
     # positional argument`` before the tool body ran. Four "no canary" rows
@@ -369,10 +376,7 @@ TOOL_INVOCATIONS: dict[str, tuple[dict, ...]] = {
     "entity_add_observation": ({"entity": "frost", "fact": "a swept fact"},),
     "entity_observations": ({"entity": "frost"},),
     "export_core": ({"name": "sweep-1.0.mmcore", "format": "markdown"},),
-    "export_memory": (
-        {},
-        {"format": "jsonl", "include_metadata": True, "max_blocks": 10000},
-    ),
+    "export_memory": ({}, {"format": "jsonl", "include_metadata": True, "max_blocks": 10000}),
     "find_similar": ({"block_id": QUARANTINED_ID, "limit": 10},),
     "get_block": (
         {"block_id": ACTIVE_ID},
@@ -385,10 +389,7 @@ TOOL_INVOCATIONS: dict[str, tuple[dict, ...]] = {
     "get_mind_kernel": ({"name": "recall"},),
     "governance_health_bench": ({},),
     "graph": ({"action": "stats"},),
-    "graph_query": (
-        {"entity": "frost", "depth": 2},
-        {"entity": "frost", "depth": 2, "resolve_same_as": True},
-    ),
+    "graph_query": ({"entity": "frost", "depth": 2}, {"entity": "frost", "depth": 2, "resolve_same_as": True}),
     "graph_stats": ({},),
     "hybrid_search": (
         {"query": "architecture decision", "limit": 10},
@@ -815,10 +816,6 @@ def test_every_swept_tool_has_one_registered_owner() -> None:
 def test_tripwire_f_catches_a_duplicate_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     """Reintroducing the legacy registration fails even in the old good order."""
     original = _modules_defining
-    monkeypatch.setattr(
-        sys.modules[__name__],
-        "_modules_defining",
-        lambda name: original(name) + (["recall"] if name == "recall" else []),
-    )
+    monkeypatch.setattr(sys.modules[__name__], "_modules_defining", lambda name: original(name) + (["recall"] if name == "recall" else []))
     with pytest.raises(AssertionError, match="recall"):
         test_every_swept_tool_has_one_registered_owner()

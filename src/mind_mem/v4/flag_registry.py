@@ -261,8 +261,7 @@ FLAG_STATES: Final[Mapping[str, FlagRecord]] = {
         ),
         _unimplemented(
             "typed_edges",
-            "The typed relation layer is declared in the roadmap and not built. Wiring question: proposal-gated "
-            "edge writes exist; the type vocabulary does not.",
+            "The typed relation layer is not built. Wiring question: proposal-gated edge writes exist; the type vocabulary does not.",
         ),
         _wired("entity_observations", "knowledge_graph.py refuses the accreted-facts field when it is off."),
         _wired("core_export", "mcp/tools/core.py probes it before the .mmcore export surface."),
@@ -272,6 +271,7 @@ FLAG_STATES: Final[Mapping[str, FlagRecord]] = {
         _wired("retrieval_metrics", "mcp/tools/_helpers.py probes it through the shared workspace-first wrapper."),
         _wired("online_training", "dream_cycle.py, online_trainer.py and memory_ops.py all probe it."),
         _wired("health", "mcp/tools/memory_ops.py probes it before folding the probe sweep into memory_health."),
+        _wired("agent_ergonomics", "ergonomics/flag.py probes it workspace-first for every ergonomics door."),
     )
 }
 

@@ -24,6 +24,41 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/ergonomics/markdown_export.py::export::.write_text": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the read-only Markdown view an operator exports outside the workspace (refused inside it): one note per admitted block plus its marker file; never read back (not a corpus record file)"
+ },
+ "src/mind_mem/ergonomics/markdown_export.py::export::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the read-only Markdown view an operator exports outside the workspace (refused inside it): one note per admitted block plus its marker file; never read back (not a corpus record file)"
+ },
+ "src/mind_mem/ergonomics/markdown_export.py::export::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes a stale note from the operator's Markdown view folder, which carries the view's marker file (not a corpus record file)"
+ },
+ "src/mind_mem/ergonomics/retry_safe.py::call::open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "the operation-id ledger lock and its append-only memory/operation_ids.jsonl, a replay table of proposal answers (not a corpus record file)"
+ },
+ "src/mind_mem/ergonomics/sightings.py::record::open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "the sightings lock file and the temp copy of memory/sightings.json, a side table of re-observation counts (not a corpus record file)"
+ },
+ "src/mind_mem/ergonomics/sightings.py::record::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "atomic swap of memory/sightings.json, a side table of re-observation counts (not a corpus record file)"
+ },
+ "src/mind_mem/ergonomics/team_sync.py::_write_chunk::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a create-only, content-addressed team-sync chunk under the sync folder; imported chunks reach the corpus only as proposals (not a corpus record file)"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

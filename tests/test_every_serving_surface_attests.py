@@ -63,13 +63,8 @@ _ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(_ROOT / "scripts"))
 
-from test_read_surface_classification import (  # noqa: E402
-    ACTIVE_ID,
-    TOOL_INVOCATIONS,
-    WS,
-    content_tools,
-    tool_module,
-)
+from _ergonomics_ws import set_flag  # noqa: E402
+from test_read_surface_classification import ACTIVE_ID, TOOL_INVOCATIONS, WS, content_tools, tool_module  # noqa: E402
 
 _PKG_ROOT = pathlib.Path(mind_mem.__file__).resolve().parent
 _SRC_ROOT = _PKG_ROOT.parent
@@ -157,7 +152,7 @@ ENGINE_SERVED: frozenset[str] = frozenset(
 #: are doors and they owe the same proof, but the record they owe is not a
 #: recall attestation and the change is not in this one's reach. Pinned, so the
 #: set cannot grow silently; every name here is an open item, not an exemption.
-STORE_SERVED: frozenset[str] = frozenset({"category_summary", "export_memory", "get_block"})
+STORE_SERVED: frozenset[str] = frozenset({"build_context", "category_summary", "export_memory", "get_block"})
 
 #: Swept tools that are deprecated but still registered. Each call must emit its
 #: DeprecationWarning; the sweep asserts it instead of leaking it into the run.
@@ -193,6 +188,7 @@ def _seed(workspace: str) -> None:
     from mind_mem.init_workspace import init
 
     init(workspace)
+    set_flag(workspace, True)  # build_context (a store read) answers only with v4.agent_ergonomics on
     with open(os.path.join(workspace, "decisions", "DECISIONS.md"), "a", encoding="utf-8") as handle:
         handle.write("\n" + _SEED_BLOCK)
     sqlite_index.build_index(workspace)
@@ -434,7 +430,7 @@ def test_at_least_one_swept_response_exposes_the_ids_it_served(tool_sweep: dict[
 def test_the_store_read_surfaces_are_the_named_residual(tool: str, tool_sweep: dict[str, list[dict[str, Any]]]) -> None:
     """A ratchet over what is NOT yet closed, so it cannot be forgotten.
 
-    These three serve block content without running the engine, so they record
+    These serve block content without running the engine, so they record
     nothing today. That is the open item; pinning it means the day one of them
     starts recording, this test fails and somebody moves it into
     :data:`ENGINE_SERVED` deliberately rather than by accident.

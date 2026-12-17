@@ -175,6 +175,8 @@ HELD_BY = {
     "register": "an MCP tool registration: every registered tool is read from the live registry above",
     "build_parser": "a mm CLI subcommand handler: the CLI is the operator door, not a transport",
     "start": "the daemon thread target: the operator starts it, and its dream cycle stages signals only (see NOT_STAGING)",
+    "add_parsers": "the ergonomics mm subcommand handlers (sync, inline): the CLI is the operator door, not a transport",
+    "_observed_sight": "the sighting leg of propose_update, under that tool's own ACL decorator (test_ergonomics_sightings drives it)",
 }
 
 
@@ -186,6 +188,8 @@ def test_every_door_held_as_a_value_is_reviewed() -> None:
         assert fn != "register" or (mod.startswith("mcp/tools/") and door in registered()), (mod, fn, door)
         assert fn != "build_parser" or mod == "mm_cli.py", (mod, fn, door)
         assert fn != "start" or (mod, door) == ("daemon.py", "_run_loop"), (mod, fn, door)
+        assert fn != "add_parsers" or (mod, door) in {("ergonomics/cli.py", "_sync"), ("ergonomics/cli.py", "_inline")}, (mod, fn, door)
+        assert fn != "_observed_sight" or (mod, door) == ("ergonomics/hooks.py", "propose_update"), (mod, fn, door)
     assert "_run_loop" not in staging_names(APPROVAL_SEEDS)  # the daemon approves nothing
 
 

@@ -374,9 +374,9 @@ USER_TOOLS = frozenset(
     {
         "recall",
         "recall_with_axis",
-        # Deterministic corpus lint — reads the corpus, writes nothing and
-        # proposes nothing. The repair half (lint_autofix) is admin-scoped.
+        # Corpus lint reads and proposes nothing; lint_autofix is admin-scoped.
         "lint",
+        "build_context",  # v4.agent_ergonomics: memory:// URI bundle over the admitted corpus
         "verify_merkle",
         "mind_mem_verify",
         "observe_signal",

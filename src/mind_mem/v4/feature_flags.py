@@ -128,8 +128,7 @@ ALL_V4_FLAGS: Final[tuple[str, ...]] = (
     # report_outcome; recall half is the similar_trajectories MCP tool. The
     # sidecar is never served by recall() and never bypasses the HITL gate.
     "trajectory",
-    # 5.0.1: pack_recall_budget sizes its budget to the TARGET MODEL's real
-    # context window instead of to whatever number the caller typed.
+    # 5.0.1: pack_recall_budget sizes its budget to the TARGET MODEL's real context window, not a typed number.
     "context_budget",
     # 5.0.1: measured retrieval quality in index_stats — weekly MRR drift
     # from the signal ledger, and the packed-vs-referenced token ratio.
@@ -146,6 +145,7 @@ ALL_V4_FLAGS: Final[tuple[str, ...]] = (
     # test pins byte-for-byte -- is unchanged until an operator asks for the
     # section, and that no clock is read on the OFF path.
     "health",
+    "agent_ergonomics",  # tool hints, retry-safe proposals, sightings, review-after, memory:// URIs, team sync, views
 )
 
 

@@ -49,8 +49,7 @@ from mind_mem.mcp.infra.workspace import use_workspace
 
 QUERY = "frost telemetry rollout architecture"
 
-#: Strings that must never reach ``eve``: root / other-agent content, ids and the
-#: graph entities only the root corpus produced.
+#: Strings that must never reach ``eve``: root / other-agent content, ids and the graph entities only the root corpus produced.
 CANARIES = (
     "zqROOT",
     "zqBOB",
@@ -119,6 +118,7 @@ TOOL_ARGS: dict[str, tuple[dict[str, Any], ...]] = {
     "recall": ({"query": QUERY, "limit": 50}, {"query": QUERY, "limit": 50, "backend": "bm25"}),
     "hybrid_search": ({"query": QUERY, "limit": 50},),
     "category_summary": ({"topic": "architecture"}, {"topic": QUERY}),
+    "build_context": ({"uri": "memory://topic/architecture", "depth": 3, "limit": 50}, {"uri": "memory://block/" + MISSING_ID, "depth": 3}),
     "outcome_stats": ({}, {"block_id": MISSING_ID}),
     "list_evidence": ({}, {"block_id": MISSING_ID}),
 }

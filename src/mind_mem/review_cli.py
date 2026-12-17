@@ -91,7 +91,7 @@ def cmd_review(args: argparse.Namespace) -> int:
     if args.interactive:
         _warn_blockers(health, as_json=False)
         return _interactive(workspace, items, now_iso=now_iso, started=started)
-    return _list(items, health, now_iso=now_iso, as_json=args.json)
+    return _list(items, health, now_iso=now_iso, as_json=args.json, workspace=workspace)
 
 
 def _warn_blockers(health: Any, *, as_json: bool) -> None:
@@ -112,16 +112,23 @@ def _warn_blockers(health: Any, *, as_json: bool) -> None:
     print()
 
 
-def _list(items: Sequence[ReviewItem], health: Any, *, now_iso: str, as_json: bool) -> int:
+def _list(items: Sequence[ReviewItem], health: Any, *, now_iso: str, as_json: bool, workspace: str = "") -> int:
+    from .ergonomics.review_after import queue_section, render
+
+    reverify = queue_section(workspace, now_iso)  # None while v4.agent_ergonomics is off
     if as_json:
         payload = {
             "queue": [_with_age(item, now_iso) for item in items],
             "health": health.to_dict(),
             "now": now_iso,
         }
+        if reverify is not None:
+            payload["reverify"] = reverify
         print(json.dumps(payload, indent=2, default=str))
     else:
         print(render_queue(items, health, now_iso=now_iso))
+        if reverify is not None:
+            print(render(reverify))
     return EXIT_OK
 
 

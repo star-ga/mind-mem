@@ -48,6 +48,7 @@ R, S, A, C = "root", "shared", "agents", "custom"
 UNBOUND_REACH: dict[str, frozenset[str]] = {
     "agent_inject": frozenset({R, C}),
     "audit_model_tool": frozenset({R}),
+    "build_context": frozenset({R}),
     "category_summary": frozenset({R}),
     "chat_with_memory": frozenset({R, C}),
     "compile_truth_walkthrough": frozenset({R, C}),

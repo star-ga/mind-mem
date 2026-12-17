@@ -6072,15 +6072,14 @@ def build_parser() -> argparse.ArgumentParser:
     c_prov.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
     c_prov.set_defaults(func=_cmd_compliance_provenance)
 
-    p_self_update = sub.add_parser(
-        "self-update",
-        help="Check PyPI for a newer mind-mem and upgrade this install.",
-    )
+    p_self_update = sub.add_parser("self-update", help="Check PyPI for a newer mind-mem and upgrade this install.")
     p_self_update.add_argument("--check", action="store_true", help="Report only; exit 10 if an update is available.")
     p_self_update.add_argument("--yes", "-y", action="store_true", help="Upgrade without prompting.")
     p_self_update.add_argument("--pre", action="store_true", help="Include pre-releases.")
     p_self_update.set_defaults(func=_cmd_self_update)
+    from mind_mem.ergonomics.cli import add_parsers as _add_ergonomics_parsers
 
+    _add_ergonomics_parsers(sub)  # mm tui, mm sync, mm export --markdown (v4.agent_ergonomics)
     return parser
 
 

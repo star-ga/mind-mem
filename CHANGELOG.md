@@ -27,6 +27,16 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Agent-facing ergonomics behind `v4.agent_ergonomics` (off by default):
+  MCP tool hints derived from the ACL table, an optional `operation_id` that
+  makes `propose_update`, `propose_slot_update` and `propose_edge` safe to
+  retry, sighting counts instead of duplicate proposals, `ReviewAfter:` dates
+  listed by `mm review` as "re-verify", `memory://` URIs with a
+  `build_context` tool and a `uri` on recall rows, `mm inline` for
+  `- relation [[Target]]` lines, a read-only `mm tui`, `mm sync export|import`
+  chunk files and `mm export --markdown DIR`. With the switch off every door
+  answers as before. See `docs/configuration.md`
+  (`tests/test_ergonomics_*.py`).
 - Package surface gate (`scripts/package_surface.py`): the release job builds
   the sdist and the wheel and fails when their entry points, MCP tools,
   dependencies, install hooks, network hosts, subprocess targets, dynamic

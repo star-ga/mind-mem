@@ -61,6 +61,9 @@ from mind_mem.mcp.tools import (
     encryption as _tools_encryption,
 )
 from mind_mem.mcp.tools import (
+    ergonomics as _tools_ergonomics,
+)
+from mind_mem.mcp.tools import (
     frames as _tools_frames,
 )
 from mind_mem.mcp.tools import (
@@ -156,6 +159,7 @@ _tools_lint.register(mcp)
 _tools_lineage.register(mcp)
 _tools_chat.register(mcp)
 _tools_trajectory.register(mcp)
+_tools_ergonomics.register(mcp)  # v4.agent_ergonomics: build_context + tool hints (off by default)
 
 # v3.2.0 — additive consolidated dispatchers (recall, staged_change,
 # memory_verify, graph, core, kernels, compiled_truth). Registered

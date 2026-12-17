@@ -212,6 +212,7 @@ from mind_mem.mcp.tools.encryption import (  # noqa: E402, F401
     decrypt_file,
     encrypt_file,
 )
+from mind_mem.mcp.tools.ergonomics import build_context  # noqa: E402, F401
 from mind_mem.mcp.tools.frames import (  # noqa: E402, F401
     check_dead_ends,
     resume_brief,

@@ -85,6 +85,9 @@ Conventions that hold for every command:
 | [`mm recompact`](#mm-recompact) | Build a bounded similarity-cluster recompaction proposal (dry-run by default). |
 | [`mm compliance`](#mm-compliance) | Redaction detectors, the pre-write screening door, and the provenance policy. |
 | [`mm self-update`](#mm-self-update) | Check PyPI for a newer mind-mem and upgrade this install. |
+| [`mm tui`](#mm-tui) | Read-only terminal browser: blocks, proposals, contradictions, evidence chain. |
+| [`mm sync`](#mm-sync) | Git-portable team sync through append-only content-addressed chunk files. |
+| [`mm inline`](#mm-inline) | Stage edge proposals for '- relation [[Target]]' lines in block bodies or vault notes. |
 
 ## mm recall
 
@@ -1616,7 +1619,7 @@ mm trace --last 20
 Deterministic compliance bundle over the admitted corpus. Two runs over an unchanged corpus produce byte-identical output.
 
 ```text
-mm export [--policy POLICY] [--since YYYY-MM-DD] [--format {jsonl,markdown}] [--out OUT]
+mm export [--policy POLICY] [--since YYYY-MM-DD] [--format {jsonl,markdown}] [--out OUT] [--markdown DIR]
 ```
 
 | Argument | Meaning |
@@ -1625,6 +1628,7 @@ mm export [--policy POLICY] [--since YYYY-MM-DD] [--format {jsonl,markdown}] [--
 | `--since` | Only blocks dated on or after this date. Undated blocks are excluded and counted. |
 | `--format` | Bundle serialisation. Choices: `jsonl`, `markdown`. |
 | `--out` | Write the bundle here ('-' for stdout). With a path, the envelope is printed instead. |
+| `--markdown` | Write a read-only Markdown view of the admitted corpus. |
 
 Example:
 
@@ -1837,4 +1841,80 @@ Example:
 
 ```bash
 mm self-update --check
+```
+
+## mm tui
+
+Read-only terminal browser: blocks, proposals, contradictions, evidence chain.
+
+```text
+mm tui [--once]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--once` | Print the four panels as text and exit. |
+
+Example:
+
+```bash
+mm tui --once
+```
+
+## mm sync
+
+Git-portable team sync through append-only content-addressed chunk files.
+
+### mm sync export
+
+Write new chunks for the admitted corpus.
+
+```text
+mm sync export [--dir DIR]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--dir` | Chunk folder (default: <workspace>/.mind-mem/sync). |
+
+Example:
+
+```bash
+mm sync export --dir team-sync
+```
+
+### mm sync import
+
+Stage chunks this workspace lacks.
+
+```text
+mm sync import [--dir DIR]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--dir` | Chunk folder (default: <workspace>/.mind-mem/sync). |
+
+Example:
+
+```bash
+mm sync import --dir team-sync
+```
+
+## mm inline
+
+Stage edge proposals for '- relation [[Target]]' lines in block bodies or vault notes.
+
+```text
+mm inline [--vault DIR]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--vault` | Read the Markdown notes under DIR instead of the block bodies. |
+
+Example:
+
+```bash
+mm inline --vault notes
 ```

@@ -76,7 +76,7 @@ provides:
 
    | Namespace classes reached | Tools and resources |
    |---|---|
-   | root | `audit_model_tool`, `category_summary`, `lint`, `mind-mem://contradictions`, `mind-mem://decisions`, `mind-mem://tasks`, `pipeline_status`, `resume_brief`, `similar_trajectories` |
+   | root | `audit_model_tool`, `build_context`, `category_summary`, `lint`, `mind-mem://contradictions`, `mind-mem://decisions`, `mind-mem://tasks`, `pipeline_status`, `resume_brief`, `similar_trajectories` |
    | root, custom | `agent_inject`, `chat_with_memory`, `compile_truth_walkthrough`, `hybrid_search`, `mind-mem://recall/frost%20telemetry%20rollout`, `pack_recall_budget`, `prefetch`, `recall`, `recall_with_axis`, `recall_with_guardrails`, `recall_with_persona` |
    | root, shared | `list_edge_proposals` |
    | root, shared, agents | `list_evidence`, `memory_health`, `stale_blocks` |
@@ -96,7 +96,7 @@ provides:
    An identity that cannot be resolved is refused, never read as unbound.
 2. **Rate limits.** Client identifiers can key rate limits but do not grant
    namespace identity. Namespace access follows the workspace's explicit ACL.
-3. **Tool dispatch.** 107 MCP tools have typed schemas and capability checks.
+3. **Tool dispatch.** 108 MCP tools have typed schemas and capability checks.
 4. **Evidence scope.** Observability logs describe calls. Governed-write and
    serving receipts have their own explicit contracts; a logged invocation is
    not proof of successful execution or semantic correctness.
@@ -174,7 +174,7 @@ corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (14,157 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (14,211 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

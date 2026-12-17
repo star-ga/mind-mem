@@ -81,6 +81,9 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm recompact` | Build a bounded similarity-cluster recompaction proposal (dry-run by default). |
 | `mm compliance` | Redaction detectors, the pre-write screening door, and the provenance policy. |
 | `mm self-update` | Check PyPI for a newer mind-mem and upgrade this install. |
+| `mm tui` | Read-only terminal browser: blocks, proposals, contradictions, evidence chain. |
+| `mm sync` | Git-portable team sync through append-only content-addressed chunk files. |
+| `mm inline` | Stage edge proposals for '- relation [[Target]]' lines in block bodies or vault notes. |
 <!-- END GENERATED: cli-verb-index -->
 
 ## Global options

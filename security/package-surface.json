@@ -118,6 +118,7 @@
     "arch_session_start",
     "audit_model_tool",
     "block_lineage",
+    "build_context",
     "build_core",
     "calibration_feedback",
     "calibration_stats",
