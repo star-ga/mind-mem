@@ -54,10 +54,11 @@ for _p in (_REPO_ROOT, os.path.join(_REPO_ROOT, "src")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from benchmarks.bench_arms import add_window_arg, window_doc_ids  # noqa: E402
 from benchmarks.hard_timeout import OK, TIMEOUT, run_with_hard_timeout  # noqa: E402
+from benchmarks.longmemeval_disclosure import embedder_disclosure, timeout_disclosure, window_disclosure  # noqa: E402, F401
 from mind_mem.bench.eval_scorer import K_VALUES, QuestionScore, aggregate, score_question  # noqa: E402
 from mind_mem.bench.longmemeval_suite import (  # noqa: E402
-    FINDINGS_REF,
     SuiteResult,
     build_session_docs,
     load_dataset,
@@ -102,8 +103,9 @@ def score_one_question(
     k: int,
     config: dict[str, Any] | None,
     mask: str = "",
+    window: int = 0,
 ) -> dict[str, Any]:
-    """Retrieve for one question. Runs in the CHILD process.
+    """Retrieve for one question. Runs in the CHILD process (``window``: the opt-in recent-window arm).
 
     Returns a plain dict so the result crosses the process boundary without
     dragging adapter state with it. Module-level, because ``spawn`` imports
@@ -135,8 +137,9 @@ def score_one_question(
         latency_ms = (time.monotonic() - t0) * 1000.0
     finally:
         adapter.teardown(state)
+    ids = [str(h["doc_id"]) for h in hits]
     return {
-        "retrieved": [str(h["doc_id"]) for h in hits],
+        "retrieved": window_doc_ids([d.doc_id for d in docs], ids, window, k) if window else ids,
         "latency_ms": latency_ms,
         "probe": probe,
     }
@@ -210,6 +213,7 @@ def run(
     stride: int = 1,
     progress_every: int = 10,
     mask: str = "",
+    window: int = 0,
 ) -> dict[str, Any]:
     """Score the eligible pool, one hard-killed child process per question."""
     pool, excl_abs, excl_no_gold = eligible_questions(dataset)
@@ -237,7 +241,8 @@ def run(
             if not query:
                 continue
             attempted += 1
-            outcome = run_with_hard_timeout(score_one_question, qtimeout_s, q, adapter_name, turns, k, config, mask)
+            extra = [window] if window else []  # off: the call is unchanged
+            outcome = run_with_hard_timeout(score_one_question, qtimeout_s, q, adapter_name, turns, k, config, mask, *extra)
             if outcome.status == OK and isinstance(outcome.value, dict):
                 retrieved = list(outcome.value["retrieved"])
                 latency_ms = float(outcome.value["latency_ms"])
@@ -266,6 +271,7 @@ def run(
             # computed from this field.
             row["retrieved"] = retrieved
             row["mask"] = mask
+            row.update({"arm": {"recent_window": window}} if window else {})
             row["pipeline"] = probe
             row["unit_status"] = outcome.status
             row["unit_elapsed_s"] = round(outcome.elapsed_s, 3)
@@ -284,83 +290,6 @@ def run(
         "excluded_no_gold": excl_no_gold,
         "elapsed_s": round(time.time() - t0, 2),
     }
-
-
-def embedder_disclosure(config: dict[str, Any] | None, probe_rows: list[dict[str, Any]]) -> str:
-    """Whether the vector leg was actually EXERCISED — measured, not labelled.
-
-    The scorecard's ``Embedder:`` line is free text a caller types on the
-    command line. It is not evidence of anything: a run can print
-    ``Embedder: mxbai`` while the dense leg never executes. The probe is
-    closer but still not the answer — ``vector_available`` records that
-    ``sentence_transformers`` *imports*, which on this box is ``True`` even
-    for a pure-BM25 run. Reporting deps-present next to a lexical-only number
-    is exactly the declared-vs-effective confusion the probe exists to kill.
-
-    So this renders three separate facts and never collapses them:
-
-    * deps importable (from the probe),
-    * whether a vector leg was **configured** for this run (from the config
-      that was actually handed to the adapter, not from a CLI string),
-    * the effective backend the probe reconciled against disk.
-
-    It is derived from config + probe rather than instrumented inside
-    ``recall``; the line says so, so nobody upgrades it to a stronger claim
-    than it is.
-    """
-    recall_cfg = (config or {}).get("recall", {}) if isinstance(config, dict) else {}
-    recall_cfg = recall_cfg if isinstance(recall_cfg, dict) else {}
-    vector_cfg = recall_cfg.get("vector", {})
-    vector_cfg = vector_cfg if isinstance(vector_cfg, dict) else {}
-    backend = str(recall_cfg.get("backend", "scan"))
-    configured = bool(vector_cfg.get("enabled", False)) or backend in {"hybrid", "vector"}
-
-    deps = sorted({bool(p.get("vector_available", False)) for p in probe_rows})
-    backends = sorted({str(p.get("effective_backend", "unknown")) for p in probe_rows})
-
-    lines = ["", "## Retrieval legs actually exercised", ""]
-    deps_shown = deps if len(deps) != 1 else deps[0]
-    lines.append(f"- **Vector deps importable:** `{deps_shown}` — this is a *dependency* fact, not a pipeline fact.")
-    lines.append(
-        f"- **Vector leg exercised:** `{configured}` "
-        + (
-            "— a dense/hybrid leg was configured for this run."
-            if configured
-            else "— **no** dense leg was configured, so this number is lexical-only regardless of what the `Embedder:` line above says."
-        )
-    )
-    lines.append(f"- **Effective backend(s) probed:** `{', '.join(backends) if backends else 'unknown'}`")
-    lines.append(f"- **Effective embedder:** `{'see config' if configured else 'none — BM25F lexical only'}`")
-    lines.append(
-        "- *Basis:* derived from the config handed to the adapter plus the per-question "
-        "pipeline probe. It is not instrumentation inside `recall`, and is not evidence "
-        "that a configured leg produced every score."
-    )
-    lines.append("")
-    return "\n".join(lines)
-
-
-def timeout_disclosure(timed_out: int, evaluated: int, qtimeout_s: float) -> str:
-    """The paragraph a reader needs to interpret the number above it."""
-    lines = ["", "## Unit isolation and timeouts", ""]
-    lines.append(
-        f"- Each question ran in its own process with a hard `SIGKILL` at "
-        f"{qtimeout_s:g}s (process group included). `signal.alarm` cannot preempt a "
-        f"native stage, which is why the earlier harness could not skip pathological "
-        f"haystacks — see `{FINDINGS_REF}`."
-    )
-    lines.append(
-        f"- **Questions killed or crashed: {timed_out} / {evaluated}.** Each is scored as a "
-        "MISS (empty retrieval), the conservative direction for a claim about our own "
-        "retrieval. The count is published so the exclude-timeouts variant can be "
-        "computed; it is never dropped silently."
-    )
-    lines.append(
-        "- Rows are appended and fsynced per question, so this run is resumable: "
-        "re-running with the same `--ndjson` skips question ids already present."
-    )
-    lines.append("")
-    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -388,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="ablation mask name (benchmarks/ablation_mask.MASKS) or 'stage+stage'; empty = shipped default, untouched",
     )
+    add_window_arg(ap)
     a = ap.parse_args(argv)
 
     data_path = resolve_data_path(a.data_path)
@@ -411,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
         limit=a.limit,
         stride=a.stride,
         mask=a.mask,
+        window=a.recent_window,
     )
 
     scores, probe_rows, timed_out = _replay(ndjson_path)
@@ -447,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     scorecard = render_scorecard(result, dataset_path=data_path, k=a.k, embedder=a.embedder, sampling=sampling)
     scorecard += embedder_disclosure(config, probe_rows)
-    scorecard += timeout_disclosure(timed_out, len(scores), a.qtimeout)
+    scorecard += timeout_disclosure(timed_out, len(scores), a.qtimeout) + window_disclosure(a.recent_window)
     scorecard_path = a.scorecard or f"docs/benchmarks/{stamp}-longmemeval-s-full-{tag}-rep{a.rep}.md"
     os.makedirs(os.path.dirname(os.path.abspath(scorecard_path)), exist_ok=True)
     with open(scorecard_path, "w", encoding="utf-8") as handle:

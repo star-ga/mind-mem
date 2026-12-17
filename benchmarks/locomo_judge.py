@@ -35,6 +35,10 @@ import urllib.request
 from typing import Callable
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:  # sibling modules, also when imported rather than run
+    sys.path.insert(0, _HERE)
+from bench_arms import add_arm_args, apply_window, arm_cmd, arm_record, arms_on, locomo_corpus, pack_config, retrieval_limit  # noqa: E402
+from locomo_judge_report import _compute_metrics_from_scores, aggregate_judge_metrics, print_judge_table  # noqa: E402, F401
 
 # Heavy imports (recall engine, harness) are deferred to avoid loading them
 # in the orchestrator process, which only needs json/subprocess/time.
@@ -843,8 +847,9 @@ def evaluate_sample_with_judge(
     _jsonl_stream=None,
     hybrid_backend=None,
     use_v34: bool = False,
+    arms=None,
 ) -> list[dict]:
-    """Run LLM-as-judge evaluation for one LoCoMo sample.
+    """Run LLM-as-judge evaluation for one LoCoMo sample (``arms``: opt-in A/B arms, see bench_arms).
 
     For each QA pair:
     1. Retrieve top-K blocks via hybrid (BM25+vector RRF) or BM25-only recall
@@ -856,6 +861,7 @@ def evaluate_sample_with_judge(
         from mind_mem.observation_compress import compress_context
 
     qa_pairs = sample.get("qa", [])
+    window, corpus = (arms_on(arms).get("recent_window", 0), locomo_corpus(sample)) if arms else (0, [])
     results = []
     _stats = {"packer": 0, "guard_filtered": 0, "llm_compress": 0}
 
@@ -964,12 +970,13 @@ def evaluate_sample_with_judge(
             retrieved = hybrid_backend.search(
                 question,
                 workspace,
-                limit=top_k,
+                limit=retrieval_limit(arms, top_k),
                 active_only=False,
                 graph_boost=True,
             )
         else:
-            retrieved = recall(workspace, question, limit=top_k, active_only=False)
+            retrieved = recall(workspace, question, limit=retrieval_limit(arms, top_k), active_only=False)
+        retrieved = apply_window(retrieved, corpus, arms, top_k) if window else retrieved
 
         # Step 2: Build context via mind-mem evidence packer (structured for ALL types)
         from mind_mem.evidence_packer import is_true_adversarial, pack_evidence
@@ -983,6 +990,7 @@ def evaluate_sample_with_judge(
             question=question,
             query_type=detected_type,
             max_chars=evidence_max_chars(top_k),
+            config=pack_config(arms),
         )
 
         # Step 2b: Abstention gate — deterministic pre-LLM confidence check
@@ -1231,151 +1239,6 @@ def evaluate_sample_with_judge(
     return results
 
 
-def _compute_metrics_from_scores(score_agg: dict[str, list[int]]) -> dict:
-    """Compute metrics from {category: [scores]} dict. Memory-efficient."""
-
-    def _group_stats(scores):
-        n = len(scores)
-        if not n:
-            return {"count": 0, "mean_score": 0, "accuracy_50": 0, "accuracy_75": 0, "min_score": 0, "max_score": 0}
-        avg = sum(scores) / n
-        acc50 = sum(1 for s in scores if s >= 50) / n
-        acc75 = sum(1 for s in scores if s >= 75) / n
-        return {
-            "count": n,
-            "mean_score": round(avg, 2),
-            "accuracy_50": round(acc50 * 100, 2),
-            "accuracy_75": round(acc75 * 100, 2),
-            "min_score": min(scores),
-            "max_score": max(scores),
-        }
-
-    all_scores = []
-    for cat_scores in score_agg.values():
-        all_scores.extend(cat_scores)
-
-    return {
-        "overall": _group_stats(all_scores),
-        "by_category": {cat: _group_stats(scores) for cat, scores in sorted(score_agg.items())},
-    }
-
-
-def aggregate_judge_metrics(all_results: list[dict]) -> dict:
-    """Compute aggregate LLM-as-judge metrics."""
-    if not all_results:
-        return {"error": "no results"}
-
-    # Group by category
-    by_category = {}
-    for r in all_results:
-        cat = r["category"]
-        if cat not in by_category:
-            by_category[cat] = []
-        by_category[cat].append(r)
-
-    def compute_group(group: list[dict]) -> dict:
-        n = len(group)
-        scores = [r["judge_score"] for r in group]
-        avg = sum(scores) / n if n else 0
-        # Accuracy = % of questions scored >= 50
-        accurate = sum(1 for s in scores if s >= 50) / n if n else 0
-        # High accuracy = % scored >= 75
-        high_acc = sum(1 for s in scores if s >= 75) / n if n else 0
-        return {
-            "count": n,
-            "mean_score": round(avg, 2),
-            "accuracy_50": round(accurate * 100, 2),
-            "accuracy_75": round(high_acc * 100, 2),
-            "min_score": min(scores) if scores else 0,
-            "max_score": max(scores) if scores else 0,
-        }
-
-    metrics = {
-        "overall": compute_group(all_results),
-        "by_category": {},
-    }
-    for cat, group in sorted(by_category.items()):
-        metrics["by_category"][cat] = compute_group(group)
-
-    # Non-adversarial aggregate
-    non_adv = [r for r in all_results if r.get("category") != "adversarial"]
-    if non_adv:
-        metrics["non_adversarial"] = compute_group(non_adv)
-
-    # Adversarial detail metrics
-    adv = [r for r in all_results if r.get("category") == "adversarial"]
-    if adv:
-        n_adv = len(adv)
-        metrics["adversarial_detail"] = {
-            "count": n_adv,
-            "abstention_accuracy": round(sum(1 for r in adv if r.get("abstention")) / n_adv * 100, 2),
-            "hallucination_rate": round(sum(1 for r in adv if r.get("wrong_entity_hallucination")) / n_adv * 100, 2),
-            "correct_rejection_rate": round(sum(1 for r in adv if r.get("entity_correct")) / n_adv * 100, 2),
-            "mean_rejection_quality": round(sum(r.get("rejection_quality", 0) for r in adv) / n_adv, 2),
-        }
-
-    return metrics
-
-
-def print_judge_table(metrics: dict) -> None:
-    """Print formatted LLM-as-judge results table."""
-    print()
-    print("=" * 80)
-    print("LoCoMo LLM-as-Judge Results — Mind-Mem + BM25 Recall")
-    print("=" * 80)
-
-    header = f"{'Category':<20} {'N':>5} {'Mean':>7} {'Acc≥50':>8} {'Acc≥75':>8} {'Min':>5} {'Max':>5}"
-    print(header)
-    print("-" * 80)
-
-    overall = metrics.get("overall", {})
-    print(
-        f"{'OVERALL':<20} {overall.get('count', 0):>5} "
-        f"{overall.get('mean_score', 0):>7.1f} "
-        f"{overall.get('accuracy_50', 0):>7.1f}% "
-        f"{overall.get('accuracy_75', 0):>7.1f}% "
-        f"{overall.get('min_score', 0):>5} "
-        f"{overall.get('max_score', 0):>5}"
-    )
-    print("-" * 80)
-
-    for cat, cm in sorted(metrics.get("by_category", {}).items()):
-        print(
-            f"{cat:<20} {cm.get('count', 0):>5} "
-            f"{cm.get('mean_score', 0):>7.1f} "
-            f"{cm.get('accuracy_50', 0):>7.1f}% "
-            f"{cm.get('accuracy_75', 0):>7.1f}% "
-            f"{cm.get('min_score', 0):>5} "
-            f"{cm.get('max_score', 0):>5}"
-        )
-
-    # Non-adversarial row
-    na = metrics.get("non_adversarial")
-    if na:
-        print("-" * 80)
-        print(
-            f"{'NON-ADVERSARIAL':<20} {na.get('count', 0):>5} "
-            f"{na.get('mean_score', 0):>7.1f} "
-            f"{na.get('accuracy_50', 0):>7.1f}% "
-            f"{na.get('accuracy_75', 0):>7.1f}% "
-            f"{na.get('min_score', 0):>5} "
-            f"{na.get('max_score', 0):>5}"
-        )
-
-    # Adversarial detail block
-    ad = metrics.get("adversarial_detail")
-    if ad:
-        print("-" * 80)
-        print(f"  Adversarial Detail (n={ad.get('count', 0)}):")
-        print(f"    Abstention accuracy:     {ad.get('abstention_accuracy', 0):>6.1f}%")
-        print(f"    Hallucination rate:      {ad.get('hallucination_rate', 0):>6.1f}%")
-        print(f"    Correct rejection rate:  {ad.get('correct_rejection_rate', 0):>6.1f}%")
-        print(f"    Mean rejection quality:  {ad.get('mean_rejection_quality', 0):>6.1f}")
-
-    print("=" * 80)
-    print()
-
-
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -1515,6 +1378,7 @@ def _run_single_conv(conv_index: int, args) -> None:
                 rate_limit_delay=args.rate_limit,
                 compress=args.compress,
                 use_v34=getattr(args, "v34_features", False),
+                arms=args,
                 hybrid_backend=_hybrid_backend,
                 _jsonl_stream=_jsonl_f,
             )
@@ -1597,6 +1461,7 @@ def main():
         default=None,
         help="Process only this conversation index (used by subprocess orchestration)",
     )
+    add_arm_args(parser)
     args = parser.parse_args()
 
     # Single-conversation mode: process one conv and exit
@@ -1655,6 +1520,7 @@ def main():
             cmd.append("--compress")
         if args.hybrid:
             cmd.append("--hybrid")
+        cmd.extend(arm_cmd(args))
 
         print(f"\n[judge] [{ci + 1}/{num_convs}] Launching subprocess for conv {ci}...")
         result = sp.run(cmd, capture_output=False, timeout=7200)
@@ -1733,6 +1599,7 @@ def main():
         "answerer_model": args.answerer_model,
         "judge_model": args.judge_model,
         "top_k": args.top_k,
+        **arm_record(args),
         "dry_run": args.dry_run,
         "num_conversations": num_convs,
         "num_questions": total_questions,

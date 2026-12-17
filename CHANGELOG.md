@@ -27,6 +27,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Two opt-in benchmark A/B arms, both off by default (default recall and
+  packing are unchanged): `--evidence-time-order all` packs every evidence set
+  in time order after selection (`mind_mem/evidence_time_order.py`), and
+  `--recent-window N` puts the last N blocks of the active session into the
+  context unscored and takes the rest of the budget only from older blocks
+  (`mind_mem/recent_window.py`). The LoCoMo judge harness takes both flags;
+  the LongMemEval-S full-run driver takes `--recent-window`. With both off,
+  no flag, scorecard key or NDJSON field is added
+  (`tests/test_evidence_time_order.py`, `tests/test_recent_window_arm.py`,
+  `tests/test_bench_arms.py`, `tests/test_locomo_judge_arms.py`,
+  `tests/test_longmemeval_window_arm.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
