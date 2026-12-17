@@ -148,6 +148,16 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The occurrence verifier now refuses every identity and disclosure value the
+  published schema rejects (an unknown role or continuity, a malformed
+  predecessor, a non-string tenant), not only unknown keys, and its report
+  states that continuity is the exporter's claim. An occurrence export now
+  refuses when the ledger identity changes during the capture, so a fork racing
+  an export can no longer let the old id claim a row written after the fork.
+  New tests pin the receipt chain checks behind a resealed digest layer, the
+  snapshot row bound, the real moved-copy conflict path, the exporter's single
+  source, and a governance isolation rail over every receipt module in every
+  import form.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

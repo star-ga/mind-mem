@@ -220,3 +220,19 @@ def test_missing_or_empty_head_does_not_verify_mixed_rows(tmp_path: Path, head: 
     assert verdict.ok is False
     assert verdict.rows_checked >= 2
     assert verdict.bad_seq == 2
+
+
+def test_v1_row_with_an_invented_context_digest_alone_is_refused(tmp_path: Path) -> None:
+    """A V1 row cannot gain a context digest it never recorded, even without a serve kind."""
+    ws = _mixed_workspace(tmp_path)
+    path = Path(ledger_path(ws))
+    lines = path.read_text(encoding="utf-8").splitlines()
+    row = json.loads(lines[0])
+    assert "serve_kind" not in row and "context_digest" not in row, "the fixture's first row must be V1"
+    row["context_digest"] = "4" * 64
+    lines[0] = json.dumps(row, sort_keys=True, separators=(",", ":"))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="schema"):
+        read_served_runs(ws)
+    assert verify_served_chain(ws).ok is False

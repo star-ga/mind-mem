@@ -26,7 +26,6 @@ def _pct(samples: list[float]) -> dict[str, float]:
     return {"n": len(ordered), "p50": rank(0.50), "p95": rank(0.95), "p99": rank(0.99), "mean": sum(ordered) / len(ordered)}
 
 
-
 def check(results: dict[str, Any], budgets: dict[str, Any]) -> list[str]:
     """Every budget miss as one line; an empty list means every budget passed."""
     b, misses = budgets["budgets"], []

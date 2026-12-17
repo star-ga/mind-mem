@@ -357,6 +357,7 @@
   "compare": "idempotent (same occurrences), consistent (overlap agrees), conflict (same ledger_id and seq, different digest: RE-A2), distinct (another ledger_id), invalid (a package that does not verify its own digest or shape)",
   "refusals": "an unknown profile or purpose, full rows for an external audience, a tenant other than the identity's, a refused continuity, an identity that changed during the capture, or no occurrence since provisioning: export refuses and never reduces silently",
   "shape": "the verifier enforces this schema's enums and types for every identity and disclosure field; a value the schema rejects is malformed and never locally_consistent",
+  "source": "the exporter reads only the durable served ledger and its head sidecar; it makes no join with the retrieval log or any other view, so a retrieval-log observation of the same run changes no exported byte",
   "continuity": "local-audit verify cannot re-derive continuity or provisioned_at_seq because the identity epochs are not in the package; the report states claims.continuity = exporter_asserted"
  }
 }

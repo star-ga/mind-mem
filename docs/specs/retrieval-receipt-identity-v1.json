@@ -174,7 +174,11 @@
   },
   "replica": {
    "value": "a read-only replica may export the rows it copied and never claims a row past its copy point",
-   "reason": "two writers can never share one ledger id"
+   "reason": "a replica never claims a row past its copy point, so it cannot extend a writer's history"
+  },
+  "writer_exclusivity": {
+   "value": "after an operator records a move, the copy left behind must stop writing; the code sees one ledger file and cannot see the other copy",
+   "reason": "this is an operator duty, not an enforced property: a copy left writing under the same id gives two continuous ledgers, and compare_occurrences is the named detector that reports the shared seqs as conflict"
   },
   "fork_and_recovery": {
    "value": "a new ledger id that names its predecessor and the fork point",
