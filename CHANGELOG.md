@@ -38,6 +38,12 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_evidence_time_order.py`, `tests/test_recent_window_arm.py`,
   `tests/test_bench_arms.py`, `tests/test_locomo_judge_arms.py`,
   `tests/test_longmemeval_window_arm.py`).
+- Fixed-candidate rerank test over all ten LoCoMo conversations
+  (`benchmarks/rerank_fixed.py`). One pinned small embedder freezes a
+  256-candidate first-stage list per question, saved once with its SHA-256;
+  every reranker picks its top 20 from that same list. A run refuses when the
+  list hash or the dataset differs, and the identity reranker scores exactly
+  the first-stage baseline (`tests/test_rerank_fixed.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
