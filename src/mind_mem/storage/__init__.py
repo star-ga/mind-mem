@@ -135,10 +135,11 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         A :class:`~mind_mem.block_store.BlockStore` instance ready for use.
 
     Raises:
-        ValueError: The ``block_store.backend`` value is not recognised, or
-                    the ``encrypted`` backend is requested but
+        BlockStoreError: The ``encrypted`` backend is requested and
                     ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is not set, or the
-                    ``postgres`` backend is selected but ``dsn`` is absent.
+                    encrypted store cannot start (the cause is named).
+        ValueError: The ``block_store.backend`` value is not recognised,
+                    or the ``postgres`` backend is selected but ``dsn`` is absent.
         ImportError: The ``postgres`` backend is requested but
                      ``psycopg[binary]`` is not installed.
     """
@@ -163,15 +164,10 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         return MarkdownBlockStore(workspace)
 
     if backend == "encrypted":
-        passphrase = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-        if not passphrase:
-            raise ValueError("block_store.backend='encrypted' requires the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set")
-        from ..block_store_encrypted import EncryptedBlockStore
+        from ..block_store_encrypted import start_encrypted_store
 
-        inner = MarkdownBlockStore(workspace)
-        # cast: EncryptedBlockStore satisfies BlockStore structurally;
-        # mypy can't prove it without Protocol membership (PR-4 will add it).
-        return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase, inner=inner))
+        # No passphrase or a failed start raises BlockStoreError; never the plain store.
+        return start_encrypted_store(workspace, os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip())
 
     if backend == "postgres":
         dsn: str = bs_cfg.get("dsn", "")
@@ -319,12 +315,11 @@ def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | N
             "the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
         )
 
-    from ..block_store_encrypted import EncryptedBlockStore
+    from ..block_store_encrypted import EncryptedBlockStore, start_encrypted_store
 
     # Reuse the store's own per-file read primitive (magic-header sniff →
-    # decrypt → parse) instead of duplicating it here; a second copy of
-    # that dance is a second thing to keep in sync with the envelope.
-    return EncryptedBlockStore(workspace, passphrase=passphrase)._parse_maybe_encrypted
+    # decrypt → parse); a failed start raises BlockStoreError, never ValueError.
+    return cast(EncryptedBlockStore, start_encrypted_store(workspace, passphrase))._parse_maybe_encrypted
 
 
 def _iter_markdown_active_blocks(

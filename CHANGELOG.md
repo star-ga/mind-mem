@@ -4,6 +4,21 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- A failed start of the encrypted store now refuses and never opens the plain
+  store. Before, `block_store_encrypted.get_block_store` caught every start
+  error and returned a plain `MarkdownBlockStore`, and `apply_engine._store_for`
+  turned every factory error into a plain store with no log. On a sealed
+  workspace that store read ciphertext as text and wrote plaintext. Now each
+  start failure (a passphrase under 8 characters, a damaged salt file, a key
+  directory that cannot be written, the `encrypted` backend with no passphrase)
+  raises `BlockStoreError` that names the cause and the workspace, never the
+  passphrase. The storage factory and the corpus reader raise the same error
+  (the `encrypted` backend with no passphrase gave `ValueError` before). The
+  apply engine and the `approve_apply` tool start the store before any check
+  reads a corpus file, so a refused start reads and writes no corpus file.
+
 ### Changed
 
 - The author identity guard accepts one more name and e-mail pair,

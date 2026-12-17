@@ -698,7 +698,7 @@ Then set the backend in `mind-mem.json`:
 }
 ```
 
-The factory raises `ValueError` immediately if `backend` is `"encrypted"` and the environment variable is absent or empty, preventing silent plaintext fallback.
+The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the environment variable is absent or empty, or if the encrypted store cannot start (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written). The error names the cause and the workspace, never the passphrase. No caller opens the plain store in its place.
 
 ### Postgres Backend (v3.2.0+)
 

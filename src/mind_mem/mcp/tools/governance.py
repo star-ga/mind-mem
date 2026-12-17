@@ -1263,10 +1263,11 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     import io
 
     from mind_mem.apply_create import verified_records
-    from mind_mem.apply_engine import apply_proposal, find_proposal
+    from mind_mem.apply_engine import _store_for, apply_proposal, find_proposal
     from mind_mem.compliance.provenance_policy import ProvenanceRequired
     from mind_mem.contradiction_detector import check_proposal_contradictions
 
+    _store_for(ws)  # a store that cannot start raises here, before the contradiction check reads the corpus
     contra_report = proposal = None
     try:
         proposal, _source = find_proposal(ws, proposal_id)
@@ -1276,10 +1277,9 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))
 
-    # Governance event: a detection, so it fires on dry runs too — a subscriber
-    # watching for conflicts wants to hear about them before the apply, not
-    # only when one gets through. Counts only; the conflicting STATEMENTS stay
-    # in the response envelope, which is inside the ACL.
+    # Governance event: a detection, so it fires on dry runs too — a subscriber watching for
+    # conflicts wants to hear about them before the apply, not only when one gets through.
+    # Counts only; the conflicting STATEMENTS stay in the response envelope, inside the ACL.
     if contra_report and contra_report.get("has_contradictions"):
         emit_event(
             ws,

@@ -9,8 +9,8 @@ afterwards, so a governed apply against an encrypted workspace behaves
 exactly as it does against a plain one.
 
 Activation is opt-in via the ``MIND_MEM_ENCRYPTION_PASSPHRASE`` env
-var — when unset the factory returns the plain BlockStore so no new
-user breaks.
+var. Unset, the factory returns the plain BlockStore; set, it returns this
+store or raises :class:`BlockStoreError`, never the plain store.
 
 **Scope notes:**
 
@@ -435,29 +435,28 @@ class EncryptedBlockStore(InnerCreateMixin):
 # ---------------------------------------------------------------------------
 
 
-def get_block_store(workspace: str) -> BlockStore:
-    """Return an encrypted or plain BlockStore depending on env config.
+def start_encrypted_store(workspace: str, passphrase: str | None) -> BlockStore:
+    """The encrypted store of *workspace*, never a plain store in its place.
 
-    When ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is set in the environment
-    a transparent EncryptedBlockStore is returned; otherwise a plain
-    MarkdownBlockStore. New code should route through this factory
-    instead of instantiating MarkdownBlockStore directly.
+    Raises :class:`BlockStoreError` (never ``ValueError``: the corpus walk skips one
+    file on it) that names the cause and the workspace, never the passphrase.
     """
+    if not passphrase:
+        need = "requires the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
+        raise BlockStoreError(f"the encrypted store of {workspace!r} {need}")
+    try:
+        return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase))  # duck-types the Protocol
+    except Exception as exc:
+        cause = f"{type(exc).__name__}: {str(exc).replace(passphrase, '<passphrase>')}"
+        _log.error("encrypted_block_store_start_failed", workspace=workspace, error=cause)
+        raise BlockStoreError(f"the encrypted store of {workspace!r} cannot start ({cause}); the plain store is not opened") from exc
+
+
+def get_block_store(workspace: str) -> BlockStore:
+    """The EncryptedBlockStore when ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is set (see
+    :func:`start_encrypted_store`), else a plain MarkdownBlockStore."""
     passphrase = _passphrase()
-    if passphrase:
-        try:
-            # EncryptedBlockStore duck-types the BlockStore Protocol —
-            # mypy can't infer structural conformance across the
-            # dependent-type wrapper, hence the cast. Fixed in v3.2.1
-            # per docs/review-architecture-v3.2.0.md §5.
-            return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase))
-        except Exception as exc:
-            _log.warning(
-                "encrypted_block_store_init_failed",
-                error=str(exc),
-                fallback="MarkdownBlockStore",
-            )
-    return MarkdownBlockStore(workspace)
+    return start_encrypted_store(workspace, passphrase) if passphrase else MarkdownBlockStore(workspace)
 
 
 def encrypt_workspace(workspace: str) -> dict[str, int]:
@@ -506,5 +505,6 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
 __all__ = [
     "EncryptedBlockStore",
     "get_block_store",
+    "start_encrypted_store",
     "encrypt_workspace",
 ]

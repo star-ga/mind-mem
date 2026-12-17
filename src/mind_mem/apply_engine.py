@@ -36,7 +36,6 @@ from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
 from .block_store import (
     SNAPSHOT_FILES,
-    MarkdownBlockStore,
     _atomic_write,
     _is_in_excluded_dir,
     _read_manifest,  # noqa: F401 — re-exported; tests import from apply_engine
@@ -502,16 +501,12 @@ def _store_for(ws):
     v3.2.0 §1.4 PR-6 — routes through ``mind_mem.storage.get_block_store``
     which reads ``mind-mem.json`` ``block_store.backend`` and returns
     the matching implementation (Markdown default, Postgres opt-in,
-    Encrypted wrapper when passphrase is set). Falls back to a direct
-    :class:`MarkdownBlockStore` construction when the factory raises —
-    keeps apply_engine resilient on first-run / misconfigured workspaces.
+    Encrypted wrapper when passphrase is set). A factory error propagates
+    unchanged: a store that cannot start never becomes the plain Markdown store.
     """
-    try:
-        from .storage import get_block_store
+    from .storage import get_block_store
 
-        return get_block_store(ws)
-    except Exception:
-        return MarkdownBlockStore(ws)
+    return get_block_store(ws)
 
 
 #: Verb every whole-corpus restore records. Classified by
@@ -1827,6 +1822,8 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         print("ERROR: Cannot apply proposals in detect_only mode.")
         print("Switch to 'propose' or 'enforce' mode first.")
         return False, "Blocked: detect_only mode does not allow apply"
+
+    _store_for(ws)  # a store that cannot start raises here, before any check reads a corpus file
 
     # 1. Find proposal
     proposal, source_file = find_proposal(ws, proposal_id)
