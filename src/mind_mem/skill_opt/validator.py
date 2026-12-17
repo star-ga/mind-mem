@@ -10,6 +10,7 @@ from typing import Any
 
 from ..enums import INITIAL_STATUS, IngestTier
 from ..observability import get_logger
+from ..preimage import checked_join
 from ._types import Mutation, SkillScore, SkillSpec, TestCase, ValidationResult
 from .analyzer import aggregate_analysis, analyze_skill
 from .config import SkillOptConfig
@@ -178,6 +179,13 @@ SIGNAL_STATUS = _SIGNAL_STATUS_OR_NONE
 _SIGNAL_PREFIX = "SIG"
 
 
+def mutation_fingerprint(mutation: Mutation) -> str:
+    """Short SHA-256 of skill id, mutation id and content; the content is last, so a separator in it moves no boundary."""
+    return hashlib.sha256(
+        (checked_join("\x1f", (mutation.skill_id, mutation.mutation_id)) + "\x1f" + mutation.proposed_content).encode()
+    ).hexdigest()[:16]
+
+
 def _next_signal_id(store: Any, today_compact: str) -> str:
     """The next free ``SIG-<date>-###`` id, read from the STORE.
 
@@ -218,6 +226,7 @@ def submit_to_governance(
     Raises:
         SkillGovernanceError: an identical mutation is already staged.
     """
+    from ..block_create import land_batch
     from ..governance_gate import get_gate
     from ..storage import get_block_store
 
@@ -225,8 +234,7 @@ def submit_to_governance(
     now = datetime.now(timezone.utc)
     today_compact = now.strftime("%Y%m%d")
 
-    preimage = f"{mutation.skill_id}\x1f{mutation.mutation_id}\x1f{mutation.proposed_content}"
-    fingerprint = hashlib.sha256(preimage.encode()).hexdigest()[:16]
+    fingerprint = mutation_fingerprint(mutation)
     for block in store.get_all(active_only=False):
         if str(block.get("_id") or "").startswith(f"{_SIGNAL_PREFIX}-") and str(block.get("ContentHash") or "") == fingerprint:
             raise SkillGovernanceError(
@@ -234,14 +242,12 @@ def submit_to_governance(
                 f"(fingerprint {fingerprint}); review or reject it before staging another"
             )
 
-    signal_id = _next_signal_id(store, today_compact)
     verdict = "accepted" if validation.accepted else "rejected"
     statement = (
         f"Skill mutation {mutation.mutation_id} for {mutation.skill_id}: "
         f"score {validation.score_before:.4f} → {validation.score_after:.4f} ({verdict})."
     )
     block = {
-        "_id": signal_id,
         "Statement": statement,
         "Date": now.strftime("%Y-%m-%d"),
         "Status": SIGNAL_STATUS.value,
@@ -266,17 +272,24 @@ def submit_to_governance(
         "Action": "Review and apply the mutation, or reject it.",
     }
 
-    # Admit BEFORE the bytes land, and let a refusal propagate.
-    with get_gate(workspace).admit_block(
-        action="WRITE",
-        block_id=signal_id,
-        content=statement,
-        tier=SIGNAL_TIER,
-        actor="skill_opt",
-        target_file=os.path.join("intelligence", "SIGNALS.md"),
-        metadata={"skill_id": mutation.skill_id, "mutation_id": mutation.mutation_id, "fingerprint": fingerprint},
-    ):
-        store.write_block(block)
+    # Admit BEFORE the bytes land, and let a refusal propagate. The id is
+    # claimed by a create-only write: another writer that took it first
+    # makes the round plan again with a fresh id, never replaces its block.
+    def plan(pending):
+        return [(pending[0], {"_id": _next_signal_id(store, today_compact), **block})]
+
+    def scope(ids):
+        return get_gate(workspace).admit_block(
+            action="WRITE",
+            block_id=ids[0],
+            content=statement,
+            tier=SIGNAL_TIER,
+            actor="skill_opt",
+            target_file=os.path.join("intelligence", "SIGNALS.md"),
+            metadata={"skill_id": mutation.skill_id, "mutation_id": mutation.mutation_id, "fingerprint": fingerprint},
+        )
+
+    signal_id = str(land_batch(store, [mutation], plan, scope)[0]["_id"])
 
     _log.info(
         "skill_mutation_staged",

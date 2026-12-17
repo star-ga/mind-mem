@@ -37,7 +37,7 @@ _GATE_PASSED = "__gate_passed__"
 # each one must carry. Admin-scoped because the dispatcher reaches an
 # admin capability through ``__wrapped__`` (which strips the decorator,
 # and with it the only per-tool ACL check), or because the arch-mind
-# wrapper writes to the arch-mind evidence store.
+# wrapper writes to the evidence store of arch-mind.
 NEWLY_ADMIN = (
     "staged_change",  # -> propose_update / approve_apply / rollback_proposal
     "memory_verify",  # -> verify_chain (admin) + verify_merkle / mind_mem_verify

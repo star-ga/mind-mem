@@ -17,8 +17,21 @@ import warnings
 from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
+from ._fault_points import fire
 from .admission import require_admission, require_delete_admission, require_restore_admission
-from .block_parser import get_active, get_by_id, parse_file
+from .apply_writes import note_file_write
+from .block_cas import check_file_expect
+from .block_create import (  # noqa: F401  (the mixins are re-exported for the backend modules)
+    BlockStoreError,
+    InnerCreateMixin,
+    MarkdownCreateMixin,
+    PostgresCreateMixin,
+    PrimaryCreateMixin,
+    ShardedCreateMixin,
+    undo_landing_on_error,
+)
+from .block_lookup import _locate_block_in_text, get_by_id_in_file
+from .block_parser import get_active, parse_file
 from .block_provenance import extract_provenance
 from .corpus_registry import (
     BLOCK_PREFIX_MAP,
@@ -404,90 +417,7 @@ def _carry_ledgers_into(ws: str, live_dir: str, staged_dir: str) -> None:
         shutil.copy2(live_path, staged_path)
 
 
-def _cleanup_orphans_from_manifest(ws: str, manifest: list[str], cleanup_inventory: dict[str, list[str]] | None = None) -> None:
-    """Remove files in snapshotted directories that aren't in the manifest.
-
-    This handles the case where ops created new files after the snapshot —
-    those files must be removed on rollback for true atomic restore.
-
-    Paths under ``SNAPSHOT_EXCLUDE_DIRS`` are skipped because they were
-    deliberately left out of the snapshot capture.
-    """
-    manifest_set = {m.replace(os.sep, "/") for m in manifest}
-    inventory_sets: dict[str, set[str]] = {
-        root.replace("\\", "/").strip("/"): {entry.replace(os.sep, "/") for entry in entries}
-        for root, entries in (cleanup_inventory or {}).items()
-    }
-
-    snapshotted_dirs: set[str] = set()
-    for rel in manifest:
-        top_dir = rel.split("/")[0]
-        snapshotted_dirs.add(top_dir)
-    snapshotted_dirs.update(inventory_sets.keys())
-
-    # v3.6.9 path-injection hardening (Gemini CLI finding 1):
-    # Every entry in ``snapshotted_dirs`` is an attacker-controlled
-    # manifest key — a crafted MANIFEST.json with a root key of ``..``
-    # would make ``os.path.join(ws, "..")`` walk the parent of the
-    # workspace and ``os.remove`` any file under it not listed in the
-    # inventory. Validate each ``d`` through ``_safe_child_path`` first
-    # and skip any that escape. Also reject empty / dotted names
-    # defensively before they ever reach the filesystem.
-    for d in list(snapshotted_dirs):
-        if not d or d in (".", "..") or "/" in d or "\\" in d:
-            snapshotted_dirs.discard(d)
-
-    ws_real = os.path.realpath(ws)
-    for d in snapshotted_dirs:
-        try:
-            safe_d = _safe_child_path(ws, d)
-        except ValueError:
-            # Manifest entry attempted to escape the workspace. Skip
-            # silently — this is the malicious-manifest path.
-            continue
-        # Refuse to walk the workspace root itself even if ``safe_d``
-        # resolves there (a zero-length ``d`` would).
-        if safe_d == ws_real:
-            continue
-        allowed = inventory_sets.get(d, manifest_set)
-        # v3.7.0 H3 fix: walk via the un-resolved ``os.path.join(ws, d)``,
-        # NOT ``safe_d`` (which is realpath-resolved). On macOS
-        # (``/var`` → ``/private/var``) and Windows short-name runners
-        # (``RUNNER~1`` → ``runneradmin``), realpath flips the prefix;
-        # walking the resolved path makes ``os.walk`` yield child paths
-        # under the resolved prefix, so a later
-        # ``relpath(child, ws)`` against the un-resolved ``ws`` produces
-        # an upward-traversing key (``../../private/...``) that never
-        # matches the manifest — and every legitimate file gets deleted
-        # as an orphan. ``safe_d`` is still computed for path-traversal
-        # validation; it is just not used as the walk root.
-        if d in ("intelligence",):
-            intel_dir = os.path.join(ws, "intelligence")
-            if os.path.isdir(intel_dir):
-                for root, dirs, files in os.walk(intel_dir):
-                    rel_root = os.path.relpath(root, ws)
-                    if "applied" in rel_root.split(os.sep):
-                        dirs.clear()
-                        continue
-                    for fname in files:
-                        rel = os.path.relpath(os.path.join(root, fname), ws)
-                        rel_posix = rel.replace(os.sep, "/")
-                        if _is_removable_orphan(rel_posix, allowed) and not is_ledger_target(ws, rel_posix):
-                            os.remove(os.path.join(root, fname))
-        else:
-            dirpath = os.path.join(ws, d)
-            if os.path.isdir(dirpath):
-                for root, dirs, files in os.walk(dirpath):
-                    if _is_in_excluded_dir(ws, root):
-                        dirs.clear()
-                        continue
-                    dirs[:] = [sub for sub in dirs if not _is_in_excluded_dir(ws, os.path.join(root, sub))]
-                    for fname in files:
-                        rel = os.path.relpath(os.path.join(root, fname), ws)
-                        rel_posix = rel.replace(os.sep, "/")
-                        if _is_removable_orphan(rel_posix, allowed) and not is_ledger_target(ws, rel_posix):
-                            os.remove(os.path.join(root, fname))
-
+from .snapshot_orphans import _cleanup_orphans_from_manifest  # noqa: E402,F401  (moved; re-exported)
 
 #: Block-id prefix → (corpus subdir, filename) routing.
 #:
@@ -648,14 +578,12 @@ def _render_block(block: dict[str, Any]) -> str:
     return "\n".join(out) + "\n"
 
 
-def _atomic_write(path: str, text: str) -> None:
-    """Write ``text`` to ``path`` via a temp-file + ``os.replace`` swap.
+def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
+    """Write ``text`` to ``path`` via a same-directory temp file + ``os.replace`` (atomic on POSIX and NTFS).
 
-    Produces no partial-write window even when another process is
-    tailing the destination. The temp file is created in the same
-    directory so ``os.replace`` is guaranteed to be atomic on POSIX
-    and NTFS.
+    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`).
     """
+    note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
     os.makedirs(dir_name, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
@@ -663,6 +591,7 @@ def _atomic_write(path: str, text: str) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
         os.replace(tmp_path, path)
+        fire("after_replace")
     except Exception:
         try:
             os.unlink(tmp_path)
@@ -685,58 +614,8 @@ def _record_deletion(workspace: str, block_id: str, content: str) -> None:
         "deleted_at": datetime.now(timezone.utc).isoformat(),
         "content": content,
     }
-    with open(log_path, "a", encoding="utf-8") as f:
+    with FileLock(log_path), open(log_path, "a", encoding="utf-8") as f:  # the lock memory_ops.delete_memory_item takes
         f.write(json.dumps(entry, default=str) + "\n")
-
-
-def _locate_block_in_text(text: str, block_id: str) -> Optional[tuple[int, int, str]]:
-    """Return ``(start_line, end_line_exclusive, deleted_content)`` or ``None``.
-
-    Mirrors the scan logic in ``mcp.tools.memory_ops.delete_memory_item``
-    so both implementations see the same boundary rules:
-    * A block starts at a line exactly equal to ``[<id>]``.
-    * A block ends at the next ``[<ID>]`` header line, a ``---``
-      separator (preceded by a blank line), or EOF.
-
-    The separator rule is ``line.startswith("---")``, which is
-    ``block_parser``'s rule verbatim. It used to be ``line.strip() ==
-    "---"``, which is a *different* rule: it treats an INDENTED ``---`` as
-    a boundary where the parser does not. That divergence became load-
-    bearing once :func:`_neutralise_value` started escaping a value's
-    ``---`` line by indenting it — under the old rule a rewrite of such a
-    block would have ended at the escaped line and orphaned the block's
-    real tail (Status included) in the file.
-    """
-    lines = text.split("\n")
-    header = f"[{block_id}]"
-    block_start: Optional[int] = None
-    block_end: Optional[int] = None
-    for i, line in enumerate(lines):
-        if line.strip() == header:
-            block_start = i
-        elif block_start is not None and block_end is None:
-            stripped = line.strip()
-            if line.startswith("[") and stripped.endswith("]") and _re.match(r"^\[[A-Z]+-", stripped):
-                block_end = i
-            elif line.startswith("---"):
-                preceding_blank = (i == 0) or (lines[i - 1].strip() == "")
-                if preceding_blank:
-                    block_end = i + 1
-    if block_start is None:
-        return None
-    if block_end is None:
-        block_end = len(lines)
-    content = "\n".join(lines[block_start:block_end])
-    return block_start, block_end, content
-
-
-class BlockStoreError(Exception):
-    """Raised when a storage operation fails in a BlockStore implementation.
-
-    Re-exported here so callers can catch ``mind_mem.block_store.BlockStoreError``
-    regardless of which backend is active.  ``PostgresBlockStore`` imports and
-    raises this same class.
-    """
 
 
 class CorpusEncodingError(BlockStoreError, ValueError):
@@ -936,7 +815,7 @@ class BlockStore(Protocol):
         ...
 
 
-class MarkdownBlockStore:
+class MarkdownBlockStore(MarkdownCreateMixin):
     """BlockStore backed by Markdown files on disk.
 
     Wraps the existing block_parser functions to provide a uniform interface.
@@ -1043,8 +922,7 @@ class MarkdownBlockStore:
     def get_by_id(self, block_id: str) -> Optional[dict[str, Any]]:
         """Return a single block by ID, or None if not found."""
         for fpath in self._discover_files():
-            parsed = parse_file(fpath)
-            result = get_by_id(parsed, block_id)
+            result = get_by_id_in_file(fpath, block_id)  # parses only a file whose text names the id
             if result:
                 return result
         return None
@@ -1132,6 +1010,7 @@ class MarkdownBlockStore:
 
     # ─── write surface (v3.2.0 §1.4 PR-2) ────────────────────────────
 
+    @undo_landing_on_error
     def write_block(self, block: dict[str, Any]) -> str:
         """Persist or replace a block.
 
@@ -1168,19 +1047,14 @@ class MarkdownBlockStore:
         os.makedirs(os.path.dirname(target), exist_ok=True)
 
         with FileLock(target):
-            if os.path.isfile(target):
-                existing_text = _read_corpus_for_edit(target)
-            else:
-                existing_text = ""
+            existing_text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
+            check_file_expect(self, target, str(block_id))  # a create-only or compare-and-set write is checked under this lock
 
             loc = _locate_block_in_text(existing_text, block_id)
             if loc is not None:
                 start, end, _prior = loc
                 lines = existing_text.split("\n")
-                # Remove prior block (lines[start:end]) and splice in
-                # the new rendered form. ``rendered`` already ends
-                # with a trailing newline; splitlines strips it, so
-                # reassemble with a single joiner.
+                # Splice the rendered form over lines[start:end] (``rendered`` ends with a newline; rejoin with one).
                 new_lines = lines[:start] + rendered.rstrip("\n").split("\n") + lines[end:]
                 new_text = "\n".join(new_lines)
                 if not new_text.endswith("\n"):
@@ -1193,11 +1067,9 @@ class MarkdownBlockStore:
                     existing_text += "\n"
                 new_text = existing_text + "\n" + rendered
 
-            _atomic_write(target, new_text)
+            _atomic_write(target, new_text, stamp=(str(block_id),))  # a same-content write still gets a new write id
 
-        # Any write may have added a previously-missing .md file
-        # (first block into a new-entity-type file), so invalidate
-        # the discovery cache.
+        # Any write may have added a previously-missing .md file (a new entity type): invalidate the discovery cache.
         self.invalidate_cache()
         _log.info("block_store_write", block_id=block_id, file=os.path.relpath(target, self._workspace))
         return str(block_id)
@@ -1231,6 +1103,7 @@ class MarkdownBlockStore:
                 loc = _locate_block_in_text(text, block_id)
                 if loc is None:
                     continue
+                check_file_expect(self, target, str(block_id))  # a compare-and-set delete is checked under this lock
                 start, end, removed = loc
                 lines = text.split("\n")
                 new_lines = lines[:start] + lines[end:]
@@ -1454,21 +1327,14 @@ class MarkdownBlockStore:
                 safe_manifest.append(rel_posix)
                 if os.path.exists(src):  # nosec — src is the resolved absolute path returned by _safe_child_path; path traversal already rejected above
                     os.makedirs(os.path.dirname(dst), exist_ok=True)  # nosec — dst validated by _safe_child_path
-                    shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
+                    with FileLock(dst):  # an explicit rewind (OPERATOR_REWIND): no door write lands in it unnamed
+                        shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
                     restored += 1
                 else:
-                    # The manifest names a file the snapshot no longer holds
-                    # (a partially removed / truncated snapshot dir). There is
-                    # nothing to copy back, so whatever the ops left at that
-                    # path stays. Name it and count it: reporting these as
-                    # restored is how a rollback that did not roll back gets
-                    # logged as complete.
-                    #
-                    # The entry deliberately stays in ``safe_manifest``.
-                    # Dropping it would make _cleanup_orphans_from_manifest
-                    # treat the live workspace file as an orphan and delete
-                    # it — destroying content the snapshot recorded as present
-                    # on the strength of a damaged snapshot.
+                    # The snapshot no longer holds this file: what the ops left
+                    # stays, named and counted, never reported as restored. The
+                    # entry stays in ``safe_manifest`` so the orphan sweep does
+                    # not delete the live file on the strength of a damaged snapshot.
                     missing.append(rel_posix)
                     _log.warning("restore_missing_snapshot_source", snap_dir=snap_dir, entry=rel_posix)
             _cleanup_orphans_from_manifest(ws, safe_manifest, cleanup_inventory)

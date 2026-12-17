@@ -8,7 +8,7 @@ by `_safe_resolve`/`_validate_path` guards, and constant-time token
 comparison in place. Three findings were identified — two HIGH (query
 length bomb in recall surface, hardcoded credentials in docker-compose)
 and one MEDIUM (missing startup warning for weak tokens) — all three
-fixed in this session.
+fixed in the same change.
 
 ---
 

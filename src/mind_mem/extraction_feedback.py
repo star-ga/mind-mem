@@ -38,6 +38,13 @@ def default_feedback_path(workspace: str | None = None) -> str:
     return os.path.join(ws, ".mind-mem", "extraction-feedback.json")
 
 
+def _stats_key(model: str, operation: str, content_type: str) -> str:
+    """``model:operation:content_type``. A model name may hold a colon; the two fields after it may not, so a key reads back one way."""
+    if ":" in operation or ":" in content_type:
+        raise ValueError(f"operation and content_type must not contain ':' (got {operation!r}, {content_type!r})")
+    return f"{model}:{operation}:{content_type}"
+
+
 class ExtractionFeedback:
     """Track extraction quality per model and content type."""
 
@@ -144,7 +151,7 @@ class ExtractionFeedback:
         self.records.append(entry)
 
         # Update running stats
-        key = f"{model}:{operation}:{content_type}"
+        key = _stats_key(model, operation, content_type)
         if key not in self._stats:
             self._stats[key] = {
                 "total": 0,
@@ -164,7 +171,7 @@ class ExtractionFeedback:
 
     def get_empty_rate(self, model: str, operation: str = "entities") -> float:
         """Get the empty extraction rate for a model+operation."""
-        key = f"{model}:{operation}:general"
+        key = _stats_key(model, operation, "general")
         s = self._stats.get(key)
         if not s or s["total"] == 0:
             return 0.0
@@ -172,7 +179,7 @@ class ExtractionFeedback:
 
     def get_avg_output(self, model: str, operation: str = "entities") -> float:
         """Average number of items extracted per call."""
-        key = f"{model}:{operation}:general"
+        key = _stats_key(model, operation, "general")
         s = self._stats.get(key)
         if not s or s["total"] == 0:
             return 0.0
@@ -183,7 +190,7 @@ class ExtractionFeedback:
         If a model consistently produces empty results (>80% empty rate
         after 10+ attempts), suggest skipping extraction to save inference.
         """
-        key = f"{model}:{operation}:general"
+        key = _stats_key(model, operation, "general")
         s = self._stats.get(key)
         if not s or s["total"] < 10:
             return False

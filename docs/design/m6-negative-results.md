@@ -12,7 +12,7 @@ resolution is kept, the four things tried before it are not.
 ## Correction to the roadmap entry
 
 The Group M roadmap text calls this "negative-results field on **episodic
-blocks**." That phrasing was taken from the prior art and is wrong for this
+blocks**." That phrasing was borrowed from an outside framing and is wrong for this
 codebase. **There is no episodic tier here.** Verified 2026-08-17:
 
 - `grep -ri "episodic" src/mind_mem/` returns nothing. The word "semantic"
@@ -34,13 +34,13 @@ The taxonomy split above is a real finding and out of scope here. It is noted
 so a future item can decide whether the two lists should reconcile; M6 must not
 be the change that silently picks a winner between them.
 
-## The local precedent is better than the external one
+## The local precedent is the model for this item
 
-The prior art records a `tried: list[str]` on each episode. This project's
-sibling repo already runs a stronger version of the same mechanism, in
-production, with a test: `autoresearch/dead_ends.md`.
+A plain design records a `tried: list[str]` on each episode. This project's
+sibling research loop already runs a stronger version of the same mechanism, in
+production, with a test: its dead-ends registry.
 
-Its properties, read from the artifact and `ar_rsi_alginv.py`:
+Its properties, read from the registry artifact and the loop's scoring code:
 
 - **Append-only, stated in the file header** — "Never edit existing rows."
 - **Deterministic key** — the iteration counter, not a timestamp.
@@ -48,18 +48,17 @@ Its properties, read from the artifact and `ar_rsi_alginv.py`:
   closed in practice (`discard`, `crash (metric missing)`,
   `finding (harness-unreachable)`), which is the same closed-set discipline M4
   argues for on the write key.
-- **It feeds a reward channel** — `coverage_from_node_stats(...,
-  dead_end_delta=...)` (`ar_rsi_alginv.py:234`) grants a coverage bonus capped
-  at `COVERAGE_DEAD_END_CAP`. Recording a dead end is worth something, and the
+- **It feeds a reward channel** — the loop's coverage-scoring function takes
+  a dead-end delta and grants a coverage bonus capped at a fixed dead-end
+  cap. Recording a dead end is worth something, and the
   cap stops it from being farmable.
 - **It has a known corruption mode** — one row in the live file is a truncated
-  fragment ("` line and `dead_ends.md`/results entry once the MEASURE stage
-  reports."). An append-only registry with no row validator eventually
+  fragment of a sentence. An append-only registry with no row validator eventually
   accumulates junk rows. M6 must not reproduce that.
 
 This is independent evidence the pattern is right rather than borrowed novelty,
 and it gives us a schema to match rather than invent. **Nothing is copied from
-the external tutorial for this item.**
+an outside source for this item.**
 
 ## What M6 adds
 
@@ -74,7 +73,7 @@ Each entry carries:
 | `outcome` | why it did not work | required, from a closed set (below) |
 | `evidence` | pointer to the run/commit/block that shows it | optional |
 
-The `outcome` vocabulary is closed, mirroring `dead_ends.md`'s de-facto set and
+The `outcome` vocabulary is closed, mirroring the registry's de-facto set and
 M4's closed-set argument:
 
 - `refuted` — measured and shown not to work
@@ -103,13 +102,13 @@ join problem the block model exists to avoid.
 fails loudly and asks for consolidation rather than silently dropping the
 oldest entry. Silent truncation in a record whose entire purpose is "do not
 retry this" is the one failure that makes the feature actively harmful. Note
-that this is the same class of decision as the external work's cap-at-6 on its
-always-injected tier, but for the opposite reason: theirs is a token-budget
-cap on a tier injected every turn, ours is a corruption guard on a stored list
-that is never auto-injected.
+that this is the same class of decision as the small cap on an always-injected
+tier, but for the opposite reason: that cap is a token-budget cap on a tier
+injected every turn, ours is a corruption guard on a stored list that is
+never auto-injected.
 
 **Row validation on append** — non-empty `attempt`, `outcome` in the closed
-set. This is the direct lesson from the truncated row in `dead_ends.md`: an
+set. This is the direct lesson from the truncated registry row: an
 append-only artifact with no validator accumulates junk it can never remove.
 
 ## Retrieval policy, and its interaction with M1
@@ -141,7 +140,8 @@ M1 has produced its numbers, evaluated on M1's own probe.
 4. A test asserting the field is **not** embedded (pairs directly with M2's
    namespace-property round-trip test — same "assert the storage property
    empirically" discipline).
-5. Cross-repo note in `autoresearch` that the registry is the precedent.
+5. A cross-repo note that the research loop's registry is the precedent (the
+   research loop's roadmap carries the matching item).
 
 ## Non-goals
 
@@ -153,7 +153,7 @@ M1 has produced its numbers, evaluated on M1's own probe.
   enter a hash chain as a distinct evidence kind, never influence the approval
   gate, and never affect a contradiction verdict. Same rule as the rest of
   Group M.
-- **No reward channel.** `autoresearch` grants coverage credit for recording a
+- **No reward channel.** The research loop grants coverage credit for recording a
   dead end because it runs an optimizing loop that needs one. mind-mem has no
   such loop and must not grow a metric that rewards writing more entries.
 

@@ -36,6 +36,10 @@ import re as _re_mod
 import sqlite3
 from typing import Any
 
+from mind_mem import causal_confidence as _causal
+from mind_mem.approval_identity import bound_identity, graph_approval_refusal
+from mind_mem.entity_merge_claim import readable_entity_sources as _readable_entity_sources
+
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace
@@ -143,11 +147,10 @@ def propose_edge(
     The ONLY user-reachable typed-edge write path. Nothing touches the
     source-of-truth ``edges`` table: the triple lands in the separate
     ``edge_proposals`` table (status ``staged``) and is committed only by an
-    explicit operator ``approve_edge`` call. Restaging the same edge tuple is
-    idempotent (deterministic proposal id). Mirrors the ``graph_ingest``
-    signal-staging discipline — auto-ingestion likewise only stages and never
-    auto-commits.
+    explicit operator ``approve_edge`` call. A restaged tuple says ``duplicate``;
+    the reply carries the stored row's digest, read back after the write.
     """
+    from mind_mem.edge_proposal_claim import edge_reply
     from mind_mem.knowledge_graph import KnowledgeGraph, Predicate
 
     ws = _workspace()
@@ -172,7 +175,7 @@ def propose_edge(
 
     kg = KnowledgeGraph(_kg_path(ws))
     try:
-        proposal = kg.propose_edge(
+        proposal, created = kg.propose_edge_ex(
             subject,
             pred,
             object,
@@ -184,7 +187,8 @@ def propose_edge(
         return json.dumps({"error": str(exc)})
     finally:
         kg.close()
-    return json.dumps({**proposal.as_dict(), "_schema_version": "1.0"}, indent=2)
+    written = {"subject": subject, "predicate": pred.value, "object": object, "confidence": float(confidence)}
+    return json.dumps(edge_reply(proposal, created, **written), indent=2)
 
 
 @mcp_tool_observe
@@ -203,6 +207,11 @@ def approve_edge(proposal_id: str) -> str:
     what was written and which decision released it. An unknown or
     already-rejected proposal is refused **before** the scope opens, so
     an approval that cannot happen mints no authorisation.
+
+    Separation of duties: the approver (the identity the transport bound)
+    must not be ``metadata.proposer``, the principal ``propose_edge``
+    stamped; a self-approval is refused before the scope opens too
+    (:func:`mind_mem.approval_identity.graph_approval_refusal`).
     """
     from mind_mem.knowledge_graph import EDGE_ORIGIN_HITL_APPROVED, PROPOSAL_REJECTED, KnowledgeGraph, edge_id
 
@@ -229,6 +238,8 @@ def approve_edge(proposal_id: str) -> str:
             return json.dumps({"error": f"unknown edge proposal: {pid!r}"})
         if prop.status == PROPOSAL_REJECTED:
             return json.dumps({"error": f"cannot approve a rejected proposal: {pid!r}"})
+        if refusal := graph_approval_refusal(prop.metadata, bound_identity(), pid):
+            return json.dumps({"error": refusal, "proposal_id": pid})
         eid = edge_id(prop.subject, prop.predicate, prop.object, prop.source_block_id)
         with get_gate(ws).admit_edge(
             edge_id=eid,
@@ -242,7 +253,7 @@ def approve_edge(proposal_id: str) -> str:
                 "source_block_id": prop.source_block_id,
             },
         ):
-            edge = kg.approve_edge(pid)
+            edge = kg.approve_edge(pid, approver=bound_identity())
     except KeyError as exc:
         return json.dumps({"error": f"unknown edge proposal: {exc}"})
     except ValueError as exc:
@@ -291,14 +302,14 @@ def reject_edge(proposal_id: str) -> str:
 def _proposer_metadata(ws: str, derives_from: tuple[str, ...] = ()) -> dict[str, Any]:
     """Provenance stamped on a staged proposal.
 
-    * ``proposer`` -- the authenticated principal (bound callers only); shown
-      back only to that principal and to whole-view callers.
     * ``proposer_view`` -- the namespace roots the proposer could read when it
       staged the proposal. Free text (subject / object / rationale) may come
       from any of them, so another viewer is shown the proposal only when it
       can read all of them too. An unbound (operator) proposer could read
       everything, so its proposals carry every root.
     * ``derives_from`` -- block ids the proposal is derived from.
+
+    ``proposer`` is the graph store's own stamp (the bound principal only).
     """
     from mind_mem.read_authz import CallerUnresolved, caller_principal, readable_namespace_roots
 
@@ -307,8 +318,6 @@ def _proposer_metadata(ws: str, derives_from: tuple[str, ...] = ()) -> dict[str,
     except CallerUnresolved:
         return {}
     meta: dict[str, Any] = {"proposer_view": list(readable_namespace_roots(ws, principal))}
-    if principal:
-        meta["proposer"] = principal
     if derives_from:
         meta["derives_from"] = sorted(set(derives_from))
     return meta
@@ -412,6 +421,7 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
 @mcp_tool_observe
 def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
     """Stage an explicit winner/loser ``SAME_AS`` proposal (user-scope)."""
+    from mind_mem.entity_merge_claim import claim_entity_merge
     from mind_mem.knowledge_graph import EntityMergeError, KnowledgeGraph
 
     ws = _workspace()
@@ -443,27 +453,13 @@ def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
                 if entity_sources is None:
                     return json.dumps({"error": "winner_id and loser_id must name existing entities"})
                 sources.extend(entity_sources)
-        proposal = kg.propose_entity_merge(winner_id, loser_id, rationale=rationale, metadata=_proposer_metadata(ws, tuple(sources)))
+        proposal, created, digest = claim_entity_merge(kg, winner_id, loser_id, rationale, _proposer_metadata(ws, tuple(sources)))
     except (EntityMergeError, ValueError) as exc:
         return json.dumps({"error": str(exc)})
     finally:
         kg.close()
-    return json.dumps({**proposal.as_dict(), "_schema_version": "1.0"}, indent=2)
-
-
-def _readable_entity_sources(kg: Any, entity: str, scope: Any) -> list[str] | None:
-    """Source blocks of *entity* when it exists and every one is servable, else ``None``.
-
-    An entity with no recorded source block cannot be shown to derive from
-    anything the caller may read, so it counts as unreadable.
-    """
-    with kg._lock:
-        exists = kg._conn.execute("SELECT 1 FROM entities WHERE id = ?", (entity,)).fetchone()
-        rows = kg._conn.execute("SELECT DISTINCT source_block_id FROM edges WHERE subject = ? OR object = ?", (entity, entity)).fetchall()
-    sources = [str(row[0]) for row in rows if row[0]]
-    if exists is None or not sources or not all(scope.allows(b) for b in sources):
-        return None
-    return sources
+    dup = {} if created else {"duplicate": True}
+    return json.dumps({**proposal.as_dict(), **dup, "verified": True, "record_digest": digest, "_schema_version": "1.0"}, indent=2)
 
 
 @mcp_tool_observe
@@ -505,7 +501,11 @@ def list_entity_merge_proposals(status: str = "staged", limit: int = 64) -> str:
 
 @mcp_tool_observe
 def approve_entity_merge(proposal_id: str) -> str:
-    """Approve a staged entity-equivalence proposal (admin-scope)."""
+    """Approve a staged entity-equivalence proposal (admin-scope).
+
+    The approver must not be the stamped ``metadata.proposer``; a
+    self-approval is refused before the scope opens, as in ``approve_edge``.
+    """
     from mind_mem.governance_gate import GovernanceBypassError, get_gate
     from mind_mem.knowledge_graph import (
         PROPOSAL_REJECTED,
@@ -529,6 +529,8 @@ def approve_entity_merge(proposal_id: str) -> str:
             return json.dumps({"error": f"unknown entity merge proposal: {pid!r}"})
         if proposal.status == PROPOSAL_REJECTED:
             return json.dumps({"error": f"cannot approve a rejected proposal: {pid!r}"})
+        if refusal := graph_approval_refusal(proposal.metadata, bound_identity(), pid):
+            return json.dumps({"error": refusal, "proposal_id": pid})
         _validate_entity_merge_identity(pid, proposal)
         content = f"{proposal.winner_id}\tSAME_AS\t{proposal.loser_id}\t{proposal.rationale}"
         with get_gate(ws).admit_edge(
@@ -543,7 +545,7 @@ def approve_entity_merge(proposal_id: str) -> str:
                 "loser_id": proposal.loser_id,
             },
         ):
-            updated = kg.approve_entity_merge(pid)
+            updated = kg.approve_entity_merge(pid, approver=bound_identity())
     except (EntityMergeError, KeyError, ValueError, GovernanceBypassError) as exc:
         return json.dumps({"error": str(exc)})
     finally:
@@ -815,124 +817,6 @@ def graph_stats() -> str:
     return json.dumps({**stats, "_schema_version": "1.0"}, indent=2)
 
 
-def _weighted_hops(
-    edges: list[tuple[str, str]],
-    weights: dict[tuple[str, str], float],
-    root_id: str,
-    depths: dict[str, int],
-) -> list[Any]:
-    """Build the ``HopResult`` chain for a set of parent→child links.
-
-    ``edges`` is ``(parent_id, child_id)`` in traversal order. Each child's
-    raw confidence is the stored weight of the edge that reached it, so a
-    weak link starts weak; the root is the queried block itself and enters
-    at full trust. Ordering is the caller's traversal order, which is
-    SQL-``ORDER BY``-stable, so the same graph always yields the same list.
-    """
-    from mind_mem.uncertainty_propagation import HopResult
-
-    hops: list[Any] = [
-        HopResult(
-            block_id=root_id,
-            content="",
-            confidence=1.0,
-            hop_depth=0,
-            parent_hop_id=None,
-        )
-    ]
-    for parent_id, child_id in edges:
-        raw = weights.get((parent_id, child_id))
-        if raw is None:
-            raw = weights.get((child_id, parent_id), 1.0)
-        hops.append(
-            HopResult(
-                block_id=child_id,
-                content="",
-                confidence=max(0.0, min(1.0, float(raw))),
-                hop_depth=depths.get(child_id, 1),
-                parent_hop_id=parent_id,
-            )
-        )
-    return hops
-
-
-def _edge_weights(cg: Any) -> dict[tuple[str, str], float]:
-    """``(source, target) -> weight`` for every causal edge.
-
-    Read once per call. Only reached when uncertainty propagation is
-    switched on, so the default-off envelope issues no extra query.
-    """
-    return {(e.source_id, e.target_id): float(e.weight) for e in cg.all_edges()}
-
-
-def _chain_confidences(
-    chains: list[list[str]],
-    weights: dict[tuple[str, str], float],
-    decay: float,
-) -> list[dict[str, Any]]:
-    """Confidence-annotate each upstream causal chain.
-
-    Without this, every id in a chain reads alike: a block three hops back
-    is reported with the same standing as a direct dependency, and a
-    consumer treats a triple-indirect cause as first-hand evidence. Each
-    hop is discounted by its parent's *already adjusted* confidence, and
-    the chain gets an end-to-end ``confidence`` from
-    :meth:`UncertaintyPropagator.chain_confidence`.
-    """
-    from mind_mem.uncertainty_propagation import UncertaintyPropagator
-
-    propagator = UncertaintyPropagator(decay_factor=decay)
-    out: list[dict[str, Any]] = []
-    for chain in chains:
-        depths = {bid: i for i, bid in enumerate(chain)}
-        edges = list(zip(chain, chain[1:]))
-        hops = _weighted_hops(edges, weights, chain[0], depths)
-        adjusted = propagator.propagate(hops)
-        out.append(
-            {
-                "chain": list(chain),
-                "confidence": propagator.chain_confidence(hops),
-                "hops": [
-                    {
-                        "block_id": h.block_id,
-                        "depth": h.hop_depth,
-                        "confidence": h.confidence,
-                    }
-                    for h in adjusted
-                ],
-            }
-        )
-    return out
-
-
-def _downstream_confidences(
-    root_id: str,
-    nodes: list[dict],
-    weights: dict[tuple[str, str], float],
-    decay: float,
-) -> dict[str, float]:
-    """``block_id -> adjusted confidence`` for the downstream reachable set.
-
-    The whole reachable tree is propagated in one pass, so a depth-3
-    dependent is discounted through both of its ancestors rather than
-    being reported at the same strength as a direct dependent.
-    """
-    from mind_mem.uncertainty_propagation import UncertaintyPropagator
-
-    depths = {root_id: 0}
-    edges: list[tuple[str, str]] = []
-    for node in nodes:
-        child = str(node.get("block_id"))
-        parent = str(node.get("depends_on"))
-        depths[child] = int(node.get("depth", 1))
-        # Downstream edges are stored child-depends-on-parent, so the
-        # weight lives under (child, parent) — the reverse of the walk.
-        edges.append((parent, child))
-    hops = _weighted_hops(edges, weights, root_id, depths)
-    propagator = UncertaintyPropagator(decay_factor=decay)
-    return {h.block_id: h.confidence for h in propagator.propagate(hops)}
-
-
 def _visible_chains(chains: list[list[str]], scope: Any, root: str) -> list[list[str]]:
     """Cut each causal chain at its first unreadable block, dropping duplicates."""
     cut: list[list[str]] = []
@@ -991,7 +875,7 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
         cfg = _load_config(ws)
         propagate_uncertainty = is_uncertainty_enabled(cfg)
         chain_decay = resolve_chain_decay(cfg)
-        edge_weights: dict[tuple[str, str], float] = _edge_weights(cg) if propagate_uncertainty else {}
+        edge_weights: dict[tuple[str, str], float] = _causal.edge_weights(cg) if propagate_uncertainty else {}
 
         result: dict[str, Any] = {
             "_schema_version": MCP_SCHEMA_VERSION,
@@ -1023,7 +907,7 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
                 "causal_chains": chains,
             }
             if propagate_uncertainty:
-                result["upstream"]["chain_confidence"] = _chain_confidences(chains, edge_weights, chain_decay)
+                result["upstream"]["chain_confidence"] = _causal.chain_confidences(chains, edge_weights, chain_decay)
 
         if direction in ("downstream", "both"):
             dependents = scope.keep(cg.dependents(block_id), key=lambda e: e.source_id) if walk else []
@@ -1051,7 +935,7 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
                     break
 
             if propagate_uncertainty and downstream_nodes:
-                conf_by_id = _downstream_confidences(block_id, downstream_nodes, edge_weights, chain_decay)
+                conf_by_id = _causal.downstream_confidences(block_id, downstream_nodes, edge_weights, chain_decay)
                 for node in downstream_nodes:
                     node["confidence"] = conf_by_id.get(str(node.get("block_id")), 0.0)
 

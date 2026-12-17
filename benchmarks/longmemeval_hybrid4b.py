@@ -4,7 +4,7 @@
 In-process (recursion bug fixed → no child-process wrapper needed).
 Embedder loaded once (process-wide singleton). Run with the fixed code:
 
-    PYTHONPATH=/tmp/mm-fixed/src MIND_MEM_DISABLE_TELEMETRY=1 \
+    PYTHONPATH=src MIND_MEM_DISABLE_TELEMETRY=1 \
       python3 benchmarks/longmemeval_hybrid4b.py --sample 50 --expand 3 \
       --data-path benchmarks/.cache/longmemeval_s.json --output r.json
 """

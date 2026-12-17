@@ -4,8 +4,8 @@
 **Scope:** `docs/ROADMAP-RETRIEVAL-ACCOUNTABILITY.md` (commit df9b82c) and the
 `ROADMAP.md` Group R summary.
 **Method:** independent review against the shipping tree; every finding anchored
-to `file:line`. Verdict is adversarial by design — the reviewer was instructed
-not to protect the committed doc.
+to `file:line`. Verdict is adversarial by design — the review set out to refute the
+committed doc, not to protect it.
 
 **Status:** FAIL. Group R must not be started as specified. Corrected ordering
 is section D; the load-bearing findings (B1, B3, B5) were re-verified by hand
@@ -27,12 +27,12 @@ Group R as committed should not be started as specified. The central diagnosis o
 | **R.2** tombstone table on `_evict` | **SUPERSEDE** | `_evict` deletes only the `block_tiers` row (`memory_tiers.py:381-391`); the block stays in the corpus and `get_tier` reads it as WORKING again (`:196-204`). Nothing dies there, and it never runs in production. Real deletions already have receipts (`deleted_blocks.jsonl`, `audit_chain`). The death record belongs in the evidence chain, not a side table. |
 | **R.3** waste ledger + precision | **ADOPT WITH CORRECTION** | The denominator already exists (`retrieval_log.mem_ids`, `retrieval_graph.py:45-57`) in the same DB as `recall_outcome` (`calibration.py:123-137`). Not blocked on R.2 — waste is `served = 0`, tombstones are irrelevant. Blocked on a durable (unwindowed) serve counter and a joinable run id. |
 | **R.4** dashboard | **ADOPT WITH CORRECTION** (defer) | Sequencing rule is right. But there are *three* tier systems (`tiered_memory.py`, `memory_tiers.py`, `v4/tier_memory.py`) and none is fully wired; "dying but recoverable" = `ARCHIVED`, which nothing ever writes (consolidation is dry-run only). Pick one axis first. |
-| Rejected: "$11 vs $500K" | **REJECT** (agree) | Marketing. |
+| Rejected: cost-comparison claim | **REJECT** (agree) | Marketing, unverified. |
 | Rejected: "no embeddings" | **REJECT** (agree) | Unmeasured usage is the problem; the vector leg is not. |
 | Rejected: WRITER "fact + reason" as *have it* | **ADOPT WITH CORRECTION** | `extractor.py:365-460` emits `{type, content, speaker, date, source_id, confidence}` — no reason. Only `propose_update` for `decision` blocks requires a rationale (`mcp/tools/governance.py:62-67`). Every automatic write path lacks it. |
 | Rejected: constraints file = `guardrails.py` | **ADOPT WITH CORRECTION** | Read side is *better* than a constraints file (trigger-fired, ranker bypass). Write side is absent: guardrails are operator-only, `propose_update` cannot mint one (`guardrails.py:38-42`), TRAJ `Lessons:` has no consumer, SessionStart hook is `mm status` (`hook_installer.py:343`). Group P (SCAR) is the write-side design and is unscheduled. |
 | Rejected: graph "nodes first, then edges" | **ADOPT WITH CORRECTION** | `EntityRegistry.resolve` mints an entity on first sight (`knowledge_graph.py:271-293`); `add_alias` inserts an alias row and does **not** re-point edges already written under the alias's own id (`:310-323`). Insertion order therefore splits nodes permanently. The fix is a governed alias-merge, not a two-phase ritual. |
-| Rejected: Skills triad → skills-hub | **REJECT** (agree) | Correctly out of scope for mind-mem. |
+| Rejected: Skills triad → separate routing layer | **REJECT** (agree) | Correctly out of scope for mind-mem. |
 
 ---
 
@@ -128,4 +128,4 @@ Blockers named: consolidation apply path (3), tier-axis decision (5), SCAR write
 
 ---
 
-**Recap.** I read the committed doc, both ROADMAP entries, and every source file the brief cited plus the callers and DB paths around them. The load-bearing finding is that the tier ladder Group R proposes to fix is not connected to recall on any path (four different SQLite files, no writer for `block_tier_meta`, no ingestion registration, no scheduled invoker), so R.1 as written changes nothing and R.2 tombstones a state transition that never occurs. The corrected design is a served-set run id + durable serve counts + run-joined outcomes feeding the existing `confirmations` gate, with lifecycle deaths recorded in the evidence chain — which is the P2 item already in `docs/AGENTIC-MEMORY-SOTA.md`. Next step for the operator: replace `docs/ROADMAP-RETRIEVAL-ACCOUNTABILITY.md` with the R.0 → R.1′ → R.3′ → R.2′ → R.4′ order above, and file the DB-path split (B1) as a bug independent of any roadmap work; I have not modified any repo files or written to mind-mem — the B1 finding is worth a `propose_update` once you confirm which DB path should win.
+**Recap.** The review read the committed doc, both ROADMAP entries, and every source file the doc cites plus the callers and DB paths around them. The load-bearing finding is that the tier ladder Group R proposes to fix is not connected to recall on any path (four different SQLite files, no writer for `block_tier_meta`, no ingestion registration, no scheduled invoker), so R.1 as written changes nothing and R.2 tombstones a state transition that never occurs. The corrected design is a served-set run id + durable serve counts + run-joined outcomes feeding the existing `confirmations` gate, with lifecycle deaths recorded in the evidence chain — which is the P2 item already in `docs/AGENTIC-MEMORY-SOTA.md`. Next step: replace `docs/ROADMAP-RETRIEVAL-ACCOUNTABILITY.md` with the R.0 → R.1′ → R.3′ → R.2′ → R.4′ order above, and file the DB-path split (B1) as a bug independent of any roadmap work; the review modified no repo files and wrote nothing to mind-mem — the B1 finding is worth a `propose_update` once the winning DB path is decided.

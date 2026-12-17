@@ -6,7 +6,7 @@ embedder — mxbai+4b cannot co-reside on a 10 GB card for this workload.
 chunked-BM25 alone is 0.943 any@5; 4b query expansion is the lever to
 clear 0.95 without the infeasible dense path.
 
-  PYTHONPATH=/tmp/mm-fixed/src MIND_MEM_DISABLE_TELEMETRY=1 \
+  PYTHONPATH=src MIND_MEM_DISABLE_TELEMETRY=1 \
     python3 benchmarks/longmemeval_chunk_bm25_4b.py --sample 30 --expand 3 \
     --data-path benchmarks/.cache/longmemeval_s.json --output r.json
 """

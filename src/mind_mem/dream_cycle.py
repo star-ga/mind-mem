@@ -1109,17 +1109,13 @@ ENTITY_STATUS = _ENTITY_STATUS_OR_NONE
 def _create_entity_block(workspace: str, proposal: EntityProposal) -> str | None:
     """Auto-create a stub entity BLOCK from a discovery proposal.
 
-    Returns the block id if created, ``None`` if one already exists.
+    Returns the block id if created, ``None`` if a record already holds the
+    id (also one landed after the probe: the write is create-only).
 
     This used to write ``entities/<PREFIX>-<slug>.md`` with a bare
-    ``open(..., "w")``. Measured on a fresh workspace, that produced a file
-    **no reader could resolve**: ``parse_file`` found 0 blocks in it (the
-    ``# [ID]`` heading is not a block header), ``get_by_id`` answered
-    ``None``, it was absent from ``get_all`` and ``iter_active_blocks`` —
-    and it was present in ``list_blocks``, so it inflated ``GET /status``
-    ``memory_count`` while resolving to nothing. Evidence chain +0, hash
-    chain +0. The ``RepairAction`` reported ``entity_created`` for an id
-    that did not exist.
+    ``open(..., "w")``: a file no reader could resolve (``get_by_id``
+    answered ``None``) that still inflated ``memory_count``, with no entry
+    in either chain, while the ``RepairAction`` reported ``entity_created``.
 
     It is now one governed ``write_block`` under an ``admit_block`` scope,
     so the id the ``RepairAction`` names is the id ``get_by_id`` returns,
@@ -1127,6 +1123,7 @@ def _create_entity_block(workspace: str, proposal: EntityProposal) -> str | None
     withheld from recall until a governance release admits it, which is the
     right default for text a pattern-matcher scraped out of a log.
     """
+    from .block_create import create_or_none
     from .governance_gate import get_gate
     from .storage import get_block_store
 
@@ -1161,8 +1158,9 @@ def _create_entity_block(workspace: str, proposal: EntityProposal) -> str | None
         target_file=os.path.join("entities", f"{proposal.entity_type}s.md"),
         metadata={"pass": "auto_repair", "entity_type": proposal.entity_type, "source_pattern": proposal.source_pattern},
     ):
-        store.write_block(block)
-
+        if create_or_none(store, block) is None:
+            _log.warning("entity_id_taken", entity_id=entity_id)  # another writer's record keeps the id
+            return None
     _log.info("entity_auto_created", entity_id=entity_id, status=ENTITY_STATUS.value)
     return entity_id
 
@@ -1285,10 +1283,10 @@ def pass_auto_repair(
     Returns:
         List of repair actions taken.
     """
-    actions: list[RepairAction] = []
+    from .block_create import stored_digest
 
-    # Auto-create entity files for discovered entities
-    created = 0
+    actions: list[RepairAction] = []
+    created = 0  # entity blocks auto-created for discovered entities
     for proposal in report.entity_proposals:
         if created >= max_entity_creates:
             break
@@ -1298,7 +1296,8 @@ def pass_auto_repair(
                 RepairAction(
                     action_type="entity_created",
                     target=entity_id,
-                    detail=f"Created governed block {entity_id} (status {ENTITY_STATUS.value}; withheld until released)",
+                    detail=f"Created governed block {entity_id} (status {ENTITY_STATUS.value}; withheld until released;"
+                    f" read back, record digest {stored_digest(workspace, entity_id)})",
                 )
             )
             created += 1

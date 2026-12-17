@@ -2,7 +2,7 @@
 
 For each tag from v2.0.0a1 → v2.8.2 the script:
 
-    1. Creates a git worktree at /tmp/mm-backport-<tag> pinned to the tag.
+    1. Creates a git worktree under WORKTREE_ROOT, pinned to the tag.
     2. Cherry-picks the v2.9.0 audit commit so every applicable fix lands.
        Conflicts (fixes for files that didn't exist at that tag) are
        resolved by dropping the hunk — the fix simply doesn't apply to

@@ -119,7 +119,7 @@ def _stage_proposal(ws: str) -> None:
     _write(
         os.path.join(ws, "intelligence/proposed/DECISIONS_PROPOSED.md"),
         f"\n[{PROPOSAL_ID}]\n"
-        f"ProposalId: {PROPOSAL_ID}\n"
+        f"ProposalId: {PROPOSAL_ID}\nProposedBy: test-proposer\n"
         f"Type: edit\n"
         f"TargetBlock: {TARGET_ID}\n"
         f"Risk: low\n"
@@ -419,22 +419,21 @@ class TestRollbackKeepsTheLedgers:
     def test_mutation_twin_sweeping_ledgers_destroys_the_record(
         self, workspace: str, preconditions_pass: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Put the unfiltered sweep back and watch the apply lose its chain."""
+        """The failed apply no longer runs the workspace-wide orphan sweep that destroyed the chain (5.0.4).
+
+        Up to 5.0.3 the sweep removed every file newer than the apply,
+        ledgers included. Since 5.0.4 the undo removes only files the apply's
+        journal says it created, and only when they hold no record. With the
+        old unfiltered sweep planted as ``_cleanup_orphan_files``, the apply
+        never calls it, so the chain survives.
+        """
 
         def _old_cleanup(ws: str, pre_apply_files: set) -> None:
-            for orphan in apply_engine._list_workspace_files(ws) - pre_apply_files:
-                path = os.path.join(ws, orphan)
-                if os.path.isfile(path):
-                    os.remove(path)
+            raise AssertionError("the failed apply called the workspace-wide orphan sweep")
 
         monkeypatch.setattr(apply_engine, "_cleanup_orphan_files", _old_cleanup)
         _fail_first_op(monkeypatch)
         ok, msg = apply_proposal(workspace, PROPOSAL_ID)
         assert (ok, msg) == (False, "Op 0 failed: boom")
-        chain_path = os.path.join(workspace, "memory/evidence_chain.jsonl")
-        assert not os.path.exists(chain_path), "mutation twin failed to restore the defect"
-        # The close record could not be written at all: the chain it would
-        # have linked to was deleted a few lines earlier by the rollback
-        # that is supposed to be recording itself.
-        with pytest.raises(AssertionError):
-            _close_record(workspace, PROPOSAL_ID)
+        assert os.path.exists(os.path.join(workspace, "memory/evidence_chain.jsonl"))
+        _close_record(workspace, PROPOSAL_ID)

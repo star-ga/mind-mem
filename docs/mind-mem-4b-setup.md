@@ -305,7 +305,7 @@ vLLM endpoint) in the workspace's `mind-mem.json`.
 
 ## Checklist
 
-- [ ] `pip install --upgrade "mind-mem[all]"` (Python 3.10+)
+- [ ] `pip install --upgrade "mind-mem[all]"` (Python 3.11+)
 - [ ] `mind-mem-init <workspace>`
 - [ ] `mm install-all` to wire every local AI client
 - [ ] `hf download star-ga/mind-mem-4b --local-dir <path>`

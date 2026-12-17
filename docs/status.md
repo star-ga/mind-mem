@@ -95,4 +95,4 @@ completion percentage. The full roadmap and release history remain in
 
 - It is not a release-claim. The README + CHANGELOG are authoritative.
 - It is not auto-generated yet. Future workstream will derive it from the MCP tool catalogue + the `[invariant]` table.
-- It does not cover consumers (MindLLM uses MIND-Mem for L4 retrieval). Each carries its own `docs/status.md`.
+- It does not cover consumers (the model project uses MIND-Mem for L4 retrieval). Each carries its own `docs/status.md`.

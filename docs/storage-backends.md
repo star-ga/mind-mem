@@ -149,6 +149,20 @@ or taken through a filesystem-backed store, which resolves a bare
 shard under `<snap_id>-shard-NN`, because the shards do not share a
 `snapshots` table.
 
+### Read replicas and read-your-writes
+
+With `block_store.replicas` set, `get_by_id`, `get_all`, `search`, `list_blocks`,
+`diff` and `hybrid_search` are served by a replica, and every write goes to the
+primary. A replica applies the log after the primary commits, so these reads are
+not read-your-writes: a reader that runs right after a write can see an older copy
+(or no copy of a new block) until the replica has replayed it.
+
+A write door never depends on that copy. The read-after-write check of a door, the
+digest a governed update or delete expects, and the holder of a taken id read the
+primary (`get_by_id_primary`). A caller that must see its own write reads the
+primary the same way, or reads the replica after it has replayed. The schema is
+created by the primary only; a hot standby receives it by streaming.
+
 ### Connection pool
 
 The adapter uses `psycopg_pool.ConnectionPool` with `min_size=1`,

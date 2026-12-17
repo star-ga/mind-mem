@@ -30,10 +30,12 @@ from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any, Iterable
 
+from ..block_create import create_or_none
 from ..block_provenance import attach_provenance
 from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
+from ..preimage import checked_join
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -273,8 +275,7 @@ def _as_field_value(text: str) -> str:
     before the value is ever rendered.
 
     Mirrors ``block_provenance.sanitize_provenance_value``, which already
-    does this for the provenance fields, and ``_shared.flatten_metadata``,
-    which already does it for parsed metadata values.
+    does this for the provenance fields, and ``_shared.flatten_metadata``, which already does it for parsed metadata values.
     """
     return " ".join(_BREAK_RUN_RE.sub(" ", text).split())
 
@@ -322,8 +323,8 @@ def _as_block_value(text: str) -> str:
 
 
 def _record_digest(record: ImportRecord) -> str:
-    """Stable content digest for *record* (reuses ``capture.content_hash``)."""
-    return content_hash("\x1f".join((record.system, record.external_id, record.text)))
+    """Stable content digest for *record*: the text is last, so a separator in it moves no boundary."""
+    return content_hash(checked_join("\x1f", (record.system, record.external_id)) + "\x1f" + record.text)
 
 
 def block_id_for(record: ImportRecord) -> str:
@@ -455,7 +456,8 @@ def _write_batch(
             block = build_import_block(record, batch=batch)
             if transform_hash:
                 block = {**block, "TransformHash": transform_hash}
-            written.append(str(store.write_block(block)))
+            if create_or_none(store, block) is not None:  # an id another record holds is kept, never replaced
+                written.append(str(block["_id"]))
     return written
 
 
@@ -465,14 +467,10 @@ def _write_batch(
 
 
 def _existing_import_ids(workspace: str) -> set[str]:
-    """Ids already present in ``memory/IMPORTED.md`` (empty when absent).
+    """Ids already present in ``memory/IMPORTED.md`` (empty when absent), read from the file itself.
 
-    The Markdown store is the default backend and routes ``IMP-`` blocks
-    to a file outside ``CORPUS_DIRS``, so ``store.get_by_id`` cannot see
-    them; the canonical file is read directly instead. On any other
-    backend ``write_block`` is an upsert on the block id, so a re-import
-    still converges to the same block set — only the reported
-    ``skipped_existing`` count degrades to 0.
+    On another backend this is empty; the create-only write in ``_write_batch``
+    then keeps every record that already holds an id and does not count it as written.
     """
     path = os.path.join(workspace, IMPORTED_CORPUS_FILE)
     if not os.path.isfile(path):

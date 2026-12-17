@@ -70,6 +70,7 @@ from socketserver import ThreadingMixIn
 from typing import Any, Callable, Final, Iterable, Mapping, Optional
 
 from .codepoint_sanitize import sanitize_structure
+from .ingest_landing import collect_duplicates, land_once
 
 _log = logging.getLogger("mind_mem.ingestion_pipeline")
 
@@ -433,10 +434,11 @@ class IngestRejected(ValueError):
 
 @dataclass(frozen=True)
 class DrainOutcome:
-    """What one drain pass did. Immutable; ``rejected`` holds reasons."""
+    """What one drain pass did. Immutable; ``rejected`` holds reasons; ``duplicates`` the written ids already held."""
 
     written: tuple[str, ...] = ()
     rejected: tuple[str, ...] = ()
+    duplicates: tuple[str, ...] = ()
 
     @property
     def processed(self) -> int:
@@ -446,6 +448,7 @@ class DrainOutcome:
         return {
             "written": list(self.written),
             "rejected": list(self.rejected),
+            "duplicates": list(self.duplicates),
             "processed": self.processed,
         }
 
@@ -599,10 +602,7 @@ def build_block(workspace: str, event: Mapping[str, Any]) -> dict[str, Any]:
         "Subject": subject,
         "Statement": statement,
         "Source": source,
-        # The webhook is a DROP DOOR: anything a producer POSTs is untrusted
-        # input, exactly like a file dropped in the inbox. It arrives
-        # quarantined and stays invisible to recall until a governance
-        # release admits it.
+        # A DROP DOOR: a POST is untrusted input; it stays quarantined until a governance release.
         "Status": QUARANTINE_STATUS,
         TIER_FIELD: QUARANTINE_TIER,
     }
@@ -620,12 +620,7 @@ def build_block(workspace: str, event: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _write_admitted(workspace: str, event: Mapping[str, Any], *, actor: str) -> str:
-    """Write one event as a block INSIDE a governance admission scope.
-
-    The only place in this module that touches a BlockStore. Every drain
-    path calls it, so "the drain path is the gate" is checkable by reading
-    one function rather than by auditing every caller.
-    """
+    """Write one event as a block INSIDE a governance admission scope; the only BlockStore write of this module."""
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .pipeline_hash import stamp_transform_hash
@@ -643,7 +638,7 @@ def _write_admitted(workspace: str, event: Mapping[str, Any], *, actor: str) -> 
         actor=actor,
         metadata={"source": str(block.get("Source", "")), "door": "ingest-serve"},
     ):
-        written_id = store.write_block(stamp_transform_hash(workspace, block))
+        written_id = land_once(store, stamp_transform_hash(workspace, block))  # a replay keeps the stored record
     _log.info("ingest_event_written", extra={"block_id": written_id, "source": block.get("Source", "")})
     return str(written_id)
 
@@ -653,13 +648,14 @@ def write_events(workspace: str, events: Iterable[Mapping[str, Any]], *, actor: 
     require_ingest_serve_enabled(workspace)
     written: list[str] = []
     rejected: list[str] = []
-    for event in events:
-        try:
-            written.append(_write_admitted(workspace, event, actor=actor))
-        except IngestRejected as exc:
-            rejected.append(str(exc))
-            _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
-    return DrainOutcome(tuple(written), tuple(rejected))
+    with collect_duplicates() as duplicates:
+        for event in events:
+            try:
+                written.append(_write_admitted(workspace, event, actor=actor))
+            except IngestRejected as exc:
+                rejected.append(str(exc))
+                _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
+    return DrainOutcome(tuple(written), tuple(rejected), tuple(duplicates))
 
 
 def replay_wal(
@@ -683,18 +679,19 @@ def replay_wal(
     written: list[str] = []
     rejected: list[str] = []
     finished = 0
-    try:
-        for event in pending:
-            try:
-                written.append(_write_admitted(workspace, event, actor=actor))
-            except IngestRejected as exc:
-                rejected.append(str(exc))
-                _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
-            finished += 1
-    finally:
-        if finished:
-            wal.advance(finished)
-    return DrainOutcome(tuple(written), tuple(rejected))
+    with collect_duplicates() as duplicates:
+        try:
+            for event in pending:
+                try:
+                    written.append(_write_admitted(workspace, event, actor=actor))
+                except IngestRejected as exc:
+                    rejected.append(str(exc))
+                    _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
+                finished += 1
+        finally:
+            if finished:
+                wal.advance(finished)
+    return DrainOutcome(tuple(written), tuple(rejected), tuple(duplicates))
 
 
 def drain_once(

@@ -314,7 +314,7 @@ escape into the event payload*, and only `reason_length` is fanned out
 
 ## §4 — `py/tarslip` (#250): re-verified, the filter is present and correct
 
-**Adjudicated previously by the architecture seat. Re-checked, and confirmed.**
+**Adjudicated previously in architecture review. Re-checked, and confirmed.**
 
 `scripts/alignment_authorities.py:273`:
 
@@ -361,7 +361,7 @@ members are consumed in order and the generator sees each one before extraction
 
 ## §5 — `py/insecure-protocol` (#255, #256): the test is the assertion that the floor refuses this
 
-**Adjudicated previously by the architecture seat. Re-checked, and confirmed.**
+**Adjudicated previously in architecture review. Re-checked, and confirmed.**
 
 Both alerts are in `tests/test_network_tls_floor.py`, in
 `test_tls12_only_peer_cannot_be_reached_and_never_sees_a_request`.

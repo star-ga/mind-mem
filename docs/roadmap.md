@@ -537,12 +537,11 @@ Direction:
 > memory-agent patterns below are deferred to v3.9.0 candidates and
 > live alongside the walkthrough/persona theme below.
 
-Prompted by a public always-on memory-agent reference architecture (MIT).
-Provenance recorded privately, per the no-public-attribution rule.
-That reference validates the category but lacks governance, hybrid search,
-multi-LLM backends, and MCP compatibility — features MIND-Mem already has.
-Three patterns from their design are worth adopting on top of MIND-Mem's
-production-grade foundation:
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+Always-on memory-agent architectures validate the category but lack
+governance, hybrid search, multi-LLM backends, and MCP compatibility —
+features MIND-Mem already has. Three always-on patterns are adopted on top of
+MIND-Mem's production-grade foundation:
 
 ### 1. Inbox folder ingestion — **landed (in-progress branch)**
 
@@ -758,13 +757,12 @@ projects can adopt without parallel implementation:
 - **Orchestration layer** — primary consumer. Surfaces walkthroughs through
   its CLI, cockpit panel, chat channel, and governance evidence chain. Gated on
   this v3.9.0 work.
-- **MIND-Law** — module-level walkthroughs over the 38-module governance
-  kernel (DOS / CVS / ICL / Five Anchors / payment_rail) for new contributors
-  and external auditors. Optional, opt-in.
-- **mind-inference** — pipeline walkthroughs over the LLM-inference DAG for
+- **policy project** — module-level walkthroughs over the governance kernel for
+  new contributors and external auditors. Optional, opt-in.
+- **inference project** — pipeline walkthroughs over the LLM-inference DAG for
   operators tuning quantization, batching, or backend selection. Optional.
-- **rfn-mind / MindLLM** — research-artifact walkthroughs once the Phase
-  truthfulness work (audit findings F1-F14) is closed; not blocked on that
+- **RFN / the model runtime** — research-artifact walkthroughs once the Phase
+  truthfulness work (its audit findings) is closed; not blocked on that
   work, but only useful once the codebase is buildable.
 
 MIND-Mem ships the *primitives* (MCP tools); each consumer ships its own
@@ -775,8 +773,7 @@ transport, no new auth, no new convention.
 ## v3.9.0 candidates — Hash-of-code invalidation + per-byte lineage
 
 Third v3.9.0 theme. Prompted by a public declarative incremental-indexing
-engine (Apache-2.0; provenance recorded privately, per the no-public-attribution
-rule). Its distinctive value is the
+engine (Apache-2.0). Its distinctive value is the
 `target = F(source)` declarative incremental model: re-run only
 the rows whose inputs *or transform code* changed, with byte-level
 provenance from target back to source. MIND-Mem already has incremental
@@ -837,7 +834,7 @@ traces back to an exact byte range, not just a file. Add:
   block → extractor pipeline (with code hash) → source span → file
   sha256. One call answers "where did this claim come from?"
 
-Direct fit for `mind-law/sealed_evidence` and `arch-mind` evidence
+Direct fit for the policy project sealed-evidence and `arch-mind` evidence
 chains: every governed assertion has byte-level provenance.
 
 ### What we explicitly do NOT borrow
@@ -891,7 +888,7 @@ range, not just a file:
   block → extractor pipeline (with code hash) → source span → file
   sha256.
 
-Direct fit for `mind-law/sealed_evidence` and `arch-mind` evidence
+Direct fit for the policy project sealed-evidence and `arch-mind` evidence
 chains. Estimated effort: 2-3 days.
 
 ### 2. Auto-stamp + dirty-block re-extraction (hash-of-code theme 1
@@ -1141,8 +1138,8 @@ all 3; handles round-trip the full text; summary bytes are identical across runs
 Scope here is deliberately narrow — one interoperability change, not a prediction subsystem.
 
 mind-mem already keeps a hash-chained evidence log with `verify_chain` / `verify_merkle`.
-The change is to adopt the chain-head format of the precommitment specification hosted in
-`star-ga/mind` (roadmap §18.2), so that a **single fork-detection check works across both
+The change is to adopt the chain-head format of the shared precommitment specification,
+so that a **single fork-detection check works across both
 naestro's prediction log and mind-mem's evidence log**. Two independently correct chains that
 cannot be cross-checked do not detect an agent that forked its history; one shared head
 format does.

@@ -654,6 +654,11 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     # — catastrophic, invisible recall loss for any mature workspace.
     with open(filepath, "r", encoding="utf-8", errors="replace") as f:
         content = f.read()
+    return _parse_content(content, filepath, strict=strict)
+
+
+def _parse_content(content: str, filepath: str, *, strict: bool = False) -> list[dict]:
+    """The body of :func:`parse_file` for the text already read from *filepath*."""
     if len(content) > MAX_PARSE_SIZE:
         # Over the (generous) DoS guard. Truncate ONLY at a real block
         # boundary and make it LOUD — never silently lose memory.
@@ -821,22 +826,6 @@ def get_by_id(blocks: list[dict], block_id: str) -> dict | None:
         if b.get("_id") == block_id:
             return b
     return None
-
-
-def extract_refs(blocks: list[dict]) -> set[str]:
-    """Extract all cross-reference IDs from block fields."""
-    refs = set()
-    for block in blocks:
-        for key, val in block.items():
-            if key.startswith("_"):
-                continue
-            if isinstance(val, str):
-                refs.update(_ENTITY_ID_RE.findall(val))
-            elif isinstance(val, list):
-                for item in val:
-                    if isinstance(item, str):
-                        refs.update(_ENTITY_ID_RE.findall(item))
-    return refs
 
 
 # CLI interface

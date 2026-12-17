@@ -1,16 +1,9 @@
 # Copyright 2026 STARGA, Inc.
 """``tomllib`` compatibility for the tests, and the pyproject reader.
 
-``tomllib`` entered the stdlib in 3.11, but ``requires-python`` is
-``>=3.10`` and the CI matrix runs 3.10 — so a bare ``import tomllib``
-inside a test is a ModuleNotFoundError on a supported interpreter. The
-product already handles this (``check_version`` falls back to a regex);
-the tests did not, and two of them turned the 3.10 job red.
-
-``tomli`` is installed on 3.10 via the ``test`` extra, so this resolves
-to a real parser on every supported runner rather than skipping. If it
-somehow resolves to neither, callers get ``None`` and skip loudly — a
-test that cannot read pyproject must say so, not quietly pass.
+``tomllib`` is stdlib on every supported interpreter (``requires-python``
+is ``>=3.11``). ``toml_available`` and ``load_pyproject`` keep their
+contract so callers need no change.
 """
 
 from __future__ import annotations
@@ -18,13 +11,7 @@ from __future__ import annotations
 import pathlib
 from typing import Any
 
-try:  # 3.11+
-    import tomllib as _toml
-except ModuleNotFoundError:  # pragma: no cover - only on 3.10
-    try:
-        import tomli as _toml  # type: ignore[no-redef]
-    except ModuleNotFoundError:  # pragma: no cover - no parser available
-        _toml = None  # type: ignore[assignment]
+import tomllib as _toml
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 

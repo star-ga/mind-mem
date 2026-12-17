@@ -11,7 +11,7 @@
 #      runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04
 #      Must have a volume attached — the default mount is /runpod-volume.
 #   2. Uploaded the training corpus:
-#         scp /tmp/mm-train/*.jsonl root@<pod>:/runpod-volume/mm-train/
+#         scp ./mm-train/*.jsonl root@<pod>:/runpod-volume/mm-train/
 #      or via ``runpodctl send`` / web uploader.
 #   3. SSH'd into the pod.
 #

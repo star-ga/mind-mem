@@ -13,9 +13,7 @@ through :func:`mind_mem.storage.iter_active_blocks`, which on a
 non-markdown backend was ``get_all(active_only=True)`` — i.e.
 ``WHERE active = TRUE``, a predicate every row satisfied.
 
-Two things are fixed and gated here, and they are independent on
-purpose:
-
+Two things are fixed and gated here, independent on purpose:
 * the column is now **written** from the block's Status, so the
   ``WHERE active`` predicates (``list_blocks``, ``search``,
   ``hybrid_search``) select what admission would admit; and
@@ -110,6 +108,8 @@ class _FakeConn:
         rendered = _render(sql)
         if "schema_migrations" in rendered and "INSERT" in rendered:
             return _FakeCursor(self._claim_rows if self._claim_rows is not None else [(1,)])
+        if "pg_try_advisory" in rendered:  # the write gate (rollback_rows.hold_write_gate) is free
+            return _FakeCursor([(True,)])
         return _FakeCursor()
 
     def rollback(self) -> None:
@@ -297,10 +297,10 @@ class TestSchemaMigrationBackfillsActive:
         """A snapshot restore must not re-activate what governance withheld."""
         import inspect
 
-        from mind_mem.block_store_postgres import PostgresBlockStore
+        from mind_mem.block_store_postgres import PostgresBlockStore, restore_rows_in_tx  # restore's SQL lives there since 5.0.4
 
-        src = inspect.getsource(PostgresBlockStore.restore)
-        assert "_active_from_status_sql" in src, "restore still hard-codes the active column"
+        assert "restore_rows_in_tx(" in inspect.getsource(PostgresBlockStore.restore)
+        assert "_active_from_status_sql" in inspect.getsource(restore_rows_in_tx), "restore still hard-codes the active column"
 
 
 # ─── 4. the enumeration primitive does not trust the column ───────────────────
@@ -542,7 +542,7 @@ class TestLivePostgresActiveColumn:
             fresh.close()
 
     def test_restore_does_not_reactivate_a_quarantined_block(self, live_pg: tuple[Any, str], admitted, tmp_path: Path) -> None:
-        """Through the RESTORE scope ``apply_engine.restore_snapshot`` opens.
+        """Through the RESTORE scope ``apply_engine.rewind_snapshot`` opens.
 
         The ``admitted`` fixture's receipt is proposal-scoped, which the seam
         refuses for a restore (ambient authority over every id); the scope

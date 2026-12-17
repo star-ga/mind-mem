@@ -4,7 +4,7 @@ version = "5.0.4"
 description = "Drop-in memory for Claude Code, OpenClaw, and any MCP-compatible agent."
 readme = "README.md"
 license = { text = "Apache-2.0" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "STARGA Inc", email = "noreply@star.ga" }
 ]
@@ -14,7 +14,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -85,16 +84,19 @@ test = [
     # install them in the test matrix so tests/test_rest_api.py et al.
     # don't fail collection on a fresh CI runner.
     "fastapi>=0.110,<1.0",
+    # opentelemetry-api 1.46.0 (2026-12-04) made Logger/LoggerProvider.get_logger
+    # arguments keyword-only and moved ProxyLoggerProvider to opentelemetry.logs;
+    # fastapi >=0.142 (pulls opentelemetry-api) still calls _logs.get_logger("fastapi",
+    # __version__, provider) positionally and no longer sees the proxy as unconfigured,
+    # so every request raised TypeError (HTTP 500). 1.46.1 restored the call shape.
+    # Drop this line when fastapi passes keywords on every supported opentelemetry-api.
+    "opentelemetry-api>=1.44.0,!=1.46.0",
     "httpx>=0.27,<1.0",
     "httpx2>=2.12,<3.0",
     # v3.8.8 fuzz harness for the MIC/MAP serialization primitive —
     # property-based tests live in tests/test_mic_map_fuzz.py and
     # importorskip-fence on absence so this is a soft floor.
     "hypothesis>=6.0,<7.0",
-    # tomllib is stdlib only from 3.11, but requires-python is >=3.10 and
-    # the matrix runs 3.10. Tests that read pyproject.toml need a real
-    # parser there rather than a silent skip.
-    "tomli>=2.0,<3.0 ; python_version < '3.11'",
 ]
 api = [
     "authlib>=1.6.12",  # security floor (transitive via fastmcp)
@@ -104,6 +106,13 @@ api = [
     "PyJWT[crypto]>=2.13.0,<3.0",  # OIDC JWT verification
     "python-multipart>=0.0.31",  # security floor (transitive via fastapi)
     "fastapi>=0.110,<1.0",
+    # opentelemetry-api 1.46.0 (2026-12-04) made Logger/LoggerProvider.get_logger
+    # arguments keyword-only and moved ProxyLoggerProvider to opentelemetry.logs;
+    # fastapi >=0.142 (pulls opentelemetry-api) still calls _logs.get_logger("fastapi",
+    # __version__, provider) positionally and no longer sees the proxy as unconfigured,
+    # so every request raised TypeError (HTTP 500). 1.46.1 restored the call shape.
+    # Drop this line when fastapi passes keywords on every supported opentelemetry-api.
+    "opentelemetry-api>=1.44.0,!=1.46.0",
     "uvicorn[standard]>=0.30,<1.0",
     # Not optional for this surface, despite belonging to the MCP stack:
     # api/rest.py imports mind_mem.mcp.infra.http_auth at module scope, and
@@ -294,7 +303,7 @@ select = ["E", "F", "W", "I"]
 "benchmarks/repro_niah.py" = ["E402"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 ignore_missing_imports = true

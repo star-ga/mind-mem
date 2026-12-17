@@ -86,6 +86,7 @@ import threading
 import time
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
@@ -93,6 +94,9 @@ from typing import Any, Callable
 
 from . import audit_context as _audit_ctx
 from .admission import admit_read
+from .block_cas import record_digest
+from .mcp.infra.http_auth import static_principal
+from .preimage import checked_join
 from .protection import AUTH_HEADER
 from .token_expiry import active_token_values
 
@@ -759,6 +763,7 @@ def _summarise(block: dict[str, Any]) -> dict[str, Any]:
     """
     return {
         "id": block.get("_id"),
+        "etag": record_digest(block),  # send it back as If-Match on DELETE /memories/{id} (compare-and-set)
         "type": _first_field(block, _SUMMARY_TYPE_FIELDS),
         # No store emits a category field; the category *distiller* files
         # blocks into ``categories/<name>.md`` without stamping the block.
@@ -1142,6 +1147,8 @@ def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> 
 
 _BLOCK_ID_MAX = 256
 
+#: The ``If-Match`` header of the request being served (the expectation of ``DELETE /memories/{id}``).
+_IF_MATCH: ContextVar[str | None] = ContextVar("mind_mem_http_if_match", default=None)
 #: Rationale recorded for a ``DELETE /memories/{id}`` that carried none.
 #: The route takes no body, so the record names the door rather than
 #: claiming a reason nobody gave. Kept as a constant so the audit record
@@ -1256,8 +1263,7 @@ def _clear_batch_id(block_ids: list[str]) -> str:
     changes between two identical calls tells an auditor nothing while
     making the record impossible to reproduce.
     """
-    digest = hashlib.sha256("\n".join(block_ids).encode("utf-8")).hexdigest()
-    return f"clear-{digest[:16]}"
+    return f"clear-{hashlib.sha256(checked_join(chr(10), block_ids).encode('utf-8')).hexdigest()[:16]}"
 
 
 def _valid_block_id(block_id: str) -> bool:
@@ -1302,14 +1308,12 @@ def _handle_delete_memory(
     none — and ``None`` is what the gate already spreads as ``metadata or
     {}``, so an unattributed delete writes the entry it always wrote.
 
-    There is **no existence pre-check**. Resolving the target before
-    opening the scope answered "is this id real?" to a caller the gate
-    had not yet authorised, and left no record of the question; inside a
-    covering scope the store returns ``False`` for an id that is not
-    there, which is the same 404 with an authorisation row behind it.
-    That is what :func:`~mind_mem.admission.require_delete_admission`
-    bought — "authorised" and "present" are told apart by the gate, never
-    by a probe.
+    There is **no existence pre-check**: inside a covering scope the store
+    returns ``False`` for an absent id, the same 404 with an authorisation
+    row behind it (:func:`~mind_mem.admission.require_delete_admission`).
+    The delete is compare-and-set: its expectation is the request's
+    ``If-Match`` (the ``etag`` of ``GET /memories``), else this door's own
+    read. A record that does not hold it answers 409 and names the id.
 
     Args:
         actor: Identity to attribute the deletion to. The dispatcher
@@ -1332,6 +1336,7 @@ def _handle_delete_memory(
         _log.error("delete_memory_unnamed_actor", extra={"block_id": _safe_log(block_id)})
         return (500, {"error": "delete requires a named actor"})
 
+    from .block_cas import delete_unchanged, door_read
     from .block_store import CorpusEncodingError
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
@@ -1355,15 +1360,16 @@ def _handle_delete_memory(
             metadata=_request_audit_metadata(),
         ) as receipt:
             admission_id = receipt.entry_id
-            removed = store.delete_block(block_id)
+            seen = (_IF_MATCH.get() or "").strip().strip('"') or door_read(store, block_id)
+            outcome = delete_unchanged(store, {block_id: seen})  # removes only what the client or this door read
+        if outcome.refused:
+            return (409, {"error": "block changed after it was read; nothing was removed, read it again", "id": block_id})
+        removed = bool(outcome.removed)
     except (FileNotFoundError, KeyError):
         return (404, {"error": "block not found", "id": block_id})
     except CorpusEncodingError as exc:
-        # Anticipated and answered by name. Before this branch existed the
-        # decode error fell through to the generic handler below and every
-        # Windows CI row answered 500 to `DELETE /memories/<missing-id>`,
-        # because the workspace fixture had written an em dash through the
-        # locale codepage and `delete_block` scans the corpus.
+        # Anticipated and answered by name: a decode error used to fall through to the generic 500 below
+        # (a Windows fixture wrote an em dash through the locale codepage, and `delete_block` scans the corpus).
         _log.error(
             "delete_memory_corpus_encoding",
             extra={"error": _safe_log(exc), "block_id": _safe_log(block_id), "file": _safe_log(exc.path)},
@@ -1379,13 +1385,8 @@ def _handle_delete_memory(
         )
         return (403, {"error": "delete refused by governance", "id": block_id})
     except Exception as exc:
-        # ``exc_info`` on purpose: this is the one branch that answers 500 for
-        # a reason the code did not anticipate, and the stdlib formatter does
-        # not render ``extra``, so a bare event name is what reached the log
-        # -- which is all the Windows CI rows had to say about
-        # ``DELETE /memories/<missing>`` answering 500 where every other row
-        # answers 404. The traceback goes to the server log only; the
-        # response body is unchanged and names nothing.
+        # ``exc_info`` on purpose: the one branch that answers 500 for a reason not anticipated; the stdlib
+        # formatter drops ``extra``. The traceback goes to the server log only; the body names nothing.
         _log.error(
             "delete_memory_failed",
             exc_info=True,
@@ -1469,6 +1470,8 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             },
         )
 
+    from .block_cas import delete_unchanged, door_read
+    from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
@@ -1497,9 +1500,11 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
 
     batch_id = _clear_batch_id(block_ids)
     deleted = 0
+    removed_ids: list[str] = []
     admission_id = ""
     #: block id -> the CorpusEncodingError that stopped its removal.
     undecodable: dict[str, Exception] = {}
+    refused: list[str] = []
     try:
         gate = get_gate(workspace)
         with gate.admit_delete_batch(
@@ -1510,25 +1515,24 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             metadata=_request_audit_metadata(),
         ) as receipt:
             admission_id = receipt.entry_id
-            # deferred: the loop is O(n²) on a Markdown corpus — each
-            # delete_block re-reads and rewrites the whole .md file.
-            # Measured on one file: 200 blocks 0.16 s, 400 0.46 s, 800
-            # 1.43 s, so ~4 min at 10k. Acceptable for a rare, twice-
-            # confirmed destructive call, and the previous shape's cost
-            # was zero only because it deleted nothing. Upgrade path: a
-            # bulk `delete_blocks(ids)` on the store protocol, splicing
-            # each file once, still reporting every removal into the one
-            # receipt so the single bulk record is unchanged.
+            # deferred: O(n²) on one Markdown file (each delete rewrites it; 800 blocks 1.43 s); upgrade path in block_cas.delete_unchanged.
             for bid in block_ids:
-                try:
-                    if store.delete_block(bid):
-                        deleted += 1
+                try:  # compare-and-set: a record changed after this read is refused and named, never removed
+                    outcome = delete_unchanged(store, {bid: door_read(store, bid)})
+                    deleted += len(outcome.removed)
+                    removed_ids.extend(outcome.removed)
+                    refused.extend(outcome.refused)
                 except GovernanceBypassError:
                     # Never swallowed. A store refusing a block this
                     # scope was supposed to cover means the receipt and
                     # the loop disagree about what was authorised, which
                     # is exactly the failure the scope exists to catch.
                     raise
+                except WriteVerificationError as verify_exc:
+                    # Never skipped: a delete the store reported and the read-back does not show is not a purge.
+                    raise WriteVerificationError(
+                        f"{verify_exc}; removed by this clear before it stopped: {removed_ids or 'none'}"
+                    ) from verify_exc
                 except CorpusEncodingError as enc_exc:
                     # NOT a debug-level skip. The block may be sitting in
                     # the very file that could not be decoded, so counting
@@ -1543,9 +1547,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                     )
                     continue
                 except Exception as block_exc:
-                    # One bad block must not abort the wipe — record the
-                    # failure at debug so the operator can investigate
-                    # individual failures without losing the bulk-clear.
+                    # One bad block must not abort the wipe; recorded at debug for the operator.
                     _log.debug(
                         "clear_block_skip",
                         extra={"block_id": _safe_log(bid), "error": _safe_log(block_exc)},
@@ -1554,6 +1556,9 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     except GovernanceBypassError as exc:
         _log.error("clear_refused", extra={"error": _safe_log(exc)})
         return (403, {"error": "clear refused by governance"})
+    except WriteVerificationError as exc:
+        _log.error("clear_verification_failed", extra={"error": _safe_log(exc), "removed": len(removed_ids)})
+        return (500, {"error": f"clear stopped: {exc}", "removed": removed_ids})
     except Exception as exc:
         _log.error("clear_failed", extra={"error": str(exc)})
         return (500, {"error": "internal block store error"})
@@ -1566,7 +1571,9 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             "rationale": _safe_log(rationale, max_len=120),
         },
     )
-    out: dict[str, Any] = {"ok": bool(not undecodable), "deleted": deleted, "rationale": rationale, "admission": admission_id}
+    out: dict[str, Any] = {"ok": not (undecodable or refused), "deleted": deleted, "rationale": rationale, "admission": admission_id}
+    if refused:
+        out["refused"] = sorted(refused)  # changed after the clear read them: kept, named
     if unidentified:
         out["unreachable"] = unidentified
     if undecodable:
@@ -2206,9 +2213,10 @@ def build_handler(
         def _door_actor(self) -> str:
             """Who this request is, for the record a mutating route writes.
 
-            Derived from the credential that just passed
-            :meth:`_authenticated` — at the dispatcher, once, so no
-            handler has to remember. Two shapes and no third:
+            Derived from the credential that just passed :meth:`_authenticated`,
+            at the dispatcher, once. A static token (``MIND_MEM_ADMIN_TOKEN``,
+            ``MIND_MEM_TOKEN``) is its principal on every transport
+            (:func:`~mind_mem.mcp.infra.http_auth.static_principal`). Else:
 
             ``http:tok:<sha256(token)[:12]>``
                 a request that presented a token on the active set. The
@@ -2218,16 +2226,14 @@ def build_handler(
                 the operator started this server with
                 ``--allow-unauthenticated-localhost`` on a loopback bind.
                 There is no credential to name, and the record says that
-                rather than borrowing a word that reads like a failed
-                lookup.
+                rather than borrow a word that reads like a failed lookup.
 
-            Only ever called after :meth:`_guards_passed`, so the header
-            read here is the one that passed the constant-time compare.
+            Called only after :meth:`_guards_passed`: the header is the one that passed.
             """
-            snapshot = self._auth_snapshot()
+            snapshot, sent = self._auth_snapshot(), self.headers.get(AUTH_HEADER, "")
             if loopback_anonymous_opt_in and not snapshot.auth_configured:
                 return HTTP_UNAUTHENTICATED_ACTOR
-            return _token_actor(self.headers.get(AUTH_HEADER, ""))
+            return static_principal(sent, snapshot.admin_tokens) or _token_actor(sent)
 
         def _reject_auth(self) -> None:
             _write_status(self, 401, "missing or invalid token")
@@ -2363,6 +2369,7 @@ def build_handler(
             # before auth had run, so the resolved identity is pushed here
             # rather than backfilled into a frame that already exists.
             with _audit_ctx.log_scope(agent=actor):
+                _IF_MATCH.set(self.headers.get("If-Match"))
                 if route.takes == "workspace":
                     status, body = route.handler(workspace, **attribution)
                 elif route.takes == "params":

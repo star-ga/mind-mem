@@ -23,7 +23,7 @@ What is asserted here, and why each assertion can fail:
   ``recall()`` -- this is a bench dispatch, and it must not have moved the
   product.
 
-Every state exercised here is one the code can actually reach. The seat that
+Every state exercised here is one the code can actually reach. The reviewer that
 designed this dispatch found the opposite in the previous positive control: it
 fed ``effective_backend: "hybrid"`` to a probe that could never produce that
 value, so the control asserted an unreachable state and proved nothing. Where
@@ -319,7 +319,7 @@ def test_hybrid_without_a_requested_dense_leg_is_labelled_bm25_only() -> None:
 
     ``effective_backend`` differs from the declared ``hybrid``, so
     ``PipelineProbe.mismatch`` fires and the scorer flags the row. Publishing
-    this as ``hybrid`` is the claim the seat blocked every SOTA number on.
+    this as ``hybrid`` is the claim that blocked every SOTA number.
     """
     adapter, state = _adapter_state(_HYBRID_CFG)
     try:

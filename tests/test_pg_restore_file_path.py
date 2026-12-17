@@ -7,7 +7,7 @@ A single snapshot/restore cycle therefore wiped file_path on every block.
 
 From 5.0.2 ``restore`` is admitted at the store seam like ``write_block`` and
 ``delete_block``, so the restore below runs inside the RESTORE batch scope
-``apply_engine.restore_snapshot`` opens (:func:`tests._restore_scope.restoring`).
+``apply_engine.rewind_snapshot`` opens (:func:`tests._restore_scope.restoring`).
 The ``admitted`` fixture this test used to lean on is not enough and must not
 be made enough: its receipt is proposal-scoped, which is ambient authority
 over every id, and ``require_restore_admission`` refuses exactly that. The
@@ -41,7 +41,7 @@ def live_store(tmp_path: Path) -> Iterator[tuple[PostgresBlockStore, str]]:
     The store's workspace is ``tmp_path`` -- the same workspace the
     ``admitted`` fixture and :func:`restoring` key the gate on, so the
     admission and the store agree on one workspace the way
-    ``apply_engine.restore_snapshot`` does. It also stops the test writing
+    ``apply_engine.rewind_snapshot`` does. It also stops the test writing
     into a fixed ``/tmp`` path shared by every concurrent run.
     """
     dsn = os.environ.get(_DSN_ENV)

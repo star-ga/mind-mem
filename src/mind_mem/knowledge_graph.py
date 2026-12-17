@@ -33,8 +33,8 @@ purpose: ``approve_edge`` delegates to ``add_edge``, so does the ingest
 approval and so does the admin tool, and a door added tomorrow inherits
 the refusal instead of having to remember the rule.
 
-Pure Python, stdlib-only except two leaf modules: ``admission`` (which
-itself imports only ``enums``) and ``graph_schema``, which folds the
+Pure Python, stdlib-only except three leaf modules: ``admission`` (which
+itself imports only ``enums``), ``corroboration`` and ``graph_schema``, which folds the
 predicate vocabulary, the entity-folding rule and the extraction prompt
 into the deterministic ``schema_version`` every edge is stamped with —
 the receipt says who authorised the edge, the stamp says what rules
@@ -56,9 +56,12 @@ from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from .admission import require_admission
+from .approval_identity import GRAPH_PROPOSER_KEY, require_approval, stamp_graph_proposer
+from .corroboration import Corroboration, block_derivation_pairs, source_lineage
 from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
+from .preimage import checked_join
 
 # ---------------------------------------------------------------------------
 # Predicate registry
@@ -621,15 +624,9 @@ def edge_id(subject: str, predicate: "Predicate | str", object_: str, source_blo
     pred = predicate if isinstance(predicate, Predicate) else Predicate.from_str(str(predicate))
     if not source_block_id or not source_block_id.strip():
         raise ValueError("source_block_id is required for provenance")
-    preimage = "\x00".join(
-        [
-            _EDGE_ID_TAG,
-            _canonicalise(subject),
-            pred.value,
-            _canonicalise(object_),
-            source_block_id.strip(),
-        ]
-    ).encode("utf-8")
+    preimage = checked_join(
+        "\x00", [_EDGE_ID_TAG, _canonicalise(subject), pred.value, _canonicalise(object_), source_block_id.strip()]
+    ).encode()
     return "E-" + hashlib.sha256(preimage).hexdigest()[:16]
 
 
@@ -641,21 +638,14 @@ def _edge_proposal_id(subject: str, predicate_value: str, object_: str, source_b
     same edge twice collapses onto one id (idempotent staging) and the id
     is reproducible across processes and substrates.
     """
-    preimage = "\x00".join(
-        [
-            "mm-edge-proposal-v1",
-            _canonicalise(subject),
-            predicate_value,
-            _canonicalise(object_),
-            source_block_id.strip(),
-        ]
-    ).encode("utf-8")
+    fields = ["mm-edge-proposal-v1", _canonicalise(subject), predicate_value, _canonicalise(object_), source_block_id.strip()]
+    preimage = checked_join("\x00", fields).encode("utf-8")
     return "EP-" + hashlib.sha256(preimage).hexdigest()[:16]
 
 
 def _entity_merge_proposal_id(winner_id: str, loser_id: str) -> str:
     """Derive a stable id for one explicitly directed merge proposal."""
-    preimage = "\x00".join(("mm-entity-merge-v1", winner_id, loser_id)).encode("utf-8")
+    preimage = checked_join("\x00", ("mm-entity-merge-v1", winner_id, loser_id)).encode("utf-8")
     return "EMP-" + hashlib.sha256(preimage).hexdigest()[:16]
 
 
@@ -747,77 +737,6 @@ class EntityMergeError(ValueError):
 # ---------------------------------------------------------------------------
 # KnowledgeGraph — the public surface
 # ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Corroboration:
-    """How many independent blocks assert one claim, and how strongly.
-
-    ``corroborated_confidence`` combines the per-edge confidences as
-    independent evidence for the same claim (``1 - prod(1 - c_i)``): two
-    sources at 0.6 outrank one source at 0.8, and no amount of
-    corroboration can exceed 1.0. Inputs are sorted before the product so
-    the floating-point result is a function of the *set* of confidences,
-    not of row order — the same claim scores identically on any machine.
-
-    It is a **combiner, not a calibration**: it says how much independent
-    support a claim has, not what fraction of such claims turn out true.
-    Fitting that mapping to outcomes is the conformal-calibration work
-    tracked separately; naming this one honestly is what keeps the two
-    from being confused.
-    """
-
-    subject: str
-    predicate: str
-    object: str
-    source_block_ids: tuple[str, ...]
-    confidences: tuple[float, ...]
-
-    @property
-    def sources(self) -> int:
-        """Distinct blocks asserting this claim."""
-        return len(self.source_block_ids)
-
-    @property
-    def corroborated_confidence(self) -> float:
-        """Independent-evidence combination of the per-source confidences."""
-        remaining = 1.0
-        for value in self.confidences:
-            remaining *= 1.0 - value
-        return round(1.0 - remaining, 6)
-
-    @classmethod
-    def from_edges(cls, claim: tuple[str, str, str], edges: list["Edge"]) -> "Corroboration":
-        """Build from the rows of one claim.
-
-        Deduplicates by ``source_block_id``: one block asserting a claim
-        twice is one source, or a repeated document would manufacture
-        corroboration out of nothing. When it does appear twice the
-        strongest confidence for that block wins.
-        """
-        best: dict[str, float] = {}
-        for edge in edges:
-            block = edge.source_block_id
-            if block not in best or edge.confidence > best[block]:
-                best[block] = edge.confidence
-        blocks = tuple(sorted(best))
-        return cls(
-            subject=claim[0],
-            predicate=claim[1],
-            object=claim[2],
-            source_block_ids=blocks,
-            confidences=tuple(sorted(best[b] for b in blocks)),
-        )
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "subject": self.subject,
-            "predicate": self.predicate,
-            "object": self.object,
-            "sources": self.sources,
-            "source_block_ids": list(self.source_block_ids),
-            "corroborated_confidence": self.corroborated_confidence,
-        }
 
 
 @dataclass(frozen=True)
@@ -1159,7 +1078,7 @@ class KnowledgeGraph:
     # HITL-gated typed-edge proposals (wedge guardrail, roadmap §a)
     # ------------------------------------------------------------------
 
-    def propose_edge(
+    def propose_edge_ex(
         self,
         subject: str,
         predicate: "Predicate | str",
@@ -1170,23 +1089,20 @@ class KnowledgeGraph:
         valid_from: Optional[str] = None,
         valid_until: Optional[str] = None,
         metadata: Optional[Mapping[str, Any]] = None,
-    ) -> EdgeProposal:
+    ) -> tuple[EdgeProposal, bool]:
         """Stage a typed edge for human review — the ONLY sanctioned write
         path for the typed-edge layer.
 
         The source-of-truth graph never self-modifies: this inserts a row
         into ``edge_proposals`` and touches neither ``entities`` nor
         ``edges``. A later :meth:`approve_edge` is the sole committer.
-        Restaging the same edge tuple is idempotent (deterministic id,
-        ``INSERT OR IGNORE``) and never clobbers an already-decided
-        proposal's status.
+        Restaging the same tuple with the same content is idempotent and
+        never clobbers a decided status; another confidence or validity
+        window is a new proposal under its own id. Returns ``(proposal, created)``.
 
-        All validation (predicate, provenance, confidence, ISO-8601
-        timestamps) runs here so a malformed proposal is refused up front
-        rather than at approval.
+        All validation (predicate, provenance, confidence, ISO-8601 timestamps)
+        runs here, so a malformed proposal is refused up front.
         """
-        import json as _json
-
         pred = predicate if isinstance(predicate, Predicate) else Predicate.from_str(predicate)
         if not source_block_id or not source_block_id.strip():
             raise ValueError("source_block_id is required for provenance")
@@ -1203,33 +1119,33 @@ class KnowledgeGraph:
         # Stamped at staging, not at approval: the schema that produced
         # the triple is the one in force when it was proposed, and
         # ``add_edge`` preserves an id it is handed.
-        meta = stamp_schema_version(metadata)
+        meta = stamp_graph_proposer(stamp_schema_version(metadata))  # the proposer is the bound principal, never a claim
         pid = _edge_proposal_id(subject, pred.value, object, source_block_id)
-        with self._lock:
-            self._conn.execute(
-                """
-                INSERT OR IGNORE INTO edge_proposals
-                    (proposal_id, subject, predicate, object, source_block_id,
-                     status, confidence, valid_from, valid_until, metadata)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    pid,
-                    subject,
-                    pred.value,
-                    object,
-                    source_block_id.strip(),
-                    PROPOSAL_STAGED,
-                    float(confidence),
-                    valid_from,
-                    valid_until,
-                    _json.dumps(meta, separators=(",", ":"), default=str, sort_keys=True),
-                ),
-            )
-            self._conn.commit()
-        got = self.get_edge_proposal(pid)
-        assert got is not None  # nosec B101 — just inserted-or-ignored above
-        return got
+        from .edge_proposal_claim import claim_edge_row
+
+        stored_id, created = claim_edge_row(
+            self._conn,
+            self._lock,
+            pid,
+            (
+                subject,
+                pred.value,
+                object,
+                source_block_id.strip(),
+                PROPOSAL_STAGED,
+                float(confidence),
+                valid_from,
+                valid_until,
+                json.dumps(meta, separators=(",", ":"), default=str, sort_keys=True),
+            ),
+        )
+        got = self.get_edge_proposal(stored_id)
+        assert got is not None  # nosec B101 — just inserted-or-found above
+        return got, created
+
+    def propose_edge(self, *args: Any, **kwargs: Any) -> EdgeProposal:
+        """Stage a typed edge for human review: :meth:`propose_edge_ex` with the same arguments, returning only the proposal."""
+        return self.propose_edge_ex(*args, **kwargs)[0]
 
     def get_edge_proposal(self, proposal_id: str) -> Optional[EdgeProposal]:
         """Return the staged/decided proposal by id, or ``None`` if unknown."""
@@ -1300,20 +1216,18 @@ class KnowledgeGraph:
             )
         return out
 
-    def approve_edge(self, proposal_id: str) -> Edge:
+    def approve_edge(self, proposal_id: str, approver: Optional[str] = None) -> Edge:
         """Commit a staged proposal to the source-of-truth graph.
 
         This is the sole path that turns a proposal into a real edge:
         it resolves both endpoints and delegates to :meth:`add_edge`
         (idempotent), then marks the proposal ``applied``. Approving an
         already-applied proposal re-commits idempotently. A ``rejected``
-        proposal cannot be approved.
+        proposal cannot be approved; :class:`PermissionError` refuses a self-approval.
 
         Provenance: the committed edge is stamped ``metadata.origin =
-        "hitl_approved"`` so an operator-approved edge is distinguishable
-        from one written through the direct admin-scoped :meth:`add_edge`
-        path (which stamps ``"direct_admin"``). This closes the audit gap
-        where an approved edge and a directly-added edge were byte-identical.
+        "hitl_approved"``, apart from a direct admin-scoped :meth:`add_edge`
+        (``"direct_admin"``), so the two are never byte-identical.
 
         Governance: this opens no scope of its own — it commits through
         :meth:`add_edge`, so it runs inside the caller's. The door is
@@ -1329,6 +1243,7 @@ class KnowledgeGraph:
             raise KeyError(f"unknown edge proposal: {proposal_id!r}")
         if prop.status == PROPOSAL_REJECTED:
             raise ValueError(f"cannot approve a rejected proposal: {proposal_id!r}")
+        require_approval(prop.metadata, approver, proposal_id, field=GRAPH_PROPOSER_KEY)
         edge = self.add_edge(
             prop.subject,
             prop.predicate,
@@ -1384,38 +1299,12 @@ class KnowledgeGraph:
         """Stage a directed, reversible ``SAME_AS`` assertion.
 
         The names are exact registry ids: staging never resolves a surface
-        form, creates an entity, or changes source-of-truth graph rows.
+        form, creates an entity, or changes source-of-truth graph rows. A
+        resent pair with another rationale is refused with a reason.
         """
-        if not isinstance(winner_id, str) or not winner_id.strip():
-            raise EntityMergeError("winner_id must be a non-empty entity id")
-        if not isinstance(loser_id, str) or not loser_id.strip():
-            raise EntityMergeError("loser_id must be a non-empty entity id")
-        winner, loser = winner_id.strip(), loser_id.strip()
-        if winner == loser:
-            raise EntityMergeError("winner_id and loser_id must be distinct")
-        if not isinstance(rationale, str) or sum(not char.isspace() for char in rationale) < 8:
-            raise EntityMergeError("entity merge rationale must be at least 8 non-whitespace characters")
-        with self._lock:
-            rows = self._conn.execute("SELECT id FROM entities WHERE id IN (?, ?)", (winner, loser)).fetchall()
-            if {str(row["id"]) for row in rows} != {winner, loser}:
-                raise EntityMergeError("winner_id and loser_id must name existing entities")
-            proposal_id = _entity_merge_proposal_id(winner, loser)
-            self._conn.execute(
-                "INSERT OR IGNORE INTO entity_merge_proposals "
-                "(proposal_id, winner_id, loser_id, rationale, status, metadata) VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    proposal_id,
-                    winner,
-                    loser,
-                    rationale.strip(),
-                    PROPOSAL_STAGED,
-                    json.dumps(dict(metadata or {}), separators=(",", ":"), sort_keys=True, default=str),
-                ),
-            )
-            self._conn.commit()
-        proposal = self.get_entity_merge_proposal(proposal_id)
-        assert proposal is not None  # nosec B101 — inserted-or-ignored above
-        return proposal
+        from .entity_merge_claim import claim_entity_merge
+
+        return claim_entity_merge(self, winner_id, loser_id, rationale, metadata)[0]
 
     def get_entity_merge_proposal(self, proposal_id: str) -> Optional[EntityMergeProposal]:
         """Return one entity-equivalence proposal, if it exists."""
@@ -1475,14 +1364,14 @@ class KnowledgeGraph:
         if exists is None:
             raise EntityMergeError("entity merge SAME_AS edge is missing or changed")
 
-    def approve_entity_merge(self, proposal_id: str) -> EntityMergeProposal:
+    def approve_entity_merge(self, proposal_id: str, approver: Optional[str] = None) -> EntityMergeProposal:
         """Apply a staged proposal by adding one governed ``SAME_AS`` edge.
 
-        Entity rows, aliases, observations, and source edges remain intact.
-        The edge is the reversible lineage record and the read-side
-        :meth:`same_as_component` method supplies the union-find view.
+        Entity rows, aliases, observations, and source edges remain intact; the
+        edge is the reversible lineage record (:meth:`same_as_component` reads it).
         Admission names the exact edge, rechecked against the locked proposal.
         Proposal identity alone is not authority to write unrelated corpus blocks.
+        :class:`PermissionError` refuses an *approver* who is the stamped proposer.
         """
         proposal = self.get_entity_merge_proposal(proposal_id)
         if proposal is None:
@@ -1490,6 +1379,7 @@ class KnowledgeGraph:
         _validate_entity_merge_identity(proposal_id, proposal)
         if proposal.status in {PROPOSAL_REJECTED, MERGE_REVERSED}:
             raise EntityMergeError(f"cannot approve entity merge in status {proposal.status!r}")
+        require_approval(proposal.metadata, approver, proposal_id, field=GRAPH_PROPOSER_KEY)
         require_admission(edge_id(proposal.winner_id, Predicate.SAME_AS, proposal.loser_id, proposal_id))
         source_id = proposal_id.strip()
         with self._lock:
@@ -1934,14 +1824,23 @@ class KnowledgeGraph:
         ungoverned content that entered the graph without a receipt. That
         is the "sidecar only, never in the sealed preimage" rule taken to
         its end: there is no sidecar to keep in sync.
+
+        Sources are counted by lineage: blocks joined by ``derived_from``
+        edges (in this graph and, when :attr:`workspace` is known, those
+        recorded through ``block_lineage.add_block_edge``; both under the
+        same *source_block_ids* filter) are one source, see
+        :mod:`mind_mem.corroboration`.
         """
         allowed = None if source_block_ids is None else frozenset(str(item) for item in source_block_ids)
+        every = self._all_edges()
+        derived = block_derivation_pairs(self.workspace, allowed)
+        lineage = source_lineage(every, entity_key=self._entity_key, allowed=allowed, block_pairs=derived)
         grouped: dict[tuple[str, str, str], list[Edge]] = {}
-        for edge in self._all_edges():
+        for edge in every:
             if allowed is not None and edge.source_block_id not in allowed:
                 continue
             grouped.setdefault((edge.subject, edge.predicate.value, edge.object), []).append(edge)
-        return {claim: Corroboration.from_edges(claim, edges) for claim, edges in sorted(grouped.items())}
+        return {claim: Corroboration.from_edges(claim, edges, lineage=lineage) for claim, edges in sorted(grouped.items())}
 
     def corroboration_of(
         self,
@@ -1952,14 +1851,35 @@ class KnowledgeGraph:
         """Corroboration for one claim. Unknown claims score zero.
 
         Entity surfaces are folded exactly as the store folds them, so a
-        caller may pass any alias.
+        caller may pass any alias. Lineage is read as in
+        :meth:`corroboration_index`.
         """
         pred = predicate if isinstance(predicate, Predicate) else Predicate.from_str(predicate)
         s_id = self.entities.lookup(subject) or _canonicalise(subject)
         o_id = self.entities.lookup(object) or _canonicalise(object)
         claim = (s_id, pred.value, o_id)
-        matching = [e for e in self._all_edges() if (e.subject, e.predicate.value, e.object) == claim]
-        return Corroboration.from_edges(claim, matching)
+        every = self._all_edges()
+        matching = [e for e in every if (e.subject, e.predicate.value, e.object) == claim]
+        derived = block_derivation_pairs(self.workspace)
+        return Corroboration.from_edges(claim, matching, lineage=source_lineage(every, entity_key=self._entity_key, block_pairs=derived))
+
+    @property
+    def workspace(self) -> Optional[str]:
+        """The workspace this graph belongs to, or ``None`` when it cannot be known.
+
+        Known when the database sits at :func:`default_db_path` (every
+        library, CLI and MCP caller opens it there). A graph opened at any
+        other path has no workspace, so corroboration then reads only the
+        ``derived_from`` edges in this graph, not ``block_lineage``'s.
+        """
+        memory_dir, name = os.path.split(self._db_path)
+        if name != "knowledge_graph.db" or os.path.basename(memory_dir) != "memory":
+            return None
+        return os.path.dirname(memory_dir)
+
+    def _entity_key(self, block_id: str) -> str:
+        """The entity id a ``derived_from`` edge names *block_id* by (read-only lookup)."""
+        return self.entities.lookup(block_id) or _canonicalise(block_id)
 
     def single_source_claims(self) -> list["Corroboration"]:
         """Claims resting on exactly one block, in deterministic order.

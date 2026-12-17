@@ -153,7 +153,7 @@ def test_steady_state_query_path_hashes_nothing(tmp_path, monkeypatch) -> None:
         assert is_stale(ws) is False
     elapsed = time.perf_counter() - started
     assert calls == [], calls
-    # Generous bound; the real number is reported by the lane, not asserted tightly.
+    # Generous bound; the real number is reported with the change, not asserted tightly.
     assert elapsed < 5.0
 
 

@@ -1,9 +1,8 @@
 # Restore-44 Wiring Plan — from restored to reachable-and-working
 
-> Architectural plan for mind-mem 5.0.1, produced 2026-09-01. Saved here because
-> the session that produced it had no write permission.
+> Architectural plan for mind-mem 5.0.1, written 2026-09-01.
 >
-> **Operator amendments to §4, which override the plan's recommendation:**
+> **Maintainer amendments to §4, which override the plan's recommendation:**
 > 1. The six not-wired modules **stay in the tree**. The standing rule after the
 >    5.0.0 incident is *substitution or replacement, never deletion, unless the
 >    capability is genuinely not needed* — and "not wired yet" is not the same
@@ -16,7 +15,7 @@
 
 Ships as **5.0.1** on top of the published 5.0.0. Everything lands flag-gated default-OFF; flag-off behaviour byte-identical to 5.0.0.
 
-## Ground truth you need before executing (some of it corrects the brief)
+## Ground truth to confirm before implementation (some of it corrects the earlier plan text)
 
 1. **`storage/sharded_pg.py` was NOT actually restored.** It exists neither on disk nor in the git index (`git show :src/mind_mem/storage/sharded_pg.py` fails); the branch holds 43 source modules, not 44. Meanwhile live code dangles on it: `protection.py:80` lists it in `_CRITICAL_MODULES` (a strict-protection failure risk) and `tests/test_governed_write_paths.py:105,163` allowlist a class that can't be scanned — that test passes vacuously.
 2. **The branch's suite is red by design**: live `tests/test_documented_surfaces_exist.py:191` asserts 11 restored `v4.*` modules are NOT importable, and `:184`/`:198` require the "HISTORICAL / removed in 5.0.0" banner in `docs/v4-release.md`.

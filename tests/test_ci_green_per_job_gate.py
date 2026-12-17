@@ -337,7 +337,7 @@ class TestCiWorkflowShape:
     def test_the_python_matrix_still_covers_every_advertised_row(self, ci_text: str) -> None:
         """Positive control: the two assertions above must not be satisfiable by
         deleting the matrix."""
-        assert re.search(r'python-version:\s*\["3\.10", "3\.11", "3\.12", "3\.13", "3\.14"\]', ci_text)
+        assert re.search(r'python-version:\s*\["3\.11", "3\.12", "3\.13", "3\.14"\]', ci_text)
         assert "os: [ubuntu-24.04, macos-26, windows-2025]" in ci_text
 
     @staticmethod

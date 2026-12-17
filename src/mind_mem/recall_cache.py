@@ -249,7 +249,7 @@ def corpus_stamp(workspace: str, config: dict | None = None) -> str | None:
     for label, path in inputs:
         if not _add(label, path):
             return None
-    return hashlib.sha256("\x01".join(parts).encode("utf-8")).hexdigest()[:32]
+    return None if any("\x01" in part for part in parts) else hashlib.sha256("\x01".join(parts).encode("utf-8")).hexdigest()[:32]
 
 
 #: Version of the retrieval-config projection itself. A projection change must

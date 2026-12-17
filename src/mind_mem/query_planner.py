@@ -12,7 +12,7 @@ This module provides two decomposers:
   ordering ("A after B"), comparative ("A vs B"), and causal
   ("A because B") patterns.
 * :class:`LLMQueryDecomposer` — LLM-backed via an OpenAI-compatible
-  endpoint (includes claude-proxy CLI auth for free local routing).
+  endpoint (includes a local OpenAI-compatible proxy for local routing).
   Opt-in via ``retrieval.query_decomposition.provider``.
 
 ``decompose_query()`` is the public entry point — it auto-selects the
@@ -142,8 +142,8 @@ class LLMQueryDecomposer:
     """LLM-backed decomposer via OpenAI-compatible endpoint.
 
     Pointed at ``http://127.0.0.1:8766/v1/chat/completions`` with
-    model ``claude-proxy/claude-opus-4-8`` for free OAuth routing,
-    or at any other OpenAI-compatible endpoint with an API key.
+    model ``claude-proxy/claude-opus-4-8`` for local routing through a
+    proxy, or at any other OpenAI-compatible endpoint with an API key.
 
     Fails open to :class:`NLPQueryDecomposer` on any error. Enforces
     a loopback-only URL allowlist by default; operators that deliberately

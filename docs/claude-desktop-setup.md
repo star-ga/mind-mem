@@ -5,7 +5,7 @@ Step-by-step guide to connect MIND-Mem to Claude Desktop as an MCP server.
 ## Prerequisites
 
 - [Claude Desktop](https://claude.ai/desktop) installed
-- Python 3.10+
+- Python 3.11+
 - `fastmcp` installed: `pip install fastmcp`
 
 ## Step 1: Initialize a workspace

@@ -39,18 +39,18 @@ DELETE_ADMIT_OPENERS: frozenset[str] = frozenset({"admit_delete", "admit_delete_
 #: The ONE function in ``src/`` allowed to open a store restore, as the
 #: ``(file, qualname)`` pair :func:`scan_restore_calls` reports.
 #:
-#: A pair and not a bare name: ``restore_snapshot`` is a module-level
+#: A pair and not a bare name: ``rewind_snapshot`` is a module-level
 #: function so its qualname carries no module prefix, and matching on the
-#: name alone would accept a second ``restore_snapshot`` added to any other
+#: name alone would accept a second ``rewind_snapshot`` added to any other
 #: file. The file is half the identity of the rule.
 #:
-#: ``apply_engine.restore_snapshot`` opens the ``admit_batch`` scope that
+#: ``apply_engine.rewind_snapshot`` opens the ``admit_batch`` scope that
 #: records the manifest digest, the reinstated ids and the withdrawn ids,
 #: and then calls the store. Every other ``.restore(`` in ``src/`` is a
 #: store forwarding to the store underneath it — those are listed in
 #: :data:`RESTORE_DELEGATES`, and anything outside both sets is a new
 #: door into the most destructive operation the product has.
-RESTORE_SEAM_OPENER: tuple[str, str] = ("src/mind_mem/apply_engine.py", "restore_snapshot")
+RESTORE_SEAM_OPENER: tuple[str, str] = ("src/mind_mem/apply_engine.py", "rewind_snapshot")
 
 #: ``.restore(`` calls that forward to a store one layer down rather than
 #: opening a scope: the encryption wrapper, the replica adapter and the
@@ -324,12 +324,12 @@ def called_name(node: ast.Call) -> str | None:
 
 
 def find_write_block_calls(tree: ast.AST, rel: str) -> list[tuple[str, str, int]]:
-    """``(file, enclosing qualname, lineno)`` for every ``write_block`` call."""
+    """``(file, enclosing qualname, lineno)`` for each ``write_block`` call, create-only claim and unchanged-only write."""
     names = qualnames(tree)
     hits = [
         (rel, names.get(node, "") or "<module>", node.lineno)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and called_name(node) == "write_block"
+        if isinstance(node, ast.Call) and called_name(node) in {"write_block", "land_batch", "create_new_blocks", "write_unchanged"}
     ]
     return sorted(hits, key=lambda h: (h[0], h[2]))
 

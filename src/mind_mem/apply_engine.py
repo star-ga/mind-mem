@@ -25,9 +25,14 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Optional
 
-# Import block parser from same directory
+from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
+from .apply_state import holding_apply_locks
+from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
+from .apply_writes import with_kept_note, with_pending_note
+from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
 from .backup_restore import WAL
+from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks, parse_file
 from .block_store import (
     SNAPSHOT_FILES,
@@ -38,11 +43,20 @@ from .block_store import (
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
 )
-from .corpus_registry import SNAPSHOT_DIRS, is_ledger_path, is_ledger_target
+from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
-from .mind_filelock import FileLock, LockTimeout
+from .maintenance_migrate import migrate_for_apply
+from .mind_filelock import FileLock
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .preimage import id_set_digest as _id_digest
+from .proposal_sink import stage_proposal_block
+from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
+from .read_own_write import get_all_current
+from .record_restore import orphan_removable
+from .rollback_finish import finish as finish_rollback
+from .rollback_rows import create_snapshot, run_apply  # noqa: F401
+from .undo_journal import begin_op, end_op, note_proposal
 
 _log = get_logger("apply_engine")
 
@@ -217,11 +231,9 @@ def _cleanup_orphan_files(ws, pre_apply_files):
 
     — the rollback destroyed the record of the rollback, and the close
     record the gate then tried to write raised out of ``apply_proposal``
-    instead of returning ``(False, msg)``. The exclusion uses
-    :func:`~mind_mem.corpus_registry.is_ledger_path`, the same predicate
-    ``block_store``'s restore-side orphan sweep already applies, rather
-    than a second hand-written list of filenames — one definition, so a
-    new ledger row is excluded here the moment it exists.
+    instead of returning ``(False, msg)``. The exclusion is
+    :func:`~mind_mem.record_restore.orphan_removable` (the ledger predicates of
+    ``corpus_registry``); it also keeps a new file that holds another door's record.
 
     On Windows, SQLite connections may still hold a handle on ``.db``
     files created during the aborted op; :func:`os.remove` then raises
@@ -232,7 +244,7 @@ def _cleanup_orphan_files(ws, pre_apply_files):
     immediate delete succeeding.
     """
     current_files = _list_workspace_files(ws)
-    orphans = {f for f in current_files - pre_apply_files if not is_ledger_path(f) and not is_ledger_target(ws, f)}
+    orphans = {f for f in current_files - pre_apply_files if orphan_removable(ws, f)}  # a file holding another door's record stays
     for orphan in orphans:
         path = os.path.join(ws, orphan)
         if os.path.isfile(path):
@@ -634,22 +646,6 @@ def _live_block_ids(ws):
     return ids
 
 
-def _id_digest(ids):
-    """SHA-256 over the canonical sorted id list."""
-    return hashlib.sha256("\n".join(sorted(ids)).encode("utf-8")).hexdigest()
-
-
-def create_snapshot(ws, ts, files_touched=None):
-    """Create a pre-apply snapshot for rollback. Returns the snap_dir path.
-
-    Routes through the configured BlockStore so Postgres-backed
-    deployments snapshot via SQL instead of the on-disk copy tree.
-    """
-    snap_dir = os.path.join(ws, "intelligence/applied", ts)
-    _store_for(ws).snapshot(snap_dir, files_touched=files_touched or None)
-    return snap_dir
-
-
 def _snapshot_target_file(ws, snap_dir):
     """What the RESTORE record names as its target: *snap_dir* relative to *ws* when that exists.
 
@@ -724,99 +720,59 @@ def _live_config_kept(ws, *, fill_missing=False):
 
 
 def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", metadata=None):
-    """Restore workspace from a snapshot directory, inside a recorded scope.
+    """Undo the apply that *snap_dir* records, through its undo journal (5.0.4), record by record.
 
-    Routes through the configured BlockStore (v3.2.0 §1.4 PR-6).
+    * Its undo is pending (a failed apply whose undo could not take its locks): the undo runs now.
+    * Its apply is committed: refused, and the reply names ``rollback`` (all or nothing, per record).
+    * It has no journal (a snapshot before 5.0.4, or a caller's own snapshot): refused, and the reply
+      names the explicit rewind, ``store.restore`` under a RESTORE admission.
 
-    A restore is the most destructive operation in the product: it withdraws
-    every block written since the snapshot and reinstates the versions under
-    it. Until 5.0.2 it wrote nothing to either chain, so the chain went on
-    asserting that an apply which had just been undone still stood, and a
-    block written after the snapshot vanished with no record it had existed.
-    The scope is opened *here*, in the one function every apply-engine
-    restore goes through, rather than in each of the four callers — a caller
-    cannot restore without recording it, because recording is not something
-    the caller does.
+    Up to 5.0.3 this rebuilt each file of the snapshot from its copy, which undid every write
+    made after the snapshot. *action*, *actor* and *metadata* are kept for callers; the undo
+    writes its own RESTORE record. Raises ``apply_undo.RestoreRefused`` with the reason.
+    """
+    restore_snapshot_journal(ws, snap_dir)
 
-    The record names the snapshot's manifest digest and the block ids the
-    snapshot holds, so an auditor can tell which restore this was and what
-    it reinstated. It is a carrying tier
-    (:attr:`~mind_mem.enums.IngestTier.RESTAMP`): a restore reinstates
-    blocks that were already admitted once and mints no status of its own.
 
-    Args:
-        action: :data:`RESTORE_VERB` (default) or :data:`ROLLBACK_VERB`.
-            Both classify to the same evidence action; the raw verb is what
-            separates "a failed apply undid itself" from "an operator rolled
-            a proposal back".
-        metadata: merged into the record under the door's own fields. Used
-            by :func:`rollback` to name the proposal and the receipt.
+def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", metadata=None):
+    """The explicit rewind (``OPERATOR_REWIND``): put the whole snapshot back with ``store.restore`` inside a RESTORE record.
+
+    It withdraws every block written since the snapshot; the record names the
+    snapshot's manifest digest, the ids it reinstates and, spelled out, the
+    ids it withdraws. A restore rewinds memory, never configuration. No apply
+    undo calls this (the undo is record by record, ``apply_undo``).
 
     Raises:
-        GovernanceBypassError: the gate refused. The restore does NOT run —
-            an unrecordable restore is refused rather than performed
-            silently, which is the whole point of the scope.
+        GovernanceBypassError: the gate refused; nothing was restored.
     """
     from .governance_gate import get_gate
 
-    # A failed required-provenance apply still has to restore the bytes its
-    # first operation changed. Reuse the immutable provenance bound to the
-    # active proposal scope for this nested RESTAMP admission; otherwise the
-    # rollback itself is refused for missing provenance and masks the original
-    # write refusal.
     active_receipt = current_admission()
-    restore_provenance = dict(active_receipt.provenance) if active_receipt is not None else None
-
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    reinstated = _block_ids_in_snapshot(snap_dir, files)
-    # What this restore DESTROYS. Reinstated ids are recoverable from the
-    # snapshot the manifest digest names; withdrawn ids are recoverable from
-    # nothing once the restore lands, so they are the half the record has to
-    # spell out. Computed before the restore, from the live tree.
+    reinstated = _block_ids_in_snapshot(snap_dir, list(files))
     withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
-    block_ids = sorted(set(reinstated) | set(withdrawn))
     snap_name = os.path.basename(os.path.normpath(snap_dir))
-    record = {
-        "snapshot": snap_name,
-        "manifest_digest": digest,
-        "manifest_source": source,
-        "reinstated_block_ids": sorted(reinstated),
-        "withdrawn_block_ids": withdrawn,
-    }
-    door_metadata = {
-        "door": "apply_engine.restore_snapshot",
-        "snapshot": snap_name,
-        "manifest_digest": digest,
-        "manifest_source": source,
-        "file_count": len(files),
-        "reinstated_count": len(reinstated),
-        "reinstated_digest": _id_digest(reinstated),
-        "withdrawn_count": len(withdrawn),
-        "withdrawn_digest": _id_digest(withdrawn),
-        "withdrawn_block_ids": withdrawn[:_MAX_IDS_IN_RECORD],
-        "withdrawn_truncated": len(withdrawn) > _MAX_IDS_IN_RECORD,
-    }
-    if metadata:
-        door_metadata.update(metadata)
-
+    record = {"snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
+    record.update(reinstated_block_ids=sorted(reinstated), withdrawn_block_ids=withdrawn)
+    door_metadata = {"door": "apply_engine.rewind_snapshot", "snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
+    door_metadata.update(file_count=len(files), reinstated_count=len(reinstated), reinstated_digest=_id_digest(reinstated))
+    door_metadata.update(
+        withdrawn_count=len(withdrawn), withdrawn_digest=_id_digest(withdrawn), withdrawn_block_ids=withdrawn[:_MAX_IDS_IN_RECORD]
+    )
+    door_metadata.update(withdrawn_truncated=len(withdrawn) > _MAX_IDS_IN_RECORD, **(metadata or {}))
     with get_gate(ws).admit_batch(
         action=action,
         batch_id=f"{action.lower()}:{snap_name}",
-        block_ids=block_ids,
+        block_ids=sorted(set(reinstated) | set(withdrawn)),
         content=json.dumps(record, sort_keys=True, default=str),
         tier=IngestTier.RESTAMP,
         actor=actor,
         target_file=_snapshot_target_file(ws, snap_dir),
         metadata=door_metadata,
-        provenance=restore_provenance,
+        provenance=dict(active_receipt.provenance) if active_receipt is not None else None,
     ) as receipt:
-        # A restore rewinds MEMORY, never configuration. The snapshot carries
-        # a copy of mind-mem.json, and putting it back silently undid every
-        # setting attested after the snapshot (and left the config out of
-        # step with its spec binding, so this scope's own CLOSE record was
-        # refused as drift and the workspace stayed write-blocked).
-        with _live_config_kept(ws):
+        with _live_config_kept(ws):  # a restore rewinds MEMORY, never configuration
             _store_for(ws).restore(snap_dir)
         _log.info(
             "restore_recorded",
@@ -965,9 +921,9 @@ def execute_op(ws, op, *, store=None):
 
     try:
         if op_type == "append_block":
-            return _op_append_block(filepath, op, store=store, ws=ws)
+            return _op_append_block(filepath, op, store, ws=ws)
         elif op_type == "insert_after_block":
-            return _op_insert_after_block(filepath, op)
+            return _op_insert_after_block(filepath, op)  # journaled by its _atomic_write
         elif op_type == "update_field":
             return _op_update_field(filepath, op, ws=ws, store=store)
         elif op_type == "append_list_item":
@@ -975,7 +931,7 @@ def execute_op(ws, op, *, store=None):
         elif op_type == "set_status":
             return _op_set_status(filepath, op, ws=ws, store=store)
         elif op_type == "replace_range":
-            return _op_replace_range(filepath, op)
+            return _op_replace_range(filepath, op)  # journaled by its _atomic_write
         elif op_type == "supersede_decision":
             return _op_supersede_decision(filepath, op, store=store, ws=ws)
         else:
@@ -984,57 +940,37 @@ def execute_op(ws, op, *, store=None):
         return False, f"Op {op_type} failed: {e}"
 
 
-def _op_append_block(filepath, op, store=None, ws=None):
-    """Append a new block at end of file.
-
-    v3.2.2: when ``store`` is provided, parses ``patch`` as block
-    text and routes through ``store.write_block`` so non-Markdown
-    backends actually persist the new block. Falls back to raw
-    file append for the legacy path.
-    """
+def _op_append_block(filepath, op, store, ws=None):
+    """Append a new block: the patch is parsed and each block is created only if its id is free (the store is required)."""
     patch = op.get("patch", "")
     if not patch:
         return False, "append_block: empty patch"
 
-    if store is not None:
-        from .block_parser import parse_blocks
+    from .block_parser import parse_blocks
 
-        try:
-            blocks = parse_blocks(patch)
-        except Exception as exc:
-            return False, f"append_block: parse failed: {exc}"
-        if not blocks:
-            return False, "append_block: patch did not parse as any block"
-        for block in blocks:
-            if not block.get("_id"):
-                return False, "append_block: parsed block is missing '_id'"
-        if ws is not None:
-            from .closed_slots import ClosedSlotError, _validate_slot_payload
-
-            try:
-                active = store.get_all(active_only=True) if store is not None else parse_file(filepath)
-                _validate_slot_payload(ws, blocks, active_blocks=active)
-            except ClosedSlotError as exc:
-                return False, f"append_block: {exc}"
-        for block in blocks:
-            store.write_block(block)
-        return True, f"append_block: wrote {len(blocks)} block(s) via BlockStore"
-
+    try:
+        blocks = parse_blocks(patch)
+    except Exception as exc:
+        return False, f"append_block: parse failed: {exc}"
+    if not blocks:
+        return False, "append_block: patch did not parse as any block"
+    for block in blocks:
+        if not block.get("_id"):
+            return False, "append_block: parsed block is missing '_id'"
     if ws is not None:
         from .closed_slots import ClosedSlotError, _validate_slot_payload
 
         try:
-            blocks = parse_blocks(patch)
-            active = parse_file(filepath)
+            active = get_all_current(store, active_only=True)
             _validate_slot_payload(ws, blocks, active_blocks=active)
         except ClosedSlotError as exc:
             return False, f"append_block: {exc}"
-        except Exception as exc:
-            return False, f"append_block: parse failed: {exc}"
+    from .apply_create import create_new_blocks
 
-    with open(filepath, "a", encoding="utf-8") as f:
-        f.write(f"\n{patch}\n")
-    return True, "append_block: OK"
+    refusal = create_new_blocks(store, blocks, "append_block")
+    if refusal:
+        return False, refusal
+    return True, f"append_block: wrote {len(blocks)} block(s) via BlockStore"
 
 
 def _op_insert_after_block(filepath, op):
@@ -1084,7 +1020,7 @@ def _op_insert_after_block(filepath, op):
     return True, f"insert_after_block: inserted after {target}"
 
 
-def _op_update_field(filepath, op, ws=None, store=None):
+def _op_update_field(filepath, op, ws=None, *, store):
     """Update a field value within a specific block.
 
     v3.2.2: when ``store`` is provided, the mutation routes through
@@ -1103,69 +1039,14 @@ def _op_update_field(filepath, op, ws=None, store=None):
     if not target or not field:
         return False, "update_field: missing target or field"
 
-    # v3.2.2 — prefer BlockStore path when available.
-    if store is not None:
-        block = store.get_by_id(target)
-        if block is None:
-            return False, f"update_field: block {target} not found"
-        if field not in block:
-            return False, f"update_field: field '{field}' not found in block {target}"
-        old_value = str(block[field])
-        block[field] = value
-        store.write_block(block)
-
-        if ws:
-            try:
-                from .field_audit import FieldAuditor
-
-                FieldAuditor(ws).record_change(
-                    block_id=target,
-                    target=os.path.relpath(filepath, ws) if ws != "." else filepath,
-                    field=field,
-                    old_value=old_value,
-                    new_value=str(value),
-                    agent=op.get("agent", "apply_engine"),
-                    reason=op.get("reason", ""),
-                )
-            except Exception as exc:  # pragma: no cover — audit is best-effort
-                _log.warning(
-                    "field_audit_record_failed",
-                    target=target,
-                    field=field,
-                    error=str(exc),
-                )
-
-        return True, f"update_field: {target}.{field} = {value}"
-
-    # Legacy path — kept for callers that haven't threaded store yet.
-    with open(filepath, "r", encoding="utf-8") as f:
-        lines = f.readlines()
-
-    target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
-    field_value_pattern = re.compile(rf"^{re.escape(field)}:\s+(.*)$")
-    in_target = False
-    updated = False
-    old_value_legacy: str = ""
-
-    for i, line in enumerate(lines):
-        if target_pattern.match(line):
-            in_target = True
-            continue
-        if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
-            break
-        if in_target:
-            field_match = field_value_pattern.match(line)
-            if field_match:
-                old_value_legacy = field_match.group(1).rstrip()
-                lines[i] = f"{field}: {value}\n"
-                updated = True
-                break
-
-    if not updated:
+    block, seen = read_for_write(store, target)
+    if block is None:
+        return False, f"update_field: block {target} not found"
+    if field not in block:
         return False, f"update_field: field '{field}' not found in block {target}"
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.writelines(lines)
+    old_value = str(block[field])
+    block[field] = value
+    write_unchanged(store, block, seen)
 
     if ws:
         try:
@@ -1175,7 +1056,7 @@ def _op_update_field(filepath, op, ws=None, store=None):
                 block_id=target,
                 target=os.path.relpath(filepath, ws) if ws != "." else filepath,
                 field=field,
-                old_value=old_value_legacy,
+                old_value=old_value,
                 new_value=str(value),
                 agent=op.get("agent", "apply_engine"),
                 reason=op.get("reason", ""),
@@ -1191,7 +1072,7 @@ def _op_update_field(filepath, op, ws=None, store=None):
     return True, f"update_field: {target}.{field} = {value}"
 
 
-def _op_append_list_item(filepath, op, store=None):
+def _op_append_list_item(filepath, op, *, store):
     """Append an item to a list field within a block.
 
     v3.2.2: routes through ``store.get_by_id`` + ``store.write_block``
@@ -1206,64 +1087,21 @@ def _op_append_list_item(filepath, op, store=None):
     # Clean item — remove surrounding quotes if present.
     item_clean = item.strip().strip('"').strip("'")
 
-    # v3.2.2 — BlockStore path.
-    if store is not None:
-        block = store.get_by_id(target)
-        if block is None:
-            return False, f"append_list_item: block {target} not found"
-        if list_field not in block:
-            return False, f"append_list_item: list '{list_field}' not found in {target}"
-        current = block.get(list_field)
-        if isinstance(current, list):
-            current.append(item_clean)
-            block[list_field] = current
-        elif isinstance(current, str):
-            # Single-value field being converted to a list by appending.
-            block[list_field] = [current, item_clean]
-        else:
-            block[list_field] = [item_clean]
-        store.write_block(block)
-        return True, f"append_list_item: added to {target}.{list_field}"
-
-    with open(filepath, "r", encoding="utf-8") as f:
-        lines = f.readlines()
-
-    target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
-    in_target = False
-    in_list = False
-    insert_at = None
-
-    for i, line in enumerate(lines):
-        if target_pattern.match(line):
-            in_target = True
-            continue
-        if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
-            break
-        if in_target:
-            # Find the list field
-            if re.match(rf"^{re.escape(list_field)}:", line):
-                in_list = True
-                insert_at = i + 1
-                continue
-            if in_list:
-                # Keep tracking list items
-                if line.startswith("- ") or line.startswith("  -"):
-                    insert_at = i + 1
-                elif line.strip() == "":
-                    insert_at = i
-                    break
-                else:
-                    # New field = end of list
-                    insert_at = i
-                    break
-
-    if insert_at is None:
+    block, seen = read_for_write(store, target)
+    if block is None:
+        return False, f"append_list_item: block {target} not found"
+    if list_field not in block:
         return False, f"append_list_item: list '{list_field}' not found in {target}"
-
-    lines.insert(insert_at, f"- {item_clean}\n")
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.writelines(lines)
+    current = block.get(list_field)
+    if isinstance(current, list):
+        current.append(item_clean)
+        block[list_field] = current
+    elif isinstance(current, str):
+        # Single-value field being converted to a list by appending.
+        block[list_field] = [current, item_clean]
+    else:
+        block[list_field] = [item_clean]
+    write_unchanged(store, block, seen)
     return True, f"append_list_item: added to {target}.{list_field}"
 
 
@@ -1439,7 +1277,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
 
     # Check that target exists and is not invariant enforcement
     if store is not None:
-        old = store.get_by_id(target)
+        old, seen = read_for_write(store, target)
     else:
         blocks = parse_file(filepath)
         old = get_by_id(blocks, target)
@@ -1467,7 +1305,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
             from .closed_slots import ClosedSlotError, _validate_slot_payload
 
             try:
-                _validate_slot_payload(ws, new_blocks, active_blocks=store.get_all(active_only=True), target=old)
+                _validate_slot_payload(ws, new_blocks, active_blocks=get_all_current(store, active_only=True), target=old)
             except ClosedSlotError as exc:
                 return False, f"supersede_decision: {exc}"
 
@@ -1475,9 +1313,12 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         old["Status"] = "superseded"
         old["SupersededBy"] = successor_id
         new_blocks[0]["Supersedes"] = target
-        store.write_block(old)
-        for b in new_blocks:
-            store.write_block(b)
+        from .apply_create import create_new_blocks
+
+        ensure_unchanged(store, target, seen)  # a stale read raises here, before any write
+        if refusal := create_new_blocks(store, new_blocks, "supersede_decision"):
+            return False, refusal
+        write_unchanged(store, old, seen)
         return True, f"supersede_decision: superseded {target} → {successor_id}"
 
     # A prepared M4 proposal can outlive another approval.  Check the
@@ -1495,59 +1336,46 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         except ClosedSlotError as exc:
             return False, f"supersede_decision: {exc}"
 
-    # Build the complete new file content in memory, then write atomically.
-    # Reading the file once here avoids two separate read-modify-write cycles.
-    with open(filepath, "r", encoding="utf-8") as fh:
-        lines = fh.readlines()
+    # An apply file op: read and write under the file lock, through the store's write (journaled, write ids stamped).
+    with FileLock(filepath):
+        with open(filepath, "r", encoding="utf-8") as fh:
+            lines = fh.readlines()
 
-    # Mark the old block's Status field as superseded and point it at its
-    # successor. The whole target block is scanned (not stopped at Status)
-    # so an existing SupersededBy is updated in place rather than
-    # duplicated.
-    successor_id = _first_block_id(new_block)
-    target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
-    in_target = False
-    status_line = None
-    superseded_by_line = None
-    for i, line in enumerate(lines):
-        if target_pattern.match(line):
-            in_target = True
-            continue
-        if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
-            break
-        if in_target:
-            if status_line is None and re.match(r"^Status:\s+", line):
-                status_line = i
-            elif superseded_by_line is None and re.match(r"^SupersededBy:\s*", line):
-                superseded_by_line = i
+        # Mark the old block's Status field as superseded and point it at its
+        # successor. The whole target block is scanned (not stopped at Status)
+        # so an existing SupersededBy is updated in place rather than
+        # duplicated.
+        successor_id = _first_block_id(new_block)
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        in_target = False
+        status_line = None
+        superseded_by_line = None
+        for i, line in enumerate(lines):
+            if target_pattern.match(line):
+                in_target = True
+                continue
+            if in_target and re.match(r"^\[[A-Z]+-[^\]]+\]\s*$", line):
+                break
+            if in_target:
+                if status_line is None and re.match(r"^Status:\s+", line):
+                    status_line = i
+                elif superseded_by_line is None and re.match(r"^SupersededBy:\s*", line):
+                    superseded_by_line = i
 
-    if status_line is None:
-        return False, f"supersede_decision step 1: 'Status' field not found in block {target}"
+        if status_line is None:
+            return False, f"supersede_decision step 1: 'Status' field not found in block {target}"
 
-    lines[status_line] = "Status: superseded\n"
-    if successor_id:
-        if superseded_by_line is not None:
-            lines[superseded_by_line] = f"SupersededBy: {successor_id}\n"
-        else:
-            lines.insert(status_line + 1, f"SupersededBy: {successor_id}\n")
-        new_block = _with_supersedes_field(new_block, target)
+        lines[status_line] = "Status: superseded\n"
+        if successor_id:
+            if superseded_by_line is not None:
+                lines[superseded_by_line] = f"SupersededBy: {successor_id}\n"
+            else:
+                lines.insert(status_line + 1, f"SupersededBy: {successor_id}\n")
+            new_block = _with_supersedes_field(new_block, target)
 
-    # Append new block at the end
-    new_content = "".join(lines).rstrip("\n") + f"\n\n{new_block}\n"
-
-    # Atomic write via temp file + rename
-    tmp = filepath + ".supersede_tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(new_content)
-        os.replace(tmp, filepath)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
+        # Append new block at the end
+        new_content = "".join(lines).rstrip("\n") + f"\n\n{new_block}\n"
+        _atomic_write(filepath, new_content)
     return True, f"supersede_decision: {target} -> superseded, new block appended"
 
 
@@ -1755,8 +1583,10 @@ def stage_supersede_decision(
         duplicate, duplicate_id = check_fingerprint_dedup(ws, proposal)
         if duplicate:
             raise SupersedeStagingError(f"an identical supersede proposal is already staged as {duplicate_id}")
-        with open(path, "a", encoding="utf-8") as handle:
-            handle.write(_render_supersede_proposal(proposal))
+        written = stage_proposal_block(path, _render_supersede_proposal(proposal))
+        from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock
+
+        proposal["_record_digest"] = verify_text_block(path, written)
     return proposal
 
 
@@ -1968,7 +1798,7 @@ def _get_workspace_lock_path(ws):
     return os.path.join(ws, ".mind-mem-apply")
 
 
-def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
+def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None):
     """Main apply pipeline. Returns (success, message).
 
     Args:
@@ -1976,6 +1806,10 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         proposal_id: Proposal ID to apply.
         dry_run: Validate without executing.
         agent_id: Optional agent ID for namespace ACL enforcement.
+        approver: Approving identity (:func:`~mind_mem.approval_identity.resolve_approver`;
+            inside a transport call, the bound identity only). It must differ from the
+            ``ProposedBy`` stamp, and a proposal with no stamp needs the operator door
+            (``approving_as``); the refusal returns before any write.
     """
     # Resolve symlinks early so all downstream code uses canonical paths.
     # Fixes macOS /var → /private/var mismatch in relpath computations.
@@ -2001,6 +1835,10 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         return False, "Proposal not found"
 
     print(f"Found in: {source_file}")
+    refusal = approval_refusal(proposal, who := resolve_approver(approver, agent_id))
+    if refusal:
+        print(f"ERROR: {refusal}")
+        return False, refusal
     print(f"Type: {proposal.get('Type')}  Risk: {proposal.get('Risk')}  Status: {proposal.get('Status')}")
 
     # 2. Validate proposal
@@ -2112,79 +1950,31 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None):
         return False, "Workspace lock timeout; see the server log"
 
     try:
-        _migrate_maintenance_layout(ws)
-        return _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock)
+        migrate_for_apply(ws)
+        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, who))
     finally:
         lock.release()
 
 
-def _migrate_maintenance_layout(ws):
-    """First-run ``maintenance/`` subdivision, gated on ``v4.maintenance_layout``.
+def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approver):
+    """Execute the apply pipeline while holding the workspace lock; *approver* is the identity apply_proposal resolved."""
 
-    v3.2.0 §2.2 moved the apply engine's snapshot scope from "exclude
-    ``maintenance/`` wholesale" to "snapshot ``maintenance/tracked/``,
-    exclude ``maintenance/append-only/``" — see :data:`SNAPSHOT_DIRS` and
-    :data:`SNAPSHOT_EXCLUDE_DIRS`. A workspace created before that split
-    still keeps its behavioural state flat in ``maintenance/``, where it
-    is neither snapshotted (only the ``tracked/`` subdir is) nor
-    explicitly excluded — so it silently escapes snapshot AND rollback,
-    which is the exact atomicity hole §2.2 closed. ``maintenance_migrate``
-    was written to perform that split and its docstring has always named
-    this auto-invocation; the call was never written, so the fix has only
-    ever applied to workspaces that happened to be laid out correctly
-    already.
-
-    Placement is load-bearing, on three counts:
-
-    * under the workspace apply lock, so two concurrent applies cannot
-      both walk ``maintenance/`` and race each other's ``shutil.move``;
-    * before ``_list_workspace_files`` records the pre-apply inventory,
-      so files that land in ``maintenance/tracked/`` (a SNAPSHOT_DIR) are
-      not seen as post-apply orphans and deleted by rollback cleanup;
-    * before ``create_snapshot``, so this apply's snapshot already covers
-      the relocated state rather than the run after it.
-
-    OFF by default: with the flag unset ``migrate_if_enabled`` returns
-    ``None`` without touching the filesystem or printing anything, so the
-    apply transcript is byte-identical to the pre-wiring engine.
-    """
-    from .maintenance_migrate import migrate_if_enabled
-
-    try:
-        counts = migrate_if_enabled(ws)
-    except OSError as exc:
-        # A layout migration must never be the thing that fails an apply:
-        # the pre-§2.2 flat layout is what the engine did for years, so
-        # falling back to it is a degradation, not a corruption. Loud,
-        # though — a silent skip here is indistinguishable from the flag
-        # being off, and the operator would never learn their state files
-        # are still outside the snapshot.
-        print(f"  WARNING: maintenance layout migration skipped: {exc}")
-        _log.warning("maintenance_migrate_failed", workspace=ws, error=str(exc))
-        return
-    if counts and (counts["tracked"] or counts["append-only"]):
-        print(f"\n  Maintenance layout: split flat maintenance/ → tracked={counts['tracked']} append-only={counts['append-only']}")
-        _log.info("maintenance_migrated", workspace=ws, tracked=counts["tracked"], append_only=counts["append-only"])
-
-
-def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
-    """Execute the apply pipeline while holding the workspace lock."""
-
-    # 2d. Re-read + re-validate status UNDER the lock (TOCTOU guard).
-    # apply_proposal() validates Status=='staged' BEFORE acquiring the lock,
-    # so two concurrent applies of the same proposal both pass validation,
-    # then serialize here — the second would re-apply an already-applied
-    # proposal (duplicate mutation / double-apply). Re-read the on-disk
-    # proposal now that we hold the lock; if a concurrent apply already
-    # advanced it past 'staged', abort cleanly instead of re-applying.
+    # 2d. Re-read + re-validate status UNDER the lock (TOCTOU guard): a
+    # concurrent apply may have advanced the proposal past 'staged' since
+    # apply_proposal() checked it before taking the lock.
     fresh_proposal, fresh_source = find_proposal(ws, proposal_id)
     if not fresh_proposal:
         return False, f"Proposal {proposal_id} no longer present (applied or removed by a concurrent apply)"
     if fresh_proposal.get("Status") != "staged":
         return False, f"Proposal {proposal_id} is no longer staged (status: '{fresh_proposal.get('Status')}') — concurrent apply"
-    # Operate on the freshly-read copy + its current source file.
-    proposal = fresh_proposal
-    source_file = fresh_source
+    if refusal := stamp_recheck_refusal(proposal, fresh_proposal, approver, proposal_id):  # the stamp may have moved since the first read
+        return False, refusal
+    proposal, source_file = fresh_proposal, fresh_source  # operate on the freshly-read copy and its current source file
+
+    from .apply_create import taken_new_ids
+
+    if taken := taken_new_ids(_store_for(ws), proposal):  # refuse before a snapshot exists, so no rollback runs
+        return False, f"Proposal {proposal_id} adds {', '.join(taken)}, which another record holds; nothing was changed, stage it again"
 
     # 3. Replay WAL from any prior crash BEFORE snapshotting (ensures clean state)
     wal = WAL(ws)
@@ -2193,18 +1983,17 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         print(f"\n  WAL: Replayed {replayed} pending entry(ies) from prior crash")
 
     # 4. Create snapshot AFTER WAL recovery (O1: snapshot before any mutation)
-    # UTC: this ts names the snapshot directory AND is the receipt id quoted
-    # back on rollback, so it is a durable audit identifier and follows the
-    # module's UTC contract rather than the host's local wall clock.
+    # UTC: this ts names the snapshot directory and is the receipt id quoted back
+    # on rollback, a durable audit identifier, so it never follows the host's local clock.
     ts = _utc_now().strftime("%Y%m%d-%H%M%S")
     print(f"\n--- Creating Snapshot: {ts} ---")
-    # Record pre-apply file listing for orphan detection
-    pre_apply_files = _list_workspace_files(ws)
     # Minimal snapshot: only files the proposal will touch (O(touched) vs O(workspace))
     files_touched = proposal.get("FilesTouched", [])
     if not files_touched:
         files_touched = list({op.get("file", "") for op in proposal.get("Ops", []) if op.get("file")})
+    note_proposal(proposal_id, source_file)  # the undo journal's commit point is this proposal's status line
     snap_dir = create_snapshot(ws, ts, files_touched=files_touched or None)
+    ts = os.path.basename(snap_dir)  # the id the snapshot claimed (``<ts>-<n>`` when another apply held ``ts``)
     snap_mode = "minimal" if files_touched else "full"
     print(f"  Snapshot: {snap_dir} ({snap_mode}, {len(files_touched)} files)")
 
@@ -2215,8 +2004,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
         print(f"  {r}")
     if not ok:
         print("PRECONDITIONS FAILED — rolling back.")
-        restore_snapshot(ws, snap_dir)
-        _cleanup_orphan_files(ws, pre_apply_files)
+        undo_failed_apply(ws, snap_dir, None, pre_report, {}, "")  # no op ran: its journal is empty, nothing is written
         # Name the failing check. "Precondition check failed" identifies nothing:
         # the report lines are printed to stdout, which a caller capturing only
         # the return value never sees, and a CI failure then says an apply was
@@ -2254,7 +2042,6 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
             # 6. Execute ops with WAL protection
             print(f"\n--- Executing {len(proposal.get('Ops', []))} Ops (WAL-protected) ---")
             delta: dict[str, list[str]] = {"created": [], "modified": []}
-            wal_entries = []  # Track WAL entries for this apply
             actually_modified_files: set[str] = set()  # Track all files modified during execution
             # Resolve the BlockStore once for the whole proposal — avoids
             # re-resolving on every op and gives all ops a consistent view
@@ -2267,29 +2054,18 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                 except ValueError:
                     filepath = raw_file
 
-                # WAL: log intention before mutation
-                wal_id = wal.begin(
-                    operation=op.get("op", "unknown"),
-                    target_path=filepath,
-                    content=json.dumps(op, default=str),
-                )
-                wal_entries.append(wal_id)
-
-                ok, msg = execute_op(ws, op, store=store)
+                begin_op(i)  # the op's writes are journaled (before-image at the first write of each record)
+                try:
+                    ok, msg = execute_op(ws, op, store=store)
+                finally:
+                    end_op()
                 print(f"  [{i}] {op.get('op')}: {msg}")
                 if not ok:
-                    # WAL: rollback this failed op's WAL entry
-                    wal.rollback(wal_id)
                     print(f"\nOP FAILED at step {i} — rolling back.")
-                    # Also rollback any previously committed WAL entries via snapshot
-                    restore_snapshot(ws, snap_dir)
-                    _cleanup_orphan_files(ws, pre_apply_files)
-                    update_receipt(receipt_path, ["ABORTED: op failure"], delta, "rolled_back")
-                    raise ApplyAborted(i, f"Op {i} failed: {msg}", stage=STAGE_OP)
+                    _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: op failure"], delta, f"Op {i} failed: {msg}")
+                    raise ApplyAborted(i, reply, stage=STAGE_OP)
 
-                # WAL: commit successful op
-                wal.commit(wal_id)
-
+                fire("between_ops")
                 # Track actually modified files for accurate rollback scope
                 if filepath:
                     actually_modified_files.add(filepath)
@@ -2300,19 +2076,16 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     delta["created"].append(target or "new")
                 else:
                     delta["modified"].append(target)
-            # 6b. Post-checks — INSIDE the scope, because they can still roll
-            # the whole apply back, and a rollback that happens after the scope
-            # has closed cannot change the word the close record already wrote.
-            # Measured on a fresh workspace before this moved: a post-check
-            # failure closed the proposal's scope `outcome=ok landed=1` —
-            # byte-identical to the successful control's close record — while
-            # the receipt and the proposal status both said `rolled_back`. The
+            # 6b. Post-checks — INSIDE the scope: they can still roll the whole apply back, and a rollback after the
+            # scope closed cannot change the word its close record wrote. Before this moved, a post-check failure closed
+            # the scope `outcome=ok landed=1` (as the successful control) while receipt and proposal said `rolled_back`. The
             # scope IS the transaction: every path that withdraws the work
             # leaves it by raising, and its only normal exit is an apply that
             # stands. `tests/test_scope_outcome_is_truthful.py` holds that
             # shape structurally, so the next branch added here cannot quietly
             # put a rollback back outside the scope.
             print("\n--- Post-checks ---")
+            fire("post_checks")
             ok, post_report = check_preconditions(ws)
             for r in post_report:
                 print(f"  {r}")
@@ -2324,13 +2097,11 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
                     "snapshot restore. If files_touched is incomplete, workspace may be "
                     "inconsistent. Actually modified files: %s" % sorted(actually_modified_files)
                 )
-                restore_snapshot(ws, snap_dir)
-                _cleanup_orphan_files(ws, pre_apply_files)
-                update_receipt(receipt_path, post_report, delta, "rolled_back")
-                # Also mark proposal as rolled back
-                _mark_proposal_status(source_file, proposal_id, "rolled_back")
-                _record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
-                raise ApplyAborted(None, "Post-checks failed, rolled back", stage=STAGE_POST_CHECK)
+                done, reply = undo_failed_apply(ws, snap_dir, receipt_path, post_report, delta, "Post-checks failed, rolled back")
+                if done:  # a pending undo leaves the proposal deferred
+                    _mark_proposal_status(source_file, proposal_id, "rolled_back")
+                    _record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
+                raise ApplyAborted(None, reply, stage=STAGE_POST_CHECK)
 
             # 6c. Record the proposal as applied — INSIDE the scope, and
             # checked. The status line is what stops a second apply
@@ -2341,20 +2112,17 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
             # by raising, like every other withdrawal in this scope.
             if not _mark_proposal_status(source_file, proposal_id, "applied"):
                 print("\nPROPOSAL STATUS WRITE FAILED — rolling back.")
-                restore_snapshot(ws, snap_dir)
-                _cleanup_orphan_files(ws, pre_apply_files)
-                update_receipt(receipt_path, ["ABORTED: proposal status could not be recorded"], delta, "rolled_back")
-                raise ApplyAborted(
-                    None,
-                    f"Proposal status could not be recorded as applied in {source_file}; rolled back",
-                    stage=STAGE_STATUS,
-                )
+                why = f"Proposal status could not be recorded as applied in {source_file}; rolled back"
+                _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: proposal status could not be recorded"], delta, why)
+                raise ApplyAborted(None, reply, stage=STAGE_STATUS)
+            fire("after_status")
+            commit_apply(snap_dir)  # the commit point passed: the journal is sealed into the snapshot, never undone by a replay
     except ApplyAborted as aborted:
         # The rollback, the receipt, the proposal status and the WAL entry were
         # all handled inside the scope; the exception exists to end the scope
         # truthfully, not to signal unfinished cleanup. Nothing above this line
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
-        return False, aborted.message
+        return False, with_pending_note(ws, with_kept_note(aborted.message))  # kept records, then pending entries, named
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff
@@ -2371,10 +2139,9 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock):
     update_receipt(receipt_path, post_report, delta, "applied", diff_text)
     update_last_apply_ts(ws)
     _record_belief_update(ws, proposal.get("TargetBlock", ""), 1.0, "approve_apply")
-
     print(f"\n═══ APPLIED: {proposal_id} ═══")
     print(f"Receipt: {receipt_path}")
-    return True, f"Applied successfully. Receipt: {receipt_path}"
+    return True, with_pending_note(ws, f"Applied successfully. Receipt: {receipt_path}")
 
 
 def _record_belief_update(ws: str, block_id: str, observation: float, source: str) -> None:
@@ -2395,147 +2162,6 @@ def _record_belief_update(ws: str, block_id: str, observation: float, source: st
         BeliefStore(db_path=db_path).update_belief(block_id, observation, source)
     except Exception as exc:  # pragma: no cover — belief is best-effort
         _log.warning("belief_update_failed", block_id=block_id, error=str(exc))
-
-
-def _sanitize_reason_for_markdown(reason: str) -> str:
-    """Escape Markdown control chars so a rationale can't break block framing.
-
-    The reason is written into a ``Reason: <text>`` line inside the
-    proposal's Markdown block and must not let a malicious operator
-    terminate the block early (``[TYPE-id]``) or inject new headers
-    / block-quotes that could mimic a status change.
-    """
-    normalized = reason.replace("\r\n", "\n")
-    out_lines = []
-    for ln in normalized.split("\n"):
-        if re.match(r"^\[[A-Z]+-[^\]]+\]", ln):
-            # New proposal-block delimiter — escape so parsing stops only
-            # where we placed the boundary.
-            out_lines.append("\\" + ln)
-        elif re.match(r"^\s*#", ln):
-            # Markdown header that could render as a section break.
-            out_lines.append("\\" + ln.lstrip())
-        elif re.match(r"^\s*(Status|Applied|Rejected|RolledBack|Reason|Proposal):", ln):
-            # Key-like line that looks like a governance field — escape
-            # the leading keyword so readers don't mistake it for a real
-            # state transition.
-            out_lines.append("\\" + ln.lstrip())
-        else:
-            out_lines.append(ln)
-    return "\n".join(out_lines)
-
-
-_PROPOSAL_BLOCK_HEADER_RE = re.compile(r"^\[[A-Z]+-[^\]]+\]")
-
-
-def _proposal_status_line(lines, proposal_id):
-    """Index of the ``Status:`` line of *proposal_id*'s block in *lines*, or ``-1``.
-
-    The block is the span from its ``[ID]`` header to the next header, and
-    it is the one whose ``ProposalId:`` line is exactly *proposal_id* (not a
-    prefix of a longer id). Field order inside a block is free — the parser
-    that ``find_proposal`` uses accepts ``Status:`` before ``ProposalId:`` —
-    so the Status line is searched for in the whole block, not only after
-    the ProposalId line.
-    """
-    target = f"ProposalId: {proposal_id}"
-    for idx, line in enumerate(lines):
-        if line.strip() != target:
-            continue
-        start = idx
-        while start > 0 and not _PROPOSAL_BLOCK_HEADER_RE.match(lines[start]):
-            start -= 1
-        end = idx + 1
-        while end < len(lines) and not _PROPOSAL_BLOCK_HEADER_RE.match(lines[end]):
-            end += 1
-        for j in range(start, end):
-            if lines[j].startswith("Status:"):
-                return j
-        return -1
-    return -1
-
-
-def _mark_proposal_status(source_file, proposal_id, new_status, *, reason=""):
-    """Update the Status field in the proposal's source file.
-
-    v3.6.1: when ``reason`` is provided, append a ``Reason: <text>``
-    line inside the proposal block (directly after the Status line) so
-    the rationale is preserved next to the status change in the same
-    Markdown block the proposal lives in.
-
-    Safety:
-    - File lock via :class:`FileLock` to serialize concurrent
-      rejection/rollback calls on the same proposal file.
-    - Bounds-checked insertion — if Status is the last line, reason
-      rows are appended without an IndexError.
-    - Every status change appends a fresh (timestamped) audit block,
-      even if a prior ``Reason:`` line exists from an earlier state
-      transition. This preserves the complete rejection-then-rollback
-      history instead of silently dropping the new rationale.
-    - Reason text is escaped so ``[FOO-bar]`` at line start cannot
-      terminate the proposal block early (Markdown injection).
-
-    Returns:
-        bool: ``True`` when the status change + rationale were persisted.
-        ``False`` on LockTimeout or I/O failure — callers must surface
-        the failure up through the MCP return shape so operators don't
-        get a false-success confirmation.
-    """
-    lock = FileLock(source_file + ".lock", timeout=5.0)
-    try:
-        with lock:
-            with open(source_file, "r", encoding="utf-8") as f:
-                content = f.read()
-            lines = content.split("\n")
-            status_idx = _proposal_status_line(lines, proposal_id)
-            if status_idx < 0:
-                # Nothing to write: no block carries this exact ProposalId,
-                # or its block has no Status line. Reporting success here is
-                # what let an apply write an `applied` receipt while the
-                # proposal stayed `staged` (the Status line came before the
-                # ProposalId line, which the old forward-only scan missed).
-                print(
-                    f"WARNING: no Status line for proposal {proposal_id} in {source_file}; status not recorded",
-                    file=sys.stderr,
-                )
-                return False
-            lines[status_idx] = f"Status: {new_status}"
-            if reason and status_idx >= 0:
-                sanitized = _sanitize_reason_for_markdown(reason.strip())
-                first, *rest = sanitized.split("\n")
-                timestamp = _utc_stamp()
-                reason_lines = [f"{new_status.capitalize()}: {timestamp}", f"Reason: {first}"]
-                for line in rest:
-                    reason_lines.append(f"  {line}")
-                # Always append the new status + reason block after the
-                # Status line, even when an older Reason: already exists —
-                # that way a proposal that cycles rejected → reopened →
-                # rejected-again keeps both rationales, not just the first.
-                # Bounds-safe: slice assignment works at len(lines), so
-                # inserting after the final line just appends.
-                insert_at = min(status_idx + 1, len(lines))
-                lines[insert_at:insert_at] = reason_lines
-            tmp_path = source_file + ".tmp"
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write("\n".join(lines))
-            os.replace(tmp_path, source_file)
-            # Read it back: the status is only recorded if the file now says so.
-            with open(source_file, "r", encoding="utf-8") as f:
-                landed = f.read().split("\n")
-            landed_idx = _proposal_status_line(landed, proposal_id)
-            if landed_idx < 0 or landed[landed_idx].strip() != f"Status: {new_status}":
-                print(f"WARNING: proposal status write for {proposal_id} did not land in {source_file}", file=sys.stderr)
-                return False
-        return True
-    except LockTimeout as e:
-        print(
-            f"WARNING: Could not acquire lock for proposal status update in {source_file}: {e}",
-            file=sys.stderr,
-        )
-        return False
-    except (OSError, IOError, json.JSONDecodeError) as e:
-        print(f"WARNING: Could not update proposal status in {source_file}: {e}", file=sys.stderr)
-        return False
 
 
 def _proposal_id_from_receipt(receipt_path):
@@ -2632,6 +2258,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     return None, receipt_path
 
 
+@holding_apply_locks
 def rollback(ws, receipt_ts, reason="", strict=False):
     """Rollback from a receipt timestamp.
 
@@ -2657,7 +2284,7 @@ def rollback(ws, receipt_ts, reason="", strict=False):
     # "20260101-120000\n" passed this gate. No traversal followed (the class
     # admits no separator), but the gate is the stated reason the snapshot
     # path is safe, so it states exactly what it accepts.
-    if not re.match(r"^\d{8}-\d{6}\Z", receipt_ts):
+    if not re.match(r"^\d{8}-\d{6}(?:-\d{1,2})?\Z", receipt_ts):
         print(f"ERROR: Invalid receipt timestamp format: {receipt_ts} (expected YYYYMMDD-HHMMSS)")
         return False
 
@@ -2680,26 +2307,17 @@ def rollback(ws, receipt_ts, reason="", strict=False):
     # and a symlinked receipt (whose state check was skipped while the
     # restore still ran, so the caller heard "refused" after the rewind).
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
+    if refusal is None:  # all or nothing, record by record from the apply's journal, under the undo window's locks
+        rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
+        print(f"Restoring from snapshot: {snap_dir}")
+        metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
+        refusal = rollback_applied(ws, snap_dir, metadata)
     if refusal is not None:
         msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
         print(msg)
         print(msg, file=sys.stderr)
         _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
         return False
-    rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt)
-    print(f"Restoring from snapshot: {snap_dir}")
-    restore_snapshot(  # nosec — snap_dir validated by _safe_resolve above
-        ws,
-        snap_dir,
-        action=ROLLBACK_VERB,
-        actor="rollback",
-        metadata={
-            "door": "apply_engine.rollback",
-            "receipt_ts": receipt_ts,
-            "proposal_id": rolled_back_proposal or "",
-            "strict": bool(strict),
-        },
-    )
 
     # Re-run checks
     print("\n--- Post-rollback checks ---")
@@ -2720,59 +2338,8 @@ def rollback(ws, receipt_ts, reason="", strict=False):
         print(warning, file=sys.stderr)
         _log.warning("rollback_postcheck_failed", receipt_ts=receipt_ts)
 
-    # Update receipt — guarded by FileLock so concurrent rollbacks of the
-    # same receipt don't interleave Reason: lines on top of each other.
-    # v3.6.6 path-injection hardening: re-route the receipt path through
-    # _safe_resolve so the taint analysis sees an explicit traversal guard.
-    # ``snap_dir`` is already validated above, but CodeQL does not follow
-    # the taint-cleanse through a helper — this redundant call makes the
-    # guard explicit for static analysis.
-    try:
-        receipt_path = _safe_resolve(snap_dir, "APPLY_RECEIPT.md")  # nosec — snap_dir validated; "APPLY_RECEIPT.md" is a literal constant
-    except ValueError as exc:
-        print(f"ERROR: receipt path escaped snapshot dir: {exc}", file=sys.stderr)
-        return False
-    if os.path.isfile(receipt_path):  # nosec — receipt_path validated by _safe_resolve
-        receipt_lock = FileLock(receipt_path + ".lock", timeout=5.0)
-        try:
-            with receipt_lock, open(receipt_path, "a", encoding="utf-8") as f:  # nosec — receipt_path validated by _safe_resolve
-                f.write(f"\nRolledBack: {_utc_stamp()}\n")
-                f.write("Result: rolled_back\n")
-                if reason:
-                    # Same sanitization as _mark_proposal_status so a
-                    # crafted reason can't corrupt the receipt's chain
-                    # of Proposal/Status/Reason key lines.
-                    sanitized = _sanitize_reason_for_markdown(reason.strip())
-                    first, *rest = sanitized.split("\n")
-                    f.write(f"Reason: {first}\n")  # nosec — first is from sanitized (no raw user input)
-                    for line in rest:
-                        f.write(f"  {line}\n")
-        except LockTimeout as exc:
-            print(
-                f"WARNING: Could not acquire lock for rollback receipt {receipt_path}: {exc}",
-                file=sys.stderr,
-            )
-        proposal_id = _proposal_id_from_receipt(receipt_path)
-        status_persisted = True
-        if proposal_id:
-            _proposal, source_file = find_proposal(ws, proposal_id)
-            if source_file:
-                status_persisted = _mark_proposal_status(source_file, proposal_id, "rolled_back", reason=reason)
-            if _proposal:
-                _record_belief_update(ws, _proposal.get("TargetBlock", ""), 0.0, "rollback")
-        if not status_persisted:
-            print(
-                "WARNING: rollback completed on workspace but proposal status update failed "
-                "(lock contention or I/O). The file system reflects the rollback; the "
-                "Markdown status marker does not.",
-                file=sys.stderr,
-            )
-            return False
-    else:  # pragma: no cover - _rollback_refusal proved the receipt exists before the restore
-        msg = f"WARNING: APPLY_RECEIPT.md in {snap_dir} disappeared during the rollback; no rollback record was appended."
-        print(msg)
-        print(msg, file=sys.stderr)
-        _log.warning("rollback_receipt_vanished", receipt_ts=receipt_ts, snap_dir=snap_dir)
+    # Receipt, proposal status, then the journal: until the journal closes, a crash is named and the replay completes it.
+    if not finish_rollback(ws, snap_dir, reason):
         return False
 
     if not postcheck_ok:
@@ -2811,6 +2378,7 @@ if __name__ == "__main__":
     if not args.proposal_id:
         parser.error("proposal_id is required (or use --rollback)")
 
-    ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
+    with approving_as(local_operator()):  # the operator at this terminal is the operator door
+        ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
     print(f"\n{msg}")
     sys.exit(0 if ok else 1)

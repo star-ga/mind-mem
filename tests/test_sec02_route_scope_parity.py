@@ -113,7 +113,7 @@ def test_clear_and_delete_are_admin():
 def test_the_dispatcher_consults_the_scope():
     """`declared` is not `enforced`: a scope field nothing reads is decoration.
 
-    This is the failure the RA.1 lane already shipped once -- a marker with no
+    This is the failure the RA.1 change already shipped once -- a marker with no
     reader -- so it is asserted here rather than assumed.
     """
     import inspect

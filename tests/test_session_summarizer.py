@@ -59,12 +59,6 @@ class TestFileHash:
         expected = hashlib.sha256(b"hello world").hexdigest()[:16]
         assert h == expected
 
-    def test_nonexistent_file(self, tmp_path):
-        p = str(tmp_path / "missing.txt")
-        h = file_hash(p)
-        expected = hashlib.sha256(p.encode()).hexdigest()[:16]
-        assert h == expected
-
     def test_empty_file(self, tmp_path):
         p = tmp_path / "empty.txt"
         p.write_bytes(b"")
@@ -73,9 +67,9 @@ class TestFileHash:
         assert h == expected
 
     def test_large_file_reads_only_64k(self, tmp_path):
-        """Only first 64 KB should be hashed regardless of file size."""
+        """Only first 64 KB is hashed; the file is text (the reader of read_transcript checks UTF-8)."""
         p = tmp_path / "big.bin"
-        data = os.urandom(128 * 1024)  # 128 KB
+        data = os.urandom(64 * 1024).hex().encode()  # 128 KB of text
         p.write_bytes(data)
         h = file_hash(str(p))
         expected = hashlib.sha256(data[:65536]).hexdigest()[:16]
@@ -368,9 +362,8 @@ class TestEdgeCases:
         assert any("utils.go" in m for m in matches)
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
-    def test_concurrent_writes(self, mock_lock, mock_signals, tmp_path):
-        """Multiple threads writing summaries should not corrupt data."""
+    def test_concurrent_writes(self, mock_signals, tmp_path):
+        """Threads writing summaries under the real file lock each get their own id (read back by the door)."""
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
         results = []
@@ -394,7 +387,7 @@ class TestEdgeCases:
 
         assert not errors, f"Errors during concurrent writes: {errors}"
         written = [r for r in results if r is not None]
-        assert len(written) >= 1  # at least some succeed
+        assert len(written) == 5 and len(set(written)) == 5, written
 
     @patch("mind_mem.session_summarizer.append_signals")
     @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)

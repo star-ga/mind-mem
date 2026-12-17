@@ -4,6 +4,27 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The author identity guard accepts one more name and e-mail pair,
+  `Nikolai Nedovodin <info@star.ga>`, beside `STARGA Inc <noreply@star.ga>`.
+  A commit passes only when its author pair and its committer pair are each an
+  allowed pair; a name with the e-mail of the other pair is refused
+  (`tests/test_author_identity_pairs.py`). History is not rewritten.
+- The pre-push identity hook checks only the commits that origin does not have
+  yet. A branch that merges main is no longer refused for commits main already
+  published; a new commit with a foreign identity is still refused
+  (`tests/test_pre_push_hook_published_commits.py`).
+- Python 3.10 (end of life) is no longer supported; the minimum is 3.11.
+- Anonymous loopback MCP HTTP (`--allow-unauthenticated-localhost`, no token)
+  now refuses every tool call and resource read while a namespace ACL is
+  configured or the ACL file is invalid. It used to serve the unbound stdio
+  reach with the scope of `MIND_MEM_SCOPE`. The server still starts and logs
+  `anonymous_local_reads_refused_under_namespace_acl` once. Remedy: set
+  `MIND_MEM_TOKEN`, send it as a bearer token and grant `mind-mem-user` in
+  `mind-mem-acl.json` (and `mind-mem-admin` for the admin token), or use stdio.
+  With no ACL file nothing changes. See `docs/acl-behaviour-changes.md`.
+
 ### Added
 
 - feat: mind-mem://mesh_status MCP resource reporting peer configuration and federation conflict health, with sync state reading not_attached (default read-only, no peer contact)
@@ -65,7 +86,335 @@ All notable changes to MIND-Mem are documented in this file.
   skill into an agent skills directory (default `~/.claude/skills`). The skill
   ships in the wheel under `share/mind-mem/skills/mind-mem`.
 
+- Unbound stdio reach is pinned and documented. A stdio session has no token
+  and no bound principal, so the namespace ACL does not restrict it; that
+  default stays, and no text claims session isolation on stdio.
+  `tests/test_stdio_unbound_reach.py` pins the exact (tool or resource,
+  namespace class) reach of an unbound session on a workspace with canaries
+  in the root corpus, `shared`, `agents/*` and a declared custom namespace
+  (ranked recall serves the root corpus and declared custom namespaces only).
+  Its id rows sweep every id-like parameter of every user-scope tool
+  (`entity`, a name ending in `_id` or `_ids`) and the `get_block` namespace
+  selector with one probe per class; unbound `get_block` with the namespace
+  `agents/bob` returns nothing, also over a real stdio process.
+  `tests/test_namespace_read_guards.py` pins each namespace guard of the read
+  path on its own (the `get_block` selector and symlink checks, the namespace
+  resolver, `read_authz`, the indexed-hit filter, the recall resource
+  post-filter and the read-scope refusal), so a layer cannot be removed while
+  a later layer hides it. The tests show a bound caller gets no canary
+  of another namespace, by sweep or by id probe, and show an
+  unresolved identity is refused. One arm runs a real stdio server process
+  through an MCP call. The table is in `docs/governance.md` (L3) and a
+  threat-model row is in `SECURITY.md`. When a namespace ACL is configured,
+  the stdio server now logs `stdio_session_unbound_under_namespace_acl` once
+  at start (no per-call cost). Every other transport logs no such event. The
+  event text states that the ACL does not restrict this session and points to
+  the reach table in `docs/governance.md` (L3); it names no scope
+  (`tests/test_stdio_unbound_notice.py`).
+  Two documents said otherwise and are corrected: `docs/security-model.md`
+  no longer claims a caller-supplied `agent_id` on recall or per-agent
+  isolation, and `docs/client-integrations.md` no longer says that stdio
+  clients are partitioned by agent id (a separate workspace is the only
+  isolation between stdio clients). The README ACL lines, the `namespaces`
+  docstring and `docs/local-viewer.md` carry the same carve-out.
+  `tests/test_stdio_isolation_claims.py` fails when such a claim shape comes
+  back in any document, README or docstring, and when an MCP tool publishes a
+  new identity-like parameter.
+
 ### Fixed
+
+- The two-process session summary test no longer fails at random. Its worker
+  rewrote the shared transcript with a truncating open, so the other process could
+  hash zero bytes, miss the dedup and write a second summary block. The worker now
+  creates a transcript whole: it writes the bytes to a temp file in the same folder
+  and links that file to the transcript path, so a reader sees all the bytes or no
+  file. It never opens a transcript for writing or replaces one, and it ignores
+  only an existing path. The test runs with the shared transcript created before
+  the workers start, and with the workers racing to create it. A structural test holds the worker to the link, and behaviour
+  tests check that existing transcripts keep their bytes, inode and mtime (also in
+  a warm process), that the summary records the digest of the created bytes, and
+  that any other creation error is raised.
+- A session summary's `TranscriptHash` now describes the bytes it summarised. The
+  summariser parsed the transcript in one read and hashed it in a second read, so a
+  file that changed in between got the digest of content it never summarised, and
+  the next summary of that content missed the dedup. `read_transcript` opens the
+  file once and reads it in one forward pass, in chunks, so it never holds the
+  whole file in memory. It parses every message from those bytes with the decoding
+  `parse_transcript` uses, and hashes the first 64 KB of the same bytes. The digest
+  still covers only that 64 KB prefix, as before: two transcripts that differ only
+  after it get one digest, and the second is a dedup skip. The CLI and the corpus
+  bootstrap use `read_transcript`, and the bootstrap takes its signals, its entity
+  text and its summary from that one read. Both dedup checks, the block, the
+  admission metadata, the bootstrap block id and the dry-run output carry that
+  digest. A differential test compares `read_transcript` and `parse_transcript`
+  with a text-mode read on long lines, CRLF, lone CR, U+2028 and invalid UTF-8, and
+  with a whole-file read across byte 65,536. New tests cover the kept 64 KB limit,
+  the memory bound, each record, one open per transcript and a dry-run dedup skip.
+  Fault tests cover a file that starts with a UTF-8 byte order mark (decoded as a
+  text-mode read does), a read error in the middle of the stream (raised, never a
+  partial message list), short reads that cross byte 65,536 at odd offsets and a
+  pipe (the digest covers exactly the first 64 KB), and an unreadable or invalid
+  transcript in the bootstrap and the CLI scans (raised, never a silent skip).
+  `write_summary` now raises `ValueError` for a `transcript_hash` that is not a
+  16-character hex digest, where an empty value used to read the file again.
+- A transcript read now ends at the first end of file, and a dry run creates
+  nothing. `read_transcript` asked the file for more bytes after its end, so bytes
+  that a writer appended at that moment joined a line the read had already ended,
+  or added an empty line, and the line numbers moved. A dry run of the summary CLI
+  or the corpus bootstrap created the `summaries/daily` folder in a workspace that
+  had none. A seeded corpus of 320 generated transcripts (encoded surrogates and
+  other invalid UTF-8 at random offsets, decomposed and composed accents, lines over
+  1 MiB, files over 2 MiB with the messages at the end, 1 to 500 messages, LF, CRLF,
+  lone CR, a byte order mark, empty lines) now holds `read_transcript`,
+  `parse_transcript`, the summary CLI and the bootstrap to an independent reference
+  reader: the same messages, count and digest, or the same decode error. A read hook
+  renames, rewrites, appends to, truncates or unlinks the file during each read, and
+  the result must still be the reference result for the bytes of that one read.
+  Integrity tests hash every file and folder before and after each dry run of the
+  summary CLI, the capture CLI and the bootstrap, for a new and for an already
+  summarised transcript. Error tests require each of them to raise for a missing
+  transcript, a folder, invalid UTF-8 and an I/O error in the middle of the read,
+  also when the bad transcript is the second of three. Nine more corpus files test
+  the JSON grammar of one line: a raw control character inside a string (strict
+  JSON skips the line), a repeated `content`, `role` or `message` key (the last
+  value wins), `NaN`, `Infinity` and `-Infinity` outside the content, big integers
+  and floats with exponents, escaped and raw non-ASCII, nested objects and arrays
+  in the content, white space around the line, and a top-level value that is not
+  an object. A planted fault in the line parse, one for each `json.loads` option
+  and one for each of these cases, must make the read differ from the reference.
+- A lone surrogate in a transcript no longer stops a summary or a capture. A
+  transcript line can hold a JSON-escaped lone surrogate (`\ud800`) in its content
+  or role, and a transcript file name an undecodable byte. UTF-8 cannot encode
+  either, so the summary CLI, the capture CLI and the corpus bootstrap raised
+  `UnicodeEncodeError`, in a dry run too. The rule now: `parse_transcript` and
+  `read_transcript` give each lone surrogate as its six-character escape, the text
+  the transcript itself holds, and every writer of a transcript path does the same
+  (`encodable_text`). Every other character is unchanged. The rule has one known
+  ambiguity: a line that holds the six characters `\ud800` as text (the JSON
+  `\\ud800`) and a line that holds the lone surrogate itself read the same after
+  the write, so the written text does not tell them apart. The corpus now holds
+  escaped lone surrogates and two files over 16 MiB with messages after 8 MiB and
+  at the very end, one in over 16,000 lines, and the error tests add a transcript
+  with mode 000 and a file as a folder of the path; each raise must have the exact
+  type, and no entry has an exception handler in its transcript loop.
+- A failed check or read on the summary and bootstrap paths now reaches the
+  caller. The bootstrap summary door logged a gate that it could not build and
+  skipped the summary; it now raises that error and still writes nothing.
+  `file_hash` gave the digest of the path for a transcript it could not read, and
+  `write_summary` with no `transcript_hash` recorded that digest as the
+  `TranscriptHash`; it now raises the `OSError`. The bootstrap ignored a read error
+  of a daily log, `CLAUDE.md` or `MEMORY.md` when it collected entity text, and
+  `find_recent_transcripts` ignored every stat error; the first now raises, and the
+  second skips only a transcript removed after the folder walk listed it. A test
+  holds `write_summary`, the summary CLI and the bootstrap to raise when the
+  read-after-write check of the summary block fails. Upgrade note: a bootstrap run
+  with no governance gate now stops with the gate error. Two more corpus files hold
+  role and content text that a reader keeps as written: roles with compatibility
+  characters, composed and decomposed accents and other scripts, and escaped and
+  raw control characters inside the content. A planted fault for each transform of
+  the role or the content (each Unicode normal form, case change, removal or edge
+  strip of a character class, replacement of a control character, and cut at a
+  length up to 1 MiB) must make the read differ from the reference. The dry-run
+  integrity tests also compare the modification time of every file and folder, and
+  run again with a read-only summary folder: a dry run takes no lock.
+- A file that cannot be read on the summary, capture and bootstrap paths now stops
+  the run; only a missing file or folder reads as empty. The summary dedup read of
+  the day file, the transcript folder walk, the daily log folder, `CLAUDE.md` and
+  `MEMORY.md`, the entities folder and `SIGNALS.md` were checked with `os.path`
+  tests that report a permission error as "no file". So a day file that held the
+  digest but could not be read gave a dry run that printed "Would write", and a
+  transcript folder that could not be listed was left out of the scan. Each now
+  raises the `OSError`. An empty day file now gets the day header. A table test
+  makes one read fail for each reader on these paths (a file with mode 000 or 200,
+  a folder that cannot be searched, a symbolic link loop) and requires the error
+  at the caller with no summary or signal block written; an inventory test fails
+  when a reader on these paths has no case. Upgrade note: a scan of
+  `~/.claude/projects` with a folder the user cannot list now stops with
+  `PermissionError`.
+- `write_summary` with no `transcript_hash` now takes the digest from
+  `read_transcript`: the same buffered reader, the full 64 KB prefix across short
+  reads, and the same strict UTF-8 decoding of the whole file. `file_hash` made one
+  plain read of the first 64 KB, so a pipe that paused before byte 65,536 gave the
+  digest of fewer bytes, and a file that `read_transcript` refuses still got a
+  digest. Upgrade note: `file_hash` now raises `UnicodeDecodeError` for a file that
+  is not UTF-8 text. An audit hook now counts the opens of each transcript in the
+  tests, so every way to open a file counts (`open`, `io.open`, `os.open`,
+  `io.FileIO`, `pathlib`, `os.fdopen`): every entry opens each transcript exactly
+  once. A transcript hash with a non-ASCII digit or letter (each Unicode digit
+  class, full-width forms) raises `ValueError`. A JSON line with more digits than
+  `int()` takes (`ValueError`) or nested deeper than the recursion limit
+  (`RecursionError`) reaches the caller of every entry, and a day file that is a
+  folder stops the summary.
+- An ACL file that exists but is invalid now fails closed. `mind-mem-acl.json`
+  that is truncated, empty, not valid UTF-8, unreadable, a dangling link, a
+  directory, not an object, or that has an `agents` field or an agent policy
+  that is not an object, a `read` / `write` / `namespaces` field that is not a
+  list of strings, or a `default_policy` other than `read` or `deny` used to
+  give every bound agent the shared-read default (or raise). Now a bound agent,
+  the admin-token principal included, reads nothing, writes nothing and has no
+  namespace until the file is repaired; one bad entry invalidates the whole
+  file. The unbound stdio caller is unchanged. The workspace counts as
+  configured, so the stdlib HTTP and gRPC reads and the anonymous REST loopback
+  opt-in are refused; liveness answers and no transport refuses to start. The
+  REST launcher logs `namespace_acl_invalid`. One loader
+  (`mind_mem.acl_file`) serves both `NamespaceManager` and
+  `namespace_acl_configured`. `init_multi_agent_workspace` creates the ACL
+  only when its path is free: a temp file is hard-linked into place, so a
+  reader never sees a torn file and a file that another process creates first
+  is kept. The new file is created owner-only (mode 0600, narrowed by the process umask). An
+  operator who runs the server under another account grants that account read access.
+  `DEFAULT_ACL` (also exported by `mind_mem.namespaces`) is now a read-only
+  mapping with tuple lists, so no caller can change the shared default;
+  `mind_mem.acl_file.default_acl()` returns a fresh mutable copy. The
+  `acl_invalid` warning is logged once per distinct invalid state, not on
+  every `NamespaceManager` construction. An empty `MIND_MEM_ADMIN_TOKEN`
+  grants nothing.
+- Claim corroboration counts lineages, not derived copies. `Corroboration.from_edges`
+  deduplicated only by `source_block_id`, so a block derived from another block
+  (`derived_from`, directly or through a chain) counted as a second independent
+  source. Blocks in one `derived_from` lineage now count as ONE source and keep the
+  strongest confidence of the group; a cycle is one group and never loops; the result
+  stays sorted and deterministic. A lineage edge asserted by a block outside the
+  admitted source set does not move a visible score. The combiner moved to
+  `mind_mem.corroboration` (still importable from `mind_mem.knowledge_graph`).
+  Lineage also includes `derived_from` edges recorded through
+  `block_lineage.add_block_edge`, read read-only when the graph sits at its
+  workspace path (`KnowledgeGraph.workspace`); a graph opened elsewhere reads only
+  its own `derived_from` edges.
+- Outcome corroboration counts distinct VERIFIED reporters. Three success reports
+  by one `actor_id` could mark a block `corroborated`, and one unauthenticated caller
+  could declare three `actor_id` values. The outcome signals and the `outcome_stats`
+  health report now count distinct verified actors (success and failure sides alike):
+  a report is verified only when its `actor_id` is the principal the transport bound
+  (new `recall_outcome.actor_verified` column, added in place to an older table, whose
+  rows stay unverified). Every other report counts as the one anonymous actor, and so
+  does its calibration-projection vote; the declared value stays in the row for audit.
+  Identities fold after strip and casefold, also in the calibration-projection vote
+  key, so one reporter is one vote whatever its spelling (vote rows written before this
+  release keep their old spelling). Row counts and the utility factor are
+  unchanged (`mind_mem.outcome_actors`). The MCP `report_outcome` tool refuses a bound
+  caller's `actor_id` that names another identity.
+- The approver of a proposal must differ from its proposer. Each staging store now
+  has one writer that stamps the principal the transport bound, or the unattributed
+  identity: `mind_mem.proposal_sink` writes `ProposedBy` on every staged proposal
+  (`propose_update` with `supersedes`, `propose_slot_update`, `lint_autofix`, scan
+  proposals, import releases) and on relation signals, and reads its own output back
+  before a byte lands, the way the file reader reads it (one block, one `ProposalId`,
+  one `ProposedBy`, no replaced value). No stamp writer stores a principal that holds
+  a line separator (CR, LF, VT, FF, FS, GS, RS, NEL, LS, PS) or any other control
+  character, and an approver or a stored stamp that holds one is refused at every
+  door; the graph store writes `metadata.proposer` on edge and entity-merge
+  proposals. A CI test walks the live tool registry, so a new staging or approval
+  door without its driver fails. A bound caller that declares a different
+  `actor_id` is refused before any write. `apply_proposal`, `approve_apply`,
+  `KnowledgeGraph.approve_edge`, `KnowledgeGraph.approve_entity_merge` (new
+  `approver` argument on each) and `graph_ingest.approve_relation_signals` refuse
+  an approval by the stamped identity (compared after strip and casefold) with an
+  explicit `Self-approval refused` error, before any write; the caller-declared
+  `ActorId` is never read. An approval needs a named approver: a blank approver is
+  refused for every record, at every door. A record with no stamp (legacy or hand-written) is approved
+  only through an operator door granted by name (`mind_mem.approval_identity.approving_as`:
+  `mm review`, the apply CLI, `mm graph-backfill --approve`). Inside a transport
+  tool call the approver is the bound identity only, never the server's OS account
+  or a name the caller passed. A refused `derived_from` edge never reaches the
+  lineage rule above.
+- A staged proposal keeps the stamp it was staged with. `reject_proposal` wrote its
+  reason into the proposal block, and a reason with a carriage return gave the file
+  reader new `Status` and `ProposedBy` lines, so a proposer could re-stage its own
+  proposal under another stamp and approve it. Every later change of a proposal file
+  (apply, reject, rollback, defer) now passes one rewrite,
+  `proposal_sink.write_proposal_status`: it refuses a carriage return or line feed in
+  every value it writes, may not set `Status`, `ProposalId` or `ProposedBy` as an
+  annotation, and reads the result back (same blocks, the target changed only in
+  `Status` and its annotations); otherwise it writes nothing. The approval rule
+  refuses a proposal that holds a second `ProposedBy` value at every door.
+  `apply_proposal` reads the proposal again under the workspace lock and refuses it,
+  before any write, when its `ProposedBy` changed since the first check. The
+  rollback annotation key is now `RolledBack:` (it was `Rolled_back:`, which the
+  block parser did not read as a field).
+- v4 self-edits take the same two-key rule. `propose_edit` stamps the bound principal
+  (or the unattributed identity) in a new `block_edits.proposed_by` column, added in
+  place to an older table whose rows stay unstamped; `approve_edit` refuses its
+  proposer, and an unstamped row outside the operator door, before any write. Its
+  `approver` argument now defaults to the resolved approver instead of `"system"`.
+- Every explicit lineage kind of a block pair is kept. `co_retrieval` holds one row
+  and one kind per pair, so a `derived_from` written after a `cites` on the same pair
+  was dropped and corroboration counted the derived block as a second source. A new
+  `lineage_kinds` table (seeded from the existing rows) keeps each kind of a pair;
+  corroboration, `block_lineage` with a kind filter, `lineage_adjacency` with a kind
+  filter, the contradicts-first kernel and the consolidation contradiction reader
+  read it.
+- An outcome report cannot share the id of another actor's report. The id of a report
+  without a run binding joined its fields on a separator that a field could hold, so
+  two reports by two actors could get one id, and a verified replay then marked the
+  other actor's row verified. Every outcome id is now the SHA-256 of one JSON array.
+  Every provenance field (`query_id`, `run_id`, `task_id`, `actor_id`, `session_id`,
+  `tool_id`, `evidence`) refuses a control character (C0, DEL, C1), and a verified
+  replay upgrades a row only when the stored `actor_id` is the verified reporter.
+- Every other id or key built from several fields reads back one way. Ids that other
+  records keep (graph edge and proposal ids, lineage and causal edge ids, import block
+  and batch ids, the skill mutation fingerprint, the graph schema and pipeline hashes,
+  release-set and id-set digests, tool-output handles) keep their join and their
+  values, and refuse a separator inside any field before the last one
+  (`mind_mem.preimage.checked_join`). The interaction signal id, the structured
+  capture signal key and the read-back record digest are now JSON arrays. The corpus
+  stamp bypasses the recall cache for a file name that holds its separator, and the
+  extraction statistics key refuses a colon in the operation or content type.
+- Upgrade note: with no bound identity (the default stdio transport), no caller
+  approves an unattributed proposal over MCP or REST (use `mm review`), and all
+  outcome reports count as one actor. Proposals and relation signals staged before
+  this release carry no stamp: approve them through `mm review`, the apply CLI or
+  `mm graph-backfill --approve`. An edge or entity-merge proposal staged before it by
+  an unbound caller has no `metadata.proposer`: stage it again, or approve it from a
+  library call inside `approving_as`. The id of an outcome report with no run binding
+  changed format (the SHA-256 of one JSON array, no longer of a separator join): a
+  report filed before this release and filed again after it gets a new id, so it
+  stores one more row. Row counts change; the corroboration counts do not, because
+  they count distinct verified actors. A structured capture signal
+  landed before this release and captured again after it is not matched as a duplicate.
+  A blank approver approves nothing: unauthenticated gRPC, stdio MCP and the
+  loopback opt-in of REST and MCP HTTP refuse every approval (use `mm review`).
+  REST and the stdlib HTTP transport now name the static tokens as MCP HTTP does:
+  `MIND_MEM_ADMIN_TOKEN` is `mind-mem-admin` and `MIND_MEM_TOKEN` is
+  `mind-mem-user` (REST said `admin` and `user`, the stdlib HTTP transport a token
+  digest), so REST audit records, `ActorId` and the stdlib HTTP audit actor show the
+  canonical names. The older names `admin` and `user` are the same approval
+  identity, so an API key or OIDC subject named `admin` or `user` is the static
+  token for the self-approval rule. A static-token caller with no ACL entry for its
+  canonical name uses the entry of its older name before the pattern step; an
+  entry named `admin` or `user` that was written for another subject now applies to
+  the static token on MCP HTTP too.
+- A read replica is now read. A replica store ran its own schema step on its first
+  read, a hot standby refuses DDL, and every read fell back to the primary, so
+  `block_store.replicas` served nothing. The primary now owns the schema step.
+- A write door no longer refuses a good write while the replica is behind. The
+  read-after-write check (`create_block`, apply create, inbox write, migrate copy,
+  `land_batch`), the digest a governed update or delete expects, the holder of a
+  taken id and `stored_digest` read the primary through `get_by_id_primary`
+  (`mind_mem.read_own_write`). Measured on a streaming replica: with replay paused,
+  create, apply create, inbox, migrate copy and `land_batch` refused 5 of 5 good
+  writes before and 0 of 5 after; a dropped or changed write is still refused.
+  `get_by_id` and `get_all` on the replicated store still serve the replica, so a
+  reader with no write of its own can see a copy older than the last write.
+  Test cover: each reader that decides a write (`stored_digest`, the apply create
+  precheck and `taken_new_ids`, the inbox same-drop check, the migrate copy
+  exists branch, the closed-slot list of supersede) has a test on a fake replica
+  store that fails when the reader goes back to the replica copy; the doors
+  (create, land batch, migrate copy, apply create, update, delete, inbox) also run
+  on a live primary with a streaming replica, with replay paused.
+- An update or delete is now read back from the primary after the write. `write_unchanged`
+  refuses (`WriteVerificationError`) a write the primary dropped or changed, and
+  `delete_unchanged` refuses a delete that left the row. Before, a dropped update or
+  delete returned ok. The closed-slot check of append and supersede lists the active
+  blocks from the primary (`get_all_current`), so a record that just landed is seen.
+  On Postgres that read-back runs outside the row lock. A write that another door
+  replaced a moment later (its row is stamped after ours) is not refused as lost;
+  a write that left the row as it was, or an older one, still is. A delete is
+  judged the same way against a record another door made again. A dropped delete
+  inside `POST /clear` now answers 500 and names the ids it removed before it
+  stopped (it was reported `ok`), and a dropped re-stamp of `reindex_dirty`
+  stops the run instead of counting as a skip. A failure of the primary schema
+  step is no longer counted against the replica's circuit breaker.
 
 - `train/resume_pod_train.sh` starts the training pod with `POST /v2/pods/{id}/action`
   and body `{"action":"start"}`. It does not call REST v1 `POST /pods/{id}/start`.
@@ -147,6 +496,11 @@ All notable changes to MIND-Mem are documented in this file.
   registration forms, and does not import historical corpus or evaluation code.
   Its output is preparation evidence, not an independent evaluation or training
   approval.
+- `GET /memories` rows carry `etag`, the digest of the stored record.
+  `DELETE /memories/{id}` takes it as `If-Match`: when the record changed after
+  that read, the delete answers 409 with the id and removes nothing. With no
+  `If-Match` the delete compares with its own read. The MCP
+  `delete_memory_item` reply keeps its keys, `lines_removed` included.
 
 ### Fixed
 
@@ -177,6 +531,153 @@ All notable changes to MIND-Mem are documented in this file.
   the distinction between runtime tooling and the existing trained checkpoint.
 - Roadmap publication status distinguishes the published 5.0.3 release from
   subsequent integration work.
+- Governed records keep their own identity when many writers share one store.
+  Proposals from `propose_update`, `propose_edge` and `propose_entity_merge`,
+  captured signals, contradiction and drift findings, session summaries, skill
+  mutations, inbox drops (text, PDF, image, audio) and dream-cycle entities
+  claim an id with a create-only write (or under the file lock that serialises
+  the id counter): a writer that finds its id taken moves to the next id, or is
+  told the id is taken, and never replaces the record that is there, across
+  processes and threads, and for the Postgres store across workspace folders
+  and hosts that share one database. A retry of an inbox drop that finds its id
+  taken by the same drop returns that id instead of storing the drop again, also
+  when several processes send the same drop at once: the create-only write is
+  the claim, and the holder is read again past the Markdown store's cached file
+  list. The first switch of the audit chain database to WAL mode by several
+  processes at once is tried again instead of failing with "database is
+  locked". An
+  agent message is written with the create-only write: a message id that
+  another record holds is refused with an error. When a day has no free signal
+  id left, the write fails with an error instead of reporting success.
+  `mm migrate-store` creates each row only under a free id: a destination id
+  that holds the same content (every field, lists included) is left as it is,
+  and one that holds other content is skipped, named in the receipt, and the
+  command exits 1.
+- An ingest event (`ingest-serve`, also a WAL replay) and an imported record
+  take an id derived from their content. When a record already holds that id,
+  it is kept as it is, fields an operator added since included: the drain
+  result lists the id under `duplicates`, and a re-import does not count it as
+  imported. The inbox archive moves a processed drop under a name no other file
+  holds (`notes.txt`, then `notes-2.txt` ...), so two drops with one name in
+  one second keep both originals and both error notes.
+- An applied decision is created the same way. Applies on one Postgres database
+  run one at a time (an advisory lock), and
+  applies in one workspace folder run one at a time (the workspace lock), so
+  when two workspace folders stage the same decision id, the second apply is
+  refused before any snapshot, names the id, and changes nothing. Each apply's
+  snapshot takes an id that no other apply holds, in its folder and on its
+  Postgres schema (`<UTC second>`, or `<UTC second>-<n>` for a later apply in
+  the same second); `rollback` and `rollback_proposal` accept both forms. A
+  failed apply, its retry, a crash replay and an operator rollback undo an
+  apply in one way on both stores. Each record goes back to the state it had
+  just before the apply first wrote it, and only if it still holds exactly what
+  the apply wrote, with no other write since the apply's first write of it.
+  Every other record stays as it is. The reply and the RESTORE record name each
+  record that was kept, with the reason (`changed`, `removed`,
+  `rewritten_same_content`, `foreign_between`, `wid_unknown`); the RESTORE
+  record has the same form on both stores. The apply journals each record as
+  it stood at its first write of it, under that write's lock (on Markdown a
+  line written and synced before the file is replaced; on Postgres a row in the
+  write's own transaction). A record write gets a new write id (on Postgres
+  the row's transaction id, on Markdown a random id kept beside the file), so a
+  write of the same content is a new write. The undo never copies a file and
+  never takes a record from a snapshot copy. The orphan sweeps of a failed
+  apply remove only a file that the apply itself created and that then holds
+  no record, and never a lock file or the deletion journal.
+  When a failed apply cannot take its locks in time, nothing is restored. The
+  undo stays pending and runs again at the next apply in the workspace or with
+  `mm apply-undo <workspace> <snapshot>`. It keeps every write made after the
+  failure. The receipt reads `restore_pending` and the proposal `deferred`
+  until it ran.
+  `restore_snapshot` now undoes only an apply that its snapshot records (a
+  pending undo); for any other snapshot it refuses and names the explicit
+  rewind (`rewind_snapshot`, or `store.restore` under a RESTORE admission).
+  The commit point of an apply is its proposal's `applied` status line: a
+  crash after it keeps the apply, a crash before it is undone by the replay.
+  `mm wal-replay` takes the workspace and database apply locks, or refuses.
+  A pending write-ahead entry written by 5.0.3 is never written back
+  automatically. It closes with no write when its file still equals its copy
+  record by record. Otherwise it stays pending with the differing records
+  named, and `mm wal-status` and `mm wal-resolve` show and settle it
+  (`--keep-live`, or `--restore <id>=<live digest>`, a compare-and-set).
+  `mm record-integrity` and every apply reply name each such entry and each
+  pending undo until it is settled.
+- An operator rollback (`rollback`, MCP `rollback_proposal`, REST
+  `/v1/rollback_proposal`) is all or nothing. If any record that the apply
+  wrote has changed since, also to the same content, the rollback is refused,
+  names the records and changes nothing. It is also refused when the apply
+  changed nothing and when the snapshot does not record its apply (a snapshot
+  taken before 5.0.4). An unrelated record in the same file no longer blocks a
+  rollback. A rollback waits for the same workspace and database locks as an
+  apply, and from its check through its writes it holds the locks that a write
+  of those records takes (on Markdown the file locks; on Postgres a write gate
+  that every row write and delete waits for), so no door writes in between.
+  A rollback that stops after its undo and before its receipt and proposal
+  status are written stays pending: `mm wal-status` and `mm record-integrity`
+  name it, and the next replay or `mm apply-undo <workspace> <snapshot>` writes
+  the receipt and the proposal status (`rolled_back`) once. A rollback refused
+  because a record changed between its check and its write writes nothing and
+  leaves no undo pending, and its reply says so. On Postgres an undo also puts
+  back the created and updated times of each row, so `mm record-integrity`
+  finds no rewrite after a correct undo when no other writer wrote a row after
+  the apply. A row that another writer rewrote is kept, and the survey still
+  shows it as rewritten, because it was.
+- The status write of a proposal (apply, reject, rollback) takes the lock that
+  staging takes. Before, it took another lock file, and a proposal staged
+  during a status write was lost while its caller was told it was staged. The
+  rollback receipt and the deletion journal also take the lock their other
+  writers take. The Postgres deletion journal keeps every deletion of an id
+  (key `(block_id, deleted_at)`); an existing journal moves to the new key in
+  place and no row changes. A Postgres delete whose journal write fails now
+  fails, and the row stays; before, the error was dropped and the deleted
+  content was journaled nowhere.
+- Every door of mind-mem that changes a record writes create-only or
+  compare-and-set. The check runs inside the store's write, under the write's
+  own lock (the file lock on Markdown, the row lock on Postgres). A door whose
+  read is out of date gets a refusal that names the record: re-extract lists it
+  under `refused`, `DELETE /memories/{id}` answers 409, `POST /clear` and the
+  MCP `delete_memory_item` tool name it, and the signal and archive sweeps keep
+  and name it. `write_block` and `delete_block` called directly with no
+  expectation keep their documented replace and remove behavior.
+- `update_field`, `append_list_item` and `supersede_decision` inside an apply,
+  the `mm anchor` re-stamp and the relation-signal approval write a block only
+  while the stored record still has the digest (every field, lists included)
+  of the record they read. When another writer changed it in between, the write
+  is refused: the apply fails and rolls back, the re-stamp skips the id, and
+  the approval reports an error for that signal. `supersede_decision` checks
+  its target before it creates the successor, so a stale read stops it before
+  any write. The rollback of that apply keeps the other writer's record as that
+  writer left it, also when the apply had written the record earlier. On
+  Postgres the check runs on the locked row inside the write's own transaction.
+  On Markdown it runs inside the write, under the file lock the write holds, so
+  a door that read a record while a failed apply's restore held that lock is
+  refused after the restore; before, it passed the check, waited for the lock
+  and wrote the failed apply's version back over the restore.
+- The doors that create the records above (except ingest events and agent
+  messages), the new decisions of an apply and `mm migrate-store` read each
+  record back by its id before they report success (one shared check of every
+  scalar field; `mm migrate-store` compares every field). Slot proposals
+  (`propose_slot_update`), `lint_autofix`, quarantine release proposals, the
+  fields an apply rewrites and an operator rollback are not read back. The
+  `propose_update`, `propose_edge` and `propose_entity_merge` replies name the
+  record with its digest (`block_id` or `proposal_id`, `record_digest`,
+  `verified`), and the `approve_apply` reply names each record the apply
+  created. The same proposal sent twice stores one record and the second
+  reply says `duplicate`; a retry with a different rationale, or a statement
+  that differs within its first 500 characters, is a new record. The same holds
+  for typed-edge proposals (another confidence or validity window is a new
+  proposal). An entity-merge pair has one proposal: the insert itself decides,
+  so of processes that send one pair at once, one creates it, a caller with the
+  same rationale is told `duplicate`, and a caller with another rationale is
+  refused with a reason. A claim that finds its id taken is not listed as
+  landed in the audit trail. The scan takes the proposal-file lock the other
+  proposal doors already hold. New read-only command `mm record-integrity`
+  lists the days and ids in a store that show signs of an earlier replaced
+  record, from the audit trail and from the store's stored created and updated
+  times. Existing stores open unchanged and no id is reused.
+- Known limits of this release: reads through a Postgres read replica are not
+  tested, so under replication lag a read-back or a duplicate check that reads
+  the replica can see a stale view.
 
 ## [5.0.3] - 2026-09-14
 
@@ -855,7 +1356,7 @@ the test go red, restore.
 
 Commit `6a8854f`, whose message describes closing the governance enter and
 leave halves, ALSO contains a 622-line rewrite of the file-lock primitive
-(`mind_filelock.py` and its tests) that the message does not mention. Two lanes
+(`mind_filelock.py` and its tests) that the message does not mention. Two changes
 landed in the same window and the lock work was swept in. The code is correct
 and was verified byte-identical to what its author signed off, but a reader of
 that message would not know the concurrency primitive changed under it, so it
@@ -911,11 +1412,11 @@ and the mutation proof in one), the adoption with it on. "No wedge on Windows"
 is still not written anywhere: a green Windows CI row is the measurement, and
 this entry is only the mechanism.
 
-### Fixed — CI red on the rows the workstation is not
+### Fixed — CI red on the rows the local machine is not
 
 * **The test-count authority was a property of the machine.** It ran
   `pytest --collect-only` with the CI selector, and collection drops any
-  module whose module-level `importorskip` misses its extra: the workstation
+  module whose module-level `importorskip` misses its extra: the local machine
   with every extra collected 11,726 on a commit the CI rows (which install
   `[test]` alone) collected 11,662 on, and `--fix` wrote the wrong number
   twice. The authority is now `scripts/alignment_authorities.static_test_count`
@@ -2570,7 +3071,7 @@ suite today: **3.12**.
   (`6127 passed`). No `mind-mem-4b` retraining — backend-only, adds no MCP tool.
   **Retrain note:** the current 4b (trained knowing ~84 tools) already lags the
   live 90-tool surface (typed-edge KG tools added in v4.3/v4.4); a **Qwen3.8-4B**
-  rebase + full retrain is scoped in the roadmap, **pending operator approval** —
+  rebase + full retrain is scoped in the roadmap, **pending approval** —
   it is *not* required by this release.
 
 ## v4.5.0 — hybrid-recall noise fix + OKF v0.2 interop + OpenClaw hook repair
@@ -3003,7 +3504,7 @@ green). Audit: `docs/postgres-parity-audit-2026-06-14.md`.
 
 Released 2026-06-05.
 
-Closes the security-audit findings from the same six-agent review behind
+Closes the security-audit findings from the same multi-reviewer audit behind
 v4.0.16. Real remediations, not suppressions. No public API changes; no
 model retraining.
 
@@ -3050,7 +3551,7 @@ model retraining.
 Released 2026-06-05.
 
 A correctness-hardening release closing a cluster of latent bugs surfaced
-by a six-agent audit (storage, recall, governance/concurrency, CLI/MCP,
+by a multi-reviewer audit (storage, recall, governance/concurrency, CLI/MCP,
 plus architecture + security reviews). Several only manifested with a live
 Postgres backend — which the test suite skips when `MIND_MEM_TEST_PG_DSN`
 is unset — so they had never executed in CI. No public API changes; no
@@ -3141,7 +3642,7 @@ passed** (live Postgres enabled, `-m "not stress"`).
   container (the structural reason the above Postgres bugs were untested);
   `extra_limit_factor` under-retrieval on the early recall paths.
 
-## v4.0.15 — MindLLM backend + token rotation + time-bounded recall + companion-tools + N-08/T-007
+## v4.0.15 — the model project backend + token rotation + time-bounded recall + companion-tools + N-08/T-007
 
 Released 2026-05-20.
 
@@ -3149,11 +3650,11 @@ Five-item roadmap-cluster release closing one or more genuinely-open items
 across federation hardening, Group E (compliance), Group G (ecosystem),
 and the 2026-04-28 security audit remainders.
 
-### Added — MindLLM backend (`mindllm`) for OpenAI-compatible inference
+### Added — the model project backend for OpenAI-compatible inference
 
-mind-mem now treats [STARGA MindLLM](https://github.com/star-ga/MindLLM)
+mind-mem now treats the STARGA model runtime
 as a first-class LLM backend alongside Ollama / vLLM / openai-compatible.
-MindLLM is STARGA's local, governed, **deterministic** inference server
+The model project is STARGA's local, governed, **deterministic** inference server
 written in pure MIND, exposing OpenAI-compatible endpoints
 (`/v1/chat/completions`, `/v1/completions`, `/v1/models`, `/health`)
 plus a first-party RFN classifier endpoint.
@@ -3161,8 +3662,8 @@ plus a first-party RFN classifier endpoint.
 - `backend="mindllm"` (also accepts `mind-llm` / `mind_llm` aliases) in
   `mind-mem.json` or `MIND_MEM_LLM_BACKEND=mindllm` in the environment.
 - Default URL `http://localhost:8080/v1`; override via `MIND_MEM_MINDLLM_URL`.
-- `auto`-discovery probes MindLLM **before** vLLM, so deployments
-  running MindLLM are picked up without explicit configuration.
+- `auto`-discovery probes the model project **before** vLLM, so deployments
+  running the model project are picked up without explicit configuration.
 - `pipeline_hash._BACKEND_SOURCE_FILES` recognises `mindllm` as a known
   backend (not the unknown-backend stub hash).
 
@@ -3208,14 +3709,14 @@ Closes the first of three time-related items in Group E (compliance).
   wiring. `event_id` filter from the original roadmap entry is deferred
   to v4.0.16 — needs the event-store hook design pass first.
 
-### Added — Companion-tools documentation (MindLLM + GitNexus)
+### Added — Companion-tools documentation (the model project + GitNexus)
 
 - New `docs/companion-tools.md` with the canonical positioning for
-  mind-mem ↔ MindLLM (first-class backend) and mind-mem ↔ GitNexus
+  mind-mem ↔ the model project (first-class backend) and mind-mem ↔ GitNexus
   (sibling MCP server, orthogonal scope — "code structure today" vs
   "decision history over time"). License + integration recipe for each.
 - README's "Deep-dive docs" list now points at it; `mind-mem-4b-setup.md`
-  entry updated to mention MindLLM alongside Ollama / vLLM / etc.
+  entry updated to mention the model project alongside Ollama / vLLM / etc.
 
 ### Added — `decrypt_file` forensic audit trail (alert N-08)
 
@@ -3562,7 +4063,7 @@ Released 2026-05-15.
   the module's `predicate.value` / SQLite TEXT serialisation paths
   treat it identically to a closed-enum member). Closes the gap where
   the class docstring promised runtime extension but only `from_str()`
-  existed; downstream ecosystem (mind-codegraph scanner, orchestration adapters)
+  existed; downstream ecosystem (code scanners, orchestration adapters)
   no longer alias new predicates (IMPLEMENTS, CONSUMES, LICENSE,
   DOMAIN, PATENT_COVERS, etc.) to the closest builtin as a workaround.
 
@@ -3844,7 +4345,7 @@ Released 2026-05-13.
 Synthesized audit pass over the v4.0.1 surface — 1 Critical / 12 High /
 18 Medium / 12 Low / 3 Info findings closed in a single drop. No
 breaking changes, no public API additions, no schema migrations. See
-`audits/v4.0.1-claude-2026-05-12.md` for the full finding-by-finding
+`audits/v4.0.1-multi-source-2026-05-12.md` for the full finding-by-finding
 ledger.
 
 ### Security (S-1..S-11)
@@ -4383,7 +4884,7 @@ subcommand without changing the user-facing surface.
 - `--dest` denied if resolved real-path falls under `/etc/`, `/usr/`,
   `/bin/`, `/sbin/`, `/lib/`, `/lib64/`, `/var/`, `/sys/`, `/proc/`,
   `/dev/`, `/root/`, `/boot/`. Allows `$HOME` symlinked to `/data`
-  (common on workstations).
+  (common on local machines).
 
 No user-visible behaviour change for the happy path.
 
@@ -6079,7 +6580,7 @@ writes land on `/data` instead of the home SSD.
   (`_sanitize_reason_for_markdown` preimage) and the concurrency
   contract (FileLock 5s, no-false-success).
 - **Postgres tablespace `data_ssd`** pointing to
-  `/data/postgres-mindmem`. The workspace config template
+  a dedicated data directory. The workspace config template
   (`mind-mem.json`) can now carry `recall.provider = "postgres"`
   with the tablespace name recorded for reproducibility.
 
@@ -6236,7 +6737,7 @@ post-release audit. No behavioural breaks for users already on 3.4.0.
 
 ### Audit provenance
 
-Pre-release: 2-agent audit (code-reviewer + security-reviewer).
+Pre-release: multi-reviewer audit (code review + security review).
 Post-release: an independent review caught the 4 issues above.
 
 ## 3.4.0 (2026-04-22)
@@ -6271,7 +6772,7 @@ are opt-in via ``--v34-features`` flag in the LoCoMo harness.
   tampered metadata from the returned copy so downstream consumers
   can't act on a fake anchor.
 
-### Security — fixes from 2-agent audit
+### Security — fixes from multi-reviewer audit
 
 Both CRITICAL + all HIGH findings from the pre-release security audit
 are resolved in this release:
@@ -6782,7 +7283,7 @@ prep.** All 16 matrix jobs (Linux/macOS/Windows × Python
   text and the env-var opt-out semantics. Skipped on Windows
   (validate.sh requires bash).
 - **`docs/v3.2.0-mcp-decomposition-plan.md`** — full migration
-  plan for §1.2 of `AUDIT_FINDINGS_FOR_CLAUDE.md`. mcp_server.py
+  plan for §1.2 of `AUDIT_FINDINGS.md`. mcp_server.py
   (4,604 LOC, 57 tools, 8 resources) decomposes into 14 tool
   modules + 8 resource modules + 6 infra modules. Per-PR
   migration order with backward-compat shim removed in v4.0.
@@ -7434,7 +7935,7 @@ These remain on the roadmap under v2.1.0 and ship when the training infrastructu
 
 ### Deferred to future releases
 - MIND-compiled hot paths (BM25F / SHA3-512 / vector / RRF kernels) — requires `mindc` toolchain
-- TurboQuant-compressed prefix cache — requires `mind-inference`
+- TurboQuant-compressed prefix cache — requires the inference project
 - Optional ledger anchoring (Ethereum L2 / similar) + `anchor_history` MCP tool
 
 ### Changed

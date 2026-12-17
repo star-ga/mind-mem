@@ -5,17 +5,17 @@
 > compiler reaches Rust-independence**, at which point mind-mem's core is ported
 > to pure MIND (mic@3 + MAP evidence chain + federation) and *these* phases land
 > on that substrate. Do not treat any checkbox here as scheduled work; do not
-> cite any held/unpublished benchmark number from this doc. Companion brief:
+> cite any held/unpublished benchmark number from this doc. Companion document:
 > `docs/AGENTIC-MEMORY-SOTA.md` (P1–P7 + refused-trap list).
 
-## Concerns to clear before any implementation session
+## Preconditions before any implementation
 
 1. **Stale ROADMAP checkboxes — verify against the tree first.** Several "open"
    items already ship: `token rotation` + `N-08`/`T-007` (claimed shipped
-   v4.0.15 per `CLAUDE.md`); `granularity_align.py` + `block_maturity.py` exist
+   v4.0.15 per `PROJECT.md`); `granularity_align.py` + `block_maturity.py` exist
    in `src/mind_mem/` despite Group H listing them open; H.1 "fuse
    `KnowledgeGraph.neighbors()` into recall" is substantially `kg_fusion.py`
-   (shipped K.0, flag-gated OFF). **Phase 0 of every session = confirm the
+   (shipped K.0, flag-gated OFF). **Phase 0 of every phase = confirm the
    checkbox against the live module before writing code.** Do not re-implement
    shipped modules.
 2. **Real distinct open set ≈ 72 items** (ROADMAP.md has ~117 `- [ ]` lines but
@@ -116,4 +116,4 @@ continuity (P3) · negative memory (P3) · repo-speed validity (P4) · auditable
 self-repair (P5) · grounded cited answers (P6) · procedural memory w/ verified
 success rates (P7) · frictionless + fast (P8). Recall-benchmark *rank* is
 explicitly NOT a phase goal — the repro harness (P2) makes numbers honest; chasing
-rank waits for the pure-MIND + mind-lab stage.
+rank waits for the pure-MIND + the research cluster stage.

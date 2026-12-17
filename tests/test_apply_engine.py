@@ -20,7 +20,7 @@ from mind_mem.apply_engine import (
     check_preconditions,
     compute_fingerprint,
     create_snapshot,
-    restore_snapshot,
+    rewind_snapshot,
     rollback,
     validate_proposal,
 )
@@ -172,7 +172,7 @@ class TestSnapshotRollback(unittest.TestCase):
             self.assertTrue(os.path.exists(rogue_file))
 
             # Restore snapshot
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             # Rogue file must be gone (true atomic rollback)
             self.assertFalse(os.path.exists(rogue_file))
@@ -193,7 +193,7 @@ class TestSnapshotRollback(unittest.TestCase):
             with open(original, "w", encoding="utf-8") as f:
                 f.write("corrupted content")
 
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             with open(original, encoding="utf-8") as f:
                 self.assertEqual(f.read(), "original content")
@@ -242,7 +242,7 @@ class TestSnapshotRollbackSymlinkedWorkspace(unittest.TestCase):
             with open(rogue_path, "w", encoding="utf-8") as f:
                 f.write("rogue\n")
 
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             self.assertTrue(os.path.exists(decisions_path), "DECISIONS.md must survive: it is in the manifest")
             self.assertTrue(os.path.exists(sidecar_path), "CUSTOM.md must survive: it is in cleanup_inventory")
@@ -298,7 +298,7 @@ class TestSnapshotIntelligenceRestore(unittest.TestCase):
             with open(signals, "w", encoding="utf-8") as f:
                 f.write("mutated signals")
 
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             with open(signals, encoding="utf-8") as f:
                 self.assertEqual(f.read(), "original signals")
@@ -810,7 +810,7 @@ class TestMinimalSnapshot(unittest.TestCase):
             with open(decisions_path, "w", encoding="utf-8") as f:
                 f.write("[D-001]\nStatement: Mutated\nStatus: active\n")
 
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             self.assertTrue(os.path.exists(sidecar_path), "Rollback deleted unrelated preexisting file")
             with open(sidecar_path, encoding="utf-8") as f:
@@ -1001,16 +1001,16 @@ class TestRollbackStatusSync(unittest.TestCase):
 
     def test_rollback_marks_proposal_rolled_back(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
+            from _applied_state import applied_snapshot
+
             from mind_mem.init_workspace import init
 
             init(ws)
-
             proposal_path = os.path.join(ws, "intelligence", "proposed", "DECISIONS_PROPOSED.md")
             with open(proposal_path, "w", encoding="utf-8") as f:
                 f.write("[P-20260217-001]\nProposalId: P-20260217-001\nType: edit\nTargetBlock: D-20260217-001\nStatus: applied\n")
-
             receipt_ts = "20260217-120010"
-            snap_dir = create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"])
+            snap_dir = applied_snapshot(create_snapshot(ws, receipt_ts, files_touched=["decisions/DECISIONS.md"]))
             receipt_path = os.path.join(snap_dir, "APPLY_RECEIPT.md")
             with open(receipt_path, "w", encoding="utf-8") as f:
                 f.write(f"[AR-{receipt_ts}]\nProposal: P-20260217-001\nResult: applied\n")
@@ -1091,7 +1091,7 @@ class TestManifestRestore(unittest.TestCase):
             with open(os.path.join(ws, "decisions", "DECISIONS.md"), "w", encoding="utf-8") as f:
                 f.write("CORRUPTED")
 
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             with open(os.path.join(ws, "decisions", "DECISIONS.md"), encoding="utf-8") as f:
                 self.assertEqual(f.read(), original)
@@ -1113,7 +1113,7 @@ class TestManifestRestore(unittest.TestCase):
                 f.write("rogue file\n")
             self.assertTrue(os.path.exists(rogue))
 
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             self.assertFalse(os.path.exists(rogue))
 
@@ -1144,7 +1144,7 @@ class TestLegacySnapshotRestore(unittest.TestCase):
                 f.write("CORRUPTED")
 
             # Restore should still work via legacy path
-            restore_snapshot(ws, snap_dir)
+            rewind_snapshot(ws, snap_dir)
 
             with open(os.path.join(ws, "decisions", "DECISIONS.md"), encoding="utf-8") as f:
                 self.assertEqual(f.read(), original)

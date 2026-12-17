@@ -16,7 +16,7 @@ gets 100% on `eval_harness.py` and < 90% here, it memorised instead of
 learned — corpus needs more paraphrase diversity, not more density.
 
 Usage:
-    MM_FULLFT_DIR=/data/checkpoints/mm-workspace/full-ft \\
+    MM_FULLFT_DIR=/path/to/full-ft \\
         python3 train/eval_holdout.py
 
 Returns 0 on pass (≥ 90% per group + ≥ 90% overall), 1 otherwise.

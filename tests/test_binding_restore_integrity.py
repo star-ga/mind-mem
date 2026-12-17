@@ -39,7 +39,7 @@ from mind_mem.apply_engine import (
     apply_proposal,
     compute_fingerprint,
     create_snapshot,
-    restore_snapshot,
+    rewind_snapshot,
     rollback,
 )
 from mind_mem.backup_restore import backup_workspace, restore_workspace
@@ -230,7 +230,7 @@ class TestRestoreKeepsLiveConfig:
             snap = create_snapshot(ws, "20261008-000000")
             assert os.path.isfile(os.path.join(snap, "mind-mem.json")), "positive control: the snapshot holds a config"
             os.remove(cfg)
-            restore_snapshot(ws, snap)
+            rewind_snapshot(ws, snap)
             assert not os.path.exists(cfg), "the snapshot's config must not land where no live config was"
         finally:
             evict_gate(ws)
@@ -255,7 +255,7 @@ def staged_ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     fingerprint = compute_fingerprint({"Type": "edit", "TargetBlock": TARGET_ID, "Ops": ops})
     _write(
         os.path.join(ws, PROPOSED),
-        f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nType: edit\nTargetBlock: {TARGET_ID}\n"
+        f"\n[{PROPOSAL_ID}]\nProposalId: {PROPOSAL_ID}\nProposedBy: test-proposer\nType: edit\nTargetBlock: {TARGET_ID}\n"
         f"Risk: low\nStatus: staged\nEvidence:\n- fixture\nRollback: restore the snapshot\n"
         f"Fingerprint: {fingerprint}\nOps:\n- op: set_status\n  file: {DECISION_FILE}\n"
         f"  target: {TARGET_ID}\n  status: superseded\n",

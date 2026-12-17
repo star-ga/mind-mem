@@ -10,7 +10,7 @@ Memory budget on 10GB 3080:
   KV cache + activations: ~3-5 GB
   Total estimated:      ~6-8 GB  (fits with grad checkpointing)
 
-Output: LoRA adapter at /data/checkpoints/mm-workspace/lora-v4.1.0/
+Output: LoRA adapter in OUTPUT_DIR (below).
 """
 from __future__ import annotations
 

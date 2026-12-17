@@ -139,7 +139,7 @@ from scripts.alignment_authorities import (  # noqa: E402  (path shim above must
 # document are records, not claims about now -- ``_is_historical_file`` decides
 # (``cmt._is_historical`` plus the underscore-separator case it misses), so
 # this gate and the tool-count gate excuse the same files for the same reason.
-_DOC_SURFACES = ("README.md", "CLAUDE.md", "docs/**/*.md", "train/**/*.md")
+_DOC_SURFACES = ("README.md", "PROJECT.md", "docs/**/*.md", "train/**/*.md")
 
 # A bare ``=======`` is valid Markdown (the setext heading underline), so the
 # gate only treats it as a merge marker while it is between conflict arms.
@@ -476,7 +476,7 @@ def _record_scopes(lines: list[str]) -> list[bool]:
     """For each line, whether it sits inside a release-record scope.
 
     Two scopes can open a record: the nearest preceding markdown heading, and
-    the first line of the paragraph the claim is in (CLAUDE.md writes its
+    the first line of the paragraph the claim is in (PROJECT.md writes its
     release history as bare paragraphs opening ``**v4.1.1** (released
     ...)``, under a generic ``## Overview``). Either qualifies only when it
     OPENS with the version -- see ``_RECORD_HEADER``.

@@ -164,7 +164,7 @@ matching pipeline configs in the README.
 ## Production usage at STARGA
 
 MIND-Mem is the daily-driver memory layer across STARGA's active
-projects, including `mind`, `mindlang.dev`, `mind-inference`, and
+projects, including `mind`, `mindlang.dev`, the inference project, and
 `arch-mind`. Used internally for cross-session recall,
 contradiction detection, and audit-grade rationale chains during
 agent-driven development.

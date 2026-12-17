@@ -63,7 +63,7 @@ from mind_mem.bench.longmemeval_suite import SuiteResult, stratified_sample, wri
 
 DEFAULT_DATA_PATH = "benchmarks/.cache/locomo.json"
 
-#: Prior LoCoMo figures recorded in the repo (CLAUDE.md): LLM-judge
+#: Prior LoCoMo figures recorded in the repo (PROJECT.md): LLM-judge
 #: answer-quality scores — a different metric than retrieval recall, measured
 #: by an external judge, not by this harness. Named here only to disclose that
 #: they are NOT the numbers this harness produces.

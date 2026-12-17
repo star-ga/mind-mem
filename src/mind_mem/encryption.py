@@ -52,6 +52,7 @@ import struct
 import tempfile
 from typing import TYPE_CHECKING
 
+from .apply_restore_record import file_lock
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 
@@ -146,6 +147,19 @@ def _write_key_material(path: str, data: bytes) -> None:
             pass
         raise
     _fsync_dir(directory)
+
+
+def _replace_corpus_file(path: str, data: bytes) -> None:
+    """Replace the corpus file *path* with *data* through a same-folder temp file and ``os.replace`` (caller holds its lock)."""
+    fd, tmp_path = tempfile.mkstemp(prefix=".enc-", suffix=".tmp", dir=os.path.dirname(path) or ".")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.replace(tmp_path, path)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 
 
 # File header magic bytes
@@ -567,13 +581,9 @@ class EncryptionManager:
         return _xor_bytes(ciphertext, ks)
 
     def encrypt_file(self, file_path: str) -> None:
-        """Encrypt a file in-place.
-
-        Args:
-            file_path: Path to the file to encrypt.
-        """
+        """Encrypt the file *file_path* in place (temp file and ``os.replace`` under its lock: a crash leaves either version)."""
         resolved = os.path.realpath(file_path)
-        with FileLock(resolved):
+        with file_lock(resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES)
             with open(resolved, "rb") as f:
                 plaintext = f.read()
@@ -590,22 +600,13 @@ class EncryptionManager:
             if has_magic(plaintext):
                 return
 
-            encrypted = self.encrypt(plaintext)
-            with open(resolved, "wb") as f:
-                f.write(encrypted)
+            _replace_corpus_file(resolved, self.encrypt(plaintext))
 
         _log.info("file_encrypted", path=file_path)
         metrics.inc("files_encrypted")
 
     def decrypt_file(self, file_path: str) -> bytes:
-        """Decrypt a file, returning plaintext without modifying the file.
-
-        Args:
-            file_path: Path to the encrypted file.
-
-        Returns:
-            Decrypted content.
-        """
+        """Return the plaintext of the file *file_path* without modifying it."""
         _reject_oversized_file(file_path, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
         with open(file_path, "rb") as f:
             data = f.read()
@@ -616,13 +617,9 @@ class EncryptionManager:
         return self.decrypt(data)
 
     def decrypt_file_in_place(self, file_path: str) -> None:
-        """Decrypt a file and write plaintext back.
-
-        Args:
-            file_path: Path to the encrypted file.
-        """
+        """Decrypt the file *file_path* in place (temp file and ``os.replace`` under its lock)."""
         resolved = os.path.realpath(file_path)
-        with FileLock(resolved):
+        with file_lock(resolved):
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
             with open(resolved, "rb") as f:
                 data = f.read()
@@ -630,22 +627,13 @@ class EncryptionManager:
             if not has_magic(data):
                 return  # Not encrypted
 
-            plaintext = self.decrypt(data)
-            with open(resolved, "wb") as f:
-                f.write(plaintext)
+            _replace_corpus_file(resolved, self.decrypt(data))
 
         _log.info("file_decrypted", path=file_path)
         metrics.inc("files_decrypted")
 
     def is_encrypted(self, file_path: str) -> bool:
-        """Check if a file is encrypted.
-
-        Args:
-            file_path: Path to check.
-
-        Returns:
-            True if file has the mind-mem encryption header.
-        """
+        """Whether the file *file_path* starts with the mind-mem encryption header."""
         try:
             with open(file_path, "rb") as f:
                 header = f.read(len(_MAGIC))

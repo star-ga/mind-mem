@@ -36,7 +36,7 @@ jobs:
           wc -c /tmp/pr.diff /tmp/pr.log
       - name: Review and leak check
         run: |
-          # The model review runs through the review CLI on the subscription token; there is no paid-API path.
+          # The model review runs through the review command on the review token; there is no metered-API path.
           # Without the token the review is reported as unavailable and the leak check alone decides the job.
           if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then npm install -g --silent @anthropic-ai/claude-code@2.1.311; fi
           # The checker runs from the base branch once it exists there, so a PR cannot weaken its own check.

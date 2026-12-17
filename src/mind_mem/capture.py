@@ -21,8 +21,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import datetime as _dt
 import hashlib
+import json
 import os
 import re
 from collections.abc import Mapping
@@ -30,7 +30,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from .block_provenance import PROVENANCE_FIELDS, clean_provenance_value
-from .enums import INITIAL_STATUS, IngestTier
+from .capture_block import SignalLanding, _one_line, _signal_block, _signal_status, landing_reply  # noqa: F401
+from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 
@@ -49,6 +50,8 @@ _log = get_logger("capture")
 #: counter needs, and leaves the file's own lock to the writer that actually
 #: touches the bytes.
 _DERIVE_LOCK_SUFFIX = ".capture"
+#: Seconds a writer waits for the id lock of a day: long enough for many writers queued behind one another.
+_DERIVE_LOCK_WAIT = 60.0
 
 
 # ---------------------------------------------------------------------------
@@ -197,20 +200,19 @@ def find_today_log(workspace: str) -> tuple[str | None, str]:
 
 
 def find_all_logs(workspace: str, days: int = 7) -> list[tuple[str, str]]:
-    """Find recent daily log files for batch scanning."""
+    """Find recent daily log files for batch scanning. Only a missing ``memory`` folder gives none: every other error raises."""
+    try:
+        with os.scandir(os.path.join(workspace, "memory")) as entries:
+            files = {entry.name: entry.path for entry in entries if entry.is_file()}
+    except FileNotFoundError:
+        return []
     logs: list[tuple[str, str]] = []
-    memory_dir = os.path.join(workspace, "memory")
-    if not os.path.isdir(memory_dir):
-        return logs
-
     cutoff = datetime.now()
-    for i in range(days):
+    for _ in range(days):
         date = cutoff.strftime("%Y-%m-%d")
-        path = os.path.join(memory_dir, f"{date}.md")
-        if os.path.isfile(path):
-            logs.append((path, date))
+        if f"{date}.md" in files:
+            logs.append((files[f"{date}.md"], date))
         cutoff = cutoff - timedelta(days=1)
-
     return logs
 
 
@@ -266,95 +268,10 @@ def _classify_coding_type(text: str) -> str | None:
         return None
 
 
-def _signal_status() -> str:
-    """The one status a captured signal may carry.
+def _store_day_index(store: Any, today_compact: str, counter: int) -> tuple[dict[str, str], int]:
+    """``{ContentHash: id}`` of today's blocks the store holds from *counter* on, and the next id.
 
-    Read off :data:`~mind_mem.enums.INITIAL_STATUS` rather than spelled as
-    a literal, for the same reason ``intel_scan._finding_status`` is: the
-    tier table is the only place a status is decided, and
-    :func:`~mind_mem.admission.require_admission` refuses an
-    ``AUTO_CAPTURE`` receipt carrying anything else — so a literal here
-    would be a second definition free to drift, and its only possible
-    destination is a refused write.
-    """
-    status = INITIAL_STATUS[IngestTier.AUTO_CAPTURE]
-    if status is None:  # pragma: no cover — pinned by test_capture_governed_signals
-        raise RuntimeError("IngestTier.AUTO_CAPTURE has no INITIAL_STATUS row; captured signals cannot be stamped")
-    return status.value
-
-
-def _one_line(value: str) -> str:
-    """Flatten a value onto the single line its field occupies.
-
-    ``mcp/tools/governance._recent_statements`` compares a candidate
-    proposal against the stored ``Excerpt``, and its docstring pins the
-    stored form as "truncated to 500 chars with newlines collapsed" — so
-    this collapsing is part of that reader's contract, not cosmetics.
-    Escaping a value so it cannot break out of its block is a separate
-    job, and belongs to ``block_store._neutralise_value``, which every
-    write through the store passes through.
-    """
-    return value.replace("\n", " ").replace("\r", "")
-
-
-def _signal_block(sig: dict, sig_id: str, date_str: str) -> dict[str, Any]:
-    """The governed block form of one captured signal.
-
-    Built entirely before any scope opens and before any byte lands, so a
-    value this refuses — ``clean_provenance_value`` raises on a
-    vocabulary-bound field — aborts the batch with nothing written. That
-    ordering used to be a separate pre-validation loop above the file
-    open; it is now a property of building the blocks first.
-    """
-    block: dict[str, Any] = {
-        "_id": sig_id,
-        "Date": date_str,
-        # Full UTC instant beside the day. ``Date:`` is day-granular, so a
-        # reader can only place the block at 00:00 of its day, which makes
-        # it look up to 24h older than it is — the recency window in
-        # mcp/tools/governance.py then has an effective retention of
-        # (24h - time-of-day of the write) and silently under-fires.
-        "Captured": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
-        "Type": f"auto-capture-{sig['type']}",
-        "Source": f"memory/{date_str}.md:{sig['line']}",
-        "Confidence": sig.get("confidence", "medium"),
-        "Priority": sig.get("priority", "P2"),
-        "Status": _signal_status(),
-        "Excerpt": _one_line(str(sig["text"])[:500]),
-    }
-    if sig.get("content_hash"):
-        block["ContentHash"] = sig["content_hash"]
-
-    structure = sig.get("structure") or {}
-    if structure.get("subject"):
-        block["Subject"] = _one_line(str(structure["subject"]))
-    if structure.get("object"):
-        block["Object"] = _one_line(str(structure["object"]))
-    if structure.get("tags"):
-        block["Tags"] = ", ".join(str(tag) for tag in structure["tags"])
-    if structure.get("rationale"):
-        block["Rationale"] = _one_line(str(structure["rationale"]))
-
-    # Provenance fields (Group E + T-001 ContentSource) — optional, written
-    # only when the caller attached them (e.g. propose_update).
-    provenance = sig.get("provenance") or {}
-    for prov_param, prov_field in PROVENANCE_FIELDS.items():
-        prov_val = provenance.get(prov_param)
-        if not prov_val:
-            continue
-        prov_clean = clean_provenance_value(prov_param, str(prov_val))
-        if prov_clean:
-            block[prov_field] = prov_clean
-
-    prefix = "D-" if sig["type"] == "decision" else "T-"
-    block["Action"] = f"Review and formalize as {prefix} block if warranted"
-    return block
-
-
-def _store_day_run(store: Any, today_compact: str, counter: int) -> tuple[set[str], int]:
-    """Hashes of today's blocks the store holds from *counter* on, and the next id after them.
-
-    The Markdown backend returns ``(set(), counter)`` without a store call:
+    The Markdown backend returns ``({}, counter)`` without a store call:
     there the file already holds every block. Elsewhere the contiguous run
     of taken ids is read, so their ``ContentHash`` values join the dedup
     set. A block beyond a gap in that run is not read: it keeps its id,
@@ -363,62 +280,87 @@ def _store_day_run(store: Any, today_compact: str, counter: int) -> tuple[set[st
     from .block_store import MarkdownBlockStore
 
     if isinstance(store, MarkdownBlockStore):
-        return set(), counter
-    hashes: set[str] = set()
+        return {}, counter
+    found: dict[str, str] = {}
     n = counter
     while n < 1000:
-        block = store.get_by_id(f"SIG-{today_compact}-{n:03d}")
+        sig_id = f"SIG-{today_compact}-{n:03d}"
+        block = store.get_by_id(sig_id)
         if block is None:
             break
         if block.get("ContentHash"):
-            hashes.add(str(block["ContentHash"]))
+            found.setdefault(str(block["ContentHash"]), sig_id)
         n += 1
-    return hashes, n
+    return found, n
+
+
+def _store_day_run(store: Any, today_compact: str, counter: int) -> tuple[set[str], int]:
+    """Hashes of today's blocks the store holds from *counter* on, and the next id after them."""
+    found, n = _store_day_index(store, today_compact, counter)
+    return set(found), n
 
 
 def _free_signal_ids(store: Any, today_compact: str, counter: int, wanted: int) -> list[str]:
-    """Return up to *wanted* unused ``SIG-<today>-NNN`` ids, counting from *counter*.
+    """Return *wanted* unused ``SIG-<today>-NNN`` ids, counting from *counter*.
 
     *counter* comes from ``intelligence/SIGNALS.md``, which is the whole
-    corpus only for the Markdown backend. Any other backend (Postgres) is
-    asked id by id, because ``write_block`` replaces an existing block: a
-    reused id silently destroys the signal written before it. An exhausted
-    day returns fewer ids than asked, never a taken one.
+    corpus only for the Markdown backend; any other backend (Postgres) is
+    asked id by id. The write is create-only (:func:`land_signals`), so an
+    id taken after this probe is refused there, never replaced.
 
-    The probe and the write are separate store calls. They are serialized
-    only by the ``FileLock`` that ``append_signals`` holds on this
-    workspace's ``SIGNALS.md``, so callers that share the workspace path
-    on one host cannot pick the same id.
-    deferred: would use an insert-if-absent write on the store, stubbed
-    because the ``BlockStore`` protocol has only persist-or-replace —
-    upgrade path: add a create-only write and use it here, which also
-    covers writers on other hosts that share one Postgres database.
+    Raises :class:`~mind_mem.block_create.IdSpaceExhausted` when the day has
+    fewer than *wanted* free ids (at most 999): a signal is never left out
+    while the call reports success.
     """
+    import itertools
+
+    from .block_create import IdSpaceExhausted
     from .block_store import MarkdownBlockStore
 
     candidates = (f"SIG-{today_compact}-{n:03d}" for n in range(counter, 1000))
     if isinstance(store, MarkdownBlockStore):
-        return [sig_id for _, sig_id in zip(range(wanted), candidates)]
-    # shortcut: one get_by_id per probed id (O(signals already landed today)
-    # queries); upgrade to a single prefix query on the store when days
-    # routinely carry hundreds of signals.
-    free: list[str] = []
-    for sig_id in candidates:
-        if len(free) == wanted:
-            break
-        if store.get_by_id(sig_id) is None:
-            free.append(sig_id)
+        free = [sig_id for _, sig_id in zip(range(wanted), candidates)]
+    else:  # shortcut: one get_by_id per probed id; upgrade to one prefix query when days carry hundreds
+        free = list(itertools.islice((sig_id for sig_id in candidates if store.get_by_id(sig_id) is None), wanted))
+    if len(free) < wanted:
+        raise IdSpaceExhausted(f"SIG-{today_compact}: {wanted} new signal id(s) needed, {len(free)} free of 999; not written")
     return free
 
 
-def append_signals(
+def signal_key(sig: dict) -> str:
+    """The identity of a proposal: its text, and the rationale, tags and confidence that go with it.
+
+    A bare text keeps the plain :func:`content_hash`, so earlier stores match. The structured form is a JSON array."""
+    structure = sig.get("structure") or {}
+    rationale = str(structure.get("rationale") or "")
+    tags = [str(tag) for tag in structure.get("tags") or []]
+    if not rationale:
+        return content_hash(sig["text"])
+    extra = [str(sig.get(key, "")) for key in ("confidence", "type")]
+    return content_hash(json.dumps(["signal-v2", str(sig["text"]), rationale, tags, *extra]))  # a JSON array: no boundary moves
+
+
+def _hash_index(text: str) -> dict[str, str]:
+    """``{ContentHash: SIG id}`` for the blocks of *text* (the SIGNALS.md file)."""
+    out: dict[str, str] = {}
+    current = ""
+    for line in text.splitlines():
+        found = re.match(r"\[(SIG-\d{8}-\d{3})\]", line)
+        if found:
+            current = found.group(1)
+        elif line.startswith("ContentHash: "):
+            out.setdefault(line[len("ContentHash: ") :].strip(), current)
+    return out
+
+
+def land_signals(
     workspace: str,
     signals: list[dict],
     date_str: str,
     *,
     provenance: Mapping[str, object] | None = None,
-) -> int:
-    """Land captured signals as governed ``SIG-`` blocks. Returns the count.
+) -> SignalLanding:
+    """Land captured signals as governed ``SIG-`` blocks. Returns a :class:`SignalLanding`.
 
     Every signal goes through ``BlockStore.write_block`` inside one
     :meth:`~mind_mem.governance_gate.GovernanceGate.admit_batch` scope at
@@ -472,91 +414,108 @@ def append_signals(
     paying a whole-corpus parse per call (measured 0.25 s for ``get_all``
     against 0.005 s for the file read on a 2,750-block workspace, on a
     path that includes the ``observe_signal`` MCP tool).
+
+    **Ids are claimed, not assumed.** Each block is written with
+    :func:`~mind_mem.block_create.create_block`, which stores a block only
+    when its id is free. The counter is read from the file and the store, but
+    another writer (a second workspace folder on the same Postgres database,
+    another host) can take an id between that read and the write; the write
+    then fails, the round ends and the signals not yet landed are planned
+    again from a fresh read. No stored signal is replaced, and every landed
+    block is read back by its id before the call returns.
+
+    **Retries are told apart from new content.** A signal whose :func:`signal_key` is already
+    stored lands nothing and is reported in ``SignalLanding.duplicates`` with the id that holds
+    it. A signal that shares only its opening words with a stored one is a new signal.
     """
     signals_path = os.path.join(workspace, "intelligence", "SIGNALS.md")
-    if not os.path.isfile(signals_path):
-        return 0
+    try:  # no SIGNALS.md: nothing lands; every other stat error reaches the caller
+        os.stat(signals_path)
+    except FileNotFoundError:
+        return SignalLanding()
 
-    with FileLock(signals_path + _DERIVE_LOCK_SUFFIX):
-        # Check existing signals to avoid duplicates via content hash
-        with open(signals_path, "r", encoding="utf-8") as f:
-            existing = f.read()
+    from .block_create import land_batch
+    from .governance_gate import get_gate
+    from .storage import get_block_store
 
-        # Find next signal ID — filter by today's date to avoid cross-date max
-        existing_ids = re.findall(r"\[SIG-(\d{8}-\d{3})\]", existing)
-        today_compact = date_str.replace("-", "")
-        today_ids = [eid for eid in existing_ids if eid.startswith(today_compact)]
-        if today_ids:
-            counter = max(int(eid[9:]) for eid in today_ids) + 1
-        else:
-            counter = 1
-
-        from .governance_gate import get_gate
-        from .storage import get_block_store
-
-        # Built before the scope opens: a store that cannot be constructed
+    today_compact = date_str.replace("-", "")
+    duplicates: list[tuple[str, str]] = []
+    planned_text: list[str] = []
+    # shortcut: the id walk under this lock reads once per stored id of the day (0.2 s at 240);
+    # upgrade to one prefix query when days carry thousands.
+    with FileLock(signals_path + _DERIVE_LOCK_SUFFIX, timeout=_DERIVE_LOCK_WAIT):
+        # Built before any scope opens: a store that cannot be constructed
         # must not leave an authorisation record behind for a write that
         # never happened.
         store = get_block_store(workspace)
 
-        # Build set of existing content hashes for O(1) lookup. A store the
-        # file does not mirror adds the hashes of the run of today's blocks
-        # it holds from the counter on, so a same-day repeat is skipped
-        # instead of taking a fresh id each time.
-        existing_hashes = set(re.findall(r"ContentHash: ([a-f0-9]+)", existing))
-        day_hashes, counter = _store_day_run(store, today_compact, counter)
-        existing_hashes |= day_hashes
-
-        new_signals = []
-        for sig in signals:
-            sig_hash = content_hash(sig["text"])
-            # Skip if content hash already exists, or fallback substring match
-            if sig_hash in existing_hashes or sig["text"][:100] in existing:
-                continue
-            sig["content_hash"] = sig_hash
-            new_signals.append(sig)
-
-        if not new_signals:
-            return 0
-
-        # Cap at 999 signals per day to keep the ``SIG-YYYYMMDD-###`` id
-        # format. The blocks are built first so the batch names exactly the
-        # ids it will write — a receipt that covers an id no one writes is
-        # noise, and one that misses an id refuses that write.
-        ids = _free_signal_ids(store, today_compact, counter, len(new_signals))
-        blocks = [_signal_block(sig, sig_id, date_str) for sig, sig_id in zip(new_signals, ids)]
-        if not blocks:
-            return 0
-        # Bind the gate's side mapping to the payload that will actually be
-        # persisted. Otherwise required provenance can pass the gate while
-        # _signal_block emits no corresponding fields.
-        if provenance:
-            for block in blocks:
+        def plan(pending: Any) -> list[tuple[dict, dict[str, Any]]]:
+            # Re-read on every round: a writer that took an id since the last
+            # round has also moved the counter and may have stored a repeat.
+            with open(signals_path, "r", encoding="utf-8") as f:
+                existing = f.read()
+            today_ids = [eid for eid in re.findall(r"\[SIG-(\d{8}-\d{3})\]", existing) if eid.startswith(today_compact)]
+            counter = max((int(eid[9:]) for eid in today_ids), default=0) + 1
+            held = _hash_index(existing)
+            day_held, counter = _store_day_index(store, today_compact, counter)
+            held.update(day_held)
+            excerpts = set(re.findall(r"^Excerpt: (.*)$", existing, re.MULTILINE))
+            fresh: list[dict] = []
+            for sig in pending:
+                sig_hash = signal_key(sig)
+                plain = sig_hash == content_hash(sig["text"])
+                if sig_hash in held or (plain and _one_line(str(sig["text"])[:500]) in excerpts):
+                    if (sig_hash, held.get(sig_hash, "")) not in duplicates:
+                        duplicates.append((sig_hash, held.get(sig_hash, "")))
+                    continue
+                sig["content_hash"] = sig_hash
+                fresh.append(sig)
+            # At most 999 signals per day (``SIG-YYYYMMDD-###``); more raise IdSpaceExhausted.
+            ids = _free_signal_ids(store, today_compact, counter, len(fresh))
+            blocks = [_signal_block(sig, sig_id, date_str) for sig, sig_id in zip(fresh, ids)]
+            # Bind the gate's side mapping to the payload that will actually be
+            # persisted. Otherwise required provenance can pass the gate while
+            # _signal_block emits no corresponding fields.
+            for block in blocks if provenance else ():
                 for prov_param, prov_field in PROVENANCE_FIELDS.items():
-                    prov_val = provenance.get(prov_param, provenance.get(prov_field))
-                    if prov_val is None:
-                        continue
-                    prov_clean = clean_provenance_value(prov_param, prov_val)
+                    prov_val = provenance.get(prov_param, provenance.get(prov_field))  # type: ignore[union-attr]
+                    prov_clean = clean_provenance_value(prov_param, prov_val) if prov_val is not None else ""
                     if prov_clean:
                         block[prov_field] = prov_clean
+            planned_text[:] = [str(sig["text"]) for sig in fresh[: len(blocks)]]
+            return list(zip(fresh, blocks))
 
-        with get_gate(workspace).admit_batch(
-            action="WRITE",
-            batch_id=f"capture-{today_compact}",
-            block_ids=[str(block["_id"]) for block in blocks],
-            content="\n".join(sig["text"] for sig in new_signals),
-            tier=IngestTier.AUTO_CAPTURE,
-            actor="capture",
-            target_file=signals_path,
-            provenance=provenance,
-        ):
-            for block in blocks:
-                store.write_block(block)
+        def scope(ids: list[str]) -> Any:
+            return get_gate(workspace).admit_batch(
+                action="WRITE",
+                batch_id=f"capture-{today_compact}",
+                block_ids=ids,
+                content="\n".join(planned_text),
+                tier=IngestTier.AUTO_CAPTURE,
+                actor="capture",
+                target_file=signals_path,
+                provenance=provenance,
+            )
 
-    # The number of blocks that actually landed, not ``len(new_signals)``:
-    # the two differ once the daily cap bites, and the old return reported
-    # signals it had just dropped.
-    return len(blocks)
+        blocks = land_batch(store, signals, plan, scope, readback=(readback := dict[str, str]()))
+        digests = tuple((str(block["_id"]), readback[str(block["_id"])]) for block in blocks)
+    return SignalLanding(tuple(blocks), tuple(duplicates), digests)
+
+
+def append_signals(
+    workspace: str,
+    signals: list[dict],
+    date_str: str,
+    *,
+    provenance: Mapping[str, object] | None = None,
+) -> int:
+    """Land captured signals as governed ``SIG-`` blocks. Returns the count that landed.
+
+    See :func:`land_signals` for the ids, the dedup rule and the read-back.
+    """
+    # The number of blocks that actually landed, not ``len(signals)``: the two
+    # differ once the daily cap bites or a signal is already stored.
+    return len(land_signals(workspace, signals, date_str, provenance=provenance).landed)
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:

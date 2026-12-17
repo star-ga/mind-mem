@@ -55,10 +55,10 @@ SRC = REPO_ROOT / "src" / "mind_mem"
 BASELINE = REPO_ROOT / "scripts" / "reachability_baseline.txt"
 GATE_SCRIPT = REPO_ROOT / "scripts" / "check_reachable_modules.py"
 
-#: The four modules this lane owns. ``bootstrap_corpus`` is NOT here: it is
+#: The four modules this change owns. ``bootstrap_corpus`` is NOT here: it is
 #: wired, through the console script ``mind-mem-bootstrap``, and the tests for
 #: that live in ``test_bootstrap_corpus_wiring.py``.
-LANE_W_PARKED = ("governance_raft", "memory_mesh", "tenant_audit")
+PARKED_MODULES = ("governance_raft", "memory_mesh", "tenant_audit")
 
 #: Request-handling surfaces. ``tenant_audit``'s trigger is phrased against
 #: "the server surface", and these are it.
@@ -81,7 +81,7 @@ PEER_SECTIONS = ("memory_mesh", "federation", "mesh", "peers")
 
 
 def _load_gate() -> types.ModuleType:
-    spec = importlib.util.spec_from_file_location("_lane_w_reach_gate", GATE_SCRIPT)
+    spec = importlib.util.spec_from_file_location("_reach_gate_module", GATE_SCRIPT)
     assert spec is not None and spec.loader is not None, f"cannot load {GATE_SCRIPT}"
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -171,8 +171,8 @@ def test_the_baseline_register_is_readable_and_populated() -> None:
     """
     assert BASELINE.is_file(), f"the reachability register is gone: {BASELINE}"
     entries = _baseline()
-    assert len(entries) >= len(LANE_W_PARKED), f"register holds {len(entries)} entries: {sorted(entries)}"
-    for module in LANE_W_PARKED:
+    assert len(entries) >= len(PARKED_MODULES), f"register holds {len(entries)} entries: {sorted(entries)}"
+    for module in PARKED_MODULES:
         assert module in entries, f"{module} left the register without being wired or explained"
 
 
@@ -222,7 +222,7 @@ def test_the_trigger_parser_can_see_a_missing_note() -> None:
     assert parsed["other"] == ""
 
 
-@pytest.mark.parametrize("module", LANE_W_PARKED)
+@pytest.mark.parametrize("module", PARKED_MODULES)
 def test_a_parked_module_keeps_its_whole_public_api(module: str) -> None:
     """Gutting a parked module loses the capability as surely as deleting it."""
     loaded = importlib.import_module(f"mind_mem.{module}")
@@ -347,7 +347,7 @@ def test_the_entry_point_parser_and_import_scanner_both_work() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 4. Trigger predicates — one per parked module this lane owns
+# 4. Trigger predicates — one per parked module this change owns
 # ---------------------------------------------------------------------------
 
 # --- governance_raft: "a deployment config with >1 governance write endpoint"

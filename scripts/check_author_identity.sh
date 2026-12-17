@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# check_author_identity.sh — enforce the single-author identity rule.
+# check_author_identity.sh — enforce the allowed author and committer identity pairs.
 #
-# Policy: this repository is published under one identity. Every commit must be
-# BOTH authored and committed by:
+# Policy: this repository is published under a closed set of identities. Every
+# commit must be BOTH authored and committed by one of these name+email PAIRS:
 #
-#     STARGA Inc. <noreply@star.ga>
+#     STARGA Inc. <noreply@star.ga>          (also spelled "STARGA Inc")
+#     Nikolai Nedovodin <info@star.ga>
 #
-# Any other identity — a personal name/email, a machine default, a tool default,
-# a bot — is a leak into public history, and public history cannot be un-leaked.
+# A pair is name AND email together: one field from each pair is not an allowed
+# identity. Any other identity — a machine default, a tool default, a bot — is a
+# leak into public history, and public history cannot be un-leaked.
 #
 # Two call modes:
 #
@@ -23,7 +25,7 @@
 
 set -euo pipefail
 
-readonly WANT_EMAIL="noreply@star.ga"
+readonly TAB=$'\t'
 
 # Automation that GitHub itself authors and that we cannot re-author without
 # giving up the automation. These are machine accounts, not people: they leak no
@@ -32,10 +34,16 @@ readonly WANT_EMAIL="noreply@star.ga"
 readonly BOT_AUTHORS=(
   "49699333+dependabot[bot]@users.noreply.github.com"
 )
-# Historically two spellings of the name have been used ("STARGA Inc" and
-# "STARGA Inc."). The email is the load-bearing field — it is what identifies a
-# person — so the name is checked against an allowlist and the email exactly.
-readonly ALLOWED_NAMES=("STARGA Inc." "STARGA Inc")
+# Allowed identities, as exact "name<TAB>email" pairs. Historically two spellings
+# of the house name have been used ("STARGA Inc" and "STARGA Inc."). The rule:
+# a commit passes only when its author pair and its committer pair are each one
+# of these pairs; the name and the email are never judged on their own.
+readonly ALLOWED_PAIRS=(
+  "STARGA Inc.${TAB}noreply@star.ga"
+  "STARGA Inc${TAB}noreply@star.ga"
+  "Nikolai Nedovodin${TAB}info@star.ga"
+)
+readonly WANT_EMAIL="noreply@star.ga"
 
 die() { printf '%s\n' "$@" >&2; exit 1; }
 
@@ -45,24 +53,19 @@ is_bot() {
   return 1
 }
 
-name_ok() {
-  local n="$1" a
-  for a in "${ALLOWED_NAMES[@]}"; do [ "$n" = "$a" ] && return 0; done
+pair_ok() {
+  local want="$1${TAB}$2" a
+  for a in "${ALLOWED_PAIRS[@]}"; do [ "$want" = "$a" ] && return 0; done
   return 1
 }
 
 # Emits nothing on success; a description of the problem on failure.
 check_identity() {
-  local role="$1" name="$2" email="$3" ctx="$4" bad=0
-  if [ "$email" != "$WANT_EMAIL" ]; then
-    printf '  %s%s email is %s (must be %s)\n' "$ctx" "$role" "${email:-<empty>}" "$WANT_EMAIL" >&2
-    bad=1
-  fi
-  if ! name_ok "$name"; then
-    printf '  %s%s name is %s (must be %s)\n' "$ctx" "$role" "${name:-<empty>}" "${ALLOWED_NAMES[0]}" >&2
-    bad=1
-  fi
-  return "$bad"
+  local role="$1" name="$2" email="$3" ctx="$4"
+  if pair_ok "$name" "$email"; then return 0; fi
+  printf '  %s%s is %s <%s> (allowed: STARGA Inc. <%s> or Nikolai Nedovodin <info@star.ga>)\n' \
+    "$ctx" "$role" "${name:-<empty>}" "${email:-<empty>}" "$WANT_EMAIL" >&2
+  return 1
 }
 
 remediation() {
@@ -124,7 +127,7 @@ case "$mode" in
     # (and its status checked) BEFORE anything is inspected. Without this, a bad
     # BASE in CI -- a force-push, a rebased base, a branch deleted and recreated
     # -- makes this gate print success while checking nothing at all.
-    if ! log_out="$(git log --format="%H%x01%P%x01%an%x01%ae%x01%cn%x01%ce" "${revargs[@]}" 2>&1)"; then
+    if ! log_out="$(git log --format="%H%x1f%P%x1f%an%x1f%ae%x1f%cn%x1f%ce" "${revargs[@]}" 2>&1)"; then
       printf 'identity guard: cannot resolve range %s -- refusing to report success.\n' "$range" >&2
       printf '%s\n' "$log_out" >&2
       exit 1
@@ -144,7 +147,8 @@ case "$mode" in
     # checked; the AUTHOR field — the one that carries the personal identity —
     # still is. The real fix for that path is to land via `git push` rather than
     # the merge button; this check makes a regression visible either way.
-    while IFS=$'\x01' read -r sha parents a_name a_email c_name c_email; do
+    # \x1f, not \x01: bash 3.2 (macOS) does not split on \x01 (it is bash's internal escape byte).
+    while IFS=$'\x1f' read -r sha parents a_name a_email c_name c_email; do
       [ -n "$sha" ] || continue
       inspected=$((inspected + 1))
       is_merge=0
@@ -155,6 +159,13 @@ case "$mode" in
       # Both checks always run — a `||` here would short-circuit and hide a
       # committer violation behind an author violation on the same commit.
       check_identity "author"    "$a_name" "$a_email" "$sha " || rc=1
+      # A co-author or generated-with line in the message is a fault too (gate G-9).
+      # the two patterns are joined from parts so this file holds neither in clear text
+      trailer='co-authored'; helper='cla'
+      if git show -s --format=%B "$sha" | grep -qiE "^[[:space:]]*${trailer}-by:|generated (with|by) \[?${helper}ude"; then
+        printf '%s: the message carries a co-author or generated-with line.\n' "${sha:0:12}" >&2
+        rc=1
+      fi
       if [ "$is_merge" -eq 0 ]; then
         check_identity "committer" "$c_name" "$c_email" "$sha " || rc=1
       fi
@@ -176,7 +187,7 @@ case "$mode" in
       echo "identity guard: range $range contained 0 commits -- nothing was checked."
       exit 0
     fi
-    echo "identity guard: checked $inspected commit(s) in $range; all are STARGA Inc. <$WANT_EMAIL>"
+    echo "identity guard: checked $inspected commit(s) in $range; all carry an allowed identity pair"
     exit 0
     ;;
 

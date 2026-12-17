@@ -26,11 +26,13 @@ if TYPE_CHECKING:
 
 from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
+from .block_create import undo_landing_on_error
 from .block_provenance import extract_provenance
-from .block_store import (  # noqa: F401  (BlockStoreError re-exported for convenience)
-    BlockStoreError,
-    resolve_snapshot_target,
-)
+from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
+from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
+from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
+from .undo_journal_pg import ensure as ensure_undo_journal
+from .write_version import note_clock
 
 _log = logging.getLogger("mind_mem.block_store_postgres")
 
@@ -356,13 +358,7 @@ def _ddl(schema: str) -> Any:
         # silently rolls back the DELETE (psycopg3 aborts a transaction on
         # any failed statement). delete_block() also guards the INSERT with
         # a SAVEPOINT for defence-in-depth on legacy schemas.
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.deleted_blocks ("
-            "    block_id    TEXT PRIMARY KEY,"
-            "    content     TEXT NOT NULL DEFAULT '',"
-            "    deleted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()"
-            ")"
-        ).format(s=s),
+        deleted_blocks_ddl(s),  # keyed by (block_id, deleted_at): every deletion of an id is kept
     ]
     return pgsql.SQL(";\n").join(stmts)
 
@@ -760,7 +756,7 @@ def _block_to_row(block: dict[str, Any]) -> tuple[str, str, str, str]:
 # ─── Main class ───────────────────────────────────────────────────────────────
 
 
-class PostgresBlockStore:
+class PostgresBlockStore(PostgresCreateMixin):
     """BlockStore implementation backed by PostgreSQL 14+.
 
     Thread-safe: uses ``psycopg_pool.ConnectionPool`` which serialises
@@ -940,16 +936,14 @@ class PostgresBlockStore:
             pool = self._get_pool()
             try:
                 with pool.connection() as conn:
-                    # DDL wants autocommit, but this connection is POOLED and goes
-                    # back into a process-wide registry. Left set, it silently hands
-                    # the next checkout a connection whose bare statements
-                    # self-commit, which would defeat any claim/lease not wrapped in
-                    # conn.transaction(). Restored in finally so an exceptional exit
-                    # cannot leak it; the pool's reset callback is the second layer.
+                    # DDL wants autocommit, but this connection is POOLED and goes back into a process-wide registry.
+                    # Left set, the next checkout's bare statements self-commit, defeating any claim/lease not wrapped
+                    # in conn.transaction(). Restored in finally; the pool's reset callback is the second layer.
                     _prior_autocommit = conn.autocommit
                     conn.autocommit = True
                     try:
                         conn.execute(_ddl(self._schema))
+                        ensure_undo_journal(conn, self._schema)  # the apply undo journal table (undo_journal_pg)
                         # Returns the namespace the vector extension lives in
                         # (e.g. "public"), or None when pgvector is unusable.
                         # We schema-qualify all vector references with it so
@@ -972,6 +966,7 @@ class PostgresBlockStore:
                                     extra={"schema": self._schema, "error": str(vec_exc)[:200]},
                                 )
                         self._backfill_active_from_status(conn)
+                        migrate_deleted_journal(conn, self._schema)
                     finally:
                         conn.autocommit = _prior_autocommit
                 self._schema_ready = True
@@ -1363,6 +1358,7 @@ class PostgresBlockStore:
 
     # ─── Write surface ────────────────────────────────────────────────────────
 
+    @undo_landing_on_error
     def write_block(self, block: dict[str, Any], *, embedding: list[float] | None = None) -> str:
         """Upsert a block. Returns the block's ``_id``.
 
@@ -1381,13 +1377,9 @@ class PostgresBlockStore:
         require_admission(str(block.get("_id") or ""), status=block.get("Status"), provenance=extract_provenance(block))
         self._ensure_schema()
         block_id, file_path, content, metadata_json = _block_to_row(block)
-        # The ``active`` column is written, not defaulted. It used to be
-        # declared ``NOT NULL DEFAULT TRUE`` and named by no INSERT and no
-        # UPDATE anywhere in this module, so every row — quarantined ones
-        # included — satisfied the ``WHERE active`` predicate that
-        # ``list_blocks``, ``search`` and ``hybrid_search`` select on.
-        # Deriving it from the same predicate the recall allow-list applies
-        # is what makes the column's name true.
+        # The ``active`` column is written, not defaulted: a column no INSERT named
+        # let every row, quarantined ones included, satisfy ``WHERE active``.
+        # It is derived from the predicate the recall allow-list applies.
         active = is_admissible_status(block.get("Status"))
         if embedding is not None and self._has_vector:
             if len(embedding) != self._embedding_dim:
@@ -1425,7 +1417,7 @@ class PostgresBlockStore:
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    conn.execute(sql, params)
+                    write_row(conn, self._schema, block_id, sql, params)  # write gate, stale check, before-image, apply note
             _log.debug("block_store_write", extra={"block_id": block_id, "embedded": embedding is not None})
             return block_id
         except Exception as exc:
@@ -1464,9 +1456,9 @@ class PostgresBlockStore:
         cannot learn from a timing or error difference whether the row
         was there.
 
-        Logs to ``<schema>.deleted_blocks`` if that table exists;
-        otherwise the deletion is silently recorded only in the
-        application log. That journal is local recovery — the audit fact
+        Journals the content to ``<schema>.deleted_blocks`` in the same
+        transaction; when that write fails, the delete fails and the row
+        stays. That journal is local recovery — the audit fact
         is the chain record written from the removal reported here.
         """
         receipt = require_delete_admission(str(block_id))
@@ -1476,31 +1468,20 @@ class PostgresBlockStore:
             self._schema,
             "DELETE FROM {s}.blocks WHERE id = %s RETURNING id, content",
         )
-        sql_log = _sql(
-            self._schema,
-            "INSERT INTO {s}.deleted_blocks (block_id, content, deleted_at) VALUES (%s, %s, NOW()) ON CONFLICT DO NOTHING",
-        )
+        sql_log = _sql(self._schema, JOURNAL_INSERT)
         try:
             with pool.connection() as conn:
                 with conn.transaction():
                     with conn.cursor() as cur:
+                        before_row_delete(cur, self._schema, block_id)  # write gate; a compare-and-set delete is checked on the locked row
                         cur.execute(sql_delete, (block_id,))
                         deleted_row = cur.fetchone()
                         if deleted_row is None:
                             return False
                         deleted_content = deleted_row[1] if len(deleted_row) > 1 else ""
-                        # Best-effort: log deletion if the journal table exists.
-                        # Wrapped in a SAVEPOINT (nested transaction) so a
-                        # failure here (e.g. a legacy schema predating the
-                        # deleted_blocks table) rolls back ONLY the journal
-                        # write — not the DELETE. Without this, the failed
-                        # statement aborts the outer transaction and the
-                        # DELETE is silently rolled back on commit.
-                        try:
-                            with conn.transaction():
-                                cur.execute(sql_log, (block_id, deleted_content))
-                        except Exception as exc:
-                            _log.debug("deletion_journal_skipped block_id=%s: %s", block_id, exc)  # journal table absent — non-fatal
+                        # In the DELETE's transaction: a journal write that fails fails the delete (the row stays).
+                        cur.execute(sql_log, (block_id, deleted_content))
+                        note_clock(cur)  # the time the readback of the door compares a re-created row with
             # Reported after the transaction commits: a removal recorded
             # for a DELETE that then rolled back would put a death in the
             # chain that never happened.
@@ -1563,7 +1544,7 @@ class PostgresBlockStore:
         # only as rows still names itself: the manifest is the record, and a
         # record that does not say which snapshot it describes is only
         # identifiable by the row it happens to sit in.
-        manifest: dict[str, Any] = {"files": files_in_snap, "version": 2, "snap_id": snap_id}
+        manifest: dict[str, Any] = snapshot_manifest(files_in_snap, snap_id, files_touched)
         manifest_json = json.dumps(manifest, default=str)
 
         sql_snap = _sql(
@@ -1621,17 +1602,18 @@ class PostgresBlockStore:
 
         Addressed exactly as :meth:`snapshot` — by directory, by
         ``snap_id``, or by both — so a snapshot taken without a
-        filesystem can be put back without one. Clears all current rows
-        in ``<schema>.blocks`` and re-inserts from
-        ``<schema>.snapshot_blocks[snap_id]``. The operation is fully
-        atomic: if the transaction fails the live table is unchanged.
+        filesystem can be put back without one. During an apply only the
+        rows that apply wrote are put back; a scoped snapshot otherwise
+        clears only the rows of its files, and a whole-store snapshot all
+        rows (:func:`~mind_mem.rollback_rows.restore_rows_in_tx`). The
+        operation is fully atomic: if it fails the live table is unchanged.
 
         Nothing read out of the database is used as a path. The ids that
         come back out are ``snapshot_blocks.block_id`` (bound as SQL
         parameters, written into ``blocks.id``) and ``file_path`` (a
         stored column, copied to ``blocks.file_path`` verbatim) — neither
-        is joined to a directory here, and the manifest is never read
-        back to decide what to reinstate. The set restored is the set of
+        is joined to a directory here, and the manifest never decides
+        what to reinstate. The set restored is the set of
         ROWS carrying this ``snap_id``, so a manifest cannot name a block
         the snapshot does not contain, nor hide one it does.
 
@@ -1650,25 +1632,6 @@ class PostgresBlockStore:
             self._schema,
             "SELECT snap_id FROM {s}.snapshots WHERE snap_id = %s",
         )
-        sql_clear = _sql(self._schema, "DELETE FROM {s}.blocks")
-        sql_insert = _sql(
-            self._schema,
-            "INSERT INTO {s}.blocks (id, file_path, content, metadata, active)"
-            " SELECT sb.block_id,"
-            # Prefer the dedicated file_path column; fall back to the legacy
-            # metadata key for snapshots taken before the column existed.
-            "        COALESCE(NULLIF(sb.file_path, ''), sb.metadata->>'_source_file', ''),"
-            "        sb.content,"
-            "        sb.metadata,"
-            # Derived, not TRUE. A literal here re-activated every restored
-            # row, so a snapshot taken before a block was quarantined would
-            # hand it back servable — a rollback that silently undoes a
-            # governance decision.
-            "        {expr}"
-            " FROM {s}.snapshot_blocks sb"
-            " WHERE sb.snap_id = %s",
-            expr=_active_from_status_sql(table="sb"),
-        )
         try:
             with pool.connection() as conn:
                 with conn.transaction():
@@ -1676,8 +1639,7 @@ class PostgresBlockStore:
                         cur.execute(sql_check, (snap_id,))
                         if cur.fetchone() is None:
                             raise BlockStoreError(f"Snapshot {snap_id!r} not found in database")
-                    conn.execute(sql_clear)
-                    conn.execute(sql_insert, (snap_id,))
+                    restore_rows_in_tx(conn, self._schema, snap_id)
         except BlockStoreError:
             raise
         except Exception as exc:

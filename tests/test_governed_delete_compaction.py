@@ -446,13 +446,12 @@ class TestMutationTwin:
 
     @pytest.mark.unit
     def test_without_the_scope_the_sweep_leaves_no_record(self, workspace: str, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The 5.0.2 behaviour reproduced: removed, and nothing recorded.
+        """With the scope bypassed the sweep removes nothing: since 5.0.4 it deletes through the store, a second gate.
 
-        The twin bypasses the scope exactly as the old code did — splice
-        the file with no admission open — and asserts the measured
-        defect. If this ever fails, the splice acquired a second, hidden
-        gate and the tests above are measuring something other than the
-        scope.
+        Up to 5.0.3 the sweep spliced the file itself, so a bypassed scope
+        removed the signal with no record. It now calls the store's
+        ``delete_block`` (compare-and-set), which refuses a delete with no
+        admission open, so the bypass is a refusal and the signal stays.
         """
 
         class _NoReceipt:
@@ -468,10 +467,10 @@ class TestMutationTwin:
         assert _present(workspace, doomed)
 
         monkeypatch.setattr("mind_mem.governance_gate.GovernanceGate.admit_delete_batch", _unscoped)
-        actions = compact_signals(workspace, days=30)
+        with pytest.raises(UngatedDeleteError):
+            compact_signals(workspace, days=30)
 
-        assert len(actions) == 1, "the twin must reproduce a working sweep, not a broken one"
-        assert not _present(workspace, doomed)
+        assert _present(workspace, doomed), "an unscoped sweep removed a signal: the store gate is gone"
         assert _records(workspace) == [], "the twin did not actually bypass the gate"
 
     @pytest.mark.unit

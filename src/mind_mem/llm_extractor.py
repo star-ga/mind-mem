@@ -268,18 +268,18 @@ def _vllm_url() -> str:
 
 
 def _mindllm_url() -> str:
-    """MindLLM default endpoint.
+    """Default endpoint of the model project server.
 
-    MindLLM is STARGA's pure-MIND deterministic-inference HTTP server
+    The model project is STARGA's pure-MIND deterministic-inference HTTP server
     exposing OpenAI-compatible endpoints (``/v1/chat/completions``,
     ``/v1/completions``, ``/v1/models``, ``/health``) plus a first-party
     RFN classifier endpoint (``/v1/rfn/classify``). Default port 8080
-    matches the upstream MindLLM convention; override with
+    matches the upstream model-project convention; override with
     ``MIND_MEM_MINDLLM_URL`` for non-default deployments.
 
     Differentiator vs Ollama / vLLM: bit-identical output across runs
     (Q16.16 evidence path + deterministic-reduction kernels) and a
-    per-token cryptographic evidence chain. See MindLLM README for
+    per-token cryptographic evidence chain. See the model project README for
     the full positioning table; mind-mem treats it as just another
     OpenAI-compatible backend at the wire level.
     """

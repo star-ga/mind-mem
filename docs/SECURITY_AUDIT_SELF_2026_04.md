@@ -107,7 +107,7 @@ and either suppress with `# nosec` (with reason) or fix.
 **Recurring gate:** CI runs this weekly (`.github/workflows/security.yml`).
 
 ### 3.3 Scanners still to run (post-release)
-- Semgrep (pending — not installed in this session).
+- Semgrep (pending — not installed in the audit environment).
 - OSV-scanner on the lockfile (pending).
 - Atheris fuzz harness on ingest + recall (new — writes to `tests/fuzz/`).
 

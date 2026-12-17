@@ -110,7 +110,7 @@ def ghost_tool_names(real: set[str]) -> dict[str, list[str]]:
 
     A doc naming a tool that does not exist is worse than an undocumented tool:
     it sends a caller to a surface that will fail, and it reads as authoritative.
-    CLAUDE.md carried ELEVEN of these (create_snapshot, list_snapshots,
+    PROJECT.md carried ELEVEN of these (create_snapshot, list_snapshots,
     restore_snapshot, briefing, cross_encoder_rerank, delete_memory,
     import_memory, audit_replay, tier_decay_apply, encrypt_status,
     alerts_subscribe) -- surfaces that were renamed or never shipped.
@@ -121,7 +121,7 @@ def ghost_tool_names(real: set[str]) -> dict[str, list[str]]:
     comma-separated run of >= 6 tool-shaped names, which is the shape these
     lists actually take.
     """
-    docs = [ROOT / "CLAUDE.md", ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
+    docs = [ROOT / "PROJECT.md", ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
     out: dict[str, list[str]] = {}
 
     # Scoped to lists under an explicit "MCP Tools" heading -- NOT a heuristic

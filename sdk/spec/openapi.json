@@ -172,10 +172,10 @@
             "type": "string"
           },
           "receipt_ts": {
-            "description": "Receipt timestamp in format YYYYMMDD-HHMMSS",
-            "maxLength": 15,
+            "description": "Receipt timestamp in format YYYYMMDD-HHMMSS, or YYYYMMDD-HHMMSS-N for a second apply in one second",
+            "maxLength": 18,
             "minLength": 15,
-            "pattern": "^\\d{8}-\\d{6}$",
+            "pattern": "^\\d{8}-\\d{6}(-\\d{1,2})?$",
             "title": "Receipt Ts",
             "type": "string"
           }

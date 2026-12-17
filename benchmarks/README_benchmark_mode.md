@@ -17,7 +17,7 @@ ollama pull mind-mem:4b    # first run only
 # Optional: a local proxy that routes the answerer to a hosted endpoint.
 # Skip if you point --answerer-model directly at an API, or if it's running.
 systemctl --user status answerer-proxy || \
-    nohup node ~/answerer-proxy.js > /tmp/answerer-proxy.log 2>&1 &
+    nohup node ./answerer-proxy.js > ./answerer-proxy.log 2>&1 &
 ```
 
 Verify:
@@ -75,7 +75,7 @@ python3 benchmarks/locomo_judge.py \
     --answerer-model <your-answerer-model> \
     --judge-model <your-judge-model> \
     --hybrid \
-    --output /tmp/mm-bench/locomo_v3.3.0_a.json
+    --output bench-out/locomo_v3.3.0_a.json
 
 # Option B — a stronger hosted answerer + the same external LLM judge
 #  (same judge as v1.1.0 → comparable score ceiling).
@@ -83,7 +83,7 @@ python3 benchmarks/locomo_judge.py \
     --answerer-model <your-answerer-model> \
     --judge-model <your-judge-model> \
     --hybrid \
-    --output /tmp/mm-bench/locomo_v3.3.0_b.json
+    --output bench-out/locomo_v3.3.0_b.json
 ```
 
 Expected runtime:
@@ -100,14 +100,14 @@ Before committing any result:
 
 ```bash
 # Verify the config that actually ran:
-jq '.config.retrieval' /tmp/mm-bench/locomo_v3.3.0_b.json | head
+jq '.config.retrieval' bench-out/locomo_v3.3.0_b.json | head
 
 # Check that v3.3.0 features fired:
 grep -c "query_decomposition_auto_enabled\|graph_expand_applied\|entity_prefetch_merged\|cross_encoder_auto_enabled\|session_boost_applied" \
-    /tmp/mm-bench/locomo_v3.3.0_b.log
+    bench-out/locomo_v3.3.0_b.log
 
 # Per-category breakdown:
-jq '.metrics.by_category' /tmp/mm-bench/locomo_v3.3.0_b.json
+jq '.metrics.by_category' bench-out/locomo_v3.3.0_b.json
 ```
 
 Fail conditions:
@@ -125,5 +125,5 @@ If the sanity check passes, commit:
   table
 * README + PyPI badge bumps if the number moves the headline
 
-Don't delete `/tmp/mm-bench/*.log` — the log stream is the only
+Don't delete `bench-out/*.log` — the log stream is the only
 evidence that every feature actually fired.

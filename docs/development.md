@@ -26,7 +26,7 @@ pytest tests/ -k "benchmark or perf" --benchmark-only
 
 ## Code Style
 
-- Python 3.10+ compatible
+- Python 3.11+ compatible
 - Use `from __future__ import annotations` in all files
 - Run `ruff check` before committing
 - Run `ruff format` for formatting
@@ -61,7 +61,7 @@ Follow conventional commit format:
 
 ## CI Pipeline
 
-- **CI**: Runs tests on Python 3.10/3.11/3.12/3.13/3.14 across Ubuntu/macOS/Windows
+- **CI**: Runs tests on Python 3.11/3.12/3.13/3.14 across Ubuntu/macOS/Windows
 - **Benchmark**: Measures recall latency
 - **Security Review**: CodeQL
 - **Docs**: Validates documentation

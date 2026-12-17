@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Count registered MCP tools and assert the count matches CLAUDE.md.
+"""Count registered MCP tools and assert the count matches PROJECT.md.
 
-Audit A-3: the MCP surface count drifts between code, CLAUDE.md, and
+Audit A-3: the MCP surface count drifts between code, PROJECT.md, and
 the README every few releases. This script is the single source of
 truth — CI runs it with ``--check`` and fails the build if the
 recorded count doesn't match what's actually wired up.
@@ -15,7 +15,7 @@ historical monolith in ``mcp_server.py``.
 
 Docs drift is the same bug one layer out. On 2026-08-28 the code count was
 95 and CI enforced it, yet the README *badge* said 89, twenty-odd doc
-locations said 89, and CLAUDE.md said 84 in one place and 95 in another.
+locations said 89, and PROJECT.md said 84 in one place and 95 in another.
 ``--check 95`` could not catch any of that, because it only ever compared
 the code against a number passed on the command line. ``--check-docs``
 closes that hole: it scans the public surfaces for any claim about the tool
@@ -93,7 +93,7 @@ def count_tools() -> int:
 
 # Surfaces a reader can reach: the shipped README, the docs tree, and the
 # in-repo agent brief. A claim in any of them is a public claim.
-_DOC_SURFACES = ("README.md", "CLAUDE.md", "docs/**/*.md")
+_DOC_SURFACES = ("README.md", "PROJECT.md", "docs/**/*.md")
 
 # "95 MCP tools" / "95 tools" (prose), and "MCP_tools-95" / "Tools: 95"
 # (shields.io badge label plus its alt text). Deliberately narrow: a bare
@@ -154,7 +154,7 @@ _DISTINCT_RE = re.compile(r"\b(\d{2,3})\s+distinct\s+tools?\b", re.IGNORECASE)
 
 # A parenthesised count in a heading: "### MCP Tools (97)". This form slipped
 # past the prose and badge patterns entirely -- a live "(90)" claim sat in
-# CLAUDE.md while both other checks reported agreement.
+# PROJECT.md while both other checks reported agreement.
 #
 # "MCP" is REQUIRED. README has "### Tools (21)" heading a table of 21 tools in
 # one subsection, which is a true statement about a subset; matching a bare
@@ -162,7 +162,7 @@ _DISTINCT_RE = re.compile(r"\b(\d{2,3})\s+distinct\s+tools?\b", re.IGNORECASE)
 _HEADING_RE = re.compile(r"MCP\s+Tools?\s*\((\d{2,3})\)", re.IGNORECASE)
 
 # A numeric tool-count transition is a record of a past fix, not a claim:
-# "CLAUDE.md drift cleared (`MCP Tools (81) -> (84)`)".  The arrow by itself
+# "PROJECT.md drift cleared (`MCP Tools (81) -> (84)`)".  The arrow by itself
 # is not meaningful: live prose commonly uses the same arrow for a workflow
 # ("propose → review → approve_apply"), and must not hide a count later on the
 # line.
@@ -257,7 +257,7 @@ _NOT_A_CONTINUATION = re.compile(r"^\s*(\||#{1,6}\s|[-*+>]\s|\d+[.)]\s|```)")
 
 # Which surface a tool count is about. This module has exactly ONE authority,
 # the LIVE registry, so a claim about what the WEIGHTS know is not its to
-# judge: CLAUDE.md's "Knows all 84 / tools" is a true-or-false statement about
+# judge: PROJECT.md's "Knows all 84 / tools" is a true-or-false statement about
 # the trained revision, whose count is 83, and answering it with 102 would be
 # wrong in a new way. ``check_docs_alignment`` resolves both authorities and
 # gates that claim against the right one -- so skipping it here is not an
@@ -527,7 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check-docs",
         action="store_true",
-        help="Fail if any README/docs/CLAUDE.md tool-count claim or badge is stale.",
+        help="Fail if any README/docs/PROJECT.md tool-count claim or badge is stale.",
     )
     parser.add_argument(
         "--verbose",

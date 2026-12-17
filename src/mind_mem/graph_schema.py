@@ -43,6 +43,8 @@ import hashlib
 import re
 from typing import Any, Mapping, Optional
 
+from .preimage import checked_join
+
 #: Format generation of the id itself. Bump only when the *shape* of the
 #: version string changes (not when its inputs do — that is what the
 #: digest is for).
@@ -136,7 +138,7 @@ def current_version() -> str:
     given the same vocabulary and prompt.
     """
     components = schema_components()
-    preimage = "\x00".join(f"{key}={components[key]}" for key in sorted(components)).encode("utf-8")
+    preimage = checked_join("\x00", (f"{key}={components[key]}" for key in sorted(components))).encode("utf-8")
     return f"{GRAPH_SCHEMA_TAG}-{hashlib.sha256(preimage).hexdigest()[:_DIGEST_LEN]}"
 
 

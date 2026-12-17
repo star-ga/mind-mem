@@ -158,7 +158,7 @@ def _indexed_hit_is_readable(
     walk runs. For an agent-bound request, a missing or conflicting source
     claim is therefore unresolved and must be withheld. Checking the resolved
     path as well as the lexical claim closes a shared-file symlink into another
-    agent's private namespace.
+    agent's ACL-guarded namespace.
     """
     source_values: list[str] = []
     for field in ("_source_file", "file"):
@@ -562,7 +562,7 @@ class PostgresRecallBackend(RecallBackend):
         llama_cpp / fastembed / sentence-transformers — plus its circuit
         breaker and fallback chain are honored. The hardcoded ollama call
         meant a llama_cpp- or fastembed-only workspace (or one whose ollama
-        seat is circuit-broken) could never engage the pgvector leg at all,
+        provider is circuit-broken) could never engage the pgvector leg at all,
         so it was permanently, silently BM25-only (audit finding 13).
         """
         try:

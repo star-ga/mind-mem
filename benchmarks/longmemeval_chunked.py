@@ -8,7 +8,7 @@ truncation. BM25-only, deterministic, zero-LLM.
 
 Run pinned against the all-fixes src:
 
-    PYTHONPATH=/tmp/mm-fixed/src MIND_MEM_DISABLE_TELEMETRY=1 \
+    PYTHONPATH=src MIND_MEM_DISABLE_TELEMETRY=1 \
       python3 benchmarks/longmemeval_chunked.py \
       --data-path benchmarks/.cache/longmemeval_s.json --output r.json
 """

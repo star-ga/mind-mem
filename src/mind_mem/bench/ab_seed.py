@@ -200,6 +200,7 @@ def write_seed(workspace: str, blocks: tuple[dict[str, str], ...], task_id: str)
     with no receipt open, so this is the gate enforcing the rule rather
     than this module remembering it.
     """
+    from ..block_create import create_block
     from ..governance_gate import get_gate
     from ..storage import get_block_store
 
@@ -212,7 +213,7 @@ def write_seed(workspace: str, blocks: tuple[dict[str, str], ...], task_id: str)
         metadata={"benchmark": "memory_ab", "task_id": task_id, "blocks": str(len(blocks))},
     ):
         for block in blocks:
-            store.write_block(dict(block))
+            create_block(store, dict(block))  # a fresh bench workspace: create-only, never a replace
     path = os.path.join(workspace, "decisions", "DECISIONS.md")
     return os.path.getsize(path) if os.path.isfile(path) else 0
 

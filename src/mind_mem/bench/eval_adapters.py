@@ -153,13 +153,13 @@ def _seed_governed(workspace: str, sessions: list[SessionDoc]) -> dict[str, str]
     does not ship. ``bench/ab_seed`` already learned this -- its module
     docstring records that an earlier draft appended directly and this
     repository's own structural invariant refused it -- so this takes the
-    same route: one ``admit_proposal`` scope, then ``write_block`` per
-    block.
+    same route: one ``admit_proposal`` scope, then ``create_block`` per block.
 
     ``admit_proposal`` is the right scope and not a convenience: it is the
     only tier that mints ``ACTIVE``, and the haystack has to be servable or
     recall retrieves nothing and the benchmark measures zero.
     """
+    from ..block_create import create_block
     from ..governance_gate import get_gate
     from ..storage import get_block_store
 
@@ -180,7 +180,7 @@ def _seed_governed(workspace: str, sessions: list[SessionDoc]) -> dict[str, str]
             metadata={"benchmark": "eval_adapters", "blocks": str(len(blocks))},
         ):
             for block in blocks:
-                store.write_block(dict(block))
+                create_block(store, dict(block))  # a fresh bench workspace: create-only, never a replace
     return id_map
 
 

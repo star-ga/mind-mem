@@ -30,7 +30,8 @@ admission with :attr:`~mind_mem.enums.IngestTier.AUTO_CAPTURE`, which
   wrapped here in :func:`_write_summary_admitted`. That function appends to
   ``summaries/daily/*.md``, which is outside ``CORPUS_DIRS`` and therefore not
   a recall surface at all; the admission is what makes the write auditable and
-  refusable rather than silent. Fail-closed: no gate, no summary.
+  refusable rather than silent. Fail-closed: no gate, no summary, and the
+  gate error reaches the caller.
 
 Neither leg may be handed a tier that mints a servable status —
 ``GovernanceGate._check_tier`` refuses one, and ``tests/test_quarantine_redteam.py``
@@ -60,8 +61,8 @@ from .capture import append_signals, find_all_logs, scan_log
 from .entity_ingest import entities_to_signals, extract_entities, filter_new_entities, load_existing_entities
 from .enums import IngestTier
 from .observability import get_logger
-from .session_summarizer import file_hash, write_summary
-from .transcript_capture import find_recent_transcripts, parse_transcript, scan_transcript
+from .session_summarizer import write_summary
+from .transcript_capture import encodable_text, find_recent_transcripts, read_transcript, scan_messages
 
 __all__ = [
     "FLAG",
@@ -117,16 +118,17 @@ class BootstrapReport:
 
 
 def scan_markdown_file(file_path: str) -> list[dict]:
-    """Scan a markdown file (CLAUDE.md, MEMORY.md) for decision/entity patterns.
+    """Scan a markdown file (CLAUDE.md, MEMORY.md) for decision/task patterns with ``scan_log``.
 
-    Reuses scan_log which already matches decision/task patterns on markdown lines.
+    A missing file has no signals; every other read error reaches the caller.
     """
-    if not os.path.isfile(file_path):
+    try:
+        return scan_log(file_path)
+    except FileNotFoundError:
         return []
-    return scan_log(file_path)
 
 
-def _write_summary_admitted(workspace: str, transcript_path: str, messages: list[dict]) -> Optional[str]:
+def _write_summary_admitted(workspace: str, transcript_path: str, messages: list[dict], digest: str) -> Optional[str]:
     """Write one session summary INSIDE a governance admission, or not at all.
 
     ``write_summary`` appends to ``summaries/daily/*.md`` with a plain
@@ -137,32 +139,24 @@ def _write_summary_admitted(workspace: str, transcript_path: str, messages: list
     refuses (a drifted spec binding, a governance mode that blocks) aborts the
     write instead of annotating one that already happened.
 
-    Fail-closed: if the gate cannot be constructed, this writes nothing and
-    returns ``None``. An ingest door with no gate is not a door that should
-    fall through to an ungoverned append.
+    Fail-closed: if the gate cannot be constructed, its error reaches the
+    caller and nothing is written. An ingest door with no gate is not a door
+    that should fall through to an ungoverned append, or report a skip.
 
-    The id is derived from the transcript's content hash, not from a counter,
-    so re-running the backfill re-admits the same id for the same source.
+    The id is the ``read_transcript`` *digest* of the bytes *messages* came from, not a counter: a re-run re-admits the same id.
     """
-    try:
-        from .governance_gate import get_gate
+    from .governance_gate import get_gate
 
-        gate = get_gate(workspace)
-    except Exception as exc:  # noqa: BLE001 - any gate failure means "do not write"
-        _log.warning("bootstrap_summary_ungated_skipped", transcript=transcript_path, error=str(exc))
-        return None
-
-    digest = file_hash(transcript_path)
-    with gate.admit_block(
+    with get_gate(workspace).admit_block(
         action="INGEST",
         block_id=f"SESS-BOOTSTRAP-{digest}",
         content="\n".join(str(m.get("content", "")) for m in messages),
         tier=INGEST_TIER,
         actor="bootstrap_corpus",
         target_file=os.path.join(workspace, "summaries", "daily"),
-        metadata={"source": os.path.basename(transcript_path), "transcript_hash": digest},
+        metadata={"source": encodable_text(os.path.basename(transcript_path)), "transcript_hash": digest},
     ):
-        return write_summary(workspace, transcript_path, messages, dry_run=False)
+        return write_summary(workspace, transcript_path, messages, dry_run=False, transcript_hash=digest)
 
 
 def _phase_transcripts(
@@ -186,18 +180,18 @@ def _phase_transcripts(
         if i % 10 == 0 or i == 1:
             print(f"  Processing transcript {i}/{len(transcripts)}...", file=out)
 
-        signals = scan_transcript(t_path)
+        messages, digest = read_transcript(t_path)  # the one read: signals, entities and summary
+        signals = scan_messages(messages, t_path)
         detected += len(signals)
         if signals and not dry_run:
             written += append_signals(workspace, signals, today)
 
-        messages = parse_transcript(t_path)
         if messages:
             entity_text.append(" ".join(str(m.get("content", "")) for m in messages[:50]))
             if dry_run:
-                sess_id = write_summary(workspace, t_path, messages, dry_run=True)
+                sess_id = write_summary(workspace, t_path, messages, dry_run=True, transcript_hash=digest)
             else:
-                sess_id = _write_summary_admitted(workspace, t_path, messages)
+                sess_id = _write_summary_admitted(workspace, t_path, messages, digest)
             if sess_id:
                 summaries += 1
 
@@ -224,11 +218,8 @@ def _phase_logs(
         detected += len(signals)
         if signals and not dry_run:
             written += append_signals(workspace, signals, date_str)
-        try:
-            with open(log_path, "r", encoding="utf-8") as f:
-                entity_text.append(f.read())
-        except OSError:
-            pass
+        with open(log_path, "r", encoding="utf-8") as f:  # a read error reaches the caller
+            entity_text.append(f.read())
 
     print(f"  Logs done: {detected} signals detected, {written} written", file=out)
     print(file=out)
@@ -252,22 +243,19 @@ def _phase_markdown(
 
     found = detected = written = 0
     for md_path in md_files:
-        if not os.path.isfile(md_path):
+        try:
+            with open(md_path, "r", encoding="utf-8") as f:  # only a missing file is skipped
+                text = f.read()
+        except FileNotFoundError:
             print(f"  Skipped (not found): {md_path}", file=out)
             continue
         found += 1
-
         signals = scan_markdown_file(md_path)
         detected += len(signals)
         print(f"  {os.path.basename(md_path)}: {len(signals)} signals", file=out)
         if signals and not dry_run:
             written += append_signals(workspace, signals, today)
-
-        try:
-            with open(md_path, "r", encoding="utf-8") as f:
-                entity_text.append(f.read())
-        except OSError:
-            pass
+        entity_text.append(text)
 
     print(f"  Markdown done: {detected} detected, {written} written", file=out)
     print(file=out)

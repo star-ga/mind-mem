@@ -265,8 +265,7 @@ class TestTheDrainPathIsTheGate:
     def test_write_block_is_called_from_exactly_one_function(self) -> None:
         """Structural tripwire: a second write site would need its own gate.
 
-        "Every write goes through admit_block" is only checkable by reading
-        one function if there is only one function that writes.
+        "Every write goes through admit_block" is only checkable by reading one function if only one function writes.
         """
         source = Path(ip.__file__).read_text(encoding="utf-8")
         tree = ast.parse(source)
@@ -275,9 +274,10 @@ class TestTheDrainPathIsTheGate:
             if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             for node in ast.walk(func):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "write_block":
+                callee = getattr(node.func, "attr", None) or getattr(node.func, "id", None) if isinstance(node, ast.Call) else None
+                if callee in ("write_block", "create_block", "land_once"):  # land_once: the create-only write
                     sites.append(func.name)
-        assert sites == ["_write_admitted"], f"write_block is called from {sites}; every site needs its own admission scope"
+        assert sites == ["_write_admitted"], f"the store is written from {sites}; every site needs its own admission scope"
 
     def test_the_funnel_opens_an_external_ingest_scope(self) -> None:
         """The tier is what decides the status — pin the one we pass."""

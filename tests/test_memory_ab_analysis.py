@@ -169,7 +169,7 @@ def test_an_unstated_cutoff_is_labelled_not_blank(tmp_path: Any) -> None:
 def test_a_harness_change_after_the_first_artifact_is_flagged(tmp_path: Any) -> None:
     """The guard that stops two harness states being pooled as one experiment.
 
-    Several seats share this tree, so "these runs all used the same harness"
+    Several sessions share this tree, so "these runs all used the same harness"
     has to be checked, not promised. Touching a prompt-shaping file after an
     artifact exists must raise the flag.
     """

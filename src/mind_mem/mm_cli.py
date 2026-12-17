@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
 from mind_mem.mm_cli_audit_model import _cmd_audit_model  # noqa: F401  (moved; stays importable from here)
+from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 
 # ---------------------------------------------------------------------------
 # Workspace resolution (mirrors mcp_server._workspace)
@@ -48,40 +49,6 @@ def _workspace() -> str:
 # ---------------------------------------------------------------------------
 # Subcommand implementations
 # ---------------------------------------------------------------------------
-
-
-def _result_ids(results: object) -> list[str]:
-    """Return IDs already present in a served result/projection."""
-    if not isinstance(results, (list, tuple)):
-        return []
-    ids: list[str] = []
-    for result in results:
-        if not isinstance(result, Mapping):
-            continue
-        block_id = result.get("_id") or result.get("block_id") or result.get("id")
-        if block_id is not None:
-            ids.append(str(block_id))
-    return ids
-
-
-def _ranked_recall_evidence(results: object) -> dict[str, Any]:
-    """Expose the existing receipt without deriving or upgrading evidence."""
-    attestation = getattr(results, "attestation", None)
-    degraded = getattr(results, "degraded", None)
-    if not isinstance(attestation, dict):
-        return {
-            "status": "unproven",
-            "attestation": None,
-            "reason": "serving receipt unavailable",
-        }
-    if degraded is not None or attestation.get("served_proof") != "recorded":
-        degraded_reason = degraded.get("reason") if isinstance(degraded, dict) else None
-        return {
-            "status": "unproven",
-            "attestation": attestation,
-            "reason": degraded_reason or attestation.get("ledger_error") or "recall result is degraded or unproven",
-        }
-    return {"status": "recorded", "attestation": attestation}
 
 
 def _receipt_envelope(
@@ -716,9 +683,9 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     Steps when --execute:
       1. Load all blocks from the source MarkdownBlockStore.
       2. Ensure the Postgres schema exists (idempotent).
-      3. Insert each block via PostgresBlockStore.write_block (which
-         is itself an INSERT ... ON CONFLICT DO UPDATE).
-      4. Verify SELECT COUNT(*) matches the migrated count.
+      3. Create each block only if its id is free, and read it back. An id
+         held with other content is skipped and reported, never replaced.
+      4. Verify SELECT COUNT(*) covers the migrated count.
       5. Write a JSON receipt to memory/migrations/<ts>-<from>-to-<to>.json.
 
     --dry-run prints the projected counts without writing anything.
@@ -797,14 +764,13 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     dst._ensure_schema()
 
     t0 = time.monotonic()
-    written = 0
-    errors: list[dict[str, str]] = []
     # Copying an already-governed corpus between backends. The blocks were
     # admitted when they were first written; this records the bulk move itself
     # in the chain so a backend migration is not an unexplained appearance of
     # every block in a new store.
     from .enums import IngestTier
     from .governance_gate import get_gate
+    from .migrate_copy import copy_blocks
 
     migrate_ids = [str(b.get("_id")) for b in with_id]
     with get_gate(ws).admit_batch(
@@ -816,12 +782,8 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         actor="mm migrate-store",
         metadata={"blocks": len(migrate_ids)},
     ):
-        for b in with_id:
-            try:
-                dst.write_block(b)
-                written += 1
-            except Exception as exc:
-                errors.append({"id": str(b.get("_id")), "error": str(exc)[:200]})
+        copied = copy_blocks(dst, with_id)
+    written, errors = len(copied.written), copied.errors
     duration = round(time.monotonic() - t0, 2)
 
     embedded = 0
@@ -868,6 +830,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         "source_blocks_migratable": len(with_id),
         "target_row_count": target_count,
         "rows_written": written,
+        **copied.receipt_fields(),
         "errors": len(errors),
         "duration_seconds": duration,
         "blocks_per_second": round(written / duration, 1) if duration > 0 else None,
@@ -892,7 +855,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         json.dump(receipt, fh, indent=2)
     receipt["receipt_path"] = rec_path
     print(json.dumps(receipt, indent=2))
-    return 0 if not errors and target_count >= written else 1
+    return 0 if not errors and not copied.conflicts and target_count >= written else 1
 
 
 def _cmd_install(args: argparse.Namespace) -> int:
@@ -2089,6 +2052,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
 
 def _cmd_graph_backfill(args: argparse.Namespace) -> int:
     """Corpus → knowledge-graph backfill (yield measurement built in)."""
+    from mind_mem.approval_identity import approving_as, local_operator
     from mind_mem.graph_ingest import (
         approve_relation_signals,
         attach_source_excerpts,
@@ -2112,17 +2076,17 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
         for key, value in report["components"].items():
             print(f"  {key:<24}: {value}")
         print("  edges by schema id:")
-        if report["versions"]:
-            for version, count in report["versions"].items():
-                print(f"    {version or '(unstamped)':<20} {count}")
-        else:
+        if not report["versions"]:
             print("    (no edges)")
+        for version, count in report["versions"].items():
+            print(f"    {version or '(unstamped)':<20} {count}")
         print(f"  stale edges             : {report['stale_edges']}")
         print(f"  blocks to re-extract    : {len(report['stale_blocks'])} (run `mm graph-backfill --reextract-stale`)")
         return 0
 
     if args.approve:
-        report = approve_relation_signals(ws, args.approve)
+        with approving_as(local_operator()):  # the operator at this terminal is the operator door
+            report = approve_relation_signals(ws, args.approve)
         for sig_id in report["applied"]:
             print(f"applied  {sig_id}")
         for sig_id, reason in report["errors"].items():
@@ -2187,11 +2151,10 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
     print(f"  edges per block      : {report['edges_per_block']:.3f}")
     print(f"  dropped (invalid)    : {report['edges_dropped_invalid']}")
     print("  predicate histogram  :")
-    if report["predicate_histogram"]:
-        for pred, count in report["predicate_histogram"].items():
-            print(f"    {pred:<16} {count}")
-    else:
+    if not report["predicate_histogram"]:
         print("    (none)")
+    for pred, count in report["predicate_histogram"].items():
+        print(f"    {pred:<16} {count}")
     if not dry_run:
         print(f"  signals staged       : {report['signals_written']} (approve with `mm graph-backfill --approve SIG-...`)")
     return 0
@@ -4756,15 +4719,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_dead.add_argument("--path", action="append", default=[], help="File the action would touch (repeatable).")
     p_dead.set_defaults(func=_cmd_dead_ends)
 
-    # status
+    from mind_mem.record_integrity import add_integrity_parser
     from mind_mem.review_cli import add_review_parser
+    from mind_mem.wal_resolve import add_mm_commands  # wal-replay, wal-status, wal-resolve, apply-undo
 
-    add_review_parser(sub)
+    for _register in (add_review_parser, add_integrity_parser, add_mm_commands):
+        _register(sub)
 
     from mind_mem.recall_replay import add_replay_parser
 
     add_replay_parser(sub)
 
+    # status
     p_status = sub.add_parser("status", help="Print workspace status as JSON.")
     p_status.set_defaults(func=_cmd_status)
 
@@ -5322,8 +5288,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Send a message to another agent (writes an MSG- block to shared memory).",
     )
     p_send.add_argument("text", help="Message body.")
-    p_send.add_argument("--to", default=None, help="Recipient agent id (e.g. S1). Omit for a broadcast.")
-    p_send.add_argument("--from", dest="from_agent", default=None, help="Sender agent id (e.g. U1).")
+    p_send.add_argument("--to", default=None, help="Recipient agent id (e.g. agent-b). Omit for a broadcast.")
+    p_send.add_argument("--from", dest="from_agent", default=None, help="Sender agent id (e.g. agent-a).")
     p_send.add_argument("--subject", default=None, help="Optional subject line.")
     p_send.set_defaults(func=_cmd_send)
 

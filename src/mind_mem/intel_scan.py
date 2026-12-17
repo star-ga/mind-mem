@@ -22,9 +22,12 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 # Import block parser from same directory
+from .block_create import verify_text_block
 from .block_parser import parse_file
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
+from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
+from .proposal_sink import stage_proposal_block
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
@@ -908,25 +911,6 @@ def _finding_status():
     return status.value
 
 
-def _block_text(block):
-    """A block rendered flat enough for the "already recorded?" substring test.
-
-    Not the storage renderer — this is only ever read back by the
-    duplicate checks below, which ask whether a phrase appears anywhere in
-    what the corpus already holds.
-    """
-    parts = [f"[{block.get('_id', '')}]"]
-    for key, value in block.items():
-        if key.startswith("_"):
-            continue
-        if isinstance(value, (list, tuple)):
-            parts.append(f"{key}:")
-            parts.extend(f"- {item}" for item in value)
-        else:
-            parts.append(f"{key}: {value}")
-    return "\n".join(parts)
-
-
 def _recorded_findings(ws, prefix, path):
     """``(store, text, highest index used today)`` for findings under *prefix*.
 
@@ -977,23 +961,29 @@ def _write_findings(ws, store, blocks, *, action, label, target_file, report, su
     bulk importer does: the entry names the id set, and ``write_block``
     refuses any id it did not name.
     """
+    from .block_create import land_batch
     from .governance_gate import get_gate
 
-    ids = [str(block["_id"]) for block in blocks]
-    covered = "\n".join(ids)
-    digest = hashlib.sha256(covered.encode("utf-8")).hexdigest()[:16]
-    with get_gate(ws).admit_batch(
-        action=action,
-        batch_id=f"intel-scan-{label}-{digest}",
-        block_ids=ids,
-        content=covered,
-        tier=IngestTier.DETECTOR_FINDING,
-        actor="intel_scan",
-        target_file=target_file,
-        metadata={"detector": label, "findings": len(ids)},
-    ):
-        for block in blocks:
-            store.write_block(block)
+    rounds: list[int] = []
+
+    def plan(pending):
+        rounds.append(1)
+        return [(b, b) for b in pending] if len(rounds) == 1 else renumber_findings(store, pending)
+
+    def scope(ids):
+        covered = "\n".join(ids)
+        return get_gate(ws).admit_batch(
+            action=action,
+            batch_id=f"intel-scan-{label}-{hashlib.sha256(covered.encode('utf-8')).hexdigest()[:16]}",
+            block_ids=ids,
+            content=covered,
+            tier=IngestTier.DETECTOR_FINDING,
+            actor="intel_scan",
+            target_file=target_file,
+            metadata={"detector": label, "findings": len(ids)},
+        )
+
+    land_batch(store, blocks, plan, scope)
     report.info_msg(summary)
 
 
@@ -1188,7 +1178,16 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     """Generate fix proposals from scan findings (propose/enforce modes only).
 
     Respects proposal_budget.per_run and proposal_budget.per_day limits.
+    Runs under the lock every other ``P-`` id door holds on the proposal
+    file, so the id it reads as highest is still the highest when it writes.
     """
+    proposed_dir = os.path.join(ws, "intelligence/proposed")
+    os.makedirs(proposed_dir, exist_ok=True)
+    with FileLock(os.path.join(proposed_dir, "EDITS_PROPOSED.md")):
+        return _generate_proposals(contradictions, drift_signals, ws, intel_state, report)
+
+
+def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     report.section("7. PROPOSAL GENERATION")
 
     config = _load_config(ws)
@@ -1368,9 +1367,8 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
                 new_blocks.append(block)
 
             if new_blocks:
-                with open(proposed_path, "a", encoding="utf-8") as f:
-                    for block in new_blocks:
-                        f.write(block)
+                for block in new_blocks:  # one sink write per P- id, then its read-after-write, under the lock
+                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block))
                 new_blocks_total += len(new_blocks)
 
         # Update daily counter

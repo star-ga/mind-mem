@@ -28,23 +28,18 @@ them would empty the product rather than govern it. So the shape here is
 *report, then offer to anchor* — condemning a pre-gate corpus is what the
 re-stamp exists to avoid.
 
-WHERE THE LANDED IDS COME FROM. Not a new source: every write scope
-already writes one close record naming the ids
-:func:`~mind_mem.admission.require_admission` authorised inside it
-(``metadata["landed"]``, see
-``GovernanceGate._record_scope_close``). Reading that is what makes this
-check a question asked OF the existing ledger rather than a second
-opinion about what was written.
+WHERE THE LANDED IDS COME FROM. Not a new source: every write scope's close
+record names the ids :func:`~mind_mem.admission.require_admission` authorised
+inside it (``metadata["landed"]``, ``GovernanceGate._record_scope_close``), so
+this check asks the existing ledger. A re-stamp writes a block only while it
+still equals the read (``block_cas.write_unchanged``); a changed one is skipped.
 
-THE ONE LIMIT, stated rather than discovered later. A close record caps
-its inline id list (``landed_truncated``); ``landed_count`` and
-``landed_root`` stay exact at any size, but a Merkle root does not answer
-membership. So a scope that landed more ids than the cap contributes its
-count and not its ids, and blocks from it can be reported unanchored when
+THE ONE LIMIT. A close record caps its inline id list (``landed_truncated``);
+``landed_count`` and ``landed_root`` stay exact, but a Merkle root does not
+answer membership. So a scope that landed more ids than the cap contributes
+its count and not its ids, and its blocks can be reported unanchored when
 they are not. :class:`AnchorReport` carries ``truncated_scopes`` so the
-over-report is visible in the answer instead of being a surprise, and
-re-stamping one of those blocks is harmless — it writes a true chain row
-for a block that has one.
+over-report is visible, and re-stamping such a block is harmless.
 """
 
 from __future__ import annotations
@@ -387,6 +382,7 @@ def restamp_unanchored(
     if not candidates:
         return RestampResult(anchored=(), skipped=(), dry_run=False)
 
+    from .block_cas import StaleBlockError, record_digest, write_unchanged
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .storage import get_block_store
@@ -418,6 +414,10 @@ def restamp_unanchored(
         metadata={ANCHOR_MARKER: True, "blocks": len(batch)},
     ):
         for bid, block in resolved:
-            store.write_block(block)
+            try:
+                write_unchanged(store, block, record_digest(block))  # refused when the record changed since it was read
+            except StaleBlockError:
+                skipped.append(bid)
+                continue
             anchored.append(bid)
     return RestampResult(anchored=tuple(anchored), skipped=tuple(skipped), dry_run=False)

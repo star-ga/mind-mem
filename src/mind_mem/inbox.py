@@ -48,7 +48,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import threading
 import time
 from dataclasses import dataclass
@@ -56,8 +55,8 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from .codepoint_sanitize import sanitize_text_for_ingest
-from .enums import IngestTier
 from .importers.quarantine import QUARANTINE_STATUS, QUARANTINE_TIER, TIER_FIELD
+from .inbox_write import land_inbox_block
 from .multi_modal import build_audio_block, build_image_block
 from .multi_modal import flag_enabled as _multimodal_enabled
 from .v4.backpressure import PRODUCER_INBOX as _BP_INBOX
@@ -403,23 +402,8 @@ def ingest_text_file(workspace: str, file_path: str) -> str:
         TIER_FIELD: QUARANTINE_TIER,
     }
 
-    # Lazy import — storage factory is heavy. Keeping it out of module
-    # import time means tests that exercise the routing table don't
-    # need a workspace at all.
-    from .governance_gate import get_gate
-    from .pipeline_hash import stamp_transform_hash
-    from .storage import get_block_store
-
-    store = get_block_store(workspace)
-    with get_gate(workspace).admit_block(
-        action="INGEST",
-        block_id=block_id,
-        content=content,
-        tier=IngestTier.EXTERNAL_INGEST,
-        actor="inbox",
-        metadata={"source": os.path.basename(file_path)},
-    ):
-        written_id = store.write_block(stamp_transform_hash(workspace, block))
+    # Create-only: a taken id gives the next free one, never a replaced record.
+    written_id = land_inbox_block(workspace, file_path, block, content=content)
     _log.info("inbox_text_ingested", extra={"block_id": written_id, "source": file_path})
     return written_id
 
@@ -439,21 +423,7 @@ def _write_modal_block(workspace: str, file_path: str, block: dict[str, object],
     is the one place a multimodal drop becomes a stored block, so it is
     the one place a reviewer has to check.
     """
-    from .governance_gate import get_gate
-    from .pipeline_hash import stamp_transform_hash
-    from .storage import get_block_store
-
-    block_id = str(block["_id"])
-    store = get_block_store(workspace)
-    with get_gate(workspace).admit_block(
-        action="INGEST",
-        block_id=block_id,
-        content=content,
-        tier=IngestTier.EXTERNAL_INGEST,
-        actor="inbox",
-        metadata={"source": os.path.basename(file_path)},
-    ):
-        return store.write_block(stamp_transform_hash(workspace, block))
+    return land_inbox_block(workspace, file_path, block, content=content)
 
 
 def _ingest_image(workspace: str, file_path: str) -> str:
@@ -601,20 +571,7 @@ def _ingest_pdf(workspace: str, file_path: str) -> str:
         TIER_FIELD: QUARANTINE_TIER,
     }
 
-    from .governance_gate import get_gate
-    from .pipeline_hash import stamp_transform_hash
-    from .storage import get_block_store
-
-    store = get_block_store(workspace)
-    with get_gate(workspace).admit_block(
-        action="INGEST",
-        block_id=block_id,
-        content=text,
-        tier=IngestTier.EXTERNAL_INGEST,
-        actor="inbox",
-        metadata={"source": os.path.basename(file_path)},
-    ):
-        return store.write_block(stamp_transform_hash(workspace, block))
+    return land_inbox_block(workspace, file_path, block, content=text)
 
 
 _HANDLERS: dict[str, Callable[[str, str], str]] = {
@@ -630,17 +587,7 @@ _HANDLERS: dict[str, Callable[[str, str], str]] = {
 # ---------------------------------------------------------------------------
 
 
-def _move_to_staging(file_path: str, staging_root: str, error_text: str | None = None) -> str:
-    """Move *file_path* under *staging_root*/<ts>/. Returns the new path."""
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    target_dir = os.path.join(staging_root, ts)
-    os.makedirs(target_dir, exist_ok=True)
-    target = os.path.join(target_dir, os.path.basename(file_path))
-    shutil.move(file_path, target)
-    if error_text is not None:
-        with open(target + ".error.txt", "w", encoding="utf-8") as fh:
-            fh.write(error_text)
-    return target
+from .inbox_archive import move_to_staging as _move_to_staging  # noqa: E402  (moved; never replaces an archived file)
 
 
 def _stage_sidecar(media_path: str, processed_dir: str) -> None:

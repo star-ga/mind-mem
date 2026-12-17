@@ -24,6 +24,7 @@ from fastmcp import FastMCP
 
 from mind_mem import __version__
 from mind_mem.mcp import resources as _resources
+from mind_mem.mcp.infra import anon_http
 from mind_mem.mcp.infra.http_auth import (
     ALLOW_UNAUTH_ENV,
     _build_http_auth_tokens,
@@ -172,6 +173,18 @@ _tools_public.register(mcp)
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
+#: Every value of ``--transport``. Only ``stdio`` logs the unbound-session event; anonymous
+#: ``http`` logs ``anonymous_local_reads_refused_under_namespace_acl`` and refuses every call.
+TRANSPORTS = ("stdio", "http")
+
+#: Detail of ``stdio_session_unbound_under_namespace_acl``. The reach is a
+#: measured table, so the text names no scope and points to that table.
+UNBOUND_STDIO_DETAIL = (
+    "a namespace ACL is configured and this stdio session has no principal: "
+    "the ACL does not restrict this session. Its reach is the unbound stdio "
+    "reach table in docs/governance.md (L3)."
+)
+
 
 def _http_auth_is_enforceable() -> bool:
     """True when the MCP HTTP transport will actually verify a credential.
@@ -234,6 +247,31 @@ def _enforce_http_auth_or_localhost(host: str, allow_unauthenticated_localhost: 
         )
 
 
+def _notice_unbound_stdio_under_acl(workspace: str, transport: str) -> bool:
+    """Log one event when a stdio session starts unbound under a namespace ACL.
+
+    The stdio peer is the process that started this server, under the same OS
+    account, and has no namespace principal, so the ACL does not restrict it.
+    HTTP does not log this event: anonymous HTTP under an ACL is refused and
+    logs its own event in :func:`main`. Called once from :func:`main`.
+    """
+    if transport != "stdio":
+        return False
+    from mind_mem.read_authz import CallerUnresolved, caller_principal, namespace_acl_configured
+
+    if not namespace_acl_configured(workspace):
+        return False
+    try:
+        if caller_principal() is not None:
+            return False
+    except CallerUnresolved:
+        return False  # every read of this session is refused, so it is not unbound
+    from mind_mem.acl_file import acl_state
+
+    _log.warning("stdio_session_unbound_under_namespace_acl", detail=UNBOUND_STDIO_DETAIL, acl_state=acl_state(workspace))
+    return True
+
+
 def main() -> None:
     """Entry point for the MCP server (used by console_scripts and __main__)."""
     import argparse
@@ -241,7 +279,7 @@ def main() -> None:
     import warnings
 
     parser = argparse.ArgumentParser(description="Mind-Mem MCP Server")
-    parser.add_argument("--transport", choices=["stdio", "http"], default="stdio", help="Transport protocol (default: stdio)")
+    parser.add_argument("--transport", choices=list(TRANSPORTS), default="stdio", help="Transport protocol (default: stdio)")
     parser.add_argument("--host", default="127.0.0.1", help="HTTP bind host (default: 127.0.0.1; only used with --transport http)")
     parser.add_argument("--port", type=int, default=8765, help="HTTP port (only used with --transport http)")
     # Audit S-9: --token on argv leaks into /proc/cmdline (visible to
@@ -302,6 +340,8 @@ def main() -> None:
         auth="token" if token else ("loopback-unauth" if args.allow_unauthenticated_localhost else "none"),
     )
 
+    _notice_unbound_stdio_under_acl(_workspace(), args.transport)
+
     if args.watch:
         from mind_mem.sqlite_index import build_index
         from mind_mem.watcher import FileWatcher
@@ -330,6 +370,9 @@ def main() -> None:
                 "mcp_http_no_auth",
                 hint="HTTP transport running unauthenticated on loopback (operator opt-in).",
             )
+            from mind_mem.acl_file import log_start_acl_events
+
+            log_start_acl_events(_workspace(), _log, anonymous=True, anonymous_detail=anon_http.START_DETAIL)
         else:
             from fastmcp.server.auth import StaticTokenVerifier
 
@@ -341,7 +384,8 @@ def main() -> None:
         # HTTP (Codex's ``--url``, among others) got 405 on POST /sse and
         # 404 on /mcp, so a remote mind-mem was reachable from Claude Code
         # and from nothing else.
-        mcp.run(transport="http", host=args.host, port=args.port)
+        with anon_http.serving(anonymous=not auth_tokens):  # no token: every call refused under an ACL
+            mcp.run(transport="http", host=args.host, port=args.port)
     else:
         mcp.run()
 

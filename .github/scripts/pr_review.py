@@ -67,8 +67,8 @@ body = f"COMMIT LOG:\n{redact(log[:20_000])}\n\nDIFF{' (truncated)' if truncated
 
 
 def ask_model(system: str, user: str) -> str:
-    """One review completion through the review CLI on the subscription token: no tools, one turn, no checkout.
-    There is no paid-API fallback. Without the token, or on any CLI failure, this exits non-zero with a redacted
+    """One review completion through the review command on the review token: no tools, one turn, no checkout.
+    There is no metered-API fallback. Without the token, or on any CLI failure, this exits non-zero with a redacted
     reason; /tmp/leaks.txt is already written, so the workflow posts the leak verdict and marks the review unavailable."""
     if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         raise SystemExit("review model call failed: no review token is set for this repository")

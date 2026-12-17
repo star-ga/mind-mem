@@ -17,7 +17,8 @@ operator interface does not add a remote authentication service. Host and
 Origin checks restrict browser requests to the bound loopback authority.
 
 `--agent-id NAME` applies the configured namespace admission rules to memory
-reads. Graph viewing with an agent principal returns an explicit unsupported
+reads. It selects a view for the local operator, who already owns every file
+of the workspace; it is not an authentication and it is not an MCP surface. Graph viewing with an agent principal returns an explicit unsupported
 response because graph edges do not yet carry namespace-bound source identity.
 The unscoped local operator can inspect the existing graph.
 

@@ -2,7 +2,7 @@
 """mind-mem Multi-Agent Namespace & ACL Engine. Zero external deps.
 
 Provides:
-- Workspace-level + per-agent namespaces
+- Workspace-level + per-agent namespaces (an unbound manager is not restricted)
 - Simple JSON-based ACL (read/write permissions per agent pattern)
 - Namespace-aware path resolution
 - Shared ledger for cross-agent fact propagation
@@ -14,7 +14,7 @@ Namespace structure:
     │   ├── tasks/
     │   └── entities/
     ├── agents/
-    │   ├── <agent-id>/            # Private to this agent
+    │   ├── <agent-id>/            # ACL-bound to this agent's principal
     │   │   ├── decisions/
     │   │   ├── tasks/
     │   │   └── memory/
@@ -43,12 +43,14 @@ Usage:
 from __future__ import annotations
 
 import fnmatch
-import json
 import os
 import posixpath
 import re
 from typing import Any
 
+from .acl_file import DEFAULT_ACL as DEFAULT_ACL  # public name kept; read-only since the loader moved
+from .acl_file import create_acl_file, default_acl, first_report_of_invalid, load_acl_file
+from .approval_identity import acl_entry_name
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -96,17 +98,6 @@ NAMESPACE_DIRS = [
     "memory",
     "intelligence",
 ]
-
-DEFAULT_ACL = {
-    "default_policy": "read",
-    "agents": {
-        "*": {
-            "namespaces": ["shared"],
-            "write": [],
-            "read": ["shared"],
-        }
-    },
-}
 
 
 def _normalize_rel_path(path: str) -> str | None:
@@ -158,16 +149,11 @@ class NamespaceManager:
         self._agent_policy = self._resolve_agent_policy()
 
     def _load_acl(self) -> dict[str, Any]:
-        """Load ACL from workspace or return defaults."""
-        acl_path = os.path.join(self.workspace, "mind-mem-acl.json")
-        if os.path.isfile(acl_path):
-            try:
-                with open(acl_path, "r", encoding="utf-8") as f:
-                    result: dict[str, Any] = json.load(f)
-                    return result
-            except (json.JSONDecodeError, OSError) as e:
-                _log.warning("acl_load_failed", error=str(e))
-        return DEFAULT_ACL
+        """The workspace ACL: defaults when absent, grant-nothing when the file is invalid."""
+        loaded = load_acl_file(self.workspace)
+        if first_report_of_invalid(self.workspace, loaded):
+            _log.warning("acl_invalid", reason=loaded.reason)
+        return loaded.acl
 
     def _resolve_agent_policy(self) -> dict[str, Any]:
         """Find the matching policy for the current agent_id."""
@@ -181,9 +167,8 @@ class NamespaceManager:
 
         agents: dict[str, Any] = self._acl.get("agents", {})
 
-        # Exact match first
-        if self.agent_id in agents:
-            result: dict[str, Any] = agents[self.agent_id]
+        if (exact := acl_entry_name(self.agent_id, agents)) is not None:  # exact, or a static principal's legacy name
+            result: dict[str, Any] = agents[exact]
             return result
 
         # Pattern match (e.g., "reviewer-*" matches "reviewer-1")
@@ -454,20 +439,12 @@ def init_multi_agent_workspace(workspace: str, agents: list[str] | None = None) 
         for agent_id in agents:
             result["agents"][agent_id] = ns.init_agent(agent_id)
 
-    # Write default ACL if none exists
-    acl_path = os.path.join(workspace, "mind-mem-acl.json")
-    if not os.path.isfile(acl_path):
-        acl: dict[str, Any] = dict(DEFAULT_ACL)
-        if agents:
-            for agent_id in agents:
-                acl["agents"][agent_id] = {
-                    "namespaces": ["shared", f"agents/{agent_id}"],
-                    "write": [f"agents/{agent_id}"],
-                    "read": ["shared"],
-                }
-        with open(acl_path, "w", encoding="utf-8") as f:
-            json.dump(acl, f, indent=2)
-        result["acl"] = acl_path
+    # Write the default ACL only when nothing occupies its path
+    acl: dict[str, Any] = default_acl()
+    for agent_id in agents or []:
+        acl["agents"][agent_id] = {"namespaces": ["shared", f"agents/{agent_id}"], "write": [f"agents/{agent_id}"], "read": ["shared"]}
+    if create_acl_file(workspace, acl):
+        result["acl"] = os.path.join(workspace, "mind-mem-acl.json")
 
     _log.info("multi_agent_init", agents=agents or [], shared_dirs=len(result["shared"]))
     return result

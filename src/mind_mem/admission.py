@@ -321,40 +321,40 @@ class LandingLedger:
     could not make before, because ``covers`` is a statement of intent
     minted before any store was touched.
 
-    **What a recorded id means, exactly.** ``require_admission`` is the
-    first statement of every ``write_block``, so an id lands here when a
-    store *began* an authorised write of it, not when the bytes are
-    durable. That gap is bounded rather than open: a ``write_block`` that
-    raises propagates out through the scope, and the scope's close record
-    then reads ``scope_outcome="error"``, so the ambiguous combination is
-    "outcome=ok with an id that a store accepted and then discarded
-    without raising". Closing that last gap needs the store to report
-    back after the durable write the way ``record_removal`` does —
-    deferred: it is a five-backend change to ``write_block``, and the
-    upgrade path is a ``receipt.record_landed(id)`` call at the end of
-    each implementation with this ledger recording *attempts* under a
-    separate key.
+    **What a recorded id means.** A store wrote the id: a write that raises, or a create-only
+    write that finds the id taken, takes its landing back (:meth:`discard`).
 
-    Mutable by design and excluded from receipt equality, exactly as
-    :class:`RemovalLedger` is. Ids are de-duplicated, so re-writing one
-    block twice inside a scope records it once; memory is one id per
-    distinct block, which is the same order as the ``covers`` set the
-    receipt already holds.
+    Mutable by design and excluded from receipt equality, as :class:`RemovalLedger` is.
+    Ids are de-duplicated, so re-writing one block twice inside a scope records it once.
     """
 
     __slots__ = ("_ids", "_seen")
 
     def __init__(self) -> None:
         self._ids: list[str] = []
-        self._seen: set[str] = set()
+        self._seen: dict[str, int] = {}
 
     def record(self, block_id: str) -> None:
-        """Record that *block_id* was authorised for writing. Idempotent."""
+        """Record that *block_id* was authorised for writing. Idempotent per id; each call is counted."""
         bid = str(block_id)
-        if bid in self._seen:
-            return
-        self._seen.add(bid)
-        self._ids.append(bid)
+        count = self._seen.get(bid, 0)
+        self._seen[bid] = count + 1
+        if not count:
+            self._ids.append(bid)
+
+    def discard(self, block_id: str) -> None:
+        """Undo one :meth:`record`: the store refused that write, so nothing landed."""
+        bid = str(block_id)
+        count = self._seen.get(bid, 0)
+        if count > 1:
+            self._seen[bid] = count - 1
+        elif count:
+            del self._seen[bid]
+            self._ids.remove(bid)
+
+    def count(self, block_id: str) -> int:
+        """How many admitted writes of *block_id* this scope still holds."""
+        return self._seen.get(str(block_id), 0)
 
     @property
     def block_ids(self) -> tuple[str, ...]:
@@ -666,7 +666,7 @@ def require_restore_admission(snap_dir: str) -> AdmissionReceipt:
         same ``snap_dir`` to the store that it hashed into its record, so
         a scope recording one snapshot while restoring another is not
         reachable. Closing it by construction needs the gate to mint a
-        receipt that covers ``sha256(MANIFEST.json)``; see this lane's
+        receipt that covers ``sha256(MANIFEST.json)``; see the change
         report for the exact change.
     """
     receipt = _active_admission.get()

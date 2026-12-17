@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 
-# STARGA author guard (chained first: a wrong-identity commit must never be created).
-bash "/home/n/mind-sdlc/bin/sdlc" precommit "$(git rev-parse --show-toplevel)" || exit 1
+# Author guard (chained first: a wrong-identity commit must never be created).
+# The guard program comes from MM_SDLC_BIN; with the variable unset the guard is
+# skipped and the hook says so, so that the hook still works for other users.
+if [ -n "${MM_SDLC_BIN:-}" ]; then
+    bash "$MM_SDLC_BIN" precommit "$(git rev-parse --show-toplevel)" || exit 1
+else
+    echo "pre-commit: MM_SDLC_BIN is not set; the author guard was skipped" >&2
+fi
 
 # pre-commit-hook.sh — the repository's composite pre-commit hook.
 #
@@ -35,7 +41,7 @@ SCRIPT_DIR="$(git rev-parse --show-toplevel)/scripts"
 #    Same shape as step 2 and advisory for the same reason: these numbers are a
 #    cache of what the tree already knows, so the commit that invalidates them
 #    should be the commit that refreshes them. Measured: the check_docs_alignment
-#    CI job went red twice in one hour from three seats, none of whom edited a doc.
+#    CI job went red twice in one hour from three sessions, none of whom edited a doc.
 [ -x "$SCRIPT_DIR/docs-alignment-hook.sh" ] && "$SCRIPT_DIR/docs-alignment-hook.sh"
 
 exit 0

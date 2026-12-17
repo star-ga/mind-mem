@@ -11,7 +11,7 @@ A ``[TF-...]`` block is that pointer, written down::
 
     [TF-20260829-001]
     Type: TaskFrame
-    Goal: Close the last two AGI3 floors without a net regression.
+    Goal: Close the last two eval floors without a net regression.
     Status: active
     Steps:
     - done: rederive the floor count from the live pass

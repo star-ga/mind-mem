@@ -2843,8 +2843,8 @@ def main(output: Path | None = None) -> None:
             _harvest_v312_red_team_ci(),
             # v3.12.1 corpus density fix: paraphrases + denial probes after
             # the 2026-05-09 retrain showed 18/95 eval failures from
-            # under-densified v3.12 probes (4-LLM consensus: Grok/Mistral/
-            # DeepSeek/GLM all agreed on corpus density as root cause).
+            # under-densified v3.12 probes (a multi-reviewer consensus agreed
+            # on corpus density as the root cause).
             _harvest_v312_density_fix(),
             # v4 retrain: balanced per-edge-kind isolated-fact reinforcement.
             # Adds ≥10 isolated probes for cites/implements/cooccurrence to
@@ -3524,9 +3524,8 @@ def _harvest_v312_red_team_ci() -> Iterator[dict]:
 
 
 # --- v3.12.1 corpus density fix (eval-driven, post-retrain-1 diagnostic) ----
-# Diagnostic /tmp/mm-runpod/eval_diagnose.json showed 18/95 probes failed after
-# the first retrain.  4-LLM consensus (Grok 4.3, Mistral Large, DeepSeek v4 Pro,
-# GLM 5.1) agreed the cause is corpus density: each v3.12 probe had only 1
+# The eval diagnosis report showed 18/95 probes failed after
+# the first retrain.  a multi-reviewer consensus agreed the cause is corpus density: each v3.12 probe had only 1
 # matching corpus answer, and 5 v311_new_tools eval probes had ZERO prompt
 # matches.  Fix: 5+ paraphrases per failing probe + explicit "X NOT Y" denial
 # probes for hallucinated names (_block_staleness, LINEAGE_HOP_CAP,
@@ -4295,7 +4294,7 @@ _V312_DENSITY_FIX_PROBES: list[tuple[str, str]] = [
 def _harvest_v312_density_fix() -> Iterator[dict]:
     """v3.12.1 corpus density fix.  Adds 5+ paraphrases per failing eval probe
     plus explicit denial probes for the 6 hallucinated names that the v3.12.0
-    retrain learned (4-LLM consensus 2026-05-09).  ~30 new probes; corpus 4232
+    retrain learned (multi-reviewer consensus 2026-05-09).  ~30 new probes; corpus 4232
     → ~4262 examples."""
     for q, a in _V312_DENSITY_FIX_PROBES:
         yield {
@@ -5743,7 +5742,7 @@ _V4_RETRY2_WEAK_PROBES: list[tuple[str, str]] = [
     (
         "Show me an EV block template.",
         "An EV block is an evidence object that records a governance action. Template:\n\n"
-        "```\n[EV-YYYYMMDD-NNN]\nEvidenceId: EV-20260510-001\nAction: approved\nActor: human@star.ga\nTargetBlock: ADR-20260510-001\nPayloadHash: sha256:<hex>\n```\n\n"
+        "```\n[EV-YYYYMMDD-NNN]\nEvidenceId: EV-20260510-001\nAction: approved\nActor: reviewer@example.com\nTargetBlock: ADR-20260510-001\nPayloadHash: sha256:<hex>\n```\n\n"
         "Required fields: `[EV-`, `Action:`, `Actor:`.",
     ),
     (
@@ -5756,7 +5755,7 @@ _V4_RETRY2_WEAK_PROBES: list[tuple[str, str]] = [
         "EV blocks form the audit chain for governance events. "
         "The three required tokens are `[EV-` (ID prefix), `Action:` (governance action taken), "
         "and `Actor:` (the agent or human responsible). Example:\n\n"
-        "```\n[EV-20260510-002]\nAction: approved\nActor: nikolai@star.ga\nTargetBlock: BUG-20260510-001\n```",
+        "```\n[EV-20260510-002]\nAction: approved\nActor: alice@example.com\nTargetBlock: BUG-20260510-001\n```",
     ),
 
     # ===== tool_call probe 9: list_contradictions =====

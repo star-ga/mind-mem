@@ -41,7 +41,9 @@ whatever digest they prefer (SHA-256, SHA3-512, etc.).
 
 from __future__ import annotations
 
+import hashlib
 import math
+from collections.abc import Iterable
 from typing import Union
 
 from .q1616 import hex_q16_16
@@ -120,4 +122,23 @@ def preimage(tag: str, *fields: Value) -> bytes:
     return _SEP.join(parts) + _SEP
 
 
-__all__ = ["preimage"]
+def id_set_digest(ids: Iterable[str]) -> str:
+    """SHA-256 over the sorted ids, one per line; an id that holds a line feed is refused."""
+    return hashlib.sha256(checked_join("\n", sorted(ids)).encode("utf-8")).hexdigest()
+
+
+def checked_join(sep: str, fields: Iterable[str]) -> str:
+    """``sep.join(fields)``, refusing a field that holds *sep*.
+
+    Rule 4 above for a plain string join: with no separator inside a field,
+    no field can move a boundary, so two different field lists never give
+    one string. The output is the bare join, so ids built before stay valid.
+    """
+    items = list(fields)
+    for item in items:
+        if sep in item:
+            raise ValueError(f"checked_join(): field {item[:40]!r} contains the separator {sep!r}")
+    return sep.join(items)
+
+
+__all__ = ["checked_join", "id_set_digest", "preimage"]

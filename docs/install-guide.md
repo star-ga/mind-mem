@@ -350,7 +350,7 @@ Restart the CLI. Most clients only re-read MCP config at startup.
 - Postgres: 16+ recommended, 14+ supported
 - Postgres pgvector: 0.6.0+
 - Ollama: 0.3.0+
-- Python: 3.10+
+- Python: 3.11+
 
 ---
 

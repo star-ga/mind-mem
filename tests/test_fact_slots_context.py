@@ -572,9 +572,13 @@ def test_to_month_text_stays_linear() -> None:
     import time
 
     def seconds(n: int) -> float:
-        start = time.perf_counter()
-        changed_fact("to May " * n, "to May " * n + "x")
-        return time.perf_counter() - start
+        # best of three: one sample on a shared host flips this check on scheduler noise
+        runs = []
+        for _ in range(3):
+            start = time.perf_counter()
+            changed_fact("to May " * n, "to May " * n + "x")
+            runs.append(time.perf_counter() - start)
+        return min(runs)
 
     # Scaling, not a wall-clock budget, which fails on a loaded host. Was quadratic: ~570 s at 40,000.
     half = seconds(20000)
@@ -758,9 +762,13 @@ def test_context_checks_stay_linear(text: str) -> None:
     import time
 
     def seconds(t: str) -> float:
-        start = time.perf_counter()
-        changed_fact(t, t + " x")
-        return time.perf_counter() - start
+        # best of three: one sample on a shared CI runner flips this check on scheduler noise
+        runs = []
+        for _ in range(3):
+            start = time.perf_counter()
+            changed_fact(t, t + " x")
+            runs.append(time.perf_counter() - start)
+        return min(runs)
 
     half = seconds(text[: len(text) // 2])
     full = seconds(text)

@@ -52,6 +52,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Sequence
 
+from ..lineage_kinds import kind_pairs
 from ..retrieval_graph import graph_db_path as _lineage_db_path
 from .cognitive_kernel import (
     DEFAULT_KERNEL,
@@ -294,8 +295,7 @@ def contradicts_first_kernel(workspace: str, query: str, **kwargs: Any) -> Kerne
                 metadata={"degraded": True, "reason": "untyped_lineage"},
                 execution_backend=base.execution_backend,
             )
-        rows = conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = 'contradicts'").fetchall()
-        for a, b in rows:
+        for a, b in kind_pairs(conn, "contradicts"):  # every explicit kind of a pair
             contradicts.add(a)
             contradicts.add(b)
     finally:

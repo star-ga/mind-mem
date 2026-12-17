@@ -6,7 +6,7 @@ seam. ``restore`` did not. It is the third mutation on a ``BlockStore`` and
 the most destructive of the three — it withdraws every block written since
 the snapshot and reinstates the versions under it — and the only thing that
 made it recorded was that every caller happened to go through
-``apply_engine.restore_snapshot``.
+``apply_engine.rewind_snapshot``.
 
 Measured on 5.0.2 before this file, with the write and delete gates already
 closed — a governed write, a snapshot, a second governed write, then
@@ -33,7 +33,7 @@ restore raises before it reads the snapshot. That is the half a monkeypatch
 cannot satisfy at runtime, and the half that makes the rule hold for a
 backend nobody has written yet.
 
-**The opener.** ``apply_engine.restore_snapshot`` is the only function in
+**The opener.** ``apply_engine.rewind_snapshot`` is the only function in
 ``src/`` that opens a ``.restore(`` call. The receipt carries no field naming
 a snapshot, so the seam cannot check that the open scope recorded *this*
 manifest digest; pinning the opener is what closes that gap, because the one
@@ -69,7 +69,7 @@ from mind_mem.admission import (
     UngatedWriteError,
     current_admission,
 )
-from mind_mem.apply_engine import RESTORE_VERB, create_snapshot, restore_snapshot
+from mind_mem.apply_engine import RESTORE_VERB, create_snapshot, rewind_snapshot
 from mind_mem.enums import IngestTier
 from mind_mem.governance_gate import evict_gate, get_gate
 from mind_mem.storage import get_block_store
@@ -184,13 +184,13 @@ class TestTheOpenerIsPinned:
     def test_the_opener_actually_opens_a_scope(self) -> None:
         """Named in the allowlist is not the same as gated.
 
-        ``apply_engine.restore_snapshot`` earns its place by opening
+        ``apply_engine.rewind_snapshot`` earns its place by opening
         ``admit_batch`` unconditionally. Read from the source, so a caller
         that keeps the name and loses the scope fails here.
         """
         path = os.path.join(_write_path_scan.SRC_ROOT, "apply_engine.py")
-        func = _write_path_scan.function_node(_write_path_scan.parse(path), "restore_snapshot")
-        assert func is not None, "apply_engine.restore_snapshot is gone; the allowlist above names nothing"
+        func = _write_path_scan.function_node(_write_path_scan.parse(path), "rewind_snapshot")
+        assert func is not None, "apply_engine.rewind_snapshot is gone; the allowlist above names nothing"
         assert _write_path_scan.opens_admission(func), "the sanctioned opener no longer opens an admission scope"
 
 
@@ -296,7 +296,7 @@ class TestTheSeamRefusesAnUngatedRestore:
         snap_dir, ws = snapshot_over_a_live_block
         assert restore_rows(ws) == []
 
-        restore_snapshot(ws, snap_dir)
+        rewind_snapshot(ws, snap_dir)
 
         assert not block_is_readable(ws, "D-20260902-002"), "the sanctioned restore did not withdraw the block"
         assert block_is_readable(ws, "D-20260902-001"), "the sanctioned restore did not reinstate the snapshot"
@@ -329,7 +329,7 @@ class TestTheSeamRefusesAnUngatedRestore:
         events: list[dict] = []
         monkeypatch.setattr(bs._log, "info", lambda event, **kw: events.append({"event": event, **kw}))
 
-        restore_snapshot(ws, snap_dir)
+        rewind_snapshot(ws, snap_dir)
 
         (summary,) = [e for e in events if e["event"] == "block_store_restore"]
         assert summary["admission"], "the restore log carries no admission id"
@@ -403,7 +403,7 @@ class TestAReceiptIsNotTransferableIntoARestore:
 
         Each of them asserts a receipt is NOT accepted. That is only
         evidence if some receipt IS — and the one that is has to be the
-        shape ``apply_engine.restore_snapshot`` actually opens, or the seam
+        shape ``apply_engine.rewind_snapshot`` actually opens, or the seam
         is enforcing a rule no sanctioned caller satisfies.
         """
         snap_dir, ws = snapshot_over_a_live_block

@@ -55,11 +55,15 @@ def test_doctor_emits_install_hint_when_psycopg_missing(
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
     # Bust any cached psycopg / storage imports so the patch takes effect.
+    # Through monkeypatch, so teardown puts the original modules back: a bare pop
+    # left later tests patching a module the code under test no longer reads.
     for mod_name in list(sys.modules):
-        if mod_name == "psycopg" or mod_name.startswith("psycopg."):
-            sys.modules.pop(mod_name, None)
-        if mod_name.startswith("mind_mem.storage"):
-            sys.modules.pop(mod_name, None)
+        if mod_name == "psycopg" or mod_name.startswith("psycopg.") or mod_name.startswith("mind_mem.storage"):
+            parent_name, _, leaf = mod_name.rpartition(".")
+            parent = sys.modules.get(parent_name)
+            if parent is not None and hasattr(parent, leaf):
+                monkeypatch.setattr(parent, leaf, getattr(parent, leaf))
+            monkeypatch.delitem(sys.modules, mod_name, raising=False)
 
     ns = argparse.Namespace(
         rebuild_cache=False,

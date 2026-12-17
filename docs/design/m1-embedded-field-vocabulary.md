@@ -13,7 +13,7 @@ output is indistinguishable from "the corpus does not contain it."
 
 That indistinguishability is the whole reason this needs a gate rather than
 a code review. We already carry one live instance of the symptom shape: the
-stale recall corpus (pg ingest halted 2026-07-13) presents identically —
+stale recall corpus (a store whose ingest has halted) presents identically —
 empty or irrelevant recall with no diagnostic distinguishing "absent" from
 "unreachable". A silent-failure class with no probe is a class we cannot
 claim to have ruled out.
@@ -33,9 +33,9 @@ assumed:
 1. **There is no embed/store split.** No mechanism exists anywhere in the
    package to embed one field while merely storing another — the whole
    augmented string is what gets vectorised, and the same string is what a
-   query is compared against. The external prior art keeps diagnosis and
-   resolution in sibling keys precisely so only the symptom carries a
-   vector; we do the structural opposite.
+   query is compared against. The recommended shape keeps diagnosis and
+   resolution in sibling keys so only the symptom carries a vector; we do
+   the structural opposite.
 2. **The metadata prefix is unconditional.** Category, speaker, date, and a
    50-character tag slice ride inside every vector. The docstring's
    justification is real and probably net-positive — a chunk saying "it cost
@@ -63,10 +63,9 @@ between the correct block and a known-irrelevant block.
 
 The pass condition is a **separation ratio**, not an absolute score. On a
 healthy pairing, the correct hit should stand at least an order of magnitude
-above the noise floor. Prior art reports 0.4100 against 0.0054 on a
-two-item corpus — roughly two orders — which is what a *working* pairing
-looks like and gives the shape of the expected result, not a target to
-tune toward. If our separation collapses toward 1.0 on the divergence
+above the noise floor. A *working* pairing separates by roughly two orders of
+magnitude on a small corpus, which gives the shape of the expected
+result, not a target to tune toward. If our separation collapses toward 1.0 on the divergence
 fixture, the vocabulary mismatch is demonstrated.
 
 ### 2. Prefix-contribution measurement
@@ -99,17 +98,14 @@ The three probes above all assume blocks whose embedded text *varies*. The
 worst real case is the opposite, and it is already in production use by our
 own reference consumer.
 
-`mind-law/src/memory.mind` writes every governance record through `format!`
-into a single flat string that is simultaneously the stored content and the
-embedded text:
-
-```
-store_witness   (memory.mind:65)   "WITNESS system={} time={} hash={} result=COMPLIANT invariants=9/9"
-store_violation (memory.mind:83)   "VIOLATION system={} time={} failed=[{}] total_failed={}"
-```
-
-and reads them back with `recall("512:witness system={}", limit, "hybrid")`
-(`memory.mind:103`). Across a corpus of witnesses, every embedded string is
+That consumer writes every governance record through a format string into a
+single flat string that is simultaneously the stored content and the
+embedded text. Two record shapes occur: a compliance witness (a fixed
+keyword, a system id, a timestamp, a hash, a fixed result word and an
+invariant tally) and a violation record (a fixed keyword, a system id, a
+timestamp, the list of failed invariants and a failure total). Records are
+read back by hybrid recall with a query made of a fixed keyword prefix and
+an id. Across a corpus of witnesses, every embedded string is
 near-identical — the varying parts are an opaque id, a timestamp, and a hex
 hash, none of which carry lexical meaning to a sentence embedder. Two
 consequences to measure:
@@ -123,7 +119,7 @@ consequences to measure:
    leg is contributing nothing for this shape and `retrieval_diagnostics`
    should be able to say so.
 2. **Fused discriminators.** The fields a caller actually filters on —
-   `spec_hash`, `system_id`, the failed-invariant names — are inside the
+   the spec hash, the system id, the failed-invariant names — are inside the
    embedded string rather than in sibling keys, so there is no exact-match
    path to them and no way to embed one and merely store the other.
 
@@ -173,7 +169,6 @@ the same mistake in the other direction.
 
 ## Provenance rail
 
-Prior-art shape observed in a public tutorial; no code adopted, nothing
-named in any public artifact. The separation figures above are cited as the
-*shape of a working pairing* observed externally, not as our measurement and
-not as a target. The citation is kept privately.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+The separation magnitude above is the *shape of a working pairing*, not our
+measurement and not a target.

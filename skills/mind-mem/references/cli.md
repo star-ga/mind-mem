@@ -28,6 +28,11 @@ Conventions that hold for every command:
 | [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| [`mm record-integrity`](#mm-record-integrity) | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
+| [`mm wal-replay`](#mm-wal-replay) | Settle pending WAL entries and undo journals (under the apply locks) |
+| [`mm wal-status`](#mm-wal-status) | Show pending entries |
+| [`mm wal-resolve`](#mm-wal-resolve) | Settle one refused WAL entry |
+| [`mm apply-undo`](#mm-apply-undo) | Retry the pending undo of a failed apply |
 | [`mm recall-replay`](#mm-recall-replay) | Rerun sampled live recalls with exact vector search and report overlap@k (observability only). |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
@@ -246,6 +251,101 @@ Example:
 
 ```bash
 mm review --json
+```
+
+## mm record-integrity
+
+Read-only survey of days and ids where a stored record shows signs of having been replaced.
+
+```text
+mm record-integrity [<workspace>] [--json]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | workspace directory (default: .) |
+| `--json` | Machine-readable output. |
+
+Example:
+
+```bash
+mm record-integrity . --json
+```
+
+## mm wal-replay
+
+Settle pending WAL entries and undo journals (under the apply locks)
+
+```text
+mm wal-replay <workspace>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | Workspace path |
+
+Example:
+
+```bash
+mm wal-replay .
+```
+
+## mm wal-status
+
+Show pending entries
+
+```text
+mm wal-status <workspace>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | Workspace path |
+
+Example:
+
+```bash
+mm wal-status .
+```
+
+## mm wal-resolve
+
+Settle one refused WAL entry
+
+```text
+mm wal-resolve <workspace> <entry> [--keep-live] [--restore RESTORE]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | - |
+| `<entry>` | - |
+| `--keep-live` | - |
+| `--restore` | id=<live digest>[,...] |
+
+Example:
+
+```bash
+mm wal-resolve . <entry-id> --keep-live
+```
+
+## mm apply-undo
+
+Retry the pending undo of a failed apply
+
+```text
+mm apply-undo <workspace> <snapshot>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | - |
+| `<snapshot>` | - |
+
+Example:
+
+```bash
+mm apply-undo . <snapshot-id>
 ```
 
 ## mm recall-replay
@@ -965,8 +1065,8 @@ mm send <text> [--to TO] [--from FROM_AGENT] [--subject SUBJECT]
 | Argument | Meaning |
 | --- | --- |
 | `<text>` | Message body. |
-| `--to` | Recipient agent id (e.g. S1). Omit for a broadcast. |
-| `--from` | Sender agent id (e.g. U1). |
+| `--to` | Recipient agent id (e.g. agent-b). Omit for a broadcast. |
+| `--from` | Sender agent id (e.g. agent-a). |
 | `--subject` | Optional subject line. |
 
 Example:

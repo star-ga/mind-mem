@@ -82,7 +82,7 @@ def aggregate_critiques(
     """Aggregate multiple critique reports into a single SkillScore.
 
     Uses integer-only scoring (1-10) converted to 0.0-1.0, with weighted
-    arithmetic mean per the DRD.io evaluation pattern that prevents
+    arithmetic mean over independent critics, which prevents
     holistic discounts.
     """
     if not critiques:

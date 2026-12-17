@@ -572,7 +572,7 @@ class TestSnapshotRestore:
         is ambient authority over every id, and the seam refuses exactly that
         (:func:`test_an_ungated_restore_is_refused_and_reverts_nothing` proves
         it still does). So the restore runs inside the scope
-        ``apply_engine.restore_snapshot`` opens -- one shared definition,
+        ``apply_engine.rewind_snapshot`` opens -- one shared definition,
         :func:`tests._restore_scope.restoring`, naming both the id it reinstates
         and the id it withdraws, which is what a restore receipt has to name.
         Every assertion below is unchanged.

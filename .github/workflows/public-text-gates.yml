@@ -1,0 +1,39 @@
+name: Public-text gates
+
+# scripts/public_text_gates.py over every tracked text file. The private-name
+# list comes from a repository secret and is never tracked. On a push to the
+# home repository a missing list fails the gate; a pull request from a fork has
+# no secret, so it runs every other rule.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-text-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-text:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Public-text gates
+        env:
+          PUBLIC_TEXT_DENY_LIST: ${{ secrets.PUBLIC_TEXT_DENY_LIST }}
+          HOME_PUSH: ${{ github.repository == 'star-ga/mind-mem' && github.event_name == 'push' }}
+        run: |
+          if [ -n "$PUBLIC_TEXT_DENY_LIST" ]; then
+            printf '%s\n' "$PUBLIC_TEXT_DENY_LIST" > "$RUNNER_TEMP/deny.txt"
+            export MM_PUBLIC_TEXT_DENY_FILE="$RUNNER_TEMP/deny.txt"
+          fi
+          if [ "$HOME_PUSH" = "true" ]; then export MM_PUBLIC_TEXT_REQUIRE_LIST=1; fi
+          python3 scripts/public_text_gates.py --check

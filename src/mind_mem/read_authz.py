@@ -18,7 +18,8 @@ both.
 Semantics, identical to the tool path:
 
 * an UNBOUND caller (no transport identity: stdio, a local operator) keeps
-  workspace-level access;
+  workspace-level access; an anonymous MCP HTTP caller is not unbound under a
+  configured ACL: every call it makes is refused (``mcp.infra.anon_http``);
 * a BOUND caller reads a source only if its ACL grants the lexical path AND the
   resolved real path;
 * a caller whose identity cannot be established is DENIED, never promoted to
@@ -326,22 +327,10 @@ def namespace_acl_configured(workspace: str) -> bool:
     (or ``default_policy: deny``) such a transport would silently return what
     the MCP tool path denies, so it must refuse instead.
 
-    An ACL file that exists but cannot be parsed counts as configured:
-    "I could not tell" is not "there is no restriction".
+    An ACL file that exists but is invalid counts as configured: "I could
+    not tell" is not "there is no restriction". The verdict comes from the
+    same loader :class:`~mind_mem.namespaces.NamespaceManager` uses.
     """
-    import json
+    from .acl_file import acl_configured, load_acl_file
 
-    path = os.path.join(workspace, "mind-mem-acl.json")
-    if not os.path.exists(path):
-        return False
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            acl = json.load(handle)
-    except (OSError, ValueError):
-        return True
-    if not isinstance(acl, dict):
-        return True
-    agents = acl.get("agents")
-    if isinstance(agents, dict) and agents:
-        return True
-    return acl.get("default_policy") == "deny"
+    return acl_configured(load_acl_file(workspace))

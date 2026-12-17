@@ -88,7 +88,7 @@ def _render_proposal_block(proposal: Mapping[str, Any]) -> str:
     sources = "\n".join(f"- {line}" for line in proposal["Sources"])
     return (
         f"\n[{proposal['ProposalId']}]\n"
-        f"ProposalId: {proposal['ProposalId']}\n"
+        f"ProposalId: {proposal['ProposalId']}\nProposedBy: test-proposer\n"
         f"Type: {proposal['Type']}\n"
         f"TargetBlock: {proposal['TargetBlock']}\n"
         f"Risk: {proposal['Risk']}\n"

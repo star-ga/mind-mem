@@ -123,7 +123,7 @@ data_collator: DataCollatorForLanguageModeling(mlm=False)
 |---|---|---|
 | `benchmarks/generate_dispatcher_examples.py` | 10,000 | `(prompt, expected_call)` pairs, covers all 7 dispatchers × modes |
 | `benchmarks/generate_retrieval_examples.py` | 5,000 | `(task, prompt, expected_output)` — query decomposition, reformulation, entity extraction |
-| v1 replay buffer (`/data/checkpoints/mm-workspace/train-output/corpus.jsonl`) | 1,450 | Legacy v2.10.0 MCP surface — keeps tool-name awareness |
+| v1 replay buffer (`$MM_WEIGHTS_ROOT/mm-workspace/train-output/corpus.jsonl`) | 1,450 | Legacy v2.10.0 MCP surface — keeps tool-name awareness |
 
 All three generators are deterministic — `generate_*_examples.py` + the v1 corpus reproduce the 16,450-example JSONL byte-for-byte.
 
@@ -189,14 +189,15 @@ v2 is a **capability-expansion + architecture-shift** release (QLoRA → full FT
 git clone https://github.com/star-ga/mind-mem.git
 cd mind-mem
 
-# 1. Generate corpus
+# 1. Generate corpus (MM_WEIGHTS_ROOT: your weights directory, e.g. ./checkpoints)
+WORK=$(mktemp -d)
 python3 benchmarks/generate_dispatcher_examples.py \
-    --output /tmp/mm-train/dispatchers.jsonl --count 10000
+    --output "$WORK/dispatchers.jsonl" --count 10000
 python3 benchmarks/generate_retrieval_examples.py \
-    --output /tmp/mm-train/retrieval.jsonl --count 5000
-cat /data/checkpoints/mm-workspace/train-output/corpus.jsonl \
-    /tmp/mm-train/dispatchers.jsonl /tmp/mm-train/retrieval.jsonl \
-  | shuf --random-source=/dev/urandom > /tmp/mm-train/mixed.jsonl
+    --output "$WORK/retrieval.jsonl" --count 5000
+cat "$MM_WEIGHTS_ROOT/mm-workspace/train-output/corpus.jsonl" \
+    "$WORK/dispatchers.jsonl" "$WORK/retrieval.jsonl" \
+  | shuf --random-source=/dev/urandom > "$WORK/mixed.jsonl"
 
 # 2. Spin up Runpod H200 NVL (141GB), 100GB container + 100GB volume
 

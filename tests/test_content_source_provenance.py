@@ -471,7 +471,7 @@ class TestAppendSignalsValidatesBeforeWriting:
     session_summarizer, bootstrap_corpus) reaches it unvalidated.
 
     A guard the repo has never watched fail is not a guard. Raised by the
-    blind verifier, 2026-08-31.
+    independent verifier, 2026-08-31.
     """
 
     def test_a_refused_tag_aborts_the_batch_and_writes_nothing(self, tmp_path):

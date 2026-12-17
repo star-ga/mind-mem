@@ -1,4 +1,4 @@
-# MIND-CI pipeline for mind-mem (MIND-CI/1, see star-ga/mind-ci docs/PIPELINE.md).
+# Pipeline definition for mind-mem (the pipeline spec id is set below).
 # Added 2026-10-20 additively: no existing workflow, rule or floor was changed.
 # The arch-rules job runs arch-mind over the MIND sources (--lang mind); the
 # Rust and Python sidecar languages join when the sidecar is built on the runner.

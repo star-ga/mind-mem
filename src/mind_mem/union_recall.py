@@ -4,7 +4,7 @@ The v3.3.0 feature combo RRF-fused sub-query retrievals, which
 attenuated the seed question's best hits and caused a multi-hop
 regression on LoCoMo.
 
-This module implements the 4-LLM-consensus fix: **UNION + dedup**, not
+This module implements the multi-reviewer-consensus fix: **UNION + dedup**, not
 RRF. Each sub-query's top-k is added to a single pool keyed by
 ``_id``; the best (lowest rank) copy of each block is kept. Result
 order preserves the earliest appearance across sub-queries, with the

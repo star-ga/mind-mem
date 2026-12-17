@@ -1,6 +1,6 @@
 # Retrieval receipt contract
 
-> Naming (2026-11-10): the MIND-Law extensions E1–E6 were numbered I10–I15 (E*n* is the former I(*n*+9)); the code and wire ids stay 10 to 15. 512 defines seven canonical conditions. I1–I9 are MIND-Law's implementation of them. Extensions are MIND-Law's own and are not part of 512.
+> Naming (2026-11-10): the policy project extensions E1–E6 were numbered I10–I15 (E*n* is the former I(*n*+9)); the code and wire ids stay 10 to 15. 512 defines seven canonical conditions. I1–I9 are the policy project's implementation of them. Extensions are the policy project's own and are not part of 512.
 
 Status: **Local profile published in 5.0.3; broader profiles remain proposed.**
 Owner: STARGA Inc. Canonical milestones: [Group RE](../../ROADMAP.md#group-re--portable-retrieval-evidence).
@@ -112,7 +112,7 @@ Keep three identities distinct:
 | Identity | Meaning |
 | --- | --- |
 | `canonical_512_ref` | Typed algorithm/digest, canonical byte format and resolution provenance identifying the original 512 constitution claimed. `canonical_512_hash` means only its digest subfield. |
-| `implementation_spec_hash_v2` | Versioned commitment binding that root to the MIND-Law decomposition, registry and implementation. |
+| `implementation_spec_hash_v2` | Versioned commitment binding that root to the policy project decomposition, registry and implementation. |
 | `mind_language_spec_ref` | Separately typed MIND language-spec identity; not an alias for the implementation hash. |
 
 The required dependency is **constitution -> implementation -> event**. The
@@ -133,7 +133,7 @@ verifier must still resolve the exact canonical bytes and enforce the supported
 algorithm and byte-format profile. No reference metadata may silently override
 the committed artifact identity.
 
-The MIND-Law producer owns the versioned, domain-separated preimage and manifests.
+The policy project producer owns the versioned, domain-separated preimage and manifests.
 The receipt adapter consumes and verifies that binding; it must not invent a
 second implementation-hash algorithm. Use unambiguous typed/length-delimited
 encoding, resolve the full original commitment and its exact preimage, and test
@@ -141,7 +141,7 @@ each changed/missing field. A hash authenticates declared lineage, not semantic
 conformance; invariant mapping and execution tests remain separate requirements.
 
 This is a new required contract, not a claim that the current MIND-Mem rows or
-every MIND-Law runtime proof already carry it. Existing `spec_hash` and historical
+every the policy project runtime proof already carry it. Existing `spec_hash` and historical
 evidence retain their original preimages. Legacy records remain readable with
 lineage status unknown; they cannot pass a new lineage-required profile through
 an invented field or a silent fallback. Keep lineage in the appropriate evidence
@@ -191,7 +191,7 @@ independently observed execution. A signature over a producer's self-report
 does not prove the reported computation occurred. An execution-observation claim
 needs its own observation mechanism and failure tests.
 
-MIND-Law may consume or require validated CVS evidence as a declared admission
+The policy project may consume or require validated CVS evidence as a declared admission
 precondition. That is 512's policy decision; CVS does not own admissibility.
 Identify whether a precondition concerns prior evidence or a separately scoped
 observation of the current action, avoiding a circular requirement for a
@@ -465,7 +465,7 @@ third-party model scores or differently scoped evidence records.
 The **CVS/MIND Witness architectural split** is required for the RE.3 independent
 witness profile: define the neutral contract and MIND adapter, demonstrate a
 non-MIND producer and an external verifier, and test key/custody/observation
-boundaries. A deployment using only local MIND evidence must report that scope.
+boundaries. A deployment using only local evidence from the MIND adapter must report that scope.
 Platform packaging, operation and commercial terms are separate decisions; none
 closes the required RE.5 lineage work.
 
@@ -478,7 +478,7 @@ RE.2 depends on RE.1. The local pilot in RE.4 can follow RE.2 without waiting
 for the independent witness profile in RE.3. Any commercial adapter also requires
 the proof profile its counterparties actually accept; local consistency must
 not silently stand in for independent history.
-RE.5 depends on the MIND-Law producer's canonical-lineage implementation; it
+RE.5 depends on the policy project producer's canonical-lineage implementation; it
 cannot be closed by adding receipt metadata or by this documentation change.
 
 ## 10. Documentation and attribution

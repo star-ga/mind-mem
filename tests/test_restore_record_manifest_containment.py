@@ -9,14 +9,14 @@ traversal on the same line as #245 that no scanner reported. This file is
 the regression test for that defect, and for the ``receipt_ts`` format gate
 the false-positive rationale rests on.
 
-``restore_snapshot`` builds its evidence record from the manifest's file
+``rewind_snapshot`` builds its evidence record from the manifest's file
 list. ``_block_ids_in_snapshot`` used to join each entry onto the snapshot
 directory with a bare ``os.path.join`` and parse whatever came back, while
 ``BlockStore.restore`` — reading the *same* list — routed every entry
 through ``_safe_child_path`` and skipped the ones that escaped.
 
 That asymmetry was the bug. The consequence is not only that ids from
-outside the snapshot land in ``reinstated_block_ids``: ``restore_snapshot``
+outside the snapshot land in ``reinstated_block_ids``: ``rewind_snapshot``
 computes
 
     withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))

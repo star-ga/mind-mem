@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from mind_mem import backup_restore
-from mind_mem.apply_engine import restore_snapshot
+from mind_mem.apply_engine import rewind_snapshot
 from mind_mem.backup_restore import backup_workspace, restore_workspace
 from mind_mem.block_store import _carry_ledgers_into
 from mind_mem.corpus_registry import is_ledger_path, is_ledger_target
@@ -144,7 +144,7 @@ def test_snapshot_and_manifest_restore_refuse_aliases(tmp_path: Path) -> None:
     (malicious / "memory").mkdir(parents=True)
     (malicious / "memory" / "operator-note.jsonl").write_bytes(b"STALE-SNAPSHOT-MARKER\n")
     (malicious / "MANIFEST.json").write_text(json.dumps({"files": ["memory/./operator-note.jsonl"], "version": 2}), encoding="utf-8")
-    restore_snapshot(str(workspace), str(malicious))
+    rewind_snapshot(str(workspace), str(malicious))
     assert evidence.read_bytes().startswith(before)
     assert b"STALE-SNAPSHOT-MARKER" not in evidence.read_bytes()
 

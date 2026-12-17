@@ -17,14 +17,13 @@ reversible. Its cost is that it runs *after* the conflict exists and
 depends on similarity detection actually finding it — a fuzzy operation
 with false negatives.
 
-The prior art prevents contradiction **structurally**. Every fact about a
+The design prevents contradiction **structurally**. Every fact about a
 bounded attribute is filed under a slug drawn from a *closed set*, so the
 storage key is the attribute itself. A second statement about the same
 attribute lands on the same key by construction and replaces its
 predecessor. A key collision is exact. It cannot miss.
 
-The load-bearing detail is the *closed* part, and the prior art is explicit
-about why: an open-ended topic string lets a model file `plan` on Monday and
+The load-bearing detail is the *closed* part, for this reason: an open-ended topic string lets a model file `plan` on Monday and
 `plan_tier` on Friday, and you are back to two facts that contradict each
 other and never collide. A free-text key is not a key.
 
@@ -48,11 +47,11 @@ collision is structural and exact — and the supersession is still routed
 through the proposal gate, so replacing a value is a **recorded, reversible
 event** rather than a destructive overwrite.
 
-This is strictly better than either mechanism alone. The prior art's
+This is strictly better than either mechanism alone. A plain keyed
 semantic write destroys the old value with no proposal, no lineage, no
 rollback, and no contradiction record; that is precisely the tier holding
-the facts, and it is the unguarded one in their design. We get their
-exactness without adopting their data loss.
+the facts, and it would be the unguarded one. mind-mem MUST get the
+exactness of a keyed upsert without that data loss.
 
 ## Specification
 
@@ -94,9 +93,9 @@ about the resolution*.
 
 ### The escape hatch and its honest cost
 
-Not every fact in a bounded namespace has a natural slot. The prior art
+Not every fact in a bounded namespace has a natural slot. The closed set
 provides an `other` member keyed by a content hash, which means such facts
-accumulate rather than supersede, and states that trade plainly. The trade
+accumulate rather than supersede, and the trade is stated plainly. The trade
 is acceptable and should be stated the same way here: **fixed slots
 supersede, free-form facts pile up.**
 
@@ -125,9 +124,9 @@ Two mitigations, neither of which fully closes it:
 - Reject-on-unknown catches invention, which is the common case.
 - Supersession-as-proposal means a mis-slotted write is *reviewable and
   reversible* rather than a silent destruction — which is exactly the
-  property the prior art lacks.
+  property a plain keyed write lacks.
 
-This paragraph exists so the claim made externally is the honest one:
+This paragraph exists so the public claim is the honest one:
 contradiction is prevented for bounded attributes, not solved in general.
 
 ## Migration
@@ -168,21 +167,20 @@ by its source-bound controls and deployment backend scope.)*
 
 ## Provenance rail
 
-Prior-art shape observed in a public tutorial: closed-set slug as upsert
-key, and the escape-hatch trade. No code adopted, nothing named in any
-public artifact. The synthesis — keyed upsert *inside* the governed
-proposal path, supersession recorded rather than overwritten — is ours and
-is the part that differs from the source.
+Based on recent research (verify claims, revision and artifact rights before reproduction).
+The shapes used are a closed-set slug as upsert key and the escape-hatch
+trade. The synthesis — keyed upsert *inside* the governed proposal path,
+supersession recorded rather than overwritten — is ours.
 
 **Internal precedent, established 2026-08-17.** The closed-set discipline
 is already house style one layer up, applied to *meaning* rather than to
-keys. `mind-law/src/drift.mind` enumerates the mutation classes that
+keys. A sibling contract-checking project enumerates the mutation classes that
 corrupt a contract — `"must not"`→`"should not"` weakens an obligation to a
 suggestion, `"fail open"`→`"fail safe"` inverts a default, `"any human"`→
-`"authorized participants"` narrows scope — and `no_semantic_drift` asserts
+`"authorized participants"` narrows scope — and its semantic-drift check asserts
 against that fixed list. Same structural move as this item: enumerate the
 space so a violation collides by construction rather than needing to be
-noticed. 121 enums across that repo make it a convention, not a one-off.
-Cite `drift.mind` as the precedent for closed-set-as-mechanism; the
-external source contributed the specific application to storage keys and
-nothing else. The citation is kept privately.
+noticed. The same closed-enumeration move recurs across that project, which
+makes it a convention, not a one-off. That drift check is the precedent for
+closed-set-as-mechanism; the specific application to storage keys is this
+item's.

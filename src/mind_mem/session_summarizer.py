@@ -29,17 +29,17 @@ Usage:
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 from collections import Counter
 from datetime import datetime
 
+from .block_create import verify_text_block
 from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .transcript_capture import TRANSCRIPT_PATTERNS, find_recent_transcripts, parse_transcript
+from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
 _log = get_logger("session_summarizer")
 
@@ -221,14 +221,8 @@ TOPIC_RE = re.compile(r"\b([A-Z][a-zA-Z0-9_-]{2,})\b")
 
 
 def file_hash(path: str) -> str:
-    """SHA256 hash of a file's contents (first 64KB) for dedup."""
-    h = hashlib.sha256()
-    try:
-        with open(path, "rb") as f:
-            h.update(f.read(65536))
-    except OSError:
-        h.update(path.encode())
-    return h.hexdigest()[:16]
+    """The ``read_transcript`` digest of *path* (the same reader: full 64 KB prefix, UTF-8 checked); errors raise."""
+    return read_transcript(path)[1]
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +298,7 @@ def format_summary_block(
         # that states its own withheld status is auditable by reading it,
         # which a block relying on an absent field is not.
         f"Status: {SUMMARY_STATUS.value}",
-        f"Source: {transcript_path}",
+        f"Source: {encodable_text(transcript_path)}",
         f"TranscriptHash: {transcript_hash}",
         f"Messages: {summary['message_count']}",
         f"Roles: {', '.join(f'{k}={v}' for k, v in summary['roles'].items())}",
@@ -332,87 +326,86 @@ def format_summary_block(
 # ---------------------------------------------------------------------------
 
 
+def _read_text(path: str) -> str:
+    """The text of *path*, or "" when it does not exist. Every other error reaches the caller."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
+def _next_sess_id(day_text: str, today_compact: str) -> str:
+    """The next free session id of the day, read from the text of the day's file."""
+    used = re.findall(rf"\[SESS-{today_compact}-(\d{{3}})\]", day_text)
+    return f"SESS-{today_compact}-{max((int(x) for x in used), default=0) + 1:03d}"
+
+
 def write_summary(
     workspace: str,
     transcript_path: str,
     messages: list[dict],
     dry_run: bool = False,
+    transcript_hash: str | None = None,
 ) -> str | None:
-    """Generate and write a session summary.
-
-    Returns the session ID if written, None if skipped (dedup).
-    """
+    """Write a session summary; its ID, or None if skipped (dedup). *transcript_hash* is the
+    ``read_transcript`` digest (16 hex chars, else ValueError) of the bytes *messages* came from;
+    without it the file is read once here, and that one digest serves every check and record."""
     today = datetime.now().strftime("%Y-%m-%d")
     summary_dir = os.path.join(workspace, "summaries", "daily")
-    os.makedirs(summary_dir, exist_ok=True)
     summary_file = os.path.join(summary_dir, f"{today}.md")
 
-    # Dedup: check if this transcript was already summarized
-    t_hash = file_hash(transcript_path)
-    if os.path.isfile(summary_file):
-        with open(summary_file, "r", encoding="utf-8") as f:
-            existing = f.read()
-        if t_hash in existing:
-            _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
-            return None
+    if transcript_hash is not None and not re.fullmatch(r"[0-9a-f]{16}", transcript_hash):
+        raise ValueError(f"transcript_hash is not a 16-hex digest: {transcript_hash!r}")
+    t_hash = file_hash(transcript_path) if transcript_hash is None else transcript_hash  # dedup key and TranscriptHash
+    if t_hash in (day_text := _read_text(summary_file)):
+        _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
+        return None
 
     summary = extract_summary(messages)
     if summary["message_count"] < 3:
         _log.info("summary_skipped_too_short", messages=summary["message_count"])
         return None
-
-    # Determine next SESS ID
     today_compact = today.replace("-", "")
-    if os.path.isfile(summary_file):
-        with open(summary_file, "r", encoding="utf-8") as f:
-            content = f.read()
-        existing_ids = re.findall(rf"\[SESS-{today_compact}-(\d{{3}})\]", content)
-        counter = max((int(x) for x in existing_ids), default=0) + 1
-    else:
-        counter = 1
-
-    sess_id = f"SESS-{today_compact}-{counter:03d}"
-    block = format_summary_block(sess_id, transcript_path, summary, t_hash)
-
     if dry_run:
-        print(f"[DRY RUN] Would write {sess_id}:\n{block}")
+        sess_id = _next_sess_id(day_text, today_compact)
+        print(f"[DRY RUN] Would write {sess_id}:\n{format_summary_block(sess_id, transcript_path, summary, t_hash)}")
         return sess_id
 
-    # Admit BEFORE the bytes land, and let a refusal propagate. Admitting
-    # after the append is what `capture.append_signals` used to do, inside a
-    # bare except that downgraded the refusal to a warning -- so a rejected
-    # write stayed on disk anyway. There is no `_get_gate`-returns-None
-    # fallback here for the same reason: a door that writes when it cannot
-    # reach the gate is a door with no gate.
-    #
-    # Lazy import -- governance_gate pulls in the hash chain and the evidence
-    # chain, and this module is also a plain CLI that parses transcripts.
+    # Admit BEFORE the bytes land and let a refusal propagate: a door that writes when it cannot
+    # reach the gate is a door with no gate. The dedup check and the id counter are read under the
+    # file lock, so two writers on one day never pick the same id. Lazy import: governance_gate
+    # pulls in the hash chain, and this module is also a plain CLI.
     from .governance_gate import get_gate
 
-    with get_gate(workspace).admit_block(
-        action="WRITE",
-        block_id=sess_id,
-        content=block,
-        tier=SUMMARY_TIER,
-        actor="session_summarizer",
-        target_file=summary_file,
-        metadata={"source": os.path.basename(transcript_path), "transcript_hash": t_hash},
-    ):
-        # Write summary block
-        with FileLock(summary_file):
-            header_needed = not os.path.isfile(summary_file)
+    os.makedirs(summary_dir, exist_ok=True)  # here, not above: a dry run creates no folder
+    with FileLock(summary_file):
+        if t_hash in (day_text := _read_text(summary_file)):
+            _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
+            return None
+        sess_id = _next_sess_id(day_text, today_compact)
+        block = format_summary_block(sess_id, transcript_path, summary, t_hash)
+        with get_gate(workspace).admit_block(
+            action="WRITE",
+            block_id=sess_id,
+            content=block,
+            tier=SUMMARY_TIER,
+            actor="session_summarizer",
+            target_file=summary_file,
+            metadata={"source": encodable_text(os.path.basename(transcript_path)), "transcript_hash": t_hash},
+        ):
             with open(summary_file, "a", encoding="utf-8") as f:
-                if header_needed:
+                if not day_text:  # read under this lock: a new (or empty) day file gets the header
                     f.write(f"# Session Summaries — {today}\n\n---\n\n")
                 f.write(block)
                 f.write("\n---\n\n")
+            verify_text_block(summary_file, block)  # read-after-write, still under the lock
 
-    # Write linking signal to SIGNALS.md
     linking_signal = [
         {
             "line": 0,
             "type": "summary",
-            "text": f"Session summary {sess_id} from {os.path.basename(transcript_path)} "
+            "text": f"Session summary {sess_id} from {encodable_text(os.path.basename(transcript_path))} "
             f"({summary['message_count']} msgs, "
             f"{len(summary['topics'])} topics, "
             f"{len(summary['decisions'])} decisions)",
@@ -421,7 +414,7 @@ def write_summary(
             "priority": "P2",
             "structure": {
                 "subject": sess_id,
-                "object": os.path.basename(transcript_path),
+                "object": encodable_text(os.path.basename(transcript_path)),
                 "tags": ["session-summary"],
             },
         }
@@ -473,13 +466,13 @@ def main() -> None:
     skipped = 0
 
     for t_path in transcripts:
-        messages = parse_transcript(t_path)
+        messages, t_hash = read_transcript(t_path)
         if not messages:
             continue
-        sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run)
+        sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run, transcript_hash=t_hash)
         if sess_id:
             written += 1
-            print(f"  {sess_id} <- {os.path.basename(t_path)} ({len(messages)} msgs)")
+            print(f"  {sess_id} <- {encodable_text(os.path.basename(t_path))} ({len(messages)} msgs)")
         else:
             skipped += 1
 

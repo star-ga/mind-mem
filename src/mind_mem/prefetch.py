@@ -163,7 +163,7 @@ def chain_head(workspace: str) -> str:
     already pays exactly that: ``_apply_attestation`` resolves the same anchor
     through the same function on every request. Handing that value in instead
     of resolving it twice is a one-line change in the attestation module and is
-    left to the lane that owns it.
+    left to the change that owns it.
     """
     return chain_head_resolution(workspace).anchor
 

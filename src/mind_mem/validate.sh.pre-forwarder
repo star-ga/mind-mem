@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # mind-mem Integrity Validator v1.1
-# Based on: Integrity Validator Checklist v1.0 (Telegram:msg-3268)
+# Based on: Integrity Validator Checklist v1.0
 # Run: bash maintenance/validate.sh [workspace_path]
 # Creates: maintenance/validation-report.txt
 # Exit code: 0 = clean, 1 = issues found

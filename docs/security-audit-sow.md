@@ -305,7 +305,7 @@ confirmation + contract draft, or a decline with our reasoning.
 
 ## 12. Contacts
 
-- **Security lead:** Nikolai (security@star.ga)
+- **Security lead:** security@star.ga
 - **Legal + contracting:** legal@star.ga
 - **Repo:** https://github.com/star-ga/mind-mem
 - **PyPI:** https://pypi.org/project/mind-mem/

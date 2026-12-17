@@ -27,6 +27,7 @@ from collections import deque
 
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
+from .preimage import checked_join
 
 _log = get_logger("causal_graph")
 
@@ -48,8 +49,7 @@ def causal_edge_id(source_id: str, target_id: str, edge_type: str) -> str:
     """
     import hashlib  # noqa: PLC0415 — stdlib, kept off the module import path
 
-    digest = hashlib.sha256("\x00".join((str(source_id), str(edge_type), str(target_id))).encode("utf-8")).hexdigest()[:16]
-    return f"{EDGE_ID_PREFIX}{digest}"
+    return EDGE_ID_PREFIX + hashlib.sha256(checked_join("\x00", (str(source_id), str(edge_type), str(target_id))).encode()).hexdigest()[:16]
 
 
 # Edge types

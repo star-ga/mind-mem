@@ -164,10 +164,9 @@ PROVIDER_CONFIG = {
         "key_env": "MISTRAL_API_KEY",
         "format": "openai",
     },
-    # Route claude-proxy/* models through the local CLI-auth proxy on
-    # port 8766 (OAuth-backed, no API key required). Model names like
-    # ``claude-proxy/claude-opus-4-8`` are stripped of the prefix by the
-    # proxy itself (claude-proxy.js line 314). Match this prefix before
+    # Route claude-proxy/* models through a local OpenAI-compatible judge
+    # proxy on port 8766 (no API key required). The proxy strips the
+    # ``claude-proxy/`` model-name prefix itself. Match this prefix before
     # "claude" so we don't trigger the Anthropic API path.
     "claude-proxy": {
         "base_url": "http://127.0.0.1:8766/v1/chat/completions",
@@ -197,7 +196,7 @@ def _resolve_provider(model: str) -> tuple[str, str, str]:
         if model.startswith(prefix):
             key_env = cfg["key_env"]
             if key_env is None:
-                # claude-proxy / local CLI-auth path — no bearer required.
+                # claude-proxy / local judge-proxy path — no bearer required.
                 return cfg["base_url"], "", cfg["format"]
             key = os.environ.get(key_env, "")
             if not key:
@@ -1025,7 +1024,7 @@ def evaluate_sample_with_judge(
                 from mind_mem.chain_of_note import chain_of_note_pack
 
                 # C3 + H5 fix: use utility_model for condensation
-                # (not Opus) + use effective_k not hardcoded 20 so we
+                # (not the answerer model) + use effective_k not hardcoded 20 so we
                 # don't silently drop blocks on open-domain (k=30).
                 def _condenser(prompt: str) -> str:
                     return _llm_chat(

@@ -25,6 +25,11 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm dead-ends` | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | `mm review` | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
 | `mm recall-replay` | Rerun sampled live recalls with exact vector search and report overlap@k (observability only). |
+| `mm record-integrity` | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
+| `mm wal-replay` | Settle pending WAL entries and undo journals (under the apply locks) |
+| `mm wal-status` | Show pending entries |
+| `mm wal-resolve` | Settle one refused WAL entry |
+| `mm apply-undo` | Retry the pending undo of a failed apply |
 | `mm status` | Print workspace status as JSON. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | `mm usage` | Model-call token counts per day (local ledger; no egress). |
@@ -310,6 +315,22 @@ session and ahead of a `--approve` batch, not only in the listing. The published
 both spans (`over Xs of operator session, Ys applying`).
 
 Full guide: [review.md](./review.md).
+
+### `mm record-integrity`
+
+Read-only survey of past record loss. It compares the audit trail (a write
+scope that landed one id more than once) and, on backends that keep them, each
+block's stored created and updated times, and lists the days and ids where a
+record shows signs of having been replaced. It changes nothing.
+
+```
+mm record-integrity                  # survey the workspace in the current directory
+mm record-integrity /path/to/ws --json
+```
+
+Exit codes: `0` nothing found, `1` candidates found, `2` the workspace or store
+could not be read. A candidate is evidence, not proof: an approved status
+change also rewrites a block.
 
 ### `mm status`
 
@@ -618,7 +639,7 @@ damaged chain, **3** on a refusal.
 ```
 mm chain recover                                    # census only, writes nothing
 mm chain recover --confirm --expect-sha256 "$REVIEWED_DIGEST" \
-  --actor nikolai --reason "3.8.3 genesis restarts"
+  --actor operator --reason "3.8.3 genesis restarts"
 ```
 
 Rehearse on a copy before running against a workspace — `--store` exists for

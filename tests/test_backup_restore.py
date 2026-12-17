@@ -46,49 +46,60 @@ class TestWAL(unittest.TestCase):
         with open(backup_path, encoding="utf-8") as f:
             self.assertEqual(f.read(), "original content")
 
-    def test_rollback_restores_backup(self):
+    def test_rollback_never_writes_a_changed_target_back(self):
+        """5.0.4 strict rule: a target that differs from the entry's copy stays as it is; the entry stays pending, named."""
         target = os.path.join(self.td, "rollback_test.md")
         with open(target, "w", encoding="utf-8") as f:
             f.write("original")
         wal = WAL(self.td)
         entry_id = wal.begin("write", target, "replacement")
-        # Simulate the write happening
         with open(target, "w", encoding="utf-8") as f:
             f.write("replacement")
-        # Rollback
-        result = wal.rollback(entry_id)
-        self.assertTrue(result)
+        self.assertFalse(wal.rollback(entry_id))
+        with open(target, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "replacement")
+        with open(os.path.join(wal.wal_dir, entry_id + ".json"), encoding="utf-8") as f:
+            entry = json.load(f)
+        self.assertEqual(entry["status"], "pending")
+        self.assertIn("never written back automatically", entry["replay_refused"])
+
+    def test_rollback_closes_an_entry_whose_op_never_landed(self):
+        target = os.path.join(self.td, "untouched.md")
+        with open(target, "w", encoding="utf-8") as f:
+            f.write("original")
+        wal = WAL(self.td)
+        entry_id = wal.begin("write", target, "replacement")
+        self.assertTrue(wal.rollback(entry_id))
+        self.assertEqual(wal.pending_count(), 0)
         with open(target, encoding="utf-8") as f:
             self.assertEqual(f.read(), "original")
 
-    def test_rollback_removes_new_file(self):
+    def test_rollback_keeps_a_file_the_op_created(self):
         target = os.path.join(self.td, "new_file.md")
         wal = WAL(self.td)
         entry_id = wal.begin("write", target, "new content")
-        # Simulate the write
         with open(target, "w", encoding="utf-8") as f:
             f.write("new content")
-        wal.rollback(entry_id)
-        self.assertFalse(os.path.isfile(target))
+        self.assertFalse(wal.rollback(entry_id))
+        self.assertTrue(os.path.isfile(target))
 
     def test_rollback_nonexistent_entry(self):
         wal = WAL(self.td)
         result = wal.rollback("nonexistent-id")
         self.assertFalse(result)
 
-    def test_replay_rolls_back_pending(self):
+    def test_replay_refuses_a_pending_entry_whose_target_changed(self):
         target = os.path.join(self.td, "crash_test.md")
         with open(target, "w", encoding="utf-8") as f:
             f.write("before crash")
         wal = WAL(self.td)
         wal.begin("write", target, "during crash")
-        # Simulate crash: file was overwritten but WAL entry still pending
         with open(target, "w", encoding="utf-8") as f:
             f.write("during crash")
-        replayed = wal.replay()
-        self.assertEqual(replayed, 1)
+        self.assertEqual(wal.replay(), 0)
+        self.assertEqual(wal.pending_count(), 1)
         with open(target, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "before crash")
+            self.assertEqual(f.read(), "during crash")
 
     def test_replay_skips_committed(self):
         wal = WAL(self.td)

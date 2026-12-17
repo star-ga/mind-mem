@@ -266,7 +266,7 @@ class TestCLIEntryPoint:
 
 
 class TestReadOnlyVerifier:
-    """Audit regression tests (v2.0.0rc1 3-LLM audit)."""
+    """Audit regression tests (v2.0.0rc1 multi-reviewer audit)."""
 
     def test_read_only_chain_raises_on_append(self, empty_ws):
         from mind_mem.hash_chain_v2 import HashChainV2

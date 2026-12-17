@@ -1,0 +1,282 @@
+{
+ "tools": {
+  "list_cores": [],
+  "list_edge_proposals": [
+   "limit",
+   "status"
+  ],
+  "list_entity_merge_proposals": [
+   "limit",
+   "status"
+  ],
+  "list_evidence": [
+   "action",
+   "block_id",
+   "limit"
+  ],
+  "list_mind_kernels": [],
+  "load_core": [
+   "filename",
+   "verify"
+  ],
+  "memory_evolution": [
+   "action",
+   "block_id"
+  ],
+  "memory_health": [],
+  "memory_verify": [
+   "block_id",
+   "content_hash",
+   "mode",
+   "snapshot"
+  ],
+  "mic_convert_tool": [
+   "input",
+   "input_format",
+   "output_format"
+  ],
+  "mic_inspect_tool": [
+   "input",
+   "input_format"
+  ],
+  "mind_mem_verify": [
+   "snapshot"
+  ],
+  "observe_signal": [
+   "new_query",
+   "previous_query",
+   "previous_results",
+   "session_id"
+  ],
+  "ontology_load": [
+   "make_active",
+   "spec"
+  ],
+  "ontology_validate": [
+   "block",
+   "strict",
+   "type_name"
+  ],
+  "outcome_stats": [
+   "block_id",
+   "task_id",
+   "top_n"
+  ],
+  "pack_recall_budget": [
+   "limit",
+   "max_tokens",
+   "model",
+   "query",
+   "scoring_instant"
+  ],
+  "pipeline_status": [],
+  "plan_consolidation": [
+   "archive_after_days",
+   "grace_days",
+   "importance_threshold",
+   "maturity_gate",
+   "min_maturity",
+   "stale_days"
+  ],
+  "prefetch": [
+   "limit",
+   "signals"
+  ],
+  "project_profile": [
+   "name",
+   "top_k"
+  ],
+  "propagate_staleness": [
+   "max_hops",
+   "seed_block_ids"
+  ],
+  "propose_edge": [
+   "confidence",
+   "object",
+   "predicate",
+   "source_block_id",
+   "subject"
+  ],
+  "propose_entity_merge": [
+   "loser_id",
+   "rationale",
+   "winner_id"
+  ],
+  "propose_slot_update": [
+   "actor_id",
+   "actor_role",
+   "namespace",
+   "purpose",
+   "rationale",
+   "session_id",
+   "slot",
+   "tool_id",
+   "value"
+  ],
+  "propose_update": [
+   "actor_id",
+   "actor_role",
+   "block_type",
+   "confidence",
+   "content_source",
+   "purpose",
+   "rationale",
+   "session_id",
+   "statement",
+   "tags",
+   "tool_id"
+  ],
+  "recall": [
+   "active_only",
+   "axes",
+   "backend",
+   "block_id",
+   "event_id",
+   "explain",
+   "lifecycle",
+   "limit",
+   "max_tokens",
+   "min_maturity",
+   "mode",
+   "query",
+   "scoring_instant",
+   "signals",
+   "since",
+   "until",
+   "weights"
+  ],
+  "recall_with_axis": [
+   "active_only",
+   "adversarial",
+   "allow_rotation",
+   "axes",
+   "limit",
+   "query",
+   "scoring_instant",
+   "weights"
+  ],
+  "recall_with_guardrails": [
+   "active_only",
+   "command",
+   "intent",
+   "limit",
+   "paths",
+   "query",
+   "tool"
+  ],
+  "recall_with_persona": [
+   "active_only",
+   "limit",
+   "persona",
+   "query",
+   "scoring_instant"
+  ],
+  "reindex": [
+   "include_vectors"
+  ],
+  "reindex_dirty": [
+   "dry_run",
+   "limit"
+  ],
+  "reject_edge": [
+   "proposal_id"
+  ],
+  "reject_proposal": [
+   "proposal_id",
+   "reason"
+  ],
+  "report_outcome": [
+   "actor_id",
+   "block_ids",
+   "evidence",
+   "outcome",
+   "project_to_calibration",
+   "query_id",
+   "run_id",
+   "session_id",
+   "task_id",
+   "tool_id"
+  ],
+  "resume_brief": [
+   "frame_id"
+  ],
+  "retrieval_diagnostics": [
+   "last_n",
+   "max_age_days"
+  ],
+  "reverse_entity_merge": [
+   "proposal_id"
+  ],
+  "rollback_proposal": [
+   "reason",
+   "receipt_ts"
+  ],
+  "scan": [],
+  "sign_model_tool": [
+   "generate_key_prefix",
+   "key_file",
+   "path",
+   "write_sidecars"
+  ],
+  "signal_stats": [],
+  "similar_trajectories": [
+   "limit",
+   "outcome",
+   "scoring_instant",
+   "task",
+   "tools"
+  ],
+  "staged_change": [
+   "block_type",
+   "confidence",
+   "dry_run",
+   "phase",
+   "proposal_id",
+   "rationale",
+   "receipt_ts",
+   "statement",
+   "tags"
+  ],
+  "stale_blocks": [
+   "clear_block_id",
+   "limit"
+  ],
+  "stream_status": [],
+  "traverse_graph": [
+   "block_id",
+   "depth",
+   "direction"
+  ],
+  "unload_core": [
+   "namespace"
+  ],
+  "validate_block": [
+   "force",
+   "strict",
+   "text"
+  ],
+  "vault_scan": [
+   "sync_dirs",
+   "vault_root"
+  ],
+  "vault_sync": [
+   "block_id",
+   "block_type",
+   "body",
+   "include_links",
+   "overwrite",
+   "relative_path",
+   "title",
+   "vault_root"
+  ],
+  "verify_chain": [],
+  "verify_merkle": [
+   "block_id",
+   "content_hash"
+  ],
+  "verify_model_tool": [
+   "path",
+   "pubkey_path"
+  ]
+ }
+}

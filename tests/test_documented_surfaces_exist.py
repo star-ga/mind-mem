@@ -33,7 +33,7 @@ This file was their only test coverage. Not patched here: a
 the identical claim about eleven more modules, which reads as audited
 when it is not. Upgrade path: one pass over both documents against the
 surviving ``src/mind_mem/v4`` tree, then re-pin the result here.
-(``CLAUDE.md`` is already correct -- it lists these modules as removed.)
+(``PROJECT.md`` is already correct -- it lists these modules as removed.)
 """
 
 from __future__ import annotations

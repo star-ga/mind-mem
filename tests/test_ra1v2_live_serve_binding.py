@@ -1,6 +1,6 @@
 """The live serve binding: a real serve records a v2 row, and a failed bind is visible.
 
-WHAT THIS COVERS THAT THE LANE DID NOT. `tests/test_ra1_v2_versioned_rows.py` already proves
+WHAT THIS COVERS THAT THE EARLIER CHANGE DID NOT. `tests/test_ra1_v2_versioned_rows.py` already proves
 `context_digest` separates configurations, is injective under a delimiter-containing field, and
 puts its version tag inside the preimage; `tests/test_ra1v2_outcome_acceptance_binding.py` proves
 a v2 reference binds an outcome and refuses a foreign workspace. All of that is about the v2

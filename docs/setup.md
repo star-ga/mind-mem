@@ -23,7 +23,7 @@ pip install mind-mem[cross-encoder]
 pip install mind-mem[all]
 ```
 
-The core supports Python 3.10–3.14 without required native dependencies.
+The core supports Python 3.11–3.14 without required native dependencies.
 Optional integrations have their own Python, platform and service requirements.
 
 ### Locked optional ML stack
@@ -42,13 +42,13 @@ transitive releases):
 
 ```bash
 uv pip compile requirements-optional.in --universal --generate-hashes \
-  --python-version 3.10 --exclude-newer "<cutoff>" \
+  --python-version 3.11 --exclude-newer "<cutoff>" \
   --output-file requirements-optional.txt
 ```
 
 The resolver emits Python and platform markers. Wheel availability still limits
 installation. Metadata resolution was checked for CPython 3.11–3.14 on x86_64
-Linux (manylinux 2.28) and Windows. The preserved ONNX Runtime 1.24.3 pin has
+Linux (manylinux 2.28) and Windows. The ONNX Runtime 1.32.0 pin has
 no CPython 3.10 wheel. Windows ARM is unresolved for the pinned Torch dependency.
 The generic macOS ARM probe targets macOS 13, while the published ONNX wheel
 requires macOS 14; that profile has not been validated.
