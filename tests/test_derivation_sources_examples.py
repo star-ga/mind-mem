@@ -162,3 +162,22 @@ def test_an_empty_workspace_name_is_the_current_directory(ws: str, monkeypatch: 
     monkeypatch.chdir(ws)
     assert admitted_text_lines("", "memory/x.md", text) == admitted_text_lines(ws, "memory/x.md", text)
     assert admitted_text_lines("", "memory/x.md", text) == ["[D-20260101-001]", "Status: active", "Statement: kept", "", "", ""]
+
+
+def test_each_block_is_admitted_against_the_file_it_was_read_from(tmp_path: Path) -> None:
+    import json
+
+    root = tmp_path / "policy_ws"
+    init(str(root))
+    config_path = root / "mind-mem.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    gate = {"enabled": True, "content_categories": {"enabled": True, "ttl_days": {"infra": 30, "status": 30}}}
+    config.setdefault("recall", {})["validity_gate"] = gate
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    text = "lead\n[D-20260101-001]\nStatus: active\nStatement: one\n[D-20260101-002]\nStatus: active\nStatement: two"
+    text += "\n[D-20260101-003]\nStatus: active"
+    (root / "memory" / "day.md").write_text(text, encoding="utf-8")
+    assert admitted_text_lines(str(root), "memory/day.md", text) == text.split("\n"), "every block is bound to its own file"
+    assert admitted_text_lines(str(root), "memory/absent.md", text) == ["lead"] + [""] * 8, (
+        "a block claimed from an unreadable file is withheld"
+    )
