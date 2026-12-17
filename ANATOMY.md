@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1823 | **Est. tokens:** ~5,325,899
-**Generated:** 2026-12-02 06:35 UTC
+**Files:** 1829 | **Est. tokens:** ~5,337,349
+**Generated:** 2026-12-17 03:33 UTC
 
 ## Token Budget Guide
 
@@ -78,16 +78,16 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~19,633 |
+| `skills/mind-mem/references/` | 6 | ~19,685 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 267 | ~1,159,761 |
+| `src/mind_mem/` | 270 | ~1,163,447 |
 | `src/mind_mem/api/` | 6 | ~29,173 |
 | `src/mind_mem/bench/` | 18 | ~51,536 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,469 |
 | `src/mind_mem/mcp/` | 4 | ~8,849 |
 | `src/mind_mem/mcp/infra/` | 9 | ~20,953 |
-| `src/mind_mem/mcp/tools/` | 31 | ~139,767 |
+| `src/mind_mem/mcp/tools/` | 31 | ~139,769 |
 | `src/mind_mem/skill_opt/` | 11 | ~20,899 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 2 | ~11,712 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,895 |
 | `src/mind_mem/v4/` | 24 | ~96,311 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 826 | ~2,404,868 |
+| `tests/` | 829 | ~2,412,578 |
 | `tests/fixtures/` | 8 | ~16,356 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -760,7 +760,7 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~14001 tok, huge) — `mm` command reference
+- `cli.md` (~14053 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
@@ -994,7 +994,7 @@
 - `calibration.py` (~3174 tok, huge) — Calibration MCP tools — feedback (quality) + outcome attribution (utility).
 - `chat.py` (~1130 tok, large) — Chat surface — grounded question answering over the workspace.
 - `consolidation.py` (~8665 tok, huge) — Memory-consolidation MCP tools.
-- `consolidation_tier.py` (~766 tok, large) — Tier-filtered ``consolidate`` MCP tool (dry run).
+- `consolidation_tier.py` (~768 tok, large) — Tier-filtered ``consolidate`` MCP tool (dry run).
 - `core.py` (~3203 tok, huge) — Context-core MCP tools — ``.mmcore`` bundle lifecycle.
 - `encryption.py` (~2670 tok, huge) — At-rest encryption MCP tools — ``encrypt_file`` / ``decrypt_file``.
 - `frames.py` (~2195 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1029,11 +1029,14 @@
 - `mind_ffi.py` (~7785 tok, huge) — mind-mem FFI bridge — loads an optional native scoring library.
 - `mind_filelock.py` (~10088 tok, huge) — mind-mem file locking — cross-platform advisory locks. Zero external deps.
 - `mind_kernels.py` (~3107 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `model_audit.py` (~5115 tok, huge) — Model checkpoint audit — scan for remote-code hooks, unsafe pickle, tokenizer injection.
-- `model_gate.py` (~7672 tok, huge) — Load-gate registry for ``mm audit-model`` checkpoints.
+- `mm_cli_audit_model.py` (~794 tok, large) — ``mm audit-model``: parser registration and command, split out of ``mm_cli``."""
+- `model_audit.py` (~4948 tok, huge) — Model checkpoint audit — scan for remote-code hooks, unsafe pickle, tokenizer injection.
+- `model_gate_override.py` (~362 tok, medium) — Verdict of the operator-override path of ``model_gate.gate_check``."""
+- `model_gate.py` (~7432 tok, huge) — Load-gate registry for ``mm audit-model`` checkpoints.
 - `model_provenance.py` (~2127 tok, huge) — Provenance allowlist check for ``mm audit-model`` checkpoints.
-- `model_shapes.py` (~2109 tok, huge) — Tensor-shape checks for a local checkpoint (roadmap P7519).
+- `model_shapes.py` (~3723 tok, huge) — Tensor-shape checks for a local checkpoint (roadmap P7519).
 - `model_signing.py` (~2998 tok, huge) — Ed25519 manifest signing for ``mm audit-model`` checkpoints.
+- `model_weight_scan.py` (~1320 tok, large) — Weight-pattern scan of a local checkpoint (roadmap P7519, item 5). Opt-in.
 - `mrs.py` (~5273 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `multi_modal.py` (~3184 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `namespace_retrieval.py` (~5478 tok, huge) — Configuration and enforcement for namespace retrieval properties.
@@ -1076,7 +1079,7 @@
 - `_recall_expansion.py` (~3248 tok, huge) — Recall engine query expansion — domain synonyms, month normalization, RM3."""
 - `_recall_explain.py` (~2233 tok, huge) — Score decomposition record for explainable recall (v3.11.0, Pattern 1).
 - `recall.py` (~7692 tok, huge) — mind-mem Recall Engine (BM25 + TF-IDF + Graph + Stemming). Zero external deps.
-- `recall_replay.py` (~4121 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `recall_replay.py` (~4124 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recall_replay_scope.py` (~767 tok, large) — # Copyright 2026 STARGA, Inc.
 - `recall_replay_store.py` (~1192 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_recall_reranking.py` (~4280 tok, huge) — Recall engine reranking — deterministic feature-based re-scoring of BM25 hits."""
@@ -1498,7 +1501,7 @@
 - `test_detection.py` (~326 tok, medium) — Tests for query detection module."""
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dialogue_diversity.py` (~1519 tok, huge) — One conversation must not be able to occupy the whole answer.
-- `test_discovery_well_known.py` (~1416 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_discovery_well_known.py` (~1439 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_docs_claims.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~1338 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
 - `test_documented_surfaces_exist.py` (~2128 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
@@ -1528,7 +1531,7 @@
 - `test_event_fanout.py` (~1153 tok, large) — v4.0 prep — governance event fan-out."""
 - `test_event_fanout_wiring.py` (~7068 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_event_id_filter.py` (~1779 tok, huge) — Unit tests for the event_id recall post-filter.
-- `test_every_serving_surface_attests.py` (~10912 tok, huge) — Every door proves what it served — not one of them.
+- `test_every_serving_surface_attests.py` (~10949 tok, huge) — Every door proves what it served — not one of them.
 - `test_evidence_bundle.py` (~1562 tok, huge) — v3.3.0 Tier 3 #7 — structured evidence bundle.
 - `test_evidence_chain_fork_refusal.py` (~2849 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_evidence_chain_recovery.py` (~9797 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1785,6 +1788,9 @@
 - `test_optional_requirements_lock.py` (~573 tok, large) — Checks for the reproducible optional dependency lock."""
 - `test_outcome_attribution_bounds.py` (~3311 tok, huge) — Abuse bounds for outcome attribution — one reporter, one vote.
 - `test_outcome_attribution.py` (~4161 tok, huge) — Regression gate for outcome attribution — did the memory actually help?
+- `test_p7519_config_bounds.py` (~1324 tok, large) — P7519: config dimensions and norm tensor offsets are checked before any use.
+- `test_p7519_followup.py` (~4669 tok, huge) — P7519 follow-up: registry compatibility, not-checked summary, report/enforce switch, opt-in weight scan."""
+- `test_p7519_guards.py` (~1657 tok, huge) — P7519: the guards of the shape, norm and weight-scan checks, each seen red when removed."""
 - `test_paired_scorecard_gate.py` (~6587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_payload_admission.py` (~5425 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_personas.py` (~1336 tok, large) — Tests for the v3.9 persona-aware recall projection."""

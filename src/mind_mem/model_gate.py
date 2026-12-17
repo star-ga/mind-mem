@@ -255,23 +255,21 @@ def gate_check(
         entry and not entry.get("trust_without_audit") and entry.get("manifest_sha256") == current_sha and entry.get("audit_passed")
     ) and (base_id is None or (entry or {}).get("base_id") == base_id)
 
-    from mind_mem.model_shapes import base_shape_finding
+    from mind_mem.model_shapes import backfill_shape_fingerprint, base_shape_gate, entry_shape_fields
 
     # A fine-tune keeps the shapes of its registered base. Fail closed; an
     # override passes but records the finding in the entry.
-    shape_finding, fingerprint = base_shape_finding(root, reg)
-    if shape_finding and not trust_without_audit:
-        return GateDecision(
-            passed=False,
-            reason=REASON_SHAPE_FINGERPRINT_MISMATCH,
-            path=str(root),
-            manifest_sha256=current_sha,
-            detail=shape_finding,
-        )
+    refusal, shape_finding, fingerprint = base_shape_gate(root, reg, current_sha, trust_without_audit)
+    if refusal:
+        return refusal
 
     if entry_is_audit_clean and entry is not None:  # second clause narrows for the type checker
         # Fast path — checkpoint is unchanged since the last clean
-        # audit. No need to re-hash the world.
+        # audit. No need to re-hash the world. An entry written before P7519
+        # gains its shape fingerprint here, once; the decision is unchanged.
+        if (gained := backfill_shape_fingerprint(entry, fingerprint)) is not None:
+            reg[str(root)] = gained
+            _save_registry(reg)
         return GateDecision(
             passed=True,
             reason=REASON_TRUSTED_FRESH,
@@ -295,10 +293,8 @@ def gate_check(
             "audit_passed": passed,
             "audit_report_summary": summary,
             "trust_without_audit": False,
-            "shape_fingerprint": fingerprint,
+            **entry_shape_fields(fingerprint, base_id=base_id if passed else None),
         }
-        if base_id and passed:
-            new_entry["base_id"] = base_id
         reg[str(root)] = new_entry
         _save_registry(reg)
         if passed:
@@ -314,31 +310,11 @@ def gate_check(
             audit_summary=summary,
         )
 
-    # Override path — the operator forced load without an audit.
-    # Nothing here may record ``audit_passed=True``: these exact bytes
-    # have not been audited, and a True beside this manifest is what
-    # the fast path above trusts. Only a recorded *failure* that
-    # belongs to these bytes is carried forward — that is real
-    # evidence, and keeping it makes repeated overrides idempotent.
-    audit_passed: bool | None
-    prior_summary = entry.get("audit_report_summary") if entry else None
-    if drift:
-        # The stored verdict describes different bytes; it says
-        # nothing about the checkpoint being loaded now.
-        reason = REASON_DRIFT_OVERRIDE
-        audit_passed = None
-        summary = {}
-    elif entry is not None and entry.get("audit_passed") is False:
-        reason = REASON_AUDIT_FAILED_OVERRIDE
-        audit_passed = False
-        summary = prior_summary if isinstance(prior_summary, dict) else {}
-    else:
-        # No entry, an entry with no verdict, or an entry claiming a
-        # pass that no audit of these bytes can back (a ledger written
-        # by an older build) — all three mean "never audited".
-        reason = REASON_NEVER_AUDITED_OVERRIDE
-        audit_passed = None
-        summary = {}
+    # Override path — the operator forced load without an audit; the verdict
+    # (never ``audit_passed=True``) comes from ``override_verdict``.
+    from mind_mem.model_gate_override import override_verdict
+
+    reason, audit_passed, summary = override_verdict(entry, drift)
 
     reg[str(root)] = {
         "audited_at": _now_iso(),
@@ -346,10 +322,8 @@ def gate_check(
         "audit_passed": audit_passed,
         "audit_report_summary": summary,
         "trust_without_audit": True,
-        "shape_fingerprint": fingerprint,
+        **entry_shape_fields(fingerprint, finding=shape_finding),
     }
-    if shape_finding:
-        reg[str(root)]["shape_finding"] = shape_finding
     _save_registry(reg)
     return GateDecision(
         passed=True,

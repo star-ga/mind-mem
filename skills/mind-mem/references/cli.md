@@ -1121,7 +1121,7 @@ mm replay-check --attestation attestation.json
 Static security scan of a local model checkpoint. Flags remote-code hooks, unsafe pickle, tokenizer injection. Outputs SHA-256 manifest.
 
 ```text
-mm audit-model <path> [--json] [--include-manifest] [--manifest-out MANIFEST_OUT] [--allow-publisher HF_ORG_SLUG]
+mm audit-model <path> [--json] [--include-manifest] [--manifest-out MANIFEST_OUT] [--allow-publisher HF_ORG_SLUG] [--scan-weights]
 ```
 
 | Argument | Meaning |
@@ -1131,6 +1131,7 @@ mm audit-model <path> [--json] [--include-manifest] [--manifest-out MANIFEST_OUT
 | `--include-manifest` | Include SHA-256 per-file manifest in output. |
 | `--manifest-out` | Write SHA-256 manifest to this path (shasum-compatible format). |
 | `--allow-publisher` | Augment the default provenance allowlist with this HF org slug (repeatable). Use for internal fine-tune orgs that aren't in the canonical publisher list. |
+| `--scan-weights` | Also read the weight bytes and report block-sparse regions and extreme gate values (opt-in; reads the whole checkpoint, report-only, false-positive rate not measured). |
 
 Example:
 
