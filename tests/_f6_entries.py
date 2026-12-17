@@ -122,6 +122,37 @@ def mcp_tools() -> dict[str, Any]:
     return {t.name: t.fn for t in asyncio.run(mcp.list_tools())}
 
 
+def mcp_resources() -> dict[str, Any]:
+    """Each MCP resource and resource template of the server object: URI (or URI template) -> its registered function."""
+    from mind_mem.mcp.server import mcp
+
+    found = {r.uri: r.fn for r in asyncio.run(mcp.list_resources())}
+    found.update({t.uri_template: t.fn for t in asyncio.run(mcp.list_resource_templates())})
+    return {str(uri): fn for uri, fn in found.items()}
+
+
+#: The argument of each resource template.
+RESOURCE_ARG: dict[str, dict[str, str]] = {
+    "mind-mem://entities/{entity_type}": {"entity_type": "people"},
+    "mind-mem://recall/{query}": {"query": QUERY},
+}
+#: Each gRPC handler: entry id -> (handler, request arguments). The governance handler runs each of its operations.
+GRPC_CALLS: dict[str, tuple[str, dict[str, Any]]] = {
+    "grpc:recall": ("handle_recall", {"query": QUERY}),
+    "grpc:health": ("handle_health", {}),
+    "grpc:governance propose": (
+        "handle_governance",
+        {"operation": "propose", "args": {"block_type": "decision", "statement": "The alpha service uses plan 3."}},
+    ),
+    "grpc:governance approve": ("handle_governance", {"operation": "approve", "args": {"proposal_id": "$STAGED", "dry_run": False}}),
+    "grpc:governance rollback": (
+        "handle_governance",
+        {"operation": "rollback", "args": {"receipt_ts": "$TS", "reason": "operator rollback in a sweep"}},
+    ),
+    "grpc:governance scan": ("handle_governance", {"operation": "scan", "args": {}}),
+}
+
+
 def mcp_kwargs(name: str, fn: Any) -> dict[str, Any]:
     """One valid argument set: the read-surface sweep's, else the defaults above. A KeyError names a missing value."""
     from test_read_surface_acl_enumeration import NAME_DEFAULTS, TOOL_ARGS

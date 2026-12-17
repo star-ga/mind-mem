@@ -22,7 +22,7 @@ import subprocess
 import sys
 from typing import Any
 
-from _f6_entries import HTTP_ARG, REST_BODY, mcp_tools
+from _f6_entries import GRPC_CALLS, HTTP_ARG, RESOURCE_ARG, REST_BODY, mcp_resources, mcp_tools
 from _f6_sites import watched
 from test_encrypted_start_refuses_doors import ADMIN, CAUSES, CODES, GOOD, SHORT, TARGET, _as_admin
 
@@ -190,6 +190,32 @@ def call_http(name: str, ws: str, staged: str) -> str:
         return f"EXC {type(exc).__name__}: {exc}"
 
 
+def call_resource(uri: str, ws: str, staged: str) -> str:
+    """Read one MCP resource through its registered function (the wrapper with the ACL and the door)."""
+    with _as_admin(ws), contextlib.redirect_stdout(io.StringIO()):
+        try:
+            return str(mcp_resources()[uri](**RESOURCE_ARG.get(uri, {})))
+        except Exception as exc:  # noqa: BLE001 - recorded, then judged
+            return f"EXC {type(exc).__name__}: {exc}"
+
+
+def call_grpc(entry: str, ws: str, staged: str) -> str:
+    """Call one gRPC handler with its request; the answer is the payload (or the error) of the response."""
+    from mind_mem.api import grpc_server
+
+    handler, request = GRPC_CALLS[entry]
+    fn = getattr(grpc_server, handler)
+    with _as_admin(ws), contextlib.redirect_stdout(io.StringIO()):
+        try:
+            if handler == "handle_health":
+                return json.dumps(fn().__dict__)
+            kind = grpc_server.RecallRequest if handler == "handle_recall" else grpc_server.GovernanceRequest
+            got = fn(kind(**fill(request, ws, staged)))
+            return str(getattr(got, "error", None) or got.payload)
+        except Exception as exc:  # noqa: BLE001 - recorded, then judged
+            return f"EXC {type(exc).__name__}: {exc}"
+
+
 _CHILD = """
 import importlib, json, os, runpy, sys
 src = os.environ.pop("F6_SRC")
@@ -278,7 +304,7 @@ def refusal_of(kind: str, answer: str, cause: str, ws: str | None = None) -> str
     """None when *answer* is the refusal of its door with the cause code *cause*, else why not."""
     if "codec can't decode" in answer or "UnicodeDecodeError" in answer:
         return "a decode error, not the refusal"
-    if kind == "mcp":
+    if kind in ("mcp", "resource", "grpc"):
         try:
             body = json.loads(answer)
         except ValueError:

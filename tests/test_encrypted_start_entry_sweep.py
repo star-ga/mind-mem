@@ -24,6 +24,7 @@ from collections import Counter
 
 import pytest
 from _f6_entries import (
+    GRPC_CALLS,
     MCP_ARG_SETS,
     MODULE_ARGV,
     NOT_CALLED,
@@ -33,6 +34,7 @@ from _f6_entries import (
     console_scripts,
     main_modules,
     mcp_kwargs,
+    mcp_resources,
     mcp_tools,
     parser_of,
     rest_routes,
@@ -44,8 +46,10 @@ from _f6_sites import TOKEN, build
 from _f6_sweep import (
     SELECTION,
     call_child,
+    call_grpc,
     call_http,
     call_mcp,
+    call_resource,
     call_rest,
     cause_code,
     copy,
@@ -63,6 +67,8 @@ _FULL_CAUSES = frozenset(
     {"sub:mm recall", "sub:sqlite_index build", "sub:backup_restore export", "sub:bench.ab_cli selfcheck"}
     | {"sub:baseline_snapshot freeze", "sub:compiled_truth load"}
 )
+#: The doors that answer over the network (a body with the code and the cause); every other door is a CLI.
+NETWORK = ("mcp", "rest", "http", "resource", "grpc")
 _STORE_FILES = ("block_parser.py", "block_store.py", "block_store_encrypted.py", "block_create.py", "encryption.py", "storage/")
 
 
@@ -79,6 +85,10 @@ def _entries() -> dict[str, tuple]:
             out[f"rest:{method} {path}" + (f"#{i}" if i else "")] = ("rest", f"{method} {path}", body)
     for route in http_transport.ROUTES:
         out[f"http:{route.handler.__name__}"] = ("http", route.handler.__name__)
+    for uri in sorted(mcp_resources()):
+        out[f"resource:{uri}"] = ("resource", uri)
+    for entry in GRPC_CALLS:
+        out[entry] = ("grpc", entry)
     for name, target in sorted(console_scripts().items()):
         if target not in _PROGRAM_TARGETS:
             out[f"script:{name}"] = ("script", target, MODULE_ARGV.get(target.split(":", 1)[0], []))
@@ -100,7 +110,7 @@ _SKIP = {**NOT_CALLED, **{f"sub:{k}": v for k, v in SUB_NOT_CALLED.items()}}
 
 
 def _cases(entry: str) -> list[str]:
-    if ENTRIES[entry][0] in ("mcp", "rest", "http") or entry in _FULL_CAUSES:
+    if ENTRIES[entry][0] in NETWORK or entry in _FULL_CAUSES:
         return list(CASES)
     return list(SELECTION)
 
@@ -123,12 +133,16 @@ def templates(tmp_path_factory):
 def run(entry: str, ws: str, staged: str, tmp_path) -> tuple[str, dict]:
     spec = ENTRIES[entry]
     kind = spec[0]
-    if kind in ("mcp", "rest", "http"):
+    if kind in NETWORK:
         with pinned(ws) as seen:
             if kind == "mcp":
                 answer = call_mcp(spec[1], spec[2], ws, staged)
             elif kind == "rest":
                 answer = call_rest(spec[1], spec[2], ws, staged)
+            elif kind == "resource":
+                answer = call_resource(spec[1], ws, staged)
+            elif kind == "grpc":
+                answer = call_grpc(spec[1], ws, staged)
             else:
                 answer = call_http(spec[1], ws, staged)
         return answer, seen
@@ -137,7 +151,7 @@ def run(entry: str, ws: str, staged: str, tmp_path) -> tuple[str, dict]:
 
 def _door(entry: str) -> str:
     kind = ENTRIES[entry][0]
-    return kind if kind in ("mcp", "rest", "http") else "cli"
+    return kind if kind in NETWORK else "cli"
 
 
 @pytest.mark.parametrize(("entry", "case", "state"), PARAMS)

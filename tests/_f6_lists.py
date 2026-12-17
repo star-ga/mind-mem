@@ -14,6 +14,7 @@ ANSWERS_WITHOUT_STORE: dict[str, str] = {
     "mcp:encrypt_file": "a key tool: it checks its own passphrase and path before it touches a file",
     "mcp:decrypt_file": "a key tool: it checks its own passphrase and path before it touches a file",
     "rest:GET /v1/health": "the liveness route: version and schema only, no corpus content",
+    "grpc:health": "the liveness answer of the gRPC server: status, schema and the workspace base name, no corpus content",
     "rest:GET /v1/metrics": "process metrics only, no corpus content",
     "rest:GET /v1/admin/api_keys": "the API key store of the server, not the workspace corpus",
     "rest:POST /v1/admin/api_keys": "the API key store of the server, not the workspace corpus",

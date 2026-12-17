@@ -75,10 +75,12 @@ from typing import Any
 
 from mind_mem.admission import admit_read
 from mind_mem.block_parser import get_active
+from mind_mem.block_store import BlockStoreError
 from mind_mem.observability import get_logger
 from mind_mem.read_authz import CallerUnresolved, caller_principal, readable_blocks, source_readable
 from mind_mem.recall import recall as recall_engine
-from mind_mem.storage.corpus_files import start_reader
+from mind_mem.storage.corpus_files import is_refusal, start_reader
+from mind_mem.storage.refusal import refusal_body
 
 from .infra.acl import USER_RESOURCES, bind_auth_snapshot, check_tool_acl
 from .infra.anon_http import refusal
@@ -346,11 +348,20 @@ def _gated(fn: Callable[..., str]) -> Callable[..., str]:
             if name not in USER_RESOURCES:
                 _log.warning("acl_unknown_resource", resource=name)
                 return json.dumps({"error": f"Resource '{name}' is not in ACL policy", "_schema_version": "1.0"})
+            from .infra.workspace import _door_refusal
+
+            if (refused := _door_refusal(name)) is not None:  # the door start, before the body opens a file
+                return refused
             try:
                 return fn(*args, **kwargs)
             except CallerUnresolved:
                 _log.warning("resource_caller_unresolved", resource=name)
                 return check_tool_acl(name, "deny") or json.dumps({"error": "Permission denied"})
+            except BlockStoreError as exc:
+                if not is_refusal(exc):
+                    raise
+                _log.error("mcp_resource_store_refused", resource=name, error=str(exc))  # the log keeps the full cause
+                return json.dumps({**refusal_body(exc), "resource": name, "_schema_version": MCP_SCHEMA_VERSION})
 
     return _resource
 
