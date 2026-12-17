@@ -27,6 +27,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- RA.1 counters, default off: `access_counters.enabled` in `mind-mem.json`
+  turns on a stored `returned_count` beside the unchanged `access_count`, and a
+  `used_count` that counts each `success` report bound to a validated served
+  `run_id` once per block. With the flag off nothing is altered, written or
+  logged, and recall renders the same bytes with the flag off and on. No
+  ranking, tier, truth, forgetting or consolidation code reads the counters; a
+  source rail with planted readers enforces that.
+
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo

@@ -17,6 +17,7 @@ import sqlite3
 import threading
 from datetime import datetime, timezone
 
+from .access_counters import bump_returned
 from .block_provenance import PROVENANCE_FIELDS, clean_provenance_value
 from .connection_manager import ConnectionManager
 from .observability import get_logger
@@ -228,11 +229,9 @@ class BlockMetadataManager:
         consolidation planner treats a missing ``last_accessed`` as neutral
         recency and falls back to the block's creation date for staleness.
 
-        Wired 5.0.2: ``_recall_core.recall`` now passes ``now=_scoring_moment``
-        -- the instant it already resolved at its own clock boundary -- at the
-        A-MEM record-access site, so the recency half of this telemetry is live
-        on the recall path with no second clock read. Direct callers that omit
-        *now* still get the access count and the co-occurrence edge.
+        Wired 5.0.2: ``_recall_core.recall`` passes ``now=_scoring_moment``, the
+        instant resolved at its own clock boundary, so recency is live with no
+        second clock read. The RA.1 served counter (default off) counts beside.
         """
         if not block_ids:
             return
@@ -260,6 +259,7 @@ class BlockMetadataManager:
                                 last_accessed = ?""",
                             (bid, stamp, stamp),
                         )
+                    bump_returned(conn, self.db_path, block_ids)
                     # Record co-occurrence pairs for connection tracking
                     if len(block_ids) > 1:
                         for i, bid in enumerate(block_ids):

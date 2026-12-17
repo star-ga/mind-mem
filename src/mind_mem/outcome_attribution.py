@@ -87,6 +87,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from .access_counters import record_used
 from .observability import get_logger
 from .trajectory import TRAJECTORY_FLAG
 
@@ -342,12 +343,10 @@ def report_outcome(
             provenance only and never reaches a score.
         project_to_calibration: Also write the verdicts into the existing
             ``calibration_feedback`` loop (success -> accepted, failure ->
-            rejected, neutral -> ignored). Default-off: the recall pipeline
-            applies calibration weights unconditionally, so projecting by
-            default would move scores for callers who never opted in. The
-            projected row is keyed on ``actor_id``, so one reporter casts at
-            most one vote per block and verdict; reports with no ``actor_id``
-            share a single anonymous vote.
+            rejected, neutral -> ignored). Default-off: recall applies
+            calibration weights unconditionally, so a default would move scores
+            for callers who never opted in. Rows are keyed on ``actor_id``: one
+            vote per reporter, block and verdict; no ``actor_id`` is one vote.
 
     Returns:
         Dict with ``outcome_id``, ``payload_hash``, ``block_ids``,
@@ -372,6 +371,7 @@ def report_outcome(
         recorded_at=recorded_at,
         project_to_calibration=project_to_calibration,
     )
+    record_used(workspace, result)  # RA.1 credited counter: run-bound success only, default off
     trajectory_path = _capture_trajectory(workspace, result)
     return result if trajectory_path is None else {**result, "trajectory": trajectory_path}
 
