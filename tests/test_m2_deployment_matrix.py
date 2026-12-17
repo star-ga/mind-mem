@@ -36,7 +36,6 @@ import pytest
 from tests._m2_matrix_fixture import (
     BROAD_QUERY,
     NAMESPACES,
-    PASSPHRASE,
     PROBES,
     Deployment,
     Probe,
@@ -51,7 +50,6 @@ DOORS = tuple(PROBES)
 CALLERS = ("owner", "other", "anon")
 # the shipped token maps to the principal "mind-mem-user", whose ACL equals bob's
 SHIPPED_CALLERS = {"shipped": "other", "wrongtoken": "anon", "nocred": "anon"}
-GAP_ENCRYPTED = "GAP encrypted-workspace-search-reads-ciphertext"
 GAP_PG_UNBOUND = "GAP postgres-unbound-search-spans-namespaces"
 
 
@@ -78,9 +76,6 @@ def direct_gaps(backend: str, door: str, caller: str, nsk: str) -> list[str]:
 def search_gaps(backend: str, door: str, caller: str, nsk: str) -> list[str]:
     """The named defects that break the SEARCH of this cell at this head."""
     gaps = []
-    # a cell asserts the broad result too, so one unsearchable searchable-block fails every cell of that caller and door
-    if backend == "encrypted" and any(intended(door, caller, k)[1] for k in NAMESPACES):
-        gaps.append(GAP_ENCRYPTED)
     if backend == "postgres" and caller == "anon" and door == "mcp_inprocess":
         gaps.append(GAP_PG_UNBOUND)
     return gaps
@@ -184,14 +179,6 @@ def test_rest_direct_get_without_a_selector_is_a_clean_miss(deployment: Deployme
         assert got.status_code == 404 and got.json()["detail"]["found"] is False, (nsk, got.status_code)
 
 
-_ENCRYPTED_SEARCH_GAP = pytest.mark.xfail(strict=True, raises=AssertionError, reason=GAP_ENCRYPTED)
-
-
-@pytest.mark.parametrize(
-    "deployment",
-    [pytest.param(b, marks=[_ENCRYPTED_SEARCH_GAP] if b == "encrypted" else []) for b in BACKENDS],
-    indirect=True,
-)
 def test_query_forms_are_distinct_and_the_probe_is_live(deployment: Deployment) -> None:
     """The broad query matches every searchable block; the keyword query only its own."""
     probe = PROBES["mcp_inprocess"](deployment, "owner", NAMESPACES["shared"])
@@ -203,20 +190,19 @@ def test_query_forms_are_distinct_and_the_probe_is_live(deployment: Deployment) 
 
 
 @pytest.mark.parametrize("deployment", ["encrypted"], indirect=True)
-def test_encrypted_probe_is_live_once_the_workspace_file_is_plaintext(deployment: Deployment) -> None:
-    """Positive control for the encrypted cells: the empty result is the ciphertext, not a dead probe."""
-    from mind_mem.encryption import EncryptionManager
+def test_encrypted_search_reads_ciphertext_through_the_store_reader(deployment: Deployment, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The encrypted hits come from sealed files through the decrypting reader: plain parsing of the same bytes finds nothing."""
+    from mind_mem.block_parser import parse_file
+    from mind_mem.encryption import has_magic
+    from mind_mem.storage import corpus_reader
 
+    sources = [Path(deployment.workspace) / ns.source for ns in NAMESPACES.values()]
+    assert all(has_magic(path.read_bytes()) for path in sources), "a fixture file is plaintext: the control is dead"
     ns = NAMESPACES["workspace"]
-    path = str(Path(deployment.workspace) / ns.source)
-    manager = EncryptionManager(deployment.workspace, PASSPHRASE)
-    assert PROBES["mcp_inprocess"](deployment, "owner", ns).broad == (), "ciphertext was searchable: the GAP is closed"
-    manager.decrypt_file_in_place(path)
-    try:
-        hits = dict(PROBES["mcp_inprocess"](deployment, "owner", ns).broad)
-    finally:
-        manager.encrypt_file(path)
-    assert hits.get(ns.block_id, 0.0) > 0.0, f"the encrypted-backend probe found nothing in a plaintext file: {hits}"
+    hits = dict(PROBES["mcp_inprocess"](deployment, "owner", ns).broad)
+    assert hits.get(ns.block_id, 0.0) > 0.0, f"recall found nothing in the sealed workspace file: {hits}"
+    monkeypatch.setattr(corpus_reader, "decrypting_reader", lambda _workspace: parse_file)
+    assert PROBES["mcp_inprocess"](deployment, "owner", ns).broad == (), "the hits did not come through the decrypting reader"
 
 
 # --------------------------------------------------------------------------

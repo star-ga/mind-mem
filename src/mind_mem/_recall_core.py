@@ -63,7 +63,7 @@ from ._recall_temporal import apply_temporal_filter, resolve_time_reference
 from ._recall_tokenization import tokenize
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_maturity import apply_min_maturity_filter as _apply_min_maturity_filter
-from .block_parser import chunk_block, deduplicate_chunks, get_active, parse_file
+from .block_parser import chunk_block, deduplicate_chunks, get_active
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
@@ -1868,6 +1868,13 @@ def recall(
     all_blocks = []
     workspace_real = os.path.realpath(workspace)
     workspace_prefix = workspace_real + os.sep
+    from .storage import _backend_name
+    from .storage.corpus_reader import lazy_corpus_parse_fn
+
+    # One reader for every loop below: a sealed file of an encrypted workspace is decrypted through
+    # the store's reader; ``parse_file`` would read its ciphertext as an empty document.
+    _corpus_config = _get_config(workspace)
+    read_corpus = lazy_corpus_parse_fn(workspace, _backend_name(workspace, _corpus_config))
     seen_corpus_realpaths: set[str] = set()
     for label, rel_path in discover_corpus_files(workspace):
         # ACL check: skip files the agent cannot read
@@ -1887,7 +1894,7 @@ def recall(
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read_corpus(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             _log.debug("corpus_parse_failed", file=rel_path, error=str(e))
             continue
@@ -1929,7 +1936,7 @@ def recall(
             if not os.path.isfile(candidate_real):
                 continue
             try:
-                blocks = parse_file(candidate_real)
+                blocks = read_corpus(candidate_real)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -1972,7 +1979,7 @@ def recall(
             if not ns_manager.can_read(ns_path):
                 continue
             try:
-                blocks = parse_file(safe_path)
+                blocks = read_corpus(safe_path)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -1989,7 +1996,7 @@ def recall(
     # ``discover_corpus_files`` is reused below each declared root so custom
     # namespaces have the same registered corpus-file boundary as the root.
     try:
-        custom_namespaces = declared_custom_namespaces(_get_config(workspace))
+        custom_namespaces = declared_custom_namespaces(_corpus_config)
     except ValueError:
         custom_namespaces = ()
     custom_files: list[tuple[str, str, str, str]] = []
@@ -2017,26 +2024,9 @@ def recall(
             seen_corpus_realpaths.add(candidate_real)
             custom_files.append((namespace, label, rel_path, candidate_real))
 
-    # Use the same configured corpus reader as the storage layer.  In
-    # particular, an encrypted custom file must be decrypted here; a direct
-    # ``parse_file`` call treats ciphertext as an empty Markdown document.
-    # Pass the complete custom source set so encrypted-reader selection sees
-    # ciphertext even when the root corpus is still plaintext.
-    if custom_files:
-        from .storage import _backend_name, _corpus_parse_fn
-
-        custom_config = _get_config(workspace)
-        custom_backend = _backend_name(workspace, custom_config)
-        custom_parse = _corpus_parse_fn(
-            workspace,
-            custom_backend,
-            sources=[rel_path for _namespace, _label, rel_path, _path in custom_files],
-        )
-    else:
-        custom_parse = None
     for namespace, label, rel_path, candidate_real in custom_files:
         try:
-            blocks = custom_parse(candidate_real) if custom_parse is not None else []
+            blocks = read_corpus(candidate_real)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             _log.debug("custom_namespace_parse_failed", namespace=namespace, file=rel_path, error=str(e))
             continue

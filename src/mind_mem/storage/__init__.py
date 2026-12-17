@@ -312,19 +312,10 @@ def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | N
         # still plaintext, so the plain reader is the correct one.
         return parse_file
 
-    passphrase = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    if not passphrase:
-        raise ValueError(
-            "block_store.backend='encrypted' with an encrypted corpus on disk requires "
-            "the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
-        )
+    from .corpus_reader import decrypting_reader
 
-    from ..block_store_encrypted import EncryptedBlockStore
-
-    # Reuse the store's own per-file read primitive (magic-header sniff →
-    # decrypt → parse) instead of duplicating it here; a second copy of
-    # that dance is a second thing to keep in sync with the envelope.
-    return EncryptedBlockStore(workspace, passphrase=passphrase)._parse_maybe_encrypted
+    # The store's own per-file read primitive (magic-header sniff -> decrypt -> parse).
+    return decrypting_reader(workspace)
 
 
 def _iter_markdown_active_blocks(

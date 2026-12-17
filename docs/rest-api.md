@@ -163,8 +163,14 @@ Request body:
 
 Retrieve a single block by ID. Returns `404` if not found.
 
+The optional `namespace` query parameter selects the namespace that holds the block
+(`workspace`, `shared`, `agents/<your-id>` or a declared custom root), as the MCP
+`get_block` tool does. The selector is checked against the caller's namespace ACL; it
+never grants access by itself, and a block the caller may not read answers `404`.
+Without it the lookup reads the workspace corpus by ID only.
+
 ```bash
-curl -s http://127.0.0.1:8080/v1/block/D-20240101-001 \
+curl -s "http://127.0.0.1:8080/v1/block/D-20240101-001?namespace=shared" \
   -H "Authorization: Bearer $MIND_MEM_TOKEN"
 ```
 
