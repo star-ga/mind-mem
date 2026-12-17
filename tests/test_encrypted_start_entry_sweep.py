@@ -145,7 +145,7 @@ def _call_child(kind: str, target: str, argv: list[str], ws: str, tmp_path) -> t
         stdin=subprocess.DEVNULL,
     )
     opens = json.loads(opens_file.read_text(encoding="utf-8")) if opens_file.exists() else ["<child wrote no open record>"]
-    return proc.returncode, opens, proc.stderr[-400:]
+    return proc.returncode, opens, proc.stderr[-4000:]
 
 
 def _entries() -> list[str]:
