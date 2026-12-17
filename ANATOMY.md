@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2040 | **Est. tokens:** ~5,726,968
-**Generated:** 2026-12-17 07:39 UTC
+**Files:** 2041 | **Est. tokens:** ~5,728,605
+**Generated:** 2026-12-17 07:44 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,180 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 327 | ~1,239,093 |
+| `src/mind_mem/` | 327 | ~1,239,145 |
 | `src/mind_mem/api/` | 6 | ~29,206 |
 | `src/mind_mem/bench/` | 18 | ~51,599 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 958 | ~2,657,225 |
+| `tests/` | 959 | ~2,658,810 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1131,7 +1131,7 @@
 - `_recall_reranking.py` (~4280 tok, huge) — Recall engine reranking — deterministic feature-based re-scoring of BM25 hits."""
 - `_recall_scoring.py` (~4992 tok, huge) — Recall engine scoring — BM25F helper, date scores, graph boosting, negation, date proximity, categories.
 - `recall_smart_chunk.py` (~2826 tok, huge) — Config seam wiring :mod:`smart_chunker` into the BM25 chunk-boost path.
-- `recall_structure_first.py` (~2200 tok, huge) — Structure-first recall: route a query to a heading path, then favour its blocks.
+- `recall_structure_first.py` (~2252 tok, huge) — Structure-first recall: route a query to a heading path, then favour its blocks.
 - `recall_supersede.py` (~2789 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_temporal.py` (~2214 tok, huge) — Recall engine temporal filtering — resolve relative time references and filter blocks."""
 - `_recall_tokenization.py` (~784 tok, large) — Recall engine tokenization — Porter stemmer and tokenizer."""
@@ -2065,6 +2065,7 @@
 - `test_recall_source_field.py` (~279 tok, medium) — Tests for source field in recall results."""
 - `test_recall_speaker.py` (~263 tok, medium) — Tests for speaker-based recall."""
 - `test_recall_status_boost.py` (~399 tok, medium) — Tests for status boost in recall."""
+- `test_recall_structure_first_cache.py` (~1585 tok, huge) — Structure-first recall: an edited file gets a new heading tree, rare query terms weigh more, and the cache holds under t
 - `test_recall_structure_first_doors.py` (~2488 tok, huge) — Structure-first recall through the served doors, and the chat citation scope (roadmap L5667, L5671).
 - `test_recall_structure_first_guards.py` (~3040 tok, huge) — Guards of the structure-first leg that the unit file does not reach (roadmap L5667, L5671).
 - `test_recall_structure_first.py` (~2280 tok, huge) — Structure-first recall (roadmap L5671): heading tree, heading BM25 leg, flag, chat scope."""

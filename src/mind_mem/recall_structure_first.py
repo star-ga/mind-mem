@@ -25,6 +25,7 @@ from __future__ import annotations
 import math
 import os
 import re
+import threading
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -56,6 +57,7 @@ _MAX_CACHED_TREES = 256
 #: ``(mtime_ns, size) -> headings`` per real path; derived data only, at most
 #: ``_MAX_CACHED_TREES`` entries (oldest dropped first).
 _tree_cache: dict[str, tuple[tuple[int, int], list[tuple[int, tuple[str, ...]]]]] = {}
+_tree_cache_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -131,17 +133,19 @@ def _file_tree(workspace: str, rel_path: str) -> list[tuple[int, tuple[str, ...]
         if stat.st_size > _MAX_FILE_BYTES:
             return []
         stamp = (stat.st_mtime_ns, stat.st_size)
-        cached = _tree_cache.get(full)
+        with _tree_cache_lock:
+            cached = _tree_cache.get(full)
         if cached and cached[0] == stamp:
             return cached[1]
         with open(full, encoding="utf-8") as handle:
             tree = parse_heading_tree(handle.read(_MAX_FILE_BYTES))
     except (OSError, UnicodeDecodeError):
         return []
-    _tree_cache.pop(full, None)
-    while len(_tree_cache) >= _MAX_CACHED_TREES:
-        _tree_cache.pop(next(iter(_tree_cache)))
-    _tree_cache[full] = (stamp, tree)
+    with _tree_cache_lock:  # two threads may evict at once; the pop-then-insert must not interleave
+        _tree_cache.pop(full, None)
+        while len(_tree_cache) >= _MAX_CACHED_TREES:
+            _tree_cache.pop(next(iter(_tree_cache)))
+        _tree_cache[full] = (stamp, tree)
     return tree
 
 
