@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2008 | **Est. tokens:** ~5,673,549
-**Generated:** 2026-12-17 17:14 UTC
+**Files:** 2009 | **Est. tokens:** ~5,673,563
+**Generated:** 2026-12-17 17:38 UTC
 
 ## Token Budget Guide
 
@@ -63,6 +63,7 @@
 | `intelligence/state/snapshots/` | 1 | ~114 |
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,640 |
+| `.mind-mem-keys/` | 1 | ~8 |
 | `.roo/` | 1 | ~22 |
 | `scripts/` | 29 | ~91,722 |
 | `sdk/go/` | 11 | ~9,920 |
@@ -95,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 952 | ~2,651,302 |
+| `tests/` | 952 | ~2,651,308 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -639,6 +640,11 @@
 - `hybrid.mind` (~169 tok, small)
 - `importance.mind` (~246 tok, medium) â€” A-MEM: auto-maintained importance scores for memory blocks
 - `intent.mind` (~149 tok, small)
+### `.mind-mem-keys/`
+
+- `salt` (~8 tok, tiny) â€” c€E.V4/c`ê8ûÝÃö6ã}k™ù»yQ~éåòÙ³
+### `mind/`
+
 - `prefetch.mind` (~256 tok, medium) â€” Prefetch context scoring kernel
 - `query_plan.mind` (~266 tok, medium)
 - `ranking.mind` (~227 tok, medium) â€” Evidence ranking: combine multiple scoring signals for final ranking
@@ -1976,7 +1982,7 @@
 - `test_readme_client_tables.py` (~3191 tok, huge) â€” # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_enumeration.py` (~4430 tok, huge) â€” # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl.py` (~5475 tok, huge) â€” # Copyright 2026 STARGA, Inc.
-- `test_read_surface_acl_residual.py` (~7740 tok, huge) â€” # Copyright 2026 STARGA, Inc.
+- `test_read_surface_acl_residual.py` (~7746 tok, huge) â€” # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_tools.py` (~10036 tok, huge) â€” # Copyright 2026 STARGA, Inc.
 - `test_read_surface_admission.py` (~6897 tok, huge) â€” Every read surface, swept with a three-status canary.
 - `test_read_surface_classification.py` (~9355 tok, huge) â€” The registry-wide read-surface classification â€” the committed table.
