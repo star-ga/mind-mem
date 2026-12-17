@@ -1,0 +1,20 @@
+{
+ "schema": "mind-mem/receipt-matrix-budgets/1",
+ "fixed_before_scoring": "2026-12-17",
+ "notes": "Set before any scored run and never moved to fit a result. Latencies are nearest-rank p95 in seconds. The pilot budgets (export and verify 2 s, CLI 5 s, 128 MiB, package 1.5x ledger plus 16 KiB) carry over unchanged.",
+ "budgets": {
+  "recording_overhead_p95_s": 0.015,
+  "recording_overhead_p95_ratio": 0.25,
+  "logical_bytes_per_event_max": 2048,
+  "physical_bytes_per_event_max": 65536,
+  "export_api_p95_s": 2.0,
+  "verify_api_p95_s": 2.0,
+  "occurrence_export_p95_s": 3.0,
+  "fresh_process_p95_s": 5.0,
+  "peak_rss_mib": 128,
+  "package_max_ratio": 1.5,
+  "occurrence_package_max_ratio": 2.5,
+  "package_slack_bytes": 16384,
+  "snapshot_limit_bytes": 8388608
+ }
+}

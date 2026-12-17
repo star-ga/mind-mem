@@ -497,6 +497,13 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Benchmarks
 
+- `benchmarks/receipt_matrix.py` measures the receipt matrix that the local
+  pilot left open: ordinary recall against recording, per-mode appends,
+  exports during live appends, warm and cold fresh-process exports, long
+  histories up to and past the snapshot limit, and physical write
+  amplification. Budgets are fixed in `benchmarks/receipt_matrix_budgets.json`
+  before any scored run, and `receipt_matrix.py check` exits non-zero on any
+  miss. The quick profile is a fixture gate; it publishes no figures.
 - LoCoMo workspaces include what a turn shared: the image description is stored with the
   turn text as `[shared image: ...]`.
 - The LoCoMo evidence budget scales with `top_k` (500 characters per block, never below the
