@@ -1054,11 +1054,11 @@ def scan() -> str:
     ws_err = _check_workspace(ws)
     if ws_err:
         return ws_err
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     denied = _root_corpus_denied(ws, _SCAN_ROOT_FILES)
     if denied is not None:
         return denied
 
-    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     backend = _resolve_backend(ws)
     is_markdown = backend in _MARKDOWN_BACKENDS
 

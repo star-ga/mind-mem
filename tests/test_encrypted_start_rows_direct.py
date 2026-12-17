@@ -58,8 +58,10 @@ def _body(answer: Any) -> Any:
 
 def _mcp(path: str) -> Callable[[str], Any]:
     def call(ws: str) -> Any:
-        with _as_admin(ws):
-            return _body(_f(path)())
+        import inspect
+
+        with _as_admin(ws):  # the body under the tool's decorators: no MCP door above the row
+            return _body(inspect.unwrap(_f(path))())
 
     return call
 
