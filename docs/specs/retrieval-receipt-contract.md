@@ -224,10 +224,7 @@ hostname, query hash or chain head. Its lifecycle is frozen in
 
 - A restart or exclusive move preserves the identity and history.
 - A read-only replica can export the same occurrences; it cannot mint new ones.
-- A writable clone is refused continuity until the operator records a move, a
-  replica or a fork. After a recorded move, a copy left writing under the same
-  identity is an operator error the code cannot see; `compare_occurrences` is
-  the named detector and reports the shared sequences as `conflict`.
+- A writable clone is refused continuity until a move, replica or fork is recorded; a copy left writing after a recorded move is an operator error the code cannot see, and `compare_occurrences` reports it as `conflict`.
 - Recovery or a fork creates a new identity with an explicit predecessor
   reference; it never silently resets an existing sequence under the old identity.
 - Historical rows are exportable, but provisioning an identity later does not
@@ -319,15 +316,9 @@ enforce the same limits. The receipt file is fsynced before publication, while
 directory-entry fsync is best effort on platforms that support it.
 The commands exercise the local subset of RE-A1 through RE-A8, with entry-point
 controls in [`test_retrieval_receipts.py`](../../tests/test_retrieval_receipts.py).
-The occurrence profile in
-[`retrieval-receipt-occurrences-v1.json`](retrieval-receipt-occurrences-v1.json)
-adds a provisioned `ledger_id`
-([`retrieval-receipt-identity-v1.json`](retrieval-receipt-identity-v1.json))
-and per-row occurrence digests on top of this package; issuer trust stays
-`unauthenticated-local`. RE-A1 to RE-A8 have local controls and are under
-independent review; the rest of the acceptance table below remains open, and
-this adapter does not close the independent CVS, signature, or 512-lineage
-profiles.
+The occurrence profile ([`retrieval-receipt-occurrences-v1.json`](retrieval-receipt-occurrences-v1.json)) adds a provisioned `ledger_id`
+([`retrieval-receipt-identity-v1.json`](retrieval-receipt-identity-v1.json)) and per-row occurrence digests; issuer trust stays `unauthenticated-local`.
+RE-A1 to RE-A8 have local controls under independent review; the rest of the table below and the CVS, signature and 512-lineage profiles remain open.
 
 The report must distinguish `unsupported`, `malformed`, `unavailable`,
 `integrity_failed`, `untrusted_issuer`, `locally_consistent`, and
@@ -425,9 +416,7 @@ The adapter also needs end-to-end tests exercising its actual entry point.
 
 RE-A2 also covers an event appearing in both the retrieval-log and durable-ledger
 views: report source-labelled observations unless a proven occurrence join
-exists. Those diagnostic views are not an occurrence-complete billing source.
-The local occurrence exporter reads only the durable served ledger and makes no
-join with the retrieval log, so its packages carry no cross-view claim.
+exists. Those diagnostic views are not an occurrence-complete billing source. The local occurrence exporter reads only the durable ledger (no join).
 RE-A5 includes missing, empty, unreadable, malformed and interrupted histories.
 
 RE-A9 is required only for a commercial extension. It cannot be substituted for
