@@ -27,6 +27,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from mind_mem.model_shapes import REPORT_ONLY_CHECKS, check_to_dict, checks_pass, render_check_lines, shape_checks  # noqa: F401
+from mind_mem.model_shapes import check_to_dict as _check_to_dict  # noqa: F401
+
 DANGEROUS_PICKLE_IMPORTS = {
     "os",
     "posix",
@@ -66,6 +69,9 @@ class CheckResult:
     passed: bool
     detail: str
     evidence: list[str] = field(default_factory=list)
+    #: False means the check had nothing to compare with: "not checked", never a pass
+    #: (``passed`` is False then). Reports carry the key only when it is False.
+    checked: bool = True
 
 
 @dataclass
@@ -78,7 +84,7 @@ class AuditReport:
 
     @property
     def passed(self) -> bool:
-        return all(c.passed for c in self.checks)
+        return checks_pass(self.checks)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -86,7 +92,7 @@ class AuditReport:
             "passed": self.passed,
             "file_count": self.file_count,
             "total_bytes": self.total_bytes,
-            "checks": [{"name": c.name, "passed": c.passed, "detail": c.detail, "evidence": c.evidence} for c in self.checks],
+            "checks": [check_to_dict(c) for c in self.checks],
             "manifest": self.manifest,
         }
 
@@ -438,11 +444,7 @@ def compute_manifest(root: Path) -> tuple[dict[str, str], int]:
 # --- Top-level audit ---------------------------------------------------------
 
 
-def audit_model(
-    path: str | Path,
-    *,
-    allow_extra_publishers: tuple[str, ...] | None = None,
-) -> AuditReport:
+def audit_model(path: str | Path, *, allow_extra_publishers: tuple[str, ...] | None = None, scan_weights: bool = False) -> AuditReport:
     """Run all seven static checks against a local model checkpoint.
 
     ``allow_extra_publishers`` augments the default provenance allowlist
@@ -463,6 +465,7 @@ def audit_model(
     report.checks.append(check_pickle_safety(root))
     report.checks.append(check_tokenizer_injection(root))
     report.checks.append(check_safetensors_header(root))
+    report.checks.extend(shape_checks(root, scan_weights))
 
     # Provenance — translate ProvenanceFinding into our CheckResult shape
     # so it lands in the same report stream as the other six.
@@ -495,13 +498,7 @@ def format_report_text(report: AuditReport, *, color: bool = True) -> str:
     lines.append(f"  files: {report.file_count}   total bytes: {report.total_bytes:,}")
     lines.append("")
     for chk in report.checks:
-        tag = ok if chk.passed else bad
-        lines.append(f"  [{tag}] {chk.name:24s} {chk.detail}")
-        if not chk.passed:
-            for ev in chk.evidence[:10]:
-                lines.append(f"         · {ev}")
-            if len(chk.evidence) > 10:
-                lines.append(f"         · ... ({len(chk.evidence) - 10} more)")
+        lines.extend(render_check_lines(chk, ok, bad))
     lines.append("")
     overall = ok if report.passed else bad
     lines.append(f"  overall: {overall}")

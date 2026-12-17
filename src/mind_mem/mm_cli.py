@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
+from mind_mem.mm_cli_audit_model import _cmd_audit_model  # noqa: F401  (moved; stays importable from here)
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 
 # ---------------------------------------------------------------------------
@@ -1681,9 +1682,9 @@ def _cmd_explain(args: argparse.Namespace) -> int:
             }
         )
 
-    from mind_mem.retrieval_graph import retrieval_diagnostics
+    from mind_mem.recall_replay_store import diagnostics_with_replay
 
-    diag = retrieval_diagnostics(ws, last_n=20)
+    diag = diagnostics_with_replay(ws, last_n=20)
 
     fmt = getattr(args, "format", "text") or "text"
     if fmt == "json":
@@ -1766,38 +1767,9 @@ def _cmd_trace(args: argparse.Namespace) -> int:
     live = getattr(args, "live", False)
 
     if live:
-        log_file = os.environ.get("MIND_MEM_LOG_FILE", "")
-        if log_file and os.path.isfile(log_file):
-            import subprocess  # nosec B404 — subprocess is used with a fixed argument list
+        from mind_mem.trace_follow import follow_trace
 
-            proc = subprocess.Popen(
-                ["tail", "-f", "-n", str(last_n), log_file], stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
-            )  # nosec B603 B607 — fixed arg list; log_file is from MIND_MEM_LOG_FILE env var (operator-controlled), validated isfile above; shell=False (default)
-            try:
-                for line in proc.stdout:  # type: ignore[union-attr]
-                    rows = _parse_log_lines([line], tool_filter=tool_filter)
-                    if rows:
-                        _render_trace_rows(rows)
-                        sys.stdout.flush()
-            except KeyboardInterrupt:
-                proc.terminate()
-        else:
-            import select
-
-            while True:
-                try:
-                    ready, _, _ = select.select([sys.stdin], [], [], 0.5)
-                    if ready:
-                        line = sys.stdin.readline()
-                        if not line:
-                            break
-                        rows = _parse_log_lines([line], tool_filter=tool_filter)
-                        if rows:
-                            _render_trace_rows(rows)
-                            sys.stdout.flush()
-                except KeyboardInterrupt:
-                    break
-        return 0
+        return follow_trace(last_n, tool_filter)
 
     log_file = os.environ.get("MIND_MEM_LOG_FILE", "")
     if log_file and os.path.isfile(log_file):
@@ -2463,38 +2435,6 @@ def _cmd_inbox(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_audit_model(args: argparse.Namespace) -> int:
-    from mind_mem.model_audit import audit_model, format_report_text
-
-    extra = tuple(args.allow_publisher) if args.allow_publisher else None
-    try:
-        report = audit_model(args.path, allow_extra_publishers=extra)
-    except (FileNotFoundError, NotADirectoryError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-
-    if args.json:
-        out = report.to_dict()
-        if not args.include_manifest:
-            out.pop("manifest", None)
-        print(json.dumps(out, indent=2))
-    else:
-        print(format_report_text(report, color=_use_color()))
-        if args.include_manifest:
-            print("\nmanifest (sha256):")
-            for name, digest in sorted(report.manifest.items()):
-                print(f"  {digest}  {name}")
-
-    if args.manifest_out:
-        out_path = os.path.expanduser(args.manifest_out)
-        with open(out_path, "w", encoding="utf-8") as f:
-            for name, digest in sorted(report.manifest.items()):
-                f.write(f"{digest}  {name}\n")
-        print(f"\nmanifest written to {out_path}", file=sys.stderr)
-
-    return 0 if report.passed else 1
-
-
 def _write_private_key(path: Path, data: bytes) -> str:
     """Write a raw secret key owner-only, and report what it ACTUALLY got.
 
@@ -2619,11 +2559,7 @@ def _cmd_gate_check(args: argparse.Namespace) -> int:
     from mind_mem.model_gate import gate_check
 
     extra = tuple(args.allow_publisher) if args.allow_publisher else None
-    decision = gate_check(
-        args.path,
-        trust_without_audit=args.trust_without_audit,
-        allow_extra_publishers=extra,
-    )
+    decision = gate_check(args.path, trust_without_audit=args.trust_without_audit, allow_extra_publishers=extra, base_id=args.base_id)
     out = {
         "passed": decision.passed,
         "reason": decision.reason,
@@ -4790,6 +4726,10 @@ def build_parser() -> argparse.ArgumentParser:
     for _register in (add_review_parser, add_integrity_parser, add_mm_commands):
         _register(sub)
 
+    from mind_mem.recall_replay import add_replay_parser
+
+    add_replay_parser(sub)
+
     # status
     p_status = sub.add_parser("status", help="Print workspace status as JSON.")
     p_status.set_defaults(func=_cmd_status)
@@ -5499,41 +5439,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_replay.set_defaults(func=_cmd_replay_check)
 
-    # audit-model — static security scan of any local model checkpoint
-    p_audit = sub.add_parser(
-        "audit-model",
-        help=(
-            "Static security scan of a local model checkpoint. Flags remote-code "
-            "hooks, unsafe pickle, tokenizer injection. Outputs SHA-256 manifest."
-        ),
-    )
-    p_audit.add_argument(
-        "path",
-        help="Path to a local model directory (HF checkpoint layout).",
-    )
-    p_audit.add_argument("--json", action="store_true", help="Emit machine-readable JSON instead of text report.")
-    p_audit.add_argument(
-        "--include-manifest",
-        action="store_true",
-        help="Include SHA-256 per-file manifest in output.",
-    )
-    p_audit.add_argument(
-        "--manifest-out",
-        default="",
-        help="Write SHA-256 manifest to this path (shasum-compatible format).",
-    )
-    p_audit.add_argument(
-        "--allow-publisher",
-        action="append",
-        default=[],
-        metavar="HF_ORG_SLUG",
-        help=(
-            "Augment the default provenance allowlist with this HF org slug "
-            "(repeatable). Use for internal fine-tune orgs that aren't in "
-            "the canonical publisher list."
-        ),
-    )
-    p_audit.set_defaults(func=_cmd_audit_model)
+    from mind_mem.mm_cli_audit_model import add_audit_model_parser
+
+    add_audit_model_parser(sub)
 
     # sign-model — Ed25519 manifest signing on a local checkpoint
     p_sign = sub.add_parser(
@@ -5615,6 +5523,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="HF_ORG_SLUG",
         help="Augment the provenance allowlist (repeatable).",
     )
+    g_check.add_argument("--base-id", default=None, help="Register this checkpoint as base BASE_ID (fine-tunes keep its shapes).")
     g_check.add_argument("--json", action="store_true")
     g_check.set_defaults(func=_cmd_gate_check)
 

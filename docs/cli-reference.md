@@ -29,6 +29,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm wal-status` | Show pending entries |
 | `mm wal-resolve` | Settle one refused WAL entry |
 | `mm apply-undo` | Retry the pending undo of a failed apply |
+| `mm recall-replay` | Rerun sampled live recalls with exact vector search and report overlap@k (observability only). |
 | `mm status` | Print workspace status as JSON. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | `mm usage` | Model-call token counts per day (local ledger; no egress). |

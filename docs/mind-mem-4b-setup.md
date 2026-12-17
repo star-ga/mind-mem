@@ -2,7 +2,7 @@
 
 > **Tool-surface drift as of 5.0.1 — read this before trusting the model on
 > surfaces.** The shipped v4 weights were trained against an 83-tool surface.
-> The live server now exposes **107**, so the model does not know the newest
+> The live server now exposes **108**, so the model does not know the newest
 > tools at all.
 >
 > **Correction (2026-09-01): this note said 96 and the published model card on
@@ -73,7 +73,7 @@ pip install --upgrade "mind-mem[all]"
 mind-mem-init ~/.openclaw/workspace
 export MIND_MEM_WORKSPACE=~/.openclaw/workspace
 
-# 3. Auto-configure every AI client on this machine
+# 3. Auto-configure every Super Intelligence (SI) client on this machine
 mm install-all
 
 # 4. Pull the model (~8.4 GB, full-FT bf16)
@@ -277,7 +277,7 @@ Typical stack:
 ```
 ┌──────────────┐       ┌─────────────────┐       ┌──────────────────────┐
 │  Claude Code │──────▶│ mind-mem MCP    │──────▶│ SQLite + FTS + vec   │
-│ (or any CLI) │       │  (107 tools)     │       │   OR                 │
+│ (or any CLI) │       │  (108 tools)     │       │   OR                 │
 └──────────────┘       └────────┬────────┘       │ Postgres + pgvector  │
                                 │                │   + HNSW + GIN       │
                                 ▼                └──────────────────────┘
@@ -307,7 +307,7 @@ vLLM endpoint) in the workspace's `mind-mem.json`.
 
 - [ ] `pip install --upgrade "mind-mem[all]"` (Python 3.11+)
 - [ ] `mind-mem-init <workspace>`
-- [ ] `mm install-all` to wire every local AI client
+- [ ] `mm install-all` to wire every local SI client
 - [ ] `hf download star-ga/mind-mem-4b --local-dir <path>`
 - [ ] Pick a runtime (transformers / exllamav2 / vLLM / llama.cpp / Ollama)
 - [ ] Point MIND-Mem's `llm.backend` at the runtime if you want the

@@ -3,7 +3,7 @@
 ## General
 
 ### What is MIND-Mem?
-MIND-Mem is a persistent, auditable, contradiction-safe memory system for AI coding agents. It provides BM25F-based retrieval with graph boost, fact indexing, and adaptive cutoff.
+MIND-Mem is a persistent, auditable, contradiction-safe memory system for Super Intelligence (SI) coding agents. It provides BM25F-based retrieval with graph boost, fact indexing, and adaptive cutoff.
 
 ### Does it require a database?
 No. MIND-Mem uses zero external dependencies. All data is stored as plain markdown files.
@@ -28,7 +28,7 @@ Blocks frequently co-retrieved get linked. Querying one surfaces its neighbors v
 See [Getting Started](getting-started.md#mcp-server) for configuration.
 
 ### How many MCP tools are available?
-107 tools including recall, recall_with_axis, propose_update, scan, hybrid_search, retrieval_diagnostics, and more.
+108 tools including recall, recall_with_axis, propose_update, scan, hybrid_search, retrieval_diagnostics, and more.
 
 ## Troubleshooting
 

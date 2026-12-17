@@ -270,7 +270,7 @@ def _summarise_audit(report: Any) -> dict[str, Any]:
     levels: dict[str, int] = {"HIGH": 0, "MEDIUM": 0, "LOW": 0}
     failed_checks: list[str] = []
     for check in getattr(report, "checks", []):
-        if not getattr(check, "passed", True):
+        if not getattr(check, "passed", True) and getattr(check, "checked", True):
             failed_checks.append(getattr(check, "name", "<unnamed>"))
             for finding in getattr(check, "findings", []):
                 level = getattr(finding, "level", "LOW")

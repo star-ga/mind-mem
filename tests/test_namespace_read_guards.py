@@ -185,7 +185,10 @@ def test_indexed_hits_are_filtered_for_a_bound_caller_and_fail_closed_without_a_
     manager = NamespaceManager(str(uws), agent_id="eve")
     assert [h["_id"] for h in _filter_indexed_hits_for_agent(str(uws), hits, agent_id="eve", namespace_manager=manager)] == ["D-SHARED-ACT"]
     assert _filter_indexed_hits_for_agent(str(uws), hits, agent_id="eve", namespace_manager=None) == []
-    assert _filter_indexed_hits_for_agent(str(uws), hits, agent_id=None, namespace_manager=None) == hits
+    # unbound: the scan leg's reach -- the root corpus and a source-less hit, never shared/ or agents/
+    root = [{"_id": "D-ROOT", "file": "decisions/DECISIONS.md"}, {"_id": "D-NOSOURCE"}]
+    assert _filter_indexed_hits_for_agent(str(uws), hits + root, agent_id=None, namespace_manager=None) == root
+    assert _filter_indexed_hits_for_agent(str(uws), root, agent_id=None, namespace_manager=None) is root
 
 
 # --- the recall resource post-filter ---------------------------------------------------

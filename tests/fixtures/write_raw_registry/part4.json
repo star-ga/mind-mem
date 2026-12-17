@@ -24,6 +24,36 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/recall_replay_store.py::_read_bounded::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_replay_store.py::append_row::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_replay_store.py::append_row::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_replay_store.py::write_report::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_replay_store.py::write_report::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_replay_store.py::write_report::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

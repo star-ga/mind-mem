@@ -177,7 +177,7 @@ See [Configuration Reference](configuration.md#extraction-llm-backend) for full 
 }
 ```
 
-Restart Claude Code. All 107 MCP tools (recall, recall_with_axis,
+Restart Claude Code. All 108 MCP tools (recall, recall_with_axis,
 verify_merkle, observe_signal, graph_query, build_core,
 agent_inject, etc.) become available.
 
@@ -191,7 +191,7 @@ mm install-all   # write hook + native MCP config for every detected client
 ```
 
 This installs **both** the text-hook (visibility + auto-capture) **and**
-the native MCP server entry (full 107-tool surface) for all 41 MCP-aware clients
+the native MCP server entry (full 108-tool surface) for all 41 MCP-aware clients
 (Claude Code, Codex, Gemini, Cursor, Windsurf, VS Code, Zed, Qwen Code, Kimi
 Code, Amp, Goose, Kiro, Junie, Cline, Roo, Continue, OpenClaw and more; see
 `docs/client-integrations.md`). Clients that keep MCP in their UI get printed

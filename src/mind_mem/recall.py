@@ -129,6 +129,8 @@ from .guardrails import (
     load_guardrails,
     match_guardrails,
 )
+from .recall_degraded import carry_degraded as _carry_degraded
+from .recall_replay import record_engine_serve
 from .request_context import RequestContext, bind_request_context
 from .scoring_instant import (
     as_utc_datetime,
@@ -523,17 +525,6 @@ def attest_and_record(
     )
 
 
-def _carry_degraded(raw: Any, served: "ServedResults") -> None:
-    """Copy a ``degraded`` marker from the engine's result onto the served one.
-
-    One implementation for both return paths of :func:`recall`, so a marker
-    cannot be preserved on one and silently dropped on the other again.
-    """
-    degraded = getattr(raw, "degraded", None)
-    if isinstance(degraded, dict):
-        served.degraded = degraded
-
-
 def recall(
     workspace: str,
     query: str,
@@ -618,7 +609,7 @@ def recall(
             # caught on the axis door. NOT_BOUND now means only "this door captures nothing".
             generation=_snap_generation,
         )
-    return served
+    return record_engine_serve(workspace, query, args, kwargs, served)
 
 
 __all__ = [

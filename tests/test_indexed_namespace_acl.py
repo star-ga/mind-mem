@@ -143,10 +143,10 @@ def test_indexed_acl_filters_private_and_malformed_sources_before_processing(mon
     assert [hit["_id"] for hit in alice] == ["SHARED-1", "ALICE-1"]
     assert [hit["_id"] for hit in bob] == ["SHARED-1", "BOB-1"]
     assert [hit["_id"] for hit in unknown] == ["SHARED-1"]
-    # Existing namespace-properties filtering still owns malformed source
-    # claims on the legacy path; the new ACL filter adds no agent-less gate.
-    assert [hit["_id"] for hit in legacy] == ["SHARED-1", "ALICE-1", "BOB-1", "ROOT-1"]
-    assert [hit["score"] for hit in legacy] == [9.0, 8.0, 7.0, 6.5]
+    # An unbound caller gets the scan leg's reach (root corpus and declared custom roots), the
+    # set the real index narrows its SQL to; shared, agent and malformed claims are withheld.
+    assert [hit["_id"] for hit in legacy] == ["ROOT-1"]
+    assert [hit["score"] for hit in legacy] == [6.5]
 
 
 @pytest.mark.parametrize("source_authority", [None, "configured_postgres"])
@@ -194,11 +194,12 @@ def test_declared_backend_source_less_hits_fail_closed_for_agent(monkeypatch: py
 
 def test_declared_backend_preserves_unbound_order_and_scores(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     workspace = _workspace(tmp_path)
-    raw = [_hit("SHARED-1", "shared/decisions/DECISIONS.md", score=0.25), _hit("SHARED-2", "shared/tasks/TASKS.md", score=0.125)]
+    _block(workspace / "tasks/TASKS.md", "ROOT-2", "ROOT-2 indexed fact")
+    raw = [_hit("ROOT-1", "decisions/DECISIONS.md", score=0.25), _hit("ROOT-2", "tasks/TASKS.md", score=0.125)]
     monkeypatch.setattr(recall_core, "_load_backend", lambda _workspace: _DeclaredBackend(raw))
 
     result = recall(str(workspace), "remote", rerank=False)
-    assert [hit["_id"] for hit in result] == ["SHARED-1", "SHARED-2"]
+    assert [hit["_id"] for hit in result] == ["ROOT-1", "ROOT-2"]
     assert [hit["score"] for hit in result] == [0.25, 0.125]
 
 
@@ -292,3 +293,37 @@ def test_postgres_all_denied_preserves_metadata_without_restoring_private_hits(m
     allowed = recall(str(workspace), "postgres query", agent_id="bob", rerank=False)
     assert [hit["_id"] for hit in allowed] == ["PG-BOB-PRIVATE"]
     assert getattr(allowed, "trace", None) == result.trace
+
+
+def test_postgres_unbound_search_keeps_to_the_scan_leg_reach(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """An unbound PostgreSQL search serves the root corpus and declared custom roots only, as the scan leg does.
+
+    Stand-in store: ``PostgresRecallBackend.search`` returns rows of every namespace. The live PostgreSQL
+    leg of the same property is ``tests/test_m2_deployment_matrix.py`` with ``MIND_MEM_TEST_PG_DSN`` set.
+    """
+    workspace = _workspace(tmp_path)
+    config = json.loads((workspace / "mind-mem.json").read_text(encoding="utf-8"))
+    config["recall"]["namespace_properties"] = {"custom": {"reachability": "searchable"}}
+    (workspace / "mind-mem.json").write_text(json.dumps(config), encoding="utf-8")
+    rows = [
+        _hit("PG-ROOT", "decisions/DB-ROW.md", score=0.9),
+        _hit("PG-SHARED", "shared/decisions/DB-ROW.md", score=0.8),
+        _hit("PG-ALICE", "agents/alice/decisions/DB-ROW.md", score=0.7),
+        _hit("PG-CUSTOM", "custom/decisions/DB-ROW.md", score=0.6),
+        _hit("PG-UNDECLARED", "elsewhere/decisions/DB-ROW.md", score=0.5),
+        _hit("PG-NOSOURCE", None, score=0.4),
+        _hit("PG-CONFLICT", "decisions/DB-ROW.md", score=0.3, source_file="shared/decisions/DB-ROW.md"),
+    ]
+    monkeypatch.setattr(PostgresRecallBackend, "search", lambda self, *args, **kwargs: list(rows))
+    monkeypatch.setattr(recall_core, "_load_backend", lambda _workspace: PostgresRecallBackend(str(workspace)))
+
+    def canonical_live(_workspace: str, *, active_only: bool = False, blocks: list[dict[str, Any]] | None = None) -> dict:
+        return {
+            content_lifecycle.content_identity(r): {**r, "Status": "active"} for r in blocks or [] if content_lifecycle.content_identity(r)
+        }
+
+    monkeypatch.setattr(content_lifecycle, "live_content_blocks", canonical_live)
+    # (the source-less row passes the namespace cut and is then withheld by admission, as before)
+    assert [hit["_id"] for hit in recall(str(workspace), "postgres query", rerank=False)] == ["PG-ROOT", "PG-CUSTOM"]
+    bound = recall(str(workspace), "postgres query", agent_id="alice", rerank=False)
+    assert {"PG-SHARED", "PG-ALICE"} <= {hit["_id"] for hit in bound}, "the stand-in is dead: a bound caller sees no namespace row"

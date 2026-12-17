@@ -12,7 +12,6 @@ Also covers ``mm recall --since/--until`` CLI flags.
 from __future__ import annotations
 
 import json
-import os
 
 import pytest
 
@@ -93,7 +92,7 @@ def test_apply_date_filter_no_bounds_is_passthrough() -> None:
 
 
 @pytest.fixture()
-def time_bounded_workspace(tmp_path) -> str:
+def time_bounded_workspace(tmp_path, monkeypatch) -> str:
     """Workspace with 5 blocks spanning Jan-Dec 2026, all matching a query."""
     ws = tmp_path / "tb"
     (ws / "decisions").mkdir(parents=True)
@@ -122,7 +121,7 @@ def time_bounded_workspace(tmp_path) -> str:
         ),
         encoding="utf-8",
     )
-    os.environ.setdefault("MIND_MEM_DISABLE_TELEMETRY", "1")
+    monkeypatch.setenv("MIND_MEM_DISABLE_TELEMETRY", "1")
     build_index(str(ws), incremental=False)
     return str(ws)
 

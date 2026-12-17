@@ -55,6 +55,9 @@ from mind_mem.mcp.tools import (
     consolidation as _tools_consolidation,
 )
 from mind_mem.mcp.tools import (
+    consolidation_tier as _tools_consolidation_tier,
+)
+from mind_mem.mcp.tools import (
     core as _tools_core,
 )
 from mind_mem.mcp.tools import (
@@ -136,6 +139,7 @@ _tools_frames.register(mcp)
 _tools_audit.register(mcp)
 _tools_core.register(mcp)
 _tools_consolidation.register(mcp)
+_tools_consolidation_tier.register(mcp)
 _tools_ontology.register(mcp)
 _tools_agent.register(mcp)
 _tools_graph.register(mcp)

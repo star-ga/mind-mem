@@ -33,6 +33,7 @@ Conventions that hold for every command:
 | [`mm wal-status`](#mm-wal-status) | Show pending entries |
 | [`mm wal-resolve`](#mm-wal-resolve) | Settle one refused WAL entry |
 | [`mm apply-undo`](#mm-apply-undo) | Retry the pending undo of a failed apply |
+| [`mm recall-replay`](#mm-recall-replay) | Rerun sampled live recalls with exact vector search and report overlap@k (observability only). |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
@@ -345,6 +346,24 @@ Example:
 
 ```bash
 mm apply-undo . <snapshot-id>
+```
+
+## mm recall-replay
+
+Rerun sampled live recalls with exact vector search and report overlap@k (observability only).
+
+```text
+mm recall-replay [--k K]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--k` | Top-k size compared (default 10). |
+
+Example:
+
+```bash
+mm recall-replay --k 10
 ```
 
 ## mm status
@@ -1202,7 +1221,7 @@ mm replay-check --attestation attestation.json
 Static security scan of a local model checkpoint. Flags remote-code hooks, unsafe pickle, tokenizer injection. Outputs SHA-256 manifest.
 
 ```text
-mm audit-model <path> [--json] [--include-manifest] [--manifest-out MANIFEST_OUT] [--allow-publisher HF_ORG_SLUG]
+mm audit-model <path> [--json] [--include-manifest] [--manifest-out MANIFEST_OUT] [--allow-publisher HF_ORG_SLUG] [--scan-weights]
 ```
 
 | Argument | Meaning |
@@ -1212,6 +1231,7 @@ mm audit-model <path> [--json] [--include-manifest] [--manifest-out MANIFEST_OUT
 | `--include-manifest` | Include SHA-256 per-file manifest in output. |
 | `--manifest-out` | Write SHA-256 manifest to this path (shasum-compatible format). |
 | `--allow-publisher` | Augment the default provenance allowlist with this HF org slug (repeatable). Use for internal fine-tune orgs that aren't in the canonical publisher list. |
+| `--scan-weights` | Also read the weight bytes and report block-sparse regions and extreme gate values (opt-in; reads the whole checkpoint, report-only, false-positive rate not measured). |
 
 Example:
 
@@ -1270,7 +1290,7 @@ Load-gate registry that tracks which local checkpoints have been audited. Three 
 Run gate_check on PATH. Audits the checkpoint if not seen before; re-audits on file drift; refuses to load a path that fails any check.
 
 ```text
-mm gate check <path> [--trust-without-audit] [--allow-publisher HF_ORG_SLUG] [--json]
+mm gate check <path> [--trust-without-audit] [--allow-publisher HF_ORG_SLUG] [--base-id BASE_ID] [--json]
 ```
 
 | Argument | Meaning |
@@ -1278,6 +1298,7 @@ mm gate check <path> [--trust-without-audit] [--allow-publisher HF_ORG_SLUG] [--
 | `<path>` | - |
 | `--trust-without-audit` | Force-load even if the audit fails (or hasn't been run). Recorded in the registry as an explicit override so the decision is auditable. |
 | `--allow-publisher` | Augment the provenance allowlist (repeatable). |
+| `--base-id` | Register this checkpoint as base BASE_ID (fine-tunes keep its shapes). |
 | `--json` | - |
 
 Example:

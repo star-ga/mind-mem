@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 132,
+    "intra_package_edges": 157,
     "longest_path": 5,
     "max_mcp_tool_overlap": 2,
-    "module_count": 512,
-    "pure_modules": 361,
-    "redundancy_body_tokens": 506917,
+    "module_count": 539,
+    "pure_modules": 382,
+    "redundancy_body_tokens": 517155,
     "redundancy_duplicate_functions": 59,
     "redundancy_duplicate_groups": 24,
-    "redundancy_excess": 33,
-    "redundancy_functions_analysed": 3796,
+    "redundancy_excess": 32,
+    "redundancy_functions_analysed": 3908,
     "redundancy_redundant_tokens": 1696,
-    "sum_abs_symbol_diffs": 2081294,
-    "sum_decision_points": 29443,
-    "sum_evidence_calls": 301,
+    "sum_abs_symbol_diffs": 2261432,
+    "sum_decision_points": 30039,
+    "sum_evidence_calls": 313,
     "sum_protected_decls": 9,
-    "sum_symbols": 4189,
-    "total_edges": 132,
-    "total_mcp_tools": 41
+    "sum_symbols": 4302,
+    "total_edges": 157,
+    "total_mcp_tools": 45
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 506917,
-    "functions_analysed": 3796,
+    "body_tokens_total": 517155,
+    "functions_analysed": 3908,
     "groups": [
       {
         "copies": 5,
@@ -409,7 +409,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 1136,
+            "line": 1091,
             "name": "_hit_score",
             "path": "src/mind_mem/_recall_core.py"
           },
@@ -518,7 +518,7 @@
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9967,
+    "redundancy_score": 9968,
     "redundant_tokens": 1696
   },
   "_repo_root": ".",
@@ -549,7 +549,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1489,
+      "python": 1552,
       "rust": 0,
       "typescript": 17
     },

@@ -200,6 +200,7 @@ def validate_answer(
     resolver: Callable[[str], bool],
     evidence_ids: Iterable[str] = (),
     require_in_evidence: bool = False,
+    scope_flag: Callable[[], bool] | None = None,
 ) -> CitationReport:
     """Check *answer* against the grounding contract.
 
@@ -214,6 +215,10 @@ def validate_answer(
             observation to a hard failure. Default ``False`` keeps the
             contract exactly as the acceptance gate states it —
             resolution in the workspace is the hard requirement.
+        scope_flag: Optional zero-argument flag reader, called at most once and
+            only when a citation falls outside *evidence_ids*. When it answers
+            True, an id (or its chunk parent) outside *evidence_ids* does not
+            resolve, and the resolver is not asked about it.
 
     Returns:
         A :class:`CitationReport`. Never raises on generator output;
@@ -233,8 +238,10 @@ def validate_answer(
     citations = extract_citations(answer)
     known = {str(bid) for bid in evidence_ids}
 
-    unresolved = tuple(bid for bid in citations if not _resolve_with_parent(bid, resolver))
     out_of_evidence = tuple(bid for bid in citations if known and bid not in known)
+    scoped = scope_flag is not None and bool(out_of_evidence) and scope_flag()
+    resolve = (lambda bid: bid.strip() in known and resolver(bid)) if scoped else resolver
+    unresolved = tuple(bid for bid in citations if not _resolve_with_parent(bid, resolve))
 
     uncited = tuple(sentence for sentence in split_claim_sentences(answer) if not extract_citations(sentence))
 

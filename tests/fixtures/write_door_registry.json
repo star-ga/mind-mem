@@ -329,6 +329,11 @@
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
+ "src/mind_mem/trace_context.py::traceparent_from_meta::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads the traceparent attribute of an MCP request _meta object, never a store door"
+ },
  "src/mind_mem/wal_resolve.py::_restore_named::_atomic_write": {
   "class": "UNDO",
   "count": 1,

@@ -117,12 +117,12 @@ ROLES: dict[str, str] = {
     "mind_mem.bench.ab_arms": DOOR,
     "mind_mem.bench.eval_adapters": DOOR,
     "mind_mem.contradiction_detector": DOOR,
-    # A measurement, not a serve: ``abstention_eval`` drives labelled queries
-    # through the entry under ``serving_scope()`` -- the same shape as the bench
-    # adapters above -- because the result sets are read for their scores and
-    # discarded; recording eighty candidate sets nobody was handed would put
-    # noise in the ledger the outcome join reads.
+    # Measurements, not serves: ``abstention_eval`` (labelled queries) and ``recall_replay`` (sampled
+    # queries) drive the entry under ``serving_scope()``, like the bench adapters above, because the
+    # result sets are read for scores or ids and discarded; recording them would put candidate sets
+    # nobody was handed into the ledger the outcome join reads.
     "mind_mem.abstention_eval": DOOR,
+    "mind_mem.recall_replay": DOOR,
     # Legs: reached only from inside a recall that is already underway.
     "mind_mem.hybrid_recall": LEG,
     "mind_mem.sqlite_index": LEG,
@@ -249,18 +249,13 @@ def _invoke(tool: str, kwargs: dict, workspace: str) -> str:
     module = importlib.import_module(tool_module(tool))
     fn = getattr(module, tool)
     resolved = {k: (v.replace(WS, workspace) if isinstance(v, str) else v) for k, v in kwargs.items()}
-    previous = os.environ.get("MIND_MEM_SCOPE")
-    os.environ["MIND_MEM_SCOPE"] = "admin"
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
-    try:
+    # A leaked MIND_MEM_CONFIG decides the v4 flags of every later test file: restore all three.
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("MIND_MEM_SCOPE", "admin")
+        env.setenv("MIND_MEM_WORKSPACE", workspace)
+        env.setenv("MIND_MEM_CONFIG", os.path.join(workspace, "mind-mem.json"))
         with use_workspace(workspace):
             result = fn(**resolved)
-    finally:
-        if previous is None:
-            os.environ.pop("MIND_MEM_SCOPE", None)
-        else:
-            os.environ["MIND_MEM_SCOPE"] = previous
     return result if isinstance(result, str) else json.dumps(result, default=str)
 
 

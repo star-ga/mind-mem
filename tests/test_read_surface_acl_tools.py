@@ -39,6 +39,7 @@ from mind_mem.audit_context import bind_current_agent
 from mind_mem.init_workspace import init
 from mind_mem.mcp.infra.acl import USER_TOOLS
 from mind_mem.mcp.infra.workspace import use_workspace
+from tests._read_surface_verdicts import ACL_TOOL_VERDICTS as VERDICTS
 
 NS_TAGS = (("", "ROOT"), ("agents/alice/", "ALICE"), ("agents/bob/", "BOB"), ("shared/", "SHARED"))
 DENIED_FOR_EVE = (
@@ -523,79 +524,6 @@ def test_verify_merkle_gives_no_hash_oracle_for_a_denied_block(call) -> None:  #
 
 
 # --- every tool in the read-capable surface, in one sweep -----------------------
-
-#: tool -> (verdict, probe kwargs). ``gated`` means a bound-caller test above or
-#: in test_read_surface_acl.py covers it; ``scoped`` means the body already
-#: filters through the caller (checked by the sweep below); ``no block data``
-#: means the response carries no corpus-derived content, count or id.
-VERDICTS: dict[str, str] = {
-    "agent_inject": "scoped",
-    "anchor_history": "no block data",
-    "audit_model_tool": "no block data",
-    "block_lineage": "gated",
-    "calibration_stats": "gated",
-    "category_summary": "gated",
-    "chat_with_memory": "scoped",
-    "check_dead_ends": "gated",
-    "check_guardrails": "gated",
-    "compile_truth_walkthrough": "scoped",
-    "compiled_truth": "gated",
-    "compiled_truth_contradictions": "gated",
-    "compiled_truth_load": "gated",
-    "core": "no block data",
-    "dream_cycle": "gated",
-    "entity_observations": "gated",
-    "find_similar": "scoped",
-    "get_block": "gated",
-    "get_mind_kernel": "no block data",
-    "graph": "gated",
-    "graph_query": "gated",
-    "graph_stats": "gated",
-    "hybrid_search": "scoped",
-    "index_stats": "gated",
-    "intent_classify": "no block data",
-    "kernels": "no block data",
-    "lint": "gated",
-    "list_contradictions": "gated",
-    "list_cores": "no block data",
-    "list_edge_proposals": "gated",
-    "list_entity_merge_proposals": "gated",
-    "list_evidence": "gated",
-    "list_mind_kernels": "no block data",
-    "memory_evolution": "gated",
-    "memory_health": "gated",
-    "mic_convert_tool": "no block data",
-    "mic_inspect_tool": "no block data",
-    "mind_mem_verify": "no block data",
-    "observe_signal": "no block data",
-    "ontology_validate": "no block data",
-    "outcome_stats": "gated",
-    "pack_recall_budget": "scoped",
-    "pipeline_status": "gated",
-    "plan_consolidation": "scoped",
-    "prefetch": "scoped",
-    "project_profile": "scoped",
-    "propagate_staleness": "scoped",
-    "propose_edge": "no block data",
-    "propose_entity_merge": "no block data",
-    "recall": "scoped",
-    "recall_with_axis": "scoped",
-    "recall_with_guardrails": "gated",
-    "recall_with_persona": "scoped",
-    "reindex_dirty": "gated",
-    "resume_brief": "gated",
-    "retrieval_diagnostics": "gated",
-    "scan": "gated",
-    "signal_stats": "no block data",
-    "similar_trajectories": "gated",
-    "stale_blocks": "gated",
-    "stream_status": "no block data",
-    "traverse_graph": "gated",
-    "validate_block": "gated",
-    "vault_scan": "no block data",
-    "verify_merkle": "gated",
-    "verify_model_tool": "no block data",
-}
 
 
 def test_every_user_tool_has_a_verdict() -> None:

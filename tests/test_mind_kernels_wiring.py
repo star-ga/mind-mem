@@ -341,22 +341,17 @@ def test_import_jsonl_keeps_its_original_rejection_messages_with_the_flag_on(fla
     assert _row_count(chain) == 0
 
 
-def test_the_import_flag_probe_is_silent_when_off(flag_off, capsys):
+def test_the_import_flag_probe_is_silent_when_off(flag_off, capsys, monkeypatch):
     """A probe deciding whether a feature is on must not be observable."""
     import mind_mem.hash_chain_v2 as hc
 
     bad = flag_off / "broken.json"
     bad.write_text("{not json", encoding="utf-8")
-    import os
-
-    os.environ["MIND_MEM_CONFIG"] = str(bad)
-    try:
-        capsys.readouterr()
-        assert hc._sequence_verify_enabled() is False
-        captured = capsys.readouterr()
-        assert captured.out == "" and captured.err == ""
-    finally:
-        os.environ["MIND_MEM_CONFIG"] = str(flag_off / "absent-mind-mem.json")
+    monkeypatch.setenv("MIND_MEM_CONFIG", str(bad))
+    capsys.readouterr()
+    assert hc._sequence_verify_enabled() is False
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == ""
 
 
 def test_the_flag_is_registered():

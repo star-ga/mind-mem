@@ -306,7 +306,7 @@ def test_resource_templates_and_the_resource_list_are_the_ones_swept(ws: Path) -
         "mind-mem://contradictions",
         "mind-mem://health",
         "mind-mem://ledger",
-    }, f"a resource was registered that the enumeration does not sweep: {sorted(uris)}"
+    } | {"mind-mem://mesh_status"}, f"a resource was registered that the enumeration does not sweep: {sorted(uris)}"
     assert templates == {"mind-mem://entities/{entity_type}", "mind-mem://recall/{query}"}, sorted(templates)
 
 

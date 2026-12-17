@@ -1438,7 +1438,7 @@ MIND-Mem currently has append-only logs → manual promotion to MEMORY.md. This 
 - [ ] **Ebbinghaus strength decay** — not shipped: the current tier implementation uses TTL/max-idle demotion and eviction. A per-block `strength` field, exponential half-life, and access reset remain open.
 - [ ] **Auto-promotion triggers** — repeated dated observations produce consolidation candidates, but that candidate path is not wired to a governed automatic next-tier trigger. `memory_tiers.run_promotion_cycle` is a separate policy-driven direct API; proposal/approval semantics remain to be reconciled.
 - [ ] **Tier-aware retrieval** — the historical boosts were removed during the RA.0 tier-axis collapse; no tier currently changes recall ranking. Any future boost needs an explicit governed policy and end-to-end evidence, not just connecting the stores.
-- [ ] **Tier-filtered `consolidate` MCP tool** — the shipped API is `plan_consolidation` with dry-run planning; `consolidate` naming and `--tier` filtering remain open.
+- [x] **Tier-filtered `consolidate` MCP tool** — shipped as the `consolidate` tool (`tier`: `working`/`shared`/`long_term`/`verified`; untracked blocks count as `working`; empty = no filter, output byte-identical to the dry-run `plan_consolidation`). Read-only: never writes the tier store; a tier store that cannot be read, or holds a tier value that is not an integer, counts every block as `working`. Commit `9f93229e`; tests `tests/test_consolidation_tier_filter.py`, `tests/test_consolidation_tier_output.py`.
 
 ### Agent Hook Auto-Capture
 _Rationale: a memory system that requires explicit calls to capture is never used — silent observation through CLI hooks is the only path to comprehensive coverage._
@@ -1479,7 +1479,7 @@ _Rationale: when multiple agents work on the same project, isolated memories div
 - [x] **Conflict resolution** — last-write-wins for Tier 0-1, governance-gated merge for Tier 2-3
 - [x] **Namespace isolation** — shared vs private memory with per-scope access control for bound callers (an unbound local stdio session is not restricted by the namespace ACL; see docs/governance.md)
 - [x] **Sync audit log** — every sync event recorded with peer ID, scope, blocks transferred, conflicts resolved
-- [ ] **`mesh_status` MCP resource** — no such MCP resource is registered; connected-peer, sync-lag, and scope-health reporting remain open.
+- [~] **`mesh_status` MCP resource** — Status: resource registered (commit `bf459619`, `tests/test_mesh_status_resource.py`); reports configuration and federation conflict health; connected-peer and sync-lag read `not_attached` until a sync surface is attached. Stays partial: live connected-peer and sync-lag values need the peer-sync work of the open row "Distributed replication + consensus for governance".
 
 ### Model Reliability Score (MRS) Framework
 _Rationale: model endpoints + retrieval backends are infrastructure — they need SLO-style reliability scoring (latency/quality/drift), not anecdotal "feels slow" judgement._
@@ -2627,9 +2627,9 @@ default story is two laptops talking to each other.
 - [x] **Pluggable embedding backend with fallback** — local Ollama → API fallback chain ships in the embedding pipeline.
 - [x] **Audit headers (`X-MindMem-Request-Id`, `X-MindMem-Actor`, `X-MindMem-Purpose`)** — propagated end-to-end across REST, gRPC, the stdlib transport and outbound to peers. **SHIPPED — verified at HEAD 2026-09-07.** `src/mind_mem/audit_context.py`: the three headers at :73-75, `sanitize_header_value` (:86) strips CR/LF/NUL and length-bounds before anything echoes or persists, `supplied` records which headers the caller actually sent *before* a request id is minted. Propagated across REST, gRPC, the stdlib transport, and outbound to peers.
 - [x] **TLS 1.3 minimum + cert pinning** — an explicit `TLSv1_3` floor plus optional pinned-pubkey enforcement ship. **SHIPPED — verified at HEAD 2026-09-07.** `src/mind_mem/v4/tls_floor.py` (410 lines): `TLS_FLOOR = ssl.TLSVersion.TLSv1_3` (:68), `_apply_floor` assigns *and reads back*, raising `TlsFloorUnavailable` if the floor did not take; `client_context`/`server_context`, `spki_sha256`, `normalise_pins`, `verify_pinned_peer`, `pinned_https_handler`. Both halves of this line ship.
+- [x] **Discovery / WebFinger** — `GET /.well-known/mind-mem` (`src/mind_mem/discovery.py`, wired in `api/rest.py`) serves version, endpoints, auth schemes and operator-published `discovery.public_keys` anonymously with the public rate limit; covered by `tests/test_discovery_well_known.py`. Key publication is config-only: no key is generated or signed. The advertised endpoint list equals the served public `/v1` routes (test-pinned). Commit `2bbb5b0a`.
 
 **Open capability gaps verified against source:**
-- [ ] **Discovery / WebFinger** — no `/.well-known/mind-mem` endpoint is shipped; capability and public-key discovery remain open.
 - [ ] **Workspace subscriptions / webhooks** — local change-stream callbacks and the opt-in ingest webhook exist, but `subscribe(workspace, filter, callback_url)` is not shipped.
 - [ ] **Per-tenant routing** — `namespaces.py` provides agent/path ACL namespaces; per-tenant KMS, audit-chain, and rate-limit routing as one request path remains open.
 - [ ] **Distributed replication + consensus for governance** — `v4/federation.py` provides feature-gated local version vectors/conflict resolution, while `governance_raft.py` is a single-node pluggable facade. Real multi-node Raft audit-chain replication remains open.
@@ -3845,6 +3845,7 @@ mislabelled eval set still produces confident numbers.
   configured PostgreSQL is empty or unavailable. The empty-result refusal has
   a real PostgreSQL control. These tests now assert reachability alongside ACLs;
   a complete hosted deployment matrix remains open.
+  Deployment matrix BUILT (`tests/test_m2_deployment_matrix.py` with `tests/_m2_matrix_fixture.py`; backend markdown, encrypted, PostgreSQL x door MCP in process, MCP over HTTP with a test token map, MCP over HTTP with the shipped token map, REST x namespace workspace, shared, agent, declared custom root x caller owner, other agent, no credential: 144 cells, each asserted as a direct-get test and a search test, plus 4 planted controls, 2 guards and probe checks). Every cell prints its direct-get answer (found, miss, refused or error; a crash is never a miss) and its retrieval scores. The three gaps of the first build are fixed and their 45 strict-xfail tests are plain tests now: REST `GET /v1/block/{id}` takes the `namespace` selector (8 direct-get tests pass), recall reads encrypted workspace, shared and agent files through the encrypted store's decrypting reader (33 search tests pass; a planted control that swaps that reader for the plain parser turns the search empty), and an unbound store-backed search keeps to the scan leg's reach in the shared indexed-hit filter (a stand-in store test, `tests/test_indexed_namespace_acl.py`, and a hybrid test pass). Markdown and encrypted cells: all pass. **Open:** the PostgreSQL cells (including the 4 unbound search tests of the third gap) were NOT_RUN for this change (no `MIND_MEM_TEST_PG_DSN` here); the mark stays `[~]` until they run green on a live PostgreSQL, in the CI job `postgres backend`.
 
 - [~] **M3 — Per-namespace relevance floors.** The current candidate accepts and applies declared per-namespace floors, but numeric calibration remains open. A single similarity threshold
   across differently-shaped namespaces is wrong in both directions. An unbounded,
@@ -5222,10 +5223,9 @@ Close this if hand-classification shows no stable separation, or if the
 distribution is so lopsided (e.g. >90% content) that a layer dimension buys
 nothing the existing signal does not already carry.
 
-## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Proposed)
+## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Built, default off)
 
-**Status: PROPOSED — our-side mapping NOT audited. Do not implement
-before the audit box at the bottom is discharged.**
+**Status: Built, default off (`intended_use` per call or `recall.abstention.enabled`). Thresholds are provisional. Separation measured on the shipped labelled fixture (40 present / 40 absent): AUC 0.92 on the FTS-indexed path (`separates`), AUC 0.48 on the unindexed full-scan fallback (`no_signal`). A measurement on a real workspace has not been made yet.** Commits `e82d217d` (statistic, bands, policy) and `774fcf83` (doors and calibration loop). Tests: `tests/test_recall_abstention.py`, `tests/test_recall_abstention_wiring.py`, `tests/test_abstention_doors.py` (MCP, REST, gRPC, CLI and stdlib HTTP doors serve the field), `tests/test_abstention_store.py`; with abstention off the MCP answer equals the answer of the code before the feature byte for byte (`tests/test_abstention_off_bytes.py`).
 
 The convention for every caller that consumes this memory is: *recall first;
 if nothing comes back, say "no record found" — never guess.* That rule is enforced by
@@ -5248,19 +5248,19 @@ the ranked list.
 
 ### The change
 
-- [ ] **Derive an abstention statistic from the score distribution across recalled
+- [x] **Derive an abstention statistic from the score distribution across recalled
       blocks,** returned alongside results. Not a new score on each block — a single
       property of the *set*, describing how separated the top candidate is from the
       rest.
-- [ ] **Return abstention as a first-class field,** so "five blocks came back and none
+- [x] **Return abstention as a first-class field,** so "five blocks came back and none
       of them is a clear match" is distinguishable in the response from "five blocks
       came back and the first one is clearly right." Today both are a list of five.
-- [ ] **Three bands, not one threshold.** A common pattern — act / proceed with
+- [x] **Three bands, not one threshold.** A common pattern — act / proceed with
       caution / do not act — and the point that the boundary is not one
       number: the threshold for acting without confirmation should scale with what the
       caller intends to do with the answer. A recall feeding a governed write deserves
       a stricter band than one feeding a summary.
-- [ ] **Wire it to the existing calibration loop** rather than standing up a parallel
+- [x] **Wire it to the existing calibration loop** rather than standing up a parallel
       one. `outcome_attribution` already projects success and failure back into
       calibration; abstention is a prediction that loop can score, which makes it
       falsifiable rather than decorative.
@@ -5287,11 +5287,13 @@ already have.
 ### AUDIT STATUS
 
 
-**Our side: NOT AUDITED.** No one has measured the score distributions recall actually
-produces, so we do not know whether they separate cleanly enough for a threshold to mean
-anything. That measurement is the first implementation step, not a formality — if top-1
-and top-2 scores are routinely within noise of each other, the statistic is not
-informative and this entry should be closed as declined.
+**Our side: MEASURED on a labelled fixture (40 present / 40 absent); real workspaces measure their own.** On the FTS-indexed path the separation AUC is 0.92 (`separates`): the top-1 and top-2 score
+statistic separates present from absent answers there, so it carries signal and a threshold can
+mean something. On the unindexed full-scan fallback the AUC is 0.48 (`no_signal`): that path does
+not produce separable scores for these queries (docs/computed-abstention.md). The fixture is small and synthetic: a real workspace must run the same
+measurement on its own labelled set before it trusts a threshold. If on a real workspace
+the statistic does not separate the two groups, close this entry as declined for that
+workspace.
 
 **Falsification condition.** Run recall over a labelled set where the right answer is
 known to be absent. If the derived statistic does not separate those queries from ones
@@ -5502,15 +5504,21 @@ form is not needed to test it
 - [ ] **Heading-first scoring leg.** Score the query against heading paths with plain
   BM25 (no model), keep the top-k sections, then either restrict or boost chunk scoring
   to those sections. Both variants measured, one kept.
-- [ ] **Flag, off by default.** `retrieval.structure_first.enabled = false`. With the
+- [x] **Flag, off by default.** `retrieval.structure_first.enabled = false`. With the
   flag off, recall output must be byte-identical to today, and the off path must add no
   parse or per-query work (the off path is silent and free). Same resolution pattern as
   `resolve_smart_chunking_config`.
-- [ ] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
+  Built, default off: `src/mind_mem/recall_structure_first.py` on the scan and indexed legs of
+  `recall` and the `recall` MCP tool; OFF bytes pinned and no heading read or parse with the flag
+  off (`tests/test_recall_structure_first.py`, `tests/test_recall_structure_first_guards.py`,
+  `tests/test_recall_structure_first_doors.py`, `tests/test_recall_structure_first_cache.py`). Commit `2548edf5`.
+- [x] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
   citation that does not resolve to a real workspace block. Tighten the resolver
   `chat_with_memory` passes so a citation must also be a block *this answer retrieved*.
   An answer can then only cite what it was actually shown, by construction rather than
   by a post-hoc corpus lookup.
+  Built, default off: `retrieval.structure_first.scope_citations` (`src/mind_mem/chat_scope.py`);
+  with the key absent the chat report keeps its bytes (`tests/test_recall_structure_first_doors.py`), and the check builds no second id set and reads the flag only for a cited id outside the retrieved set (`tests/test_recall_structure_first_guards.py`). Commits `2548edf5`, `c5313f24`.
 
 ### What is NOT taken
 
@@ -7283,7 +7291,7 @@ implementation.
 
 ---
 
-## Join the caller's trace, and an exact-search check on sampled live recalls (2026-11-16, Proposed)
+## Join the caller's trace, and an exact-search check on sampled live recalls (2026-11-16, Built, default off)
 
 Two gaps in how a recall can be observed from outside. Checked on origin/main `59ea7cf4`.
 
@@ -7346,8 +7354,15 @@ benchmark is fixed before any recall default changes on its strength.
 
 ### Status
 
-Proposed. Nothing built. The trace-context items are small and can ship in a patch release; the
-replay command follows the current release. Needs an architecture audit before implementation.
+Built, default off (commit `a3c4e6f8`; tests `tests/test_trace_context.py`, `tests/test_trace_transports.py`, `tests/test_recall_replay*.py`, `tests/test_trace_and_replay_bounds.py`). Trace context needs the `otel` extra. Replay sampling is off unless `recall.replay_sample.enabled` is true. The build meets the conditions below.
+
+- Trace context in: `traceparent` on REST and gRPC, and the MCP request `_meta`, joins the recall span to the caller's span (`src/mind_mem/trace_context.py`, `tests/test_trace_transports.py`: one test per door, with a no-header and a malformed-header control). The request id is the span attribute `mindmem.request_id`. Trace context out rides the audit headers. Trace ids stay out of the audit chain, block hashes, Merkle roots and anchors (`tests/test_trace_hash_isolation.py`).
+- Exact-search replay: `src/mind_mem/recall_replay.py`, `mm recall-replay`. A served recall is sampled when every argument other than the query, the limit, the scoring instant and the agent id has its default VALUE. This holds for `mm recall`, the MCP tool and REST `/v1/recall` (one served recall gives one row). A recall served to an agent is recorded with the agent id and its resolved read namespaces, and replayed in that scope over the files that agent may read. A recall with a filter or another non-default argument is not recorded. A scope that cannot be rebuilt (invalid agent id, declared custom namespace roots) is counted as "unverified" with its reason, never replayed workspace-wide.
+- The replay reruns the same pipeline (uncached, unrecorded) and keeps the ids that `admit_corpus` admits. The vector leg is exact only for the `local` and `llama_cpp` providers; with any other provider the replay reports "unverified" and no number.
+- The replay result is the `replay` key of the retrieval diagnostics (MCP tool `retrieval_diagnostics` and `mm explain --format json`), present only when `mm recall-replay` has stored a report. With no report the diagnostics bytes equal the bytes before this change. The replay never changes a ranked list.
+- The sample file `.mind-mem/recall_replay.jsonl` and the report hold query text. Both are created with mode 0600, opened without following a symlink, and bounded (1000 rows and 4 MiB for the sample, 64 KiB for the report; a full sample stops recording and the report says `sample_capped`). Backup, `export_memory`, the block-store snapshot and the federation state do not carry them (`tests/test_recall_replay_files.py`).
+- The falsification rule is an operator procedure: no code applies it.
+- Not run: the replay against a real embedder on a live workspace; the trace tests record span start arguments through the OTel API, and were not run against an SDK exporter.
 
 ## Expected head on every governed write (2026-11-23, Proposed)
 
@@ -7412,7 +7427,7 @@ closes as a no-op.
 Proposed. Nothing built. Needs an architecture audit before implementation, because it changes the
 signature of every governed write door and of the MCP tools that call them.
 
-## Tensor shapes must match the declared config (2026-11-23, Proposed)
+## Tensor shapes must match the declared config (2026-11-23, Built, items 5 and 6 default off)
 
 `mm audit-model` should prove that every tensor in a checkpoint has the shape its config declares.
 Today it reads each safetensors header and never looks at the shapes. Checked on origin/main
@@ -7494,11 +7509,22 @@ fingerprint in item 3 remains.
 
 ### Status
 
-Proposed. Nothing built. Item 1 is a small change inside `check_safetensors_header` and can ship in
-a patch release. Item 4 reuses the same header offsets and reads only the norm tensors. Item 3
-changes the gate registry format and needs an architecture audit first.
+Built. Items 1 to 4 are on by default and report-only in the first release: `tensor_shapes`
+(llama, mistral, qwen2; a config dimension that is not a positive integer gives "not checked"),
+`CheckResult.checked` (not checked is never a pass), the shape fingerprint (`shape_fingerprint`,
+`base_id`, `shape_finding` in `model_gate.json`; `mm gate check --base-id`) and `norm_gains` (a norm
+tensor whose offsets do not fit its shape or its file is reported and not read). Item 5
+(`mm audit-model --scan-weights`) is built, off by default and report-only: it reports 16x16 tiles of
+exact zeros (at least 4 tiles and 1% of a tensor) and gate values above 100 or not finite. The
+false-positive rate on allowlisted checkpoints is NOT_RUN (no host run; the bounds are
+provisional). Item 6: the switch `MIND_MEM_SHAPE_CHECKS` is `report` (default) or `enforce`;
+`enforce` makes `tensor_shapes` and `norm_gains` fail `audit_model`, `mm gate check` and
+`mm audit-pinned` like the other checks. A result of not checked never fails in either mode.
+Changing the default to `enforce` is a later decision with a CHANGELOG entry and a migration note.
+Commits `45387750`, `30e72602`, `9e9aa5a7`, `8f1000a0`. Tests: `tests/test_model_shapes.py`, `tests/test_p7519_followup.py`, `tests/test_p7519_config_bounds.py`, `tests/test_p7519_heads_and_gates.py`,
+`tests/test_p7519_guards.py`; each guard of the three checks was seen red when removed.
 
-## A "not worse" verdict for paired benchmarks (2026-11-23, Proposed)
+## A "not worse" verdict for paired benchmarks (2026-11-23, Built)
 
 `mind_mem.bench.ab_stats` should be able to prove that a change is not worse than the control by more
 than a stated margin. Today it can only show a difference. Checked on origin/main `732eb60b`.
@@ -7548,7 +7574,7 @@ the scorecards keep only the two-sided verdict with a plain note that `not_signi
 
 ### Status
 
-Proposed. Nothing built. Items 1 to 3 are local to `ab_stats.py` and need no architecture audit.
+Built (2026-11-30). `benchmarks/margins.toml` and `mind_mem/bench/ab_margins.py` (item 1), `summarise_noninferiority` and `smallest_noninferior_discordant` in `ab_stats.py` (items 2 and 3), and `--margins`/`--benchmark` on `mind-mem-bench-ab run` and `report` (item 4). Commit `1922de34`. Tests: `tests/test_ab_noninferiority.py`, `tests/test_ab_noninferiority_bounds.py`. The test is conditional on the discordant pairs and tested at the most favourable discordant share, so it is conservative. Without the flags every report is unchanged.
 
 ## Two more memory benchmarks and a fixed-candidate rerank test (2026-11-26, Proposed)
 

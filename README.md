@@ -3,13 +3,13 @@
   MIND-Mem
 </h1>
 <p align="center">
-  <strong>Replayable memory for AI agents. Governed recall with canonical, hash-anchored audit evidence.</strong>
+  <strong>Replayable memory for Super Intelligence (SI) agents. Governed recall with canonical, hash-anchored audit evidence.</strong>
 </p>
 <p align="center">
   The governed memory layer for multi-agent and regulated use: agents propose, reviewers approve, every change is audited.
 </p>
 <p align="center">
-  Built on the MIND substrate &bull; Governed-write &bull; Deterministic recall &bull; 107 MCP tools<br>
+  Built on the MIND substrate &bull; Governed-write &bull; Deterministic recall &bull; 108 MCP tools<br>
   <sub>MIND Language Profile: <code>default</code> (full tensor stdlib + Q16.16 + heap) &mdash; see <a href="https://github.com/star-ga/mind/blob/main/docs/roadmap.md#phase-106--library-output--c-abi-mindc-026--030">Phase 10.6</a></sub><!-- mind-profile: default -->
 </p>
 <p align="center">
@@ -24,9 +24,9 @@
   <img src="https://img.shields.io/badge/core_deps-zero-brightgreen?style=flat-square" alt="Zero Core Dependencies">
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/release.yml?style=flat-square&label=Release" alt="Release"></a>
-  <img src="https://img.shields.io/badge/test_functions-14%2C104-brightgreen?style=flat-square" alt="Test functions: 14,104">
-  <img src="https://img.shields.io/badge/MCP_tools-107-blue?style=flat-square" alt="MCP Tools: 107">
-  <img src="https://img.shields.io/badge/clients-69-blueviolet?style=flat-square" alt="AI Clients: 69">
+  <img src="https://img.shields.io/badge/test_functions-14%2C439-brightgreen?style=flat-square" alt="Test functions: 14,439">
+  <img src="https://img.shields.io/badge/MCP_tools-108-blue?style=flat-square" alt="MCP Tools: 108">
+  <img src="https://img.shields.io/badge/clients-69-blueviolet?style=flat-square" alt="SI Clients: 69">
   <img src="https://img.shields.io/badge/backends-markdown_%7C_postgres_%7C_encrypted-teal?style=flat-square" alt="Storage: Markdown + Postgres + Encrypted">
   <img src="https://img.shields.io/badge/audit-cross--model_%2B_SAST_%2B_SoW-darkgreen?style=flat-square" alt="Cross-model consensus audit + SAST (CodeQL/bandit/trivy) + external-audit SoW published">
 </p>
@@ -39,17 +39,17 @@
 
 ---
 
-MIND-Mem is a deterministic AI memory system: recall is defined by the **query, admitted corpus, configuration, scoring instant, and execution providers**. With those inputs held constant, its canonical audit/evidence encoding is byte-identical across replay; ranking scores themselves remain standard floating-point. The Q16.16 fixed-point audit chain is embedded in every applied decision.
+MIND-Mem is a deterministic SI memory system: recall is defined by the **query, admitted corpus, configuration, scoring instant, and execution providers**. With those inputs held constant, its canonical audit/evidence encoding is byte-identical across replay; ranking scores themselves remain standard floating-point. The Q16.16 fixed-point audit chain is embedded in every applied decision.
 
 `scoring_instant` is a UTC date and is the honest part of that claim: recency ranking is load-bearing for a coding agent, so it is not deleted, it is *named*. Omit it and it resolves to today in UTC — the one clock read on the whole path, taken once at the boundary, never inside the scoring loop. Its resolved value is bound into the recall attestation, so any attested run replays exactly by passing that date back.
 
-Built on the MIND substrate. Governed-write (`propose → review → approve_apply`). 107 MCP tools as the surface — but the differentiator is the substrate underneath. On the same workspace, recall uses the query, admitted corpus, configuration, `scoring_instant`, and execution providers. With those inputs held constant, the canonical audit/evidence encoding is byte-identical across replay; ranking scores remain standard floating-point, so this does not promise universal cross-provider result identity.
+Built on the MIND substrate. Governed-write (`propose → review → approve_apply`). 108 MCP tools as the surface — but the differentiator is the substrate underneath. On the same workspace, recall uses the query, admitted corpus, configuration, `scoring_instant`, and execution providers. With those inputs held constant, the canonical audit/evidence encoding is byte-identical across replay; ranking scores remain standard floating-point, so this does not promise universal cross-provider result identity.
 
 Most memory layers ship tools. That is table-stakes. MIND-Mem ships a substrate: Q16.16 fixed-point encoding in the audit-hash preimage, a governance pipeline that rejects every unreviewed write, and an audit chain where every applied proposal is hash-anchored. The scoring path itself is pure Python (`mind_kernels.py`): the wheel ships MIND-language kernel *sources* under `mind/` and no compiled kernel, and the optional native `libmindmem.so` is built from `lib/kernels.c` (C99). The substrate claim is the encoding, the gate and the chain — not the kernels, which are not compiled yet. The same query on the same workspace with the same admitted corpus, configuration, scoring instant and execution providers produces repeatable ranked recall; that recall's canonical audit/replay encoding is byte-identical under those held-constant conditions. That property is what makes MIND-Mem suitable as a canonical memory layer across heterogeneous agent stacks.
 
 > **If your agent runs for weeks, it will drift. MIND-Mem prevents silent drift.**
 >
-> MIND-Mem powers the Memory Plane of the [MIND Cognitive Kernel](https://mindlang.dev/docs/cognitive-kernel) — the deterministic AI runtime architecture.
+> MIND-Mem powers the Memory Plane of the [MIND Cognitive Kernel](https://mindlang.dev/docs/cognitive-kernel) — the deterministic SI runtime architecture.
 
 ### 30-Second Demo
 
@@ -115,7 +115,7 @@ Output:
 
 - [`docs/setup.md`](docs/setup.md) — install, configure, wire MCP, opt in to MIND native kernels
 - [`docs/usage.md`](docs/usage.md) — every surface (MCP tools by category, `mm` CLI, `mind-mem-verify`, Python library) with worked examples
-- [`docs/client-integrations.md`](docs/client-integrations.md) — **69 AI client integrations** (Claude Code, Claude Desktop, Codex, Grok Build, Vibe, OpenCode, Gemini, Cursor, Windsurf, VS Code, Zed, Copilot CLI, Qwen Code, Kimi Code, Amp, goose, Kiro, Junie, Cline, Roo, Continue, Antigravity and more; manual steps for UI-only apps) with `mm install-all` auto-detection and a per-client source table
+- [`docs/client-integrations.md`](docs/client-integrations.md) — **69 SI client integrations** (Claude Code, Claude Desktop, Codex, Grok Build, Vibe, OpenCode, Gemini, Cursor, Windsurf, VS Code, Zed, Copilot CLI, Qwen Code, Kimi Code, Amp, goose, Kiro, Junie, Cline, Roo, Continue, Antigravity and more; manual steps for UI-only apps) with `mm install-all` auto-detection and a per-client source table
 - [`docs/task-frames.md`](docs/task-frames.md) — **task frames + the dead-end registry**: `[TF-...]` multi-session continuity (`resume_brief`, `mm resume`) and `[DE-...]` negative action-space memory, matched by a deterministic declarative overlap that warns and never blocks
 - [`docs/review.md`](docs/review.md) — **`mm review`**: batch approval for the HITL queue — pending proposals with their pre-apply diff, provenance, chain status and staleness inline, approved or rejected many at once through the governed `approve_apply` path, with no auto-approve at any risk level
 - [`docs/mind-mem-4b-setup.md`](docs/mind-mem-4b-setup.md) — download + run the `star-ga/mind-mem-4b` full-FT model locally (transformers, exllamav2, vLLM, llama.cpp, Ollama, **model project**)
@@ -250,11 +250,11 @@ Crash-safe writes via journal-based WAL. Full workspace backup (tar.gz), git-fri
 ### Transcript JSONL Capture
 Scans Claude Code transcript files for user corrections, convention discoveries, bug fix insights, and architectural decisions. 16 transcript-specific patterns with role filtering and confidence classification.
 
-### MCP Server (107 tools, 8 resources)
-Full [Model Context Protocol](https://modelcontextprotocol.io/) server with 107 distinct tools and 8 read-only resources (6 static + 2 templated). Works with Claude Code, Claude Desktop, Cursor, Windsurf, and any MCP-compatible client. HTTP and stdio transports; HTTP requires bearer-token auth (fail-closed) — see [Token Auth (HTTP)](#token-auth-http). v3.8.11 added `mic_convert_tool` / `mic_inspect_tool` (MIC/MAP wire format); v3.9.0 added `compile_truth_walkthrough`, `recall_with_persona`, `pipeline_status`, and `reindex_dirty`; v3.11.0 added `validate_block`, `block_lineage`, and `add_block_edge` (deterministic quality gates + typed lineage edges).
+### MCP Server (108 tools, 9 resources)
+Full [Model Context Protocol](https://modelcontextprotocol.io/) server with 108 distinct tools and 8 read-only resources (6 static + 2 templated). Works with Claude Code, Claude Desktop, Cursor, Windsurf, and any MCP-compatible client. HTTP and stdio transports; HTTP requires bearer-token auth (fail-closed) — see [Token Auth (HTTP)](#token-auth-http). v3.8.11 added `mic_convert_tool` / `mic_inspect_tool` (MIC/MAP wire format); v3.9.0 added `compile_truth_walkthrough`, `recall_with_persona`, `pipeline_status`, and `reindex_dirty`; v3.11.0 added `validate_block`, `block_lineage`, and `add_block_edge` (deterministic quality gates + typed lineage edges).
 
-### Structural Validation + 14,104 Test Functions
-`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 14,104 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
+### Structural Validation + 14,439 Test Functions
+`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 14,439 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
 
 ### Audit Trail
 Every applied proposal logged with timestamp, receipt, and DIFF. Full traceability from signal → proposal → decision.
@@ -673,7 +673,7 @@ python3 benchmarks/locomo_harness.py --conv-ids 4,7,8
 
 ```bash
 pip install mind-mem
-mm install-all --force      # auto-wires every detected AI CLI
+mm install-all --force      # auto-wires every detected SI CLI
 mm install-model            # downloads mind-mem-4b GGUF + imports to Ollama
 ```
 
@@ -695,7 +695,7 @@ mind-mem-mcp --help          # smoke-test
 script on `PATH`, and avoids polluting your system Python. If you don't have
 pipx, `pip install --user "mind-mem[mcp]"` works too.
 
-Then wire it into every AI coding client on your machine:
+Then wire it into every SI coding client on your machine:
 
 ```bash
 git clone https://github.com/star-ga/mind-mem.git
@@ -974,7 +974,7 @@ reference after the parser changes.
 
 ```
 your-workspace/
-├── mcp_server.py            # MCP server (FastMCP, 107 tools, 8 resources)
+├── mcp_server.py            # MCP server (FastMCP, 108 tools, 9 resources)
 ├── mind-mem.json             # Config
 ├── MEMORY.md                # Protocol rules
 │
@@ -1081,9 +1081,9 @@ your-workspace/
 | Hybrid retrieval | BM25F + vector + RRF | Semantic + BM25 + entity, additive<sup>h</sup> | Vector<sup>i</sup> | Graph + BM25 + vector, RRF / cross-encoder | FTS5 only | FTS5 + vector, score fusion | Vector, optional rerank; BM25 / sparse only with hosted VikingDB |
 | Governance (propose/review/apply) | Yes | No | No | No | No | No | No |
 | Contradiction detection | Yes | Platform only<sup>j</sup> | LLM prompt only | Yes<sup>k</sup> | Agent-judged | No | LLM, at merge |
-| Test functions | 14,104 test functions | - | - | - | - | - | - |
+| Test functions | 14,439 test functions | - | - | - | - | - | - |
 | LoCoMo benchmark (full 10-conv, Acc>=50)¹ | 73.8% | 66.9%² | 74.0% | - | - | - | -³ |
-| MCP tools | 107 distinct<sup>l</sup> | Hosted<sup>m</sup> | Client only | 13 | 23 | 27 | 24 |
+| MCP tools | 108 distinct<sup>l</sup> | Hosted<sup>m</sup> | Client only | 13 | 23 | 27 | 24 |
 | Core dependencies | 0 | Many | Many | Many | 0<sup>n</sup> | Many | Many |
 
 <sub><sup>a</sup> Mem0, Local-only: OSS can run locally; defaults to a cloud LLM<br><sup>b</sup> Letta, Local-only: heavy runtime<br><sup>c</sup> Zep/Graphiti, Local-only: graph DB + LLM<br><sup>d</sup> Engram, Local-only: cloud optional<br><sup>e</sup> Basic Memory, Local-only: cloud optional<br><sup>f</sup> Mem0, Zero infrastructure: library mode; needs LLM + embedder<br><sup>g</sup> Engram, Zero infrastructure: single Go binary<br><sup>h</sup> Mem0, Hybrid retrieval: no RRF<br><sup>i</sup> Letta, Hybrid retrieval: BM25 + RRF only with Turbopuffer<br><sup>j</sup> Mem0, Contradiction detection: Dream<br><sup>k</sup> Zep/Graphiti, Contradiction detection: LLM-based<br><sup>l</sup> MIND-Mem, MCP tools: `mcp.tool` registrations; `recall` dispatcher shadows base `recall`<br><sup>m</sup> Mem0, MCP tools: Platform<br><sup>n</sup> Engram, Core dependencies: single binary</sub>
@@ -1124,11 +1124,11 @@ Competitive Landscape table.
 | [**Memvid**](https://github.com/memvid/memvid) | Single portable `.mv2` file holding data, embeddings and index; BM25 (Tantivy) + HNSW vector search; WAL and time index (Apache-2.0) | Binary capsule format; no propose/review/apply pipeline |
 | [**SimpleMem**](https://github.com/aiming-lab/SimpleMem) | LLM-compressed memory units that cut recall tokens; text and multimodal; MCP server (MIT) | Needs an LLM API for writes; no propose/review/apply pipeline |
 | [**Engrava**](https://github.com/sovantica/engrava) | In-process memory database over one SQLite file: thought graph, hybrid search, bi-temporal valid-time, tamper-evident journal (MIT) | Very new project; no propose/review/apply pipeline |
-| **MIND-Mem** | Integrity + governance + zero core deps + hybrid search + MIND kernels + 107 MCP tools (incl. MIC/MAP, walkthrough, persona, pipeline-hash) + cross-model consensus audits (published for v3.11 and v3.12; see `audits/`) | Lexical recall by default (vector/CE optional) |
+| **MIND-Mem** | Integrity + governance + zero core deps + hybrid search + MIND kernels + 108 MCP tools (incl. MIC/MAP, walkthrough, persona, pipeline-hash) + cross-model consensus audits (published for v3.11 and v3.12; see `audits/`) | Lexical recall by default (vector/CE optional) |
 
 ### Full Feature Matrix
 
-Compared against every major memory solution for AI agents, checked against each project's public source or official docs in October 2026. Column codes and cell symbols are the same as in the [Feature Completeness Matrix](#feature-completeness-matrix).
+Compared against every major memory solution for SI agents, checked against each project's public source or official docs in October 2026. Column codes and cell symbols are the same as in the [Feature Completeness Matrix](#feature-completeness-matrix).
 
 **Recall**
 
@@ -1195,7 +1195,7 @@ Compared against every major memory solution for AI agents, checked against each
 | No daemon | **✓** | ✓ | — | — | — | ◐ | ✓ | ✓ | N/A | ◐ | ✓ | ◐ | ✓ | — |
 | GPU required | <sub>**No**</sub> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> | No<sup>1</sup> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> | <sub>No</sub> |
 | Git-friendly | **✓** | — | — | — | ✓ | — | — | — | — | ◐ | ◐ | ✓ | ✓ | ◐ |
-| MCP server | <sub>**107 tools**</sub> | <sub>Hosted</sub> | ✓ | ✓ | — | ✓ | — | ✓ | ✓ | ✓ | — | <sub>23 tools</sub> | <sub>27 tools</sub> | <sub>24 tools</sub> |
+| MCP server | <sub>**108 tools**</sub> | <sub>Hosted</sub> | ✓ | ✓ | — | ✓ | — | ✓ | ✓ | ✓ | — | <sub>23 tools</sub> | <sub>27 tools</sub> | <sub>24 tools</sub> |
 | MIND `.mind` files<sup>2</sup> | <sub>**26 files**</sub> | — | — | — | — | — | — | — | — | — | — | — | — | — |
 
 <sub><sup>1</sup> ClawMem, GPU required: optional<br><sup>2</sup> 18 config + 8 source</sub>
@@ -1762,6 +1762,7 @@ MIND_MEM_WORKSPACE=/path/to/workspace MIND_MEM_TOKEN=$(openssl rand -hex 32) \
 | `mind-mem://health`          | Workspace health summary                      |
 | `mind-mem://recall/{query}`  | BM25 recall search results                    |
 | `mind-mem://ledger`          | Shared fact ledger (multi-agent)              |
+| `mind-mem://mesh_status`     | Peer configuration + federation conflict health (sync not attached) |
 
 ### Core tools (23 of 107; full list in [`docs/api-reference.md`](docs/api-reference.md))
 
@@ -1932,7 +1933,7 @@ tokenizer = AutoTokenizer.from_pretrained("star-ga/mind-mem-4b")
 Two held-out probes use documented inference-time anchors. This is the
 published checkpoint's reported result, not a new independent evaluation or
 coverage of the full runtime surface. The weights were trained on 83 MCP tools.
-The current server exposes 107 MCP tools.
+The current server exposes 108 MCP tools.
 
 ### Platform Support
 

@@ -1,0 +1,7 @@
+# Frozen non-inferiority margins, one per benchmark. Edit only before a run:
+# the run records this file's SHA-256 and the report refuses a changed file.
+# delta is an exact fraction of all tasks.
+
+[repo_tasks]
+delta = "3/100"
+reason = "A change may lose at most three percentage points of repository tasks against the control."

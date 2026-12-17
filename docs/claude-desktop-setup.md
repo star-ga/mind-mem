@@ -50,7 +50,7 @@ In Claude Desktop, you should now see MIND-Mem tools available:
 - **scan** — Run integrity scan
 - **hybrid_search** — BM25+Vector+RRF fusion search
 - **intent_classify** — Classify query intent
-- ...and many more (107 distinct tools / 102 registrations, plus 8 resources)
+- ...and many more (108 distinct tools / 102 registrations, plus 9 resources)
 
 ## Step 5: Test
 
@@ -72,6 +72,7 @@ Claude Desktop can also read these resources directly:
 | Health summary   | `mind-mem://health`            |
 | Search results   | `mind-mem://recall/your-query` |
 | Shared ledger    | `mind-mem://ledger`            |
+| Mesh status      | `mind-mem://mesh_status`       |
 
 ## Troubleshooting
 

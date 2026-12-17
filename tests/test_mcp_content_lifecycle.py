@@ -396,10 +396,10 @@ def test_mcp_stale_index_cannot_borrow_namespace_lifecycle_or_revoked_status(tmp
         encoding="utf-8",
     )
 
-    envelope = _mcp_indexed_recall(workspace, monkeypatch)
-    by_id = {row["_id"]: row for row in envelope["results"]}
+    by_id = {row["_id"]: row for row in _mcp_indexed_recall(workspace, monkeypatch)["results"]}
 
-    assert by_id["D-20260901-001"]["file"] == "shared/decisions/DECISIONS.md"
-    assert by_id["D-20260901-001"]["validity"]["content_lifecycle"]["state"] == "stale"
+    # The claim names the shared namespace, outside an unbound caller's reach: the row is withheld,
+    # so it is never served under the root row's lifecycle or status.
+    assert "D-20260901-001" not in by_id
     assert "D-20260901-004" not in by_id
     assert "D-20260901-002" in by_id

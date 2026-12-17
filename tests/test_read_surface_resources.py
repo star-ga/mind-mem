@@ -141,7 +141,7 @@ CLASSIFICATION: dict[str, str] = {
     "get_signals": CONTENT,
     "get_contradictions": CONTENT,
     "get_recall": CONTENT,
-    "get_health": NO_CONTENT,
+    **dict.fromkeys(("get_health", "get_mesh_status"), NO_CONTENT),
     # Reclassified 2026-09-02: measured serving a quarantined FACT block. The
     # old ``no-content`` row was read off the wrong canary.
     "get_ledger": CONTENT,
@@ -156,7 +156,7 @@ INVOCATIONS: dict[str, tuple[tuple, str | None, str | None]] = {
     "get_signals": ((), WITHHELD_CANARIES["signals"], ACTIVE_CANARIES["signals"]),
     "get_contradictions": ((), WITHHELD_CANARIES["contradictions"], ACTIVE_CANARIES["contradictions"]),
     "get_recall": (("architecture",), WITHHELD_CANARIES["decisions"], ACTIVE_CANARIES["decisions"]),
-    "get_health": ((), WITHHELD_CANARIES["decisions"], None),
+    **dict.fromkeys(("get_health", "get_mesh_status"), ((), WITHHELD_CANARIES["decisions"], None)),
     "get_ledger": ((), WITHHELD_CANARIES["ledger"], ACTIVE_CANARIES["ledger"]),
 }
 
@@ -267,12 +267,12 @@ def _read(name: str, workspace: str) -> str:
     from mind_mem.mcp import resources
     from mind_mem.mcp.infra.workspace import use_workspace
 
-    args = INVOCATIONS[name][0]
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
-    with use_workspace(workspace):
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("MIND_MEM_WORKSPACE", workspace)
+        env.setenv("MIND_MEM_CONFIG", os.path.join(workspace, "mind-mem.json"))
         try:
-            result = getattr(resources, name)(*args)
+            with use_workspace(workspace):
+                result = getattr(resources, name)(*INVOCATIONS[name][0])
         except Exception as exc:  # noqa: BLE001 - a raising resource is still an answer
             return f"{type(exc).__name__}: {exc}"
     return result if isinstance(result, str) else json.dumps(result, default=str)

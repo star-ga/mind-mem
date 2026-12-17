@@ -3,7 +3,7 @@
 > Honest positioning. Every claim below is verifiable from the source
 > tree, the public PyPI artifact, or a published benchmark file in
 > `benchmarks/`. Nothing here is a customer-relationship claim about
-> any AI vendor — the integrations described are *software-level*
+> any Super Intelligence (SI) vendor — the integrations described are *software-level*
 > (clients use their configured MCP connection or local integration),
 > not commercial.
 
@@ -105,7 +105,7 @@ file; *manual MCP* clients (22) have MCP but no per-user file, so
 instruction or hook file only.
 
 **What this means**: each client marked "auto MCP" above can call MIND-Mem's
-107 MCP tools (recall, propose_update, scan, hybrid_search,
+108 MCP tools (recall, propose_update, scan, hybrid_search,
 mic_convert_tool, mic_inspect_tool, etc.) the same way it calls any other
 MCP server; the others get instructions or hooks that route through the
 `mm` CLI.

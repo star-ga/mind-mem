@@ -74,6 +74,7 @@ from .chat_citations import (
     validate_answer,
 )
 from .chat_generators import ChatRequest, EvidenceItem, Generator, extractive_generator
+from .chat_scope import scope_flag_reader
 from .observability import get_logger
 from .semantic_capability import (
     SEMANTIC_VERIFICATION_NOT_ESTABLISHED,
@@ -947,18 +948,16 @@ def chat_with_memory(
             )
 
     active_resolver = resolver or make_workspace_resolver(
-        workspace,
-        agent_id=agent_id,
-        servable_ids=None if allowed_blocks is None else set(allowed_blocks),
+        workspace, agent_id=agent_id, servable_ids=None if allowed_blocks is None else set(allowed_blocks)
     )
+    scope_ids = graph_source_ids or request.evidence_ids()  # graph mode: the served edges' provenance set
+    must_be_in_evidence = True if graph_context is not None else require_in_evidence
     report = validate_answer(
         answer,
         resolver=active_resolver,
-        # In graph mode the only admissible citation set is the provenance
-        # document set behind the served edges. This prevents a generator
-        # from answering a graph question with an unrelated recalled block.
-        evidence_ids=graph_source_ids or request.evidence_ids(),
-        require_in_evidence=True if graph_context is not None else require_in_evidence,
+        evidence_ids=scope_ids,
+        require_in_evidence=must_be_in_evidence,
+        scope_flag=scope_flag_reader(workspace) if must_be_in_evidence else None,
     )
 
     if not report.ok:

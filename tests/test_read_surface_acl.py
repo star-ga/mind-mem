@@ -153,18 +153,10 @@ def test_every_registered_resource_is_covered_by_this_file() -> None:
             return lambda fn: fn
 
     R.register(_Capture())
-    assert sorted(uris) == sorted(
-        [
-            "mind-mem://decisions",
-            "mind-mem://tasks",
-            "mind-mem://entities/{entity_type}",
-            "mind-mem://signals",
-            "mind-mem://contradictions",
-            "mind-mem://health",
-            "mind-mem://recall/{query}",
-            "mind-mem://ledger",
-        ]
-    ), "a new resource must be added to _resource_bodies() and swept for ACL here"
+    served = "decisions tasks entities/{entity_type} signals contradictions health recall/{query} ledger mesh_status"
+    assert sorted(uris) == sorted("mind-mem://" + n for n in served.split()), (
+        "a new resource must be added to _resource_bodies() and swept for ACL here"
+    )
 
 
 def test_restricted_caller_gets_no_root_or_foreign_content_from_any_resource(ws: Path) -> None:

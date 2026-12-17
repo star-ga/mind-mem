@@ -155,3 +155,55 @@ def _reviewer_for_listed_modules(request):
         return
     request.getfixturevalue("reviewer_identity")
     yield
+
+
+_REST_MODULE = "mind_mem.api.rest"
+
+#: Modules whose helpers (``_load_server``, a snapshot in ``setUp``) write the
+#: process environment directly and carry no ``monkeypatch``. Each of their
+#: tests runs inside a restore of the whole environment, so a failed test
+#: cannot skip it. Listed here, not changed in each module, so no test module
+#: grows for it; a new module takes ``monkeypatch.setenv`` and is not listed.
+_ENV_RESTORED_MODULES = frozenset(
+    {
+        "test_dialogue_diversity",
+        "test_edge_cases",
+        "test_fts_fallback",
+        "test_http_auth_fail_closed",
+        "test_mcp_integration",
+        "test_mcp_server",
+        "test_mcp_v140",
+    }
+)
+
+
+@pytest.fixture(autouse=True)
+def _no_mind_mem_env_leak(request):
+    """Fail the test that leaves a ``MIND_MEM_*`` variable changed.
+
+    A leaked config path or workspace decides the v4 flags of every later
+    test in the same process, so a test then goes red for an edit it never
+    saw. Names only in the message, never a value. Autouse fixtures start
+    first and end last, so the monkeypatch of the test is already undone.
+    """
+    from unittest import mock
+
+    before = {k: v for k, v in os.environ.items() if k.startswith("MIND_MEM_")}
+    rest_loaded = _REST_MODULE in sys.modules
+    if request.node.path.stem in _ENV_RESTORED_MODULES:
+        with mock.patch.dict(os.environ):
+            yield
+    else:
+        yield
+    after = {k: v for k, v in os.environ.items() if k.startswith("MIND_MEM_")}
+    leaked = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+    if not rest_loaded and _REST_MODULE in sys.modules and "MIND_MEM_WORKSPACE" in leaked:
+        # The first import of the REST module builds its app, which sets the workspace variable once per process.
+        leaked.remove("MIND_MEM_WORKSPACE")
+    if leaked:
+        for k in leaked:
+            if k in before:
+                os.environ[k] = before[k]
+            else:
+                os.environ.pop(k, None)
+        pytest.fail("test left MIND_MEM_* variables changed: " + ", ".join(leaked), pytrace=False)

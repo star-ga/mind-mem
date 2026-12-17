@@ -22,7 +22,11 @@ staged_files=$(git diff --cached --name-only --diff-filter=ACMR | grep -v '^ANAT
 
 # Regenerate
 cd "$ROOT_DIR"
-"$SCRIPT" . --output ANATOMY.md 2>/dev/null
+# A time-out or error leaves ANATOMY.md unchanged (anatomy.sh renames only on success).
+if ! timeout "${ANATOMY_TIMEOUT:-600}" "$SCRIPT" . --output ANATOMY.md >/dev/null 2>&1; then
+  echo "anatomy-hook: generator failed or timed out; ANATOMY.md left unchanged" >&2
+  exit 0
+fi
 
 # Stage the updated ANATOMY.md if it changed
 if ! git diff --quiet -- ANATOMY.md 2>/dev/null; then

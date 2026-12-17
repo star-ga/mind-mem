@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 from pathlib import Path
 from typing import Any, Generator, Iterator
 
@@ -456,7 +455,7 @@ class TestLogCorrelation:
             yield
         finally:
             _write(False)
-            os.environ["MIND_MEM_CONFIG"] = str(cfg)
+            monkeypatch.setenv("MIND_MEM_CONFIG", str(cfg))
             assert observability.sync_log_context() is False
             if original is not None:
                 cfg.write_text(original, encoding="utf-8")

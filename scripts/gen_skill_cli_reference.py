@@ -35,6 +35,7 @@ EXAMPLES: dict[str, str] = {
     "resume-on-start": "mm resume-on-start",
     "dead-ends": 'mm dead-ends --tool Bash --command "pip install foo"',
     "review": "mm review --json",
+    "recall-replay": "mm recall-replay --k 10",
     "record-integrity": "mm record-integrity . --json",
     "wal-replay": "mm wal-replay .",
     "wal-status": "mm wal-status .",

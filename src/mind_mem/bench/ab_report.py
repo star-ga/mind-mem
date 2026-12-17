@@ -34,7 +34,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
-from .ab_stats import summarise
+from .ab_margins import load_margins, margin_for
+from .ab_stats import summarise, summarise_noninferiority
 
 #: Fields that must agree across artifacts before they may be pooled.
 COMPARABILITY_KEYS: tuple[str, ...] = ("budget", "agent", "task_set_sha256")
@@ -198,8 +199,28 @@ def pool_inert(artifacts: Sequence[Mapping[str, Any]]) -> list[str]:
     return sorted(inert)
 
 
-def build_report(paths: Sequence[str]) -> dict[str, Any]:
-    """Pool the named artifacts into one report with its own digest."""
+def _noninferiority_row(
+    artifacts: Sequence[Mapping[str, Any]], paths: Sequence[str], pairs: Sequence[Pair], margins_path: str, benchmark: str
+) -> dict[str, Any]:
+    """The "not worse" row, valid only if every run read this exact margin file."""
+    margins = load_margins(margins_path)
+    margin = margin_for(margins, benchmark)
+    for artifact, path in zip(artifacts, paths):
+        recorded = artifact.get("margins")
+        if not isinstance(recorded, Mapping) or not recorded.get("sha256"):
+            raise ReportError(f"{path} did not record a margin file hash; the run did not read the margins before its arms")
+        if recorded["sha256"] != margins.sha256 or recorded.get("benchmark") != benchmark:
+            raise ReportError(f"margin file changed after {path} was run (hash or benchmark differs); the margin is not frozen")
+    row = summarise_noninferiority([(p.memory, p.control) for p in pairs], margin.delta).as_dict()
+    return {**row, "benchmark": benchmark, "margin_reason": margin.reason, "margins_sha256": margins.sha256}
+
+
+def build_report(paths: Sequence[str], margins_path: str | None = None, benchmark: str | None = None) -> dict[str, Any]:
+    """Pool the named artifacts into one report with its own digest.
+
+    With ``margins_path`` and ``benchmark`` it also carries the one-sided
+    non-inferiority row; without them the report is exactly the old one.
+    """
     if not paths:
         raise ReportError("no artifacts to pool")
     artifacts = [load_artifact(path) for path in paths]
@@ -223,6 +244,10 @@ def build_report(paths: Sequence[str]) -> dict[str, Any]:
         "excluded": pool_exclusions(artifacts),
         "agent_inert_task_ids": pool_inert(artifacts),
     }
+    if margins_path is not None or benchmark is not None:
+        if margins_path is None or benchmark is None:
+            raise ReportError("--margins and --benchmark go together")
+        payload["non_inferiority"] = _noninferiority_row(artifacts, paths, pairs, margins_path, benchmark)
     payload["digest"] = hashlib.sha256(
         json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ).hexdigest()

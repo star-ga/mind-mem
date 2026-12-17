@@ -249,7 +249,6 @@ def _call(workspace: str, route: Route, invocation: dict[str, Any]) -> tuple[int
     params = invocation.get("params")
     if params:
         path = f"{path}?{urlencode(params)}"
-    previous = {key: os.environ.get(key) for key in ("MIND_MEM_WORKSPACE", "MIND_MEM_CONFIG")}
     # The v4 flag resolver reads ``MIND_MEM_CONFIG`` / ``MIND_MEM_WORKSPACE``
     # from the process environment, NOT the workspace the server was handed
     # (``v4.feature_flags._config_path``). Without this the four federation
@@ -257,21 +256,17 @@ def _call(workspace: str, route: Route, invocation: dict[str, Any]) -> tuple[int
     # and four rows of the sweep would be green over a surface it never
     # reached -- which is exactly what the refusal check caught when this
     # file was first run.
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
-    try:
-        with _serve(workspace) as port:
-            return _request(port, route.method, path, invocation.get("body"))
-    finally:
-        for key, value in previous.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
-        # The gate is cached per workspace path and these are throwaway
-        # directories; a cached gate pointing at a deleted tree would
-        # follow the next invocation into a workspace it never opened.
-        evict_gate(workspace)
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("MIND_MEM_WORKSPACE", workspace)
+        env.setenv("MIND_MEM_CONFIG", os.path.join(workspace, "mind-mem.json"))
+        try:
+            with _serve(workspace) as port:
+                return _request(port, route.method, path, invocation.get("body"))
+        finally:
+            # The gate is cached per workspace path and these are throwaway
+            # directories; a cached gate pointing at a deleted tree would
+            # follow the next invocation into a workspace it never opened.
+            evict_gate(workspace)
 
 
 # ---------------------------------------------------------------------------

@@ -41,6 +41,7 @@ from ._recall_constants import (
     VALIDITY_STATUS_DEAD,
 )
 from ._recall_context import context_pack
+from ._recall_dates import _block_date, _in_date_range
 from ._recall_detection import (
     _INTENT_TO_QUERY_TYPE,
     _QUERY_TYPE_PARAMS,
@@ -62,7 +63,7 @@ from ._recall_temporal import apply_temporal_filter, resolve_time_reference
 from ._recall_tokenization import tokenize
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_maturity import apply_min_maturity_filter as _apply_min_maturity_filter
-from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active, parse_file
+from .block_parser import chunk_block, deduplicate_chunks, get_active
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
@@ -72,6 +73,7 @@ from .guardrails import GuardrailContext, GuardrailPolicy
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
+from .recall_structure_first import structure_first_leg
 from .recall_supersede import edges_from_blocks, order_by_supersession, reapply_supersession, resolve_heads
 from .retrieval_graph import (
     feedback_quality_credit,
@@ -83,6 +85,7 @@ from .retrieval_graph import (
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .telemetry import traced as _traced
+from .unbound_reach import unbound_hits
 from .validity_gate import apply_validity_gate
 
 if TYPE_CHECKING:
@@ -206,9 +209,9 @@ def _filter_indexed_hits_for_agent(
     namespace_manager: NamespaceManager | None,
     check_realpath: bool = True,
 ) -> list[dict]:
-    """Apply namespace ACL before indexed hits reach validity or ranking work."""
+    """Apply namespace ACL before indexed hits reach validity or ranking work; an unbound caller gets the scan leg's reach."""
     if agent_id is None or agent_id == "":
-        return hits
+        return unbound_hits(hits, lambda: _get_config(workspace))
     if namespace_manager is None:
         # An authenticated namespace request must fail closed if its ACL
         # authority cannot be imported; it must never become workspace-wide.
@@ -581,54 +584,6 @@ class PostgresRecallBackend(RecallBackend):
         (re)build for this backend.
         """
         return None
-
-
-def _block_date(hit: dict) -> str | None:
-    """Return the block's date as an ISO-8601 day, or None when absent.
-
-    Each hit carries the original ``Date:`` block field as either ``Date``
-    (verbatim case from markdown) or ``date`` (lowercased by some backends).
-
-    The value is NORMALISED, not merely stripped, because ``_in_date_range``
-    compares it lexicographically. Returning the raw field inverted bounds on
-    any non-ISO stamp: for a block really dated 2026-05-20 and written
-    ``2026/05/20 (Wed) 02:21``, ``until=2026-12-31`` dropped it and
-    ``since=2026-08-01`` served it. A previous fix for this edited the
-    same-named ``_block_date`` in ``memory_index``, which only feeds markdown
-    index generation and is not on this path -- so the defect it described
-    stayed live. Normalisation now lives in one shared function that both this
-    leg and the SQL push-down use.
-    """
-    for key in ("Date", "date"):
-        v = hit.get(key)
-        if isinstance(v, str) and v.strip():
-            return canonical_day(v) or None
-    return None
-
-
-def _in_date_range(
-    date_str: str | None,
-    since: str | None,
-    until: str | None,
-) -> bool:
-    """True iff ``date_str`` falls within ``[since, until]`` (inclusive).
-
-    Comparison is done at the ISO-8601 string level — works for
-    YYYY-MM-DD, YYYY-MM-DD HH:MM:SS, and full timestamps because all
-    three sort lexicographically the same as chronologically.
-
-    A None bound means "open on that side"; a None ``date_str`` is
-    rejected (block has no date → cannot satisfy a date-bound query).
-    """
-    if since is None and until is None:
-        return True
-    if not date_str:
-        return False
-    if since and date_str < since:
-        return False
-    if until and date_str > until:
-        return False
-    return True
 
 
 # ---------------------------------------------------------------------------
@@ -1573,7 +1528,9 @@ def recall(
             agent_id=agent_id,
             namespace_manager=ns_manager,
         )
-        hits = filter_search_hits(hits, _get_config(workspace))
+        _indexed_cfg = _get_config(workspace)
+        hits = filter_search_hits(hits, _indexed_cfg)
+        hits = structure_first_leg(hits, workspace=workspace, config=_indexed_cfg, query_tokens=query)
         hits = _apply_validity_and_resort(
             hits,
             workspace,
@@ -1912,6 +1869,13 @@ def recall(
     all_blocks = []
     workspace_real = os.path.realpath(workspace)
     workspace_prefix = workspace_real + os.sep
+    from .storage import _backend_name
+    from .storage.corpus_reader import lazy_corpus_parse_fn
+
+    # One reader for every loop below: a sealed file of an encrypted workspace is decrypted through
+    # the store's reader; ``parse_file`` would read its ciphertext as an empty document.
+    _corpus_config = _get_config(workspace)
+    read_corpus = lazy_corpus_parse_fn(workspace, _backend_name(workspace, _corpus_config))
     seen_corpus_realpaths: set[str] = set()
     for label, rel_path in discover_corpus_files(workspace):
         # ACL check: skip files the agent cannot read
@@ -1931,7 +1895,7 @@ def recall(
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read_corpus(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             _log.debug("corpus_parse_failed", file=rel_path, error=str(e))
             continue
@@ -1973,7 +1937,7 @@ def recall(
             if not os.path.isfile(candidate_real):
                 continue
             try:
-                blocks = parse_file(candidate_real)
+                blocks = read_corpus(candidate_real)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -2016,7 +1980,7 @@ def recall(
             if not ns_manager.can_read(ns_path):
                 continue
             try:
-                blocks = parse_file(safe_path)
+                blocks = read_corpus(safe_path)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -2033,7 +1997,7 @@ def recall(
     # ``discover_corpus_files`` is reused below each declared root so custom
     # namespaces have the same registered corpus-file boundary as the root.
     try:
-        custom_namespaces = declared_custom_namespaces(_get_config(workspace))
+        custom_namespaces = declared_custom_namespaces(_corpus_config)
     except ValueError:
         custom_namespaces = ()
     custom_files: list[tuple[str, str, str, str]] = []
@@ -2061,26 +2025,9 @@ def recall(
             seen_corpus_realpaths.add(candidate_real)
             custom_files.append((namespace, label, rel_path, candidate_real))
 
-    # Use the same configured corpus reader as the storage layer.  In
-    # particular, an encrypted custom file must be decrypted here; a direct
-    # ``parse_file`` call treats ciphertext as an empty Markdown document.
-    # Pass the complete custom source set so encrypted-reader selection sees
-    # ciphertext even when the root corpus is still plaintext.
-    if custom_files:
-        from .storage import _backend_name, _corpus_parse_fn
-
-        custom_config = _get_config(workspace)
-        custom_backend = _backend_name(workspace, custom_config)
-        custom_parse = _corpus_parse_fn(
-            workspace,
-            custom_backend,
-            sources=[rel_path for _namespace, _label, rel_path, _path in custom_files],
-        )
-    else:
-        custom_parse = None
     for namespace, label, rel_path, candidate_real in custom_files:
         try:
-            blocks = custom_parse(candidate_real) if custom_parse is not None else []
+            blocks = read_corpus(candidate_real)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             _log.debug("custom_namespace_parse_failed", namespace=namespace, file=rel_path, error=str(e))
             continue
@@ -2404,6 +2351,8 @@ def recall(
                 results[_idx]["score"] = round(_raw, 4)
 
     _stage_counts["bm25_passed"] = len(results)
+
+    results = structure_first_leg(results, workspace=workspace, config=_recall_config, query_tokens=query_tokens)  # default OFF
 
     # Graph-based neighbor boosting: 2-hop traversal for multi-hop recall
     if graph_boost and results:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for hybrid_recall.py -- HybridBackend + RRF fusion."""
 
+import tempfile
 import threading
 import unittest
 
@@ -183,6 +184,18 @@ class TestHybridBackendFallback(unittest.TestCase):
         self.assertTrue(called.is_set())
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["_id"], "test")
+
+    def test_unbound_search_keeps_to_the_scan_leg_reach(self):
+        """An unbound caller gets the root corpus from a leg that answers from every namespace."""
+        hb = HybridBackend(config={"vector_enabled": False})
+        rows = [
+            {"_id": "D-ROOT", "score": 3.0, "file": "decisions/DECISIONS.md"},
+            {"_id": "D-SHARED", "score": 2.0, "file": "shared/decisions/DECISIONS.md"},
+            {"_id": "D-AGENT", "score": 1.0, "file": "agents/alice/decisions/DECISIONS.md"},
+        ]
+        hb._bm25_search = lambda *a, **kw: [dict(r) for r in rows]
+        with tempfile.TemporaryDirectory() as ws:
+            self.assertEqual([r["_id"] for r in hb.search("test query", ws)], ["D-ROOT"])
 
 
 class TestHybridBackendThreadSafety(unittest.TestCase):

@@ -242,6 +242,30 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/.well-known/mind-mem": {
+      "get": {
+        "operationId": "well_known_discovery__well_known_mind_mem_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Capability and public-key discovery document",
+        "tags": [
+          "observability"
+        ]
+      }
+    },
     "/v1/admin/api_keys": {
       "get": {
         "operationId": "list_api_keys_v1_admin_api_keys_get",
@@ -501,6 +525,16 @@
             "required": true,
             "schema": {
               "title": "Block Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Namespace",
               "type": "string"
             }
           }
