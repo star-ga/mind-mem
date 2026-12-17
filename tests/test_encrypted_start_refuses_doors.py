@@ -251,7 +251,7 @@ def hook(event, args):
         opens.append(os.fsdecode(args[0]))
 sys.addaudithook(hook)
 import atexit
-atexit.register(lambda: open(out, "w").write(json.dumps(opens)))
+atexit.register(lambda: open(out, "w", encoding="utf-8").write(json.dumps(opens)))
 sys.argv = ["mind_mem.apply_engine", *sys.argv[1:]]
 runpy.run_module("mind_mem.apply_engine", run_name="__main__", alter_sys=True)
 """
@@ -266,6 +266,7 @@ def _cli_rollback(env: dict[str, str], tmp_path) -> tuple[subprocess.CompletedPr
         env=child_env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=240,
     )
     with open(opens_file, encoding="utf-8") as fh:
