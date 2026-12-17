@@ -243,3 +243,21 @@ def test_the_entering_door_is_the_first_caller_outside_the_scope_modules() -> No
 
     assert entering_door() is test_the_entering_door_is_the_first_caller_outside_the_scope_modules.__code__
     assert door() is door.__code__
+
+
+@pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
+def test_a_plan_made_on_a_bare_thread_with_no_outside_frame_still_runs(tmp_path: Path) -> None:
+    import _thread
+    import time
+
+    from mind_mem.derivation_closure import plan_delete
+
+    ws = str(tmp_path / "ws")
+    init(ws)
+    before = _thread._count()
+    _thread.start_new_thread(plan_delete, (ws, [POOL[0]]))  # the plan's own frame is the bottom of that stack
+    deadline = time.monotonic() + 60
+    while _thread._count() > before and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert _thread._count() == before, "the thread did not end"
+    # An exception in that thread (a stack with no frame outside the scope modules) fails this test as unraisable.
