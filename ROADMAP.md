@@ -1438,7 +1438,7 @@ MIND-Mem currently has append-only logs → manual promotion to MEMORY.md. This 
 - [ ] **Ebbinghaus strength decay** — not shipped: the current tier implementation uses TTL/max-idle demotion and eviction. A per-block `strength` field, exponential half-life, and access reset remain open.
 - [ ] **Auto-promotion triggers** — repeated dated observations produce consolidation candidates, but that candidate path is not wired to a governed automatic next-tier trigger. `memory_tiers.run_promotion_cycle` is a separate policy-driven direct API; proposal/approval semantics remain to be reconciled.
 - [ ] **Tier-aware retrieval** — the historical boosts were removed during the RA.0 tier-axis collapse; no tier currently changes recall ranking. Any future boost needs an explicit governed policy and end-to-end evidence, not just connecting the stores.
-- [x] **Tier-filtered `consolidate` MCP tool** — shipped as the `consolidate` tool (`tier`: `working`/`shared`/`long_term`/`verified`; untracked blocks count as `working`; empty = no filter, output byte-identical to the dry-run `plan_consolidation`). Read-only: never writes the tier store.
+- [x] **Tier-filtered `consolidate` MCP tool** — shipped as the `consolidate` tool (`tier`: `working`/`shared`/`long_term`/`verified`; untracked blocks count as `working`; empty = no filter, output byte-identical to the dry-run `plan_consolidation`). Read-only: never writes the tier store; a tier store that cannot be read, or holds a tier value that is not an integer, counts every block as `working`. Commit `9f93229e`; tests `tests/test_consolidation_tier_filter.py`, `tests/test_consolidation_tier_output.py`.
 
 ### Agent Hook Auto-Capture
 _Rationale: a memory system that requires explicit calls to capture is never used — silent observation through CLI hooks is the only path to comprehensive coverage._
@@ -1479,7 +1479,7 @@ _Rationale: when multiple agents work on the same project, isolated memories div
 - [x] **Conflict resolution** — last-write-wins for Tier 0-1, governance-gated merge for Tier 2-3
 - [x] **Namespace isolation** — shared vs private memory with per-scope access control for bound callers (an unbound local stdio session is not restricted by the namespace ACL; see docs/governance.md)
 - [x] **Sync audit log** — every sync event recorded with peer ID, scope, blocks transferred, conflicts resolved
-- [~] **`mesh_status` MCP resource** — no such MCP resource is registered; connected-peer, sync-lag, and scope-health reporting remain open. Status: resource registered; reports configuration and federation conflict health; connected-peer and sync-lag read `not_attached` until a sync surface is attached. Stays partial: live connected-peer and sync-lag values need the peer-sync work of the open row "Distributed replication + consensus for governance".
+- [~] **`mesh_status` MCP resource** — Status: resource registered (commit `bf459619`, `tests/test_mesh_status_resource.py`); reports configuration and federation conflict health; connected-peer and sync-lag read `not_attached` until a sync surface is attached. Stays partial: live connected-peer and sync-lag values need the peer-sync work of the open row "Distributed replication + consensus for governance".
 
 ### Model Reliability Score (MRS) Framework
 _Rationale: model endpoints + retrieval backends are infrastructure — they need SLO-style reliability scoring (latency/quality/drift), not anecdotal "feels slow" judgement._
@@ -2627,7 +2627,7 @@ default story is two laptops talking to each other.
 - [x] **Pluggable embedding backend with fallback** — local Ollama → API fallback chain ships in the embedding pipeline.
 - [x] **Audit headers (`X-MindMem-Request-Id`, `X-MindMem-Actor`, `X-MindMem-Purpose`)** — propagated end-to-end across REST, gRPC, the stdlib transport and outbound to peers. **SHIPPED — verified at HEAD 2026-09-07.** `src/mind_mem/audit_context.py`: the three headers at :73-75, `sanitize_header_value` (:86) strips CR/LF/NUL and length-bounds before anything echoes or persists, `supplied` records which headers the caller actually sent *before* a request id is minted. Propagated across REST, gRPC, the stdlib transport, and outbound to peers.
 - [x] **TLS 1.3 minimum + cert pinning** — an explicit `TLSv1_3` floor plus optional pinned-pubkey enforcement ship. **SHIPPED — verified at HEAD 2026-09-07.** `src/mind_mem/v4/tls_floor.py` (410 lines): `TLS_FLOOR = ssl.TLSVersion.TLSv1_3` (:68), `_apply_floor` assigns *and reads back*, raising `TlsFloorUnavailable` if the floor did not take; `client_context`/`server_context`, `spki_sha256`, `normalise_pins`, `verify_pinned_peer`, `pinned_https_handler`. Both halves of this line ship.
-- [x] **Discovery / WebFinger** — `GET /.well-known/mind-mem` (`src/mind_mem/discovery.py`, wired in `api/rest.py`) serves version, endpoints, auth schemes and operator-published `discovery.public_keys` anonymously with the public rate limit; covered by `tests/test_discovery_well_known.py`. Key publication is config-only: no key is generated or signed.
+- [x] **Discovery / WebFinger** — `GET /.well-known/mind-mem` (`src/mind_mem/discovery.py`, wired in `api/rest.py`) serves version, endpoints, auth schemes and operator-published `discovery.public_keys` anonymously with the public rate limit; covered by `tests/test_discovery_well_known.py`. Key publication is config-only: no key is generated or signed. The advertised endpoint list equals the served public `/v1` routes (test-pinned). Commit `2bbb5b0a`.
 
 **Open capability gaps verified against source:**
 - [ ] **Workspace subscriptions / webhooks** — local change-stream callbacks and the opt-in ingest webhook exist, but `subscribe(workspace, filter, callback_url)` is not shipped.
@@ -3845,7 +3845,7 @@ mislabelled eval set still produces confident numbers.
   configured PostgreSQL is empty or unavailable. The empty-result refusal has
   a real PostgreSQL control. These tests now assert reachability alongside ACLs;
   a complete hosted deployment matrix remains open.
-  Deployment matrix BUILT (`tests/test_m2_deployment_matrix.py` with `tests/_m2_matrix_fixture.py`; backend markdown, encrypted, PostgreSQL x door MCP in process, MCP over HTTP with a test token map, MCP over HTTP with the shipped token map, REST x namespace workspace, shared, agent, declared custom root x caller owner, other agent, no credential: 144 cells, each asserted as a direct-get test and a search test, plus 4 planted controls, 2 guards and probe checks). Every cell prints its direct-get answer (found, miss, refused or error; a crash is never a miss) and its retrieval scores. The three gaps of the first build are fixed and their 45 strict-xfail tests are plain tests now: REST `GET /v1/block/{id}` takes the `namespace` selector (8 direct-get tests pass), recall reads encrypted workspace, shared and agent files through the encrypted store's decrypting reader (33 search tests pass; a planted control that swaps that reader for the plain parser turns the search empty), and an unbound store-backed search keeps to the scan leg's reach in the shared indexed-hit filter (a stand-in store test, `tests/test_indexed_namespace_acl.py`, and a hybrid test pass). Markdown and encrypted cells: all pass. **Open:** the PostgreSQL cells (including the 4 unbound search tests of the third gap) were NOT_RUN for this change (no `MIND_MEM_TEST_PG_DSN` here); the mark stays `[~]` until they run green on a live PostgreSQL, on g1 or in the CI job `postgres backend`.
+  Deployment matrix BUILT (`tests/test_m2_deployment_matrix.py` with `tests/_m2_matrix_fixture.py`; backend markdown, encrypted, PostgreSQL x door MCP in process, MCP over HTTP with a test token map, MCP over HTTP with the shipped token map, REST x namespace workspace, shared, agent, declared custom root x caller owner, other agent, no credential: 144 cells, each asserted as a direct-get test and a search test, plus 4 planted controls, 2 guards and probe checks). Every cell prints its direct-get answer (found, miss, refused or error; a crash is never a miss) and its retrieval scores. The three gaps of the first build are fixed and their 45 strict-xfail tests are plain tests now: REST `GET /v1/block/{id}` takes the `namespace` selector (8 direct-get tests pass), recall reads encrypted workspace, shared and agent files through the encrypted store's decrypting reader (33 search tests pass; a planted control that swaps that reader for the plain parser turns the search empty), and an unbound store-backed search keeps to the scan leg's reach in the shared indexed-hit filter (a stand-in store test, `tests/test_indexed_namespace_acl.py`, and a hybrid test pass). Markdown and encrypted cells: all pass. **Open:** the PostgreSQL cells (including the 4 unbound search tests of the third gap) were NOT_RUN for this change (no `MIND_MEM_TEST_PG_DSN` here); the mark stays `[~]` until they run green on a live PostgreSQL, in the CI job `postgres backend`.
 
 - [~] **M3 — Per-namespace relevance floors.** The current candidate accepts and applies declared per-namespace floors, but numeric calibration remains open. A single similarity threshold
   across differently-shaped namespaces is wrong in both directions. An unbounded,
@@ -5225,7 +5225,7 @@ nothing the existing signal does not already carry.
 
 ## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Built, default off)
 
-**Status: Built, default off (`intended_use` per call or `recall.abstention.enabled`). Thresholds are provisional. Separation measured on the shipped labelled fixture (40 present / 40 absent): AUC 0.92 on the FTS-indexed path (`separates`), AUC 0.48 on the unindexed full-scan fallback (`no_signal`). A measurement on a real workspace has not been made yet.**
+**Status: Built, default off (`intended_use` per call or `recall.abstention.enabled`). Thresholds are provisional. Separation measured on the shipped labelled fixture (40 present / 40 absent): AUC 0.92 on the FTS-indexed path (`separates`), AUC 0.48 on the unindexed full-scan fallback (`no_signal`). A measurement on a real workspace has not been made yet.** Commits `e82d217d` (statistic, bands, policy) and `774fcf83` (doors and calibration loop). Tests: `tests/test_recall_abstention.py`, `tests/test_recall_abstention_wiring.py`, `tests/test_abstention_doors.py` (MCP, REST, gRPC, CLI and stdlib HTTP doors serve the field), `tests/test_abstention_store.py`; with abstention off the MCP answer equals the answer of the code before the feature byte for byte (`tests/test_abstention_off_bytes.py`).
 
 The convention for every caller that consumes this memory is: *recall first;
 if nothing comes back, say "no record found" — never guess.* That rule is enforced by
@@ -5511,14 +5511,14 @@ form is not needed to test it
   Built, default off: `src/mind_mem/recall_structure_first.py` on the scan and indexed legs of
   `recall` and the `recall` MCP tool; OFF bytes pinned and no heading read or parse with the flag
   off (`tests/test_recall_structure_first.py`, `tests/test_recall_structure_first_guards.py`,
-  `tests/test_recall_structure_first_doors.py`).
+  `tests/test_recall_structure_first_doors.py`, `tests/test_recall_structure_first_cache.py`). Commit `2548edf5`.
 - [x] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
   citation that does not resolve to a real workspace block. Tighten the resolver
   `chat_with_memory` passes so a citation must also be a block *this answer retrieved*.
   An answer can then only cite what it was actually shown, by construction rather than
   by a post-hoc corpus lookup.
   Built, default off: `retrieval.structure_first.scope_citations` (`src/mind_mem/chat_scope.py`);
-  with the key absent the chat report keeps its bytes (`tests/test_recall_structure_first_doors.py`), and the check builds no second id set and reads the flag only for a cited id outside the retrieved set (`tests/test_recall_structure_first_guards.py`).
+  with the key absent the chat report keeps its bytes (`tests/test_recall_structure_first_doors.py`), and the check builds no second id set and reads the flag only for a cited id outside the retrieved set (`tests/test_recall_structure_first_guards.py`). Commits `2548edf5`, `c5313f24`.
 
 ### What is NOT taken
 
@@ -7354,7 +7354,7 @@ benchmark is fixed before any recall default changes on its strength.
 
 ### Status
 
-Built, default off. Trace context needs the `otel` extra. Replay sampling is off unless `recall.replay_sample.enabled` is true. The design was audited and approved with the conditions below, which this build meets.
+Built, default off (commit `a3c4e6f8`; tests `tests/test_trace_context.py`, `tests/test_trace_transports.py`, `tests/test_recall_replay*.py`, `tests/test_trace_and_replay_bounds.py`). Trace context needs the `otel` extra. Replay sampling is off unless `recall.replay_sample.enabled` is true. The build meets the conditions below.
 
 - Trace context in: `traceparent` on REST and gRPC, and the MCP request `_meta`, joins the recall span to the caller's span (`src/mind_mem/trace_context.py`, `tests/test_trace_transports.py`: one test per door, with a no-header and a malformed-header control). The request id is the span attribute `mindmem.request_id`. Trace context out rides the audit headers. Trace ids stay out of the audit chain, block hashes, Merkle roots and anchors (`tests/test_trace_hash_isolation.py`).
 - Exact-search replay: `src/mind_mem/recall_replay.py`, `mm recall-replay`. A served recall is sampled when every argument other than the query, the limit, the scoring instant and the agent id has its default VALUE. This holds for `mm recall`, the MCP tool and REST `/v1/recall` (one served recall gives one row). A recall served to an agent is recorded with the agent id and its resolved read namespaces, and replayed in that scope over the files that agent may read. A recall with a filter or another non-default argument is not recorded. A scope that cannot be rebuilt (invalid agent id, declared custom namespace roots) is counted as "unverified" with its reason, never replayed workspace-wide.
@@ -7521,7 +7521,7 @@ provisional). Item 6: the switch `MIND_MEM_SHAPE_CHECKS` is `report` (default) o
 `enforce` makes `tensor_shapes` and `norm_gains` fail `audit_model`, `mm gate check` and
 `mm audit-pinned` like the other checks. A result of not checked never fails in either mode.
 Changing the default to `enforce` is a later decision with a CHANGELOG entry and a migration note.
-Tests: `tests/test_model_shapes.py`, `tests/test_p7519_followup.py`, `tests/test_p7519_config_bounds.py`,
+Commits `45387750`, `30e72602`, `9e9aa5a7`, `8f1000a0`. Tests: `tests/test_model_shapes.py`, `tests/test_p7519_followup.py`, `tests/test_p7519_config_bounds.py`, `tests/test_p7519_heads_and_gates.py`,
 `tests/test_p7519_guards.py`; each guard of the three checks was seen red when removed.
 
 ## A "not worse" verdict for paired benchmarks (2026-11-23, Built)
@@ -7574,7 +7574,7 @@ the scorecards keep only the two-sided verdict with a plain note that `not_signi
 
 ### Status
 
-Built (2026-11-30). `benchmarks/margins.toml` and `mind_mem/bench/ab_margins.py` (item 1), `summarise_noninferiority` and `smallest_noninferior_discordant` in `ab_stats.py` (items 2 and 3), and `--margins`/`--benchmark` on `mind-mem-bench-ab run` and `report` (item 4). Tests: `tests/test_ab_noninferiority.py`. The test is conditional on the discordant pairs and tested at the most favourable discordant share, so it is conservative. Without the flags every report is unchanged.
+Built (2026-11-30). `benchmarks/margins.toml` and `mind_mem/bench/ab_margins.py` (item 1), `summarise_noninferiority` and `smallest_noninferior_discordant` in `ab_stats.py` (items 2 and 3), and `--margins`/`--benchmark` on `mind-mem-bench-ab run` and `report` (item 4). Commit `1922de34`. Tests: `tests/test_ab_noninferiority.py`, `tests/test_ab_noninferiority_bounds.py`. The test is conditional on the discordant pairs and tested at the most favourable discordant share, so it is conservative. Without the flags every report is unchanged.
 
 ## Two more memory benchmarks and a fixed-candidate rerank test (2026-11-26, Proposed)
 

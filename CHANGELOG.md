@@ -135,6 +135,10 @@ All notable changes to MIND-Mem are documented in this file.
 - fix: recall searches an encrypted workspace: the scan leg reads root, shared, agent and custom files through the encrypted store's decrypting reader, built only when a sealed file is met; a sealed corpus with no passphrase raises instead of answering empty (`tests/test_corpus_reader_lazy.py`)
 - fix: an unbound caller of a store-backed or hybrid search (PostgreSQL, a declared recall backend) gets the scan leg's reach, the root corpus and declared custom roots, never `shared/` or `agents/<id>/` rows (`tests/test_indexed_namespace_acl.py`, `tests/test_hybrid_recall.py`)
 - fix: with `retrieval.structure_first.scope_citations` absent, the chat citation check builds no second id set and reads the flag only for a cited id outside the retrieved set (`tests/test_recall_structure_first_guards.py`)
+- fix: `consolidate(tier=...)` treats a tier store that holds a tier value that is not an integer as unreadable (every block counts as `working`) instead of failing the call (`tests/test_consolidation_tier_output.py`)
+- fix: the structure-first heading-tree cache is guarded by a lock, so threads that evict at the same time cannot fail a recall (`tests/test_recall_structure_first_cache.py`)
+- fix: the recall replay sampler refuses a boolean `rate` and a boolean `limit`; with the flag off an unchanged `mind-mem.json` costs one `stat` per served recall instead of an open and a read (`tests/test_trace_and_replay_bounds.py`)
+- fix: the two exact paired tests share one count guard, so an even split above `MAX_PAIRS` is refused like every other split (`tests/test_ab_noninferiority_bounds.py`)
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
@@ -493,6 +497,8 @@ All notable changes to MIND-Mem are documented in this file.
 ### Tests
 
 - test: M2 deployment matrix over backend, door, namespace and caller; the three reachability defects its first build held as strict xfail cells are fixed and the cells pass
+- test: computed abstention off serves the bytes of the code before the feature (`tests/test_abstention_off_bytes.py`); a bound caller gets a shared-claimed stale index row with the shared file's lifecycle (`tests/test_mcp_lifecycle_bound_reach.py`)
+- test: grouped-query and explicit head-size shapes, BF16 gains, MoE router names and the base id of a failed audit (`tests/test_p7519_heads_and_gates.py`); the advertised discovery endpoints equal the served public routes (`tests/test_discovery_well_known.py`)
 
 ## [5.0.4] - 2026-09-15
 

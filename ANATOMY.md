@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2044 | **Est. tokens:** ~5,731,525
-**Generated:** 2026-12-17 07:54 UTC
+**Files:** 2045 | **Est. tokens:** ~5,732,569
+**Generated:** 2026-12-17 08:00 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 961 | ~2,661,424 |
+| `tests/` | 962 | ~2,662,468 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1426,6 +1426,7 @@
 - `test_ab_report_unstated_comparability.py` (~1031 tok, large) — An unstated comparability field is not agreement.
 - `test_abstention_classifier.py` (~3963 tok, huge) — Tests for the adversarial abstention classifier."""
 - `test_abstention_doors.py` (~2735 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_abstention_off_bytes.py` (~1044 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_abstention_separation.py` (~2375 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_abstention_store.py` (~5632 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_accountability_dashboard.py` (~6883 tok, huge) — RA.5 — the lifecycle-tier dashboard, and the four refusals it inherits.
