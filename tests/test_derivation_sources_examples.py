@@ -198,3 +198,19 @@ def test_a_file_that_opens_with_a_blank_line_keeps_its_line_numbers() -> None:
     assert excerpt_sources(text, "[D-20260101-002]") == ("D-20260101-002",)
     assert excerpt_sources(text, "\n[D-20260101-001]") == ("D-20260101-001",)
     assert excerpt_sources(text, "x") == ("D-20260101-002",)
+
+
+class _FalsySources:
+    """An iterable whose truth value is false: the field reads its items, never its truth."""
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __iter__(self):  # type: ignore[no-untyped-def]
+        return iter(("A-1", "B-2"))
+
+
+def test_the_field_reads_the_items_of_any_iterable() -> None:
+    from mind_mem.derivation_sources import derived_from_field
+
+    assert derived_from_field(_FalsySources()) == {"DerivedFrom": "A-1, B-2"}
