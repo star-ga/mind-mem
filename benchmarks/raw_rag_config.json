@@ -1,0 +1,20 @@
+{
+  "schema": "mind-mem/raw-rag-config/1",
+  "serialization": "one line per turn, in conversation order: [<session date>] <speaker>: <text>",
+  "tokenizer": "whitespace",
+  "window_tokens": 256,
+  "overlap_tokens": 32,
+  "embedder": {
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "PIN-BEFORE-FIRST-RUN"
+  },
+  "first_stage_k": 128,
+  "cross_encoder": {
+    "model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "revision": "PIN-BEFORE-FIRST-RUN"
+  },
+  "final_k": 15,
+  "score_scale": 1000000,
+  "tie_break": "score descending, then window index ascending",
+  "context_token_budget": 3840
+}

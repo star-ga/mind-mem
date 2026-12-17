@@ -1,0 +1,12 @@
+{"qid": "q01", "query": "which database is the default local store", "gold_ids": ["D-001"]}
+{"qid": "q02", "query": "does a reader block the writer in sqlite", "gold_ids": ["D-002"]}
+{"qid": "q03", "query": "when are backups copied offsite", "gold_ids": ["D-003"]}
+{"qid": "q04", "query": "how much does the starter plan cost", "gold_ids": ["D-004"]}
+{"qid": "q05", "query": "is there a discount for annual billing", "gold_ids": ["D-005"]}
+{"qid": "q06", "query": "how far ahead are price changes announced", "gold_ids": ["D-006"]}
+{"qid": "q07", "query": "how many approvals does a merge need", "gold_ids": ["D-007"]}
+{"qid": "q08", "query": "who writes the release notes", "gold_ids": ["D-008"]}
+{"qid": "q09", "query": "are releases signed", "gold_ids": ["D-009"]}
+{"qid": "q10", "query": "where is the office moving", "gold_ids": ["D-010"]}
+{"qid": "q11", "query": "how fast is the first reply to a support ticket", "gold_ids": ["D-011"]}
+{"qid": "q12", "query": "how long are error logs kept", "gold_ids": ["D-016"]}

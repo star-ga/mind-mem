@@ -52,6 +52,27 @@ All notable changes to MIND-Mem are documented in this file.
   scorecard that records the answerer and judge settings. The data is fetched
   at run time, never committed, and a file whose SHA-256 differs from the
   pinned one is refused (`tests/test_memqa_harnesses.py`).
+- Raw-RAG baseline harness (`benchmarks/raw_rag_baseline.py`, config
+  `benchmarks/raw_rag_config.json`): the raw history in 256-token windows with
+  a 32-token overlap, the 128 windows nearest the question by a pinned
+  embedder, reranked by a pinned cross-encoder to the top 15, within the same
+  context-token budget as the system beside it. Model scores are integer
+  artifacts pinned by hash, so the selection step is integer-only
+  (`benchmarks/raw_rag_select.py`, `tests/test_raw_rag_select.py`). Coverage
+  and utilization are reported apart, three ways (full, dev, held-out), with
+  gold-only and full-history oracle rows (`tests/test_raw_rag_baseline.py`).
+- Default-gate rule (`benchmarks/raw_rag_gate.py`): a candidate beats the
+  baseline only if the one-sided exact binomial of its paired wins on the
+  held-out split is below 0.05, in integer arithmetic; changes that cannot
+  alter retrieval are judged on a declared non-regression margin
+  (`tests/test_raw_rag_gate.py`).
+- `tests/test_raw_rag_tables.py` fails when a benchmark table lists a
+  mind-mem result with no Raw-RAG row; the tables still waiting for theirs are
+  listed, and that list can only shrink.
+- Before/after recall harness for re-compaction on a corpus copy
+  (`benchmarks/own_corpus_recall.py`), with a committed synthetic fixture
+  corpus and gold queries (`tests/fixtures/own_corpus/`,
+  `tests/test_own_corpus_recall.py`). The source corpus is never written.
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
