@@ -17,8 +17,9 @@ import mind_mem._recall_core as recall_core
 import mind_mem.recall_structure_first as sf
 import mind_mem.sqlite_index as sqlite_index
 from mind_mem._recall_core import recall
+from mind_mem.chat_citations import validate_answer
 from mind_mem.chat_memory import chat_with_memory
-from mind_mem.chat_scope import scoped_resolver
+from mind_mem.chat_scope import scope_flag_reader
 from mind_mem.init_workspace import init
 from mind_mem.sqlite_index import build_index
 
@@ -223,27 +224,39 @@ def test_indexed_recall_reads_the_config_as_often_as_base_with_the_flag_absent(r
 BASE_INDEXED_RECALL_CONFIG_READS = 7  # measured on base 8ec7f350, root_ws fixture (sqlite backend, 2 blocks)
 
 
-def test_scoped_resolver_reads_no_config_when_every_citation_was_retrieved(ws, monkeypatch):
+def _check(ws, answer, resolver, evidence=("SHARED-1", "SHARED-2")):
+    return validate_answer(answer, resolver=resolver, evidence_ids=evidence, require_in_evidence=True, scope_flag=scope_flag_reader(ws))
+
+
+def test_citation_scope_reads_no_config_when_every_citation_was_retrieved(ws, monkeypatch):
     calls = _count_config_reads(monkeypatch)
-    resolver = scoped_resolver(lambda b: True, ["SHARED-1", "SHARED-2"], True, ws)
-    assert resolver("SHARED-1") and resolver(" SHARED-2 ")
-    assert calls[0] == 0
+    report = _check(ws, "Claim [[SHARED-1]]. Other [[SHARED-2]].", lambda b: True)
+    assert report.ok and calls[0] == 0
 
 
-def test_scoped_resolver_off_reads_the_flag_once_and_only_for_an_unretrieved_id(ws, monkeypatch):
+def test_citation_scope_off_reads_the_flag_once_and_only_for_an_unretrieved_id(ws, monkeypatch):
     _set_config(ws, 7_200_030, None)
     calls = _count_config_reads(monkeypatch)
-    resolver = scoped_resolver(lambda b: True, ["SHARED-1"], True, ws)
-    assert resolver("BOB-1") and resolver("BOB-1")  # flag absent: the plain resolver decides
-    assert calls[0] == 1
-    assert scoped_resolver(lambda b: True, ["SHARED-1"], False, ws)("BOB-1") and calls[0] == 1  # not enforcing: no read
+    report = _check(ws, "Claim [[BOB-1]]. Again [[BOB-1]].", lambda b: True, ("SHARED-1",))
+    # flag absent: the plain resolver decides, the id stays "outside the evidence", never "unresolvable"
+    assert report.unresolved == () and report.out_of_evidence == ("BOB-1",) and calls[0] == 1
+    plain = validate_answer("Claim [[BOB-1]].", resolver=lambda b: True, evidence_ids=("SHARED-1",), require_in_evidence=True)
+    assert plain.unresolved == () and calls[0] == 1  # no flag reader: no read
 
 
-def test_scoped_resolver_on_rejects_an_unretrieved_id_without_asking_the_resolver(ws):
+def test_citation_scope_on_rejects_an_unretrieved_id_without_asking_the_resolver(ws):
     _set_config(ws, 7_200_031, {"structure_first": {"scope_citations": True}})
     asked: list[str] = []
-    resolver = scoped_resolver(lambda b: asked.append(b) or True, ["SHARED-1"], True, ws)
-    assert resolver("SHARED-1") and not resolver("BOB-1") and asked == ["SHARED-1"]
+    report = _check(ws, "Claim [[SHARED-1]]. Other [[BOB-1]].", lambda b: asked.append(b) or True, ("SHARED-1",))
+    assert report.unresolved == ("BOB-1",) and asked == ["SHARED-1"]
+
+
+def test_citation_scope_on_keeps_a_chunk_whose_parent_was_retrieved(ws):
+    """The chunk fallback asks for the parent id inside the scope, as the resolver wrapper did."""
+    _set_config(ws, 7_200_032, {"structure_first": {"scope_citations": True}})
+    asked: list[str] = []
+    report = _check(ws, "Claim [[SHARED-1.2]].", lambda b: asked.append(b) or True, ("SHARED-1",))
+    assert report.unresolved == () and asked == ["SHARED-1"]
 
 
 def test_chat_with_every_citation_retrieved_reads_the_config_as_often_as_base(root_ws, monkeypatch):
@@ -255,3 +268,31 @@ def test_chat_with_every_citation_retrieved_reads_the_config_as_often_as_base(ro
 
 
 BASE_CHAT_CONFIG_READS = 9  # measured on base 8ec7f350 (chat_with_memory over the sqlite fixture, one retrieved citation)
+
+
+class _CountingIds:
+    """A re-iterable id tuple that counts how often it is walked."""
+
+    def __init__(self, ids):
+        self.ids, self.walks = tuple(ids), 0
+
+    def __iter__(self):
+        self.walks += 1
+        return iter(self.ids)
+
+
+def test_chat_with_the_flag_absent_builds_no_scope_set(root_ws, monkeypatch):
+    """B5: with the flag absent a cited answer walks the retrieved ids once, for the evidence check base 8ec7f350 ran; no scope set."""
+    from mind_mem import chat_generators
+
+    walked: list[_CountingIds] = []
+    real = chat_generators.ChatRequest.evidence_ids
+
+    def counting(self):
+        walked.append(_CountingIds(real(self)))
+        return walked[-1]
+
+    monkeypatch.setattr(chat_generators.ChatRequest, "evidence_ids", counting)
+    out = chat_with_memory(root_ws, QUERY, generator=lambda _r: "Claim [[D-20260901-001]].", on_invalid="reject")
+    assert out.rejected is False and walked, "the cited answer did not reach the citation check: the probe is dead"
+    assert [ids.walks for ids in walked] == [1] * len(walked), [ids.walks for ids in walked]

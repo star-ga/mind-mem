@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2034 | **Est. tokens:** ~5,719,060
-**Generated:** 2026-12-17 04:47 UTC
+**Files:** 2034 | **Est. tokens:** ~5,719,491
+**Generated:** 2026-12-17 05:10 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,180 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 326 | ~1,238,520 |
+| `src/mind_mem/` | 326 | ~1,238,466 |
 | `src/mind_mem/api/` | 6 | ~29,174 |
 | `src/mind_mem/bench/` | 18 | ~51,586 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 954 | ~2,650,806 |
+| `tests/` | 954 | ~2,651,291 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -869,11 +869,11 @@
 - `causal_lm_loader.py` (~552 tok, large) — Load causal language models with the narrow Qwen3.5 config workaround.
 - `chain_of_note.py` (~1498 tok, large) — Chain-of-note evidence packing (v3.4.0).
 - `change_stream.py` (~3164 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `chat_citations.py` (~2480 tok, huge) — Citation extraction + validation for the conversational chat layer.
+- `chat_citations.py` (~2609 tok, huge) — Citation extraction + validation for the conversational chat layer.
 - `chat_cli.py` (~1135 tok, large) — ``mind-mem-chat`` — ask a workspace a question, get cited answers.
 - `chat_generators.py` (~2047 tok, huge) — Pluggable answer generators for the conversational chat layer.
-- `chat_memory.py` (~10924 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
-- `chat_scope.py` (~568 tok, large) — Scope a chat citation resolver to the blocks one answer retrieved.
+- `chat_memory.py` (~10926 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
+- `chat_scope.py` (~383 tok, medium) — Scope chat citations to the blocks one answer retrieved.
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
 - `client_config_io.py` (~1116 tok, large) — # Copyright 2026 STARGA, Inc.
 - `client_mcp.py` (~2905 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2060,7 +2060,7 @@
 - `test_recall_speaker.py` (~263 tok, medium) — Tests for speaker-based recall."""
 - `test_recall_status_boost.py` (~399 tok, medium) — Tests for status boost in recall."""
 - `test_recall_structure_first_doors.py` (~2488 tok, huge) — Structure-first recall through the served doors, and the chat citation scope (roadmap L5667, L5671).
-- `test_recall_structure_first_guards.py` (~2555 tok, huge) — Guards of the structure-first leg that the unit file does not reach (roadmap L5667, L5671).
+- `test_recall_structure_first_guards.py` (~3040 tok, huge) — Guards of the structure-first leg that the unit file does not reach (roadmap L5667, L5671).
 - `test_recall_structure_first.py` (~2280 tok, huge) — Structure-first recall (roadmap L5671): heading tree, heading BM25 leg, flag, chat scope."""
 - `test_recall_sufficiency.py` (~1295 tok, large) — Regression gate for Group I item 2 recall-sufficiency score.
 - `test_recall_supersede_chain.py` (~4528 tok, huge) — A superseded memory never outranks, and is never returned instead of, its superseder.
