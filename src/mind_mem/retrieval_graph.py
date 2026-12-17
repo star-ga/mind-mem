@@ -767,7 +767,7 @@ def retrieval_diagnostics(
             "SELECT mem_id, bm25_score, ce_score FROM hard_negatives WHERE timestamp > datetime('now', ?)",
             (f"-{max_age_days} days",),
         ).fetchall()
-        hn_summary = {
+        hn_summary: dict[str, float] = {
             "total": len(hn_rows),
             "unique_blocks": len({r["mem_id"] for r in hn_rows}),
         }

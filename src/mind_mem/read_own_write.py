@@ -19,10 +19,11 @@ def get_by_id_current(store: Any, block_id: str) -> dict[str, Any] | None:
 
     The lookup is on the class, so a test double that invents attributes is read as it was before.
     """
+    found: dict[str, Any] | None
     if callable(getattr(type(store), "get_by_id_primary", None)):
-        found: dict[str, Any] | None = store.get_by_id_primary(block_id)
-        return found
-    found = store.get_by_id(block_id)
+        found = store.get_by_id_primary(block_id)
+    else:
+        found = store.get_by_id(block_id)
     return found
 
 
@@ -32,8 +33,9 @@ def get_all_current(store: Any, *, active_only: bool = False) -> list[dict[str, 
     A check that decides on the active list (the closed-slot validation of a
     write) must see a record that landed a moment ago.
     """
+    found: list[dict[str, Any]]
     if callable(getattr(type(store), "get_all_primary", None)):
-        found: list[dict[str, Any]] = store.get_all_primary(active_only=active_only)
-        return found
-    found = store.get_all(active_only=active_only)
+        found = store.get_all_primary(active_only=active_only)
+    else:
+        found = store.get_all(active_only=active_only)
     return found
