@@ -1,17 +1,21 @@
 # Copyright 2026 STARGA, Inc.
-"""``mm receipt identity`` verbs: provision, show, move, replica and fork the ledger identity.
+"""``mm receipt identity`` and ``mm receipt occurrences`` verbs.
 
+``identity`` provisions, shows, moves, marks a replica and forks the ledger
+identity; ``occurrences`` exports, verifies and compares occurrence packages.
 Split out of :mod:`mind_mem.mm_cli`, which calls :func:`register` once on its
 ``receipt`` subparsers. Every verb prints one JSON object and exits non-zero on
-a refusal, so a script can tell a refused move from a recorded one.
+a refusal, so a script can tell a refused step from a recorded one.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 __all__ = ["register"]
@@ -55,8 +59,71 @@ def _identity_handlers(workspace: Callable[[], str]) -> dict[str, Callable[[argp
     }
 
 
+def _write_new(path: str, data: bytes) -> None:
+    """Create *path*; an existing file or a symlink is refused, never replaced."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def _occurrence_handlers(workspace: Callable[[], str]) -> dict[str, Callable[[argparse.Namespace], int]]:
+    import mind_mem.receipt_occurrences as occ
+
+    def export(args: argparse.Namespace) -> int:
+        try:
+            data = occ.export_occurrences(
+                workspace(), profile=args.profile, audience=args.audience, purpose=args.purpose, tenant=args.tenant
+            )
+            _write_new(args.out, data)
+        except (occ.ReceiptError, OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            _emit({"status": "refused", "reason": str(exc)})
+            return 1
+        package = json.loads(data)
+        _emit({"status": "exported", "bytes": len(data), "occurrences": len(package["occurrences"]), "profile": args.profile})
+        return 0
+
+    def verify(args: argparse.Namespace) -> int:
+        report = occ.verify_occurrences(Path(args.input), expected_package_sha256=args.expected_package_sha256, tenant=args.tenant)
+        _emit(report)
+        return 0 if report["status"] == "locally_consistent" else 1
+
+    def compare(args: argparse.Namespace) -> int:
+        result = occ.compare_occurrences(Path(args.first), Path(args.second))
+        _emit(result)
+        return 0 if result["verdict"] in ("idempotent", "consistent", "distinct") else 1
+
+    return {"export": export, "verify": verify, "compare": compare}
+
+
+def _register_occurrences(rsub: Any, workspace: Callable[[], str]) -> None:
+    import mind_mem.receipt_occurrences as occ
+
+    handlers = _occurrence_handlers(workspace)
+    p_occ = rsub.add_parser("occurrences", help="Export, verify and compare portable occurrence packages.")
+    osub = p_occ.add_subparsers(dest="occurrences_cmd", required=True)
+    export = osub.add_parser("export", help="Capture an occurrence package to a new file.")
+    export.add_argument("--out", required=True, help="New output path; existing files and symlinks are refused.")
+    export.add_argument("--profile", choices=occ.PROFILES, default=occ.PROFILES[0], help="Disclosure profile.")
+    export.add_argument("--audience", default="local", help="local, or external (digest-only profile).")
+    export.add_argument("--purpose", default="audit", help="audit or debugging.")
+    export.add_argument("--tenant", default=None, help="Tenant scope; must match the identity's tenant.")
+    verify = osub.add_parser("verify", help="Verify a package offline; exit 0 only when locally consistent.")
+    verify.add_argument("--input", required=True, help="Regular, non-symlink package path.")
+    verify.add_argument("--tenant", default=None, help="Refuse a package scoped to another tenant.")
+    verify.add_argument("--expected-package-sha256", default=None, help="Independently retained package digest.")
+    compare = osub.add_parser("compare", help="Tell an idempotent redelivery from a conflict or another lineage.")
+    compare.add_argument("first", help="First package path.")
+    compare.add_argument("second", help="Second package path.")
+    for name, parser in (("export", export), ("verify", verify), ("compare", compare)):
+        parser.set_defaults(func=handlers[name])
+
+
 def register(rsub: Any, workspace: Callable[[], str]) -> None:
-    """Add ``identity`` to the ``mm receipt`` subcommands; *workspace* resolves the workspace at run time."""
+    """Add ``identity`` and ``occurrences`` to ``mm receipt``; *workspace* resolves the workspace at run time."""
+    _register_occurrences(rsub, workspace)
     handlers = _identity_handlers(workspace)
     p_identity = rsub.add_parser("identity", help="Provision and keep the served ledger's portable identity.")
     isub = p_identity.add_subparsers(dest="identity_cmd", required=True)

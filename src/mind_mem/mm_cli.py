@@ -6003,7 +6003,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional independently retained manifest digest; mismatch is integrity_failed.",
     )
     r_verify.set_defaults(func=_cmd_receipt_verify)
-    _register_receipt_identity(rsub, _workspace)  # identity verbs (RE.1 lifecycle), in their own module
+    _register_receipt_identity(rsub, _workspace)  # identity and occurrence verbs (RE.1, RE.2), in their own module
 
     p_recompact = sub.add_parser(
         "recompact",

@@ -1677,6 +1677,67 @@ Example:
 mm receipt verify --input receipt.json
 ```
 
+### mm receipt occurrences export
+
+Capture an occurrence package to a new file.
+
+```text
+mm receipt occurrences export --out OUT [--profile {local-audit-v1,occurrence-digest-v1}] [--audience AUDIENCE] [--purpose PURPOSE] [--tenant TENANT]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--out` | (required) New output path; existing files and symlinks are refused. |
+| `--profile` | Disclosure profile. Choices: `local-audit-v1`, `occurrence-digest-v1`. |
+| `--audience` | local, or external (digest-only profile). |
+| `--purpose` | audit or debugging. |
+| `--tenant` | Tenant scope; must match the identity's tenant. |
+
+Example:
+
+```bash
+mm receipt occurrences export --out occurrences.json
+```
+
+### mm receipt occurrences verify
+
+Verify a package offline; exit 0 only when locally consistent.
+
+```text
+mm receipt occurrences verify --input INPUT [--tenant TENANT] [--expected-package-sha256 EXPECTED_PACKAGE_SHA256]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--input` | (required) Regular, non-symlink package path. |
+| `--tenant` | Refuse a package scoped to another tenant. |
+| `--expected-package-sha256` | Independently retained package digest. |
+
+Example:
+
+```bash
+mm receipt occurrences verify --input occurrences.json
+```
+
+### mm receipt occurrences compare
+
+Tell an idempotent redelivery from a conflict or another lineage.
+
+```text
+mm receipt occurrences compare <first> <second>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<first>` | First package path. |
+| `<second>` | Second package path. |
+
+Example:
+
+```bash
+mm receipt occurrences compare first.json second.json
+```
+
 ### mm receipt identity provision
 
 Mint the ledger id for this ledger file (once).

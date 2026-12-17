@@ -27,6 +27,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Occurrence receipts (RE.2): `mm receipt occurrences export|verify|compare`
+  capture and check portable occurrences over the ledger identity. The
+  `local-audit-v1` profile (local audience only) embeds the full receipt and
+  rebinds every digest to its row; `occurrence-digest-v1` carries only each
+  seq and digest and verifies as an explicit reduced claim. Export refuses an
+  unknown profile or purpose, full rows for an external audience, another
+  tenant, a refused continuity or an empty claim. Compare tells an idempotent
+  redelivery from a conflict (one key, two row hashes) and from another
+  lineage. Schema: `docs/specs/retrieval-receipt-occurrences-v1.json`.
 - Receipt identity (RE.1): `mind_mem.receipt_identity` keeps a ledger identity
   record beside the served ledger, with a random `ledger_id` minted only by an
   operator's provision or fork, and the occurrence digest over

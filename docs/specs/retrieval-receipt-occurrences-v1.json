@@ -1,0 +1,360 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "mind-mem occurrence receipt package (mind-mem/retrieval-receipt-occurrences/1)",
+ "$comment": "package_sha256 is sha256 of the canonical JSON (sorted keys, no spaces, UTF-8, one trailing newline) of the package without package_sha256. Occurrences run contiguously from identity.provisioned_at_seq. Each occurrence is the digest in retrieval-receipt-identity-vectors.json with a null issuer.",
+ "oneOf": [
+  {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "disclosure",
+    "identity",
+    "occurrences",
+    "package_sha256",
+    "profile",
+    "receipt",
+    "schema"
+   ],
+   "properties": {
+    "schema": {
+     "const": "mind-mem/retrieval-receipt-occurrences/1"
+    },
+    "profile": {
+     "const": "local-audit-v1"
+    },
+    "disclosure": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "profile",
+      "audience",
+      "purpose",
+      "tenant"
+     ],
+     "properties": {
+      "profile": {
+       "const": "local-audit-v1"
+      },
+      "audience": {
+       "enum": [
+        "local"
+       ]
+      },
+      "purpose": {
+       "enum": [
+        "audit",
+        "debugging"
+       ]
+      },
+      "tenant": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    },
+    "identity": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "ledger_id",
+      "issuer",
+      "role",
+      "predecessor",
+      "provisioned_at_seq",
+      "continuity"
+     ],
+     "properties": {
+      "ledger_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$"
+      },
+      "issuer": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "id",
+        "trust"
+       ],
+       "properties": {
+        "id": {
+         "type": "null"
+        },
+        "trust": {
+         "const": "unauthenticated-local"
+        }
+       }
+      },
+      "role": {
+       "enum": [
+        "writer",
+        "replica"
+       ]
+      },
+      "predecessor": {
+       "oneOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "ledger_id",
+          "at_seq",
+          "anchor_row_hash",
+          "reason"
+         ],
+         "properties": {
+          "ledger_id": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{32}$"
+          },
+          "at_seq": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "anchor_row_hash": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{64}$"
+          },
+          "reason": {
+           "enum": [
+            "fork",
+            "recovery"
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "provisioned_at_seq": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "continuity": {
+       "enum": [
+        "continuous",
+        "replica"
+       ]
+      }
+     }
+    },
+    "occurrences": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 100000,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "occurrence",
+       "row_hash",
+       "seq"
+      ],
+      "properties": {
+       "seq": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "occurrence": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       },
+       "row_hash": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       }
+      }
+     }
+    },
+    "package_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "receipt": {
+     "type": "object",
+     "description": "the full local receipt, schema mind-mem/retrieval-receipt/1 (retrieval-receipt-local-v1.json)"
+    }
+   }
+  },
+  {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "disclosure",
+    "identity",
+    "occurrences",
+    "package_sha256",
+    "profile",
+    "schema"
+   ],
+   "properties": {
+    "schema": {
+     "const": "mind-mem/retrieval-receipt-occurrences/1"
+    },
+    "profile": {
+     "const": "occurrence-digest-v1"
+    },
+    "disclosure": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "profile",
+      "audience",
+      "purpose",
+      "tenant"
+     ],
+     "properties": {
+      "profile": {
+       "const": "occurrence-digest-v1"
+      },
+      "audience": {
+       "enum": [
+        "local",
+        "external"
+       ]
+      },
+      "purpose": {
+       "enum": [
+        "audit",
+        "debugging"
+       ]
+      },
+      "tenant": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    },
+    "identity": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "ledger_id",
+      "issuer",
+      "role",
+      "predecessor",
+      "provisioned_at_seq",
+      "continuity"
+     ],
+     "properties": {
+      "ledger_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$"
+      },
+      "issuer": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "id",
+        "trust"
+       ],
+       "properties": {
+        "id": {
+         "type": "null"
+        },
+        "trust": {
+         "const": "unauthenticated-local"
+        }
+       }
+      },
+      "role": {
+       "enum": [
+        "writer",
+        "replica"
+       ]
+      },
+      "predecessor": {
+       "oneOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "ledger_id",
+          "at_seq",
+          "anchor_row_hash",
+          "reason"
+         ],
+         "properties": {
+          "ledger_id": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{32}$"
+          },
+          "at_seq": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "anchor_row_hash": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{64}$"
+          },
+          "reason": {
+           "enum": [
+            "fork",
+            "recovery"
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "provisioned_at_seq": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "continuity": {
+       "enum": [
+        "continuous",
+        "replica"
+       ]
+      }
+     }
+    },
+    "occurrences": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 100000,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "occurrence",
+       "seq"
+      ],
+      "properties": {
+       "seq": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "occurrence": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       }
+      }
+     }
+    },
+    "package_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  }
+ ],
+ "verification": {
+  "local-audit-v1": "locally_consistent only when the embedded receipt verifies, every row hash equals the captured row's hash, every digest is rebuilt from it and the occurrences end at the last captured row",
+  "occurrence-digest-v1": "a reduced claim: status unavailable with reduced_claim true; chain and occurrence binding are unavailable in this profile; bind it by comparing against a local-audit package",
+  "compare": "idempotent (same occurrences), consistent (overlap agrees), conflict (same ledger_id and seq, different digest: RE-A2), distinct (another ledger_id), invalid (a package that does not verify its own digest or shape)",
+  "refusals": "an unknown profile or purpose, full rows for an external audience, a tenant other than the identity's, a refused continuity, or no occurrence since provisioning: export refuses and never reduces silently"
+ }
+}
