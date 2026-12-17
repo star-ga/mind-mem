@@ -145,7 +145,7 @@ class WAL:
             try:
                 with open(entry_path, "r", encoding="utf-8") as f:
                     entry = json.load(f)
-            except (json.JSONDecodeError, OSError) as exc:
+            except (json.JSONDecodeError, OSError, UnicodeDecodeError, RecursionError) as exc:
                 # A WAL record truncated by the very crash this log exists to recover from must not vanish silently.
                 failed += 1
                 _log.error("wal_entry_unreadable", entry=fname, error=str(exc))
@@ -185,7 +185,7 @@ class WAL:
             try:
                 with open(os.path.join(self.wal_dir, fname), "r", encoding="utf-8") as f:
                     entry = json.load(f)
-            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            except (json.JSONDecodeError, OSError, UnicodeDecodeError, RecursionError):
                 unreadable += 1
                 continue
             if isinstance(entry, dict) and entry.get("status") == "pending":
