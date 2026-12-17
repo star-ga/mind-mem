@@ -131,6 +131,10 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- fix: `GET /v1/block/{id}` takes the `namespace` query selector of the MCP `get_block` tool, so a shared, agent or declared custom block is reachable over REST by a caller its ACL allows (`tests/test_m2_deployment_matrix.py`)
+- fix: recall searches an encrypted workspace: the scan leg reads root, shared, agent and custom files through the encrypted store's decrypting reader, built only when a sealed file is met; a sealed corpus with no passphrase raises instead of answering empty (`tests/test_corpus_reader_lazy.py`)
+- fix: an unbound caller of a store-backed or hybrid search (PostgreSQL, a declared recall backend) gets the scan leg's reach, the root corpus and declared custom roots, never `shared/` or `agents/<id>/` rows (`tests/test_indexed_namespace_acl.py`, `tests/test_hybrid_recall.py`)
+- fix: with `retrieval.structure_first.scope_citations` absent, the chat citation check builds no second id set and reads the flag only for a cited id outside the retrieved set (`tests/test_recall_structure_first_guards.py`)
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
@@ -488,7 +492,7 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Tests
 
-- test: M2 deployment matrix over backend, door, namespace and caller, with strict xfail cells for three named reachability defects
+- test: M2 deployment matrix over backend, door, namespace and caller; the three reachability defects its first build held as strict xfail cells are fixed and the cells pass
 
 ## [5.0.4] - 2026-09-15
 
