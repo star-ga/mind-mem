@@ -421,15 +421,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Path to a JSON attestation or recall envelope; '-' reads stdin (default).",
     )
     parser.add_argument("--indent", type=int, default=2, help="JSON indent (0 for one line).")
-    args = cli_door(parser.parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
-    try:
-        attestation = _load_attestation(args.attestation)
-    except (OSError, ValueError) as exc:
-        verdict = _unverifiable(f"could not read an attestation from {args.attestation!r}: {exc}")
-    else:
-        verdict = replay_check(args.workspace, attestation)
-    print(json.dumps(verdict.to_dict(), indent=args.indent or None, sort_keys=True))
-    return 0 if verdict.replayable else 1
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        try:
+            attestation = _load_attestation(args.attestation)
+        except (OSError, ValueError) as exc:
+            verdict = _unverifiable(f"could not read an attestation from {args.attestation!r}: {exc}")
+        else:
+            verdict = replay_check(args.workspace, attestation)
+        print(json.dumps(verdict.to_dict(), indent=args.indent or None, sort_keys=True))
+        return 0 if verdict.replayable else 1
 
 
 if __name__ == "__main__":  # pragma: no cover — exercised as a subprocess in tests

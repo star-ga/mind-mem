@@ -64,7 +64,7 @@ EXTRA_ARGS: dict[str, Any] = {
 MODULE_ARGV: dict[str, list[str]] = {
     "mind_mem.accountability_dashboard": ["--workspace", "$WS"],
     "mind_mem.accountability_views": ["--workspace", "$WS"],
-    "mind_mem.apply_engine": ["$WS"],
+    "mind_mem.apply_engine": ["$STAGED", "$WS", "--dry-run"],
     "mind_mem.backup_restore": ["wal-status", "$WS"],
     "mind_mem.baseline_snapshot": ["--workspace", "$WS", "list"],
     "mind_mem.bench.ab_cli": ["selfcheck", "--repo", "$WS"],
@@ -76,7 +76,7 @@ MODULE_ARGV: dict[str, list[str]] = {
     "mind_mem.compaction": ["$WS"],
     "mind_mem.compiled_truth": ["scan", "$WS"],
     "mind_mem.conflict_resolver": ["$WS"],
-    "mind_mem.contradiction_detector": ["$WS"],
+    "mind_mem.contradiction_detector": ["$STAGED", "$WS"],
     "mind_mem.cron_runner": ["$WS"],
     "mind_mem.dream_cycle": ["$WS"],
     "mind_mem.entity_ingest": ["$WS"],
@@ -221,7 +221,11 @@ PROGRAMS: dict[str, tuple[str, str, str]] = {
     "sqlite_index": ("module", "mind_mem.sqlite_index", "mind_mem.sqlite_index:build_parser"),
     "backup_restore": ("module", "mind_mem.backup_restore", "mind_mem.backup_restore:main"),
     "bench.ab_cli": ("module", "mind_mem.bench.ab_cli", "mind_mem.bench.ab_cli:main"),
+    "baseline_snapshot": ("module", "mind_mem.baseline_snapshot", "mind_mem.baseline_snapshot:_cli"),
+    "compiled_truth": ("module", "mind_mem.compiled_truth", "mind_mem.compiled_truth:main"),
 }
+#: Options of a program that come before its subcommand (the root argument of every leaf).
+PROGRAM_PREFIX: dict[str, list[str]] = {"baseline_snapshot": ["--workspace", "$WS"]}
 #: argv of a subcommand where the value of a required argument cannot come from its name.
 SUB_ARGV: dict[str, list[str]] = {
     "mm recall": ["recall", QUERY],
@@ -327,7 +331,7 @@ def sub_argv(path: str, sub: Any) -> list[str]:
         return list(SUB_ARGV[path])
     import argparse
 
-    argv = path.split(" ")[1:]
+    argv = [*PROGRAM_PREFIX.get(path.split(" ")[0], []), *path.split(" ")[1:]]
     for action in sub._actions:
         if isinstance(action, (argparse._SubParsersAction, argparse._HelpAction)):
             continue

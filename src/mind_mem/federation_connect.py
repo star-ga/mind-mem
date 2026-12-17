@@ -315,30 +315,29 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns a process exit code; prints only redacted values."""
     parser = _build_arg_parser()
-    args = cli_door(parser.parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        dsn = args.dsn or os.environ.get("MIND_MEM_DSN") or None
+        redis_url = args.redis_url or os.environ.get("MIND_MEM_REDIS_URL") or None
 
-    dsn = args.dsn or os.environ.get("MIND_MEM_DSN") or None
-    redis_url = args.redis_url or os.environ.get("MIND_MEM_REDIS_URL") or None
+        try:
+            result = connect(
+                args.workspace,
+                dsn=dsn,
+                redis_url=redis_url,
+                schema=args.schema,
+                dry_run=args.dry_run,
+            )
+        except ConnectError as exc:
+            print(f"mind-mem-connect: {exc}")
+            return 2
+        except OSError as exc:
+            print(f"mind-mem-connect: could not write the config ({exc})")
+            return 1
 
-    try:
-        result = connect(
-            args.workspace,
-            dsn=dsn,
-            redis_url=redis_url,
-            schema=args.schema,
-            dry_run=args.dry_run,
-        )
-    except ConnectError as exc:
-        print(f"mind-mem-connect: {exc}")
-        return 2
-    except OSError as exc:
-        print(f"mind-mem-connect: could not write the config ({exc})")
-        return 1
-
-    print(json.dumps(result.summary, indent=2, sort_keys=True))
-    if not result.written:
-        print("\nDry run — nothing was written.")
-    return 0
+        print(json.dumps(result.summary, indent=2, sort_keys=True))
+        if not result.written:
+            print("\nDry run — nothing was written.")
+        return 0
 
 
 if __name__ == "__main__":  # pragma: no cover — exercised through main()

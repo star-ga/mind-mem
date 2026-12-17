@@ -519,77 +519,77 @@ def main() -> None:
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
-    from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
-    # Override from config
-    cfg = _load_config(ws)
-    archive_days = cfg.get("archive_days", args.archive_days)
-    snapshot_days = cfg.get("snapshot_days", args.snapshot_days)
-    log_days = cfg.get("log_days", args.log_days)
-    signal_days = cfg.get("signal_days", args.signal_days)
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        # Override from config
+        cfg = _load_config(ws)
+        archive_days = cfg.get("archive_days", args.archive_days)
+        snapshot_days = cfg.get("snapshot_days", args.snapshot_days)
+        log_days = cfg.get("log_days", args.log_days)
+        signal_days = cfg.get("signal_days", args.signal_days)
 
-    print(f"mind-mem compaction: {ws}")
-    if args.dry_run:
-        print("  (dry-run mode — no changes will be made)")
-    print()
+        print(f"mind-mem compaction: {ws}")
+        if args.dry_run:
+            print("  (dry-run mode — no changes will be made)")
+        print()
 
-    all_actions = []
+        all_actions = []
 
-    # 1. Archive completed blocks
-    actions = archive_completed_blocks(ws, archive_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"Block archival ({archive_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Block archival: nothing to archive (threshold: {archive_days}d)")
-
-    # 2. Cleanup snapshots
-    actions = cleanup_snapshots(ws, snapshot_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"\nSnapshot cleanup ({snapshot_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Snapshot cleanup: nothing to remove (threshold: {snapshot_days}d)")
-
-    # 3. Archive daily logs
-    actions = cleanup_daily_logs(ws, log_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"\nDaily log archival ({log_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Daily log archival: nothing to archive (threshold: {log_days}d)")
-
-    # 4. Compact signals
-    actions = compact_signals(ws, signal_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"\nSignal compaction ({signal_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Signal compaction: nothing to remove (threshold: {signal_days}d)")
-
-    # 5. Tier promotion cycle — moves blocks through WORKING → SHARED →
-    # LONG_TERM → VERIFIED based on access frequency + age. Best-effort
-    # so compaction keeps working when the tier DB is unavailable.
-    if not args.dry_run:
-        promoted = _run_tier_promotion(ws)
-        if promoted:
-            all_actions.append(f"Promoted {promoted} block(s) through tiers")
-            print(f"\nTier promotion: {promoted} block(s) moved up a tier")
+        # 1. Archive completed blocks
+        actions = archive_completed_blocks(ws, archive_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"Block archival ({archive_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
         else:
-            print("\nTier promotion: no blocks eligible for promotion")
+            print(f"Block archival: nothing to archive (threshold: {archive_days}d)")
 
-    _log.info("compaction_complete", actions=len(all_actions), dry_run=args.dry_run)
-    metrics.inc("compaction_actions", len(all_actions))
-    print(f"\nTotal: {len(all_actions)} action(s)")
+        # 2. Cleanup snapshots
+        actions = cleanup_snapshots(ws, snapshot_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"\nSnapshot cleanup ({snapshot_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
+        else:
+            print(f"Snapshot cleanup: nothing to remove (threshold: {snapshot_days}d)")
+
+        # 3. Archive daily logs
+        actions = cleanup_daily_logs(ws, log_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"\nDaily log archival ({log_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
+        else:
+            print(f"Daily log archival: nothing to archive (threshold: {log_days}d)")
+
+        # 4. Compact signals
+        actions = compact_signals(ws, signal_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"\nSignal compaction ({signal_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
+        else:
+            print(f"Signal compaction: nothing to remove (threshold: {signal_days}d)")
+
+        # 5. Tier promotion cycle — moves blocks through WORKING → SHARED →
+        # LONG_TERM → VERIFIED based on access frequency + age. Best-effort
+        # so compaction keeps working when the tier DB is unavailable.
+        if not args.dry_run:
+            promoted = _run_tier_promotion(ws)
+            if promoted:
+                all_actions.append(f"Promoted {promoted} block(s) through tiers")
+                print(f"\nTier promotion: {promoted} block(s) moved up a tier")
+            else:
+                print("\nTier promotion: no blocks eligible for promotion")
+
+        _log.info("compaction_complete", actions=len(all_actions), dry_run=args.dry_run)
+        metrics.inc("compaction_actions", len(all_actions))
+        print(f"\nTotal: {len(all_actions)} action(s)")
 
 
 if __name__ == "__main__":

@@ -506,37 +506,37 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     args = parser.parse_args()
     ws = os.path.abspath(args.workspace)
-    from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
-    if args.analyze or not args.propose:
-        resolutions = resolve_contradictions(ws)
-        if not resolutions:
-            print("No contradictions found to resolve.")
-            return
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        if args.analyze or not args.propose:
+            resolutions = resolve_contradictions(ws)
+            if not resolutions:
+                print("No contradictions found to resolve.")
+                return
 
-        if args.json:
-            print(json.dumps(resolutions, indent=2, default=str))
-        else:
-            print(f"Found {len(resolutions)} contradiction(s):\n")
-            for r in resolutions:
-                status = "AUTO-RESOLVABLE" if r["strategy"] != ResolutionStrategy.MANUAL else "NEEDS HUMAN REVIEW"
-                print(f"  [{r['contradiction_id']}] {r['block_a']} vs {r['block_b']}")
-                print(f"    Strategy: {r['strategy']}")
-                print(f"    Confidence: {r['confidence']}")
-                print(f"    Status: {status}")
-                if r.get("winner_id"):
-                    print(f"    Winner: {r['winner_id']}")
-                print(f"    Rationale: {r['rationale']}")
-                print()
+            if args.json:
+                print(json.dumps(resolutions, indent=2, default=str))
+            else:
+                print(f"Found {len(resolutions)} contradiction(s):\n")
+                for r in resolutions:
+                    status = "AUTO-RESOLVABLE" if r["strategy"] != ResolutionStrategy.MANUAL else "NEEDS HUMAN REVIEW"
+                    print(f"  [{r['contradiction_id']}] {r['block_a']} vs {r['block_b']}")
+                    print(f"    Strategy: {r['strategy']}")
+                    print(f"    Confidence: {r['confidence']}")
+                    print(f"    Status: {status}")
+                    if r.get("winner_id"):
+                        print(f"    Winner: {r['winner_id']}")
+                    print(f"    Rationale: {r['rationale']}")
+                    print()
 
-        if args.propose:
-            count = generate_resolution_proposals(ws, resolutions)
-            print(f"\nGenerated {count} resolution proposal(s) → intelligence/proposed/RESOLUTIONS_PROPOSED.md")
+            if args.propose:
+                count = generate_resolution_proposals(ws, resolutions)
+                print(f"\nGenerated {count} resolution proposal(s) → intelligence/proposed/RESOLUTIONS_PROPOSED.md")
 
-    elif args.propose:
-        count = generate_resolution_proposals(ws)
-        print(f"Generated {count} resolution proposal(s)")
+        elif args.propose:
+            count = generate_resolution_proposals(ws)
+            print(f"Generated {count} resolution proposal(s)")
 
 
 if __name__ == "__main__":

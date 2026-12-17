@@ -348,7 +348,10 @@ def test_each_cause_refuses_through_the_cli(templates, monkeypatch, tmp_path, ca
     before = _state(ws)
     proc, opens = _cli_rollback(env, tmp_path)
     assert proc.returncode != 0
-    assert "StoreRefused" in proc.stderr and named in proc.stderr  # the CLI keeps the full text on stderr
+    assert named in proc.stderr and f"cause: {CODES[case.split(':')[1]]}" in proc.stderr  # the CLI keeps the full text on stderr
+    assert (
+        "Traceback (most recent call last)" not in proc.stderr and proc.stderr.count("ERROR: ") == 1
+    )  # the door answers, never a traceback
     assert GOOD not in proc.stderr + proc.stdout
     assert opens == [] and _state(ws) == before
 

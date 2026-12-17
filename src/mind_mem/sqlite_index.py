@@ -66,7 +66,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import Reader, cli_start, start_reader
+from .storage.corpus_files import Reader, cli_door, start_reader
 
 _log = get_logger("sqlite_index")
 
@@ -3239,56 +3239,56 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main():
     args = build_parser().parse_args()
-    read = cli_start(os.path.abspath(args.workspace)) if args.command else None  # every verb serves the workspace
-    if args.command == "build":
-        ws = os.path.abspath(args.workspace)
-        result = build_index(ws, incremental=not args.full, read=read)
-        print("Index build complete:")
-        print(f"  Files checked: {result['files_checked']}")
-        print(f"  Files indexed: {result['files_indexed']}")
-        print(
-            f"  Blocks: {result['blocks_new']} new, {result['blocks_modified']} modified, "
-            f"{result['blocks_deleted']} deleted, {result['blocks_unchanged']} unchanged"
-        )
-        print(f"  Total blocks: {result['total_blocks']}")
-        print(f"  Elapsed: {result['elapsed_ms']:.0f}ms")
+    with cli_door(os.path.abspath(args.workspace) if args.command else None) as read:  # every verb serves the workspace
+        if args.command == "build":
+            ws = os.path.abspath(args.workspace)
+            result = build_index(ws, incremental=not args.full, read=read)
+            print("Index build complete:")
+            print(f"  Files checked: {result['files_checked']}")
+            print(f"  Files indexed: {result['files_indexed']}")
+            print(
+                f"  Blocks: {result['blocks_new']} new, {result['blocks_modified']} modified, "
+                f"{result['blocks_deleted']} deleted, {result['blocks_unchanged']} unchanged"
+            )
+            print(f"  Total blocks: {result['total_blocks']}")
+            print(f"  Elapsed: {result['elapsed_ms']:.0f}ms")
 
-    elif args.command == "query":
-        ws = os.path.abspath(args.workspace)
-        results = query_index(
-            ws,
-            args.query,
-            limit=args.limit,
-            active_only=args.active_only,
-            graph_boost=args.graph,
-            rerank=not args.no_rerank,
-            rerank_debug=args.rerank_debug,
-        )
-        if args.json:
-            print(json.dumps(results, indent=2))
-        else:
-            if not results:
-                print("No results found.")
+        elif args.command == "query":
+            ws = os.path.abspath(args.workspace)
+            results = query_index(
+                ws,
+                args.query,
+                limit=args.limit,
+                active_only=args.active_only,
+                graph_boost=args.graph,
+                rerank=not args.no_rerank,
+                rerank_debug=args.rerank_debug,
+            )
+            if args.json:
+                print(json.dumps(results, indent=2))
             else:
-                for r in results:
-                    graph_tag = " [graph]" if r.get("via_graph") else ""
-                    print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}")
-                    print(f"        {r['file']}:{r['line']}")
+                if not results:
+                    print("No results found.")
+                else:
+                    for r in results:
+                        graph_tag = " [graph]" if r.get("via_graph") else ""
+                        print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}")
+                        print(f"        {r['file']}:{r['line']}")
 
-    elif args.command == "status":
-        ws = os.path.abspath(args.workspace)
-        status = index_status(ws)
-        if not status["exists"]:
-            print("No index found. Run 'build' to create one.")
+        elif args.command == "status":
+            ws = os.path.abspath(args.workspace)
+            status = index_status(ws)
+            if not status["exists"]:
+                print("No index found. Run 'build' to create one.")
+            else:
+                print("Index status:")
+                print(f"  Blocks: {status['blocks']}")
+                print(f"  Last build: {status['last_build']}")
+                print(f"  Stale files: {status['stale_files']}")
+                print(f"  DB size: {status['db_size_bytes']} bytes")
+
         else:
-            print("Index status:")
-            print(f"  Blocks: {status['blocks']}")
-            print(f"  Last build: {status['last_build']}")
-            print(f"  Stale files: {status['stale_files']}")
-            print(f"  DB size: {status['db_size_bytes']} bytes")
-
-    else:
-        build_parser().print_help()
+            build_parser().print_help()
 
 
 if __name__ == "__main__":

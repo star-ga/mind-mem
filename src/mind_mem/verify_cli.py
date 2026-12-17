@@ -1013,25 +1013,24 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if os.path.isdir(args.workspace):
-        from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-        cli_start(os.path.realpath(args.workspace))  # a failed encrypted start: ERROR, the cause and the workspace on stderr
-    report = verify_workspace(args.workspace, snapshot=args.snapshot, strict=args.strict)
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        report = verify_workspace(args.workspace, snapshot=args.snapshot, strict=args.strict)
 
-    if args.json:
-        print(json.dumps(report.as_dict(), indent=2))
-    else:
-        for line in report.messages:
-            print(line)
-        if report.missing and not args.strict:
+        if args.json:
+            print(json.dumps(report.as_dict(), indent=2))
+        else:
+            for line in report.messages:
+                print(line)
+            if report.missing and not args.strict:
+                print()
+                print(f"note: {len(report.missing)} artifact(s) absent, not verified: {', '.join(report.missing)}")
+                print("      run with --strict to treat an absent artifact as a failure")
             print()
-            print(f"note: {len(report.missing)} artifact(s) absent, not verified: {', '.join(report.missing)}")
-            print("      run with --strict to treat an absent artifact as a failure")
-        print()
-        print("OK" if report.ok else f"FAIL (exit={report.exit_code})")
+            print("OK" if report.ok else f"FAIL (exit={report.exit_code})")
 
-    return report.exit_code
+        return report.exit_code
 
 
 if __name__ == "__main__":  # pragma: no cover

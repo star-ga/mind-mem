@@ -267,15 +267,15 @@ def main() -> int:
     if not os.path.isfile(os.path.join(ws, "mind-mem.json")):
         print(f"error: no mind-mem.json at {ws!r}", file=sys.stderr)
         return 1
-    from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-    cli_start(os.path.abspath(ws))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
-    counts = migrate_maintenance(ws, verbose=True)
-    print(
-        f"migrated: tracked={counts['tracked']} append-only={counts['append-only']}",
-        file=sys.stderr,
-    )
-    return 0
+    with cli_door(os.path.abspath(ws)):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        counts = migrate_maintenance(ws, verbose=True)
+        print(
+            f"migrated: tracked={counts['tracked']} append-only={counts['append-only']}",
+            file=sys.stderr,
+        )
+        return 0
 
 
 if __name__ == "__main__":

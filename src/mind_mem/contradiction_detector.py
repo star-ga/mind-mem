@@ -727,27 +727,26 @@ if __name__ == "__main__":
     args = parser.parse_args()
     ws = os.path.abspath(args.workspace)
     from .apply_engine import find_proposal
-    from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        proposal, source_file = find_proposal(ws, args.proposal_id)
+        if not proposal:
+            print(f"Proposal {args.proposal_id} not found.")
+            sys.exit(1)
 
-    proposal, source_file = find_proposal(ws, args.proposal_id)
-    if not proposal:
-        print(f"Proposal {args.proposal_id} not found.")
-        sys.exit(1)
+        report = check_proposal_contradictions(ws, proposal, threshold=args.threshold)
 
-    report = check_proposal_contradictions(ws, proposal, threshold=args.threshold)
-
-    if args.json:
-        print(json.dumps(report, indent=2))
-    else:
-        print(f"\n{'=' * 60}")
-        print(f"Contradiction Check: {args.proposal_id}")
-        print(f"{'=' * 60}")
-        print(report["summary"])
-        if report["conflicts"]:
-            print(f"\nDetails ({len(report['conflicts'])} conflict(s)):")
-            for c in report["conflicts"]:
-                print(f"  [{c['conflict_type'].upper()}] {c['block_id']} (similarity: {c['similarity']:.2f}, file: {c['source_file']})")
-                print(f"    Existing: {c['existing_excerpt'][:120]}...")
-        print()
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(f"\n{'=' * 60}")
+            print(f"Contradiction Check: {args.proposal_id}")
+            print(f"{'=' * 60}")
+            print(report["summary"])
+            if report["conflicts"]:
+                print(f"\nDetails ({len(report['conflicts'])} conflict(s)):")
+                for c in report["conflicts"]:
+                    print(f"  [{c['conflict_type'].upper()}] {c['block_id']} (similarity: {c['similarity']:.2f}, file: {c['source_file']})")
+                    print(f"    Existing: {c['existing_excerpt'][:120]}...")
+            print()

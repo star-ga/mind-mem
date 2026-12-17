@@ -111,8 +111,8 @@ def test_the_mcp_check_refuses_the_encrypted_backend_with_no_passphrase(tmp_path
 def test_the_cli_door_prints_error_the_cause_and_the_workspace_and_exits_1(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short1")
     ws = _workspace(tmp_path)
-    with pytest.raises(SystemExit) as stop:
-        seam.cli_start(ws)
+    with pytest.raises(SystemExit) as stop, seam.cli_door(ws):
+        pass
     err = capsys.readouterr().err
     assert stop.value.code == 1
     assert err.startswith("ERROR: ") and "cause: passphrase_too_short" in err and ws in err and "short1" not in err

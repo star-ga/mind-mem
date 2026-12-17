@@ -491,39 +491,38 @@ def main() -> None:
 
     add_commands(sub)  # wal-replay (under the apply locks), wal-status, wal-resolve, apply-undo
 
-    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        if args.command == "backup":
+            ws = os.path.abspath(args.workspace)
+            output = args.output or f"mind-mem-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.tar.gz"
+            try:
+                path = backup_workspace(ws, output, allow_empty=args.allow_empty)
+            except (FileNotFoundError, ValueError) as exc:
+                print(f"Backup failed: {exc}")
+                raise SystemExit(1) from exc
+            with tarfile.open(path, "r:gz") as tar:
+                members = len(tar.getnames())
+            print(f"Backup created: {path} ({os.path.getsize(path)} bytes, {members} entr{'y' if members == 1 else 'ies'})")
 
-    if args.command == "backup":
-        ws = os.path.abspath(args.workspace)
-        output = args.output or f"mind-mem-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.tar.gz"
-        try:
-            path = backup_workspace(ws, output, allow_empty=args.allow_empty)
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"Backup failed: {exc}")
-            raise SystemExit(1) from exc
-        with tarfile.open(path, "r:gz") as tar:
-            members = len(tar.getnames())
-        print(f"Backup created: {path} ({os.path.getsize(path)} bytes, {members} entr{'y' if members == 1 else 'ies'})")
+        elif args.command == "export":
+            ws = os.path.abspath(args.workspace)
+            output = args.output or f"mind-mem-export-{datetime.now().strftime('%Y%m%d-%H%M%S')}.jsonl"
+            count = export_jsonl(ws, output)
+            print(f"Exported {count} blocks → {output}")
 
-    elif args.command == "export":
-        ws = os.path.abspath(args.workspace)
-        output = args.output or f"mind-mem-export-{datetime.now().strftime('%Y%m%d-%H%M%S')}.jsonl"
-        count = export_jsonl(ws, output)
-        print(f"Exported {count} blocks → {output}")
+        elif args.command == "restore":
+            ws = os.path.abspath(args.workspace)
+            result = restore_workspace(ws, args.input, args.force)
+            print(f"Restored: {result['restored']} file(s)")
+            if result["skipped"]:
+                print(f"Skipped: {result['skipped']} (existing files)")
+            if result["conflicts"]:
+                print("Conflicts (use --force to overwrite):")
+                for c in result["conflicts"][:10]:
+                    print(f"  {c}")
 
-    elif args.command == "restore":
-        ws = os.path.abspath(args.workspace)
-        result = restore_workspace(ws, args.input, args.force)
-        print(f"Restored: {result['restored']} file(s)")
-        if result["skipped"]:
-            print(f"Skipped: {result['skipped']} (existing files)")
-        if result["conflicts"]:
-            print("Conflicts (use --force to overwrite):")
-            for c in result["conflicts"][:10]:
-                print(f"  {c}")
-
-    elif not run_command(args):
-        parser.print_help()
+        elif not run_command(args):
+            parser.print_help()
 
 
 if __name__ == "__main__":

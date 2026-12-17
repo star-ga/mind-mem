@@ -27,8 +27,6 @@ ANSWERS_WITHOUT_STORE: dict[str, str] = {
     "module:mind_mem.check_version": "compares the version strings of the source tree; takes no workspace",
     "script:mind-mem-migrate": "the schema version check and migration: the operator way back, before the store can start",
     "module:mind_mem.schema_version": "the schema version check and migration: the operator way back, before the store can start",
-    "script:mind-mem-baseline": "lists the frozen baselines of the workspace (no corpus file)",
-    "module:mind_mem.baseline_snapshot": "lists the frozen baselines of the workspace (no corpus file)",
     "script:mind-mem-bench-ab": "a benchmark over a code repository that the operator names, not a workspace",
     "script:mind-mem-bench-tasks": "a benchmark over a code repository that the operator names, not a workspace",
     "module:mind_mem.bench.repo_task_cli": "a benchmark over a code repository that the operator names, not a workspace",

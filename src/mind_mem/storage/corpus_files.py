@@ -9,7 +9,8 @@ path of the store, not ``parse_file``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from ..block_store import BlockStore, BlockStoreError
@@ -19,13 +20,16 @@ Reader = Callable[[str], list[dict[str, Any]]]
 __all__ = [
     "Reader",
     "cli_door",
-    "cli_start",
     "corpus_blocks",
     "corpus_files",
     "encryption_selected",
     "is_refusal",
+    "is_workspace",
     "reader_of",
+    "refusal_line",
     "start_reader",
+    "start_root",
+    "store_root",
 ]
 
 
@@ -75,43 +79,87 @@ def start_reader(workspace: str, *, root: str | None = None) -> Reader:
 
 
 def is_workspace(path: str) -> bool:
-    """True when *path* is a workspace (its config or its ``decisions/`` folder): a door starts only a workspace's store."""
+    """True when *path* can hold a file of the set: its config, or ANY corpus folder (see ``CORPUS_DIRS``)."""
     import os
 
-    return os.path.isfile(os.path.join(path, "mind-mem.json")) or os.path.isdir(os.path.join(path, "decisions"))
+    from ..corpus_registry import CORPUS_DIRS
+
+    return os.path.isfile(os.path.join(path, "mind-mem.json")) or any(os.path.isdir(os.path.join(path, d)) for d in CORPUS_DIRS)
 
 
-def cli_start(workspace: str) -> Reader:
-    """The start of a CLI door, which gives reader S (see :func:`start_reader`) to the walks of the command.
+def store_root(path: str) -> str | None:
+    """The workspace whose store a door starts for *path*: itself when a workspace, else the nearest folder above with ``mind-mem.json``.
 
-    A refusal prints ``ERROR:``, the full message, the cause and the workspace on stderr, and exits 1.
+    None when there is none: no file of the set is under *path*, so there is no store to start (and no key folder is made there).
     """
+    import os
+
+    here = os.path.realpath(path)
+    if is_workspace(here):
+        return here
+    up = os.path.dirname(here)
+    while up != here:  # a corpus folder of a workspace (``mm vault scan $WS/decisions``) starts that workspace
+        here, up = up, os.path.dirname(up)
+        if os.path.isfile(os.path.join(here, "mind-mem.json")):
+            return here
+    return None
+
+
+def start_root(workspace: str) -> Reader | None:
+    """Start the store of the workspace that holds *workspace* (see :func:`store_root`) and give reader S; None when there is none.
+
+    The seam gives no reader without a start: with None, a walk starts the store of its own root.
+
+    Raises:
+        BlockStoreError: the encrypted store is selected and cannot start.
+    """
+    import os
+
+    root = store_root(workspace)
+    if root is None:
+        return None
+    read = start_reader(root)
+    return read if root == os.path.realpath(workspace) else None
+
+
+def refusal_line(exc: BaseException, workspace: str) -> str:
+    """The ``ERROR:`` line of a CLI refusal: the full message, the cause code and the workspace."""
+    cause = getattr(exc, "cause", None) or "start_failed"
+    return f"ERROR: {exc} (cause: {cause}; workspace: {getattr(exc, 'workspace', None) or workspace})"
+
+
+@contextlib.contextmanager
+def cli_door(*roots: str | None) -> Iterator[Reader | None]:
+    """The door of a CLI entry, a wrapper: start the store of EACH root, run the body, and answer a refusal from any depth.
+
+    *roots* are the folders that the entry serves, in order: each argument that names a folder, then the
+    program's one environment-or-current-folder resolver when the entry uses it. A refusal, at the door or late
+    in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. Gives the reader of the
+    first root when that root is a workspace itself, else None::
+
+        with cli_door(args.workspace) as read:
+            ...
+    """
+    import os
     import sys
 
-    from ..block_parser import parse_file
-
-    if not is_workspace(workspace):
-        return parse_file  # no workspace here: no store to start, and no key folder is made in a stray folder
+    first: Reader | None = None
     try:
-        return start_reader(workspace)
+        started: set[str] = set()
+        for i, path in enumerate(roots):
+            root = store_root(path) if path else None
+            if root is None or root in started:
+                continue
+            started.add(root)
+            read = start_reader(root)
+            if i == 0 and root == os.path.realpath(str(path)):
+                first = read
+        yield first
     except BlockStoreError as exc:
         if not is_refusal(exc):
             raise
-        cause = getattr(exc, "cause", "start_failed")
-        print(f"ERROR: {exc} (cause: {cause}; workspace: {workspace})", file=sys.stderr)
+        print(refusal_line(exc, next((r for r in roots if r), ".")), file=sys.stderr)
         raise SystemExit(1) from exc
-
-
-def cli_door(args: Any) -> Any:
-    """The door of a CLI program: start the store of its ``workspace`` argument (else ``$MIND_MEM_WORKSPACE``, else ``.``).
-
-    A refusal is :func:`cli_start`'s answer. Returns *args*, so ``args = cli_door(parser.parse_args(argv))``.
-    """
-    import os
-
-    workspace = getattr(args, "workspace", None) or os.environ.get("MIND_MEM_WORKSPACE", "").strip() or "."
-    cli_start(os.path.abspath(workspace))
-    return args
 
 
 def corpus_files(workspace: str, *, root: str | None = None) -> tuple[list[str], Reader]:

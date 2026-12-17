@@ -874,12 +874,11 @@ def _cmd_lineage_flag(args: argparse.Namespace) -> int:
         propagate_lineage_staleness(ws, source_id=args.src)
     """
     import json
-    import os
 
     from mind_mem.block_lineage import add_block_edge
     from mind_mem.lineage_staleness import propagate_lineage_staleness
 
-    ws = os.environ.get("MIND_MEM_WORKSPACE", os.getcwd())
+    ws = _workspace()
     add_block_edge(ws, args.src, args.dst, args.kind, weight=float(args.weight))
     affected = propagate_lineage_staleness(ws, source_id=args.src)
 
@@ -6100,14 +6099,13 @@ _NO_STORE_VERBS: Final = frozenset(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.cmd not in _NO_STORE_VERBS:
-        from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-        cli_start(_workspace())  # every other verb serves the workspace: a failed encrypted start refuses first
-    _run_auto_update_hook(args)
-    return int(args.func(args))
+    args = build_parser().parse_args(argv)  # the roots: each folder argument of the verb, then the one resolver
+    named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
+    with cli_door(*([] if args.cmd in _NO_STORE_VERBS else [*named, _workspace()])):  # a failed start refuses first
+        _run_auto_update_hook(args)
+        return int(args.func(args))
 
 
 if __name__ == "__main__":  # pragma: no cover

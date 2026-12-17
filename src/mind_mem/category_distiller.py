@@ -705,33 +705,32 @@ def main() -> None:
     if not os.path.isdir(workspace):
         print(f"Error: workspace directory does not exist: {workspace}", file=sys.stderr)
         sys.exit(1)
-    from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-    cli_start(workspace)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        distiller = CategoryDistiller()
 
-    distiller = CategoryDistiller()
+        if args.query:
+            # Context-retrieval mode
+            context = distiller.get_category_context(args.query, workspace, limit=args.limit)
+            if context:
+                print(context)
+            else:
+                print("(no matching categories)", file=sys.stderr)
+            return
 
-    if args.query:
-        # Context-retrieval mode
-        context = distiller.get_category_context(args.query, workspace, limit=args.limit)
-        if context:
-            print(context)
+        # Default: full distillation
+        written = distiller.distill(workspace)
+
+        if args.json:
+            manifest_path = os.path.join(workspace, "categories", "_manifest.json")
+            if os.path.isfile(manifest_path):
+                with open(manifest_path, "r", encoding="utf-8") as f:
+                    print(f.read())
         else:
-            print("(no matching categories)", file=sys.stderr)
-        return
-
-    # Default: full distillation
-    written = distiller.distill(workspace)
-
-    if args.json:
-        manifest_path = os.path.join(workspace, "categories", "_manifest.json")
-        if os.path.isfile(manifest_path):
-            with open(manifest_path, "r", encoding="utf-8") as f:
-                print(f.read())
-    else:
-        print(f"Distilled {len(written)} files:")
-        for path in written:
-            print(f"  {path}")
+            print(f"Distilled {len(written)} files:")
+            for path in written:
+                print(f"  {path}")
 
 
 if __name__ == "__main__":

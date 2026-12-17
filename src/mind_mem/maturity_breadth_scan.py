@@ -318,11 +318,10 @@ def main() -> int:
     )
     parser.add_argument("--workspace", "-w", default=".", help="workspace root (default: current directory)")
     parser.add_argument("--limit", type=int, default=10, help="how many largest-magnitude per-block deltas to sample (default: 10)")
-    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
-
-    report = scan_maturity_breadth(args.workspace, sample_limit=max(0, args.limit))
-    print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
-    return 0
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        report = scan_maturity_breadth(args.workspace, sample_limit=max(0, args.limit))
+        print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
+        return 0
 
 
 if __name__ == "__main__":

@@ -49,6 +49,7 @@ from _f6_sweep import (
     call_rest,
     cause_code,
     copy,
+    fill,
     no_leak,
     pinned,
     refusal_of,
@@ -58,7 +59,10 @@ from test_encrypted_start_refuses_doors import CASES
 
 _PROGRAM_TARGETS = {target for _kind, target, _way in PROGRAMS.values()}
 #: One subcommand of each program runs all seven cause cases.
-_FULL_CAUSES = frozenset({"sub:mm recall", "sub:sqlite_index build", "sub:backup_restore export", "sub:bench.ab_cli selfcheck"})
+_FULL_CAUSES = frozenset(
+    {"sub:mm recall", "sub:sqlite_index build", "sub:backup_restore export", "sub:bench.ab_cli selfcheck"}
+    | {"sub:baseline_snapshot freeze", "sub:compiled_truth load"}
+)
 _STORE_FILES = ("block_parser.py", "block_store.py", "block_store_encrypted.py", "block_create.py", "encryption.py", "storage/")
 
 
@@ -128,7 +132,7 @@ def run(entry: str, ws: str, staged: str, tmp_path) -> tuple[str, dict]:
             else:
                 answer = call_http(spec[1], ws, staged)
         return answer, seen
-    return call_child(kind, spec[1], [a.replace("$WS", ws) for a in spec[2]], ws, tmp_path)
+    return call_child(kind, spec[1], [fill(a, ws, staged) for a in spec[2]], ws, tmp_path)
 
 
 def _door(entry: str) -> str:
@@ -149,7 +153,7 @@ def test_each_entry_refuses_each_case_and_touches_nothing(templates, tmp_path, m
     assert not [f for f in seen["built"] if not f.startswith(("storage/__init__.py", "block_store_encrypted.py"))], seen["built"]
     assert no_leak(answer, ws, TOKEN) is None, f"{entry}: {no_leak(answer, ws, TOKEN)}"
     if entry not in ANSWERS_WITHOUT_STORE:
-        why = refusal_of(_door(entry), answer, cause_code(case))
+        why = refusal_of(_door(entry), answer, cause_code(case), ws)
         assert why is None, f"{entry}: {why} -> {answer[:400]}"
         if _door(entry) != "cli":  # a network answer names no path of the workspace or its key folder
             assert ws not in answer and os.path.dirname(ws) not in answer, f"{entry}: a path in the answer -> {answer[:400]}"
@@ -169,18 +173,36 @@ def test_with_the_good_passphrase_each_corpus_open_is_a_store_the_seam_or_a_row(
 
 
 def test_on_the_plain_twin_each_entry_reaches_store_work_and_the_sweep_runs_each_reader_row(templates, tmp_path_factory) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
     template = templates("backend")
     reached: dict[str, bool] = {}
     rows: Counter[str] = Counter()
-    for entry in ENTRIES:
-        if entry in _SKIP:
-            continue
-        tmp_path = tmp_path_factory.mktemp("reach")
-        with pytest.MonkeyPatch.context() as mp:  # the plain twin with the good passphrase: plaintext files, a store that starts
+    jobs: list[tuple[str, str, object]] = []
+    with pytest.MonkeyPatch.context() as mp:  # the plain twin with the good passphrase: plaintext files, a store that starts
+        for entry in ENTRIES:
+            if entry in _SKIP:
+                continue
+            tmp_path = tmp_path_factory.mktemp("reach")
             ws = copy(template, "unsealed", tmp_path, mp, None)
+            if _door(entry) == "cli":
+                jobs.append((entry, ws, tmp_path))
+                continue
             _answer, seen = run(entry, ws, template["staged"], tmp_path)
-        reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
-        rows.update(seen.get("readers", []))
+            reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
+            rows.update(seen.get("readers", []))
+
+        def child(job: tuple[str, str, object]) -> tuple[str, dict]:
+            entry, ws, tmp = job
+            kind, target, argv = ENTRIES[entry]
+            return entry, call_child(
+                kind, target, [fill(a, ws, template["staged"]) for a in argv], ws, tmp, env={"MIND_MEM_WORKSPACE": ws}
+            )[1]
+
+        with ThreadPoolExecutor(4) as pool:  # each child has its own workspace, record files and MIND_MEM_WORKSPACE
+            for entry, seen in pool.map(child, jobs):
+                reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
+                rows.update(seen.get("readers", []))
     unreached = sorted(e for e, ok in reached.items() if not ok and e.split("#")[0] not in NO_STORE_WORK)
     assert unreached == [], f"entries with no store work on the plain twin and not on the list: {unreached}"
     missing = sorted(r for r in READER_ROWS if r not in rows and r not in NO_ENTRY_PATH)

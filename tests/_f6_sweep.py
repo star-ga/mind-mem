@@ -217,15 +217,20 @@ else:
 """
 
 
-def call_child(kind: str, target: str, argv: list[str], ws: str, tmp_path) -> tuple[str, dict[str, Any]]:
+def call_child(
+    kind: str, target: str, argv: list[str], ws: str, tmp_path, *, cwd: str | None = None, env: dict[str, str] | None = None
+) -> tuple[str, dict[str, Any]]:
+    """Run one CLI entry in a child; *cwd* is its current folder (default: the workspace), and the environment is the caller's."""
     from mind_mem.sqlite_index import _db_path
 
     watch_file, out_file = tmp_path / "watch.json", tmp_path / "pins.json"
     watch_file.write_text(json.dumps(sorted(watched(ws))), encoding="utf-8")
-    env = dict(os.environ, F6_SRC=SRC, F6_WATCH=str(watch_file), F6_OUT=str(out_file), F6_INDEX=os.path.realpath(_db_path(ws)))
+    env = dict(
+        os.environ, **(env or {}), F6_SRC=SRC, F6_WATCH=str(watch_file), F6_OUT=str(out_file), F6_INDEX=os.path.realpath(_db_path(ws))
+    )
     proc = subprocess.run(  # noqa: S603 — this interpreter, a fixed script, a registered entry
         [sys.executable, "-c", _CHILD, kind, target, *argv],
-        cwd=ws,
+        cwd=cwd or ws,
         env=env,
         capture_output=True,
         text=True,
@@ -243,7 +248,7 @@ def call_child(kind: str, target: str, argv: list[str], ws: str, tmp_path) -> tu
     return json.dumps({"rc": proc.returncode, "out": proc.stdout[-3000:], "err": proc.stderr[-3000:]}), pins
 
 
-def refusal_of(kind: str, answer: str, cause: str) -> str | None:
+def refusal_of(kind: str, answer: str, cause: str, ws: str | None = None) -> str | None:
     """None when *answer* is the refusal of its door with the cause code *cause*, else why not."""
     if "codec can't decode" in answer or "UnicodeDecodeError" in answer:
         return "a decode error, not the refusal"
@@ -267,10 +272,20 @@ def refusal_of(kind: str, answer: str, cause: str) -> str | None:
             got["status"] == 500 and isinstance(body, dict) and body.get("code") == "encrypted_store_refused" and body.get("cause") == cause
         )
         return None if ok else f"status {got.get('status')} without the refusal body"
+    return cli_refusal(answer, cause, ws)
+
+
+def cli_refusal(answer: str, cause: str, ws: str | None) -> str | None:
+    """None when a CLI answer is its door's refusal: a non-zero exit, an ``ERROR:`` line with the cause and the workspace, no traceback."""
     got = json.loads(answer)
     if got["rc"] == 0:
         return "exit status 0"
-    return None if cause in got["err"] or "StoreRefused" in got["err"] else "no cause on stderr"
+    if "Traceback (most recent call last)" in got["err"]:
+        return "a traceback, not the refusal of the door"
+    lines = [line for line in got["err"].splitlines() if line.startswith("ERROR:") and f"cause: {cause}" in line]
+    if not lines:
+        return "no ERROR: line with the cause on stderr"
+    return None if ws is None or any(ws in line for line in lines) else "the ERROR: line names another workspace"
 
 
 def no_leak(answer: str, ws: str, token: str) -> str | None:

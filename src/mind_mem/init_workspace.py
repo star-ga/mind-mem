@@ -559,60 +559,59 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     ws = args.workspace
-    if os.path.isfile(os.path.join(ws, "mind-mem.json")):  # an existing workspace: its store starts first, as at every door
-        from .storage.corpus_files import cli_start
+    from .storage.corpus_files import cli_door
 
-        cli_start(os.path.abspath(ws))
+    exists = os.path.isfile(os.path.join(ws, "mind-mem.json"))  # an existing workspace: its store starts first
+    with cli_door(os.path.abspath(ws) if exists else None):
+        print(f"mind-mem init: {os.path.abspath(ws)} (backend={args.backend})")
+        print()
 
-    print(f"mind-mem init: {os.path.abspath(ws)} (backend={args.backend})")
-    print()
+        try:
+            created, skipped = init(ws, backend=args.backend, dsn=args.dsn, schema=args.schema)
+        except ValueError as exc:
+            parser.error(str(exc))  # exits 2 with a usage message
 
-    try:
-        created, skipped = init(ws, backend=args.backend, dsn=args.dsn, schema=args.schema)
-    except ValueError as exc:
-        parser.error(str(exc))  # exits 2 with a usage message
+        # A MISSING entry rides in `created` so it can never be dropped, but it
+        # is the opposite of a creation: counting it as one told an automated
+        # caller that a workspace with no corpus scaffold -- possibly no
+        # validator either -- was fully built. Split them here.
+        missing = [item for item in created if item.startswith(MISSING_MARKER)]
+        actually_created = [item for item in created if not item.startswith(MISSING_MARKER)]
 
-    # A MISSING entry rides in `created` so it can never be dropped, but it
-    # is the opposite of a creation: counting it as one told an automated
-    # caller that a workspace with no corpus scaffold -- possibly no
-    # validator either -- was fully built. Split them here.
-    missing = [item for item in created if item.startswith(MISSING_MARKER)]
-    actually_created = [item for item in created if not item.startswith(MISSING_MARKER)]
+        if actually_created:
+            print(f"Created ({len(actually_created)}):")
+            for item in actually_created:
+                print(f"  + {item}")
 
-    if actually_created:
-        print(f"Created ({len(actually_created)}):")
-        for item in actually_created:
-            print(f"  + {item}")
+        if skipped:
+            print(f"\nSkipped (already exist) ({len(skipped)}):")
+            for item in skipped:
+                print(f"  = {item}")
 
-    if skipped:
-        print(f"\nSkipped (already exist) ({len(skipped)}):")
-        for item in skipped:
-            print(f"  = {item}")
+        # Opt-in Postgres schema provisioning. Best-effort: a failure here
+        # never aborts init — the config is already written and the user can
+        # provision later (or fix the DSN). The SQLite/markdown default never
+        # reaches this branch.
+        if args.backend == "postgres" and args.ensure_schema:
+            schema = args.schema or "mind_mem"
+            ok, err = _ensure_postgres_schema(args.dsn or "", schema)
+            if ok:
+                print(f"\nPostgres schema ensured: {schema}")
+            else:
+                print(f"\nWARNING: could not ensure Postgres schema ({schema}): {err}", file=sys.stderr)
+                print("The config was still written; provision the DB and re-run with --ensure-schema, ", file=sys.stderr)
+                print("or run 'mm doctor --rebuild-cache' once the backend is reachable.", file=sys.stderr)
 
-    # Opt-in Postgres schema provisioning. Best-effort: a failure here
-    # never aborts init — the config is already written and the user can
-    # provision later (or fix the DSN). The SQLite/markdown default never
-    # reaches this branch.
-    if args.backend == "postgres" and args.ensure_schema:
-        schema = args.schema or "mind_mem"
-        ok, err = _ensure_postgres_schema(args.dsn or "", schema)
-        if ok:
-            print(f"\nPostgres schema ensured: {schema}")
-        else:
-            print(f"\nWARNING: could not ensure Postgres schema ({schema}): {err}", file=sys.stderr)
-            print("The config was still written; provision the DB and re-run with --ensure-schema, ", file=sys.stderr)
-            print("or run 'mm doctor --rebuild-cache' once the backend is reachable.", file=sys.stderr)
+        if missing:
+            print(f"\nNOT created ({len(missing)}) -- this install does not ship them:", file=sys.stderr)
+            for item in missing:
+                print(f"  ! {item[len(MISSING_MARKER) :]}", file=sys.stderr)
+            print("\nThe workspace is INCOMPLETE. Reinstall mind-mem from a build that ships its", file=sys.stderr)
+            print("package data, then re-run this command; existing files are never overwritten.", file=sys.stderr)
+            return 1
 
-    if missing:
-        print(f"\nNOT created ({len(missing)}) -- this install does not ship them:", file=sys.stderr)
-        for item in missing:
-            print(f"  ! {item[len(MISSING_MARKER) :]}", file=sys.stderr)
-        print("\nThe workspace is INCOMPLETE. Reinstall mind-mem from a build that ships its", file=sys.stderr)
-        print("package data, then re-run this command; existing files are never overwritten.", file=sys.stderr)
-        return 1
-
-    print(f"\nDone. Run 'bash maintenance/validate.sh {ws}' to verify.")
-    return 0
+        print(f"\nDone. Run 'bash maintenance/validate.sh {ws}' to verify.")
+        return 0
 
 
 if __name__ == "__main__":

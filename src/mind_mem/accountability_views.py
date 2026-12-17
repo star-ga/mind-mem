@@ -1018,10 +1018,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--workspace", default=".", help="Workspace root (default: the current directory).")
     parser.add_argument("--indent", type=int, default=2, help="JSON indent (0 for one line).")
-    args = cli_door(parser.parse_args(argv))  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
-    report = accountability_report(args.workspace)
-    print(json.dumps(report, indent=args.indent or None, sort_keys=True))
-    return 0
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        report = accountability_report(args.workspace)
+        print(json.dumps(report, indent=args.indent or None, sort_keys=True))
+        return 0
 
 
 if __name__ == "__main__":  # pragma: no cover — exercised as a subprocess in tests

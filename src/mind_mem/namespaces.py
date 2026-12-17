@@ -398,10 +398,9 @@ class SharedLedger:
 
     def get_facts(self, status: str | None = None) -> list[dict]:
         """Read facts from the ledger, optionally filtered by status."""
+        read = start_reader(self.workspace)  # the store starts first: a failed encrypted start refuses before any read
         if not os.path.isfile(self.ledger_path):
             return []
-
-        read = start_reader(self.workspace)  # the store starts first: a failed encrypted start refuses before any read
 
         blocks = read(self.ledger_path)
         if status:
@@ -458,35 +457,34 @@ if __name__ == "__main__":
     parser.add_argument("--init", nargs="*", metavar="AGENT_ID", help="Initialize multi-agent workspace with given agent IDs")
     parser.add_argument("--list-agents", action="store_true", help="List registered agents")
     parser.add_argument("--check", nargs=2, metavar=("AGENT_ID", "PATH"), help="Check if agent can access path")
-    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        ws = os.path.abspath(args.workspace)
 
-    ws = os.path.abspath(args.workspace)
+        if args.init is not None:
+            result = init_multi_agent_workspace(ws, args.init or None)
+            print(f"Initialized multi-agent workspace: {ws}")
+            if result.get("shared"):
+                print(f"  Shared: {len(result['shared'])} dir(s) created")
+            for agent_id, dirs in result.get("agents", {}).items():
+                print(f"  Agent '{agent_id}': {len(dirs)} dir(s) created")
+            if result.get("acl"):
+                print(f"  ACL: {result['acl']}")
 
-    if args.init is not None:
-        result = init_multi_agent_workspace(ws, args.init or None)
-        print(f"Initialized multi-agent workspace: {ws}")
-        if result.get("shared"):
-            print(f"  Shared: {len(result['shared'])} dir(s) created")
-        for agent_id, dirs in result.get("agents", {}).items():
-            print(f"  Agent '{agent_id}': {len(dirs)} dir(s) created")
-        if result.get("acl"):
-            print(f"  ACL: {result['acl']}")
+        elif args.list_agents:
+            ns = NamespaceManager(ws)
+            agents = ns.list_agents()
+            if agents:
+                print(f"Registered agents ({len(agents)}):")
+                for a in agents:
+                    print(f"  - {a}")
+            else:
+                print("No agents registered. Use --init to set up multi-agent workspace.")
 
-    elif args.list_agents:
-        ns = NamespaceManager(ws)
-        agents = ns.list_agents()
-        if agents:
-            print(f"Registered agents ({len(agents)}):")
-            for a in agents:
-                print(f"  - {a}")
-        else:
-            print("No agents registered. Use --init to set up multi-agent workspace.")
-
-    elif args.check:
-        agent_id, path = args.check
-        ns = NamespaceManager(ws, agent_id=agent_id)
-        can_r = ns.can_read(path)
-        can_w = ns.can_write(path)
-        print(f"Agent '{agent_id}' → {path}:")
-        print(f"  Read:  {'ALLOW' if can_r else 'DENY'}")
-        print(f"  Write: {'ALLOW' if can_w else 'DENY'}")
+        elif args.check:
+            agent_id, path = args.check
+            ns = NamespaceManager(ws, agent_id=agent_id)
+            can_r = ns.can_read(path)
+            can_w = ns.can_write(path)
+            print(f"Agent '{agent_id}' → {path}:")
+            print(f"  Read:  {'ALLOW' if can_r else 'DENY'}")
+            print(f"  Write: {'ALLOW' if can_w else 'DENY'}")

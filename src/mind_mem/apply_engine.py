@@ -253,9 +253,7 @@ def _cleanup_orphan_files(ws, pre_apply_files):
                 print(f"  Deferred orphan cleanup (file locked): {orphan} — {exc}")
 
 
-# ═══════════════════════════════════════════════
-# Path Safety
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Path Safety ═══════════════════════════════════════════════
 
 
 def _safe_resolve(ws, rel_path):
@@ -1532,6 +1530,7 @@ def stage_supersede_decision(
     """
     from .closed_slots import ClosedSlotError, _next_block_id, _next_proposal_id
 
+    start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     stamp = now or datetime.now(timezone.utc)
     date_iso = stamp.astimezone(timezone.utc).strftime("%Y-%m-%d")
     date_compact = date_iso.replace("-", "")
@@ -2363,19 +2362,20 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
-    os.chdir(ws)
+    from .storage.corpus_files import cli_door
 
-    if args.rollback:
-        # strict: exit non-zero when the restored workspace fails validation,
-        # so a CI step that reads only the exit code cannot mistake a corpus
-        # that still fails its checks for a sound one.
-        ok = rollback(ws, args.rollback, strict=True)
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        os.chdir(ws)
+
+        if args.rollback:
+            # strict: a restored workspace that fails validation exits non-zero, so a CI step that reads only the exit code sees it.
+            ok = rollback(ws, args.rollback, strict=True)
+            sys.exit(0 if ok else 1)
+
+        if not args.proposal_id:
+            parser.error("proposal_id is required (or use --rollback)")
+
+        with approving_as(local_operator()):  # the operator at this terminal is the operator door
+            ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
+        print(f"\n{msg}")
         sys.exit(0 if ok else 1)
-
-    if not args.proposal_id:
-        parser.error("proposal_id is required (or use --rollback)")
-
-    with approving_as(local_operator()):  # the operator at this terminal is the operator door
-        ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
-    print(f"\n{msg}")
-    sys.exit(0 if ok else 1)
