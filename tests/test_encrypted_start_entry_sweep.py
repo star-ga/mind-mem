@@ -151,6 +151,8 @@ def test_each_entry_refuses_each_case_and_touches_nothing(templates, tmp_path, m
     if entry not in ANSWERS_WITHOUT_STORE:
         why = refusal_of(_door(entry), answer, cause_code(case))
         assert why is None, f"{entry}: {why} -> {answer[:400]}"
+        if _door(entry) != "cli":  # a network answer names no path of the workspace or its key folder
+            assert ws not in answer and os.path.dirname(ws) not in answer, f"{entry}: a path in the answer -> {answer[:400]}"
 
 
 @pytest.mark.parametrize("entry", list(ENTRIES))

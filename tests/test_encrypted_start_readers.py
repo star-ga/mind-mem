@@ -223,3 +223,52 @@ def test_propose_slot_update_with_a_declared_closed_slot_refuses_before_any_read
     assert opens == []
     body = json.loads(answer)
     assert body.get("code") == "encrypted_store_refused" and body.get("cause") == "passphrase_too_short", body
+
+
+def _short_start(tmp_path, monkeypatch) -> str:
+    """A workspace with the ``encrypted`` backend and a passphrase under 8 characters (a failed start)."""
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    ws = _workspace(tmp_path)
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short1")
+    return ws
+
+
+def _tree(ws: str) -> dict[str, tuple[int, int]]:
+    out = {}
+    for root, _dirs, names in os.walk(ws):
+        for name in names:
+            st = os.stat(os.path.join(root, name))
+            out[os.path.relpath(os.path.join(root, name), ws)] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def test_the_recent_window_starts_the_store_before_its_raw_read(tmp_path, monkeypatch) -> None:
+    """A caller with no door in front (the closed-slot path) still gets the refusal, outside the empty-window handlers."""
+    from test_encrypted_start_refuses_doors import _counting_opens
+
+    from mind_mem.mcp.tools.governance import _recent_statements
+
+    ws = _short_start(tmp_path, monkeypatch)
+    with _counting_opens({os.path.realpath(os.path.join(ws, "intelligence", "SIGNALS.md"))}) as opens, pytest.raises(StoreRefused):
+        _recent_statements(ws)
+    assert opens == []
+
+
+def test_the_index_build_refuses_before_it_makes_or_changes_the_index(tmp_path, monkeypatch) -> None:
+    from mind_mem.sqlite_index import build_index
+
+    ws = _short_start(tmp_path, monkeypatch)
+    before = _tree(ws)
+    with pytest.raises(StoreRefused):
+        build_index(ws, incremental=False)
+    assert _tree(ws) == before
+
+
+def test_the_backup_refuses_before_it_reads_a_corpus_file(tmp_path, monkeypatch) -> None:
+    from mind_mem.backup_restore import backup_workspace
+
+    ws = _short_start(tmp_path, monkeypatch)
+    out = str(tmp_path / "backup.tar.gz")
+    with pytest.raises(StoreRefused):
+        backup_workspace(ws, out)
+    assert not os.path.exists(out)
