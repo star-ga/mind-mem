@@ -217,8 +217,7 @@ def is_admissible_status(status: object) -> bool:
     if status is None:
         return True
     if not isinstance(status, str):
-        # Anything else is unstated only if it is empty; a populated
-        # non-string is a status this code cannot read, so it is withheld.
+        # Anything else is unstated only if it is empty; a populated non-string is a status this code cannot read, so it is withheld.
         return isinstance(status, (list, tuple, set, frozenset)) and not status
     normalised = status.strip().lower()
     if not normalised:
@@ -510,6 +509,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     """
     import os
 
+    start_reader(workspace)  # before the index is opened: a failed encrypted start refuses first
     from .sqlite_index import DB_REL_PATH, is_stale
 
     if not os.path.isfile(os.path.join(workspace, DB_REL_PATH)):

@@ -27,6 +27,7 @@ import sqlite3
 from datetime import datetime
 
 from .observability import get_logger, metrics
+from .storage.corpus_files import start_reader
 
 _log = get_logger("drift_detector")
 
@@ -35,11 +36,9 @@ _log = get_logger("drift_detector")
 # non-Markdown backend (e.g. Postgres) — where that file is the empty init
 # template and every real decision lives in the store — drift analysis was
 # silently blind. The store's blocks of record are now reached through the
-# shared :func:`mind_mem.storage.iter_active_blocks` primitive, while the
-# default Markdown / SQLite path stays byte-for-byte unchanged.
+# shared :func:`mind_mem.storage.iter_active_blocks` primitive, while the default Markdown / SQLite path stays byte-for-byte unchanged.
 #
-# The same blindness had a second, quieter shape on the ``encrypted``
-# backend. Its blocks of record ARE the corpus files, so it takes the
+# The same blindness had a second, quieter shape on the ``encrypted`` backend. Its blocks of record ARE the corpus files, so it takes the
 # corpus branch — but ``encrypt_workspace`` / the ``encrypt_file`` tool
 # rewrite those files in place as ciphertext, and ``parse_file`` decodes
 # ciphertext with ``errors="replace"``, finds no ``[ID]`` header and
@@ -259,6 +258,7 @@ class DriftDetector:
         self.workspace = os.path.realpath(workspace)
         self.similarity_threshold = similarity_threshold
         self.high_confidence_threshold = high_confidence_threshold
+        start_reader(self.workspace)  # the store starts before drift.db is made: a failed encrypted start refuses first
         self._ensure_schema()
 
     def _ensure_schema(self) -> None:

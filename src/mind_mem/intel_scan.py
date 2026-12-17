@@ -31,8 +31,7 @@ from .storage.corpus_files import start_reader
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
-# ═══════════════════════════════════════════════ Configuration
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Configuration ═══════════════════════════════════════════════
 
 VALID_DOMAINS = {
     "integrity",
@@ -148,6 +147,7 @@ def read_derived(ws, filename):
     a scan has written it the legacy file stops being consulted and can be
     deleted by hand without changing any result.
     """
+    start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for path in (derived_path(ws, filename), legacy_derived_path(ws, filename)):
         try:
             with open(path, "r", encoding="utf-8") as handle:

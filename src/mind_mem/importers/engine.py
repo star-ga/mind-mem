@@ -472,10 +472,10 @@ def _existing_import_ids(workspace: str) -> set[str]:
     On another backend this is empty; the create-only write in ``_write_batch``
     then keeps every record that already holds an id and does not count it as written.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(workspace, IMPORTED_CORPUS_FILE)
     if not os.path.isfile(path):
         return set()
-    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     try:
         blocks = read(path)

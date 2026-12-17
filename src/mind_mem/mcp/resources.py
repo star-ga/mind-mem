@@ -146,11 +146,11 @@ def _admitted_corpus(
     # the identity cannot be established -- the read fails closed, it is never
     # downgraded to an unbound (workspace-wide) caller. A denied file answers
     # exactly like an absent one: no blocks, no withheld count.
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     principal = caller_principal()
     if not source_readable(ws, rel_path, principal):
         _log.info("resource_acl_denied", surface=surface)
         return [], 0
-    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     try:
         path = _validate_path(ws, rel_path)
     except ValueError:
