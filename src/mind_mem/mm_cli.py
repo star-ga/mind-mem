@@ -1455,8 +1455,8 @@ def _import_system_choices() -> tuple[str, ...]:
 def _cmd_import(args: argparse.Namespace) -> int:
     """``mm import --from <system> <path>``.
 
-    Pinecone and Weaviate remain deferred. Qdrant is available only with the
-    explicit endpoint/collection options; it still lands through the normal
+    Qdrant, Pinecone and Weaviate are available only with the explicit
+    endpoint/collection options; each still lands through the normal
     quarantined importer.
     """
     from mind_mem.importers import ImporterError, UnsupportedSystemError, run_import
@@ -5048,9 +5048,9 @@ def build_parser() -> argparse.ArgumentParser:
             "from recall until a governed release proposal is approved, so untrusted external "
             "content is never silently authoritative. Sources are a local JSON "
             "dump (chatjson/mem0/letta/chroma) or a local directory of markdown notes "
-            "(markdown/agentmem). Qdrant is an explicit endpoint-only scroll import using "
-            "--endpoint/--collection/--api-key-env and a declared --text-field; Pinecone and "
-            "Weaviate remain deferred. Re-running the same import is idempotent (block ids are derived from "
+            "(markdown/agentmem). Qdrant, Pinecone and Weaviate are explicit endpoint-only imports using "
+            "--endpoint/--collection/--api-key-env and a declared --text-field (for Pinecone the collection "
+            "is the namespace). Re-running the same import is idempotent (block ids are derived from "
             "the record content, so nothing is duplicated). "
             "Exit codes: 0 ok, 2 unsupported/deferred system, 3 unreadable or malformed source."
         ),
@@ -5063,27 +5063,27 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Source format. Note directories: markdown (vault / note tree), agentmem (auto-memory "
             "directory). JSON dumps: chatjson (session transcript), mem0, letta, chroma (low value — "
-            "a vector store keeps embeddings, not source text). Qdrant requires explicit endpoint mode; "
-            "pinecone/weaviate remain deferred."
+            "a vector store keeps embeddings, not source text). qdrant, pinecone and weaviate require "
+            "explicit endpoint mode."
         ),
     )
     p_import.add_argument(
         "path",
         nargs="?",
-        help="Path to a local dump/tree; omit for endpoint-backed Qdrant imports.",
+        help="Path to a local dump/tree; omit for endpoint-backed imports (qdrant, pinecone, weaviate).",
     )
-    p_import.add_argument("--endpoint", help="Qdrant REST endpoint (required for --from qdrant).")
-    p_import.add_argument("--collection", help="Qdrant collection (required for --from qdrant).")
-    p_import.add_argument("--api-key-env", help="Environment variable containing the Qdrant API key.")
-    p_import.add_argument("--text-field", default=None, help="Declared Qdrant payload field containing text (default: text).")
-    p_import.add_argument("--page-size", type=int, default=None, help="Qdrant page size, bounded to 100 (default: 100).")
-    p_import.add_argument("--max-pages", type=int, default=None, help="Qdrant page bound (default: 1000).")
-    p_import.add_argument("--max-records", type=int, default=None, help="Qdrant record bound (default: 100000).")
-    p_import.add_argument("--max-response-bytes", type=int, default=None, help="Qdrant response-byte bound (default: 8 MiB).")
+    p_import.add_argument("--endpoint", help="Endpoint: Qdrant or Weaviate base URL, Pinecone index host.")
+    p_import.add_argument("--collection", help="Qdrant or Weaviate collection, Pinecone namespace.")
+    p_import.add_argument("--api-key-env", help="Environment variable containing the endpoint's API key.")
+    p_import.add_argument("--text-field", default=None, help="Declared payload, metadata or property field holding text (default: text).")
+    p_import.add_argument("--page-size", type=int, default=None, help="Endpoint page size, bounded to 100 (default: 100).")
+    p_import.add_argument("--max-pages", type=int, default=None, help="Endpoint request bound (default: 1000).")
+    p_import.add_argument("--max-records", type=int, default=None, help="Endpoint record bound (default: 100000).")
+    p_import.add_argument("--max-response-bytes", type=int, default=None, help="Endpoint response-byte bound (default: 8 MiB).")
     p_import.add_argument(
-        "--max-total-response-bytes", type=int, default=None, help="Qdrant cumulative response-byte bound (default: 64 MiB)."
+        "--max-total-response-bytes", type=int, default=None, help="Endpoint cumulative response-byte bound (default: 64 MiB)."
     )
-    p_import.add_argument("--timeout", type=float, default=None, help="Qdrant per-request timeout in seconds (default: 30).")
+    p_import.add_argument("--timeout", type=float, default=None, help="Endpoint per-request timeout in seconds (default: 30).")
     p_import.add_argument(
         "--dedup-near",
         action="store_true",

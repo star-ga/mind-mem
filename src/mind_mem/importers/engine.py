@@ -715,28 +715,26 @@ def run_import(
             and inert, so the corpus is safe; the import is not a
             success and must not be reported as one.
     """
-    from . import resolve_system
+    from . import ENDPOINT_SYSTEMS, resolve_system
 
-    qdrant_requested = isinstance(system, str) and system.strip().lower() == "qdrant"
-    resolved = "qdrant" if qdrant_requested and endpoint is not None else resolve_system(system)
+    slug = system.strip().lower() if isinstance(system, str) else ""
+    resolved = slug if slug in ENDPOINT_SYSTEMS and endpoint is not None else resolve_system(system)
     if not isinstance(workspace, str) or not workspace.strip():
         raise ImporterError("workspace must be a non-empty path")
 
-    from .parsers import parse_payload, parse_qdrant
+    from .endpoint_import import read_endpoint
+    from .parsers import parse_payload
 
     if chunk_documents and resolved not in DIRECTORY_SYSTEMS:
         raise ImportParseError("--chunk-documents is supported only for markdown and agentmem note trees")
-    if resolved == "qdrant":
-        if isinstance(path, str) and path.strip():
-            raise ImportParseError("qdrant endpoint imports do not accept a local path")
-        if not endpoint or not collection:
-            raise ImportParseError("qdrant imports require --endpoint and --collection")
-        from .qdrant_source import scroll_qdrant
-
-        points = scroll_qdrant(
-            endpoint,
-            collection,
+    if resolved in ENDPOINT_SYSTEMS:
+        records, source_label = read_endpoint(
+            resolved,
+            path,
+            endpoint=endpoint,
+            collection=collection,
             api_key_env=api_key_env,
+            text_field=qdrant_text_field,
             page_size=qdrant_page_size,
             max_pages=qdrant_max_pages,
             max_records=qdrant_max_records,
@@ -744,8 +742,6 @@ def run_import(
             max_total_response_bytes=qdrant_max_total_response_bytes,
             timeout=qdrant_timeout,
         )
-        records = parse_qdrant(list(points), text_field=qdrant_text_field, collection=collection)
-        source_label = endpoint
     else:
         if not isinstance(path, str) or not path.strip():
             raise ImportParseError("local imports require a non-empty path")

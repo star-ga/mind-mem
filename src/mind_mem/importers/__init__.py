@@ -35,10 +35,10 @@ which are re-derived on import, so only its optional source-text array
 is worth anything — see :func:`mind_mem.importers.parsers.parse_chroma`.
 
 The supported source set remains local-file/local-directory first, so ordinary
-imports never open a socket. Qdrant additionally has an explicit endpoint-only
-scroll adapter: it is never selected by a plain file import, requires a
-collection and optional environment-backed API key, and still lands through
-the same quarantine/release path. Pinecone and Weaviate remain deferred.
+imports never open a socket. Qdrant, Pinecone and Weaviate have explicit
+endpoint-only adapters: none is selected by a plain file import, each needs a
+collection (a Pinecone namespace) and an optional environment-backed API key,
+and all land through the same quarantine/release path.
 """
 
 from __future__ import annotations
@@ -120,22 +120,25 @@ __all__ = [
 # shipped subset. Sorted, and the CLI choice list is held in lockstep.
 SUPPORTED_SYSTEMS: tuple[str, ...] = ("agentmem", "chatjson", "chroma", "letta", "markdown", "mem0")
 
-# deferred: Pinecone and Weaviate need a live endpoint + an API credential
-# to page through vectors, which the no-network test gate (and every offline
-# migration) cannot provide. Qdrant is separately exposed through the bounded
-# stdlib scroll adapter below; keeping it out of this mapping's supported
-# local-file set prevents accidental network access.
+# deferred as file imports: Pinecone, Qdrant and Weaviate hold their data in a
+# live service, so a local dump path is refused. Each is exposed only through
+# its bounded, read-only endpoint adapter below; keeping them out of this
+# mapping's supported local-file set prevents accidental network access.
 DEFERRED_SYSTEMS: dict[str, str] = {
-    "pinecone": "requires a live Pinecone index endpoint + API key to page vectors",
+    "pinecone": "requires explicit endpoint mode (a bounded read-only list and fetch adapter is available)",
     "qdrant": "requires explicit endpoint mode (a bounded REST scroll adapter is available)",
-    "weaviate": "requires a live Weaviate endpoint + schema introspection to read objects",
+    "weaviate": "requires explicit endpoint mode (a bounded read-only cursor adapter is available)",
 }
 
-# Qdrant is endpoint-backed but deliberately not part of SUPPORTED_SYSTEMS:
-# keeping it out preserves the file-import choice list and makes accidental
+# Endpoint-backed systems are deliberately not part of SUPPORTED_SYSTEMS:
+# keeping them out preserves the file-import choice list and makes accidental
 # network access impossible. ``run_import(..., endpoint=...)`` is the sole
 # explicit opt-in entry point.
-ENDPOINT_SYSTEMS: dict[str, str] = {"qdrant": "requires --endpoint and --collection; reads via bounded REST scroll"}
+ENDPOINT_SYSTEMS: dict[str, str] = {
+    "pinecone": "requires --endpoint (the index host) and --collection (the namespace); reads via bounded list and fetch",
+    "qdrant": "requires --endpoint and --collection; reads via bounded REST scroll",
+    "weaviate": "requires --endpoint and --collection; reads via the bounded REST cursor",
+}
 
 ALL_SYSTEMS: tuple[str, ...] = tuple(sorted(SUPPORTED_SYSTEMS + tuple(DEFERRED_SYSTEMS)))
 

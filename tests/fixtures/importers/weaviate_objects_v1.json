@@ -1,0 +1,10 @@
+{
+  "_source": "https://docs.weaviate.io/weaviate/api/rest (GET /v1/objects, operationId objects.list; response schema ObjectsListResponse: objects[] of Object with class, id, properties, creationTimeUnix, lastUpdateTimeUnix; totalResults; deprecations)",
+  "_note": "The object fields and the response envelope follow that schema. The cursor rules (after needs class, excludes the threshold object, UUID order) follow the parameter descriptions. The ids, properties and times are invented for this test.",
+  "class": "AgentMemory",
+  "objects": [
+    {"class": "AgentMemory", "id": "1b7d2f0a-0000-4000-8000-000000000001", "properties": {"text": "Prefers batched dependency upgrades.", "owner": "alice"}, "creationTimeUnix": 1768381953481, "lastUpdateTimeUnix": 1768381953481},
+    {"class": "AgentMemory", "id": "1b7d2f0a-0000-4000-8000-000000000002", "properties": {"text": "Owns the billing service escalation rota.", "owner": "alice"}, "creationTimeUnix": 1768899600000, "lastUpdateTimeUnix": 1768899600000},
+    {"class": "AgentMemory", "id": "1b7d2f0a-0000-4000-8000-000000000003", "properties": {"text": "Deploys only on weekdays before noon.", "owner": "bob"}, "creationTimeUnix": 1769504400000, "lastUpdateTimeUnix": 1769504400000}
+  ]
+}

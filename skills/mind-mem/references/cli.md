@@ -644,18 +644,18 @@ mm import --from {agentmem,chatjson,chroma,letta,markdown,mem0,pinecone,qdrant,w
 
 | Argument | Meaning |
 | --- | --- |
-| `--from` | (required) Source format. Note directories: markdown (vault / note tree), agentmem (auto-memory directory). JSON dumps: chatjson (session transcript), mem0, letta, chroma (low value — a vector store keeps embeddings, not source text). Qdrant requires explicit endpoint mode; pinecone/weaviate remain deferred. Choices: `agentmem`, `chatjson`, `chroma`, `letta`, `markdown`, `mem0`, `pinecone`, `qdrant`, `weaviate`. |
-| `<path>` | Path to a local dump/tree; omit for endpoint-backed Qdrant imports. |
-| `--endpoint` | Qdrant REST endpoint (required for --from qdrant). |
-| `--collection` | Qdrant collection (required for --from qdrant). |
-| `--api-key-env` | Environment variable containing the Qdrant API key. |
-| `--text-field` | Declared Qdrant payload field containing text (default: text). |
-| `--page-size` | Qdrant page size, bounded to 100 (default: 100). |
-| `--max-pages` | Qdrant page bound (default: 1000). |
-| `--max-records` | Qdrant record bound (default: 100000). |
-| `--max-response-bytes` | Qdrant response-byte bound (default: 8 MiB). |
-| `--max-total-response-bytes` | Qdrant cumulative response-byte bound (default: 64 MiB). |
-| `--timeout` | Qdrant per-request timeout in seconds (default: 30). |
+| `--from` | (required) Source format. Note directories: markdown (vault / note tree), agentmem (auto-memory directory). JSON dumps: chatjson (session transcript), mem0, letta, chroma (low value — a vector store keeps embeddings, not source text). qdrant, pinecone and weaviate require explicit endpoint mode. Choices: `agentmem`, `chatjson`, `chroma`, `letta`, `markdown`, `mem0`, `pinecone`, `qdrant`, `weaviate`. |
+| `<path>` | Path to a local dump/tree; omit for endpoint-backed imports (qdrant, pinecone, weaviate). |
+| `--endpoint` | Endpoint: Qdrant or Weaviate base URL, Pinecone index host. |
+| `--collection` | Qdrant or Weaviate collection, Pinecone namespace. |
+| `--api-key-env` | Environment variable containing the endpoint's API key. |
+| `--text-field` | Declared payload, metadata or property field holding text (default: text). |
+| `--page-size` | Endpoint page size, bounded to 100 (default: 100). |
+| `--max-pages` | Endpoint request bound (default: 1000). |
+| `--max-records` | Endpoint record bound (default: 100000). |
+| `--max-response-bytes` | Endpoint response-byte bound (default: 8 MiB). |
+| `--max-total-response-bytes` | Endpoint cumulative response-byte bound (default: 64 MiB). |
+| `--timeout` | Endpoint per-request timeout in seconds (default: 30). |
 | `--dedup-near` | Opt-in (default OFF): collapse near-duplicate records inside the incoming dump using the existing recall dedup cosine layer. Off by default so an import stays a pure function of the dump. |
 | `--dedup-threshold` | Cosine threshold used by --dedup-near (default 0.85). |
 | `--link-edges` | Opt-in (default OFF): also materialize [[wikilink]] targets as 'cites' lineage edges. Link names are always kept as the block's Links field; this flag only decides whether the lineage graph is written too, so the imported blocks are identical either way. |

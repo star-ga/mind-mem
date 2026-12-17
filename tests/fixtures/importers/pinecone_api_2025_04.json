@@ -1,0 +1,26 @@
+{
+  "_source": [
+    "https://docs.pinecone.io/reference/api/2025-04/data-plane/list",
+    "https://docs.pinecone.io/reference/api/2025-04/data-plane/fetch"
+  ],
+  "_note": "Response shapes follow the example 200 responses on those two pages (list: vectors[].id, pagination.next omitted on the last page, namespace, usage.readUnits; fetch: vectors keyed by id with id, values, metadata, then namespace and usage). The ids, values and metadata are invented for this test.",
+  "namespace": "example-namespace",
+  "list_pages": {
+    "": {
+      "vectors": [{"id": "doc1#chunk1"}, {"id": "doc1#chunk2"}],
+      "pagination": {"next": "c2Vjb25kY2FsbA=="},
+      "namespace": "example-namespace",
+      "usage": {"readUnits": 1}
+    },
+    "c2Vjb25kY2FsbA==": {
+      "vectors": [{"id": "doc1#chunk3"}],
+      "namespace": "example-namespace",
+      "usage": {"readUnits": 1}
+    }
+  },
+  "records": {
+    "doc1#chunk1": {"id": "doc1#chunk1", "values": [0.11, 0.21, 0.31], "metadata": {"text": "Prefers batched dependency upgrades.", "owner": "alice", "genre": "preference"}},
+    "doc1#chunk2": {"id": "doc1#chunk2", "values": [0.12, 0.22, 0.32], "metadata": {"text": "Owns the billing service escalation rota.", "owner": "alice", "genre": "role"}},
+    "doc1#chunk3": {"id": "doc1#chunk3", "values": [0.13, 0.23, 0.33], "metadata": {"text": "Deploys only on weekdays before noon.", "owner": "bob", "genre": "rule"}}
+  }
+}

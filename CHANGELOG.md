@@ -27,6 +27,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Pinecone and Weaviate endpoint migration imports for `mm import`
+  (`--from pinecone|weaviate --endpoint URL --collection NAME`). Both readers are
+  read-only and bounded (request count, record count, per-response and total bytes,
+  timeout), refuse redirects, duplicate JSON keys, repeated ids or cursors and
+  records from another collection, and keep the API key in an environment
+  variable. Pinecone uses list then fetch (API 2025-04, vector values dropped);
+  Weaviate uses the `/v1/objects` cursor. Tested against loopback servers that
+  replay the documented response shapes; a run against a live service is still
+  open.
 - NM0 document for the optional model-native memory research group
   (`docs/nm0-model-native-memory-inventory.md`): what already covers each NM part,
   the long-context overlap resolved onto the wired `context_budget` path, the
