@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2037 | **Est. tokens:** ~5,722,639
-**Generated:** 2026-12-17 05:42 UTC
+**Files:** 2037 | **Est. tokens:** ~5,722,701
+**Generated:** 2026-12-17 05:54 UTC
 
 ## Token Budget Guide
 
@@ -71,7 +71,7 @@
 | `sdk/js/src/` | 5 | ~3,113 |
 | `sdk/js/test/` | 2 | ~3,654 |
 | `sdk/release/` | 3 | ~4,717 |
-| `sdk/spec/` | 3 | ~7,145 |
+| `sdk/spec/` | 3 | ~7,207 |
 | `sdk/spec/fixtures/` | 7 | ~926 |
 | `security/` | 5 | ~24,696 |
 | `skills/apply-proposal/` | 1 | ~345 |
@@ -750,7 +750,7 @@
 - `scan.json` (~64 tok, small) — Keys: _schema_version, backend, checks
 ### `sdk/spec/`
 
-- `openapi.json` (~5342 tok, huge) — Keys: components, info, openapi, paths
+- `openapi.json` (~5404 tok, huge) — Keys: components, info, openapi, paths
 - `README.md` (~968 tok, large) — API specifications
 ### `security/`
 

@@ -527,6 +527,16 @@
               "title": "Block Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Namespace",
+              "type": "string"
+            }
           }
         ],
         "responses": {
