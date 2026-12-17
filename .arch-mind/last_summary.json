@@ -5,26 +5,26 @@
     "longest_path": 5,
     "max_mcp_tool_overlap": 3,
     "module_count": 514,
-    "pure_modules": 363,
-    "redundancy_body_tokens": 508007,
+    "pure_modules": 364,
+    "redundancy_body_tokens": 508723,
     "redundancy_duplicate_functions": 57,
     "redundancy_duplicate_groups": 23,
     "redundancy_excess": 32,
-    "redundancy_functions_analysed": 3813,
+    "redundancy_functions_analysed": 3817,
     "redundancy_redundant_tokens": 1673,
-    "sum_abs_symbol_diffs": 2095594,
-    "sum_decision_points": 29519,
+    "sum_abs_symbol_diffs": 2098134,
+    "sum_decision_points": 29532,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4207,
+    "sum_symbols": 4211,
     "total_edges": 136,
     "total_mcp_tools": 41
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 508007,
-    "functions_analysed": 3813,
+    "body_tokens_total": 508723,
+    "functions_analysed": 3817,
     "groups": [
       {
         "copies": 5,
@@ -40,7 +40,7 @@
             "path": "src/mind_mem/causal_graph.py"
           },
           {
-            "line": 150,
+            "line": 149,
             "name": "_connect",
             "path": "src/mind_mem/drift_detector.py"
           },
@@ -108,7 +108,7 @@
             "path": "src/mind_mem/v4/pq.py"
           },
           {
-            "line": 392,
+            "line": 395,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/self_editing.py"
           }
@@ -162,7 +162,7 @@
             "path": "src/mind_mem/conflict_resolver.py"
           },
           {
-            "line": 114,
+            "line": 113,
             "name": "_extract_date",
             "path": "src/mind_mem/drift_detector.py"
           }
@@ -531,7 +531,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1504,
+      "python": 1514,
       "rust": 0,
       "typescript": 17
     },
