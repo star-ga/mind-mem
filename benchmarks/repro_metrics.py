@@ -27,6 +27,8 @@ import hashlib
 import json
 from typing import Any, Callable
 
+from benchmarks.repro_metrics_qa import memqa_metrics
+
 #: Package schema tag. Bump when the row or manifest layout changes shape.
 SCHEMA = "mind-mem/repro-package@1"
 
@@ -214,4 +216,6 @@ def longmemeval_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
 METRIC_FNS: dict[str, Callable[[list[dict[str, Any]]], dict[str, Any]]] = {
     "NIAH": niah_metrics,
     "LongMemEval-S": longmemeval_metrics,
+    "MemBench": memqa_metrics,
+    "PersonaMem": memqa_metrics,
 }

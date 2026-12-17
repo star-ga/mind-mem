@@ -44,6 +44,14 @@ All notable changes to MIND-Mem are documented in this file.
   every reranker picks its top 20 from that same list. A run refuses when the
   list hash or the dataset differs, and the identity reranker scores exactly
   the first-stage baseline (`tests/test_rerank_fixed.py`).
+- MemBench and PersonaMem harnesses (`benchmarks/repro_membench.py`,
+  `benchmarks/repro_personamem.py`, shared engine `benchmarks/memqa_harness.py`).
+  Each case runs in its own hard-killed child process; a run writes a repro
+  package that `benchmarks/repro_verify.py package` recomputes (accuracy by
+  category, retrieval hit@k on gold turns where the dataset marks them) and a
+  scorecard that records the answerer and judge settings. The data is fetched
+  at run time, never committed, and a file whose SHA-256 differs from the
+  pinned one is refused (`tests/test_memqa_harnesses.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
