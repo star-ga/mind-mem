@@ -2,7 +2,7 @@
 
 ## Overview
 
-MIND-Mem exposes 108 MCP tools for integration with AI coding assistants like Claude Code, Codex, OpenCode, Gemini, Cursor, Windsurf, Continue, Cline, Roo, and Zed (v3.1.0+).
+MIND-Mem exposes 108 MCP tools for integration with Super Intelligence (SI) coding assistants like Claude Code, Codex, OpenCode, Gemini, Cursor, Windsurf, Continue, Cline, Roo, and Zed (v3.1.0+).
 
 ## Setup
 

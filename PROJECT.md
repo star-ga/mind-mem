@@ -1,7 +1,7 @@
-# MIND-Mem — Persistent AI Memory System
+# MIND-Mem — Persistent Super Intelligence (SI) Memory System
 
 ## Overview
-BM25F + vector hybrid search memory system for AI agents.
+BM25F + vector hybrid search memory system for SI agents.
 Published on PyPI: `pip install mind-mem`
 
 **v4.1.1** (released 2026-06-14) — Postgres backend parity: the recall / scan /
@@ -150,7 +150,7 @@ cross-model review.
 Builds on **v3.12.1** (2026-05-10) — patched eval, model card honesty.
 Builds on **v3.12.0** (2026-05-09) — strict quality gate, lineage→staleness.
 Builds on **v3.11.0** (2026-05-08) — typed lineage edges, recall explainability.
-Builds on **v3.9.0** — **81 tools**, 4000+ tests, native MCP for 17 AI clients,
+Builds on **v3.9.0** — **81 tools**, 4000+ tests, native MCP for 17 SI clients,
 Postgres+pgvector, full-fine-tune local model, at-rest encryption, tier
 decay, governance alerting, MIC/MAP wire format, HTTP transport, daemon,
 inbox ingestion, pipeline hash, persona projection, Kahn walkthrough.
@@ -200,7 +200,7 @@ src/mind_mem/           — Main package (src layout; flat modules, not
   block_versioning.py   — block version history
   circuit_breaker.py    — CircuitBreaker + @circuit_breaker (v4.0.0)
   feature_flags.py      — 52 flags + is_enabled/require_enabled
-tests/                  — pytest suite (14,437 test functions incl. 376 v4 unit
+tests/                  — pytest suite (14,439 test functions incl. 376 v4 unit
                           + 38 concurrency + 22 paraphrase probes)
 mind/                   — MIND scoring kernels (.mind)
 docs/                   — User + integration docs (35+ files)
@@ -236,7 +236,7 @@ docs/                   — User + integration docs (35+ files)
   v3.0.0 QLoRA at `v3.0.0`. These historical evaluations do not establish
   competence over the current server's additional tools. See
   `docs/mind-mem-4b-setup.md`.
-- **Client integrations:** the registry contains 69 AI clients, including
+- **Client integrations:** the registry contains 69 SI clients, including
   41 with MCP configuration formats (22 more get printed manual MCP steps).
   `mm install-all` uses each client's supported integration. See
   `docs/client-integrations.md`.
@@ -267,7 +267,7 @@ name that no longer exists -- this list previously carried 11 ghosts
 
 ## Testing
 ```bash
-pytest                           # full suite (14,437 test functions)
+pytest                           # full suite (14,439 test functions)
 pytest tests/test_retrieval.py   # specific module
 pytest -x --tb=short             # stop on first failure
 python3 scripts/check_docs_alignment.py --print  # the test-function count (static; a run's count is machine-dependent)

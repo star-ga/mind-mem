@@ -69,7 +69,7 @@ phase per agent — returning 2 results per MCP-aware agent. Pass
 `include_mcp=False` to write only the hook configs.
 
 #### `detect_installed_agents(workspace: str) -> list[str]`
-Scan `PATH` plus known config directories to determine which AI
+Scan `PATH` plus known config directories to determine which Super Intelligence (SI)
 clients are installed on the current machine. Returns a list of
 recognised agent names. Used by the `mm detect` CLI.
 

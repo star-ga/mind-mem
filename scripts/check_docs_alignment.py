@@ -288,8 +288,8 @@ _CLIENT_PATTERNS = (
     # more than count_mcp_tools' shape allows, and it sat three releases stale.
     # Only the spellings actually present are added; a general "\w+ clients"
     # would match "16 of the 19 clients".
-    re.compile(rf"\b(?P<n>{_SMALL})(?P<plus>)\s+(?:AI\s+)?(?:coding\s+)?clients\b", re.IGNORECASE),
-    re.compile(rf"\b(?P<n>{_SMALL})(?P<plus>)\s+AI\s+development\s+tools\b", re.IGNORECASE),
+    re.compile(rf"\b(?P<n>{_SMALL})(?P<plus>)\s+(?:(?:AI|SI|Super Intelligence \(SI\))\s+)?(?:coding\s+)?clients\b", re.IGNORECASE),
+    re.compile(rf"\b(?P<n>{_SMALL})(?P<plus>)\s+(?:AI|SI)\s+development\s+tools\b", re.IGNORECASE),
     re.compile(rf"\b(?P<n>{_SMALL})(?P<plus>)\s+different\s+CLIs\b", re.IGNORECASE),
 )
 

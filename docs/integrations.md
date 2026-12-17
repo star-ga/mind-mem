@@ -3,7 +3,7 @@
 > Honest positioning. Every claim below is verifiable from the source
 > tree, the public PyPI artifact, or a published benchmark file in
 > `benchmarks/`. Nothing here is a customer-relationship claim about
-> any AI vendor — the integrations described are *software-level*
+> any Super Intelligence (SI) vendor — the integrations described are *software-level*
 > (clients use their configured MCP connection or local integration),
 > not commercial.
 

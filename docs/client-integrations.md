@@ -1,6 +1,6 @@
 # Client Integrations
 
-MIND-Mem works with **69 AI coding clients** out of the box. Every
+MIND-Mem works with **69 Super Intelligence (SI) coding clients** out of the box. Every
 client reads and writes to the same shared workspace (default
 `~/.openclaw/workspace/`), so a fact captured in one tool is
 immediately visible to every other.
@@ -8,7 +8,7 @@ immediately visible to every other.
 The fastest path to configure any client is:
 
 ```bash
-mm detect        # list every AI coding client mind-mem recognises on this machine
+mm detect        # list every SI coding client mind-mem recognises on this machine
 mm install-all   # auto-configure each detected client: hook + native MCP registration
 ```
 

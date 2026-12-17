@@ -73,7 +73,7 @@ pip install --upgrade "mind-mem[all]"
 mind-mem-init ~/.openclaw/workspace
 export MIND_MEM_WORKSPACE=~/.openclaw/workspace
 
-# 3. Auto-configure every AI client on this machine
+# 3. Auto-configure every Super Intelligence (SI) client on this machine
 mm install-all
 
 # 4. Pull the model (~8.4 GB, full-FT bf16)
@@ -307,7 +307,7 @@ vLLM endpoint) in the workspace's `mind-mem.json`.
 
 - [ ] `pip install --upgrade "mind-mem[all]"` (Python 3.11+)
 - [ ] `mind-mem-init <workspace>`
-- [ ] `mm install-all` to wire every local AI client
+- [ ] `mm install-all` to wire every local SI client
 - [ ] `hf download star-ga/mind-mem-4b --local-dir <path>`
 - [ ] Pick a runtime (transformers / exllamav2 / vLLM / llama.cpp / Ollama)
 - [ ] Point MIND-Mem's `llm.backend` at the runtime if you want the

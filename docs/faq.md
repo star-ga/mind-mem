@@ -3,7 +3,7 @@
 ## General
 
 ### What is MIND-Mem?
-MIND-Mem is a persistent, auditable, contradiction-safe memory system for AI coding agents. It provides BM25F-based retrieval with graph boost, fact indexing, and adaptive cutoff.
+MIND-Mem is a persistent, auditable, contradiction-safe memory system for Super Intelligence (SI) coding agents. It provides BM25F-based retrieval with graph boost, fact indexing, and adaptive cutoff.
 
 ### Does it require a database?
 No. MIND-Mem uses zero external dependencies. All data is stored as plain markdown files.
