@@ -12,9 +12,10 @@ depths × 10 needles) using the same hybrid BM25 + vector + RRF stack.
 
 ## Reproducing it, and checking the reproduction
 
-Both numbers above come from running the parametrized suite. **No full-matrix
-repro package is committed**, so the figure is a test-suite result rather than
-an artifact-backed one; `benchmarks/STATUS.md` records that plainly.
+The 250/250 figure is backed by the committed full-matrix package
+`benchmarks/repro/niah/` (250 cells, clean tree, none killed or excluded), which
+`make repro-verify` recomputes from its raw rows; `benchmarks/STATUS.md` records
+what is still open (an independent rerun).
 
 ```bash
 make repro-niah        # FULL matrix -> benchmarks/repro/niah/ (~1 h, local, no API key)

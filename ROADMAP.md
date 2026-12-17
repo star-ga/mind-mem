@@ -578,10 +578,10 @@ is adopted below, no code.)
       Observation, not a new claim: all six committed LongMemEval scorecards
       recompute exactly from their own rows.
 - [ ] **Publish artifact-backed headline numbers** — the machinery above is
-      landed; the runs are not. Outstanding: (a) a full 250-cell NIAH package
-      committed and verifying, so `250/250` stops being a test-suite result and
-      becomes an artifact-backed one (`benchmarks/STATUS.md` records that gap;
-      `EVIDENCE.md` rows 1-3 no longer cite artifacts that never existed);
+      landed. Part (a) is done: the full 250-cell NIAH package is committed
+      (b36ff3a9) and verifies (`make repro-verify`, CI), so `250/250` is
+      artifact-backed (`tests/test_niah_full_package.py`; `benchmarks/STATUS.md`
+      updated). Outstanding:
       (b) a LoCoMo repro package — **not covered**: LoCoMo scores through an
       external judge LLM, so it needs a judge-response artifact and a
       judge-pinning story of its own before its rows can be recomputed offline;

@@ -85,6 +85,10 @@ All notable changes to MIND-Mem are documented in this file.
   addendum upweight is an explicit weight recorded in `train_weights.json`
   beside the adapter, not 32 copied rows (`tests/test_sft_weights.py`,
   `tests/test_sft_data.py`).
+- `tests/test_niah_full_package.py` ties the 250/250 NIAH figure to the
+  committed full-matrix package `benchmarks/repro/niah/`: every cell exactly
+  once, a clean full run with none killed or excluded, verifying from its raw
+  rows, with the fingerprint `EVIDENCE.md` row 1 publishes.
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
@@ -179,6 +183,8 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `benchmarks/STATUS.md` and `benchmarks/NIAH.md` still said no full-matrix
+  NIAH package was committed; both now point to `benchmarks/repro/niah/`.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
