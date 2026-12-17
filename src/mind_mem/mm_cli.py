@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
+from mind_mem.mm_cli_receipt_identity import register as _register_receipt_identity
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 
 # ---------------------------------------------------------------------------
@@ -5972,10 +5973,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_export.set_defaults(func=_cmd_export)
 
     # receipt — local RE.1 snapshot export and offline RE.2 verification
-    p_receipt = sub.add_parser(
-        "receipt",
-        help="Capture and verify bounded local served-ledger evidence.",
-    )
+    p_receipt = sub.add_parser("receipt", help="Capture and verify bounded local served-ledger evidence.")
     rsub = p_receipt.add_subparsers(dest="receipt_cmd", required=True)
     r_export = rsub.add_parser(
         "export",
@@ -6005,6 +6003,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional independently retained manifest digest; mismatch is integrity_failed.",
     )
     r_verify.set_defaults(func=_cmd_receipt_verify)
+    _register_receipt_identity(rsub, _workspace)  # identity verbs (RE.1 lifecycle), in their own module
 
     p_recompact = sub.add_parser(
         "recompact",

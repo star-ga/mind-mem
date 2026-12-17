@@ -217,10 +217,10 @@ Two records with the same occurrence key and different row hashes are a conflict
 not two billable occurrences. A redelivery of the same verified occurrence is
 idempotent. A new retrieval with the same answer and a new sequence is distinct.
 
-`issuer_id` is an authenticated, scoped issuer identity, not an arbitrary claimed
-name. `ledger_id` identifies a provisioned append history, never a filesystem
-path, hostname, query hash or current chain head. Its lifecycle MUST be specified
-and tested before portable occurrence identity is enabled:
+`issuer_id` is an authenticated, scoped issuer identity, not a claimed name; the local profile has none (null, reported `unauthenticated-local`).
+`ledger_id` identifies a provisioned append history, never a filesystem path,
+hostname, query hash or chain head. Its lifecycle is frozen in
+`retrieval-receipt-identity-v1.json` (vectors beside it) and tested:
 
 - A restart or exclusive move preserves the identity and history.
 - A read-only replica can export the same occurrences; it cannot mint new ones.

@@ -27,6 +27,16 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Receipt identity (RE.1): `mind_mem.receipt_identity` keeps a ledger identity
+  record beside the served ledger, with a random `ledger_id` minted only by an
+  operator's provision or fork, and the occurrence digest over
+  `(issuer_id, ledger_id, seq)` bound to the row hash. A restart keeps the
+  lineage; a copied file is refused until the operator records a move, a
+  read-only replica or a fork; a shortened or rewritten history is refused.
+  The decisions, vectors and the serving-path inventory are frozen under
+  `docs/specs/retrieval-receipt-identity-v1.json` and
+  `retrieval-receipt-coverage-v1.json`. No issuer key exists, so trust is
+  reported as `unauthenticated-local`. Nothing reads it for ranking.
 - RA.1 counters, default off: `access_counters.enabled` in `mind-mem.json`
   turns on a stored `returned_count` beside the unchanged `access_count`, and a
   `used_count` that counts each `success` report bound to a validated served

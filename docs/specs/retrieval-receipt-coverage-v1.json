@@ -1,0 +1,48 @@
+{
+ "schema": "mind-mem/retrieval-receipt-coverage/1",
+ "$comment": "The complete serving-path inventory of the receipt contract. Each module that reaches the recall engine, and each registered content tool, with what the served ledger records for it. A test holds this file equal to the swept surface, so neither can change alone.",
+ "roles": {
+  "entry": "the one recall entry; every attested serve passes through it and appends one ledger row",
+  "door": "serves an answer through the entry; attested by the row the entry writes",
+  "leg": "called from inside a recall already underway; the entry suppresses its row because nobody was handed that set",
+  "unattested": "reaches the engine directly and serves without a row; an open item, never a permission"
+ },
+ "modules": {
+  "mind_mem.abstention_eval": "door",
+  "mind_mem.axis_recall": "door",
+  "mind_mem.bench.ab_arms": "door",
+  "mind_mem.bench.eval_adapters": "door",
+  "mind_mem.chat_memory": "door",
+  "mind_mem.contradiction_detector": "door",
+  "mind_mem.http_transport": "door",
+  "mind_mem.hybrid_recall": "leg",
+  "mind_mem.mcp.resources": "door",
+  "mind_mem.mcp.tools.guardrails": "door",
+  "mind_mem.mcp.tools.recall": "door",
+  "mind_mem.mm_cli": "door",
+  "mind_mem.recall": "entry",
+  "mind_mem.sqlite_index": "leg",
+  "mind_mem.v4.cognitive_kernel": "unattested",
+  "mind_mem.walkthrough": "unattested"
+ },
+ "engine_served_tools": [
+  "agent_inject",
+  "chat_with_memory",
+  "hybrid_search",
+  "pack_recall_budget",
+  "prefetch",
+  "recall",
+  "recall_with_axis",
+  "recall_with_guardrails",
+  "recall_with_persona"
+ ],
+ "store_served_tools": {
+  "tools": [
+   "category_summary",
+   "export_memory",
+   "get_block"
+  ],
+  "record": "none yet: they return stored block content without running the engine, so no recall row exists for them; an open item of the serving-path inventory"
+ },
+ "receipt_reach": "a receipt proves only rows the ledger holds: engine-served tools and doors through the entry. It proves nothing about unattested modules or store-served tools, and a verifier must not read its absence of rows as proof that nothing was served there."
+}

@@ -1677,6 +1677,85 @@ Example:
 mm receipt verify --input receipt.json
 ```
 
+### mm receipt identity provision
+
+Mint the ledger id for this ledger file (once).
+
+```text
+mm receipt identity provision [--tenant TENANT]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--tenant` | Optional tenant the identity serves. |
+
+Example:
+
+```bash
+mm receipt identity provision
+```
+
+### mm receipt identity show
+
+Print the identity and its continuity verdict; exit 1 unless continuous or replica.
+
+```text
+mm receipt identity show
+```
+
+Example:
+
+```bash
+mm receipt identity show
+```
+
+### mm receipt identity move
+
+Record an exclusive move of the writer to this file (same ledger id).
+
+```text
+mm receipt identity move
+```
+
+Example:
+
+```bash
+mm receipt identity move
+```
+
+### mm receipt identity replica
+
+Mark this copy a read-only replica at its current row count.
+
+```text
+mm receipt identity replica
+```
+
+Example:
+
+```bash
+mm receipt identity replica
+```
+
+### mm receipt identity fork
+
+Mint a new ledger id that names the old one as predecessor.
+
+```text
+mm receipt identity fork [--tenant TENANT] [--reason {fork,recovery}]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--tenant` | Optional tenant the identity serves. |
+| `--reason` | Why the lineage forks. Choices: `fork`, `recovery`. |
+
+Example:
+
+```bash
+mm receipt identity fork --reason recovery
+```
+
 ## mm recompact
 
 Build a bounded similarity-cluster recompaction proposal (dry-run by default).

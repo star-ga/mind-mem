@@ -24,6 +24,26 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/receipt_identity.py::_write::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ledger identity record beside the served ledger (receipt evidence metadata, not a corpus record)"
+ },
+ "src/mind_mem/receipt_identity.py::_write::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ledger identity record beside the served ledger (receipt evidence metadata, not a corpus record)"
+ },
+ "src/mind_mem/receipt_identity.py::_write::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ledger identity record beside the served ledger (receipt evidence metadata, not a corpus record)"
+ },
+ "src/mind_mem/receipt_identity.py::_write::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ledger identity record beside the served ledger (receipt evidence metadata, not a corpus record)"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

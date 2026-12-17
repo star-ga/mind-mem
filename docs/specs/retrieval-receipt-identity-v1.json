@@ -1,0 +1,196 @@
+{
+ "$comment": "Ledger identity and occurrence decisions of the retrieval receipt contract, section 4.1. Read with retrieval-receipt-identity-vectors.json.",
+ "identity_record": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mind-mem ledger identity record (.mind-mem-ledger/identity.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+   "schema",
+   "ledger_id",
+   "role",
+   "tenant",
+   "issuer",
+   "provisioned_at_seq",
+   "predecessor",
+   "epochs",
+   "replica_of_seq"
+  ],
+  "properties": {
+   "schema": {
+    "const": "mind-mem/ledger-identity/1"
+   },
+   "ledger_id": {
+    "type": "string",
+    "pattern": "^[0-9a-f]{32}$"
+   },
+   "role": {
+    "enum": [
+     "writer",
+     "replica"
+    ]
+   },
+   "tenant": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "issuer": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "trust"
+    ],
+    "properties": {
+     "id": {
+      "type": "null"
+     },
+     "trust": {
+      "const": "unauthenticated-local"
+     }
+    }
+   },
+   "provisioned_at_seq": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "predecessor": {
+    "oneOf": [
+     {
+      "type": "null"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "ledger_id",
+       "at_seq",
+       "anchor_row_hash",
+       "reason"
+      ],
+      "properties": {
+       "ledger_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
+       },
+       "at_seq": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "anchor_row_hash": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       },
+       "reason": {
+        "enum": [
+         "fork",
+         "recovery"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "epochs": {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": 256,
+    "items": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "from_seq",
+      "anchor_row_hash",
+      "binding"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "provisioned",
+        "forked",
+        "moved",
+        "replica"
+       ]
+      },
+      "from_seq": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "anchor_row_hash": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      },
+      "binding": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "device",
+        "inode"
+       ],
+       "properties": {
+        "device": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "inode": {
+         "type": "integer",
+         "minimum": 0
+        }
+       }
+      }
+     }
+    }
+   },
+   "replica_of_seq": {
+    "type": [
+     "integer",
+     "null"
+    ],
+    "minimum": 0
+   }
+  }
+ },
+ "decisions": {
+  "occurrence_key": {
+   "value": "(issuer_id, ledger_id, seq) bound to row_hash",
+   "reason": "seq alone repeats across ledgers and after a reset; the row hash binds the key to the recorded content"
+  },
+  "occurrence_tag": {
+   "value": "MM_OCCURRENCE_v1",
+   "reason": "domain separation from every other digest in the package"
+  },
+  "ledger_id": {
+   "value": "32 random lowercase hex characters, minted only by provision or fork",
+   "reason": "a copy must never mint the same id; minting is an explicit operator step"
+  },
+  "continuity": {
+   "value": "per epoch file binding (device, inode) and the row hash before the epoch",
+   "reason": "restart keeps the binding; a copy or move changes it and is refused until the operator records a move, a replica or a fork; a shortened or rewritten history is a sequence reset"
+  },
+  "replica": {
+   "value": "a read-only replica may export the rows it copied and never claims a row past its copy point",
+   "reason": "two writers can never share one ledger id"
+  },
+  "fork_and_recovery": {
+   "value": "a new ledger id that names its predecessor and the fork point",
+   "reason": "history before the fork stays the predecessor's; the new id claims none of it"
+  },
+  "late_provisioning": {
+   "value": "rows before provisioned_at_seq get no occurrence claim",
+   "reason": "provisioning later does not prove earlier history"
+  },
+  "issuer_trust": {
+   "value": "unauthenticated-local",
+   "reason": "no issuer key exists in the local profile; a verifier reports this and never a trusted issuer"
+  },
+  "disclosure": {
+   "value": "local-audit-v1 (audience local, full rows) or occurrence-digest-v1 (any audience, seq and digest only)",
+   "reason": "a wrong tenant, an external audience for full rows or an unknown profile is refused, never silently reduced"
+  }
+ }
+}

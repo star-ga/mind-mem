@@ -1,0 +1,64 @@
+{
+ "profile": "ledger-identity-v1",
+ "tag": "MM_OCCURRENCE_v1",
+ "formula": "sha256(tag || 0x00 || lp(issuer_id or \"\") || lp(ledger_id) || lp(decimal seq) || lp(row_hash)), lp(x) = decimal byte length of UTF-8 x, ':', x",
+ "occurrence_digest": [
+  {
+   "note": "null issuer, first row after genesis",
+   "issuer_id": null,
+   "ledger_id": "0123456789abcdef0123456789abcdef",
+   "seq": 0,
+   "row_hash": "3c5e6b5819b8e5933697d027ab37bfbac25feee9514b371cf87878d8a4d01bdb",
+   "digest": "afb87aca21042d8365b479bcb8472d08a74608abda45f5517800d84794f58245"
+  },
+  {
+   "note": "null issuer, later seq",
+   "issuer_id": null,
+   "ledger_id": "0123456789abcdef0123456789abcdef",
+   "seq": 41,
+   "row_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "digest": "d8a465b62e9dda2200de3a22c9d9298f959f0f0a24e5d30a89388ec961563017"
+  },
+  {
+   "note": "another ledger id, same seq and row hash",
+   "issuer_id": null,
+   "ledger_id": "fedcba9876543210fedcba9876543210",
+   "seq": 41,
+   "row_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "digest": "80598064537c37fff45a33e5ee331d09a1e2f731823afbd440c39e7f8dc82cd8"
+  },
+  {
+   "note": "a named issuer (reserved; local identities carry none)",
+   "issuer_id": "issuer:example",
+   "ledger_id": "0123456789abcdef0123456789abcdef",
+   "seq": 41,
+   "row_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "digest": "d28ce8cf65abb27d27cd3828ede039518096a78f4777d0c1166fae8789a4805b"
+  },
+  {
+   "note": "length prefixes keep seq 1 / ledger id boundary unambiguous",
+   "issuer_id": null,
+   "ledger_id": "0123456789abcdef0123456789abcdef",
+   "seq": 1,
+   "row_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "digest": "3e0f9d2883d5a8627f4b21ff75c47cceb0877d23d3d18bef455f90035e2a317b"
+  }
+ ],
+ "conflict": {
+  "description": "Same (ledger_id, seq), different row hash: two receipts that disagree about one occurrence. A compare reports a conflict (RE-A2).",
+  "first": {
+   "issuer_id": null,
+   "ledger_id": "0123456789abcdef0123456789abcdef",
+   "seq": 5,
+   "row_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "digest": "52451226d084b7411868247408a013404079c0d1b0333be47e6aee0aeee48aa9"
+  },
+  "second": {
+   "issuer_id": null,
+   "ledger_id": "0123456789abcdef0123456789abcdef",
+   "seq": 5,
+   "row_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+   "digest": "6066b2406fbcc05fbba70491c30cfd0336ce1b3b6c03efffd0ca021254e3a99d"
+  }
+ }
+}
