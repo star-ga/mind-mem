@@ -354,6 +354,8 @@ def cli_refusal(answer: str, cause: str, ws: str | None) -> str | None:
         return "exit status 0"
     if "Traceback (most recent call last)" in got["err"]:
         return "a traceback, not the refusal of the door"
+    if got["out"].strip():  # the door refuses before the body: no banner, path or partial answer goes out first
+        return f"output on stdout before the refusal: {got['out'].strip()[:120]!r}"
     lines = [line for line in got["err"].splitlines() if line.startswith("ERROR:") and f"cause: {cause}" in line]
     if not lines:
         return "no ERROR: line with the cause on stderr"
