@@ -14,6 +14,8 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+from .namespace_floor_observer import observe_floor_stage
+
 REACHABILITY_SEARCHABLE = "searchable"
 REACHABILITY_DIRECT_ONLY = "direct-only"
 REACHABILITY_ALWAYS_INJECTED = "always-injected"
@@ -212,10 +214,8 @@ def namespace_search_allowed(path: object, config: Mapping[str, Any] | None) -> 
 
 def filter_search_hits(hits: list[dict[str, Any]], config: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     """Remove direct-only/always-injected namespaces and apply declared floors."""
-    # Preserve the historical unconfigured pipeline byte-for-byte.  In
-    # particular, do not require backend source metadata or add marker keys
-    # unless a namespace declaration actually opts into this surface.
-    if not _properties(config):
+    observe_floor_stage(hits)  # a no-op unless a floor calibration is observing (M3)
+    if not _properties(config):  # unconfigured stays byte-for-byte historical: no source metadata, no marker keys
         return hits
     out: list[dict[str, Any]] = []
     global_floor = _global_floor(config)

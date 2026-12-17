@@ -104,6 +104,7 @@ EXAMPLES: dict[str, str] = {
     "export": "mm export --policy redacted --format jsonl --out bundle.jsonl",
     "receipt export": "mm receipt export --out receipt.json",
     "receipt verify": "mm receipt verify --input receipt.json",
+    "namespace-floors calibrate": "mm namespace-floors calibrate --labels labels.json",
     "recompact": "mm recompact D-20261005-001 --limit 5",
     "compliance detectors": "mm compliance detectors",
     "compliance scan": 'mm compliance scan --text "contact alice@example.com"',

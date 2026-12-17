@@ -123,6 +123,10 @@ ROLES: dict[str, str] = {
     # discarded; recording eighty candidate sets nobody was handed would put
     # noise in the ledger the outcome join reads.
     "mind_mem.abstention_eval": DOOR,
+    # The same shape: ``namespace_floor_calibration`` scores labelled queries on a
+    # disposable workspace copy through the entry under ``serving_scope()`` and
+    # reads the floor-stage scores; nothing it ranks is handed to anyone.
+    "mind_mem.namespace_floor_calibration": DOOR,
     # Legs: reached only from inside a recall that is already underway.
     "mind_mem.hybrid_recall": LEG,
     "mind_mem.sqlite_index": LEG,

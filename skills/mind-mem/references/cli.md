@@ -33,6 +33,7 @@ Conventions that hold for every command:
 | [`mm wal-status`](#mm-wal-status) | Show pending entries |
 | [`mm wal-resolve`](#mm-wal-resolve) | Settle one refused WAL entry |
 | [`mm apply-undo`](#mm-apply-undo) | Retry the pending undo of a failed apply |
+| [`mm namespace-floors`](#mm-namespace-floors) | Measure per-namespace score gaps and propose evidence-backed floors. |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
@@ -345,6 +346,32 @@ Example:
 
 ```bash
 mm apply-undo . <snapshot-id>
+```
+
+## mm namespace-floors
+
+Measure per-namespace score gaps and propose evidence-backed floors.
+
+### mm namespace-floors calibrate
+
+Print a calibration report and a proposed declaration; writes nothing.
+
+```text
+mm namespace-floors calibrate --labels LABELS [--limit LIMIT] [--required-ratio REQUIRED_RATIO] [--min-samples MIN_SAMPLES] [--scoring-instant SCORING_INSTANT]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--labels` | (required) JSON {"queries": [{"query": str, "relevant": [ids]}]}. |
+| `--limit` | Recall limit per query (default 50). |
+| `--required-ratio` | Lowest correct score over highest noise. |
+| `--min-samples` | Correct hits and noise scores needed per namespace. |
+| `--scoring-instant` | UTC date to score against (default today). |
+
+Example:
+
+```bash
+mm namespace-floors calibrate --labels labels.json
 ```
 
 ## mm status

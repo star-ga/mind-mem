@@ -24,6 +24,11 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/namespace_floor_calibration.py::_copy_workspace::shutil.copytree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a disposable copy of the workspace in a temporary directory for namespace floor calibration (the source workspace is only read)"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

@@ -3846,7 +3846,7 @@ mislabelled eval set still produces confident numbers.
   a real PostgreSQL control. These tests now assert reachability alongside ACLs;
   a complete hosted deployment matrix remains open.
 
-- [~] **M3 — Per-namespace relevance floors.** The current candidate accepts and applies declared per-namespace floors, but numeric calibration remains open. A single similarity threshold
+- [~] **M3 — Per-namespace relevance floors.** The current candidate accepts and applies declared per-namespace floors. `mm namespace-floors calibrate --labels FILE` (`src/mind_mem/namespace_floor_calibration.py`, `tests/test_namespace_floor_calibration.py`) measures, on a disposable copy of the workspace, the score every candidate has at the floor stage, and proposes a numeric floor with structured evidence only when the lowest labelled-correct score sits at least `--required-ratio` (default 10) times above the highest noise score; it writes nothing, so recall is unchanged until an operator adopts the proposal. **Remaining:** a floor measured on a real labelled query set. A single similarity threshold
   across differently-shaped namespaces is wrong in both directions. An unbounded,
   mostly-irrelevant corpus needs a floor to suppress noise; a small bounded
   per-entity record needs *no* floor, because a floor drops the one durable fact

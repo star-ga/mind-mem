@@ -27,6 +27,13 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- `mm namespace-floors calibrate --labels FILE` measures per-namespace score
+  gaps on a disposable copy of the workspace and proposes a numeric floor, with
+  structured evidence, only when the lowest labelled-correct score is at least
+  `--required-ratio` (default 10) times the highest noise score. It writes no
+  configuration and leaves the workspace, its served ledger and its access
+  metadata untouched. Scores are read at the floor stage through a read-only
+  observer that is a no-op unless a calibration binds it.
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
