@@ -233,3 +233,13 @@ def test_the_stamp_of_a_retire_names_only_its_class() -> None:
     plan = ErasePlan(frozenset({POOL[0]}), RETIRE, {POOL[1]: "field:DerivedFrom"})
     assert plan.stamp({"door": "gc", "closure_ids": ["x"]}) == {"door": "gc", "delete_class": RETIRE}
     assert plan.stamp(None) == {"delete_class": RETIRE}
+
+
+def test_the_entering_door_is_the_first_caller_outside_the_scope_modules() -> None:
+    from mind_mem.derivation_closure import entering_door
+
+    def door() -> object:
+        return entering_door()
+
+    assert entering_door() is test_the_entering_door_is_the_first_caller_outside_the_scope_modules.__code__
+    assert door() is door.__code__
