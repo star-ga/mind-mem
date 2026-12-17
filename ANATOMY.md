@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2013 | **Est. tokens:** ~5,681,034
-**Generated:** 2026-12-17 20:24 UTC
+**Files:** 2015 | **Est. tokens:** ~5,683,833
+**Generated:** 2026-12-17 20:43 UTC
 
 ## Token Budget Guide
 
@@ -87,7 +87,7 @@
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,541 |
 | `src/mind_mem/mcp/` | 3 | ~8,480 |
-| `src/mind_mem/mcp/infra/` | 9 | ~22,674 |
+| `src/mind_mem/mcp/infra/` | 9 | ~22,953 |
 | `src/mind_mem/mcp/tools/` | 28 | ~111,567 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 956 | ~2,658,396 |
+| `tests/` | 958 | ~2,660,916 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1006,9 +1006,9 @@
 - `constants.py` (~98 tok, small) — MCP-surface-wide constants shared by the infra submodules.
 - `http_auth.py` (~2293 tok, huge) — HTTP bearer-token authentication helpers for the MCP surface.
 - `__init__.py` (~838 tok, large) — MCP infrastructure compatibility exports, resolved only when requested.
-- `observability.py` (~3128 tok, huge) — Observability + DB-busy helpers for the MCP surface.
+- `observability.py` (~3143 tok, huge) — Observability + DB-busy helpers for the MCP surface.
 - `rate_limit.py` (~1147 tok, large) — Per-client sliding-window rate limiter for the MCP surface.
-- `workspace.py` (~2826 tok, huge) — Workspace resolution + path-safety helpers.
+- `workspace.py` (~3090 tok, huge) — Workspace resolution + path-safety helpers.
 ### `src/mind_mem/mcp/`
 
 - `__init__.py` (~215 tok, medium) — v3.2.0 §1.2 decomposition namespace — subpackage for MCP server modules.
@@ -1309,13 +1309,14 @@
 - `conftest.py` (~4624 tok, huge) — Shared test fixtures.
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
+- `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_f6_counts.py` (~2412 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_entries.py` (~3966 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_lists.py` (~2507 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_lists.py` (~3456 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~737 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_sweep.py` (~3986 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_sweep.py` (~4105 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
 
 - `ci_jobs_advisory_red.json` (~2657 tok, huge) — Keys: _provenance, workflow_runs, 90000000001
@@ -1613,11 +1614,12 @@
 - `test_embedding_augmentation_probe.py` (~1683 tok, huge) — M1 — the embed-vs-store exposure, measured rather than assumed.
 - `test_embed_fallback_error_provenance.py` (~880 tok, large) — Fallback diagnostics must preserve genuine loader and encoder failures."""
 - `test_embed_last_resort_is_cache_only.py` (~1235 tok, large) — The last-resort embedding fallback must not perform an unbounded download.
+- `test_encrypted_start_answers_without_store.py` (~782 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_blank_env.py` (~669 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_broad_handlers.py` (~703 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_placements.py` (~1711 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_entry_sweep.py` (~3400 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_entry_sweep.py` (~3602 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_good_run.py` (~2197 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3124 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_doors.py` (~3869 tok, huge) — # Copyright 2026 STARGA, Inc.

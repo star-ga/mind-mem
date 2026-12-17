@@ -130,11 +130,11 @@ def templates(tmp_path_factory):
     return get
 
 
-def run(entry: str, ws: str, staged: str, tmp_path) -> tuple[str, dict]:
+def run(entry: str, ws: str, staged: str, tmp_path, watch: set[str] | None = None) -> tuple[str, dict]:
     spec = ENTRIES[entry]
     kind = spec[0]
     if kind in NETWORK:
-        with pinned(ws) as seen:
+        with pinned(ws, watch) as seen:
             if kind == "mcp":
                 answer = call_mcp(spec[1], spec[2], ws, staged)
             elif kind == "rest":
@@ -146,7 +146,7 @@ def run(entry: str, ws: str, staged: str, tmp_path) -> tuple[str, dict]:
             else:
                 answer = call_http(spec[1], ws, staged)
         return answer, seen
-    return call_child(kind, spec[1], [fill(a, ws, staged) for a in spec[2]], ws, tmp_path)
+    return call_child(kind, spec[1], [fill(a, ws, staged) for a in spec[2]], ws, tmp_path, watch=watch)
 
 
 def _door(entry: str) -> str:
@@ -201,7 +201,9 @@ def test_on_the_plain_twin_each_entry_reaches_store_work_and_the_sweep_runs_each
     reached: dict[str, bool] = {}
     rows: Counter[str] = Counter()
     jobs: list[tuple[str, str, object]] = []
+    home = str(tmp_path_factory.mktemp("home"))  # the host HOME holds no file that an entry reads (transcripts, client configs)
     with pytest.MonkeyPatch.context() as mp:  # the plain twin with the good passphrase: plaintext files, a store that starts
+        mp.setenv("HOME", home)
         for entry in ENTRIES:
             if entry in _SKIP:
                 continue
@@ -212,23 +214,33 @@ def test_on_the_plain_twin_each_entry_reaches_store_work_and_the_sweep_runs_each
                 continue
             _answer, seen = run(entry, ws, template["staged"], tmp_path)
             reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
-            rows.update(seen.get("readers", []))
+            rows.update(_rows_of(seen))
 
         def child(job: tuple[str, str, object]) -> tuple[str, dict]:
             entry, ws, tmp = job
             kind, target, argv = ENTRIES[entry]
             return entry, call_child(
-                kind, target, [fill(a, ws, template["staged"]) for a in argv], ws, tmp, env={"MIND_MEM_WORKSPACE": ws}
+                kind, target, [fill(a, ws, template["staged"]) for a in argv], ws, tmp, env={"MIND_MEM_WORKSPACE": ws, "HOME": home}
             )[1]
 
         with ThreadPoolExecutor(4) as pool:  # each child has its own workspace, record files and MIND_MEM_WORKSPACE
             for entry, seen in pool.map(child, jobs):
                 reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
-                rows.update(seen.get("readers", []))
+                rows.update(_rows_of(seen))
+    if os.environ.get("F6_RECORD_REACH"):
+        with open(os.environ["F6_RECORD_REACH"], "w", encoding="utf-8") as fh:
+            fh.write("\n".join(sorted(rows)))
     unreached = sorted(e for e, ok in reached.items() if not ok and e.split("#")[0] not in NO_STORE_WORK)
     assert unreached == [], f"entries with no store work on the plain twin and not on the list: {unreached}"
     missing = sorted(r for r in READER_ROWS if r not in rows and r not in NO_ENTRY_PATH)
     assert missing == [], f"reader rows that no entry reaches and that are not listed: {missing}"
+    stale = sorted(r for r in NO_ENTRY_PATH if r in rows)
+    assert stale == [], f"rows listed as having no entry path that an entry reaches: {stale}"
+
+
+def _rows_of(seen: dict) -> set[str]:
+    """The rows a run reached: each frame that started the seam, and the reader frame of each corpus open."""
+    return {*seen.get("readers", []), *(f for _p, f in seen["opens"]), *(e[2] for e in seen.get("events", []) if e[0] == "start")}
 
 
 def test_the_lists_name_only_registered_entries_and_the_registries_are_full() -> None:

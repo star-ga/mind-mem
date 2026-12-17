@@ -42,6 +42,14 @@ ANSWERS_WITHOUT_STORE: dict[str, str] = {
     "sub:mm mic inspect": _NO_WS,
 }
 
+#: The closed class of each entry of the list: 1 takes no workspace (measured: it opens no file under the
+#: workspace root), 2 is an operator entry (the key tools, liveness, metrics, key-store and sign-in routes, the migration).
+_CLASS_2 = ("mcp:encrypt_file", "mcp:decrypt_file", "rest:GET /v1/health", "grpc:health", "rest:GET /v1/metrics")
+_CLASS_2 += ("rest:POST /v1/auth/oidc/callback",)
+ANSWER_CLASS: dict[str, int] = {
+    e: 2 if e in _CLASS_2 or "api_keys" in e or "migrate" in e or "schema_version" in e else 1 for e in ANSWERS_WITHOUT_STORE
+}
+
 #: Entries with no store work on the plain twin with any argument set of the sweep (measured), with the reason.
 NO_STORE_WORK: dict[str, str] = {entry: reason for entry, reason in ANSWERS_WITHOUT_STORE.items()}
 
@@ -112,46 +120,100 @@ READER_ROWS: dict[str, str] = {
     "validity_gate.py:_load_contradicted_party_ids": "S",
 }
 
-#: Reader rows that no entry of the sweep reaches on the plain twin (measured): "no current entry path".
-_UNREACHED = "not reached by the argument sets of this sweep (measured on the plain twin); not shown to be unreachable"
-NO_ENTRY_PATH: dict[str, str] = {
-    "apply_engine.py:_live_block_ids": _UNREACHED,
-    "apply_engine.py:_op_supersede_decision": _UNREACHED,
-    "apply_engine.py:_staged_supersede_of": _UNREACHED,
-    "apply_engine.py:rewind_snapshot": _UNREACHED,
-    "apply_engine.py:stage_supersede_decision": _UNREACHED,
-    "apply_undo.py:_commit_point": _UNREACHED,
-    "backup_restore.py:_live_block_ids": _UNREACHED,
-    "closed_slots.py:_proposal_blocks": _UNREACHED,
-    "conflict_resolver.py:_load_consensus_votes": _UNREACHED,
-    "content_lifecycle.py:_identity_blocks": _UNREACHED,
-    "drift_detector.py:_load_blocks": _UNREACHED,
-    "entity_prefetch.py:_load_entity_blocks": _UNREACHED,
-    "entity_prefetch.py:prefetch_entity_blocks": _UNREACHED,
-    "graph_ingest.py:_relation_signal_entries": _UNREACHED,
-    "guardrails.py:load_guardrails": _UNREACHED,
-    "hybrid_recall.py:_load_corpus_if_needed": _UNREACHED,
-    "hybrid_recall.py:_maybe_graph_expand": _UNREACHED,
-    "hybrid_recall.py:_maybe_kg_expand": _UNREACHED,
-    "importers/engine.py:_existing_import_ids": _UNREACHED,
-    "importers/quarantine.py:quarantined_import_ids": _UNREACHED,
-    "intel_scan.py:_generate_proposals": _UNREACHED,
-    "lint.py:lint": _UNREACHED,
-    "mcp/resources.py:_admitted_corpus": _UNREACHED,
-    "mcp/resources.py:get_health": _UNREACHED,
-    "mcp/tools/governance.py:scan": _UNREACHED,
-    "mcp/tools/memory_ops.py:_read_direct_source": _UNREACHED,
-    "mcp/tools/memory_ops.py:index_stats": _UNREACHED,
-    "mcp/tools/memory_ops.py:memory_health": _UNREACHED,
-    "mrs.py:collect_corpus_counts": _UNREACHED,
-    "namespace_retrieval.py:admitted_namespace_blocks": _UNREACHED,
-    "namespace_retrieval.py:always_injected_hits": _UNREACHED,
-    "namespaces.py:get_facts": _UNREACHED,
-    "recall_vector.py:index": _UNREACHED,
-    "recall_vector.py:rebuild_index": _UNREACHED,
-    "session_summarizer.py:write_summary": _UNREACHED,
-    "validate_py.py:__init__": _UNREACHED,
-    "validity_gate.py:_load_contradicted_party_ids": _UNREACHED,
+_INDEX_CALLERS = (
+    "answer_facts.py:event_date",
+    "bench/eval_adapters.py:_build_vector_index",
+    "fact_slots.py:_full_dates",
+    "llm_extractor.py:validate_extraction_output",
+    "mic_map.py:validate",
+    "mind_ffi.py:top_k_mask_py",
+    "recall_vector.py:main",
+    "tenant_kms.py:_from_raw_legacy_colon",
+    "v4/flag_registry.py:_derived_probes",
+)
+#: Reader rows that no entry of the sweep reaches on the plain twin (measured): "no current entry path". Each row carries the
+#: result of the caller search (``tests/_f6_callers.py``, AST by name; a test keeps it equal) and the argument, flag or state that
+#: guards the path from an entry. "OPEN" marks a row whose guard is not named yet. Each row has its direct-call refusal test.
+_NOT_SEEN = "OPEN: an entry of the sweep calls a caller, but the measurement does not see the row; the guard is not named"
+NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
+    "apply_engine.py:_live_block_ids": (
+        ("apply_engine.py:rewind_snapshot", "backup_restore.py:restore_workspace"),
+        "a snapshot rewind (no caller), or restore with force",
+    ),
+    "apply_engine.py:_op_supersede_decision": (
+        ("apply_engine.py:execute_op",),
+        "an apply of a proposal that holds a supersede_decision op",
+    ),
+    "apply_engine.py:_staged_supersede_of": (("apply_engine.py:stage_supersede_decision",), "propose_update with a supersedes argument"),
+    "apply_engine.py:rewind_snapshot": ((), "no caller by name in the package"),
+    "apply_engine.py:stage_supersede_decision": (
+        ("mcp/tools/governance.py:_stage_supersede",),
+        "propose_update with a supersedes argument",
+    ),
+    "apply_undo.py:_commit_point": (
+        ("apply_undo.py:_replay_one",),
+        "an undo journal that is not committed (a crash between the write and the commit)",
+    ),
+    "backup_restore.py:_live_block_ids": (("apply_engine.py:rewind_snapshot", "backup_restore.py:restore_workspace"), "restore with force"),
+    "closed_slots.py:_proposal_blocks": (("closed_slots.py:_pending_slot_proposal",), "propose_slot_update with its proposal file present"),
+    "conflict_resolver.py:_load_consensus_votes": (("conflict_resolver.py:resolve_contradictions",), "the consensus config flag (enabled)"),
+    "entity_prefetch.py:_load_entity_blocks": (
+        ("entity_prefetch.py:prefetch_entity_blocks",),
+        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
+    ),
+    "entity_prefetch.py:prefetch_entity_blocks": (
+        ("hybrid_recall.py:_maybe_entity_prefetch",),
+        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
+    ),
+    "graph_ingest.py:_relation_signal_entries": (
+        ("graph_ingest.py:_relation_signal_blocks", "graph_ingest.py:approve_relation_signals"),
+        _NOT_SEEN,
+    ),
+    "guardrails.py:load_guardrails": (("guardrail_surface.py:guardrail_hits",), _NOT_SEEN),
+    "hybrid_recall.py:_load_corpus_if_needed": (
+        ("hybrid_recall.py:_search",),
+        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
+    ),
+    "hybrid_recall.py:_maybe_graph_expand": (
+        ("hybrid_recall.py:_search",),
+        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
+    ),
+    "hybrid_recall.py:_maybe_kg_expand": (
+        ("hybrid_recall.py:_search",),
+        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
+    ),
+    "importers/engine.py:_existing_import_ids": (("importers/engine.py:run_import",), "mm import with an endpoint (a network import)"),
+    "importers/quarantine.py:quarantined_import_ids": (
+        ("importers/quarantine.py:propose_import_release",),
+        "its caller has no caller by name",
+    ),
+    "intel_scan.py:_generate_proposals": (("intel_scan.py:generate_proposals",), _NOT_SEEN),
+    "lint.py:lint": (("lint.py:find_finding", "lint_autofix.py:lint_autofix", "mm_cli.py:_cmd_lint"), _NOT_SEEN),
+    "mcp/tools/memory_ops.py:_read_direct_source": (
+        ("mcp/tools/memory_ops.py:_resolve_block_for_read", "mcp/tools/memory_ops.py:_resolve_block_in_namespace"),
+        _NOT_SEEN,
+    ),
+    "mcp/tools/memory_ops.py:index_stats": ((), "an MCP tool, registered by the server (no caller by name); " + _NOT_SEEN),
+    "mcp/tools/memory_ops.py:memory_health": ((), "an MCP tool, registered by the server (no caller by name); " + _NOT_SEEN),
+    "mrs.py:collect_corpus_counts": (("mrs.py:workspace_mrs_report",), _NOT_SEEN),
+    "namespace_retrieval.py:always_injected_hits": (
+        ("mcp/tools/recall.py:pack_recall_budget",),
+        "a namespace config with always-injected folders",
+    ),
+    "namespaces.py:get_facts": ((), "no caller by name in the package"),
+    "recall_vector.py:index": (
+        _INDEX_CALLERS,
+        "python -m mind_mem.recall_vector (each other caller calls another function named index)",
+    ),
+    "recall_vector.py:rebuild_index": (("mcp/tools/memory_ops.py:reindex",), "reindex with include_vectors"),
+    "session_summarizer.py:write_summary": (
+        ("bootstrap_corpus.py:_phase_transcripts", "bootstrap_corpus.py:_write_summary_admitted", "session_summarizer.py:main"),
+        "a transcript file to summarise",
+    ),
+    "validity_gate.py:_load_contradicted_party_ids": (
+        ("retrieval_graph.py:feedback_quality_credit", "validity_gate.py:apply_validity_gate"),
+        "a recall with hits on the validity gate path",
+    ),
 }
 
 #: The first ``src/mind_mem`` frame of each open of a corpus file outside the stores and the seam, with the good passphrase.

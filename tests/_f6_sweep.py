@@ -114,12 +114,13 @@ def _install_wrappers() -> None:
 
 
 @contextlib.contextmanager
-def pinned(ws: str):
-    """Record the run-time pins for one in-process call on *ws*."""
+def pinned(ws: str, watch: set[str] | None = None):
+    """Record the run-time pins for one in-process call on *ws* (*watch*: the files whose opens count; default the set)."""
     _install_wrappers()
     from mind_mem.sqlite_index import _db_path
 
-    _PIN.update(watch=watched(ws), index=os.path.realpath(_db_path(ws)), opens=[], built=[], readers=[], kdf=0, stores=[], events=[])
+    files = watched(ws) if watch is None else watch
+    _PIN.update(watch=files, index=os.path.realpath(_db_path(ws)), opens=[], built=[], readers=[], kdf=0, stores=[], events=[])
     seen: dict[str, Any] = {}
     try:
         yield seen
@@ -128,6 +129,11 @@ def pinned(ws: str):
         seen["events"] = list(_PIN["events"])
         seen["stores"] = list(_PIN["stores"])  # weak references: the caller collects, then each must be dead
         _PIN["watch"] = set()
+
+
+def everything(ws: str) -> set[str]:
+    """Every file under the workspace root (the watch of an entry that must open no file there)."""
+    return {os.path.realpath(os.path.join(root, name)) for root, _dirs, names in os.walk(ws) for name in names}
 
 
 def snapshot(ws: str) -> dict[str, tuple[str, int, int]]:
@@ -290,13 +296,21 @@ else:
 
 
 def call_child(
-    kind: str, target: str, argv: list[str], ws: str, tmp_path, *, cwd: str | None = None, env: dict[str, str] | None = None
+    kind: str,
+    target: str,
+    argv: list[str],
+    ws: str,
+    tmp_path,
+    *,
+    cwd: str | None = None,
+    env: dict[str, str] | None = None,
+    watch: set[str] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Run one CLI entry in a child; *cwd* is its current folder (default: the workspace), and the environment is the caller's."""
     from mind_mem.sqlite_index import _db_path
 
     watch_file, out_file = tmp_path / "watch.json", tmp_path / "pins.json"
-    watch_file.write_text(json.dumps(sorted(watched(ws))), encoding="utf-8")
+    watch_file.write_text(json.dumps(sorted(watched(ws) if watch is None else watch)), encoding="utf-8")
     env = dict(
         os.environ, **(env or {}), F6_SRC=SRC, F6_WATCH=str(watch_file), F6_OUT=str(out_file), F6_INDEX=os.path.realpath(_db_path(ws))
     )
