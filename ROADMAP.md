@@ -316,7 +316,7 @@ witnessing and the broader transport/backend acceptance remain separate work.
       module. The product direction is pure MIND with one binary per platform;
       the generated specs in `sdk/spec/` stay the public contract. Not a deletion.
 - *(tracked below — see “OpenAPI + AsyncAPI specs” in the status section; listed twice, counted once)*
-- [ ] **Migration importers** — `mm import --from {chroma|mem0|letta} <dump.json>` **ships** (file-based subset: `src/mind_mem/importers/`, `IMP-` blocks in `memory/IMPORTED.md`, `imported:<system>` provenance, idempotent re-import). Qdrant now has an explicit bounded, read-only endpoint/collection scroll adapter that still lands quarantined; Pinecone and Weaviate remain deferred. The broader migration item stays open for those systems and complete endpoint acceptance.
+- [~] **Migration importers** — `mm import --from {chroma|mem0|letta} <dump.json>` **ships** (file-based subset: `src/mind_mem/importers/`, `IMP-` blocks in `memory/IMPORTED.md`, `imported:<system>` provenance, idempotent re-import). Qdrant, Pinecone and Weaviate now have explicit bounded, read-only endpoint/collection adapters that land quarantined (`mm import --from {qdrant|pinecone|weaviate} --endpoint URL --collection NAME`). Evidence: commit `100b4424`, `tests/test_importers_pinecone_weaviate.py` (loopback servers replaying the documented Pinecone 2025-04 list/fetch and Weaviate `/v1/objects` cursor shapes; fails on base `c194bdad`; planted controls seen red: dropped pagination token, redirect followed, dropped Weaviate cursor). Open: a run against a live Weaviate instance and a recorded Pinecone run.
 - [x] **Model-call token metering** — per-day token counter plus optional daily cap behind `mm usage`.
 
 ### Group RA — Retrieval accountability (proposed 2026-08-28; **revised after audit**, 5 items)
@@ -2684,7 +2684,7 @@ default story is two laptops talking to each other.
       the repository as reference clients and are not published to npm or as a Go
       module. The product direction is pure MIND with one binary per platform;
       the generated specs in `sdk/spec/` stay the public contract. Not a deletion.
-- [ ] **Migration importers from competing systems** — file-based subset implemented: `mm import --from {chroma|mem0|letta} <dump.json>`. Qdrant has a bounded explicit endpoint/collection scroll adapter; Pinecone and Weaviate remain deferred, and the complete endpoint-backed migration scope remains open.
+- [~] **Migration importers from competing systems** — file-based subset implemented: `mm import --from {chroma|mem0|letta} <dump.json>`. Qdrant, Pinecone and Weaviate have bounded explicit endpoint/collection adapters (commit `100b4424`, `tests/test_importers_pinecone_weaviate.py`). Open: live-service checks against Weaviate and Pinecone.
 
 ### F. Anti-patterns explicitly forbidden
 
