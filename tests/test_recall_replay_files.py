@@ -154,6 +154,7 @@ def test_federation_state_does_not_hold_the_sample(tmp_path, monkeypatch) -> Non
     ws = _quartz_workspace(tmp_path, {**FLAG_ON, "v4": {"federation": {"enabled": True}}})
     _record(ws)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)  # an explicit config path wins over the workspace file
     ensure_federation_schema(ws)
     surfaces = json.dumps([[c.__dict__ for c in list_conflicts(ws)], MemoryMesh().status()], default=str)
     assert TOKEN not in surfaces

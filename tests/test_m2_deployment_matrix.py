@@ -11,12 +11,8 @@ backend" sets it).  Without it they are reported as ``NOT_RUN`` skips, which
 is not a pass.  Run with ``-rs`` and read the reasons.
 
 Every cell asserts the INTENDED outcome (``intended``), as two tests: the
-direct get (``test_cell_direct``) and the search (``test_cell_search``).  A
-half that fails at this head for a named defect carries ``xfail(strict=True)``
-with the GAP label (``direct_gaps``, ``search_gaps``): the run reports it as
-xfailed, and closing the defect turns it into XPASS, which fails until the mark
-is dropped.  The mark sits only on the half that the defect breaks, so a
-regression in the other half stays red.  A direct get answers found, miss (the
+direct get (``test_cell_direct``) and the search (``test_cell_search``), with
+no expected-failure mark: a defect in either half is red.  A direct get answers found, miss (the
 door's explicit not-found: ``found: false``, REST 404) or error; a crash is
 never a miss.  The three gaps of the first build are closed: REST
 ``GET /v1/block/{id}`` takes the ``namespace`` selector, recall reads encrypted
@@ -68,16 +64,6 @@ def intended(door: str, caller: str, nsk: str) -> tuple[str, bool]:
     return "miss", False
 
 
-def direct_gaps(backend: str, door: str, caller: str, nsk: str) -> list[str]:
-    """The named defects that break the DIRECT GET of this cell at this head (none open)."""
-    return []
-
-
-def search_gaps(backend: str, door: str, caller: str, nsk: str) -> list[str]:
-    """The named defects that break the SEARCH of this cell at this head (none open)."""
-    return []
-
-
 def check_direct(probe: Probe, backend: str, door: str, caller: str, nsk: str) -> str:
     """Assert the direct get of one cell against the intended outcome; return the evidence line."""
     ns = NAMESPACES[nsk]
@@ -109,18 +95,16 @@ def check_search(probe: Probe, backend: str, door: str, caller: str, nsk: str) -
     )
 
 
-def _param(gaps_of: Callable, backend: str, door: str, nsk: str, caller: str, gap_caller: str | None = None) -> object:
-    gaps = gaps_of(backend, door, gap_caller or caller, nsk)
-    marks = [pytest.mark.xfail(strict=True, raises=AssertionError, reason="; ".join(gaps))] if gaps else []
-    return pytest.param(backend, door, nsk, caller, marks=marks, id=f"{backend}-{door}-{nsk}-{caller}")
+def _param(backend: str, door: str, nsk: str, caller: str) -> object:
+    return pytest.param(backend, door, nsk, caller, id=f"{backend}-{door}-{nsk}-{caller}")
 
 
-def _cells(gaps_of: Callable) -> list[object]:
-    return [_param(gaps_of, b, d, n, c) for b in BACKENDS for d in DOORS for n in NAMESPACES for c in CALLERS]
+def _cells() -> list[object]:
+    return [_param(b, d, n, c) for b in BACKENDS for d in DOORS for n in NAMESPACES for c in CALLERS]
 
 
-def _shipped_cells(gaps_of: Callable) -> list[object]:
-    return [_param(gaps_of, b, "mcp_http", n, c, SHIPPED_CALLERS[c]) for b in BACKENDS for n in NAMESPACES for c in SHIPPED_CALLERS]
+def _shipped_cells() -> list[object]:
+    return [_param(b, "mcp_http", n, c) for b in BACKENDS for n in NAMESPACES for c in SHIPPED_CALLERS]
 
 
 @pytest.fixture(scope="module", params=BACKENDS)
@@ -142,26 +126,26 @@ def deployment(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
 CELL_ARGS = ("deployment", "door", "nsk", "caller")
 
 
-@pytest.mark.parametrize(CELL_ARGS, _cells(direct_gaps), indirect=["deployment"])
+@pytest.mark.parametrize(CELL_ARGS, _cells(), indirect=["deployment"])
 def test_cell_direct(deployment: Deployment, door: str, nsk: str, caller: str) -> None:
     probe = PROBES[door](deployment, caller, NAMESPACES[nsk], "direct")
     print(check_direct(probe, deployment.backend, door, caller, nsk))
 
 
-@pytest.mark.parametrize(CELL_ARGS, _cells(search_gaps), indirect=["deployment"])
+@pytest.mark.parametrize(CELL_ARGS, _cells(), indirect=["deployment"])
 def test_cell_search(deployment: Deployment, door: str, nsk: str, caller: str) -> None:
     probe = PROBES[door](deployment, caller, NAMESPACES[nsk], "search")
     print(check_search(probe, deployment.backend, door, caller, nsk))
 
 
-@pytest.mark.parametrize(CELL_ARGS, _shipped_cells(direct_gaps), indirect=["deployment"])
+@pytest.mark.parametrize(CELL_ARGS, _shipped_cells(), indirect=["deployment"])
 def test_cell_shipped_mcp_http_direct(deployment: Deployment, door: str, nsk: str, caller: str) -> None:
     """MCP over HTTP with the token map the shipped server builds (``_build_http_auth_tokens``), not a test map."""
     probe = probe_mcp_http_shipped(deployment, caller, NAMESPACES[nsk], "direct")
     print(check_direct(probe, deployment.backend, door, SHIPPED_CALLERS[caller], nsk), f"credential={caller}")
 
 
-@pytest.mark.parametrize(CELL_ARGS, _shipped_cells(search_gaps), indirect=["deployment"])
+@pytest.mark.parametrize(CELL_ARGS, _shipped_cells(), indirect=["deployment"])
 def test_cell_shipped_mcp_http_search(deployment: Deployment, door: str, nsk: str, caller: str) -> None:
     probe = probe_mcp_http_shipped(deployment, caller, NAMESPACES[nsk], "search")
     print(check_search(probe, deployment.backend, door, SHIPPED_CALLERS[caller], nsk), f"credential={caller}")

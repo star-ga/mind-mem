@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2045 | **Est. tokens:** ~5,732,575
-**Generated:** 2026-12-17 08:04 UTC
+**Files:** 2045 | **Est. tokens:** ~5,732,351
+**Generated:** 2026-12-17 09:43 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 962 | ~2,662,474 |
+| `tests/` | 962 | ~2,662,250 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1816,7 +1816,7 @@
 - `test_locomo_suite.py` (~2743 tok, huge) — Tests for the LoCoMo recall harness (self-asserting adapters).
 - `test_longmemeval_full_run.py` (~1696 tok, huge) — The full-run driver must score the same pool the canonical harness does.
 - `test_m2_custom_namespace_direct_get.py` (~2256 tok, huge) — M2: direct reads and recall for explicitly declared custom roots."""
-- `test_m2_deployment_matrix.py` (~3881 tok, huge) — M2: the namespace-property round trip across every deployment form we ship.
+- `test_m2_deployment_matrix.py` (~3629 tok, huge) — M2: the namespace-property round trip across every deployment form we ship.
 - `test_m2_m3_namespace_contract.py` (~3147 tok, huge) — Source-bound M2/M3 namespace reachability and floor controls."""
 - `test_m4_closed_set_slots.py` (~5837 tok, huge) — M4 closed-set slots: declaration, staging, and governed supersession."""
 - `test_m5_enforcement_boundaries.py` (~2959 tok, huge) — M5 output enforcement controls for summaries and evidence scope."""
@@ -2057,7 +2057,7 @@
 - `test_recall_references.py` (~270 tok, medium) — Tests for reference-based recall."""
 - `test_recall_replaced_demotion_invariants.py` (~1917 tok, huge) — Dead-status demotion keeps every recall invariant it sits next to.
 - `test_recall_replay_doors.py` (~2654 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_recall_replay_files.py` (~2251 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_recall_replay_files.py` (~2279 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_replay_guards.py` (~1846 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_replay.py` (~1903 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_rerank_depth_and_score_contract.py` (~12176 tok, huge) — One score contract (F1) + rerank depth (F2).

@@ -51,9 +51,9 @@ def test_current_registered_surface_is_source_bound_and_complete(tmp_path: Path)
     records = _records(output)
     assert manifest["status"] == "PREPARATION_ONLY"
     assert manifest["independent_evaluation"] == "NOT_ESTABLISHED"
-    assert manifest["counts"] == {"families": 107, "records": 107, "registered_tools": 107}
-    assert len(records) == 107
-    assert len({record["family"] for record in records}) == 107
+    assert manifest["counts"] == {"families": 108, "records": 108, "registered_tools": 108}
+    assert len(records) == 108
+    assert len({record["family"] for record in records}) == 108
     assert all(record["status"] == "PREPARATION_ONLY" for record in records)
     assert all(record["provenance"]["source_sha256"] for record in records)
 
