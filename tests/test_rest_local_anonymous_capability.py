@@ -26,8 +26,9 @@ _AUTH_ENV = (
 
 @pytest.fixture(autouse=True)
 def clean_auth(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in _AUTH_ENV:
-        monkeypatch.delenv(name, raising=False)
+    for name in (*_AUTH_ENV, "MIND_MEM_WORKSPACE"):
+        monkeypatch.setenv(name, "")  # records the old value, so the teardown undoes what create_app and run publish
+        monkeypatch.delenv(name)
 
 
 @pytest.fixture

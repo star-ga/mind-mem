@@ -28,8 +28,9 @@ from mind_mem.api.rest import create_app  # noqa: E402
 
 
 @pytest.fixture()
-def client(tmp_path) -> TestClient:
+def client(tmp_path, monkeypatch) -> TestClient:
     """Build a REST TestClient with a temporary workspace."""
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))  # create_app publishes it; the teardown restores it
     app = create_app(workspace=str(tmp_path))
     return TestClient(app)
 

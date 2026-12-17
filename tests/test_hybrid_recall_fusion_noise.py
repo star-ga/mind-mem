@@ -109,7 +109,7 @@ def _healthy_vector(ids: list[str]):
 def test_fused_recall_discriminates(tmp_path, monkeypatch) -> None:
     ws = str(tmp_path)
     _seed_and_build(ws)
-    os.environ.setdefault("MIND_MEM_DISABLE_TELEMETRY", "1")
+    monkeypatch.setenv("MIND_MEM_DISABLE_TELEMETRY", "1")
 
     hb = HybridBackend(config={"vector_enabled": True, "rrf_k": _RRF_K, "bm25_weight": 1.0, "vector_weight": 1.0})
     # Force a healthy vector arm without a real embedder; DEC-1 is top in

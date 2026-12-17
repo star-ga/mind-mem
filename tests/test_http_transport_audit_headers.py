@@ -336,7 +336,7 @@ class TestLogContext:
             yield
         finally:
             _write(False)
-            os.environ["MIND_MEM_CONFIG"] = str(cfg)
+            monkeypatch.setenv("MIND_MEM_CONFIG", str(cfg))
             assert observability.sync_log_context() is False
             cfg.write_text(original, encoding="utf-8")
 

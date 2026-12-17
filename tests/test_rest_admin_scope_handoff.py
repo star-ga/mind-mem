@@ -35,6 +35,7 @@ def _proposal(label: str) -> dict[str, Any]:
 @pytest.fixture
 def configured_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     init(str(tmp_path))
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))  # create_app publishes it; the teardown restores it
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", _ADMIN)
     monkeypatch.setenv("MIND_MEM_TOKEN", _USER)
     monkeypatch.delenv("MIND_MEM_SCOPE", raising=False)

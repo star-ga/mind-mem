@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2045 | **Est. tokens:** ~5,732,351
-**Generated:** 2026-12-17 09:43 UTC
+**Files:** 2047 | **Est. tokens:** ~5,733,297
+**Generated:** 2026-12-17 11:36 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~77,619 |
+| `./` | 39 | ~78,147 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~16,063 |
 | `audits/` | 5 | ~23,699 |
@@ -95,8 +95,9 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 962 | ~2,662,250 |
+| `tests/` | 963 | ~2,662,537 |
 | `tests/fixtures/` | 9 | ~19,879 |
+| `tests/fixtures/env_leak_probe/` | 1 | ~91 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
 | `tests/fixtures/importers/agent_memory/memory/` | 1 | ~73 |
@@ -110,7 +111,7 @@
 | `tests/integration/` | 2 | ~1,982 |
 | `tests/red_team/` | 3 | ~806 |
 | `tests/red_team/transcripts/` | 1 | ~0 |
-| `tests/write_class/` | 8 | ~11,158 |
+| `tests/write_class/` | 8 | ~11,198 |
 | `train/` | 37 | ~89,611 |
 | `web/` | 6 | ~1,759 |
 | `web/app/` | 2 | ~1,204 |
@@ -126,7 +127,7 @@
 
 - `AGENTS.md` (~30 tok, tiny) — mind-mem: agent instructions (auto-written)
 - `AUDIT_FINDINGS.md` (~991 tok, large) — Comprehensive Architectural Audit: MIND-Mem (Commit 30d8b71)
-- `conftest.py` (~1427 tok, large) — Shared pytest fixtures for mind-mem test suite."""
+- `conftest.py` (~1955 tok, huge) — Shared pytest fixtures for mind-mem test suite."""
 - `conftest_trace.py` (~466 tok, medium) — Opt-in pytest plugin: find which test/product code leaks live sqlite3 handles.
 - `CONTRIBUTING.md` (~753 tok, large) — Contributing to MIND-Mem
 - `.cursorrules` (~23 tok, tiny) — # mind-mem
@@ -1338,6 +1339,11 @@
 - `ci_runs_by_sha.json` (~471 tok, medium) — Keys: 1ec7f63e011443eca2e63299b08c51241fa09915, 313134b66d99b9ebaed8af77fb0092a6b5115c53, a0850815782277b17fbd1243fd0f084d51a0e651, ba4cd4e12de5091b38d971b0ee921f47effd2acd
 - `code_scanning_alerts_open.json` (~248 tok, medium)
 - `code_scanning_analyses.json` (~213 tok, medium)
+### `tests/fixtures/env_leak_probe/`
+
+- `leak_probe.py` (~91 tok, small) — Probe tests for tests/test_env_leak_guard.py. Not collected by the suite (the name is not test_*)."""
+### `tests/fixtures/`
+
 - `fact_slots_changed_cases.json` (~4444 tok, huge)
 ### `tests/fixtures/importers/agent_memory/`
 
@@ -1435,7 +1441,7 @@
 - `test_acl_file_create.py` (~959 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_acl_invalid_fail_closed.py` (~2408 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_acl_invalid_field_types.py` (~1672 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_acl_invalid_rest.py` (~1623 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_acl_invalid_rest.py` (~1653 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_acl_invalid_sweep.py` (~1243 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_acl_staging_readers.py` (~5914 tok, huge) — A user-scope staging write is allowed only while no reader serves it to others.
 - `test_acl_tool_coverage.py` (~2384 tok, huge) — ACL coverage invariant for the MCP tool surface.
@@ -1644,6 +1650,7 @@
 - `test_entity_observations.py` (~1974 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_entity_prefetch.py` (~1674 tok, huge) — v3.3.0 Tier 3 #8 — entity-graph prefetch.
 - `test_enums.py` (~534 tok, large) — Tests for centralised enums (mind_mem.enums)."""
+- `test_env_leak_guard.py` (~275 tok, medium) — The root conftest fails a test that leaves a MIND_MEM_* variable changed, and names it without its value."""
 - `test_error_codes.py` (~2394 tok, huge) — Tests for mind-mem Error Codes module."""
 - `test_error_codes_wiring.py` (~823 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_error_paths.py` (~5924 tok, huge) — Error path and edge-case tests for mind-mem — malformed inputs, missing files, bad configs."""
@@ -1651,7 +1658,7 @@
 - `test_event_fanout_wiring.py` (~7068 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_event_id_filter.py` (~1779 tok, huge) — Unit tests for the event_id recall post-filter.
 - `test_every_door_in_strict_mode.py` (~1374 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_every_serving_surface_attests.py` (~10949 tok, huge) — Every door proves what it served — not one of them.
+- `test_every_serving_surface_attests.py` (~10896 tok, huge) — Every door proves what it served — not one of them.
 - `test_evidence_bundle.py` (~1562 tok, huge) — v3.3.0 Tier 3 #7 — structured evidence bundle.
 - `test_evidence_chain_fork_refusal.py` (~2849 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_evidence_chain_recovery.py` (~9797 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1674,7 +1681,7 @@
 - `test_failed_apply_keeps_other_writers.py` (~2954 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_failed_apply_sweeps.py` (~2138 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_failed_apply_window_doors.py` (~2039 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_fastapi_telemetry_compat.py` (~774 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_fastapi_telemetry_compat.py` (~810 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_feature_gate.py` (~7614 tok, huge) — Tests for FeatureGate — the shared config-resolver for retrieval features."""
 - `test_federation_connect.py` (~3244 tok, huge) — ``mind-mem-connect`` — the join, and the three ways a join can go wrong.
 - `test_federation_lww_vclock_convergence.py` (~1699 tok, huge) — LAST_WRITER_WINS must converge the version vector, not just the log.
@@ -1746,12 +1753,12 @@
 - `test_http_auth_fail_closed.py` (~1884 tok, huge) — v3.7.0 H4: HTTP / REST auth must fail CLOSED by default.
 - `test_http_auth_optin_not_honoured_when_auth_configured.py` (~1049 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_http_memories_etag.py` (~380 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `test_http_read_admission.py` (~10551 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_http_transport_audit_headers.py` (~6628 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_http_read_admission.py` (~10505 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_http_transport_audit_headers.py` (~6630 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_http_transport.py` (~6043 tok, huge) — Tests for the v3.9 HTTP transport adapter.
 - `test_hybrid_degraded_marker.py` (~4151 tok, huge) — Tests for the in-band recall degradation marker (Task 2).
 - `test_hybrid_expansion_reentrancy.py` (~4145 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_hybrid_recall_fusion_noise.py` (~2099 tok, huge) — Regression gate for the hybrid-recall NOISE bug (empty BM25 arm → 1/(k+1) floor).
+- `test_hybrid_recall_fusion_noise.py` (~2098 tok, huge) — Regression gate for the hybrid-recall NOISE bug (empty BM25 arm → 1/(k+1) floor).
 - `test_hybrid_recall.py` (~3291 tok, huge) — Tests for hybrid_recall.py -- HybridBackend + RRF fusion."""
 - `test_hybrid_search.py` (~832 tok, large) — Tests for hybrid search functionality."""
 - `test_identity_seam_is_transport_neutral.py` (~5628 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1883,7 +1890,7 @@
 - `test_migrate_store_no_replace.py` (~814 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_mind_ffi.py` (~1147 tok, large) — Tests for MIND FFI module."""
 - `test_mind_kernels_v3_3.py` (~998 tok, large) — Kernel-loading tests for v3.3.0 features.
-- `test_mind_kernels_wiring.py` (~5671 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mind_kernels_wiring.py` (~5643 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mm_cli_audit_pinned_tilde.py` (~1077 tok, large) — ``mm audit-pinned`` must resolve a ``~`` config path before deriving the
 - `test_mm_cli_bind_arms_the_gate.py` (~4579 tok, huge) — ``mm bind`` — the missing command that arms GovernanceGate step 1.
 - `test_mm_cli_chain_recover.py` (~2196 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1909,7 +1916,7 @@
 - `test_namespace_read_guards.py` (~2598 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_namespaces.py` (~5908 tok, huge) — Tests for namespaces.py — zero external deps (stdlib unittest)."""
 - `test_native_c_abi.py` (~2252 tok, huge) — Required, opt-in ABI gate for the checked-in C kernel reference.
-- `test_network_audit_headers.py` (~5752 tok, huge) — Audit headers propagate end-to-end — roadmap v4.0.0 Group D (RM-2291).
+- `test_network_audit_headers.py` (~5751 tok, huge) — Audit headers propagate end-to-end — roadmap v4.0.0 Group D (RM-2291).
 - `test_network_cert_pinning.py` (~5212 tok, huge) — Certificate pinning is opt-in, and when it is on it refuses — RM-2290 / RM-2382.
 - `test_network_tls_floor.py` (~3100 tok, huge) — The TLS 1.3 floor holds by construction — roadmap v4.0.0 Group D (RM-2290).
 - `test_niah.py` (~5014 tok, huge) — Needle In A Haystack (NIAH) benchmark for mind-mem recall.
@@ -2003,11 +2010,11 @@
 - `test_read_surface_acl.py` (~5438 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_residual.py` (~7740 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_tools.py` (~9408 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_read_surface_admission.py` (~6897 tok, huge) — Every read surface, swept with a three-status canary.
+- `test_read_surface_admission.py` (~6866 tok, huge) — Every read surface, swept with a three-status canary.
 - `test_read_surface_classification.py` (~5390 tok, huge) — The registry-wide read-surface classification — the committed table.
 - `test_read_surface_host_paths.py` (~4308 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_paths.py` (~4260 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_read_surface_resources.py` (~7392 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_read_surface_resources.py` (~7404 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_abstention.py` (~5431 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_abstention_wiring.py` (~5731 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_admissibility.py` (~8772 tok, huge) — Acceptance gate for recall admissibility — the servability allow-list.
@@ -2117,13 +2124,13 @@
 - `test_resource_acl_rate_limit.py` (~1114 tok, large) — MCP resources go through the same ACL and rate limiting as tools.
 - `test_resource_ranked_serving.py` (~855 tok, large) — Indexed MCP recall must use the live admitted serving boundary."""
 - `test_rest_admin_gate_api_key_only.py` (~2102 tok, huge) — The REST admin gate must fire in an API-key-only deployment.
-- `test_rest_admin_scope_handoff.py` (~1250 tok, large) — Real REST -> observed-MCP admin scope handoff controls (RA.4).
+- `test_rest_admin_scope_handoff.py` (~1278 tok, large) — Real REST -> observed-MCP admin scope handoff controls (RA.4).
 - `test_rest_api_oidc.py` (~2737 tok, huge) — Tests for OIDC callback + admin API key endpoints (v3.2.0)."""
 - `test_rest_api.py` (~4353 tok, huge) — Tests for the mind-mem REST API layer (v3.2.0).
-- `test_rest_audit_headers.py` (~1517 tok, huge) — Regression tests for the audit-header middleware (roadmap v4.0.0 Group D).
+- `test_rest_audit_headers.py` (~1549 tok, huge) — Regression tests for the audit-header middleware (roadmap v4.0.0 Group D).
 - `test_rest_docs_and_bucket_hardening.py` (~1129 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_rest_hardening_batch.py` (~2443 tok, huge) — REST-layer defects found inside files that also carried a HIGH finding.
-- `test_rest_local_anonymous_capability.py` (~834 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_rest_local_anonymous_capability.py` (~866 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_restore44_parked_modules.py` (~6243 tok, huge) — The parked modules from the 5.0.0 restore: still here, still whole, still parked.
 - `test_restore_does_not_rewind.py` (~10762 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_is_gated_at_the_seam.py` (~5004 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2366,7 +2373,7 @@
 - `fixture_parts.py` (~386 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `harness_crash.py` (~660 tok, large) — # Copyright 2026 STARGA, Inc.
 - `harness_ops.py` (~1294 tok, large) — # Copyright 2026 STARGA, Inc.
-- `harness.py` (~4915 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `harness.py` (~4955 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~8 tok, tiny) — # Copyright 2026 STARGA, Inc.
 - `lineage_oracle.py` (~1861 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/`

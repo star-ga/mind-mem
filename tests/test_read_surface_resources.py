@@ -267,12 +267,12 @@ def _read(name: str, workspace: str) -> str:
     from mind_mem.mcp import resources
     from mind_mem.mcp.infra.workspace import use_workspace
 
-    args = INVOCATIONS[name][0]
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
-    with use_workspace(workspace):
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("MIND_MEM_WORKSPACE", workspace)
+        env.setenv("MIND_MEM_CONFIG", os.path.join(workspace, "mind-mem.json"))
         try:
-            result = getattr(resources, name)(*args)
+            with use_workspace(workspace):
+                result = getattr(resources, name)(*INVOCATIONS[name][0])
         except Exception as exc:  # noqa: BLE001 - a raising resource is still an answer
             return f"{type(exc).__name__}: {exc}"
     return result if isinstance(result, str) else json.dumps(result, default=str)

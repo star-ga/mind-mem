@@ -120,6 +120,7 @@ def _start(ws: Path, monkeypatch: pytest.MonkeyPatch, *, anonymous: bool) -> lis
     log = _Log()
     monkeypatch.setattr(observability, "get_logger", lambda component: log)
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    monkeypatch.setenv(rest.BIND_HOST_ENV, "127.0.0.1")  # run() publishes the bind host; the teardown removes it again
     rest.run("127.0.0.1", 0, str(ws), allow_unauthenticated_localhost=anonymous)
     return log.events
 

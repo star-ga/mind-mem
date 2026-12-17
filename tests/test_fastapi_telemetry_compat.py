@@ -55,7 +55,7 @@ def test_fastapi_extras_exclude_the_keyword_only_get_logger_release(extra: str) 
         assert spec.contains(good), f"the bound must not exclude {good}"
 
 
-def test_rest_request_is_not_a_500_with_the_installed_stack(tmp_path: Path) -> None:
+def test_rest_request_is_not_a_500_with_the_installed_stack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
@@ -63,6 +63,7 @@ def test_rest_request_is_not_a_500_with_the_installed_stack(tmp_path: Path) -> N
     from mind_mem.init_workspace import init
 
     init(str(tmp_path))
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))  # create_app publishes it; the teardown restores it
     app = create_app(str(tmp_path))
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get("/v1/health")
