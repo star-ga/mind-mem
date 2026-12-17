@@ -4991,10 +4991,10 @@ Section owners:
 - Vector and Ordering: the MIND vector engine (input admission; canonical Top-K comparator: descending score, ascending stable id on ties, filter before admission).
 - Evidence: the ecosystem evidence profile, which Group RE consumes and this group does not redefine.
 
-- [ ] **U.1 Shared parity corpus** — one checked-in fixture (blocks, typed edges with provenance, f32 vectors with stable `u64` ids, and a filter set) with golden digests for the block content, the lex-sorted adjacency state hash and the Top-K ids per query. An independent double-precision reference produces the goldens once; they are then frozen.
-- [ ] **U.2 This repository reproduces the goldens** — `mm` recall, graph query and the vector backend over the corpus match U.1 byte for byte, wired as a CI gate here.
+- [x] **U.1 Shared parity corpus** — one checked-in fixture (blocks, typed edges with provenance, f32 vectors with stable `u64` ids, and a filter set) with golden digests for the block content, the lex-sorted adjacency state hash and the Top-K ids per query. An independent double-precision reference produces the goldens once; they are then frozen. Evidence: commit `861c4bcc`; `tests/fixtures/memory_contract_v1/`, `scripts/memory_contract_reference.py` (imports nothing from the package), `tests/test_memory_contract_reference.py` (reference reproduces every golden; corpus and goldens SHA-256 pinned; planted controls seen red: inverted tie-break, filter after admission, changed edge provenance).
+- [~] **U.2 This repository reproduces the goldens** — `mm` recall, graph query and the vector backend over the corpus match U.1 byte for byte, wired as a CI gate here. Evidence: commit `861c4bcc`; `scripts/memory_contract_gate.py`, `tests/test_memory_contract_gate.py`, `.github/workflows/memory-contract.yml` (x86-64 and ARM64 rows). The gate failed on base `c194bdad` (the local vector backend broke ties by index order and sorted on the rounded score) and passes after the fix in `mind_mem.topk_order`; planted controls seen red: inverted tie-break, rounded-score order, changed edge provenance, crashed leg and zero-match run (both `unverified`). Open: the first ARM64 CI result; the sqlite-vec, Qdrant, Pinecone and PostgreSQL providers are outside the gate.
 - [ ] **U.3 Consumer gates** — the MIND graph and vector engines run the same corpus against the same goldens in their own CI.
-- [ ] **U.4 Migration behind parity** — no backend swap (Python graph or vector leg -> MIND engine) and no Pure-MIND port increment of a scoring or graph unit ships unless U.2 holds before and after.
+- [x] **U.4 Migration behind parity** — no backend swap (Python graph or vector leg -> MIND engine) and no Pure-MIND port increment of a scoring or graph unit ships unless U.2 holds before and after. Evidence: commit `861c4bcc`; `scripts/memory_contract_swap_guard.py` (swap paths `mind/`, `lib/`, `libmindmem.so`, `mind_ffi.py`, `mind_kernels.py`; runs the head's gate on the base and head trees), the `swap-guard` job in `.github/workflows/memory-contract.yml`, `tests/test_memory_contract_swap_guard.py` (refuses a swap whose base or head breaks U.2; planted control seen red: a guard that ignores the base).
 
 ### Measurement
 
@@ -5013,7 +5013,7 @@ Dropped if the reference implementation itself cannot reproduce the goldens bit-
 
 ### Status
 
-Proposed. Nothing built. U.1 and U.2 can land now. U.3 is ordered after a MIND program can read a file under `mindc test` and `mindc run` (a tracked compiler capability). An architecture audit verdict is required before implementation.
+In progress. Built: U.1 (corpus, reference, frozen goldens), U.2 (gate green on x86-64; ARM64 CI row added, first result open) and U.4 (swap guard in CI), described in `docs/memory-contract-v1.md`. Open: U.3, ordered after a MIND program can read a file under `mindc test` and `mindc run` (a tracked compiler capability).
 
 ---
 
