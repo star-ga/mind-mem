@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ("train/train_qlora.py", "train/qlora_local_3080.py")
+SCRIPTS = ("train/train_qlora.py", "train/qlora_local_3080.py", "train/runpod_full_ft.py")
 
 
 def _calls(tree: ast.AST) -> set[str]:

@@ -85,6 +85,10 @@ All notable changes to MIND-Mem are documented in this file.
   addendum upweight is an explicit weight recorded in `train_weights.json`
   beside the adapter, not 32 copied rows (`tests/test_sft_weights.py`,
   `tests/test_sft_data.py`).
+- The RunPod full fine-tune (`train/runpod_full_ft.py`) now uses the same
+  answer-only, per-fact-weighted loss and pre-run batch gate as the QLoRA
+  scripts. The release file list moved to `train/runpod_release_files.py` and
+  now stages the new training modules (`tests/test_runpod_release_files.py`).
 - `tests/test_niah_full_package.py` ties the 250/250 NIAH figure to the
   committed full-matrix package `benchmarks/repro/niah/`: every cell exactly
   once, a clean full run with none killed or excluded, verifying from its raw

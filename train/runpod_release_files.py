@@ -19,4 +19,8 @@ RELEASE_FILES = (
     "src/mind_mem/causal_lm_loader.py",
     "src/mind_mem/__init__.py",
     "scripts/count_mcp_tools.py",
+    "train/sft_masking.py",
+    "train/sft_weights.py",
+    "train/sft_data.py",
+    "train/sft_trainer.py",
 )

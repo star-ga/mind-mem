@@ -34,28 +34,36 @@ import sys
 from pathlib import Path
 
 import torch
-from datasets import load_dataset
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
     AutoTokenizer,
+    TrainingArguments,
 )
-from trl import SFTConfig, SFTTrainer
 
 try:
+    from train import sft_data, sft_weights
     from train._causal_lm_import import load_causal_lm
+    from train.sft_trainer import answer_only_trainer
 except ModuleNotFoundError as exc:
-    if exc.name not in {"train", "train._causal_lm_import"}:
+    if exc.name not in {"train", "train._causal_lm_import", "train.sft_data", "train.sft_weights", "train.sft_trainer"}:
         raise
-    # RunPod receives this script and the helper beside it, without an
+    # RunPod receives this script and the helpers beside it, without an
     # installed mind-mem checkout or package on PYTHONPATH.
+    import sft_data
+    import sft_weights
     from _causal_lm_import import load_causal_lm
+    from sft_trainer import answer_only_trainer
 
 BASE_MODEL = os.environ.get("MM_BASE_MODEL", "Qwen/Qwen3.5-4B")
 TRAIN_ROOT = Path(os.environ.get("MM_TRAIN_ROOT", "/workspace/train-output"))
 CORPUS = Path(os.environ.get("MM_CORPUS", TRAIN_ROOT / "corpus.jsonl"))
 OUT_DIR = TRAIN_ROOT / "full-ft"
 LOG_DIR = TRAIN_ROOT / "logs"
+# Optional weights manifest ({"schema": "mind-mem/train-weights/1", "sources": {"corpus": 1}}).
+# Without it the corpus has weight 1; every row is still divided by its fact's variant count.
+WEIGHTS = os.environ.get("MM_TRAIN_WEIGHTS", "")
+MAX_LENGTH = 3072  # see the max_length note below
 
 
 def main() -> None:
@@ -78,6 +86,21 @@ def main() -> None:
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
+    if WEIGHTS:
+        weights, weights_sha = sft_weights.load_manifest(Path(WEIGHTS))
+    else:
+        weights, weights_sha = {"corpus": 1.0}, "default"
+    # Answer-only loss: labels cover assistant tokens only; each row is
+    # weighted by its source weight over its fact's variant count.
+    features, rows, report = sft_data.build_features(
+        tokenizer, [("corpus", sft_data.load_jsonl(CORPUS))], weights, max_length=MAX_LENGTH
+    )
+    print(f"weights       : {weights} (manifest {weights_sha})")
+    print(f"examples      : {report['rows']:,} facts={report['facts']} dropped={len(report['dropped_no_answer'])}")
+    sft_data.first_batch_gate(tokenizer, rows, features, size=32)
+    if os.environ.get("MM_MASK_GATE_ONLY") == "1":
+        return
+
     # Full bf16 load — no quantization. H100/H200 have plenty of room.
     model = load_causal_lm(
         BASE_MODEL,
@@ -90,7 +113,7 @@ def main() -> None:
         attn_implementation="sdpa",
     )
     model.config.use_cache = False
-    # Gradient checkpointing is enabled by SFTConfig(gradient_checkpointing=True,
+    # Gradient checkpointing is enabled by TrainingArguments(gradient_checkpointing=True,
     # gradient_checkpointing_kwargs={"use_reentrant": False}) below — no
     # manual call needed. A duplicate call here would silently mask any
     # future divergence between the two kwargs dicts.
@@ -98,10 +121,7 @@ def main() -> None:
     total = sum(p.numel() for p in model.parameters())
     print(f"trainable     : {trainable:,} / {total:,} ({trainable / total:.2%})")
 
-    dataset = load_dataset("json", data_files=str(CORPUS), split="train")
-    print(f"examples      : {len(dataset):,}")
-
-    cfg = SFTConfig(
+    cfg = TrainingArguments(
         output_dir=str(OUT_DIR),
         logging_dir=str(LOG_DIR),
         # Full FT needs a lower LR than LoRA — 1e-5 to 3e-5 typical.
@@ -181,28 +201,14 @@ def main() -> None:
         max_grad_norm=1.0,
         gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False},
-        dataset_text_field=None,  # chat_template handles formatting
-        # Packing OFF — see num_train_epochs comment above. Each example
-        # gets its own sequence; H100/H200 throughput is high enough that
-        # the extra padding cost is irrelevant compared to the gradient-
-        # step gain from not collapsing 50+ examples per packed sequence.
-        packing=False,
-        # v4 retrain: bumped 2048 → 3072 to accommodate the 3 longest
-        # examples (changelog dumps for 3.2.0/3.3.0, v4 docs section —
-        # max 2836 tokens). Truncation at 2048 was silently dropping
-        # ~788 tokens of training signal on those examples. +1024 token
-        # headroom adds ~1 GB activation memory at per_device_batch=2 +
-        # bf16 + grad-checkpoint — fits any 80 GB+ GPU comfortably.
-        max_length=3072,
+        # No packing: each example gets its own sequence (the collator pads).
+        # max_length note (MAX_LENGTH above): v4 retrain bumped 2048 → 3072
+        # to fit the 3 longest examples (max 2836 tokens); truncation at 2048
+        # was silently dropping ~788 tokens of training signal on those.
         seed=42,
     )
 
-    trainer = SFTTrainer(
-        model=model,
-        args=cfg,
-        train_dataset=dataset,
-        processing_class=tokenizer,
-    )
+    trainer = answer_only_trainer(model, tokenizer, features, cfg)
     # Resume if a `checkpoint-*/` directory exists in OUT_DIR — community
     # cloud preemption recovery.  On a fresh run there is no checkpoint,
     # so call train() with no resume hint.
