@@ -122,7 +122,13 @@ def test_door_create_app_serves_well_known(tmp_path: Path, monkeypatch: pytest.M
 
 
 #: Served ``/v1`` routes that the discovery document does not advertise: operator, admin and login-callback routes.
-UNADVERTISED = {"/v1/metrics", "/v1/auth/oidc/callback", "/v1/admin/api_keys", "/v1/admin/api_keys/{key_id}", "/v1/admin/api_keys/{key_id}/rotate"}
+UNADVERTISED = {
+    "/v1/metrics",
+    "/v1/auth/oidc/callback",
+    "/v1/admin/api_keys",
+    "/v1/admin/api_keys/{key_id}",
+    "/v1/admin/api_keys/{key_id}/rotate",
+}
 
 
 def test_the_advertised_endpoints_are_exactly_the_served_public_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

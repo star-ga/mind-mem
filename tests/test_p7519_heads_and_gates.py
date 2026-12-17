@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import struct
-from pathlib import Path
 
 import pytest
 
@@ -98,7 +97,9 @@ def test_every_gate_and_router_name_is_scanned_for_extreme_values(tmp_path, name
     assert f"{name}: extreme gate value, largest |v| 500.0 above 100.0" in check.evidence
 
 
-@pytest.mark.parametrize("name", ["model.layers.0.mlp.gate_up.weight", "model.layers.0.mlp.aggregate.weight", "model.layers.0.subrouter.weight"])
+@pytest.mark.parametrize(
+    "name", ["model.layers.0.mlp.gate_up.weight", "model.layers.0.mlp.aggregate.weight", "model.layers.0.subrouter.weight"]
+)
 def test_a_name_that_only_contains_gate_is_not_a_gate(tmp_path, name):
     assert model_weight_scan.check_weight_scan(_ckpt(tmp_path / "m", {**_tensors(), name: ([16, 16], [500.0] * 256)})).passed
 

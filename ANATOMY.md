@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2045 | **Est. tokens:** ~5,732,569
-**Generated:** 2026-12-17 08:00 UTC
+**Files:** 2045 | **Est. tokens:** ~5,732,575
+**Generated:** 2026-12-17 08:02 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 962 | ~2,662,468 |
+| `tests/` | 962 | ~2,662,474 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1615,7 +1615,7 @@
 - `test_detection.py` (~326 tok, medium) — Tests for query detection module."""
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dialogue_diversity.py` (~1519 tok, huge) — One conversation must not be able to occupy the whole answer.
-- `test_discovery_well_known.py` (~1818 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_discovery_well_known.py` (~1824 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_docs_claims.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~1338 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
@@ -1943,7 +1943,7 @@
 - `test_p7519_config_bounds.py` (~1324 tok, large) — P7519: config dimensions and norm tensor offsets are checked before any use.
 - `test_p7519_followup.py` (~4668 tok, huge) — P7519 follow-up: registry compatibility, not-checked summary, report/enforce switch, opt-in weight scan."""
 - `test_p7519_guards.py` (~1657 tok, huge) — P7519: the guards of the shape, norm and weight-scan checks, each seen red when removed."""
-- `test_p7519_heads_and_gates.py` (~1482 tok, large) — P7519: grouped-query heads, an explicit head size, BF16 gains, MoE router names, and the base id of a failed audit."""
+- `test_p7519_heads_and_gates.py` (~1477 tok, large) — P7519: grouped-query heads, an explicit head size, BF16 gains, MoE router names, and the base id of a failed audit."""
 - `test_paired_scorecard_gate.py` (~6587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_payload_admission.py` (~5425 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_personas.py` (~1336 tok, large) — Tests for the v3.9 persona-aware recall projection."""
@@ -2068,7 +2068,7 @@
 - `test_recall_source_field.py` (~279 tok, medium) — Tests for source field in recall results."""
 - `test_recall_speaker.py` (~263 tok, medium) — Tests for speaker-based recall."""
 - `test_recall_status_boost.py` (~399 tok, medium) — Tests for status boost in recall."""
-- `test_recall_structure_first_cache.py` (~1585 tok, huge) — Structure-first recall: an edited file gets a new heading tree, rare query terms weigh more, and the cache holds under t
+- `test_recall_structure_first_cache.py` (~1590 tok, huge) — Structure-first recall: an edited file gets a new heading tree, rare query terms weigh more, and the cache holds under t
 - `test_recall_structure_first_doors.py` (~2488 tok, huge) — Structure-first recall through the served doors, and the chat citation scope (roadmap L5667, L5671).
 - `test_recall_structure_first_guards.py` (~3040 tok, huge) — Guards of the structure-first leg that the unit file does not reach (roadmap L5667, L5671).
 - `test_recall_structure_first.py` (~2280 tok, huge) — Structure-first recall (roadmap L5671): heading tree, heading BM25 leg, flag, chat scope."""

@@ -74,7 +74,10 @@ HEADINGS = [
 
 
 def _reference_bm25_order(query: str) -> list[int]:
-    """Section indexes best first by Okapi BM25 (k1 1.2, b 0.75, idf log((N - df + 0.5) / (df + 0.5) + 1)), written apart from the module."""
+    """Section indexes best first by Okapi BM25, written apart from the module.
+
+    k1 1.2, b 0.75, idf log((N - df + 0.5) / (df + 0.5) + 1).
+    """
     import math
 
     docs = [tokenize("n.md " + "## " + text) for text in HEADINGS]
@@ -92,7 +95,10 @@ def _reference_bm25_order(query: str) -> list[int]:
     return sorted((i for i, s in enumerate(scores) if s > 0), key=lambda i: (-scores[i], i))
 
 
-@pytest.mark.parametrize("query", ["quartz relay", "relay sensor", "pump valve", "quartz gauge sensor", "sensor sensor sensor quartz", "valve valve valve gauge relay"])
+@pytest.mark.parametrize(
+    "query",
+    ["quartz relay", "relay sensor", "pump valve", "quartz gauge sensor", "sensor sensor sensor quartz", "valve valve valve gauge relay"],
+)
 def test_the_section_ranking_is_plain_bm25(tmp_path, query):
     lines = []
     text = ""
