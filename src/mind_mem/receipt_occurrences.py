@@ -121,6 +121,10 @@ def export_occurrences(
     if tenant != identity["tenant"]:
         raise DisclosureRefused("the requested tenant does not match the identity's tenant")
     receipt_bytes = export_receipt(workspace, max_bytes=max_bytes, max_rows=max_rows)
+    # The capture takes the append lock itself and that lock is not reentrant, so the identity is read
+    # again after it: records only ever grow (a new epoch or a new id), so equal reads mean unchanged.
+    if load_identity(workspace) != identity:
+        raise ReceiptUnavailable("the ledger identity changed during the capture; export again")
     receipt = _json_loads_unique(receipt_bytes)
     binding, hashes = _captured(receipt)
     verdict = check_continuity(identity, binding, hashes)
