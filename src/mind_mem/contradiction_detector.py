@@ -39,8 +39,7 @@ _log = get_logger("contradiction_detector")
 # Maximum characters for extracted text (guards against unbounded input).
 _MAX_TEXT_LENGTH = 10_000
 
-# Default similarity threshold for flagging potential conflicts.
-# Lower = more flags (false positives cheap), higher = fewer (may miss real ones).
+# Default similarity threshold for flagging potential conflicts. Lower = more flags (false positives cheap), higher = fewer.
 DEFAULT_SIMILARITY_THRESHOLD = 0.7
 
 # Maximum number of similar blocks to retrieve for comparison.
@@ -401,7 +400,8 @@ def _store_block(workspace: str, block_id: str) -> dict | None:
         admitted = admit_corpus([block], workspace=workspace)
         return admitted[0] if admitted else None
     except Exception as exc:  # a store that cannot answer leaves the recall hit as the only text
-        return pass_refusal(exc)  # None, or the refusal raised again: a refusal is the answer
+        pass_refusal(exc)  # a refusal is the answer
+        return None
 
 
 def _superseded_ids(blocks: list[dict]) -> set[str]:
