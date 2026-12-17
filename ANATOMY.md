@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1983 | **Est. tokens:** ~5,619,415
-**Generated:** 2026-12-17 00:25 UTC
+**Files:** 1983 | **Est. tokens:** ~5,619,434
+**Generated:** 2026-12-17 01:39 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 308 | ~1,219,150 |
+| `src/mind_mem/` | 308 | ~1,219,169 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -1094,7 +1094,7 @@
 - `query_expansion.py` (~5349 tok, huge) — Multi-query expansion for improved recall.
 - `query_planner.py` (~2869 tok, huge) — Query decomposition for multi-hop questions (v3.3.0 Tier 1 #1).
 - `read_authz.py` (~3445 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `read_own_write.py` (~414 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `read_own_write.py` (~433 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `recall_abstention.py` (~4573 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recall_attestation.py` (~13053 tok, huge) — Per-run recall attestation — runtime evidence of *how* an answer was produced.
 - `recall_cache.py` (~6879 tok, huge) — v3.2.0 — distributed recall result cache (Redis + in-process LRU fallback).
