@@ -28,6 +28,7 @@ from typing import Any, Callable, Sequence, TypeVar
 
 from .admissibility import admit_corpus
 from .observability import get_logger
+from .recall_replay_flag import config_names_sampler as _config_names_sampler
 from .recall_replay_scope import load_scoped_blocks, scope_record
 from .recall_replay_store import append_row, read_rows, sample_path, write_report
 
@@ -41,8 +42,6 @@ _FREE_ENGINE_ARGS = frozenset({"workspace", "query", "limit", "scoring_instant",
 _FREE_MCP_ARGS = frozenset({"query", "limit", "scoring_instant", "agent_id"})
 #: Reason (and row marker) of a sampled recall that cannot be replayed through the same pipeline.
 NOT_PLAIN = "not_plain_recall"
-#: Prefix of mind-mem.json that is scanned for the sampler key; a config larger than this is not scanned past it.
-_CONFIG_PEEK_BYTES = 1 << 20
 #: Vector providers whose search is a brute-force cosine scan over the local index (exact).
 _EXACT_PROVIDERS = frozenset({"local", "llama_cpp"})
 
@@ -93,19 +92,6 @@ def expected_chance_overlap(corpus_size: int, k: int = DEFAULT_K) -> Fraction:
 # ---------------------------------------------------------------------------
 
 
-def _config_names_sampler(workspace: str) -> bool:
-    """True when mind-mem.json mentions the sampler key. A byte scan: no parse and no log.
-
-    This keeps the OFF path free on every served recall; a file that never names the key is
-    never parsed here, so a malformed one is not logged a second time per call.
-    """
-    try:
-        with open(os.path.join(workspace, "mind-mem.json"), "rb") as handle:
-            return b"replay_sample" in handle.read(_CONFIG_PEEK_BYTES)
-    except OSError:
-        return False
-
-
 def _sampling_rate(workspace: str) -> float:
     from .mcp.infra.config import _load_config
 
@@ -116,7 +102,7 @@ def _sampling_rate(workspace: str) -> float:
     if not isinstance(cfg, dict) or not cfg.get("enabled", False):
         return 0.0
     rate = cfg.get("rate", 1.0)
-    return float(rate) if isinstance(rate, (int, float)) and math.isfinite(rate) else 0.0
+    return float(rate) if isinstance(rate, (int, float)) and not isinstance(rate, bool) and math.isfinite(rate) else 0.0
 
 
 def _scoped_corpus(workspace: str, agent_id: str | None, load_blocks: LoadBlocks) -> list[dict] | None:
@@ -177,7 +163,7 @@ def _plain_call(signature: inspect.Signature, free: frozenset[str], args: tuple,
         if name not in free and bound.arguments[name] != param.default:
             return None
     limit = bound.arguments["limit"]
-    return dict(bound.arguments) if isinstance(limit, int) and limit > 0 else None
+    return dict(bound.arguments) if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0 else None
 
 
 @functools.lru_cache(maxsize=1)

@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2041 | **Est. tokens:** ~5,728,605
-**Generated:** 2026-12-17 07:44 UTC
+**Files:** 2043 | **Est. tokens:** ~5,730,784
+**Generated:** 2026-12-17 07:48 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,180 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 327 | ~1,239,145 |
+| `src/mind_mem/` | 328 | ~1,239,451 |
 | `src/mind_mem/api/` | 6 | ~29,206 |
 | `src/mind_mem/bench/` | 18 | ~51,599 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 959 | ~2,658,810 |
+| `tests/` | 960 | ~2,660,683 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1125,7 +1125,8 @@
 - `_recall_expansion.py` (~3248 tok, huge) — Recall engine query expansion — domain synonyms, month normalization, RM3."""
 - `_recall_explain.py` (~2233 tok, huge) — Score decomposition record for explainable recall (v3.11.0, Pattern 1).
 - `recall.py` (~7692 tok, huge) — mind-mem Recall Engine (BM25 + TF-IDF + Graph + Stemming). Zero external deps.
-- `recall_replay.py` (~4124 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `recall_replay_flag.py` (~437 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `recall_replay.py` (~3993 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recall_replay_scope.py` (~767 tok, large) — # Copyright 2026 STARGA, Inc.
 - `recall_replay_store.py` (~1192 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_recall_reranking.py` (~4280 tok, huge) — Recall engine reranking — deterministic feature-based re-scoring of BM25 hits."""
@@ -2241,6 +2242,7 @@
 - `test_tool_output_postgres_backend.py` (~1615 tok, huge) — ``ToolOutputStore`` on the Postgres backend the module advertises.
 - `test_tool_output.py` (~2168 tok, huge) — Tests for mind_mem.tool_output — the context-offload store (§5).
 - `test_tool_registry_alignment.py` (~2999 tok, huge) — The MCP tool registry, its re-exports, and the docs that describe it agree.
+- `test_trace_and_replay_bounds.py` (~1873 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_trace_context.py` (~1482 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_trace_hash_isolation.py` (~928 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_trace_transports.py` (~1634 tok, huge) — # Copyright 2026 STARGA, Inc.
