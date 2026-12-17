@@ -126,6 +126,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `mm import` under a `required` provenance policy: the importer now hands
+  the write gate the same four fields it stamps on every block (ActorId,
+  ActorRole, ToolId, Purpose), so a policy that names those four lets the
+  import through and the fields read back unchanged. A policy that names a
+  field an import cannot supply (SessionId) refuses the batch before anything
+  is written, and `mm import` exits with its importer-failure code and one
+  line instead of a traceback. With the policy off the written bytes are
+  unchanged. Door acceptance for MCP `propose_update` and `approve_apply`,
+  REST `POST /v1/propose_update` and `POST /v1/approve_apply`, and `mm import`
+  runs on the markdown and encrypted backends
+  (`tests/test_provenance_door_acceptance.py`,
+  `tests/test_provenance_door_off_golden.py`); the PostgreSQL legs need a
+  database and stay skipped.
+
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

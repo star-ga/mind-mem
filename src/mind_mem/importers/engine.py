@@ -36,6 +36,7 @@ from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
 from ..preimage import checked_join
+from .import_provenance import import_provenance, refusal_as_import_error
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -409,13 +410,7 @@ def build_import_block(record: ImportRecord, *, batch: str = "") -> dict[str, An
                 "ChunkerConfigDigest": _as_field_value(record.chunker_config_digest),
             }
         )
-    return attach_provenance(
-        block,
-        actor_id=record.system,
-        actor_role="importer",
-        tool_id=token,
-        purpose="migration-import",
-    )
+    return attach_provenance(block, **import_provenance(record.system, token))
 
 
 def _write_batch(
@@ -442,15 +437,19 @@ def _write_batch(
     metadata: dict[str, Any] = {"system": system, "batch": batch, "blocks": len(planned_ids)}
     if anchor_metadata:
         metadata.update(anchor_metadata)
-    with get_gate(workspace).admit_batch(
-        action="INGEST",
-        batch_id=batch,
-        block_ids=planned_ids,
-        content="\n".join(planned_ids),
-        tier=IngestTier.EXTERNAL_INGEST,
-        actor=f"importer:{system}",
-        target_file=IMPORTED_CORPUS_FILE,
-        metadata=metadata,
+    with (
+        refusal_as_import_error(),
+        get_gate(workspace).admit_batch(
+            action="INGEST",
+            batch_id=batch,
+            block_ids=planned_ids,
+            content="\n".join(planned_ids),
+            tier=IngestTier.EXTERNAL_INGEST,
+            actor=f"importer:{system}",
+            target_file=IMPORTED_CORPUS_FILE,
+            metadata=metadata,
+            provenance=import_provenance(system, provenance_token(system)),
+        ),
     ):
         for _block_id, record in plan:
             block = build_import_block(record, batch=batch)
