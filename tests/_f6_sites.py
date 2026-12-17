@@ -94,10 +94,15 @@ def build(root: str, mode: str) -> dict[str, str]:
 
 def _mm(ws: str, argv: list[str]) -> Any:
     from mind_mem import mm_cli
+    from mind_mem.block_store import BlockStoreError
 
-    with pytest.MonkeyPatch.context() as mp, contextlib.redirect_stdout(io.StringIO()) as out:
+    err = io.StringIO()
+    with pytest.MonkeyPatch.context() as mp, contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(err):
         mp.setenv("MIND_MEM_WORKSPACE", ws)
-        rc = mm_cli.main(argv)
+        try:
+            rc = mm_cli.main(argv)
+        except SystemExit as stop:  # the CLI door's refusal: ERROR, the full message and the cause on stderr
+            raise BlockStoreError(err.getvalue()) from stop
     return rc, json.loads(out.getvalue())
 
 

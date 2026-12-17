@@ -253,14 +253,12 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
 # -wal and its -shm. This cache used to be unbounded, and its only eviction
 # was REACTIVE -- a stale entry was dropped when _get_conn_manager was called
 # again FOR THAT SAME PATH and the file had vanished. Nothing re-accesses a
-# workspace once its work is done, so entries were never reached again and
-# their connections were held for the life of the process.
+# workspace once its work is done, so entries were never reached again and their connections were held for the life of the process.
 #
 # Measured: a full test run reached 2,101 open fds -- 55 handles on one
 # recall.db, 38 on its -wal, 13 on its -shm, many marked (deleted) -- then
 # died with "ValueError: I/O operation on closed file" / "lost sys.stderr",
-# the process having crossed the fd limit with pytest's own stream as the
-# casualty. In a long-running MCP server the same shape leaks three
+# the process having crossed the fd limit with pytest's own stream as the casualty. In a long-running MCP server the same shape leaks three
 # descriptors per workspace, permanently.
 #
 # Plain dict, which has been insertion-ordered since 3.7, so LRU needs no
@@ -916,7 +914,7 @@ def _index_file(
     force: bool = False,
     releases: frozenset[str] | None = None,
     *,
-    read: Reader,
+    read: Reader | None = None,
 ) -> dict:
     """Index a single corpus file with block-level incremental updates; *read* is the reader of a started store.
 
@@ -956,7 +954,7 @@ def _index_file(
         return counts
 
     try:
-        blocks = read(full_path)
+        blocks = (read or start_reader(workspace))(full_path)
     except (OSError, UnicodeDecodeError, ValueError):
         _update_file_state(conn, workspace, rel_path)
         return counts
@@ -1358,7 +1356,9 @@ def _write_supersede_edges(conn: sqlite3.Connection, rel_path: str, namespace: s
             )
 
 
-def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: str, releases: frozenset[str], *, read: Reader) -> dict:
+def _index_namespace_file(
+    conn: sqlite3.Connection, workspace: str, rel_path: str, releases: frozenset[str], *, read: Reader | None = None
+) -> dict:
     """(Re)index one namespace corpus file: admitted blocks only, whole file at a time.
 
     Admission is :func:`mind_mem.admissibility.admit_corpus` -- the shared
@@ -1385,7 +1385,7 @@ def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: st
         _update_file_state(conn, workspace, rel_path)
         return counts
     try:
-        parsed = read(real)
+        parsed = (read or start_reader(workspace))(real)
     except (OSError, UnicodeDecodeError, ValueError):
         _update_file_state(conn, workspace, rel_path)
         return counts

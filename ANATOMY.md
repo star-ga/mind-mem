@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1998 | **Est. tokens:** ~5,656,088
-**Generated:** 2026-12-17 13:22 UTC
+**Files:** 1998 | **Est. tokens:** ~5,656,264
+**Generated:** 2026-12-17 13:34 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 942 | ~2,635,709 |
+| `tests/` | 942 | ~2,635,885 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1305,7 +1305,7 @@
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 - `_f6_entries.py` (~3481 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~2471 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_sites.py` (~1954 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_sites.py` (~2028 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_sweep.py` (~2814 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
 
@@ -1413,7 +1413,7 @@
 - `test_acl_user_scope_read_only.py` (~7449 tok, huge) — No USER-scope MCP tool may write, in any argument combination.
 - `test_active_only_filter.py` (~312 tok, medium) — Tests for active_only recall filter."""
 - `test_adjacent_public_acl.py` (~3611 tok, huge) — ACL controls for public retrieval doors beside the ranked recall tool."""
-- `test_admissibility_unreadable_status.py` (~1104 tok, large) — An unreadable ``Status`` must be withheld on the stale-index path too.
+- `test_admissibility_unreadable_status.py` (~1130 tok, large) — An unreadable ``Status`` must be withheld on the stale-index path too.
 - `test_admission_routing_read_legs.py` (~3013 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_admission_seam.py` (~12891 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_admit_proposal_openers.py` (~3596 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1810,7 +1810,7 @@
 - `test_mcp_content_lifecycle.py` (~3892 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_db_error_backstop.py` (~1717 tok, huge) — The MCP tool decorator must not let a backend DB error crash the server.
 - `test_mcp_entity_merge.py` (~4741 tok, huge) — Governed RA.4 entity equivalence controls.
-- `test_mcp_export_corpus_boundary.py` (~923 tok, large) — MCP export must use the same configured, admitted corpus as other exports.
+- `test_mcp_export_corpus_boundary.py` (~936 tok, large) — MCP export must use the same configured, admitted corpus as other exports.
 - `test_mcp_graph_hitl.py` (~1868 tok, huge) — MCP-surface tests for the HITL typed-edge flow + provenance (v4.4.0 Finding 1)
 - `test_mcp_http_gate_matches_enforcement.py` (~2775 tok, huge) — The MCP HTTP startup gate must agree with what actually enforces auth.
 - `test_mcp_integration.py` (~5530 tok, huge) — MCP transport and auth integration tests (#474).
@@ -1962,7 +1962,7 @@
 - `test_ra1v2_all_doors_snapshot.py` (~3382 tok, huge) — Every serving door binds ONE snapshot, or says it could not.
 - `test_ra1v2_live_serve_binding.py` (~4337 tok, huge) — The live serve binding: a real serve records a v2 row, and a failed bind is visible.
 - `test_ra4_proposal_rationale.py` (~932 tok, large) — Every accepted proposal type needs the caller's written rationale."""
-- `test_readback_every_door.py` (~2369 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_readback_every_door.py` (~2393 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_readme_client_tables.py` (~3191 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl_enumeration.py` (~4430 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_acl.py` (~5475 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2084,7 +2084,7 @@
 - `test_restore44_parked_modules.py` (~6243 tok, huge) — The parked modules from the 5.0.0 restore: still here, still whole, still parked.
 - `test_restore_does_not_rewind.py` (~10762 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_is_gated_at_the_seam.py` (~5004 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_restore_record_manifest_containment.py` (~2235 tok, huge) — A snapshot MANIFEST.json cannot make the restore record name foreign blocks.
+- `test_restore_record_manifest_containment.py` (~2247 tok, huge) — A snapshot MANIFEST.json cannot make the restore record name foreign blocks.
 - `test_retention_class.py` (~2883 tok, huge) — RA.4 — the retention class, and the two things it must refuse to be.
 - `test_retrieval_diagnostics.py` (~2428 tok, huge) — Tests for retrieval diagnostics (#428), corpus isolation (#429), and intent instrumentation (#430)."""
 - `test_retrieval_graph.py` (~2242 tok, huge) — Tests for retrieval_graph.py — retrieval logging, co-retrieval graph, hard negatives."""
@@ -2161,7 +2161,7 @@
 - `test_sqlite_index_backends.py` (~2781 tok, huge) — Backend-parity regression tests for ``sqlite_index`` (audit bugs 4, 9, 13, 14).
 - `test_sqlite_index_edit_detection.py` (~1781 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sqlite_index_evict_race.py` (~956 tok, large) — Evicting a cached ConnectionManager must not close it under a running query.
-- `test_sqlite_index_namespaces.py` (~2807 tok, huge) — The sqlite index covers every namespace recall can serve, filtered by the caller.
+- `test_sqlite_index_namespaces.py` (~2792 tok, huge) — The sqlite index covers every namespace recall can serve, filtered by the caller.
 - `test_sqlite_index.py` (~5547 tok, huge) — Tests for sqlite_index.py — SQLite FTS5 index for mind-mem recall."""
 - `test_sqlite_wal.py` (~389 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_stack_trace_exposure_294.py` (~2452 tok, huge) — Exception text never reaches an API caller (code-scanning #294).
@@ -2178,7 +2178,7 @@
 - `test_streaming_front_gate.py` (~5460 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_streaming.py` (~2023 tok, huge) — v3.3.0 — back-pressure-aware streaming ingest queue."""
 - `test_summary_hash_ascii_hex.py` (~1128 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_summary_read_errors_class.py` (~4567 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_summary_read_errors_class.py` (~4583 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_summary_worker_transcript_rewrite.py` (~3160 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_supersede_pointer.py` (~1697 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tags_field_shapes.py` (~3422 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2291,7 +2291,7 @@
 - `test_wal_replay_per_record.py` (~2919 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_watcher.py` (~2037 tok, huge) — Tests for watcher.py — file change detection for auto-reindex."""
 - `test_wide_retrieval.py` (~346 tok, medium) — Tests for wide retrieval parameter."""
-- `test_withheld_not_in_stats.py` (~8180 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_withheld_not_in_stats.py` (~8187 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_witness_pin_race.py` (~2540 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_witness_writer_receipt_truth.py` (~3052 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_contextvar.py` (~1047 tok, large) — v3.2.1 — regression test for per-request workspace ContextVar scoping.
@@ -2304,7 +2304,7 @@
 - `test_write_class_regressions.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_write_door_registry.py` (~1604 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_write_path_guarantee.py` (~1559 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_write_rule_doors.py` (~2815 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_write_rule_doors.py` (~2834 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_tls_certs.py` (~1957 tok, huge) — Throwaway CA, leaf certificates and a recording TLS peer for the TLS tests.
 - `_toml_compat.py` (~284 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_transcript_corpus.py` (~2857 tok, huge) — # Copyright 2026 STARGA, Inc.

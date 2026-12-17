@@ -579,6 +579,7 @@ _PUBLIC_SURFACE: dict[str, str] = {
     "merkle_leaves": "attestation",
     "index_status": "egress",
     "main": "cli",
+    "build_parser": "cli",
     "leased_conn_manager": "resource",
     "close_all_conn_managers": "resource",
 }

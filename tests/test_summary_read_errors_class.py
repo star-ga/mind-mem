@@ -180,7 +180,9 @@ def _admitted(env: dict[str, str], _mp: Any) -> Any:
 
 
 def _verify(env: dict[str, str], _mp: Any) -> Any:
-    return block_create.verify_text_block(env["day"], env["block"])
+    from mind_mem.block_parser import parse_file
+
+    return block_create.verify_text_block(env["day"], env["block"], read=parse_file)
 
 
 _SIGNAL = [{"line": 1, "type": "decision", "text": "We decided to land one more signal here.", "confidence": "high", "priority": "P1"}]
