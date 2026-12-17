@@ -27,18 +27,12 @@ __all__ = ["get_block_store", "corpus_store", "iter_active_blocks", "get_active_
 
 _SUPPORTED_BACKENDS = ("markdown", "encrypted", "postgres")
 
-# Backends whose blocks of record live on the local Markdown corpus
-# (decisions/DECISIONS.md, …). For these we enumerate via the
-# ``CORPUS_FILES`` registry; for every other backend (e.g. ``postgres``)
-# the blocks live in the store and must be read through
-# ``get_block_store(ws).get_all(active_only=True)``.
-#
-# ``encrypted`` belongs here — it wraps the markdown backend and its
-# blocks of record are those same corpus files — but the two do NOT
-# share a *reader*: an encrypted corpus holds ciphertext, so the file
-# is opened through :func:`_corpus_parse_fn`, never ``parse_file``
-# directly. Membership in this set means "corpus-resident", not
-# "plaintext".
+# Backends whose blocks of record live on the local Markdown corpus (decisions/DECISIONS.md, …): enumerated via the
+# ``CORPUS_FILES`` registry; for every other backend (e.g. ``postgres``) the blocks live in the store and are read
+# through ``get_block_store(ws).get_all(active_only=True)``. ``encrypted`` belongs here (it wraps the markdown backend
+# and its blocks of record are those same corpus files), but the two do NOT share a *reader*: an encrypted corpus
+# holds ciphertext, so the file is opened through :func:`_corpus_parse_fn`, never ``parse_file`` directly.
+# Membership in this set means "corpus-resident", not "plaintext".
 _MARKDOWN_BACKENDS: frozenset[str] = frozenset({"markdown", "encrypted"})
 
 _log = get_logger("storage")
@@ -205,16 +199,22 @@ def _local_store(workspace: str, backend: str, *, root: str | None = None) -> Bl
 def corpus_store(workspace: str, *, root: str | None = None) -> BlockStore:
     """The store of the local corpus files under *workspace*, from the branch of :func:`get_block_store`.
 
-    A sub-root (a namespace folder, a preview sandbox) passes its workspace *root*: the root's
-    config and keys decide, and no key folder or salt is made under the sub-root. On a backend
-    that keeps its blocks elsewhere (``postgres``) it is the plain store of the local files, as before.
+    A sub-root (a namespace folder, a preview sandbox) passes its workspace *root*: the root's config and keys
+    decide, and no key folder or salt is made under the sub-root. On ``postgres`` (its blocks are elsewhere) it
+    is the plain store of the local files, as before. A backend name the factory does not know refuses.
 
     Raises:
-        BlockStoreError: the encrypted store is selected and cannot start (the cause is named).
+        BlockStoreError: the encrypted store is selected and cannot start, or the backend is unknown (the cause is named).
     """
     owner = root or workspace
     backend = _backend_name(owner, _config_of(owner))
-    return _local_store(workspace, backend, root=root) if backend in _MARKDOWN_BACKENDS else MarkdownBlockStore(workspace)
+    if backend in _MARKDOWN_BACKENDS:
+        return _local_store(workspace, backend, root=root)
+    if backend == "postgres":
+        return MarkdownBlockStore(workspace)
+    from .refusal import StoreRefused  # the rule of get_block_store for an unknown name, as a refusal: never the plain store
+
+    raise StoreRefused(f"the store of {owner!r} has an unknown block_store.backend={backend!r}", cause="start_failed", workspace=owner)
 
 
 def _backend_name(workspace: str, config: dict[str, Any] | None = None) -> str:

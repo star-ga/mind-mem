@@ -121,7 +121,7 @@ def _door_refusal(tool_name: str) -> str | None:
     if not is_workspace(ws):
         return None  # no workspace: the tool answers that itself, and no key folder is made in a stray folder
     backend = _resolve_backend(ws)
-    return _check_encrypted_start(ws, backend) if backend in _MARKDOWN_BACKENDS else None
+    return None if backend == "postgres" else _check_encrypted_start(ws, backend)  # an unknown backend refuses too
 
 
 def _check_encrypted_start(ws: str, backend: str) -> str | None:
@@ -136,8 +136,8 @@ def _check_encrypted_start(ws: str, backend: str) -> str | None:
     from ...storage.corpus_files import encryption_selected, is_refusal
     from ...storage.refusal import refusal_body
 
-    if not encryption_selected(backend):
-        return None
+    if backend in _MARKDOWN_BACKENDS and not encryption_selected(backend):
+        return None  # an unknown backend goes to the seam, which refuses it
     try:
         from ...storage import corpus_store
 
