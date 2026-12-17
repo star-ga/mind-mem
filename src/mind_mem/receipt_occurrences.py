@@ -182,6 +182,33 @@ def _report(status: str, reason: str = "", checks: dict[str, bool] | None = None
     return out
 
 
+def _seq(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _identity_fields_hold(ident: dict[str, Any]) -> bool:
+    """The published schema's enums and types for the identity block (issuer is checked on its own)."""
+    pred = ident["predecessor"]
+    pred_ok = pred is None or (
+        isinstance(pred, dict)
+        and set(pred) == {"ledger_id", "at_seq", "anchor_row_hash", "reason"}
+        and _hex(pred["ledger_id"], 32)
+        and _seq(pred["at_seq"])
+        and _hex(pred["anchor_row_hash"], 64)
+        and pred["reason"] in ("fork", "recovery")
+    )
+    return (
+        _hex(ident["ledger_id"], 32)
+        and ident["role"] in ("writer", "replica")
+        and ident["continuity"] in ("continuous", "replica")
+        and pred_ok
+    )
+
+
+def _tenant_holds(tenant: Any) -> bool:
+    return tenant is None or (isinstance(tenant, str) and 1 <= len(tenant) <= 128)
+
+
 def _shape(value: dict[str, Any], tenant: Any) -> tuple[str, str] | None:
     """``(status, reason)`` for the first structural or disclosure fault, ``None`` when the shape holds."""
     if value.get("schema") != OCCURRENCES_SCHEMA:
@@ -192,7 +219,12 @@ def _shape(value: dict[str, Any], tenant: Any) -> tuple[str, str] | None:
     if set(value) != _TOP_KEYS[profile]:
         return "malformed", "fields not allowed in this disclosure profile, or fields missing"
     disclosure = value["disclosure"]
-    if not isinstance(disclosure, dict) or set(disclosure) != _DISCLOSURE_KEYS or disclosure["profile"] != profile:
+    if (
+        not isinstance(disclosure, dict)
+        or set(disclosure) != _DISCLOSURE_KEYS
+        or disclosure["profile"] != profile
+        or not _tenant_holds(disclosure["tenant"])
+    ):
         return "malformed", "disclosure block is malformed"
     try:
         _check_disclosure(profile, disclosure["audience"], disclosure["purpose"])
@@ -201,7 +233,7 @@ def _shape(value: dict[str, Any], tenant: Any) -> tuple[str, str] | None:
     if tenant is not None and disclosure["tenant"] != tenant:
         return "malformed", "the package is scoped to another tenant"
     ident = value["identity"]
-    if not isinstance(ident, dict) or set(ident) != _IDENTITY_KEYS or not _hex(ident["ledger_id"], 32):
+    if not isinstance(ident, dict) or set(ident) != _IDENTITY_KEYS or not _identity_fields_hold(ident):
         return "malformed", "identity block is malformed"
     if ident["issuer"] != {"id": None, "trust": ISSUER_TRUST}:
         return "untrusted_issuer", "an issuer is claimed but the local profile has no issuer key to verify it"
@@ -236,7 +268,8 @@ def verify_occurrences(
         checks["expected_package_sha256"] = value["package_sha256"] == expected_package_sha256
     if not all(checks.values()):
         return _report("integrity_failed", "package digest does not match its contents", checks)
-    claims = {"issuer_trust": ISSUER_TRUST, "external_anchor": "unknown"}
+    # The identity epochs are not in the package, so continuity and provisioned_at_seq are the exporter's claim.
+    claims = {"issuer_trust": ISSUER_TRUST, "external_anchor": "unknown", "continuity": "exporter_asserted"}
     if value["profile"] == DIGEST_ONLY:
         reduced = {**claims, "chain": "unavailable_in_profile", "occurrence_binding": "unavailable_in_profile"}
         reason = "the digest-only profile carries no rows; compare it against a local-audit package to bind it"

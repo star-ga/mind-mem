@@ -62,6 +62,7 @@ def test_local_audit_package_verifies_and_binds_every_row(tmp_path: Path) -> Non
     assert report["claims"] == {
         "issuer_trust": "unauthenticated-local",
         "external_anchor": "unknown",
+        "continuity": "exporter_asserted",
         "chain": "verified",
         "occurrence_binding": "verified",
     }
