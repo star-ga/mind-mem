@@ -87,6 +87,11 @@ benchmark registry or model-training path.
   re-gated, not re-planned. Record the code, weight and dataset licences of the
   upstream method and any model used, and review patent exposure, as separate
   checks.
+  Written: `docs/nm0-model-native-memory-inventory.md` (the inventory, the
+  long-context overlap resolved onto the wired `context_budget` path, the unmerged
+  branch work, the baseline plan, and the rights record). Still open: the licence
+  checks (code, weights, datasets) and the patent check, each with its holder named
+  in that document; this box stays open until both are recorded.
 - [ ] **NM1 — Independent reference reproduction.** On one supported local model,
   reproduce a reference method's fixed compression and shared top-K routing with on-demand
   reconstruction, against the reference baseline named in the rights record. When the 2026-11-26
