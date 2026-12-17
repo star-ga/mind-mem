@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2021 | **Est. tokens:** ~5,700,811
-**Generated:** 2026-12-17 01:27 UTC
+**Files:** 2021 | **Est. tokens:** ~5,700,887
+**Generated:** 2026-12-17 01:34 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 961 | ~2,670,599 |
+| `tests/` | 961 | ~2,670,675 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2311,7 +2311,7 @@
 - `test_vocabulary_wiring.py` (~2980 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_walkthrough.py` (~2441 tok, huge) — Tests for the v3.9 dependency-ordered walkthrough."""
 - `test_wal_replay_per_record.py` (~2919 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_wal_replay_unreadable_entry.py` (~729 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_wal_replay_unreadable_entry.py` (~805 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_watcher.py` (~2037 tok, huge) — Tests for watcher.py — file change detection for auto-reindex."""
 - `test_wide_retrieval.py` (~346 tok, medium) — Tests for wide retrieval parameter."""
 - `test_withheld_not_in_stats.py` (~8180 tok, huge) — # Copyright 2026 STARGA, Inc.

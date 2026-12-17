@@ -3,10 +3,11 @@
 """A WAL entry file that cannot be read never stops the replay: it is counted, logged and named, and the good entries settle.
 
 The replay runs at the start of each apply and in ``mm wal-replay``. An
-entry that is not UTF-8 text, or that nests too deep for the JSON reader,
-counts as failed, logs ``wal_entry_unreadable`` with its file name, and the
-replay settles the pending entry beside it. ``mm wal-replay`` then reports
-the entry as unreadable instead of raising.
+entry that is not UTF-8 text, that nests too deep for the JSON reader, that a
+crash cut short, or that cannot be opened at all counts as failed, logs
+``wal_entry_unreadable`` with its file name, and the replay settles the
+pending entry beside it. ``mm wal-replay`` then reports the entry as
+unreadable instead of raising.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from mind_mem import wal_resolve, write_ahead_log
 BAD = {
     "not-utf8.json": b'{"id": "not-utf8", "status": "pending", "note": "\xff\xfe"}',
     "too-deep.json": b"[" * 200_000 + b"]" * 200_000,
+    "cut-short.json": b'{"id": "cut-short", "status": "pen',
+    "a-folder.json": None,  # a folder with an entry's name: opening it raises an OSError
 }
 
 
@@ -42,8 +45,12 @@ class _Spy:
 def _plant(ws: str, name: str) -> str:
     """One good pending 5.0.3 entry (its file equals its copy, so it closes) and one entry file that cannot be read."""
     wal, entry_id, _target = _legacy_entry(ws, change=False)
-    with open(os.path.join(wal.wal_dir, name), "wb") as handle:
-        handle.write(BAD[name])
+    path, content = os.path.join(wal.wal_dir, name), BAD[name]
+    if content is None:
+        os.makedirs(path)
+    else:
+        with open(path, "wb") as handle:
+            handle.write(content)
     return entry_id
 
 
