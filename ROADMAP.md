@@ -5225,7 +5225,7 @@ nothing the existing signal does not already carry.
 
 ## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Built, default off)
 
-**Status: BUILT, default off (`intended_use` per call or `recall.abstention.enabled`). Thresholds are provisional. Separation measured on the shipped labelled fixture (40 present / 40 absent): AUC 0.92 on the FTS-indexed path (`separates`), AUC 0.48 on the unindexed full-scan fallback (`no_signal`). A measurement on a real workspace is not run yet.**
+**Status: Built, default off (`intended_use` per call or `recall.abstention.enabled`). Thresholds are provisional. Separation measured on the shipped labelled fixture (40 present / 40 absent): AUC 0.92 on the FTS-indexed path (`separates`), AUC 0.48 on the unindexed full-scan fallback (`no_signal`). A measurement on a real workspace has not been made yet.**
 
 The convention for every caller that consumes this memory is: *recall first;
 if nothing comes back, say "no record found" — never guess.* That rule is enforced by
@@ -5508,11 +5508,17 @@ form is not needed to test it
   flag off, recall output must be byte-identical to today, and the off path must add no
   parse or per-query work (the off path is silent and free). Same resolution pattern as
   `resolve_smart_chunking_config`.
+  Built, default off: `src/mind_mem/recall_structure_first.py` on the scan and indexed legs of
+  `recall` and the `recall` MCP tool; OFF bytes pinned and no heading read or parse with the flag
+  off (`tests/test_recall_structure_first.py`, `tests/test_recall_structure_first_guards.py`,
+  `tests/test_recall_structure_first_doors.py`).
 - [x] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
   citation that does not resolve to a real workspace block. Tighten the resolver
   `chat_with_memory` passes so a citation must also be a block *this answer retrieved*.
   An answer can then only cite what it was actually shown, by construction rather than
   by a post-hoc corpus lookup.
+  Built, default off: `retrieval.structure_first.scope_citations` (`src/mind_mem/chat_scope.py`);
+  with the key absent the chat report keeps its bytes (`tests/test_recall_structure_first_doors.py`).
 
 ### What is NOT taken
 
@@ -7421,7 +7427,7 @@ closes as a no-op.
 Proposed. Nothing built. Needs an architecture audit before implementation, because it changes the
 signature of every governed write door and of the MCP tools that call them.
 
-## Tensor shapes must match the declared config (2026-11-23, Proposed)
+## Tensor shapes must match the declared config (2026-11-23, Built, items 5 and 6 default off)
 
 `mm audit-model` should prove that every tensor in a checkpoint has the shape its config declares.
 Today it reads each safetensors header and never looks at the shapes. Checked on origin/main
@@ -7503,11 +7509,20 @@ fingerprint in item 3 remains.
 
 ### Status
 
-Partly built (first release, report-only). Built and tested: item 1 (`tensor_shapes`, tables for
-llama, mistral and qwen2), item 2 (`CheckResult.checked`; "not checked" is never a pass), item 3
-(`shape_fingerprint` in `model_gate.json`, `mm gate check --base-id`, mismatch refused unless
-overridden) and item 4 (`norm_gains`). Item 5 (`--scan-weights`) and the fail-closed second release
-(item 6) are not built.
+Built. Items 1 to 4 are on by default and report-only in the first release: `tensor_shapes`
+(llama, mistral, qwen2; a config dimension that is not a positive integer gives "not checked"),
+`CheckResult.checked` (not checked is never a pass), the shape fingerprint (`shape_fingerprint`,
+`base_id`, `shape_finding` in `model_gate.json`; `mm gate check --base-id`) and `norm_gains` (a norm
+tensor whose offsets do not fit its shape or its file is reported and not read). Item 5
+(`mm audit-model --scan-weights`) is built, off by default and report-only: it reports 16x16 tiles of
+exact zeros (at least 4 tiles and 1% of a tensor) and gate values above 100 or not finite. The
+false-positive rate on allowlisted checkpoints is NOT_RUN (no host run; the bounds are
+provisional). Item 6: the switch `MIND_MEM_SHAPE_CHECKS` is `report` (default) or `enforce`;
+`enforce` makes `tensor_shapes` and `norm_gains` fail `audit_model`, `mm gate check` and
+`mm audit-pinned` like the other checks. A result of not checked never fails in either mode.
+Changing the default to `enforce` is a later decision with a CHANGELOG entry and a migration note.
+Tests: `tests/test_model_shapes.py`, `tests/test_p7519_followup.py`, `tests/test_p7519_config_bounds.py`,
+`tests/test_p7519_guards.py`; each guard of the three checks was seen red when removed.
 
 ## A "not worse" verdict for paired benchmarks (2026-11-23, Built)
 

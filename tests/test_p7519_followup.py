@@ -16,7 +16,7 @@ from mind_mem.model_audit import AuditReport, CheckResult, audit_model, format_r
 from mind_mem.model_gate import gate_check
 from tests.test_model_shapes import CFG, _ckpt, _tensors, _write_st
 
-# Golden pinned from integration head 1489eabb (before this lane), checkpoint = test_model_shapes._ckpt defaults.
+# Golden pinned from commit 1489eabb (before the weight scan), checkpoint = test_model_shapes._ckpt defaults.
 GOLDEN_BASE_SHA = "1489eabb"
 GOLDEN_REPORT_SHA = "5de1a279df4f4a772050693b29449dfa639f748ebe3b10b9f9a0fbba94a040f9"
 GOLDEN_TEXT_SHA = "e71051703614c6f1cf3184db7a9a6ae18970d1a3afd655ff01b239bf6fc0eeda"

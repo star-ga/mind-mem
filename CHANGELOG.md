@@ -28,6 +28,14 @@ All notable changes to MIND-Mem are documented in this file.
 ### Added
 
 - feat: mind-mem://mesh_status MCP resource reporting peer configuration and federation conflict health, with sync state reading not_attached (default read-only, no peer contact)
+- feat: `consolidate` MCP tool, the `plan_consolidation` dry run with a `tier` filter (`working`, `shared`, `long_term`, `verified`; a block with no tier record counts as `working`); with no tier the output is byte-identical to `plan_consolidation`
+- feat: `GET /.well-known/mind-mem` serves the version, endpoints, auth schemes and the operator-published `discovery.public_keys` anonymously under the public rate limit
+- feat: one-sided paired non-inferiority verdict for benchmark A/B runs, with a frozen margin file whose hash is checked before the verdict is given
+- feat: `retrieval.structure_first` (default off) scores the query against the heading path of each retrieved block and boosts or restricts to the top sections; `retrieval.structure_first.scope_citations` (default off) makes `chat_with_memory` resolve only citations of blocks the answer retrieved
+- feat: `mm audit-model` checks tensor shapes against `config.json` (`tensor_shapes`), scans the norm gains (`norm_gains`) and records a shape fingerprint in the load-gate registry (`mm gate check --base-id`); both checks are report-only by default
+- feat: `mm audit-model --scan-weights` (opt-in, report-only) reports block-sparse regions and extreme gate values; `MIND_MEM_SHAPE_CHECKS=enforce` makes the tensor-shape and norm-gain checks fail the audit, the load gate and `mm audit-pinned` (default `report`)
+- fix: a config dimension that is not a positive integer gives a not-checked `tensor_shapes` result instead of an exception, and a norm tensor whose offsets do not fit its shape or its file is reported and not read
+- refactor: `model_gate` is split into the load gate, `model_gate_store`, `model_promotion` and `model_promotion_ledger`; every name stays importable from `mind_mem.model_gate`
 - W3C trace context in (REST, gRPC, MCP `_meta`) and out (audit headers), request id as span attribute `mindmem.request_id`, trace ids kept out of every hashed record; opt-in local exact-search replay of sampled recalls (`recall.replay_sample.enabled`, `mm recall-replay`), reported as the `replay` key of the retrieval diagnostics. Default off.
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and

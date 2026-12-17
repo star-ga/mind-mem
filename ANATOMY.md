@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2034 | **Est. tokens:** ~5,718,578
-**Generated:** 2026-12-17 04:36 UTC
+**Files:** 2034 | **Est. tokens:** ~5,719,060
+**Generated:** 2026-12-17 04:47 UTC
 
 ## Token Budget Guide
 
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~824 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 99 | ~248,668 |
+| `docs/` | 99 | ~249,151 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 954 | ~2,650,807 |
+| `tests/` | 954 | ~2,650,806 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -425,7 +425,7 @@
 - `comparison.md` (~599 tok, large) — Comparison with Alternatives
 - `competitive-analysis-persistent-memory-2026.md` (~5464 tok, huge) — Comprehensive Competitive Analysis: Persistent Memory Systems for AI Coding Agents (2025–2026)
 - `computed-abstention.md` (~2322 tok, huge) — Computed abstention
-- `configuration.md` (~19425 tok, huge) — Configuration Reference
+- `configuration.md` (~19908 tok, huge) — Configuration Reference
 - `content-lifecycle.md` (~1035 tok, large) — Content-category lifetimes
 ### `docs/decisions/`
 
@@ -1933,7 +1933,7 @@
 - `test_outcome_distinct_actors.py` (~1557 tok, huge) — Outcome corroboration counts distinct reporters, not report rows.
 - `test_outcome_verified_actors.py` (~2687 tok, huge) — Corroboration counts VERIFIED actors: an actor the transport did not bind is the one anonymous actor.
 - `test_p7519_config_bounds.py` (~1324 tok, large) — P7519: config dimensions and norm tensor offsets are checked before any use.
-- `test_p7519_followup.py` (~4669 tok, huge) — P7519 follow-up: registry compatibility, not-checked summary, report/enforce switch, opt-in weight scan."""
+- `test_p7519_followup.py` (~4668 tok, huge) — P7519 follow-up: registry compatibility, not-checked summary, report/enforce switch, opt-in weight scan."""
 - `test_p7519_guards.py` (~1657 tok, huge) — P7519: the guards of the shape, norm and weight-scan checks, each seen red when removed."""
 - `test_paired_scorecard_gate.py` (~6587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_payload_admission.py` (~5425 tok, huge) — # Copyright 2026 STARGA, Inc.

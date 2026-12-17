@@ -1658,3 +1658,23 @@ that exists but was not shown to the generator is reported as unresolvable. With
 the key absent the chat report is unchanged: such a citation is reported as
 "outside the recalled evidence". The scope applies only while
 `require_in_evidence` is on (the default), so the explicit advisory mode keeps its meaning.
+
+## Model Audit Shape Checks (`MIND_MEM_SHAPE_CHECKS`)
+
+`mm audit-model` compares every tensor shape in the safetensors headers with
+the shape table of `config.json` (`tensor_shapes`, for llama, mistral and qwen2)
+and scans the 1-D norm gains (`norm_gains`). Both read only header bytes and the
+norm tensors. An architecture with no table, or a config dimension that is not a
+positive integer, gives "not checked", which is never a pass.
+
+| Setting | Values | Default | Effect |
+| --- | --- | --- | --- |
+| `MIND_MEM_SHAPE_CHECKS` (environment) | `report`, `enforce` | `report` | `report`: a failure of the two checks is shown but does not fail the audit. `enforce`: it fails `audit_model`, `mm gate check` and `mm audit-pinned` like the other checks. Unset or empty means `report`; any other value enforces. A not-checked result fails in neither mode. |
+| `mm audit-model --scan-weights` | flag | off | Reads every 2-D F32/F16/BF16 tensor (bounded at 64 GiB; shards that resolve outside the folder are not read) and adds the report-only check `weight_scan`: 16x16 tiles of exact zeros and gate values above 100 or not finite. The false-positive rate is not measured yet. |
+| `mm gate check --base-id ID` | string | none | Registers the audited checkpoint as base `ID` (kept only when the audit passes). A later checkpoint whose `config.json` `base_model` is `ID` must have the same tensor-shape fingerprint, else the gate refuses with reason `shape_fingerprint_mismatch`; `--trust-without-audit` passes and records the finding. |
+
+Registry keys in `model_gate.json` (all optional; an entry without them behaves as
+before, and a trusted entry written by older code gains `shape_fingerprint` on its
+next `mm gate check` with the same decision): `shape_fingerprint` (sha256 over the
+sorted name, dtype and shape list), `base_id` (the id the operator registered) and
+`shape_finding` (written only by an override, the mismatch text).
