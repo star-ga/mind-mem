@@ -79,6 +79,12 @@ def _expected(blocks: list[dict[str, Any]], edges: list[tuple[str, str, str]], r
     return reached
 
 
+def test_each_level_of_the_walk_is_in_id_order(tmp_path: Path) -> None:
+    root, derived = "A-000", [f"B-{n:03d}" for n in range(12, 0, -1)]
+    blocks = [{"_id": bid, "DerivedFrom": root} for bid in derived]
+    assert list(derivation_closure(str(tmp_path), [root], blocks)) == sorted(derived)
+
+
 @pytest.mark.parametrize("seed", range(40))
 def test_the_closure_is_the_breadth_first_walk_of_both_relations(tmp_path: Path, seed: int) -> None:
     from mind_mem.block_lineage import add_block_edge
@@ -263,9 +269,3 @@ def test_a_plan_made_on_a_bare_thread_with_no_outside_frame_still_runs(tmp_path:
         time.sleep(0.01)
     assert _thread._count() == before, "the thread did not end"
     # An exception in that thread (a stack with no frame outside the scope modules) fails this test as unraisable.
-
-
-def test_each_level_of_the_walk_is_in_id_order(tmp_path: Path) -> None:
-    root, derived = "A-000", [f"B-{n:03d}" for n in range(12, 0, -1)]
-    blocks = [{"_id": bid, "DerivedFrom": root} for bid in derived]
-    assert list(derivation_closure(str(tmp_path), [root], blocks)) == sorted(derived)
