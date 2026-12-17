@@ -1,204 +1,223 @@
 # Copyright 2026 STARGA, Inc.
-"""The entry sweep: every registered entry, called once on a failed encrypted start, opens no corpus file.
+"""The entry sweep: every registered entry refuses a failed encrypted start, and reads only through the seam.
 
 The entries come from their registries (see ``tests/_f6_entries.py``): each MCP
-tool, each REST route, each HTTP transport route, each console script and each
-``python -m`` module. Each one runs once on a copy of a sealed workspace with
-the ``encrypted`` backend and a passphrase under 8 characters, and must open no
-file under a corpus folder (subfolders too) and no ``.md`` file of the
-workspace, and leave each such file's bytes, inode and mtime as they were. An
-entry the sweep cannot call is skipped with its reason, never passed. The
-positive control runs the same calls with the good passphrase and sees a corpus
-open at a named reading entry of each kind.
+tool and each of its argument sets, each REST route, each HTTP transport route,
+each console script, each ``python -m`` module, and each subcommand of each
+argparse program (taken from the parser object). Each in-process entry runs
+every cause case (4 with the ``encrypted`` backend, 3 with the passphrase alone);
+each CLI entry runs the three selection cases, and one subcommand of each
+program runs all seven. Each case runs on the sealed workspace and on its plain
+twin with the same selection. Each call must open no corpus file (namespace
+roots too), change no file under the workspace (corpus and derived files), build
+no plain store outside the factory, answer with the refusal of its door and the
+cause code (or be on the list of answers without the store), and answer with no
+passphrase and no planted token. With the good passphrase, every open of a
+corpus file is in a store, the seam or a row of the table (run-time pin). On the
+plain twin every entry reaches store work, or is on a measured list.
 """
 
 from __future__ import annotations
 
-import contextlib
-import io
-import json
 import os
-import re
-import shutil
-import subprocess
-import sys
-from typing import Any
+from collections import Counter
 
 import pytest
 from _f6_entries import (
-    HTTP_ARG,
+    MCP_ARG_SETS,
     MODULE_ARGV,
     NOT_CALLED,
-    REST_BODY,
+    PROGRAMS,
+    REST_ARG_SETS,
+    SUB_NOT_CALLED,
     console_scripts,
     main_modules,
     mcp_kwargs,
     mcp_tools,
+    parser_of,
     rest_routes,
-    script_argv,
+    sub_argv,
+    subcommands,
 )
-from _f6_sites import build, state, watched
-from test_encrypted_start_refuses_doors import ADMIN, GOOD, SHORT, TARGET, _as_admin, _counting_opens
+from _f6_lists import ANSWERS_WITHOUT_STORE, NO_ENTRY_PATH, NO_STORE_WORK, RAW_OPEN_ROWS, READER_ROWS
+from _f6_sites import TOKEN, build
+from _f6_sweep import (
+    SELECTION,
+    call_child,
+    call_http,
+    call_mcp,
+    call_rest,
+    cause_code,
+    copy,
+    no_leak,
+    pinned,
+    refusal_of,
+    snapshot,
+)
+from test_encrypted_start_refuses_doors import CASES
 
-_TS = "20261201-000000"
-
-
-@pytest.fixture(scope="module")
-def sealed(tmp_path_factory) -> dict[str, str]:
-    return build(str(tmp_path_factory.mktemp("f6-sweep")), "backend")
-
-
-def _fill(value: Any, ws: str, staged: str) -> Any:
-    if isinstance(value, str):
-        return value.replace("$WS", ws).replace("$STAGED", staged).replace("$TS", _TS)
-    if isinstance(value, dict):
-        return {k: _fill(v, ws, staged) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_fill(v, ws, staged) for v in value]
-    return value
-
-
-def _copy(sealed, tmp_path, monkeypatch, passphrase: str) -> str:
-    ws = str(tmp_path / "ws")
-    shutil.copytree(sealed["ws"], ws, symlinks=True)
-    for name, value in (("MIND_MEM_SCOPE", "admin"), ("MIND_MEM_ADMIN_TOKEN", ADMIN), ("MIND_MEM_ENCRYPTION_PASSPHRASE", passphrase)):
-        monkeypatch.setenv(name, value)
-    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
-    return ws
+_PROGRAM_TARGETS = {target for _kind, target, _way in PROGRAMS.values()}
+#: One subcommand of each program runs all seven cause cases.
+_FULL_CAUSES = frozenset({"sub:mm recall", "sub:sqlite_index build", "sub:backup_restore export", "sub:bench.ab_cli selfcheck"})
+_STORE_FILES = ("block_parser.py", "block_store.py", "block_store_encrypted.py", "block_create.py", "encryption.py", "storage/")
 
 
-def _call_mcp(name: str, ws: str, staged: str) -> str:
-    import mind_mem.mcp.infra.rate_limit as rate_limit
-
-    tools = mcp_tools()
-    with rate_limit._rate_limiters_lock:
-        rate_limit._rate_limiters.clear()
-    kwargs = _fill(mcp_kwargs(name, tools[name]), ws, staged)
-    with _as_admin(ws), contextlib.redirect_stdout(io.StringIO()):
-        try:
-            return str(tools[name](**kwargs))
-        except Exception as exc:  # noqa: BLE001 - a raised refusal is an answer too
-            return f"EXC {type(exc).__name__}: {exc}"
-
-
-def _call_rest(entry: str, ws: str, staged: str) -> str:
-    from fastapi.testclient import TestClient
-
-    from mind_mem.api.rest import create_app
-
-    method, path = entry.split(" ", 1)
-    url = re.sub(r"\{[^}]*\}", TARGET, path)
-    body = _fill(REST_BODY.get(path, {}), ws, staged)
-    with TestClient(create_app(ws), raise_server_exceptions=False) as client:
-        response = client.request(method, url, json=body, headers={"Authorization": f"Bearer {ADMIN}"})
-    return f"{response.status_code} {response.text[:200]}"
-
-
-def _call_http(name: str, ws: str, staged: str) -> str:
-    import inspect
-
+def _entries() -> dict[str, tuple]:
+    """entry id -> how to call it."""
     from mind_mem import http_transport
 
-    route = next(r for r in http_transport.ROUTES if r.handler.__name__ == name)
-    arg = {"workspace": None, "params": {}}.get(route.takes, HTTP_ARG.get(name, {}))
-    args = (ws,) if arg is None else (ws, _fill(arg, ws, staged))
-    kwargs = {"actor": "alice"} if "actor" in inspect.signature(route.handler).parameters else {}
-    try:
-        return str(route.handler(*args, **kwargs))
-    except Exception as exc:  # noqa: BLE001
-        return f"EXC {type(exc).__name__}: {exc}"
-
-
-_CHILD = """
-import importlib, json, os, runpy, sys
-watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
-out = os.environ.pop("F6_OPENS")
-opens = []
-def hook(event, args):
-    if event == "open" and isinstance(args[0], (str, bytes)) and os.path.realpath(os.fsdecode(args[0])) in watch:
-        opens.append(os.fsdecode(args[0]))
-sys.addaudithook(hook)
-import atexit
-atexit.register(lambda: open(out, "w", encoding="utf-8").write(json.dumps(opens)))
-kind, target = sys.argv[1], sys.argv[2]
-sys.argv = [target, *sys.argv[3:]]
-if kind == "module":
-    runpy.run_module(target, run_name="__main__", alter_sys=True)
-else:
-    module, func = target.split(":")
-    sys.exit(getattr(importlib.import_module(module), func)())
-"""
-
-
-def _call_child(kind: str, target: str, argv: list[str], ws: str, tmp_path) -> tuple[int, list[str], str]:
-    watch_file, opens_file = tmp_path / "watch.json", tmp_path / "opens.json"
-    watch_file.write_text(json.dumps(sorted(watched(ws))), encoding="utf-8")
-    env = dict(os.environ, F6_WATCH=str(watch_file), F6_OPENS=str(opens_file))
-    proc = subprocess.run(  # noqa: S603 — this interpreter, a fixed script, a registered entry
-        [sys.executable, "-c", _CHILD, kind, target, *argv],
-        cwd=ws,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=120,
-        stdin=subprocess.DEVNULL,
-    )
-    opens = json.loads(opens_file.read_text(encoding="utf-8")) if opens_file.exists() else ["<child wrote no open record>"]
-    return proc.returncode, opens, proc.stderr[-4000:]
-
-
-def _entries() -> list[str]:
-    from mind_mem import http_transport
-
-    out = [f"mcp:{name}" for name in sorted(mcp_tools())]
-    out += [f"rest:{method} {path}" for method, path in rest_routes()]
-    out += [f"http:{route.handler.__name__}" for route in http_transport.ROUTES]
-    out += [f"script:{name}" for name in sorted(console_scripts())]
-    out += [f"module:{name}" for name in main_modules()]
+    out: dict[str, tuple] = {}
+    for name, fn in sorted(mcp_tools().items()):
+        for i, kwargs in enumerate([mcp_kwargs(name, fn), *MCP_ARG_SETS.get(name, [])]):
+            out[f"mcp:{name}" + (f"#{i}" if i else "")] = ("mcp", name, kwargs)
+    for method, path in rest_routes():
+        for i, body in enumerate([None, *REST_ARG_SETS.get(path, [])] if method == "POST" else [None]):
+            out[f"rest:{method} {path}" + (f"#{i}" if i else "")] = ("rest", f"{method} {path}", body)
+    for route in http_transport.ROUTES:
+        out[f"http:{route.handler.__name__}"] = ("http", route.handler.__name__)
+    for name, target in sorted(console_scripts().items()):
+        if target not in _PROGRAM_TARGETS:
+            out[f"script:{name}"] = ("script", target, MODULE_ARGV.get(target.split(":", 1)[0], []))
+    for module in main_modules():
+        if module not in _PROGRAM_TARGETS:
+            out[f"module:{module}"] = ("module", module, MODULE_ARGV.get(module, []))
+    for prog, (kind, target, way) in PROGRAMS.items():
+        subs = subcommands(prog, parser_of(way))
+        parents = {p.rsplit(" ", 1)[0] for p, _s in subs}
+        for path, sub in subs:
+            if path not in parents:
+                out[f"sub:{path}"] = (kind, target, sub_argv(path, sub))
+    out["sub:sqlite_index build --full"] = ("module", "mind_mem.sqlite_index", ["build", "--full"])
     return out
 
 
 ENTRIES = _entries()
+_SKIP = {**NOT_CALLED, **{f"sub:{k}": v for k, v in SUB_NOT_CALLED.items()}}
 
 
-def _run(entry: str, ws: str, staged: str, tmp_path) -> tuple[list[str], str]:
-    kind, name = entry.split(":", 1)
+def _cases(entry: str) -> list[str]:
+    if ENTRIES[entry][0] in ("mcp", "rest", "http") or entry in _FULL_CAUSES:
+        return list(CASES)
+    return list(SELECTION)
+
+
+PARAMS = [(e, c, s) for e in ENTRIES for c in _cases(e) for s in ("sealed", "unsealed")]
+
+
+@pytest.fixture(scope="module")
+def templates(tmp_path_factory):
+    built: dict[str, dict[str, str]] = {}
+
+    def get(mode: str) -> dict[str, str]:
+        if mode not in built:
+            built[mode] = build(str(tmp_path_factory.mktemp(f"f6-sweep-{mode}")), mode)
+        return built[mode]
+
+    return get
+
+
+def run(entry: str, ws: str, staged: str, tmp_path) -> tuple[str, dict]:
+    spec = ENTRIES[entry]
+    kind = spec[0]
     if kind in ("mcp", "rest", "http"):
-        call = {"mcp": _call_mcp, "rest": _call_rest, "http": _call_http}[kind]
-        with _counting_opens(watched(ws)) as opens:
-            answer = call(name, ws, staged)
-            return list(opens), answer
-    if kind == "script":
-        target = console_scripts()[name]
-        rc, opens, err = _call_child("script", target, [a.replace("$WS", ws) for a in script_argv(target)], ws, tmp_path)
-    else:
-        rc, opens, err = _call_child("module", name, [a.replace("$WS", ws) for a in MODULE_ARGV[name]], ws, tmp_path)
-    return opens, f"rc={rc} {err}"
+        with pinned(ws) as seen:
+            if kind == "mcp":
+                answer = call_mcp(spec[1], spec[2], ws, staged)
+            elif kind == "rest":
+                answer = call_rest(spec[1], spec[2], ws, staged)
+            else:
+                answer = call_http(spec[1], ws, staged)
+        return answer, seen
+    return call_child(kind, spec[1], [a.replace("$WS", ws) for a in spec[2]], ws, tmp_path)
 
 
-@pytest.mark.parametrize("entry", ENTRIES)
-def test_each_entry_opens_no_corpus_file_on_a_failed_start(sealed, tmp_path, monkeypatch, entry) -> None:
-    if entry in NOT_CALLED:
-        pytest.skip(f"not called: {NOT_CALLED[entry]}")
-    ws = _copy(sealed, tmp_path, monkeypatch, SHORT)
-    before = state(ws)
-    opens, answer = _run(entry, ws, sealed["staged"], tmp_path)
-    assert opens == [], f"{entry} opened corpus files on a failed start: {sorted(set(opens))[:5]} -> {answer[:300]}"
-    assert state(ws) == before, f"{entry} changed a corpus file on a failed start -> {answer[:300]}"
-    assert GOOD not in answer
+def _door(entry: str) -> str:
+    kind = ENTRIES[entry][0]
+    return kind if kind in ("mcp", "rest", "http") else "cli"
 
 
-def test_the_not_called_list_names_only_registered_entries() -> None:
-    assert set(NOT_CALLED) <= set(ENTRIES)
-    assert len(ENTRIES) > 150, "a registry looks truncated; the sweep would be vacuous"
+@pytest.mark.parametrize(("entry", "case", "state"), PARAMS)
+def test_each_entry_refuses_each_case_and_touches_nothing(templates, tmp_path, monkeypatch, entry, case, state) -> None:
+    if entry in _SKIP:
+        pytest.skip(f"not called: {_SKIP[entry]}")
+    template = templates(case.split(":")[0])
+    ws = copy(template, state, tmp_path, monkeypatch, case)
+    before = snapshot(ws)
+    answer, seen = run(entry, ws, template["staged"], tmp_path)
+    assert seen["opens"] == [], f"{entry} opened {sorted({f for _p, f in seen['opens']})[:5]} -> {answer[:300]}"
+    assert snapshot(ws) == before, f"{entry} changed a file under the workspace -> {answer[:300]}"
+    assert not [f for f in seen["built"] if not f.startswith(("storage/__init__.py", "block_store_encrypted.py"))], seen["built"]
+    assert no_leak(answer, ws, TOKEN) is None, f"{entry}: {no_leak(answer, ws, TOKEN)}"
+    if entry not in ANSWERS_WITHOUT_STORE:
+        why = refusal_of(_door(entry), answer, cause_code(case))
+        assert why is None, f"{entry}: {why} -> {answer[:400]}"
 
 
-_READERS = ["mcp:recall", "rest:POST /v1/recall", "http:_handle_query", "script:mind-mem-scan", "module:mind_mem.intel_scan"]
+@pytest.mark.parametrize("entry", list(ENTRIES))
+def test_with_the_good_passphrase_each_corpus_open_is_a_store_the_seam_or_a_row(templates, tmp_path, monkeypatch, entry) -> None:
+    """The run-time pin: the first src frame of each corpus open, and each frame that builds the plain store."""
+    if entry in _SKIP:
+        pytest.skip(f"not called: {_SKIP[entry]}")
+    template = templates("backend")
+    ws = copy(template, "sealed", tmp_path, monkeypatch, None)
+    _answer, seen = run(entry, ws, template["staged"], tmp_path)
+    stray = sorted({f for _p, f in seen["opens"] if f != "<index>" and not f.startswith(_STORE_FILES) and f not in RAW_OPEN_ROWS})
+    assert stray == [], f"{entry}: a corpus open outside a store, the seam and the table: {stray}"
+    assert not [f for f in seen["built"] if not f.startswith(("storage/__init__.py", "block_store_encrypted.py"))], seen["built"]
 
 
-@pytest.mark.parametrize("entry", _READERS)
-def test_control_with_the_good_passphrase_a_reading_entry_opens_the_corpus(sealed, tmp_path, monkeypatch, entry) -> None:
-    ws = _copy(sealed, tmp_path, monkeypatch, GOOD)
-    opens, answer = _run(entry, ws, sealed["staged"], tmp_path)
-    assert opens, f"{entry} opened no corpus file with the good passphrase -> {answer[:300]}"
+def test_on_the_plain_twin_each_entry_reaches_store_work_and_the_sweep_runs_each_reader_row(templates, tmp_path_factory) -> None:
+    template = templates("backend")
+    reached: dict[str, bool] = {}
+    rows: Counter[str] = Counter()
+    for entry in ENTRIES:
+        if entry in _SKIP:
+            continue
+        tmp_path = tmp_path_factory.mktemp("reach")
+        with pytest.MonkeyPatch.context() as mp:  # the plain twin with the good passphrase: plaintext files, a store that starts
+            ws = copy(template, "unsealed", tmp_path, mp, None)
+            _answer, seen = run(entry, ws, template["staged"], tmp_path)
+        reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
+        rows.update(seen.get("readers", []))
+    unreached = sorted(e for e, ok in reached.items() if not ok and e.split("#")[0] not in NO_STORE_WORK)
+    assert unreached == [], f"entries with no store work on the plain twin and not on the list: {unreached}"
+    missing = sorted(r for r in READER_ROWS if r not in rows and r not in NO_ENTRY_PATH)
+    assert missing == [], f"reader rows that no entry reaches and that are not listed: {missing}"
+
+
+def test_the_lists_name_only_registered_entries_and_the_registries_are_full() -> None:
+    names = {e.split("#")[0] for e in ENTRIES}
+    assert set(NOT_CALLED) <= names and {f"sub:{k}" for k in SUB_NOT_CALLED} <= names
+    assert set(ANSWERS_WITHOUT_STORE) <= set(ENTRIES) and set(NO_STORE_WORK) <= names
+    assert sum(e.startswith("sub:mm ") for e in ENTRIES) > 80, "the mm parser looks truncated"
+    assert len(ENTRIES) > 290, "a registry looks truncated; the sweep would be vacuous"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["mcp:recall", "rest:POST /v1/recall", "http:_handle_query", "sub:mm recall", "sub:sqlite_index build", "module:mind_mem.intel_scan"],
+)
+def test_control_with_the_good_passphrase_a_reading_entry_opens_the_corpus(templates, tmp_path, monkeypatch, entry) -> None:
+    template = templates("backend")
+    ws = copy(template, "sealed", tmp_path, monkeypatch, None)
+    _answer, seen = run(entry, ws, template["staged"], tmp_path)
+    assert seen["opens"], f"{entry} opened no corpus file with the good passphrase -> {_answer[:300]}"
+
+
+def test_control_a_reader_with_no_start_planted_in_a_swept_entry_is_red(templates, tmp_path, monkeypatch) -> None:
+    """A planted raw open of SIGNALS.md with no start in the recent window of propose_update is seen by the sweep."""
+    import mind_mem.mcp.tools.governance as governance
+
+    def planted(ws: str, *, now=None):
+        with open(os.path.join(ws, "intelligence", "SIGNALS.md"), "rb") as fh:
+            fh.read(1)
+        return []
+
+    import mind_mem.mcp.infra.workspace as door
+
+    monkeypatch.setattr(governance, "_recent_statements", planted)
+    monkeypatch.setattr(door, "_door_refusal", lambda tool_name: None)  # and no door start in front of it
+    template = templates("backend")
+    ws = copy(template, "sealed", tmp_path, monkeypatch, "backend:short-passphrase")
+    _answer, seen = run("mcp:propose_update#1", ws, template["staged"], tmp_path)
+    assert [f for _p, f in seen["opens"]] == ["mcp/tools/governance.py:propose_update"]  # the first src frame: the caller of the plant

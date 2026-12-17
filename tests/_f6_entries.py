@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -184,3 +185,154 @@ def script_argv(target: str) -> list[str]:
     """The argv of a console script: the argv of its module."""
     module = target.split(":", 1)[0]
     return MODULE_ARGV[module]
+
+
+# -- argument sets and subcommands of the entry sweep ------------------------
+
+REASON = "a sufficiently long written reason"
+DSN = "postgresql://none@127.0.0.1:1/none"
+#: More argument sets of an MCP tool: each one reaches a reader that a flag, a config value or an argument guards.
+MCP_ARG_SETS: dict[str, list[dict[str, Any]]] = {
+    "propose_update": [
+        {"block_type": "decision", "statement": "The charlie service uses plan 9.", "rationale": "a sufficiently long written reason"}
+    ],
+    "staged_change": [
+        {
+            "phase": "propose",
+            "block_type": "decision",
+            "statement": "The delta service uses plan 4.",
+            "rationale": "a sufficiently long written reason",
+        }
+    ],
+    "rollback_proposal": [{"receipt_ts": "$TS", "reason": "operator rollback in a sweep"}],
+    "approve_apply": [{"proposal_id": "$STAGED", "dry_run": False}],
+    "memory_verify": [{"mode": "chain"}],
+}
+#: A REST body with the guarded argument (the rationale runs the quality gate's recent window).
+REST_ARG_SETS: dict[str, list[dict[str, Any]]] = {
+    "/v1/propose_update": [
+        {"block_type": "decision", "statement": "The charlie service uses plan 9.", "rationale": "a sufficiently long written reason"}
+    ],
+}
+
+#: argparse programs with subcommands: entry id -> (child kind, target, the way to its parser object).
+PROGRAMS: dict[str, tuple[str, str, str]] = {
+    "mm": ("script", "mind_mem.mm_cli:main", "mind_mem.mm_cli:build_parser"),
+    "sqlite_index": ("module", "mind_mem.sqlite_index", "mind_mem.sqlite_index:build_parser"),
+    "backup_restore": ("module", "mind_mem.backup_restore", "mind_mem.backup_restore:main"),
+    "bench.ab_cli": ("module", "mind_mem.bench.ab_cli", "mind_mem.bench.ab_cli:main"),
+}
+#: argv of a subcommand where the value of a required argument cannot come from its name.
+SUB_ARGV: dict[str, list[str]] = {
+    "mm recall": ["recall", QUERY],
+    "mm migrate-store": [
+        "migrate-store",
+        "--from",
+        "markdown",
+        "--to",
+        "postgres",
+        "--dsn",
+        "postgresql://none@127.0.0.1:1/none",
+        "--dry-run",
+    ],
+    "mm inspect": ["inspect", "D-20261201-001", "--format", "json"],
+    "mm vault scan": ["vault", "scan", "$WS"],
+    "sqlite_index build --full": ["build", "--workspace", "$WS", "--full"],
+    "mm receipt verify": ["receipt", "verify", "--input", "$WS/f6-arg.json"],
+    "mm compliance scan": ["compliance", "scan", "--text", "a text"],
+    "mm compliance redact": ["compliance", "redact", "--text", "a text"],
+    "mm compliance screen": ["compliance", "screen", "--text", "a text"],
+}
+_SERVER = "starts a server that waits; each request starts the store at its own door"
+_CLIENT = "writes the client config of the operator's machine, outside any workspace"
+#: Subcommands the sweep does not call, with the reason (each is reported as skipped).
+SUB_NOT_CALLED: dict[str, str] = {
+    **{
+        f"mm {v}": "starts a server that waits; each request starts the store at its own door"
+        for v in ("serve", "http-serve", "daemon", "ingest-serve", "inbox-watch")
+    },
+    **{
+        f"mm {v}": "writes the client config of the operator's machine, outside any workspace"
+        for v in ("install", "install-all", "uninstall-all")
+    },
+    "mm install-model": "downloads a model over the network, outside any workspace",
+    "mm skill install": "writes a skill into the operator's client config, outside any workspace",
+    "mm self-update": "checks the release channel over the network and reads no workspace",
+}
+
+
+class _Captured(Exception):
+    def __init__(self, parser: Any) -> None:
+        self.parser = parser
+
+
+def parser_of(way: str) -> Any:
+    """The parser object of a program: its builder, or its main stopped at ``parse_args``."""
+    import argparse
+    import importlib
+    from unittest.mock import patch
+
+    module, func = way.split(":")
+    fn = getattr(importlib.import_module(module), func)
+    if func == "build_parser":
+        return fn()
+
+    def stop(self, *a, **kw):
+        raise _Captured(self)
+
+    with patch.object(argparse.ArgumentParser, "parse_args", stop), patch.object(sys, "argv", [module]):
+        try:
+            fn()
+        except _Captured as got:
+            return got.parser
+    raise AssertionError(f"{way} built no parser")
+
+
+def subcommands(prefix: str, parser: Any) -> list[tuple[str, Any]]:
+    """Every subcommand path of *parser*, nested ones too, with its sub-parser."""
+    import argparse
+
+    out = []
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for name, sub in action.choices.items():
+                out.append((f"{prefix} {name}", sub))
+                out.extend(subcommands(f"{prefix} {name}", sub))
+    return out
+
+
+def _value(action: Any) -> str:
+    if action.choices:
+        return str(next(iter(action.choices)))
+    if action.type in (int, float):
+        return "1"
+    dest = action.dest.lower()
+    for keys, value in (
+        (("workspace", "repo", "root", "vault", "folder", "dir"), "$WS"),
+        (("proposal",), "$STAGED"),
+        (("receipt", "ts", "timestamp"), "$TS"),
+        (("query", "text", "statement", "question", "signals", "topic"), QUERY),
+        (("dsn",), "postgresql://none@127.0.0.1:1/none"),
+        (("file", "path", "output", "out", "archive", "dest", "input", "src", "transcript"), "$WS/f6-arg.json"),
+        (("id", "block", "entity", "target"), "D-20261201-001"),
+    ):
+        if any(k in dest for k in keys):
+            return value
+    return "x"
+
+
+def sub_argv(path: str, sub: Any) -> list[str]:
+    """argv of a subcommand: :data:`SUB_ARGV`, else the path and a value for each required argument."""
+    if path in SUB_ARGV:
+        return list(SUB_ARGV[path])
+    import argparse
+
+    argv = path.split(" ")[1:]
+    for action in sub._actions:
+        if isinstance(action, (argparse._SubParsersAction, argparse._HelpAction)):
+            continue
+        if action.option_strings and action.required:
+            argv += [action.option_strings[0]] + ([] if action.nargs == 0 else [_value(action)])
+        elif not action.option_strings and action.nargs not in ("?", "*"):
+            argv += [_value(action)] * (action.nargs if isinstance(action.nargs, int) else 1)
+    return argv

@@ -12,12 +12,13 @@ workspace. The control: with the good passphrase the same scan opens the corpus.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 
 import pytest
 from _f6_sites import build
-from test_encrypted_start_entry_sweep import _call_child
+from _f6_sweep import call_child
 from test_encrypted_start_refuses_doors import CASES, CAUSES, GOOD
 
 
@@ -46,7 +47,9 @@ def _tree(ws: str) -> dict[str, tuple[bytes, int]]:
 
 
 def _scan(ws: str, tmp_path) -> tuple[int, list[str], str]:
-    return _call_child("script", "mind_mem.intel_scan:main", [ws], ws, tmp_path)
+    answer, pins = call_child("script", "mind_mem.intel_scan:main", [ws], ws, tmp_path)
+    got = json.loads(answer)
+    return got["rc"], [path for path, _frame in pins["opens"]], got["err"]
 
 
 @pytest.mark.parametrize("case", CASES)

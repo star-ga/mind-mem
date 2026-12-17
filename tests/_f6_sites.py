@@ -34,9 +34,13 @@ NS_CONFIG = {
 }
 RECALL_CONFIG = {"retrieval": {"multi_hop": {"enabled": True}, "kg_fusion": {"enabled": True}, "entity_prefetch": {"enabled": True}}}
 QUERY = "What does Alice say about the alpha service plan"
+#: Planted in a block and in the index built before the seal: no answer of a refused start may hold it.
+TOKEN = "zetaftoken"
 _EXTRAS = {
     os.path.join("intelligence", "SIGNALS.md"): "\n[SIG-20200101-001]\nDate: 2020-01-01\nStatus: resolved\nExcerpt: old\n",
-    os.path.join("entities", "people.md"): "\n[PER-ALICE]\nType: Person\nName: Alice\nStatus: active\nStatement: Alice owns alpha.\n",
+    os.path.join(
+        "entities", "people.md"
+    ): f"\n[PER-ALICE]\nType: Person\nName: Alice\nStatus: active\nStatement: Alice owns alpha {TOKEN}.\n",
     NAMESPACE_FILE: "[BEHAVIOR-1]\nType: Behavior\nStatus: active\nStatement: always answer with the plan number\n",
 }
 
@@ -76,6 +80,9 @@ def build(root: str, mode: str) -> dict[str, str]:
             os.makedirs(os.path.dirname(os.path.join(ws, rel)), exist_ok=True)
             with open(os.path.join(ws, rel), "a", encoding="utf-8") as fh:
                 fh.write(text)
+        from mind_mem.sqlite_index import build_index
+
+        build_index(ws, incremental=False)  # an index of the plain corpus, built before the seal
         plain = os.path.join(root, "plain")
         shutil.copytree(ws, plain, symlinks=True)
         assert encrypt_workspace(ws)["failed"] == 0
