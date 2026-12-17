@@ -181,3 +181,11 @@ def test_each_block_is_admitted_against_the_file_it_was_read_from(tmp_path: Path
     assert admitted_text_lines(str(root), "memory/absent.md", text) == ["lead"] + [""] * 8, (
         "a block claimed from an unreadable file is withheld"
     )
+
+
+def test_the_field_names_each_source_as_text_whatever_its_type() -> None:
+    from mind_mem.derivation_sources import derived_from_field
+
+    assert derived_from_field([7, " A-1 ", None, 7]) == {"DerivedFrom": "7, A-1, None"}
+    assert derived_from_field(item for item in ("B-2", "A-1", "B-2")) == {"DerivedFrom": "B-2, A-1"}
+    assert derived_from_field(iter(())) == {}
