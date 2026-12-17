@@ -93,3 +93,11 @@ def test_evidence_given_as_text_or_a_tuple_is_written_as_a_list(ws: str) -> None
     write_drift([_drift(("D-20260101-006", 7), "t"), _drift("D-7", "s")], ws, IntelReport())
     blocks = parse_file(os.path.join(ws, "intelligence", "DRIFT.md"))
     assert [b["Evidence"] for b in blocks] == [["D-20260101-006", "7"], ["D", "-", "7"]]
+
+
+def test_an_empty_workspace_name_writes_the_finding_in_the_current_directory(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.intel_scan import IntelReport, write_drift
+
+    monkeypatch.chdir(ws)
+    write_drift([_drift(["D-20260101-007"], "here")], "", IntelReport())
+    assert _names(ws) == ["D-20260101-007"]
