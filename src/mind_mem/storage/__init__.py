@@ -134,6 +134,9 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
     Returns:
         A :class:`~mind_mem.block_store.BlockStore` instance ready for use.
 
+    With ``MIND_MEM_ENCRYPTION_PASSPHRASE`` set, the ``markdown`` backend (and a
+    workspace with no backend set) returns the encrypted store as well.
+
     Raises:
         BlockStoreError: The ``encrypted`` backend is requested and
                     ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is not set, or the
@@ -160,14 +163,13 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         raise ValueError(f"Malformed block_store configuration: {cfg_error}")
     backend: str = bs_cfg.get("backend", "markdown")
 
-    if backend == "markdown":
-        return MarkdownBlockStore(workspace)
+    if backend in _MARKDOWN_BACKENDS:
+        from ..block_store_encrypted import _passphrase, start_encrypted_store
 
-    if backend == "encrypted":
-        from ..block_store_encrypted import start_encrypted_store
-
-        # No passphrase or a failed start raises BlockStoreError; never the plain store.
-        return start_encrypted_store(workspace, os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip())
+        # The passphrase alone selects the encrypted store too. No passphrase on the
+        # encrypted backend, or a failed start, raises BlockStoreError; never the plain store.
+        passphrase = _passphrase()
+        return start_encrypted_store(workspace, passphrase) if passphrase or backend == "encrypted" else MarkdownBlockStore(workspace)
 
     if backend == "postgres":
         dsn: str = bs_cfg.get("dsn", "")
@@ -271,54 +273,32 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
 def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | None = None) -> Callable[[str], list[dict[str, Any]]]:
     """Return the reader the corpus walk must use for *backend*.
 
-    ``markdown`` reads its corpus files straight off disk. ``encrypted``
-    keeps the blocks of record in those same files, but
-    ``encrypt_workspace`` / the ``encrypt_file`` tool rewrite them in
-    place as ciphertext — and ``parse_file`` would decode that ciphertext
-    with ``errors="replace"``, find no ``[ID]`` header, and return zero
-    blocks *without raising*. Every consumer of
-    :func:`iter_active_blocks` (reindex, scan, drift, dream, export,
-    workspace health) would then run on an empty corpus and report
-    success on a workspace that is full of blocks. So the encrypted
-    backend reads through :class:`~mind_mem.block_store_encrypted.EncryptedBlockStore`,
-    which decrypts a file carrying the magic header and passes a plain
-    one through untouched — a partially-migrated workspace stays
-    readable either way.
+    With no passphrase, ``markdown`` reads its corpus files straight off disk.
+    The ``encrypted`` backend, or a set ``MIND_MEM_ENCRYPTION_PASSPHRASE``, reads
+    through :class:`~mind_mem.block_store_encrypted.EncryptedBlockStore`, which
+    decrypts a file that carries the magic header and passes a plain one through:
+    ``parse_file`` on ciphertext finds no block, and every consumer of
+    :func:`iter_active_blocks` would report success on an empty corpus.
 
-    The decrypting reader is built only once ciphertext is actually on
-    disk: constructing it derives a PBKDF2 key (600k iterations) and
-    mints ``.mind-mem-keys/salt``, neither of which a not-yet-migrated
-    workspace should pay for on a read.
+    The store starts here, before the walk reads any corpus file, also when no
+    ciphertext is on disk yet. *sources* is accepted for the callers; the choice
+    of reader no longer depends on what the files hold.
 
     Raises:
-        ValueError: *backend* is ``encrypted``, the corpus is ciphertext,
-            and ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is unset — the blocks
-            exist but cannot be read, and reporting an empty corpus would
-            hide them from governance. Raised here, before the walk, so
-            it cannot be swallowed by the walk's per-file
-            ``except ValueError`` (which exists to skip one unreadable
-            file, not to mask an unreadable workspace).
+        BlockStoreError: the store cannot start (a passphrase under 8 characters,
+            a damaged salt, a key directory that cannot be written, or the
+            ``encrypted`` backend with no passphrase). Not ``ValueError``: the
+            walk skips one file on ``ValueError``, and this is the whole workspace.
     """
     from ..block_parser import parse_file
 
-    if backend != "encrypted":
+    if backend not in _MARKDOWN_BACKENDS:
         return parse_file
-    if not _corpus_has_ciphertext(workspace, sources=sources):
-        # Configured for encryption but not migrated yet: the corpus is
-        # still plaintext, so the plain reader is the correct one.
+    from ..block_store_encrypted import EncryptedBlockStore, _passphrase, start_encrypted_store
+
+    passphrase = _passphrase()
+    if not passphrase and backend != "encrypted":
         return parse_file
-
-    passphrase = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    if not passphrase:
-        raise ValueError(
-            "block_store.backend='encrypted' with an encrypted corpus on disk requires "
-            "the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
-        )
-
-    from ..block_store_encrypted import EncryptedBlockStore, start_encrypted_store
-
-    # Reuse the store's own per-file read primitive (magic-header sniff →
-    # decrypt → parse); a failed start raises BlockStoreError, never ValueError.
     return cast(EncryptedBlockStore, start_encrypted_store(workspace, passphrase))._parse_maybe_encrypted
 
 

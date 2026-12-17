@@ -1,13 +1,16 @@
 # Copyright 2026 STARGA, Inc.
 """Each door refuses a failed encrypted start and touches no corpus file.
 
-A sealed workspace on the ``encrypted`` backend, one applied proposal (its
-receipt is the rollback target) and one staged proposal. Four start causes:
-a passphrase under 8 characters, a damaged salt file, a key directory that
-cannot be created, and the backend with no passphrase. Each cause must give
+A workspace sealed by the shipped ``encrypt_workspace``, with one applied
+proposal (its receipt is the rollback target) and one staged proposal. Two
+modes select the encrypted store: the ``encrypted`` backend, and the passphrase
+alone on a workspace with no backend set. Four start causes: a passphrase under
+8 characters, a damaged salt file, a key directory that cannot be created, and
+the backend with no passphrase (backend mode only: with no passphrase and no
+backend the plain store opens as before). Each cause must give
 :class:`BlockStoreError` through a real entry of every door (MCP, REST, CLI,
-the apply engine, the rollback path), with 0 opens of a corpus file and each
-corpus file's bytes, inode and modification time unchanged.
+the apply engine, the rollback path), with 0 opens of a file under a corpus
+folder (each subfolder too) and each such file's bytes, inode and mtime unchanged.
 """
 
 from __future__ import annotations
@@ -27,7 +30,9 @@ from test_apply_rollback_rows import _apply, _propose_mode, _seed, _stage
 
 from mind_mem import apply_engine
 from mind_mem.block_store import BlockStoreError
-from mind_mem.corpus_registry import CORPUS_DIRS, discover_corpus_files
+from mind_mem.block_store_encrypted import encrypt_workspace
+from mind_mem.corpus_registry import CORPUS_DIRS
+from mind_mem.encryption import EncryptionManager
 from mind_mem.init_workspace import init
 
 GOOD = "a-passphrase-long-enough-for-the-kdf"
@@ -61,13 +66,11 @@ def _counting_opens(paths: set[str]) -> Iterator[list[str]]:
 
 
 def _corpus(ws: str) -> set[str]:
+    """Every file under a corpus folder and its subfolders (proposals and snapshots too)."""
     out = set()
     for sub in CORPUS_DIRS:
-        folder = os.path.join(ws, sub)
-        for name in os.listdir(folder) if os.path.isdir(folder) else ():
-            path = os.path.join(folder, name)
-            if name.endswith(".md") and os.path.isfile(path):
-                out.add(os.path.realpath(path))
+        for root, _dirs, names in os.walk(os.path.join(ws, sub)):
+            out.update(os.path.realpath(os.path.join(root, name)) for name in names)
     return out
 
 
@@ -89,15 +92,13 @@ def _clear_window(ws: str) -> None:
         json.dump(data, fh)
 
 
-@pytest.fixture(scope="module")
-def template(tmp_path_factory) -> Iterator[dict[str, str]]:
-    """A sealed workspace with a rollback receipt and a staged proposal, built once."""
+def _build(root: str, mode: str) -> dict[str, str]:
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
         mp.setenv("MIND_MEM_SCOPE", "admin")
-        ws = str(tmp_path_factory.mktemp("f6") / "ws")
+        ws = os.path.join(root, "ws")
         os.makedirs(ws)
-        init(ws, backend="encrypted")
+        init(ws, backend="encrypted") if mode == "backend" else init(ws)
         _propose_mode(ws)
         _seed(ws, [(TARGET, "The alpha service uses plan 1."), (OTHER, "The bravo service uses plan 2.")])
         applied, _ = _stage(ws, TARGET, "alpha")
@@ -105,26 +106,46 @@ def template(tmp_path_factory) -> Iterator[dict[str, str]]:
         assert ok, message
         _clear_window(ws)
         staged, _ = _stage(ws, OTHER, "bravo")
-        from mind_mem.encryption import EncryptionManager
-
-        em = EncryptionManager(ws, GOOD)
-        for _label, rel in discover_corpus_files(ws):
-            path = os.path.join(ws, rel)
-            if os.path.isfile(path) and os.path.getsize(path) > 0:
-                em.encrypt_file(path)
-        assert em.is_encrypted(os.path.join(ws, "decisions", "DECISIONS.md"))
+        source = _proposal_file(ws, staged)  # found by its plain bytes, before the seal
+        result = encrypt_workspace(ws)  # the shipped sealer: every .md under a corpus folder, subfolders too
+        assert result["failed"] == 0 and result["encrypted"] > 0, result
+        assert EncryptionManager(ws, GOOD).is_encrypted(source), "the staged proposal file is not sealed"
         ts = os.path.basename(os.path.dirname(message.split("Receipt: ", 1)[1].strip()))
-        yield {"ws": ws, "ts": ts, "staged": staged}
+        return {"ws": ws, "ts": ts, "staged": staged, "proposal_file": os.path.realpath(source), "mode": mode}
 
 
-@pytest.fixture
-def sealed(template, tmp_path, monkeypatch) -> dict[str, str]:
+def _proposal_file(ws: str, proposal_id: str) -> str:
+    for root, _dirs, names in os.walk(os.path.join(ws, "intelligence", "proposed")):
+        for name in names:
+            path = os.path.join(root, name)
+            with open(path, "rb") as fh:
+                if proposal_id.encode("utf-8") in fh.read():
+                    return path
+    raise AssertionError(f"no file under intelligence/proposed holds {proposal_id}")
+
+
+@pytest.fixture(scope="module")
+def templates(tmp_path_factory) -> Callable[[str], dict[str, str]]:
+    """One template workspace per mode, built on first use."""
+    built: dict[str, dict[str, str]] = {}
+
+    def get(mode: str) -> dict[str, str]:
+        if mode not in built:
+            built[mode] = _build(str(tmp_path_factory.mktemp(f"f6-{mode}")), mode)
+        return built[mode]
+
+    return get
+
+
+def _sealed(templates, tmp_path, monkeypatch, mode: str) -> dict[str, str]:
+    template = templates(mode)
     ws = str(tmp_path / "ws")
     shutil.copytree(template["ws"], ws, symlinks=True)
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", ADMIN)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
-    return {**template, "ws": ws}
+    proposal_file = os.path.join(ws, os.path.relpath(template["proposal_file"], template["ws"]))
+    return {**template, "ws": ws, "proposal_file": os.path.realpath(proposal_file)}
 
 
 def _short(ws: str, mp: pytest.MonkeyPatch) -> str:
@@ -157,6 +178,15 @@ CAUSES: dict[str, Callable[[str, pytest.MonkeyPatch], str]] = {
     "key-dir-unwritable": _key_dir_unwritable,
     "no-passphrase": _no_passphrase,
 }
+MODES = ("backend", "passphrase")
+CASES = [f"{mode}:{cause}" for mode in MODES for cause in sorted(CAUSES) if (mode, cause) != ("passphrase", "no-passphrase")]
+
+
+def _case(templates, tmp_path, monkeypatch, case: str) -> tuple[dict[str, str], str]:
+    """The copied workspace of the case's mode, with the case's cause in place; returns it and the cause text."""
+    mode, cause = case.split(":")
+    env = _sealed(templates, tmp_path, monkeypatch, mode)
+    return env, CAUSES[cause](env["ws"], monkeypatch)
 
 
 def _as_admin(ws: str):
@@ -187,6 +217,22 @@ def _door_rest(env: dict[str, str]) -> None:
         client.post("/v1/rollback_proposal", json={"receipt_ts": env["ts"], "reason": REASON}, headers={"Authorization": f"Bearer {ADMIN}"})
 
 
+def _door_mcp_get_block(env: dict[str, str]) -> None:
+    from mind_mem.mcp.tools.memory_ops import get_block
+
+    with _as_admin(env["ws"]):
+        get_block(block_id=TARGET)
+
+
+def _door_rest_get_block(env: dict[str, str]) -> None:
+    from fastapi.testclient import TestClient
+
+    from mind_mem.api.rest import create_app
+
+    with TestClient(create_app(env["ws"])) as client:
+        client.get(f"/v1/block/{TARGET}", headers={"Authorization": f"Bearer {ADMIN}"})
+
+
 def _door_apply(env: dict[str, str]) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         apply_engine.apply_proposal(env["ws"], env["staged"])
@@ -205,6 +251,8 @@ def _door_rollback_window(env: dict[str, str]) -> None:
 
 IN_PROCESS = {
     "mcp-approve_apply": _door_mcp,
+    "mcp-get_block": _door_mcp_get_block,
+    "rest-get_block": _door_rest_get_block,
     "rest-rollback_proposal": _door_rest,
     "apply-engine": _door_apply,
     "rollback-engine": _door_rollback,
@@ -213,26 +261,26 @@ IN_PROCESS = {
 
 
 @pytest.mark.parametrize("door", sorted(IN_PROCESS))
-@pytest.mark.parametrize("cause", sorted(CAUSES))
-def test_each_cause_refuses_through_each_door_and_touches_no_corpus_file(sealed, monkeypatch, cause, door) -> None:
-    ws = sealed["ws"]
-    named = CAUSES[cause](ws, monkeypatch)
+@pytest.mark.parametrize("case", CASES)
+def test_each_cause_refuses_through_each_door_and_touches_no_corpus_file(templates, tmp_path, monkeypatch, case, door) -> None:
+    env, named = _case(templates, tmp_path, monkeypatch, case)
+    ws = env["ws"]
     before = _state(ws)
     with _counting_opens(_corpus(ws)) as opens, pytest.raises(BlockStoreError) as caught:
-        IN_PROCESS[door](sealed)
+        IN_PROCESS[door](env)
     assert named in str(caught.value) and ws in str(caught.value)
     assert GOOD not in str(caught.value)
     assert opens == [], f"{door} opened corpus files before the refusal: {sorted(set(opens))}"
     assert _state(ws) == before
 
 
-@pytest.mark.parametrize("cause", sorted(CAUSES))
-def test_each_cause_refuses_through_the_mcp_delete_tool(sealed, monkeypatch, cause) -> None:
-    """A second MCP tool: it answers with an error envelope, which carries the refusal."""
+@pytest.mark.parametrize("case", CASES)
+def test_each_cause_refuses_through_the_mcp_delete_tool(templates, tmp_path, monkeypatch, case) -> None:
+    """A tool that answers with an error envelope, which carries the refusal."""
     from mind_mem.mcp.tools.memory_ops import delete_memory_item
 
-    ws = sealed["ws"]
-    named = CAUSES[cause](ws, monkeypatch)
+    env, named = _case(templates, tmp_path, monkeypatch, case)
+    ws = env["ws"]
     before = _state(ws)
     with _counting_opens(_corpus(ws)) as opens, _as_admin(ws):
         answer = json.loads(delete_memory_item(block_id=OTHER, rationale="delete in a start-failure test"))
@@ -273,27 +321,43 @@ def _cli_rollback(env: dict[str, str], tmp_path) -> tuple[subprocess.CompletedPr
         return proc, json.load(fh)
 
 
-@pytest.mark.parametrize("cause", sorted(CAUSES))
-def test_each_cause_refuses_through_the_cli(sealed, monkeypatch, tmp_path, cause) -> None:
-    ws = sealed["ws"]
-    named = CAUSES[cause](ws, monkeypatch)
+@pytest.mark.parametrize("case", CASES)
+def test_each_cause_refuses_through_the_cli(templates, monkeypatch, tmp_path, case) -> None:
+    env, named = _case(templates, tmp_path, monkeypatch, case)
+    ws = env["ws"]
     before = _state(ws)
-    proc, opens = _cli_rollback(sealed, tmp_path)
+    proc, opens = _cli_rollback(env, tmp_path)
     assert proc.returncode != 0
     assert "BlockStoreError" in proc.stderr and named in proc.stderr
     assert GOOD not in proc.stderr + proc.stdout
     assert opens == [] and _state(ws) == before
 
 
-def test_control_the_open_hook_counts_a_corpus_read(sealed) -> None:
-    path = os.path.join(sealed["ws"], "decisions", "DECISIONS.md")
-    with _counting_opens(_corpus(sealed["ws"])) as opens:
-        with open(path, "rb") as fh:
+@pytest.mark.parametrize("mode", MODES)
+def test_control_the_open_hook_counts_a_corpus_read_in_a_subfolder(templates, tmp_path, monkeypatch, mode) -> None:
+    """The walk watches the staged proposal under intelligence/proposed, and a read of it counts."""
+    env = _sealed(templates, tmp_path, monkeypatch, mode)
+    assert env["proposal_file"] in _corpus(env["ws"])
+    with _counting_opens(_corpus(env["ws"])) as opens:
+        with open(env["proposal_file"], "rb") as fh:
             fh.read(1)
-    assert opens == [os.path.realpath(path)]
+    assert opens == [env["proposal_file"]]
 
 
-def test_control_the_cli_hook_counts_a_corpus_read_when_the_store_starts(sealed, tmp_path) -> None:
+@pytest.mark.parametrize("case", [c for c in CASES if c.endswith(":short-passphrase")])
+def test_apply_refuses_before_find_proposal_reads_a_file(templates, tmp_path, monkeypatch, case) -> None:
+    """The store starts first: find_proposal never opens the sealed proposal file."""
+    env, _named = _case(templates, tmp_path, monkeypatch, case)
+    calls: list[str] = []
+    real = apply_engine.find_proposal
+    monkeypatch.setattr(apply_engine, "find_proposal", lambda ws, pid: calls.append(pid) or real(ws, pid))
+    with _counting_opens({env["proposal_file"]}) as opens, pytest.raises(BlockStoreError):
+        _door_apply(env)
+    assert calls == [] and opens == []
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_the_cli_hook_counts_a_corpus_read_when_the_store_starts(templates, tmp_path, monkeypatch, mode) -> None:
     """With the good passphrase the same CLI reaches the corpus, so a count of 0 above is a refusal."""
-    _proc, opens = _cli_rollback(sealed, tmp_path)
+    _proc, opens = _cli_rollback(_sealed(templates, tmp_path, monkeypatch, mode), tmp_path)
     assert opens, "the CLI hook saw no corpus open on a rollback that starts its store"

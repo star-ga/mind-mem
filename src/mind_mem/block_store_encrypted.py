@@ -53,8 +53,8 @@ _log = get_logger("block_store_encrypted")
 
 
 def _passphrase() -> str | None:
-    raw = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    return raw or None
+    """The one read of the passphrase for every reader: stripped at both ends, empty is unset."""
+    return os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip() or None
 
 
 # ---------------------------------------------------------------------------

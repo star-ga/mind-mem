@@ -48,8 +48,8 @@ _log = get_logger("drift_detector")
 # with nothing to tell "encrypted" apart from "empty". The per-file
 # reader is therefore chosen by
 # :func:`mind_mem.storage._corpus_parse_fn` — the same reader the shared
-# corpus walk uses — which is plain ``parse_file`` for ``markdown`` and a
-# decrypting reader once ciphertext is actually on disk.
+# corpus walk uses — which is plain ``parse_file`` for ``markdown`` with no
+# passphrase, and otherwise the decrypting reader of a store that has started.
 
 
 def _is_markdown_backend(workspace: str) -> bool:
@@ -285,9 +285,8 @@ class DriftDetector:
         contents.
 
         Raises:
-            ValueError: the corpus is sealed and the passphrase is unset.
-            ~mind_mem.block_store.BlockStoreError: the corpus is sealed and
-                the passphrase does not open it. Both fail loudly instead of
+            ~mind_mem.block_store.BlockStoreError: the encrypted store cannot
+                start, or the passphrase does not open the corpus. Both fail loudly instead of
                 returning ``[]``: a drift scan that cannot read the decisions
                 must not be reported as a scan that found no drift.
         """
@@ -300,7 +299,7 @@ class DriftDetector:
             return [b for b in iter_active_blocks(self.workspace) if _is_decision_block(b)]
 
         # Chosen OUTSIDE the try below, exactly as the shared corpus walk
-        # does it: "sealed corpus, no key" is a workspace-level refusal and
+        # does it: a store that cannot start is a workspace-level refusal and
         # must not be swallowed by the per-file tolerance, which exists to
         # skip one unparseable file. A wrong/rotated passphrase surfaces as
         # BlockStoreError, which is deliberately not a ValueError for the

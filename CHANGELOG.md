@@ -13,11 +13,19 @@ All notable changes to MIND-Mem are documented in this file.
   workspace that store read ciphertext as text and wrote plaintext. Now each
   start failure (a passphrase under 8 characters, a damaged salt file, a key
   directory that cannot be written, the `encrypted` backend with no passphrase)
-  raises `BlockStoreError` that names the cause and the workspace, never the
-  passphrase. The storage factory and the corpus reader raise the same error
-  (the `encrypted` backend with no passphrase gave `ValueError` before). The
-  apply engine and the `approve_apply` tool start the store before any check
-  reads a corpus file, so a refused start reads and writes no corpus file.
+  raises `BlockStoreError` that names the cause (with its exception type) and
+  the workspace; the passphrase is kept out of the message and the log.
+  `MIND_MEM_ENCRYPTION_PASSPHRASE` set on its own now selects the encrypted
+  store in `storage.get_block_store` too, as the `encrypted` backend does: on a
+  workspace that was never sealed, that store reads and writes plaintext as
+  before, and it creates the key folder. With no passphrase and no `encrypted`
+  backend the plain store opens as before. The corpus reader starts the store
+  before it reads any corpus file, also when no ciphertext is on disk yet; the
+  `encrypted` backend with no passphrase gave `ValueError` there, or read the
+  plaintext corpus, before. The apply engine, the `approve_apply` tool and the
+  `get_block` tool and route start the store before any check reads a corpus
+  file, so a refused start reads and writes no corpus file. Every reader takes
+  the passphrase through one function, with the same strip of spaces at its ends.
 
 ### Changed
 
