@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2008 | **Est. tokens:** ~5,673,486
-**Generated:** 2026-12-17 16:50 UTC
+**Files:** 2008 | **Est. tokens:** ~5,673,549
+**Generated:** 2026-12-17 17:14 UTC
 
 ## Token Budget Guide
 
@@ -95,8 +95,8 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 952 | ~2,651,294 |
-| `tests/fixtures/` | 9 | ~19,817 |
+| `tests/` | 952 | ~2,651,302 |
+| `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
 | `tests/fixtures/importers/agent_memory/memory/` | 1 | ~73 |
@@ -1362,7 +1362,7 @@
 ### `tests/fixtures/`
 
 - `pypi_mind_mem_releases.json` (~483 tok, medium) — Keys: info, releases
-- `write_door_registry.json` (~3461 tok, huge) — Keys: src/mind_mem/agent_messaging.py::send_message::create_block, src/mind_mem/anchoring.py::restamp_unanchored::write_unchanged, src/mind_mem/api/grpc_server.py::handle_governance::getattr(?), src/mind_mem/apply_engine.py::_op_append_block::create_new_blocks, src/mind_mem/apply_engine.py::_op_append_list_item::write_unchanged
+- `write_door_registry.json` (~3516 tok, huge) — Keys: src/mind_mem/agent_messaging.py::send_message::create_block, src/mind_mem/anchoring.py::restamp_unanchored::write_unchanged, src/mind_mem/api/grpc_server.py::handle_governance::getattr(?), src/mind_mem/apply_engine.py::_op_append_block::create_new_blocks, src/mind_mem/apply_engine.py::_op_append_list_item::write_unchanged
 ### `tests/fixtures/write_raw_registry/`
 
 - `part1.json` (~3554 tok, huge) — Keys: src/mind_mem/agent_bridge.py::VaultBridge.write::open, src/mind_mem/agent_bridge.py::VaultBridge.write::os.replace, src/mind_mem/append_only.py::ensure_append_only::os.open, src/mind_mem/append_only.py::is_append_only::os.open, src/mind_mem/apply_engine.py::_cleanup_orphan_files::os.remove
@@ -1616,7 +1616,7 @@
 - `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_sites.py` (~1961 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rows_direct.py` (~2630 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_shell_engine.py` (~935 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_shell_engine.py` (~943 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_subcommand_registry.py` (~782 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_wrong_key.py` (~1127 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""

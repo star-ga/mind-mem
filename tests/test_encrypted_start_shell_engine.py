@@ -54,7 +54,8 @@ def test_the_legacy_engine_refuses_a_failed_start_before_it_reads_or_writes(temp
     ws = copy(template, state, tmp_path, monkeypatch, case)
     before = snapshot(ws)
     argv, extra = WAYS[way](ws)
-    proc = subprocess.run(argv, env={**os.environ, **extra}, cwd=str(tmp_path), capture_output=True, text=True, timeout=120)  # noqa: S603
+    env = {**os.environ, **extra}
+    proc = subprocess.run(argv, env=env, cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8", timeout=120)  # noqa: S603
     assert proc.returncode != 0
     assert any(line.startswith("ERROR:") and f"cause: {cause_code(case)}" in line for line in proc.stderr.splitlines()), proc.stderr[-400:]
     assert "TOTAL:" not in proc.stdout and TOKEN not in proc.stdout + proc.stderr
