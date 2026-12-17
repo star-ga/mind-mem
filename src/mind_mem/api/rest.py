@@ -1177,11 +1177,11 @@ def create_app(
         summary="Retrieve a single block by ID",
         dependencies=[Depends(_rate_limit)],
     )
-    def get_block(request: Request, block_id: str, _token: Annotated[str | None, Depends(_require_auth)]) -> Any:
+    def get_block(request: Request, block_id: str, _token: Annotated[str | None, Depends(_require_auth)], namespace: str = "") -> Any:
         from mind_mem.mcp.tools.memory_ops import get_block as _get_block
 
-        with _reading_as(request):
-            raw = _get_block(block_id)
+        with _reading_as(request):  # ``namespace`` is the MCP tool's selector; the tool checks it against the caller's ACL
+            raw = _get_block(block_id, namespace=namespace)
         parsed = _parse_tool_json(raw)
         if isinstance(parsed, dict) and parsed.get("error") == "namespace access denied":
             # Answered exactly like a miss: a distinct 403 would confirm that

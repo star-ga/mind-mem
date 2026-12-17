@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2034 | **Est. tokens:** ~5,719,491
-**Generated:** 2026-12-17 05:10 UTC
+**Files:** 2034 | **Est. tokens:** ~5,719,551
+**Generated:** 2026-12-17 05:13 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/references/` | 6 | ~20,180 |
 | `src/` | 1 | ~280 |
 | `src/mind_mem/` | 326 | ~1,238,466 |
-| `src/mind_mem/api/` | 6 | ~29,174 |
+| `src/mind_mem/api/` | 6 | ~29,206 |
 | `src/mind_mem/bench/` | 18 | ~51,586 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,486 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 954 | ~2,651,291 |
+| `tests/` | 954 | ~2,651,319 |
 | `tests/fixtures/` | 9 | ~19,879 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -806,7 +806,7 @@
 - `grpc_server.py` (~4235 tok, huge) — gRPC wire protocol for mind-mem (v4.0 prep).
 - `__init__.py` (~20 tok, tiny)
 - `response_sanitize.py` (~198 tok, small) — # Copyright 2026 STARGA, Inc.
-- `rest.py` (~17423 tok, huge) — REST API layer for mind-mem (v3.2.0, v3.2.1 hardening).
+- `rest.py` (~17455 tok, huge) — REST API layer for mind-mem (v3.2.0, v3.2.1 hardening).
 ### `src/mind_mem/`
 
 - `append_only.py` (~3657 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1395,7 +1395,7 @@
 ### `tests/`
 
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
-- `_m2_matrix_fixture.py` (~3692 tok, huge) — Deployment builders and door adapters for the M2 deployment matrix.
+- `_m2_matrix_fixture.py` (~3704 tok, huge) — Deployment builders and door adapters for the M2 deployment matrix.
 - `_open_audit.py` (~744 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_pg_pool_guard.py` (~696 tok, large) — Close the Postgres pools a test opened, so per-test schemas do not pile up.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1809,7 +1809,7 @@
 - `test_locomo_suite.py` (~2743 tok, huge) — Tests for the LoCoMo recall harness (self-asserting adapters).
 - `test_longmemeval_full_run.py` (~1696 tok, huge) — The full-run driver must score the same pool the canonical harness does.
 - `test_m2_custom_namespace_direct_get.py` (~2256 tok, huge) — M2: direct reads and recall for explicitly declared custom roots."""
-- `test_m2_deployment_matrix.py` (~3993 tok, huge) — M2: the namespace-property round trip across every deployment form we ship.
+- `test_m2_deployment_matrix.py` (~4009 tok, huge) — M2: the namespace-property round trip across every deployment form we ship.
 - `test_m2_m3_namespace_contract.py` (~3147 tok, huge) — Source-bound M2/M3 namespace reachability and floor controls."""
 - `test_m4_closed_set_slots.py` (~5837 tok, huge) — M4 closed-set slots: declaration, staging, and governed supersession."""
 - `test_m5_enforcement_boundaries.py` (~2959 tok, huge) — M5 output enforcement controls for summaries and evidence scope."""

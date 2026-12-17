@@ -18,11 +18,11 @@ xfailed, and closing the defect turns it into XPASS, which fails until the mark
 is dropped.  The mark sits only on the half that the defect breaks, so a
 regression in the other half stays red.  A direct get answers found, miss (the
 door's explicit not-found: ``found: false``, REST 404) or error; a crash is
-never a miss.  The three gaps:
-REST ``GET /v1/block/{id}`` has no namespace selector (markdown and encrypted),
-recall cannot search the encrypted workspace, shared and agent files
-(ciphertext is parsed as an empty document), and an unbound PostgreSQL search
-spans namespaces that the markdown search does not.
+never a miss.  The three gaps of the first build are closed: REST
+``GET /v1/block/{id}`` takes the ``namespace`` selector, recall reads encrypted
+files through the store's decrypting reader, and an unbound PostgreSQL search
+keeps to the namespaces the markdown search reads (its PostgreSQL leg runs only
+where ``MIND_MEM_TEST_PG_DSN`` is set; the stand-in store test covers the query).
 """
 
 from __future__ import annotations
@@ -51,7 +51,6 @@ DOORS = tuple(PROBES)
 CALLERS = ("owner", "other", "anon")
 # the shipped token maps to the principal "mind-mem-user", whose ACL equals bob's
 SHIPPED_CALLERS = {"shipped": "other", "wrongtoken": "anon", "nocred": "anon"}
-GAP_REST = "GAP rest-get-no-namespace-selector"
 GAP_ENCRYPTED = "GAP encrypted-workspace-search-reads-ciphertext"
 GAP_PG_UNBOUND = "GAP postgres-unbound-search-spans-namespaces"
 
@@ -72,10 +71,7 @@ def intended(door: str, caller: str, nsk: str) -> tuple[str, bool]:
 
 
 def direct_gaps(backend: str, door: str, caller: str, nsk: str) -> list[str]:
-    """The named defects that break the DIRECT GET of this cell at this head."""
-    direct, _searchable = intended(door, caller, nsk)
-    if door == "rest" and direct == "found" and nsk != "workspace" and backend != "postgres":
-        return [GAP_REST]
+    """The named defects that break the DIRECT GET of this cell at this head (none open)."""
     return []
 
 
@@ -180,10 +176,12 @@ def test_cell_shipped_mcp_http_search(deployment: Deployment, door: str, nsk: st
 
 
 @pytest.mark.parametrize("deployment", ["markdown", "encrypted"], indirect=True)
-def test_gap_rest_direct_get_is_a_clean_miss(deployment: Deployment) -> None:
-    """Pins the shape of GAP_REST: the selector-less route answers 404 ``found: false`` for a non-workspace block, not an error."""
+def test_rest_direct_get_without_a_selector_is_a_clean_miss(deployment: Deployment) -> None:
+    """With no ``namespace`` the route keeps the ID-only workspace lookup: 404 ``found: false`` for a namespace block, not an error."""
+    headers = {"Authorization": f"Bearer {deployment.rest_keys['owner']}"}
     for nsk in ("shared", "agent", "custom"):
-        assert PROBES["rest"](deployment, "owner", NAMESPACES[nsk], "direct").direct == "miss", nsk
+        got = deployment.rest_client.get(f"/v1/block/{NAMESPACES[nsk].block_id}", headers=headers)
+        assert got.status_code == 404 and got.json()["detail"]["found"] is False, (nsk, got.status_code)
 
 
 _ENCRYPTED_SEARCH_GAP = pytest.mark.xfail(strict=True, raises=AssertionError, reason=GAP_ENCRYPTED)

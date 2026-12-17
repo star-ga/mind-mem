@@ -265,7 +265,7 @@ def probe_mcp_http_shipped(dep: Deployment, caller: str, ns: Ns, parts: str = "a
 
 def _rest_direct(client: Any, headers: dict[str, str], ns: Ns) -> str:
     """refused (401), found (200), miss (404 with a ``found: false`` body) or error (any other status)."""
-    got = client.get(f"/v1/block/{ns.block_id}", headers=headers)
+    got = client.get(f"/v1/block/{ns.block_id}", headers=headers, params={"namespace": ns.selector})
     if got.status_code == 401:
         return "refused"
     if got.status_code == 200:
@@ -275,7 +275,7 @@ def _rest_direct(client: Any, headers: dict[str, str], ns: Ns) -> str:
 
 
 def probe_rest(dep: Deployment, caller: str, ns: Ns, parts: str = "all") -> Probe:
-    """The FastAPI app: ``GET /v1/block/{id}`` and ``POST /v1/recall`` with an API key."""
+    """The FastAPI app: ``GET /v1/block/{id}?namespace=`` and ``POST /v1/recall`` with an API key."""
     headers = {"Authorization": f"Bearer {dep.rest_keys[caller]}"} if caller in dep.rest_keys else {}
     client = dep.rest_client
     direct = _rest_direct(client, headers, ns) if parts != "search" else "unprobed"
