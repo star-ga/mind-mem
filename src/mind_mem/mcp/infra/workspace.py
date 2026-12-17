@@ -21,6 +21,7 @@ import contextvars
 import json
 import os
 from collections.abc import Iterator
+from typing import Any
 
 from mind_mem.observability import get_logger
 
@@ -111,17 +112,36 @@ def _check_workspace(ws: str) -> str | None:
 NO_STORE_TOOLS: frozenset[str] = frozenset({"encrypt_file", "decrypt_file"})
 
 
-def _door_refusal(tool_name: str) -> str | None:
-    """The door start of every MCP tool, before its body: the refusal body on a failed encrypted start, else None."""
+#: The parameter names of a tool argument that names a folder (a repository, a model or a vault): a root of the door.
+ROOT_PARAMS: frozenset[str] = frozenset({"repo", "path", "vault_root"})
+
+
+def root_arguments(signature: Any, args: tuple, kwargs: dict) -> list[str]:
+    """The values of the tool's folder arguments (see :data:`ROOT_PARAMS`), bound by the tool's signature."""
+    try:
+        named = signature.bind_partial(*args, **kwargs).arguments if signature is not None else kwargs
+    except TypeError:
+        named = kwargs  # the call does not bind: the body raises before any read
+    return [v for k, v in named.items() if k in ROOT_PARAMS and isinstance(v, str) and v.strip()]
+
+
+def _door_refusal(tool_name: str, roots: list[str] | tuple[str, ...] = ()) -> str | None:
+    """The door start of every MCP tool, before its body: the refusal body on a failed start, else None.
+
+    It starts the server's workspace, then the workspace that holds each folder argument (*roots*).
+    """
     if tool_name in NO_STORE_TOOLS:
         return None
-    from ...storage.corpus_files import is_workspace
+    from ...storage.corpus_files import is_workspace, store_root
 
     ws = _workspace()
-    if not is_workspace(ws):
-        return None  # no workspace: the tool answers that itself, and no key folder is made in a stray folder
-    backend = _resolve_backend(ws)
-    return None if backend == "postgres" else _check_encrypted_start(ws, backend)  # an unknown backend refuses too
+    served = [os.path.realpath(ws)] if is_workspace(ws) else []  # no workspace: the tool answers that itself, and no key folder is made
+    served += [r for r in (store_root(p.strip()) for p in roots) if r is not None and r not in served]
+    for root in served:
+        backend = _resolve_backend(root)
+        if backend != "postgres" and (refused := _check_encrypted_start(root, backend)) is not None:
+            return refused  # an unknown backend refuses too
+    return None
 
 
 def _check_encrypted_start(ws: str, backend: str) -> str | None:

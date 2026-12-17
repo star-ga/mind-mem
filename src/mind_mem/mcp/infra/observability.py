@@ -191,9 +191,9 @@ def mcp_tool_observe(fn):
                     if write_error:
                         return write_error
 
-        from .workspace import _door_refusal
+        from .workspace import _door_refusal, root_arguments
 
-        if (refused := _door_refusal(tool_name)) is not None:
+        if (refused := _door_refusal(tool_name, root_arguments(_signature, args, kwargs))) is not None:
             return refused
         start = time.monotonic()
         error_type = None
