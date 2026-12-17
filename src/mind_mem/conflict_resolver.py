@@ -30,16 +30,16 @@ import re
 from datetime import datetime
 
 from .admissibility import admit_corpus
-from .block_parser import get_by_id, parse_file
+from .block_parser import get_by_id
 from .consensus_vote import Vote, reach_consensus, resolve_consensus_config
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .storage.corpus_files import start_reader
 
 _log = get_logger("conflict_resolver")
 
 
-# ---------------------------------------------------------------------------
-# Resolution strategies
+# --------------------------------------------------------------------------- Resolution strategies
 # ---------------------------------------------------------------------------
 
 
@@ -94,11 +94,12 @@ def _load_consensus_votes(ws: str) -> dict[str, list[Vote]]:
     Only reached when the consensus flag is ON; the flag-off path never opens
     this file.
     """
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(ws, VOTES_FILE)
     if not os.path.isfile(path):
         return {}
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except (OSError, ValueError) as exc:
         _log.warning("consensus_votes_unreadable", path=path, error=str(exc))
         return {}
@@ -114,8 +115,7 @@ def _load_consensus_votes(ws: str) -> dict[str, list[Vote]]:
             Vote(
                 agent_id=agent,
                 choice=choice,
-                # Left UNSPECIFIED on purpose: the weight comes from
-                # ``namespaces.<agent>.trust_weight``, so a vote file cannot
+                # Left UNSPECIFIED on purpose: the weight comes from ``namespaces.<agent>.trust_weight``, so a vote file cannot
                 # award itself trust the operator did not configure.
                 trust_weight=None,
                 rationale=_vote_field(block, "Rationale") or None,
@@ -182,8 +182,7 @@ def _block_hash(block: dict) -> str:
     return hashlib.sha256(content.encode()).hexdigest()[:12]
 
 
-# ---------------------------------------------------------------------------
-# Core resolution logic
+# --------------------------------------------------------------------------- Core resolution logic
 # ---------------------------------------------------------------------------
 
 
@@ -325,6 +324,7 @@ def resolve_contradictions(workspace: str) -> list[dict]:
     Returns:
         List of resolution dicts with strategy, confidence, block IDs, and rationale.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     ws = os.path.abspath(workspace)
     contradictions_path = os.path.join(ws, "intelligence", "CONTRADICTIONS.md")
     decisions_path = os.path.join(ws, "decisions", "DECISIONS.md")
@@ -333,8 +333,8 @@ def resolve_contradictions(workspace: str) -> list[dict]:
         return []
 
     # Parse contradiction entries
-    contra_blocks = parse_file(contradictions_path)
-    decision_blocks = parse_file(decisions_path)
+    contra_blocks = read(contradictions_path)
+    decision_blocks = read(decisions_path)
 
     # Opt-in consensus leg (``governance.consensus.enabled``, default OFF).
     # Flag off: no votes file is opened, no namespace map is resolved, and
@@ -506,9 +506,9 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     args = parser.parse_args()
     ws = os.path.abspath(args.workspace)
-    from .storage import corpus_store
+    from .storage.corpus_files import cli_start
 
-    corpus_store(ws)  # a failed encrypted start refuses before any corpus file is opened
+    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     if args.analyze or not args.propose:
         resolutions = resolve_contradictions(ws)
         if not resolutions:

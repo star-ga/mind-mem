@@ -1,0 +1,252 @@
+# Copyright 2026 STARGA, Inc.
+"""The name resolver of the store pins: where the package refers to one pinned object, by any name.
+
+A name is resolved by module and name: ``from X import a as b`` binds ``b`` in
+this module only when ``a`` is pinned in the module ``X`` (each import is
+followed to its source module in the package). A module-level binding of a
+pinned value (an assignment, also inside a conditional expression, a tuple, a
+dict or list value; a star import; a re-export; a subclass) pins the bound name
+in that module, to a fixpoint. A hit is any other use of a pinned name: a call,
+a use as a value (also a default argument), an import of it, a local ``def`` or
+``class`` with the pinned name, and a string constant equal to it (so
+``getattr(m, "X")``, ``vars(m)["X"]``, ``globals()["X"]`` and ``attrgetter("X")``).
+A ``getattr`` with a computed name, ``vars()``, ``__dict__`` and
+``import_module`` with a computed name are hits when the receiver is a module
+that binds a pinned name. ``type(e)(...)`` and ``e.__class__(...)`` are found
+everywhere (see :func:`reflective_calls`). No AST walk sees every form; the
+run-time pins of the entry sweep cover the rest.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Iterable
+from pathlib import Path
+
+_CHECKS = frozenset({"isinstance", "issubclass"})
+
+
+def module_name(src: Path, path: Path) -> str:
+    parts = path.relative_to(src).with_suffix("").parts
+    return ".".join(("mind_mem", *(parts[:-1] if parts[-1] == "__init__" else parts)))
+
+
+def _source_module(mod: str, is_pkg: bool, node: ast.ImportFrom) -> str:
+    if node.level == 0:
+        return node.module or ""
+    base = mod.split(".") if is_pkg else mod.split(".")[:-1]
+    base = base[: len(base) - (node.level - 1)]
+    return ".".join([*base, *([node.module] if node.module else [])])
+
+
+class Resolver:
+    """The pinned names of one object (*module*, *name*) across the package under *src*."""
+
+    def __init__(self, src: Path, module: str, name: str, *, exempt_checks: bool = False) -> None:
+        self.src = src
+        self.paths = {module_name(src, p): p for p in sorted(src.rglob("*.py")) if "__pycache__" not in p.parts}
+        self.trees = {m: ast.parse(p.read_text(encoding="utf-8")) for m, p in self.paths.items()}
+        self.root_name = name
+        self.exempt_checks = exempt_checks
+        self.root_module = module
+        self.pinned: set[tuple[str, str]] = {(module, name)}
+        self._refs: dict[str, dict[str, str]] = {}
+        self._nodes = {m: list(ast.walk(t)) for m, t in self.trees.items()}
+        self._assign = {m: [pair for node in nodes for pair in _assignments(node)] for m, nodes in self._nodes.items()}
+        self._from = {m: [n for n in nodes if isinstance(n, ast.ImportFrom)] for m, nodes in self._nodes.items()}
+        self._classes = {m: [n for n in nodes if isinstance(n, ast.ClassDef) and n.bases] for m, nodes in self._nodes.items()}
+        self._fixpoint()
+
+    # -- binding -------------------------------------------------------
+    def _is_pkg(self, mod: str) -> bool:
+        return self.paths[mod].name == "__init__.py" if mod in self.paths else False
+
+    def module_refs(self, mod: str) -> dict[str, str]:
+        """Local names of *mod* bound to a module of the package (``import X as y``, ``from P import sub``)."""
+        if mod in self._refs:
+            return self._refs[mod]
+        refs: dict[str, str] = self._refs.setdefault(mod, {})
+        for node in self._nodes[mod]:
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    if a.name in self.paths:
+                        refs[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+            elif isinstance(node, ast.ImportFrom):
+                base = _source_module(mod, self._is_pkg(mod), node)
+                for a in node.names:
+                    if f"{base}.{a.name}" in self.paths:
+                        refs[a.asname or a.name] = f"{base}.{a.name}"
+        return refs
+
+    def binds(self, mod: str) -> set[str]:
+        return {n for m, n in self.pinned if m == mod}
+
+    def local_names(self, mod: str) -> set[str]:
+        """Every name of *mod* bound to the pinned object (imports, aliases anywhere in the module)."""
+        names = set(self.binds(mod))
+        for node in self._from[mod]:
+            base = _source_module(mod, self._is_pkg(mod), node)
+            for a in node.names:
+                if a.name == "*":
+                    names |= self.binds(base)
+                elif (base, a.name) in self.pinned:
+                    names.add(a.asname or a.name)
+        refs = self.module_refs(mod)
+        if not names and not any(target in self.binds_any for target in refs.values()):
+            return names  # nothing of this module can refer to the object
+        grown = True
+        while grown:
+            grown = False
+            for target, value in self._assign[mod]:
+                if target not in names and self.refers(mod, value, names):
+                    names.add(target)
+                    grown = True
+            for node in self._classes[mod]:
+                if node.name not in names and any(self.refers(mod, b, names) for b in node.bases):
+                    names.add(node.name)
+                    grown = True
+        return names
+
+    @property
+    def binds_any(self) -> set[str]:
+        return {m for m, _n in self.pinned}
+
+    def _fixpoint(self) -> None:
+        while True:
+            before = set(self.pinned)
+            for mod, tree in self.trees.items():
+                names = self.local_names(mod)
+                for node in tree.body:  # module-level bindings re-export the object
+                    bound = {t for t, _v in _assignments(node)} | ({node.name} if isinstance(node, ast.ClassDef) else set())
+                    if isinstance(node, ast.ImportFrom):
+                        bound |= {a.asname or a.name for a in node.names}
+                    self.pinned |= {(mod, n) for n in bound & names}
+            if self.pinned == before:
+                return
+
+    def refers(self, mod: str, node: ast.AST, names: set[str]) -> bool:
+        """True when *node* contains a reference to the pinned object."""
+        refs = self.module_refs(mod)
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and sub.id in names:
+                return True
+            if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name) and sub.value.id in refs:
+                if (refs[sub.value.id], sub.attr) in self.pinned:
+                    return True
+        return False
+
+    # -- hits ----------------------------------------------------------
+    def hits(self, mod: str) -> list[tuple[int, str]]:
+        """``(line, enclosing function)`` of each use of the pinned object in *mod*."""
+        tree, names, refs = self.trees[mod], self.local_names(mod), self.module_refs(mod)
+        strings = {self.root_name}  # an alias name (``read``) as a string is not the object
+        binding_mods = {m for m, _n in self.pinned}
+        exempt = _exempt(tree) if self.exempt_checks else set()
+        home = mod == self.root_module  # the module that defines the object: its definition and its __all__ are not uses
+        out: set[tuple[int, str]] = set()
+        for fn, node in _walk_with_function(tree):
+            if id(node) in exempt:
+                continue
+            line = getattr(node, "lineno", 0)
+            if isinstance(node, ast.Name) and node.id in names:
+                out.add((line, fn))
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in refs:
+                target = refs[node.value.id]
+                if (target, node.attr) in self.pinned or (node.attr == "__dict__" and target in binding_mods):
+                    out.add((line, fn))
+            elif isinstance(node, ast.ImportFrom) and not self.exempt_checks and any((a.asname or a.name) in names for a in node.names):
+                out.add((line, fn))  # an import of the reader binds it for a use; a check of the class needs its import
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == self.root_name and not home:
+                out.add((line, fn))
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in strings and not home:
+                out.add((line, fn))
+            elif isinstance(node, ast.Call) and self._computed_lookup(node, refs, binding_mods, mod):
+                out.add((line, fn))
+        return sorted(out)
+
+    def _computed_lookup(self, node: ast.Call, refs: dict[str, str], binding_mods: set[str], mod: str) -> bool:
+        func = node.func
+        fname = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+        if fname == "import_module":
+            return bool(node.args) and not isinstance(node.args[0], ast.Constant)
+        if fname in ("vars", "globals") and not node.args:
+            return mod in binding_mods
+        if fname in ("getattr", "vars") and node.args:
+            recv = node.args[0]
+            is_module = isinstance(recv, ast.Name) and refs.get(recv.id) in binding_mods
+            computed = fname == "vars" or (len(node.args) > 1 and not isinstance(node.args[1], ast.Constant))
+            return is_module and computed
+        return False
+
+
+def _assignments(node: ast.AST) -> Iterable[tuple[str, ast.AST]]:
+    """``(bound name, value)`` of an assignment, each name of a tuple target, and each default argument."""
+    if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and node.value is not None:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            for sub in ast.walk(target):
+                if isinstance(sub, ast.Name):
+                    yield sub.id, node.value
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        args = node.args
+        positional = [*args.posonlyargs, *args.args]
+        for arg, default in zip(positional[len(positional) - len(args.defaults) :], args.defaults):
+            yield arg.arg, default
+        for arg, kw_default in zip(args.kwonlyargs, args.kw_defaults):
+            if kw_default is not None:
+                yield arg.arg, kw_default
+
+
+def _exempt(tree: ast.AST) -> set[int]:
+    """ids of the nodes inside an isinstance/issubclass check or a type annotation."""
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        roots: list[ast.AST] = []
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _CHECKS:
+            roots = node.args[1:]
+        elif isinstance(node, ast.AnnAssign):
+            roots = [node.annotation]
+        elif isinstance(node, ast.arg) and node.annotation is not None:
+            roots = [node.annotation]
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.returns is not None:
+            roots = [node.returns]
+        for root in roots:
+            out.update(id(sub) for sub in ast.walk(root))
+    return out
+
+
+def _walk_with_function(tree: ast.AST, fn: str = "<module>") -> Iterable[tuple[str, ast.AST]]:
+    for child in ast.iter_child_nodes(tree):
+        yield fn, child
+        inner = child.name if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
+        yield from _walk_with_function(child, inner)
+
+
+def reflective_calls(src: Path) -> set[tuple[str, str, str]]:
+    """``(file, function, call text)`` of every ``type(e)(...)`` and ``e.__class__(...)`` call under *src*."""
+    out = set()
+    for path in sorted(src.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        for fn, node in _walk_with_function(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            by_type = isinstance(func, ast.Call) and isinstance(func.func, ast.Name) and func.func.id == "type" and len(func.args) == 1
+            if by_type or (isinstance(func, ast.Attribute) and func.attr == "__class__"):
+                out.add((path.relative_to(src).as_posix(), fn, ast.unparse(func)))
+    return out
+
+
+def violations(src: Path, module: str, name: str, allowed_files: frozenset[str], allowed_rows: frozenset[tuple[str, str]], **kw) -> dict:
+    """``{file: [(line, function), ...]}`` of each hit outside the allowed files and ``(file, function)`` rows."""
+    resolver = Resolver(src, module, name, **kw)
+    found = {}
+    for mod, path in resolver.paths.items():
+        rel = path.relative_to(src).as_posix()
+        if rel in allowed_files:
+            continue
+        hits = [(line, fn) for line, fn in resolver.hits(mod) if (rel, fn) not in allowed_rows]
+        if hits:
+            found[rel] = hits
+    return found

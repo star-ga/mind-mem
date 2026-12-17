@@ -28,22 +28,8 @@ import os
 import sys
 from datetime import datetime
 
-# Same-directory imports (block_parser, observability live alongside this file)
-
-try:
-    from .block_parser import get_active, parse_file
-except ImportError:
-    # Minimal fallback when block_parser is unavailable — parse nothing gracefully.
-    def parse_file(path: str) -> list[dict]:  # type: ignore[misc]
-        return []
-
-    def get_active(
-        blocks: list[dict],
-        status_field: str = "Status",  # type: ignore[misc]
-        active_value: str = "active",
-    ) -> list[dict]:
-        return [b for b in blocks if b.get(status_field) == active_value]
-
+# Same-directory imports. No fallback reader: an empty one would report the corpus as empty.
+from .storage.corpus_files import start_reader
 
 try:
     from .observability import get_logger
@@ -339,6 +325,7 @@ class CategoryDistiller:
 
     def _scan_blocks(self, workspace: str) -> list[dict]:
         """Scan all memory block files and return parsed blocks."""
+        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         blocks: list[dict] = []
 
         # Well-known single-file sources
@@ -353,7 +340,7 @@ class CategoryDistiller:
                 path = os.path.join(workspace, subdir, fn)
                 if os.path.isfile(path):
                     try:
-                        parsed = parse_file(path)
+                        parsed = read(path)
                         for b in parsed:
                             b["_source_dir"] = subdir
                         blocks.extend(parsed)
@@ -367,7 +354,7 @@ class CategoryDistiller:
                 if fn.endswith(".md"):
                     path = os.path.join(entities_dir, fn)
                     try:
-                        parsed = parse_file(path)
+                        parsed = read(path)
                         for b in parsed:
                             b["_source_dir"] = "entities"
                         blocks.extend(parsed)
@@ -718,9 +705,9 @@ def main() -> None:
     if not os.path.isdir(workspace):
         print(f"Error: workspace directory does not exist: {workspace}", file=sys.stderr)
         sys.exit(1)
-    from .storage import corpus_store
+    from .storage.corpus_files import cli_start
 
-    corpus_store(workspace)  # a failed encrypted start refuses before any corpus file is opened
+    cli_start(workspace)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     distiller = CategoryDistiller()
 

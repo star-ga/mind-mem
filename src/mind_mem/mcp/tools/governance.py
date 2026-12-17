@@ -22,7 +22,7 @@ import sqlite3
 from typing import Any
 
 from mind_mem.approval_identity import approval_refusal, bound_identity, declared_actor
-from mind_mem.block_parser import get_active, parse_blocks, parse_file
+from mind_mem.block_parser import get_active, parse_blocks
 from mind_mem.contradiction_summary import contradiction_scan_summary, incomplete_contradiction_summary
 from mind_mem.event_fanout import (
     EVENT_CONTRADICTION_DETECTED,
@@ -31,20 +31,20 @@ from mind_mem.event_fanout import (
     emit_event,
 )
 from mind_mem.storage import iter_active_blocks
+from mind_mem.storage.corpus_files import start_reader
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
 from mind_mem.v4.feature_flags import FeatureDisabledError as _V4FeatureDisabledError
 from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
-from ..infra.workspace import _check_encrypted_start, _check_workspace, _workspace
+from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, get_logger, metrics
 from ._helpers import traced as _traced
 
 _log = get_logger("mcp_server")
 
-# Backends whose blocks of record live on the local Markdown corpus
-# (decisions/DECISIONS.md, intelligence/CONTRADICTIONS.md, …). For these
+# Backends whose blocks of record live on the local Markdown corpus (decisions/DECISIONS.md, intelligence/CONTRADICTIONS.md, …). For these
 # ``scan`` keeps the exact legacy file-based behaviour so the default,
 # zero-config SQLite path stays byte-for-byte unchanged. Every other
 # backend (e.g. ``postgres``) keeps its blocks in the store, so ``scan``
@@ -119,6 +119,7 @@ def _recent_statements(ws: str, *, now: _dt.datetime | None = None) -> list[tupl
     rule, not a passed one.
     """
     path = os.path.join(ws, "intelligence", "SIGNALS.md")
+    start_reader(ws)  # outside the handlers below, which give an empty window: a failed encrypted start refuses
     try:
         size = os.path.getsize(path)
         with open(path, "rb") as fh:
@@ -1057,6 +1058,7 @@ def scan() -> str:
     if denied is not None:
         return denied
 
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     backend = _resolve_backend(ws)
     is_markdown = backend in _MARKDOWN_BACKENDS
 
@@ -1068,7 +1070,7 @@ def scan() -> str:
         # includes archived blocks (which iter_active_blocks excludes).
         decisions_path = os.path.join(ws, "decisions", "DECISIONS.md")
         if os.path.isfile(decisions_path):
-            blocks = parse_file(decisions_path)
+            blocks = read(decisions_path)
             active = get_active(blocks)
             checks["decisions"] = {
                 "total": len(blocks),
@@ -1092,7 +1094,7 @@ def scan() -> str:
         contra_path = os.path.join(ws, "intelligence", "CONTRADICTIONS.md")
         raw_count = 0
         if os.path.isfile(contra_path):
-            raw_count = len(parse_file(contra_path))
+            raw_count = len(read(contra_path))
         try:
             from mind_mem.conflict_resolver import resolve_contradictions
 
@@ -1119,14 +1121,14 @@ def scan() -> str:
 
     drift_path = os.path.join(ws, "intelligence", "DRIFT.md")
     if os.path.isfile(drift_path):
-        drifts = parse_file(drift_path)
+        drifts = read(drift_path)
         checks["drift_items"] = len(drifts)
     else:
         checks["drift_items"] = 0
 
     signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
     if os.path.isfile(signals_path):
-        signals = parse_file(signals_path)
+        signals = read(signals_path)
         checks["pending_signals"] = len(signals)
     else:
         checks["pending_signals"] = 0
@@ -1381,8 +1383,6 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             characters. Multi-line reasons are preserved verbatim.
     """
     ws = _workspace()
-    if refused := _check_encrypted_start(ws, _resolve_backend(ws)):
-        return refused  # a failed encrypted start, before a proposal file is read
     if not proposal_id or not proposal_id.strip():
         return json.dumps({"error": "proposal_id is required"})
     if len(reason.strip()) < 8:

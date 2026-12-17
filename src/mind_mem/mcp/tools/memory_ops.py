@@ -28,7 +28,7 @@ import sqlite3
 from typing import Any
 
 from mind_mem.admission import AdmissionReceipt, admit_read, admit_read_one
-from mind_mem.block_parser import BlockCorruptedError, get_active, parse_file
+from mind_mem.block_parser import BlockCorruptedError, get_active
 from mind_mem.corpus_registry import CORPUS_DIRS, discover_corpus_files
 from mind_mem.mind_ffi import get_mind_dir
 from mind_mem.mind_ffi import is_available as mind_kernel_available
@@ -36,6 +36,7 @@ from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
+from mind_mem.storage.corpus_files import start_reader
 
 from ..infra.config import _load_config, _load_extra_categories
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -91,10 +92,8 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
         try:
             from mind_mem.v4.hnsw_kind_index import backend_status
 
-            # ``backend_status`` opens (and therefore CREATES) index.db to
-            # probe for the sqlite-vec extension. A stats call must not be the
-            # thing that brings a store into existence, so an unbuilt
-            # workspace is reported as unbuilt instead of being built.
+            # ``backend_status`` opens (and therefore CREATES) index.db to probe for the sqlite-vec extension. A stats call must not be the
+            # thing that brings a store into existence, so an unbuilt workspace is reported as unbuilt instead of being built.
             if os.path.isfile(os.path.join(ws, "index.db")):
                 out["hnsw_kind_index"] = backend_status(ws)
             else:
@@ -105,8 +104,7 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
         try:
             from mind_mem.v4.pq import load_codebook
 
-            # The codebook is stored under the embedding model's name, because
-            # a model swap invalidates every code; ``VectorBackend``'s own
+            # The codebook is stored under the embedding model's name, because a model swap invalidates every code; ``VectorBackend``'s own
             # default is the fallback so the two names cannot drift.
             name = str((_load_config(ws).get("recall") or {}).get("model") or "all-MiniLM-L6-v2")
             cb = load_codebook(ws, name)
@@ -333,6 +331,7 @@ def index_stats() -> str:
     denied = _workspace_view_denied(ws)
     if denied is not None:
         return denied
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     stats: dict[str, Any] = {"_schema_version": MCP_SCHEMA_VERSION}
 
     db = fts_db_path(ws)
@@ -365,7 +364,7 @@ def index_stats() -> str:
                     for fn in os.listdir(d):
                         if fn.endswith(".md"):
                             try:
-                                blocks = parse_file(os.path.join(d, fn))
+                                blocks = read(os.path.join(d, fn))
                                 count += len(blocks)
                             except (OSError, ValueError) as e:
                                 _log.debug("index_stats_parse_failed", file=fn, error=str(e))
@@ -1311,6 +1310,7 @@ def memory_health() -> str:
     if denied is not None:
         return denied
 
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     health: dict[str, Any] = {"_schema_version": MCP_SCHEMA_VERSION}
     recommendations: list[str] = []
 
@@ -1329,7 +1329,7 @@ def memory_health() -> str:
                 if not fn.endswith(".md") or fn.endswith("_ARCHIVE.md"):
                     continue
                 try:
-                    blocks = parse_file(os.path.join(dir_path, fn))
+                    blocks = read(os.path.join(dir_path, fn))
                     sub_total += len(blocks)
                     sub_active += len(get_active(blocks))
                 except (OSError, ValueError):
@@ -1392,7 +1392,7 @@ def memory_health() -> str:
     drift_count = 0
     if os.path.isfile(drift_path):
         try:
-            drift_count = len(parse_file(drift_path))
+            drift_count = len(read(drift_path))
         except (OSError, ValueError):
             pass
     health["drift_items"] = drift_count
@@ -1458,7 +1458,7 @@ def memory_health() -> str:
     pending_signals = 0
     if os.path.isfile(signals_path):
         try:
-            sigs = parse_file(signals_path)
+            sigs = read(signals_path)
             pending_signals = len([s for s in sigs if s.get("Status", "pending") == "pending"])
         except (OSError, ValueError):
             pass
@@ -1470,7 +1470,7 @@ def memory_health() -> str:
     contra_count = 0
     if os.path.isfile(contra_path):
         try:
-            contra_count = len(parse_file(contra_path))
+            contra_count = len(read(contra_path))
         except (OSError, ValueError):
             pass
     health["unresolved_contradictions"] = contra_count

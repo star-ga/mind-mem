@@ -39,6 +39,7 @@ from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door, start_reader
 from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
 _log = get_logger("session_summarizer")
@@ -64,8 +65,7 @@ _SUMMARY_STATUS_OR_NONE = INITIAL_STATUS[SUMMARY_TIER]
 if _SUMMARY_STATUS_OR_NONE is None:  # pragma: no cover - import-time invariant
     # NOT an ``assert``: ``python -O`` strips those, and an invariant that
     # disappears under an optimisation flag is not an invariant. This one
-    # decides whether session summaries are withheld or published, so it has
-    # to hold in every interpreter mode.
+    # decides whether session summaries are withheld or published, so it has to hold in every interpreter mode.
     raise RuntimeError(
         f"session summaries are written under tier {SUMMARY_TIER!r}, which mints "
         "no initial status; an unstated status is SERVABLE, so this would "
@@ -399,7 +399,7 @@ def write_summary(
                     f.write(f"# Session Summaries — {today}\n\n---\n\n")
                 f.write(block)
                 f.write("\n---\n\n")
-            verify_text_block(summary_file, block)  # read-after-write, still under the lock
+            verify_text_block(summary_file, block, read=start_reader(workspace))  # read-after-write, still under the lock
 
     linking_signal = [
         {
@@ -446,7 +446,7 @@ def main() -> None:
     parser.add_argument("--scan-recent", action="store_true", help="Scan recent transcripts from ~/.claude/projects/")
     parser.add_argument("--days", type=int, default=3, help="Days to look back (default: 3)")
     parser.add_argument("--dry-run", action="store_true", help="Show summaries without writing")
-    args = parser.parse_args()
+    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     ws = os.path.abspath(args.workspace)
 

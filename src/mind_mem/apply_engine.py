@@ -33,7 +33,7 @@ from .apply_writes import with_kept_note, with_pending_note
 from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
-from .block_parser import get_by_id, parse_blocks, parse_file
+from .block_parser import get_by_id, parse_blocks
 from .block_store import (
     SNAPSHOT_FILES,
     _atomic_write,
@@ -55,13 +55,12 @@ from .read_own_write import get_all_current
 from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
+from .storage.corpus_files import start_reader
 from .undo_journal import begin_op, end_op, note_proposal
 
 _log = get_logger("apply_engine")
 
-# ═══════════════════════════════════════════════
-# Audit-trail clock
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Audit-trail clock ═══════════════════════════════════════════════
 
 #: Wire format for every timestamp this module writes into a durable,
 #: auditable artifact (apply state, proposal status blocks, receipts).
@@ -95,9 +94,7 @@ def _parse_audit_ts(raw: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
-# ═══════════════════════════════════════════════
-# Configuration
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Configuration ═══════════════════════════════════════════════
 
 VALID_OPS = {
     "append_block",
@@ -178,8 +175,7 @@ PROPOSED_FILES = [
     "intelligence/proposed/EDITS_PROPOSED.md",
 ]
 
-# SNAPSHOT_FILES imported from block_store (moved in v3.2.0 §1.4 PR-3)
-# SNAPSHOT_DIRS imported from corpus_registry
+# SNAPSHOT_FILES imported from block_store (moved in v3.2.0 §1.4 PR-3) SNAPSHOT_DIRS imported from corpus_registry
 
 
 def _list_workspace_files(ws):
@@ -251,10 +247,8 @@ def _cleanup_orphan_files(ws, pre_apply_files):
                 os.remove(path)
                 print(f"  Cleaned orphan: {orphan}")
             except PermissionError as exc:
-                # Windows-only: SQLite handle still open. Skip and let
-                # GC release the handle; the orphan will be reaped by
-                # the next workspace init. Surface as a visible warning
-                # so operators are not misled into thinking the rollback
+                # Windows-only: SQLite handle still open. Skip and let GC release the handle; the orphan will be reaped by
+                # the next workspace init. Surface as a visible warning so operators are not misled into thinking the rollback
                 # is incomplete.
                 print(f"  Deferred orphan cleanup (file locked): {orphan} — {exc}")
 
@@ -286,12 +280,13 @@ def _safe_resolve(ws, rel_path):
 
 def find_proposal(ws, proposal_id):
     """Find a proposal block by ProposalId across all proposed files."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for b in blocks:
@@ -563,7 +558,7 @@ def _manifest_digest(snap_dir, files, source):
     return hashlib.sha256(canonical).hexdigest()
 
 
-def _block_ids_in_snapshot(snap_dir, files):
+def _block_ids_in_snapshot(snap_dir, files, read):
     """Block ids the snapshot will put back, parsed from its own copies.
 
     The ids come from the snapshot, not from the live workspace: the
@@ -598,7 +593,7 @@ def _block_ids_in_snapshot(snap_dir, files):
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for block in blocks:
@@ -624,13 +619,14 @@ def _live_block_ids(ws):
     Uses the same file listing the orphan sweep is driven from, so the two
     agree about what a restore reaches.
     """
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     ids = []
     seen = set()
     for rel in sorted(_list_workspace_files(ws)):
         if not rel.endswith(".md"):
             continue
         try:
-            blocks = parse_file(os.path.join(ws, rel))
+            blocks = read(os.path.join(ws, rel))
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for block in blocks:
@@ -745,7 +741,7 @@ def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", 
     active_receipt = current_admission()
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    reinstated = _block_ids_in_snapshot(snap_dir, list(files))
+    reinstated = _block_ids_in_snapshot(snap_dir, list(files), start_reader(ws))
     withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
     snap_name = os.path.basename(os.path.normpath(snap_dir))
     record = {"snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
@@ -1274,7 +1270,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
     if store is not None:
         old, seen = read_for_write(store, target)
     else:
-        blocks = parse_file(filepath)
+        blocks = start_reader(ws or os.path.dirname(os.path.dirname(os.path.abspath(filepath))))(filepath)  # ws/decisions/X.md
         old = get_by_id(blocks, target)
     if not old:
         return False, f"supersede_decision: target {target} not found"
@@ -1499,11 +1495,12 @@ def build_supersede_proposal(
 
 def _staged_supersede_of(ws: str, target: str) -> str:
     """ProposalId of a staged ``supersede_decision`` of *target*, or ``""``."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        for proposal in parse_file(path):
+        for proposal in read(path):
             if proposal.get("Status") != "staged":
                 continue
             ops = proposal.get("Ops")
@@ -1581,7 +1578,7 @@ def stage_supersede_decision(
         written = stage_proposal_block(path, _render_supersede_proposal(proposal))
         from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock
 
-        proposal["_record_digest"] = verify_text_block(path, written)
+        proposal["_record_digest"] = verify_text_block(path, written, read=start_reader(ws))
     return proposal
 
 
@@ -1619,13 +1616,14 @@ def compute_fingerprint(proposal):
 
 def check_fingerprint_dedup(ws, proposal):
     """Check if a different proposal with same fingerprint already exists (staged or deferred)."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     fp = compute_fingerprint(proposal)
     my_id = proposal.get("ProposalId", proposal.get("_id", ""))
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        blocks = parse_file(path)
+        blocks = read(path)
         for b in blocks:
             if b.get("Status") in ("staged", "deferred"):
                 bid = b.get("ProposalId", b.get("_id", ""))
@@ -1640,6 +1638,7 @@ def check_fingerprint_dedup(ws, proposal):
 def check_backlog_limit(ws):
     """Count staged proposals. Returns (count, limit_exceeded)."""
     # Read limit from mind-mem.json (source of truth for config), not intel-state.json
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     config_path = os.path.join(ws, "mind-mem.json")
     try:
         with open(config_path, encoding="utf-8") as f:
@@ -1652,7 +1651,7 @@ def check_backlog_limit(ws):
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        blocks = parse_file(path)
+        blocks = read(path)
         count += sum(1 for b in blocks if b.get("Status") == "staged")
     return count, count >= limit
 
@@ -1679,6 +1678,7 @@ def check_no_touch_window(ws):
 
 def check_deferred_cooldown(ws, proposal):
     """Check if a rejected/deferred proposal for same target is still in cooldown."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     state = _load_intel_state(ws)
     cooldown_days = state.get("defer_cooldown_days", 7)
     target = proposal.get("TargetBlock", "")
@@ -1697,7 +1697,7 @@ def check_deferred_cooldown(ws, proposal):
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        blocks = parse_file(path)
+        blocks = read(path)
         for b in blocks:
             if b.get("Status") in ("rejected", "deferred") and b.get("TargetBlock") == target:
                 created = b.get("Created", "")

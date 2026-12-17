@@ -69,11 +69,11 @@ from ._recall_constants import (
     VALIDITY_STATUS_DEAD,
     VALIDITY_STATUS_WIP,
 )
-from .block_parser import parse_file
 from .lineage_staleness import list_staleness_scores
 from .observability import get_logger
 from .outcome_attribution import OutcomeSignal
 from .provenance_class import classify_provenance, confirmed_block_ids, provenance_component
+from .storage.corpus_files import start_reader
 
 __all__ = [
     "apply_validity_gate",
@@ -85,8 +85,7 @@ __all__ = [
 _log = get_logger("validity_gate")
 
 # Party-id extraction from CONTRADICTIONS.md entries — same shape as the
-# block-id vocabulary used elsewhere (conflict_resolver, _BLOCK_ID_RE):
-# one-or-more uppercase letters, an 8-digit date, a 3-digit sequence.
+# block-id vocabulary used elsewhere (conflict_resolver, _BLOCK_ID_RE): one-or-more uppercase letters, an 8-digit date, a 3-digit sequence.
 _PARTY_ID_RE = re.compile(r"[A-Z]+-\d{8}-\d{3}")
 
 
@@ -372,12 +371,13 @@ def _load_contradicted_party_ids(workspace: str) -> set[str]:
     this only extracts party ids, it does not run the heavy
     ``analyze_contradiction`` resolution pass.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(workspace, "intelligence", "CONTRADICTIONS.md")
     if not os.path.isfile(path):
         return set()
 
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except OSError as exc:
         _log.warning("validity_gate_contradiction_log_unreadable", error=str(exc))
         return set()

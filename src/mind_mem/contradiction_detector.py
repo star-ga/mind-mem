@@ -25,15 +25,15 @@ import json
 import os
 import re
 
-from .block_parser import parse_blocks, parse_file
+from .block_parser import parse_blocks
 from .fact_slots import changed_fact
 from .granularity_align import _marked_superseded
 from .observability import get_logger, metrics
+from .storage.corpus_files import start_reader
 
 _log = get_logger("contradiction_detector")
 
-# ---------------------------------------------------------------------------
-# Configuration
+# --------------------------------------------------------------------------- Configuration
 # ---------------------------------------------------------------------------
 
 # Maximum characters for extracted text (guards against unbounded input).
@@ -60,8 +60,7 @@ COMMITTED_CORPUS_FILES = [
 COMMITTED_STATUSES = {"active", "in_progress", "monitoring", "completed"}
 
 
-# ---------------------------------------------------------------------------
-# Text extraction helpers
+# --------------------------------------------------------------------------- Text extraction helpers
 # ---------------------------------------------------------------------------
 
 
@@ -422,6 +421,7 @@ def _superseded_ids(blocks: list[dict]) -> set[str]:
 
 def _load_committed_blocks(workspace: str) -> list[dict]:
     """Load all committed (non-proposed) blocks from the workspace."""
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     ws = os.path.abspath(workspace)
     blocks = []
 
@@ -430,7 +430,7 @@ def _load_committed_blocks(workspace: str) -> list[dict]:
         if not os.path.isfile(path):
             continue
         try:
-            parsed = parse_file(path)
+            parsed = read(path)
             for block in parsed:
                 block["_source_file"] = rel_path
                 blocks.append(block)
@@ -727,9 +727,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     ws = os.path.abspath(args.workspace)
     from .apply_engine import find_proposal
-    from .storage import corpus_store
+    from .storage.corpus_files import cli_start
 
-    corpus_store(ws)  # a failed encrypted start refuses before any corpus file is opened
+    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     proposal, source_file = find_proposal(ws, args.proposal_id)
     if not proposal:

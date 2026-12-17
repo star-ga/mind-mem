@@ -47,8 +47,6 @@ import threading
 from datetime import date
 from typing import Any, cast
 
-# Import helpers from recall.py
-from .block_parser import parse_file
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
 from .observability import get_logger, metrics, timed
@@ -60,6 +58,9 @@ from .recall import (
     get_excerpt,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+
+# Import helpers from recall.py
+from .storage.corpus_files import cli_door, start_reader
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 _log = get_logger("recall_vector")
@@ -74,8 +75,7 @@ _DEFAULT_EMBED_TIMEOUT_SECONDS = 8.0
 # each provider with the generic v4 CircuitBreaker so a repeatedly-failing
 # provider is short-circuited instead of hammered on every recall. These
 # values reproduce the previous ad-hoc breaker (trip after 3 failures, hold
-# open ~60s) and add a rolling 60s window so isolated, well-spaced failures
-# no longer accumulate into a trip.
+# open ~60s) and add a rolling 60s window so isolated, well-spaced failures no longer accumulate into a trip.
 _EMBED_CB_THRESHOLD = 3
 _EMBED_CB_RECOVERY_S = 60.0
 _EMBED_CB_WINDOW_S = 60.0
@@ -96,8 +96,7 @@ def _embed_timeout_seconds(config: dict | None) -> float:
     return max(0.5, min(val, 120.0))
 
 
-# ---------------------------------------------------------------------------
-# Local vector index — ONE canonical on-disk shape, ONE writer
+# --------------------------------------------------------------------------- Local vector index — ONE canonical on-disk shape, ONE writer
 # ---------------------------------------------------------------------------
 
 #: Tag stamped into every index written by :func:`save_local_index`, the single
@@ -1236,6 +1235,7 @@ class VectorBackend(RecallBackend):
         Args:
             workspace: Path to workspace root
         """
+        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         _log.info("indexing_start", workspace=workspace, provider=self.provider)
 
         with timed("index_build"):
@@ -1253,7 +1253,7 @@ class VectorBackend(RecallBackend):
                     continue
 
                 try:
-                    blocks = parse_file(path)
+                    blocks = read(path)
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
                     _log.warning("corpus_parse_error", file=rel_path, error=str(e))
@@ -2051,7 +2051,7 @@ def rebuild_index(workspace: str) -> int:
     backend = VectorBackend(config)
 
     # Collect all blocks from workspace
-    from .block_parser import parse_file as _parse
+    _parse = start_reader(workspace)  # a failed encrypted start refuses before any read
 
     parsed: list[dict] = []
     for subdir in CORPUS_DIRS:
@@ -2205,7 +2205,7 @@ def main():
     parser.add_argument("--active-only", action="store_true", help="Only search active blocks")
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     parser.add_argument("--force", action="store_true", help="Force reindex")
-    args = parser.parse_args()
+    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     # Resolve workspace via the shared resolver so this twin CLI stops
     # diverging from _recall_core.main (--workspace > $MIND_MEM_WORKSPACE >

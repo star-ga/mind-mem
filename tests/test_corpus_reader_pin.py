@@ -1,0 +1,130 @@
+# Copyright 2026 STARGA, Inc.
+"""Pin: code in ``src/mind_mem`` reads a corpus file only with a reader that came from a started store.
+
+``parse_file`` is used only in the parser, the stores, the factory and the seam
+(``storage/corpus_files.py``), which give each walk its reader after the store
+starts; every other reader takes ``start_reader`` (reader S) or ``reader_of``
+(reader D). Names are resolved by module and name (see ``tests/_pin_resolver.py``).
+Fail-closed, with no tunable: a new use outside the allowed files and the class N
+rows fails the build until it has a row.
+"""
+
+from __future__ import annotations
+
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+from _pin_resolver import Resolver, reflective_calls, violations
+
+import mind_mem
+
+SRC = Path(mind_mem.__file__).resolve().parent
+MODULE, NAME = "mind_mem.block_parser", "parse_file"
+ALLOWED = frozenset({"block_parser.py", "block_store.py", "block_store_encrypted.py", "storage/__init__.py", "storage/corpus_files.py"})
+#: Class N rows ``(file, function)``: a reader of a file that is never a corpus file. None outside the allowed files today
+#: (``block_parser.main`` parses one file that the operator names, in an allowed file).
+CLASS_N: frozenset[tuple[str, str]] = frozenset()
+#: Each ``import_module`` with a computed name of today: the module it can load is not resolvable, so each one has a row.
+COMPUTED_IMPORTS = {
+    ("api/grpc_server.py", "handle_governance"): "loads the module of a governance tool from a fixed dispatch table",
+    ("compliance/detectors.py", "load_external_detector"): "loads the external detector module that the operator names",
+    ("mcp/infra/__init__.py", "__getattr__"): "lazy export of an infra module from the fixed _EXPORTS table",
+}
+ROWS = CLASS_N | frozenset(COMPUTED_IMPORTS)
+#: Each ``type(e)(...)`` / ``e.__class__(...)`` call of today, with the class it builds. A new one fails until it has a row.
+REFLECTIVE = {
+    ("init_workspace.py", "_validate_config", "type(default)"): "the int or float type of a config default",
+}
+
+
+def test_parse_file_is_used_only_by_the_seam_the_stores_and_the_parser() -> None:
+    assert violations(SRC, MODULE, NAME, ALLOWED, ROWS) == {}, "read a corpus file through storage.corpus_files"
+
+
+def test_the_allowed_files_still_use_the_reader() -> None:
+    resolver = Resolver(SRC, MODULE, NAME)
+    for rel in ALLOWED - {"block_parser.py"}:
+        mod = "mind_mem." + rel.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+        assert resolver.hits(mod), rel
+
+
+def test_each_reflective_construction_has_a_row() -> None:
+    assert reflective_calls(SRC) == set(REFLECTIVE)
+
+
+PLANTED = {
+    "direct": "from .block_parser import parse_file\nparse_file(p)\n",
+    "import alias": "from .block_parser import parse_file as pf\npf(p)\n",
+    "assignment alias": "from . import block_parser\nread = block_parser.parse_file\n",
+    "conditional alias": "from . import block_parser\nread = block_parser.parse_file if x else None\n",
+    "tuple alias": "from . import block_parser as bp\nread, other = bp.parse_file, 1\n",
+    "default argument": "from . import block_parser as bp\ndef f(read=bp.parse_file):\n    return read(p)\n",
+    "dict value": "from . import block_parser as bp\nTABLE = {'r': bp.parse_file}\n",
+    "list value": "from . import block_parser as bp\nTABLE = [bp.parse_file]\n",
+    "module attribute": "from mind_mem import block_parser\nblock_parser.parse_file(p)\n",
+    "star import": "from .block_parser import *\nparse_file(p)\n",
+    "getattr by name": "from . import block_parser as bp\ngetattr(bp, 'parse_file')(p)\n",
+    "vars": "from . import block_parser as bp\nvars(bp)['parse_file'](p)\n",
+    "computed getattr": "from . import block_parser as bp\ngetattr(bp, name)(p)\n",
+    "string constant": "import operator\nfrom . import block_parser as bp\noperator.attrgetter('parse_file')(bp)(p)\n",
+    "local def": "def parse_file(path):\n    return []\n",
+    "dunder dict": "from . import block_parser as bp\nbp.__dict__[name](p)\n",
+}
+
+
+def _planted_tree(tmp_path: Path, files: dict[str, str]) -> Path:
+    tree = tmp_path / "mind_mem"
+    shutil.copytree(SRC, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    for name, text in files.items():
+        (tree / name).write_text(text, encoding="utf-8")
+    return tree
+
+
+@pytest.mark.parametrize("label", sorted(PLANTED))
+def test_control_each_planted_form_is_found(tmp_path, label) -> None:
+    tree = _planted_tree(tmp_path, {"planted.py": PLANTED[label]})
+    assert "planted.py" in violations(tree, MODULE, NAME, ALLOWED, ROWS), f"the pin misses a planted {label}"
+
+
+def test_control_a_re_export_is_followed_to_its_use_in_another_module(tmp_path) -> None:
+    tree = _planted_tree(
+        tmp_path,
+        {"planted_a.py": "from .block_parser import parse_file as read\n", "planted_b.py": "from .planted_a import read\nread(p)\n"},
+    )
+    found = violations(tree, MODULE, NAME, ALLOWED, ROWS)
+    assert set(found) == {"planted_a.py", "planted_b.py"}
+
+
+def test_control_an_alias_in_one_module_does_not_pin_the_same_bare_name_elsewhere(tmp_path) -> None:
+    """Resolution is by module and name: a ``read = parse_file`` in one file is not each ``read`` of the package."""
+    tree = _planted_tree(
+        tmp_path,
+        {
+            "planted_a.py": "def g():\n    from .block_parser import parse_file\n    read = parse_file\n",
+            "planted_c.py": "def read(p):\n    return p\nread(1)\n",
+        },
+    )
+    assert "planted_c.py" not in violations(tree, MODULE, NAME, ALLOWED, ROWS)
+
+
+def test_control_a_direct_read_planted_in_a_copy_of_the_package_fails_the_pin(tmp_path, monkeypatch) -> None:
+    tree = _planted_tree(tmp_path, {})
+    path = tree / "lint.py"
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        + "\n\ndef planted(ws):\n    from .block_parser import parse_file\n\n    return parse_file(ws + '/decisions/DECISIONS.md')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "SRC", tree)
+    assert set(violations(tree, MODULE, NAME, ALLOWED, ROWS)) == {"lint.py"}
+
+
+def test_control_a_planted_reflective_construction_fails(tmp_path) -> None:
+    tree = _planted_tree(
+        tmp_path,
+        {"planted.py": "def f(store, ws):\n    return type(store)(ws)\n", "planted2.py": "def g(s, ws):\n    return s.__class__(ws)\n"},
+    )
+    extra = reflective_calls(tree) - set(REFLECTIVE)
+    assert {(f, fn) for f, fn, _t in extra} == {("planted.py", "f"), ("planted2.py", "g")}

@@ -23,10 +23,11 @@ import re
 import sys
 from datetime import datetime, timezone
 
-# Allow importing block_parser from same directory
-from .block_parser import parse_file
 from .corpus_registry import VALIDATE_DIRS
 from .enums import TaskStatus
+
+# Allow importing block_parser from same directory
+from .storage.corpus_files import Reader, cli_start, start_reader
 
 _log = logging.getLogger("mind_mem.validate_py")
 
@@ -78,13 +79,14 @@ REQUIRED_FIELDS_BY_PREFIX = {
 
 
 class Validator:
-    def __init__(self, workspace):
+    def __init__(self, workspace, read: Reader | None = None):
         self.ws = os.path.abspath(workspace)
+        self._read = read or start_reader(self.ws)  # one start for the run: a failed encrypted start refuses here
         self.checks = 0
         self.passed = 0
         self.issues = 0
         self.warnings = 0
-        self.lines = []
+        self.lines: list[str] = []
 
     def log(self, msg):
         self.lines.append(msg)
@@ -199,7 +201,7 @@ class Validator:
             return []
 
         try:
-            blocks = parse_file(path)
+            blocks = self._read(path)
         except Exception:
             self.fail(f"Failed to parse {rel_path}")
             return []
@@ -329,7 +331,7 @@ class Validator:
             if not os.path.isfile(path):
                 continue
             try:
-                blocks = parse_file(path)
+                blocks = self._read(path)
             except Exception as exc:
                 _log.debug("provenance_parse_skipped path=%s: %s", path, exc)
                 continue
@@ -367,7 +369,7 @@ class Validator:
             if not os.path.isfile(path):
                 continue
             try:
-                blocks = parse_file(path)
+                blocks = self._read(path)
                 for b in blocks:
                     if b.get("_id"):
                         defined.add(b["_id"])
@@ -432,7 +434,7 @@ class Validator:
             self.warn("decisions/DECISIONS.md missing — skipping signature checks")
             return
         try:
-            blocks = parse_file(dec_path)
+            blocks = self._read(dec_path)
         except Exception as e:
             self.fail(f"Failed to parse decisions/DECISIONS.md: {e}")
             return
@@ -581,10 +583,7 @@ def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(prog="mind-mem-validate", description="Validate a mind-mem workspace's structure and block files.")
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
     workspace = parser.parse_args(argv).workspace
-    from .storage import corpus_store
-
-    corpus_store(workspace)  # a failed encrypted start refuses before any corpus file is opened
-    validator = Validator(workspace)
+    validator = Validator(workspace, read=cli_start(workspace))  # a failed encrypted start refuses before any corpus file is opened
     sys.exit(validator.run())
 
 

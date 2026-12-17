@@ -195,10 +195,10 @@ def _local_store(workspace: str, backend: str, *, root: str | None = None) -> Bl
     backend, or a failed start, raises ``BlockStoreError``; never the plain store.
     """
     from ..block_store_encrypted import _passphrase, start_encrypted_store
+    from .corpus_files import encryption_selected
 
-    passphrase = _passphrase()
-    if passphrase or backend == "encrypted":
-        return start_encrypted_store(workspace, passphrase, key_root=root)
+    if encryption_selected(backend):
+        return start_encrypted_store(workspace, _passphrase(), key_root=root)
     return MarkdownBlockStore(workspace)
 
 
@@ -301,10 +301,9 @@ def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | N
 
     if backend not in _MARKDOWN_BACKENDS:
         return parse_file
-    from ..block_store_encrypted import _passphrase
-    from .corpus_files import reader_of
+    from .corpus_files import encryption_selected, reader_of
 
-    if not _passphrase() and backend != "encrypted":
+    if not encryption_selected(backend):
         return parse_file
     return reader_of(_local_store(workspace, backend))
 

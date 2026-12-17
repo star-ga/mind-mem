@@ -74,10 +74,11 @@ from collections.abc import Callable
 from typing import Any
 
 from mind_mem.admission import admit_read
-from mind_mem.block_parser import get_active, parse_file
+from mind_mem.block_parser import get_active
 from mind_mem.observability import get_logger
 from mind_mem.read_authz import CallerUnresolved, caller_principal, readable_blocks, source_readable
 from mind_mem.recall import recall as recall_engine
+from mind_mem.storage.corpus_files import start_reader
 
 from .infra.acl import USER_RESOURCES, bind_auth_snapshot, check_tool_acl
 from .infra.anon_http import refusal
@@ -149,6 +150,7 @@ def _admitted_corpus(
     if not source_readable(ws, rel_path, principal):
         _log.info("resource_acl_denied", surface=surface)
         return [], 0
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     try:
         path = _validate_path(ws, rel_path)
     except ValueError:
@@ -162,7 +164,7 @@ def _admitted_corpus(
         return [], 0
     if not os.path.isfile(path):
         return [], 0
-    blocks = parse_file(path)
+    blocks = read(path)
     if refine is not None:
         blocks = refine(blocks)
     decision = admit_read(blocks, workspace=ws, surface=surface)
@@ -248,13 +250,14 @@ def get_health() -> str:
         "signals": "intelligence/SIGNALS.md",
     }
 
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     principal = caller_principal()
     for label, rel_path in corpus.items():
         path = os.path.join(ws, rel_path)
         # Counts are content: a bound caller gets zeros for a file its ACL
         # does not grant, the same answer an absent file gives.
         if os.path.isfile(path) and source_readable(ws, rel_path, principal):
-            blocks = parse_file(path)
+            blocks = read(path)
             result["files"][label] = {
                 "total": len(blocks),
                 "active": len(get_active(blocks)),

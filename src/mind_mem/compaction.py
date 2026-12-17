@@ -44,7 +44,7 @@ import shutil
 from datetime import datetime, timedelta
 
 from .block_cas import record_digest
-from .block_parser import parse_blocks, parse_file
+from .block_parser import parse_blocks
 from .block_store import _atomic_write
 from .enums import IngestTier, TaskStatus
 
@@ -57,6 +57,7 @@ from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .storage.corpus_files import start_reader
 
 _log = get_logger("compaction")
 
@@ -148,6 +149,7 @@ def archive_completed_blocks(ws: str, days: int = 90, dry_run: bool = False) -> 
     that plus a change of file. The record names every id moved; a
     ``dry_run`` moves nothing and opens no scope.
     """
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     archived: list[str] = []
     cutoff = datetime.now() - timedelta(days=days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
@@ -169,9 +171,7 @@ def archive_completed_blocks(ws: str, days: int = 90, dry_run: bool = False) -> 
         if not os.path.isfile(path):
             continue
         to_archive = [
-            block
-            for block in parse_file(path)
-            if block.get("Status", "") in archive_statuses and block.get("Date", "9999-99-99") < cutoff_str
+            block for block in read(path) if block.get("Status", "") in archive_statuses and block.get("Date", "9999-99-99") < cutoff_str
         ]
         if to_archive:
             plan.append((rel_path, path, rel_path.replace(".md", "_ARCHIVE.md"), to_archive))
@@ -519,9 +519,9 @@ def main() -> None:
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
-    from .storage import corpus_store
+    from .storage.corpus_files import cli_start
 
-    corpus_store(ws)  # before any corpus read: a failed encrypted start refuses with no file opened
+    cli_start(ws)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     # Override from config
     cfg = _load_config(ws)
     archive_days = cfg.get("archive_days", args.archive_days)

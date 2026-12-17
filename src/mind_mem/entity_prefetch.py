@@ -44,6 +44,7 @@ from typing import Any
 from .admissibility import admit_expansion_corpus
 from .feature_gate import FeatureGate, FieldSpec, always_detector, strict_int, strict_number
 from .observability import get_logger
+from .storage.corpus_files import start_reader
 
 _log = get_logger("entity_prefetch")
 
@@ -120,11 +121,12 @@ def _load_entity_blocks(workspace: str) -> list[dict]:
     refused — closes a path-traversal vector where a tampered
     workspace could plant ``entities/evil.md -> /etc/passwd``.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     ent_dir = os.path.join(workspace, "entities")
     if not os.path.isdir(ent_dir):
         return []
     try:
-        from .block_parser import parse_file
+        pass
     except Exception as exc:
         _log.error("entity_prefetch_parse_import_failed", error=str(exc))
         return []
@@ -160,7 +162,7 @@ def _load_entity_blocks(workspace: str) -> list[dict]:
         except OSError:
             continue
         try:
-            blocks.extend(parse_file(real_path))
+            blocks.extend(read(real_path))
         except Exception as exc:  # pragma: no cover
             _log.debug("entity_file_parse_skipped", path=real_path, error=str(exc))
             continue

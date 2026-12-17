@@ -36,6 +36,7 @@ from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
 from ..preimage import checked_join
+from ..storage.corpus_files import start_reader
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -64,8 +65,7 @@ __all__ = [
     "run_import",
 ]
 
-# Systems whose source is a DIRECTORY of markdown notes rather than a
-# single JSON dump. Everything else goes through :func:`load_dump`.
+# Systems whose source is a DIRECTORY of markdown notes rather than a single JSON dump. Everything else goes through :func:`load_dump`.
 DIRECTORY_SYSTEMS: frozenset[str] = frozenset({"agentmem", "markdown"})
 
 IMPORT_BLOCK_PREFIX = "IMP"
@@ -475,10 +475,10 @@ def _existing_import_ids(workspace: str) -> set[str]:
     path = os.path.join(workspace, IMPORTED_CORPUS_FILE)
     if not os.path.isfile(path):
         return set()
-    from ..block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         _log.warning("import_existing_scan_failed", extra={"file": IMPORTED_CORPUS_FILE, "error": str(exc)})
         return set()

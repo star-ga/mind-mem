@@ -62,7 +62,7 @@ from ._recall_temporal import apply_temporal_filter, resolve_time_reference
 from ._recall_tokenization import tokenize
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_maturity import apply_min_maturity_filter as _apply_min_maturity_filter
-from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active, parse_file
+from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
@@ -82,6 +82,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .storage.corpus_files import start_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -166,8 +167,7 @@ def _indexed_hit_is_readable(
         if not isinstance(value, str) or not value.strip():
             return False
         # Backends use both slash spellings. Compare the canonical separator
-        # form, while refusing explicit empty/dot/traversal components rather
-        # than normalising a potentially ambiguous source claim.
+        # form, while refusing explicit empty/dot/traversal components rather than normalising a potentially ambiguous source claim.
         source = value.replace("\\", "/")
         if "\x00" in source or any(part in {"", ".", ".."} for part in source.split("/")):
             return False
@@ -182,8 +182,7 @@ def _indexed_hit_is_readable(
 
     # PostgreSQL file_path values are logical store identities. A local
     # Markdown tree may be absent or contain an unrelated symlink at the same
-    # name; consulting it would turn a valid DB row into a false denial (or
-    # make local bytes part of the DB ACL decision).
+    # name; consulting it would turn a valid DB row into a false denial (or make local bytes part of the DB ACL decision).
     if not check_realpath:
         return True
 
@@ -1909,6 +1908,7 @@ def recall(
     # corpus directory readable by ``get_by_id``/``get_all``/``export`` and
     # invisible to recall; the table half comes first and whole, so an
     # existing workspace's result order does not move.
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     all_blocks = []
     workspace_real = os.path.realpath(workspace)
     workspace_prefix = workspace_real + os.sep
@@ -1931,7 +1931,7 @@ def recall(
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             _log.debug("corpus_parse_failed", file=rel_path, error=str(e))
             continue
@@ -1973,7 +1973,7 @@ def recall(
             if not os.path.isfile(candidate_real):
                 continue
             try:
-                blocks = parse_file(candidate_real)
+                blocks = read(candidate_real)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -2016,7 +2016,7 @@ def recall(
             if not ns_manager.can_read(ns_path):
                 continue
             try:
-                blocks = parse_file(safe_path)
+                blocks = read(safe_path)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -3331,9 +3331,9 @@ def main():
     from ._recall_workspace import resolve_workspace
 
     workspace = resolve_workspace(args.workspace)
-    from .storage import corpus_store
+    from .storage.corpus_files import cli_start
 
-    corpus_store(workspace)  # a failed encrypted start refuses before any corpus file is opened
+    cli_start(workspace)  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
     # The CLI is a door: what it prints is served to whoever ran it, so it owes the same proof every other door owes.
     # The scope is claimed for the whole retrieval below because the sqlite
     # branch can fall back into the serving entry from underneath (a missing

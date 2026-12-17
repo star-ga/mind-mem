@@ -54,6 +54,7 @@ from .graph_schema import is_schema_version
 from .knowledge_graph import KnowledgeGraph, Predicate, default_db_path, edge_id
 from .observability import get_logger
 from .relation_review import attach_source_excerpts  # noqa: F401 — re-exported for the CLI and tests
+from .storage.corpus_files import start_reader
 
 _log = get_logger("graph_ingest")
 
@@ -86,8 +87,7 @@ APPLIED_STATUS = "applied"
 RELATION_APPROVAL_PREFIX = "relsig-"
 
 
-# ---------------------------------------------------------------------------
-# Value object
+# --------------------------------------------------------------------------- Value object
 # ---------------------------------------------------------------------------
 
 
@@ -267,10 +267,10 @@ def _relation_signal_entries(workspace: str) -> list[tuple[dict, dict]]:
     path = _signals_path(workspace)
     if not os.path.isfile(path):
         return []
-    from .block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     out: list[tuple[dict, dict]] = []
-    for block in parse_file(path):
+    for block in read(path):
         rel = _relation_from_block(block)
         if rel is not None:
             out.append((rel, dict(block)))

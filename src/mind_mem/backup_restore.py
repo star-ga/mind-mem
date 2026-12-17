@@ -24,11 +24,12 @@ import shutil
 import tarfile
 from datetime import datetime
 
-from .block_parser import parse_blocks, parse_file
+from .block_parser import parse_blocks
 from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
 from .observability import get_logger, metrics
 from .preimage import id_set_digest as _id_digest
+from .storage.corpus_files import cli_door, start_reader
 from .write_ahead_log import WAL  # noqa: F401  (moved; the WAL lives in write_ahead_log)
 
 _log = get_logger("backup_restore")
@@ -74,8 +75,7 @@ def _exclude_ledger_targets(tarinfo: tarfile.TarInfo, workspace: str) -> tarfile
     return None if is_ledger_target(workspace, tarinfo.name) else tarinfo
 
 
-# ---------------------------------------------------------------------------
-# Backup
+# --------------------------------------------------------------------------- Backup
 # ---------------------------------------------------------------------------
 
 
@@ -99,6 +99,7 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False) 
             partial archive is removed so it cannot be mistaken for a
             real backup.
     """
+    start_reader(workspace)  # the archive reads every corpus file: a failed encrypted start refuses first
     ws = os.path.abspath(workspace)
     output = os.path.abspath(output)
 
@@ -160,6 +161,7 @@ def export_jsonl(workspace: str, output: str) -> int:
     Returns:
         Number of blocks exported
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     ws = os.path.abspath(workspace)
     count = 0
 
@@ -181,7 +183,7 @@ def export_jsonl(workspace: str, output: str) -> int:
             if not os.path.isfile(path):
                 continue
             try:
-                blocks = parse_file(path)
+                blocks = read(path)
             except (OSError, UnicodeDecodeError, ValueError):
                 continue
             for block in blocks:
@@ -273,6 +275,7 @@ _MAX_IDS_IN_RECORD = 500
 
 def _live_block_ids(ws: str) -> list[str]:
     """Block ids in the workspace a restore is about to write over."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     ids: list[str] = []
     seen: set[str] = set()
     for d in BACKUP_DIRS:
@@ -284,7 +287,7 @@ def _live_block_ids(ws: str) -> list[str]:
                 if not name.endswith(".md"):
                     continue
                 try:
-                    blocks = parse_file(os.path.join(dirpath, name))
+                    blocks = read(os.path.join(dirpath, name))
                 except (OSError, UnicodeDecodeError, ValueError):
                     continue
                 for block in blocks:
@@ -382,13 +385,10 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
                 "force": bool(force),
             },
         ) as receipt,
-        # A restore rewinds MEMORY, never configuration — the same rule
-        # restore_snapshot follows. BACKUP_FILES carries mind-mem.json, and
+        # A restore rewinds MEMORY, never configuration — the same rule restore_snapshot follows. BACKUP_FILES carries mind-mem.json, and
         # ``force`` used to write the archive's copy over the live, attested
-        # one: every setting attested after the backup was silently undone,
-        # and the config fell out of step with its binding, so under
-        # ``enforce`` this scope's own close record was refused as drift and
-        # every later governed write with it. ``fill_missing``: restoring
+        # one: every setting attested after the backup was silently undone, and the config fell out of step with its binding, so under
+        # ``enforce`` this scope's own close record was refused as drift and every later governed write with it. ``fill_missing``: restoring
         # into a workspace with no config and no binding has nothing live to
         # protect, so the archive's config lands there as it always did.
         _live_config_kept(ws, fill_missing=True),
@@ -491,7 +491,7 @@ def main() -> None:
 
     add_commands(sub)  # wal-replay (under the apply locks), wal-status, wal-resolve, apply-undo
 
-    args = parser.parse_args()
+    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     if args.command == "backup":
         ws = os.path.abspath(args.workspace)

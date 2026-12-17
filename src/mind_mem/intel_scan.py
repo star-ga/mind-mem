@@ -27,11 +27,11 @@ from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
+from .storage.corpus_files import start_reader
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
-# ═══════════════════════════════════════════════
-# Configuration
+# ═══════════════════════════════════════════════ Configuration
 # ═══════════════════════════════════════════════
 
 VALID_DOMAINS = {
@@ -1185,7 +1185,7 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
 def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     report.section("7. PROPOSAL GENERATION")
-
+    read_back = start_reader(ws)  # one start for the read-after-writes below
     config = _load_config(ws)
     budget = config.get("proposal_budget", {})
     per_run = budget.get("per_run", 3)
@@ -1364,7 +1364,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
             if new_blocks:
                 for block in new_blocks:  # one sink write per P- id, then its read-after-write, under the lock
-                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block))
+                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block), read=read_back)
                 new_blocks_total += len(new_blocks)
 
         # Update daily counter
@@ -1408,7 +1408,7 @@ def main():
     try:  # the store starts before the first corpus read: a failed encrypted start exits non-zero and writes nothing
         data = load_all(ws)
     except BlockStoreError as exc:
-        sys.exit(f"ERROR: {exc}")
+        sys.exit(f"ERROR: {exc} (cause: {getattr(exc, 'cause', 'start_failed')}; workspace: {ws})")
 
     if args.snapshot_only:
         generate_snapshot(data, ws, report)

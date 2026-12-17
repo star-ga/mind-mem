@@ -53,11 +53,11 @@ from .acl_file import create_acl_file, default_acl, first_report_of_invalid, loa
 from .approval_identity import acl_entry_name
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .storage.corpus_files import cli_door, start_reader
 
 _log = get_logger("namespaces")
 
-# v3.9.x security: agent_id flows directly into a filesystem path
-# (``agents/{agent_id}/...``). Reject anything that isn't a flat
+# v3.9.x security: agent_id flows directly into a filesystem path (``agents/{agent_id}/...``). Reject anything that isn't a flat
 # identifier so path-traversal sequences (``../``, leading ``/``,
 # NUL bytes) cannot be used to access blocks outside the workspace.
 # Permit the same vocabulary as legacy agent_id values
@@ -401,9 +401,9 @@ class SharedLedger:
         if not os.path.isfile(self.ledger_path):
             return []
 
-        from .block_parser import parse_file
+        read = start_reader(self.workspace)  # the store starts first: a failed encrypted start refuses before any read
 
-        blocks = parse_file(self.ledger_path)
+        blocks = read(self.ledger_path)
         if status:
             blocks = [b for b in blocks if b.get("Status") == status]
         return blocks
@@ -458,7 +458,7 @@ if __name__ == "__main__":
     parser.add_argument("--init", nargs="*", metavar="AGENT_ID", help="Initialize multi-agent workspace with given agent IDs")
     parser.add_argument("--list-agents", action="store_true", help="List registered agents")
     parser.add_argument("--check", nargs=2, metavar=("AGENT_ID", "PATH"), help="Check if agent can access path")
-    args = parser.parse_args()
+    args = cli_door(parser.parse_args())  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
 
     ws = os.path.abspath(args.workspace)
 
