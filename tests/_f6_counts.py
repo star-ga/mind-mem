@@ -8,6 +8,20 @@ its own root (the index build and the validator: the door start is not the start
 """
 
 COUNTS: dict[str, int] = {
+    "grpc:governance approve": 5,
+    "grpc:governance propose": 1,
+    "grpc:governance rollback": 2,
+    "grpc:governance scan": 2,
+    "grpc:health": 0,
+    "grpc:recall": 5,
+    "resource:mind-mem://contradictions": 2,
+    "resource:mind-mem://decisions": 2,
+    "resource:mind-mem://entities/{entity_type}": 2,
+    "resource:mind-mem://health": 2,
+    "resource:mind-mem://ledger": 2,
+    "resource:mind-mem://recall/{query}": 3,
+    "resource:mind-mem://signals": 2,
+    "resource:mind-mem://tasks": 2,
     "http:_handle_clear": 1,
     "http:_handle_consolidate": 4,
     "http:_handle_delete_memory": 1,

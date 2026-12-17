@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2016 | **Est. tokens:** ~5,684,708
-**Generated:** 2026-12-17 20:44 UTC
+**Files:** 2016 | **Est. tokens:** ~5,684,835
+**Generated:** 2026-12-17 20:51 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 959 | ~2,661,791 |
+| `tests/` | 959 | ~2,661,918 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1310,7 +1310,7 @@
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `_f6_counts.py` (~2412 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_counts.py` (~2539 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_entries.py` (~3966 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3456 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~737 tok, large) — # Copyright 2026 STARGA, Inc.

@@ -68,16 +68,27 @@ All notable changes to MIND-Mem are documented in this file.
 - A command line starts the store of each folder it serves: each folder
   argument (`--workspace`, a workspace or vault path), then `MIND_MEM_WORKSPACE`
   or the current folder when the command uses them. A folder inside a workspace
-  (`mm vault scan <workspace>/decisions`) starts that workspace. Before, the door
+  (`mm vault scan <workspace>/decisions`) starts that workspace, also when the
+  workspace has no `mind-mem.json` (a folder with a corpus folder is a
+  workspace). A refusal prints nothing on stdout before it. Before, the door
   started only the variable or the current folder, so `mm vault scan <workspace>`
   run from another folder read and printed the corpus on a failed start. A
   refusal at any depth of a command is the one `ERROR:` line and exit status 1,
   never a traceback. `mind-mem-baseline`, `python -m mind_mem.compiled_truth`
   and `python -m mind_mem.apply_engine` now refuse a failed start too.
+- An MCP tool also starts the store of each folder argument (`repo`, `path`,
+  `vault_root`), and the MCP resources give the refusal body; before, a
+  resource answered with the workspace path and the error text. A
+  `block_store.backend` name that the factory does not know (`"Encrypted"`, a
+  misspelling) now refuses with the cause `start_failed` in every corpus reader
+  and at the MCP door, with or without a passphrase; before, those readers read
+  the corpus in plain. `postgres` keeps the plain store of the local files.
 - With encryption selected, a call derives the key one time or more (600,000
-  rounds of PBKDF2-HMAC-SHA256 each): 5 times for an MCP `recall`, 5 for one
-  governed apply (`approve_apply`), 2 for one index build
-  (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`. With no
+  rounds of PBKDF2-HMAC-SHA256 each). On the test workspace of the suite
+  (`tests/_f6_sites.py`) the measured ceilings are 5 for an MCP `recall`, 5
+  for one governed apply (`approve_apply`), 3 for one index build
+  (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`; a workspace
+  with other folders or namespaces can count another number. With no
   passphrase and no `encrypted` backend no call derives a key.
 
 ### Changed
