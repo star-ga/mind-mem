@@ -73,6 +73,18 @@ All notable changes to MIND-Mem are documented in this file.
   (`benchmarks/own_corpus_recall.py`), with a committed synthetic fixture
   corpus and gold queries (`tests/fixtures/own_corpus/`,
   `tests/test_own_corpus_recall.py`). The source corpus is never written.
+- Answer-only training loss: both QLoRA scripts now label only assistant
+  tokens (`train/sft_masking.py`); system and user tokens carry `-100`. Spans
+  come from the chat template, and a template that rewrites earlier turns is
+  refused. Each run first checks one batch: trainable tokens must equal
+  assistant tokens and every system-prompt token must be masked
+  (`tests/test_sft_masking.py`, `tests/test_train_scripts_answer_only.py`).
+- Per-fact training weights (`train/sft_weights.py`, `train/sft_data.py`): each
+  row weighs its source's weight over the number of reworded variants of its
+  fact, scaled to mean 1, so heavily reworded tools no longer dominate. The
+  addendum upweight is an explicit weight recorded in `train_weights.json`
+  beside the adapter, not 32 copied rows (`tests/test_sft_weights.py`,
+  `tests/test_sft_data.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo

@@ -21,20 +21,29 @@ from pathlib import Path
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 import torch
-from datasets import Dataset
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
+    TrainingArguments,
 )
-from trl import SFTConfig, SFTTrainer
+
+try:
+    from train import sft_data, sft_weights
+    from train.sft_trainer import answer_only_trainer
+except ModuleNotFoundError as exc:
+    if exc.name not in {"train", "train.sft_data", "train.sft_weights", "train.sft_trainer"}:
+        raise
+    import sft_data
+    import sft_weights
+    from sft_trainer import answer_only_trainer
 
 BASE = Path("/data/checkpoints/mm-workspace/full-ft.retry2e-109of109+18of22")
 CORPUS = Path("/data/checkpoints/mm-workspace/train-output/corpus.jsonl")
 ADDENDUM = Path("/data/checkpoints/mm-workspace/train-output/corpus-addendum-v4.1.1.jsonl")
 OUTPUT_DIR = Path("/data/checkpoints/mm-workspace/lora-v4.1.3")
-ADDENDUM_UPWEIGHT = 32  # r4 (v4.1.1): 26 addendum (18 r3 + 8 r4 KernelKind) * 32 = 832 weighted samples (~13% mass)
+ADDENDUM_UPWEIGHT = 32  # r4 (v4.1.1): 26 addendum rows at weight 32 (~13% mass), an explicit weight, not 32 copies
 
 LORA_RANK = 32
 LORA_ALPHA = 64
@@ -60,6 +69,21 @@ def main():
     tok = AutoTokenizer.from_pretrained(BASE)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
+
+    # The deliberate addendum upweight is an explicit weight recorded in a
+    # manifest beside the adapter; every row is also divided by its fact's
+    # variant count, and only assistant tokens carry loss.
+    manifest = {"schema": sft_weights.SCHEMA, "sources": {"corpus": 1, "addendum": ADDENDUM_UPWEIGHT}}
+    weights = sft_weights.validate_manifest(manifest)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    (OUTPUT_DIR / "train_weights.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    features, rows, report = sft_data.build_features(
+        tok, [("corpus", sft_data.load_jsonl(CORPUS)), ("addendum", sft_data.load_jsonl(ADDENDUM))], weights, max_length=MAX_SEQ_LEN
+    )
+    print(f"rows={report['rows']} per_source={report['per_source']} facts={report['facts']} dropped={len(report['dropped_no_answer'])}")
+    sft_data.first_batch_gate(tok, rows, features, size=GRAD_ACCUM)
+    if os.environ.get("MM_MASK_GATE_ONLY") == "1":
+        return
 
     print(f"Loading 4-bit base from {BASE}")
     bnb = BitsAndBytesConfig(
@@ -87,29 +111,7 @@ def main():
     model = get_peft_model(model, peft_cfg)
     model.print_trainable_parameters()
 
-    def _load(p: Path) -> list[dict]:
-        rows = []
-        with p.open(encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    rows.append(json.loads(line))
-        return rows
-
-    corpus = _load(CORPUS)
-    addendum = _load(ADDENDUM)
-    combined = corpus + (addendum * ADDENDUM_UPWEIGHT)
-    print(f"corpus={len(corpus)}  addendum={len(addendum)}  upweight={ADDENDUM_UPWEIGHT}  combined={len(combined)}")
-
-    def _format(row):
-        text = tok.apply_chat_template(
-            row["messages"], tokenize=False, add_generation_prompt=False,
-        )
-        return {"text": text}
-
-    ds = Dataset.from_list(combined).map(_format, remove_columns=["messages"])
-
-    cfg = SFTConfig(
+    cfg = TrainingArguments(
         output_dir=str(OUTPUT_DIR),
         num_train_epochs=EPOCHS,
         per_device_train_batch_size=BATCH,
@@ -125,11 +127,8 @@ def main():
         bf16=True,
         optim="paged_adamw_8bit",
         report_to="none",
-        max_length=MAX_SEQ_LEN,
-        packing=False,
-        dataset_text_field="text",
     )
-    trainer = SFTTrainer(model=model, train_dataset=ds, args=cfg, processing_class=tok)
+    trainer = answer_only_trainer(model, tok, features, cfg)
     print("starting QLoRA training on RTX 3080...")
     trainer.train()
     trainer.model.save_pretrained(OUTPUT_DIR)

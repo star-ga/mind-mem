@@ -18,24 +18,28 @@ import sys
 from pathlib import Path
 
 import torch
-from datasets import load_dataset
 from peft import LoraConfig, get_peft_model
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
+    TrainingArguments,
 )
-from trl import SFTConfig, SFTTrainer
 
 try:
+    from train import sft_data, sft_weights
     from train._causal_lm_import import load_causal_lm
+    from train.sft_trainer import answer_only_trainer
 except ModuleNotFoundError as exc:
-    if exc.name not in {"train", "train._causal_lm_import"}:
+    if exc.name not in {"train", "train._causal_lm_import", "train.sft_data", "train.sft_weights", "train.sft_trainer"}:
         raise
     # Keep this script runnable from the bare RunPod bundle as well as a
     # source checkout where the package has not been installed.
+    import sft_data
+    import sft_weights
     from _causal_lm_import import load_causal_lm
+    from sft_trainer import answer_only_trainer
 
 BASE_MODEL = os.environ.get("MM_BASE_MODEL", "Qwen/Qwen3.5-4B")
 # All training artifacts live on /data (916 GB, 303 GB free) —
@@ -45,6 +49,10 @@ _BASE = Path(os.environ.get("MM_TRAIN_ROOT", "/data/checkpoints/mm-workspace/tra
 CORPUS = _BASE / "corpus.jsonl"
 OUT_DIR = _BASE / "adapter"
 LOG_DIR = _BASE / "logs"
+# Optional weights manifest ({"schema": "mind-mem/train-weights/1", "sources": {"corpus": 1}}).
+# Without it the corpus has weight 1; every row is still divided by its fact's variant count.
+WEIGHTS = os.environ.get("MM_TRAIN_WEIGHTS", "")
+MAX_LENGTH = 768  # Qwen3.5-4B is tighter on 10 GB VRAM than 7B
 
 
 def main() -> None:
@@ -72,6 +80,21 @@ def main() -> None:
     tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL, trust_remote_code=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
+
+    if WEIGHTS:
+        weights, weights_sha = sft_weights.load_manifest(Path(WEIGHTS))
+    else:
+        weights, weights_sha = {"corpus": 1.0}, "default"
+    # Answer-only loss: labels cover assistant tokens only; each row is
+    # weighted by its source weight over its fact's variant count.
+    features, rows, report = sft_data.build_features(
+        tokenizer, [("corpus", sft_data.load_jsonl(CORPUS))], weights, max_length=MAX_LENGTH
+    )
+    print(f"weights    : {weights} (manifest {weights_sha})")
+    print(f"rows       : {report['rows']} facts={report['facts']} dropped={len(report['dropped_no_answer'])}")
+    sft_data.first_batch_gate(tokenizer, rows, features, size=16)
+    if os.environ.get("MM_MASK_GATE_ONLY") == "1":
+        return
 
     model = load_causal_lm(
         BASE_MODEL,
@@ -115,9 +138,7 @@ def main() -> None:
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
 
-    dataset = load_dataset("json", data_files=str(CORPUS), split="train")
-
-    sft_config = SFTConfig(
+    training_args = TrainingArguments(
         output_dir=str(OUT_DIR),
         logging_dir=str(LOG_DIR),
         # 2 epochs over the augmented v3.9.2 corpus (4204 examples).
@@ -142,17 +163,9 @@ def main() -> None:
         max_grad_norm=1.0,
         gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False},
-        dataset_text_field=None,  # chat_template handles formatting
-        packing=False,
-        max_length=768,  # Qwen3.5-4B is tighter on 10 GB VRAM than 7B
     )
 
-    trainer = SFTTrainer(
-        model=model,
-        args=sft_config,
-        train_dataset=dataset,
-        processing_class=tokenizer,
-    )
+    trainer = answer_only_trainer(model, tokenizer, features, training_args)
     trainer.train()
     trainer.save_model(str(OUT_DIR))
     tokenizer.save_pretrained(str(OUT_DIR))
