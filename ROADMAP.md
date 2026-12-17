@@ -5830,10 +5830,10 @@ trains badly.
 Proposed. Does not block the 4B model or the backprop-trained 2B plan; it runs after the
 4B model reaches its gates.
 
-## Agent-facing ergonomics: tool hints, safe retries, sighting counts, addressable memory (2026-10-08, Proposed)
+## Agent-facing ergonomics: tool hints, safe retries, sighting counts, addressable memory (2026-10-08)
 
 Based on recent research (verify claims, revision and artifact rights before reproduction).
-Ideas only, no code, no dependency. None of the items below
+Ideas only; no outside code or dependency adopted. None of the items below
 relaxes propose → review → apply. Already covered elsewhere in this roadmap and not
 repeated here: Obsidian vault sync with wikilinks, the 16-client hook installer, the
 cross-encoder reranker, fact slots, and the single-binary endgame (Pure-MIND port).
@@ -5939,9 +5939,10 @@ if a two-machine round trip ever applies a chunk without a review step.
 
 ### Status
 
-Proposed. §1–§3 are small and do not change the model-facing surface beyond adding
-optional fields; §5–§6 change tool schemas and must be settled before the 4B
-model's final training round, not after.
+- [~] In progress (commit 442ab00c). Built, off by default behind `v4.agent_ergonomics`: §1 behaviour hints on every tool in `tools/list`, derived from the ACL table; §2 `operation_id` on `propose_update`, `propose_slot_update` and `propose_edge`, kept in `memory/operation_ids.jsonl`; §3 sighting counts in `memory/sightings.json`, each also a `VERIFY` evidence row with `verify_kind: sighting`; §4 `ReviewAfter:` dates listed by `mm review` as "re-verify", with a 30-day default for tasks and none for decisions; §5 `memory://` URIs, the `build_context` tool and a `uri` on recall rows; §6 `mm inline`, which stages known relations through `propose_edge`; §7 `mm tui`; §8 `mm sync export` and `mm sync import`; §9 `mm export --markdown DIR`. Every reader goes through the same admission decision as recall. Evidence: `tests/test_ergonomics_tool_hints.py`, `tests/test_ergonomics_retry.py`, `tests/test_ergonomics_sightings.py`, `tests/test_ergonomics_review_after.py`, `tests/test_ergonomics_context.py`, `tests/test_ergonomics_inline.py` and `tests/test_ergonomics_views.py` (56 tests through the served MCP door and `mm`), each acceptance point with a planted control seen red; with the switch off, `tools/list` and recall answer as before and `operation_id` is refused. Open: §10 (needs the Pure-MIND port), and every falsification measurement: wrong-tool calls on a fixed task set (§1), duplicate proposals from retries in a week of real agent logs (§2), a ranking change from sighting counts on LoCoMo and LongMemEval (§3; the counts are not yet fed to ranking), a recall gain over `traverse_graph` alone on the multi-hop subsets (§5 and §6), and a two-machine round trip (§8).
+
+§1–§3 add only optional fields; §5–§6 change tool schemas and must be settled before the
+4B model's final training round, not after.
 
 ## Training data: answer-only loss, per-fact weighting, and small decision gates (2026-10-14, Proposed)
 
