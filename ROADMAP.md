@@ -5666,11 +5666,11 @@ gain comes from the outline itself. Their fine-tuned-model form is not needed to
 - [ ] **Heading-first scoring leg.** Score the query against heading paths with plain
   BM25 (no model), keep the top-k sections, then either restrict or boost chunk scoring
   to those sections. Both variants measured, one kept.
-- [ ] **Flag, off by default.** `retrieval.structure_first.enabled = false`. With the
+- [x] **Flag, off by default.** `retrieval.structure_first.enabled = false`. With the
   flag off, recall output must be byte-identical to today, and the off path must add no
   parse or per-query work (wiring-discipline rules 2 and 10). Same resolution pattern as
   `resolve_smart_chunking_config`.
-- [ ] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
+- [x] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
   citation that does not resolve to a real workspace block. Tighten the resolver
   `chat_with_memory` passes so a citation must also be a block *this answer retrieved*.
   An answer can then only cite what it was actually shown, by construction rather than

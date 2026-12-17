@@ -41,6 +41,7 @@ from ._recall_constants import (
     VALIDITY_STATUS_DEAD,
 )
 from ._recall_context import context_pack
+from ._recall_dates import _block_date, _in_date_range
 from ._recall_detection import (
     _INTENT_TO_QUERY_TYPE,
     _QUERY_TYPE_PARAMS,
@@ -62,7 +63,7 @@ from ._recall_temporal import apply_temporal_filter, resolve_time_reference
 from ._recall_tokenization import tokenize
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_maturity import apply_min_maturity_filter as _apply_min_maturity_filter
-from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active, parse_file
+from .block_parser import chunk_block, deduplicate_chunks, get_active, parse_file
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
@@ -72,6 +73,7 @@ from .guardrails import GuardrailContext, GuardrailPolicy
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
+from .recall_structure_first import structure_first_leg
 from .recall_supersede import edges_from_blocks, order_by_supersession, reapply_supersession, resolve_heads
 from .retrieval_graph import (
     feedback_quality_credit,
@@ -581,54 +583,6 @@ class PostgresRecallBackend(RecallBackend):
         (re)build for this backend.
         """
         return None
-
-
-def _block_date(hit: dict) -> str | None:
-    """Return the block's date as an ISO-8601 day, or None when absent.
-
-    Each hit carries the original ``Date:`` block field as either ``Date``
-    (verbatim case from markdown) or ``date`` (lowercased by some backends).
-
-    The value is NORMALISED, not merely stripped, because ``_in_date_range``
-    compares it lexicographically. Returning the raw field inverted bounds on
-    any non-ISO stamp: for a block really dated 2026-05-20 and written
-    ``2026/05/20 (Wed) 02:21``, ``until=2026-12-31`` dropped it and
-    ``since=2026-08-01`` served it. A previous fix for this edited the
-    same-named ``_block_date`` in ``memory_index``, which only feeds markdown
-    index generation and is not on this path -- so the defect it described
-    stayed live. Normalisation now lives in one shared function that both this
-    leg and the SQL push-down use.
-    """
-    for key in ("Date", "date"):
-        v = hit.get(key)
-        if isinstance(v, str) and v.strip():
-            return canonical_day(v) or None
-    return None
-
-
-def _in_date_range(
-    date_str: str | None,
-    since: str | None,
-    until: str | None,
-) -> bool:
-    """True iff ``date_str`` falls within ``[since, until]`` (inclusive).
-
-    Comparison is done at the ISO-8601 string level — works for
-    YYYY-MM-DD, YYYY-MM-DD HH:MM:SS, and full timestamps because all
-    three sort lexicographically the same as chronologically.
-
-    A None bound means "open on that side"; a None ``date_str`` is
-    rejected (block has no date → cannot satisfy a date-bound query).
-    """
-    if since is None and until is None:
-        return True
-    if not date_str:
-        return False
-    if since and date_str < since:
-        return False
-    if until and date_str > until:
-        return False
-    return True
 
 
 # ---------------------------------------------------------------------------
@@ -1573,7 +1527,9 @@ def recall(
             agent_id=agent_id,
             namespace_manager=ns_manager,
         )
-        hits = filter_search_hits(hits, _get_config(workspace))
+        _indexed_cfg = _get_config(workspace)
+        hits = filter_search_hits(hits, _indexed_cfg)
+        hits = structure_first_leg(hits, workspace=workspace, config=_indexed_cfg, query_tokens=query)
         hits = _apply_validity_and_resort(
             hits,
             workspace,
@@ -2404,6 +2360,8 @@ def recall(
                 results[_idx]["score"] = round(_raw, 4)
 
     _stage_counts["bm25_passed"] = len(results)
+
+    results = structure_first_leg(results, workspace=workspace, config=_recall_config, query_tokens=query_tokens)  # default OFF
 
     # Graph-based neighbor boosting: 2-hop traversal for multi-hop recall
     if graph_boost and results:

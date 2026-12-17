@@ -37,7 +37,9 @@ from mind_mem.recall_cache import corpus_stamp as _corpus_stamp
 from mind_mem.recall_cache import retrieval_config_fingerprint
 from mind_mem.recall_replay import replay_sampled_mcp
 from mind_mem.recall_replay_store import with_replay_report
+from mind_mem.recall_structure_first import structure_first_leg
 from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
+from mind_mem.retrieval_trace import trace_attribution_enabled as _trace_attribution_enabled
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
 from mind_mem.sqlite_index import _index_present as fts_index_present
 from mind_mem.sqlite_index import query_index as fts_query
@@ -756,21 +758,6 @@ class _AttestationInput(list):
     degraded: dict | None = None
 
 
-def _trace_attribution_enabled(config: Any) -> bool:
-    """Is ``recall.retrieval.trace_attribution`` on for this workspace?
-
-    The flag lives under the ``recall`` section, which is what
-    :meth:`HybridBackend.from_config` hands the backend. Anything malformed
-    reads as off — a diagnostic knob must never be able to fail a recall.
-    """
-    if not isinstance(config, dict):
-        return False
-    from mind_mem.retrieval_trace import is_trace_enabled
-
-    recall_cfg = config.get("recall", {})
-    return is_trace_enabled(recall_cfg if isinstance(recall_cfg, dict) else None)
-
-
 def _current_vector_flags(ws: str, backend: str, config: Any | None = None) -> tuple[bool, bool]:
     """Resolve the CURRENT config's ``(vector_requested, vector_available)``.
 
@@ -1200,6 +1187,7 @@ def _recall_impl_uncached(
                         agent_id=agent_id,
                         namespace_manager=NamespaceManager(ws, agent_id=agent_id),
                     )
+                results = structure_first_leg(results, workspace=ws, config=config, query_tokens=query)
                 used_backend = "sqlite"
             else:
                 results = recall_engine(

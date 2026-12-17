@@ -1620,3 +1620,38 @@ and are flattened to a single line (a newline in one would otherwise forge a
 block field). An event with no usable text, or with text over 1 MiB, is
 refused and counted rather than written. Invisible-Unicode codepoints are
 stripped on the way in (`ingest.sanitize_codepoints`, on by default).
+
+## Structure-First Recall (`retrieval.structure_first`)
+
+Scores the query against the heading path of each retrieved block
+(`file > ## A > ### B`) with plain BM25 (no model), keeps the top-k sections,
+then boosts the scores of blocks inside them or restricts the result to them.
+**Off by default**: with the flag off recall output is byte-identical, and no
+file is read and nothing is parsed for headings.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `retrieval.structure_first.enabled` | bool | `false` | Must be the literal `true`. |
+| `retrieval.structure_first.mode` | string | `boost` | `boost` multiplies the score of blocks in kept sections; `restrict` drops all others. Both modes fail open: when no hit has a heading path, or the query matches no heading, the list is returned unchanged. Any other value means `boost`. |
+| `retrieval.structure_first.top_k` | int | `3` | Sections kept. Must be an integer of 1 or more. |
+| `retrieval.structure_first.boost` | float | `1.5` | Multiplier in `boost` mode. Must be greater than 1.0. |
+| `retrieval.structure_first.scope_citations` | bool | `false` | Must be the literal `true`. Independent of `enabled`; see the last paragraph. |
+
+The leg runs on the lexical scan leg and on the indexed (FTS5) leg, on the
+`recall` function and on the `recall` MCP tool, after the agent and admission
+filters (a hit the caller may not read never shapes the section ranking).
+It does **not** run on the hybrid, vector or PostgreSQL recall backends: with
+`enabled: true` those return their usual ranking.
+
+The heading tree is derived from the file text on demand and cached on file
+mtime and size; it is never stored. A source path that resolves outside the
+workspace root (`..`, an absolute path, a symlink that leaves the root) or a file
+over 8 MiB gives no heading path and is not read. The cache holds at most 256
+files.
+
+With `retrieval.structure_first.scope_citations` set to `true`, `chat_with_memory`
+resolves a citation only when it is a block the answer retrieved, so a cited block
+that exists but was not shown to the generator is reported as unresolvable. With
+the key absent the chat report is unchanged: such a citation is reported as
+"outside the recalled evidence". The scope applies only while
+`require_in_evidence` is on (the default), so the explicit advisory mode keeps its meaning.

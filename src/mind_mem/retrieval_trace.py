@@ -146,6 +146,19 @@ def is_trace_enabled(config: dict[str, Any] | None) -> bool:
     return bool(retrieval.get("trace_attribution", False))
 
 
+def trace_attribution_enabled(config: Any) -> bool:
+    """Is ``recall.retrieval.trace_attribution`` on for this workspace config?
+
+    The flag lives under the ``recall`` section, which is what
+    :meth:`HybridBackend.from_config` hands the backend. Anything malformed
+    reads as off: a diagnostic knob must never be able to fail a recall.
+    """
+    if not isinstance(config, dict):
+        return False
+    recall_cfg = config.get("recall", {})
+    return is_trace_enabled(recall_cfg if isinstance(recall_cfg, dict) else None)
+
+
 __all__ = [
     "FeatureStep",
     "RetrievalTrace",
@@ -153,4 +166,5 @@ __all__ = [
     "is_trace_enabled",
     "step",
     "trace",
+    "trace_attribution_enabled",
 ]
