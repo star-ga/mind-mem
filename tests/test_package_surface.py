@@ -8,6 +8,7 @@ red; the unchanged files must keep it green.
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import shutil
@@ -159,6 +160,19 @@ def test_release_checksums_write_and_verify(tmp_path: Path) -> None:
     (tmp_path / "a.tar.gz").unlink()
     assert sorted(rc.verify(tmp_path)) == ["a.tar.gz: missing", "a.whl: checksum differs", "extra.txt: not listed"]
     assert rc.main(["--verify", str(tmp_path)]) == 1
+
+
+def test_release_checksums_cover_the_built_wheel_and_sdist(built: tuple[Path, Path], tmp_path: Path) -> None:
+    for artifact in built:
+        shutil.copy2(artifact, tmp_path / artifact.name)
+    assert rc.main(["--write", str(tmp_path)]) == 0
+    lines = (tmp_path / rc.NAME).read_text(encoding="utf-8").splitlines()
+    expected = {a.name: hashlib.sha256(a.read_bytes()).hexdigest() for a in built}
+    assert {line.split("  ", 1)[1]: line.split("  ", 1)[0] for line in lines} == expected
+    assert rc.main(["--verify", str(tmp_path)]) == 0
+    wheel = tmp_path / built[0].name
+    wheel.write_bytes(wheel.read_bytes() + b"\0")
+    assert rc.verify(tmp_path) == [f"{wheel.name}: checksum differs"]
 
 
 def test_the_release_runs_the_surface_gate_and_attaches_checksums() -> None:
