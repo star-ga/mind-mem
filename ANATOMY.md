@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2021 | **Est. tokens:** ~5,702,091
-**Generated:** 2026-12-17 02:00 UTC
+**Files:** 2021 | **Est. tokens:** ~5,703,167
+**Generated:** 2026-12-17 02:18 UTC
 
 ## Token Budget Guide
 
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~824 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 99 | ~247,985 |
+| `docs/` | 99 | ~248,019 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 314 | ~1,233,241 |
+| `src/mind_mem/` | 314 | ~1,233,462 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 961 | ~2,671,472 |
+| `tests/` | 961 | ~2,672,293 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -419,7 +419,7 @@
 - `ci-workflows.md` (~986 tok, large) — CI Workflows
 - `claude-desktop-setup.md` (~807 tok, large) — Claude Desktop Setup Guide
 - `client-integrations.md` (~15022 tok, huge) — Client Integrations
-- `cli-reference.md` (~9163 tok, huge) — CLI Reference
+- `cli-reference.md` (~9197 tok, huge) — CLI Reference
 - `companion-tools.md` (~1224 tok, large) — Companion Tools
 - `comparison.md` (~599 tok, large) — Comparison with Alternatives
 - `competitive-analysis-persistent-memory-2026.md` (~5464 tok, huge) — Comprehensive Competitive Analysis: Persistent Memory Systems for AI Coding Agents (2025–2026)
@@ -1120,7 +1120,7 @@
 - `recompaction.py` (~2489 tok, huge) — mind-mem Iterative Re-Compression ("sleep") Engine. Zero external deps.
 - `record_diff.py` (~989 tok, large) — # Copyright 2026 STARGA, Inc.
 - `record_gaps.py` (~1001 tok, large) — # Copyright 2026 STARGA, Inc.
-- `record_integrity.py` (~2039 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `record_integrity.py` (~2073 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `record_restore.py` (~719 tok, large) — # Copyright 2026 STARGA, Inc.
 - `record_undo.py` (~4155 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `relation_review.py` (~449 tok, medium) — Review aids for staged relation signals (``mm graph-backfill``).
@@ -1288,7 +1288,7 @@
 
 - `walkthrough.py` (~2449 tok, huge) — Dependency-ordered walkthrough — `compile_walkthrough` (v3.9.0 candidate).
 - `wal_legacy.py` (~866 tok, large) — # Copyright 2026 STARGA, Inc.
-- `wal_resolve.py` (~3682 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `wal_resolve.py` (~3869 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `watcher.py` (~1453 tok, large) — Mind-Mem File Watcher — auto-reindex on workspace changes. Zero external deps.
 - `world_anchors.py` (~2986 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_git_probe.py` (~1660 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2245,7 +2245,7 @@
 - `test_undo_journal_crash_points.py` (~3061 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_journal_rules.py` (~3337 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_named_commands_more.py` (~1697 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_undo_named_commands_run.py` (~2002 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_undo_named_commands_run.py` (~2169 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_operator_steps.py` (~3029 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_reason_and_close_carried.py` (~1543 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_undo_reply_defaults_pinned.py` (~2902 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2310,8 +2310,8 @@
 - `test_viewer.py` (~2424 tok, huge) — Actual socket and CLI controls for the read-only local viewer."""
 - `test_vocabulary_wiring.py` (~2980 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_walkthrough.py` (~2441 tok, huge) — Tests for the v3.9 dependency-ordered walkthrough."""
-- `test_wal_replay_per_record.py` (~2919 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_wal_replay_unreadable_entry.py` (~1602 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_wal_replay_per_record.py` (~3003 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_wal_replay_unreadable_entry.py` (~2172 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_watcher.py` (~2037 tok, huge) — Tests for watcher.py — file change detection for auto-reindex."""
 - `test_wide_retrieval.py` (~346 tok, medium) — Tests for wide retrieval parameter."""
 - `test_withheld_not_in_stats.py` (~8180 tok, huge) — # Copyright 2026 STARGA, Inc.

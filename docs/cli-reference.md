@@ -327,9 +327,11 @@ mm record-integrity                  # survey the workspace in the current direc
 mm record-integrity /path/to/ws --json
 ```
 
-Exit codes: `0` nothing found, `1` candidates found, `2` the workspace or store
-could not be read. A candidate is evidence, not proof: an approved status
-change also rewrites a block.
+Exit codes: `0` nothing found, `1` candidates found or a write still pending (a
+refused or unreadable write-ahead entry, an undo journal: each is printed with
+the command that settles it), `2` the workspace or store could not be read. A
+candidate is evidence, not proof: an approved status change also rewrites a
+block.
 
 ### `mm status`
 

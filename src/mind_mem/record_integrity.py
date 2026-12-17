@@ -15,7 +15,8 @@ independent sources and changes nothing:
 
 Neither is proof of loss on its own (an approved status change also rewrites
 a block), so each finding names its evidence and the survey says "candidate".
-Exit status: 0 nothing found, 1 candidates found, 2 the store could not be read.
+Exit status: 0 nothing found, 1 candidates found or a write still pending (a
+refused or unreadable WAL entry, an undo journal), 2 the store could not be read.
 """
 
 from __future__ import annotations
@@ -144,8 +145,10 @@ def _print(report: dict[str, Any]) -> None:
     print(f"  blocks read: {report['blocks_read']}; audit write scopes read: {report['audit_scopes_read']}")
     if not report["store_keeps_times"]:
         print("  note: this store keeps no created/updated times; only the audit trail was compared")
-    for row in report.get("pending_writes", []):
-        print(f"  pending, settle with mm wal-status / mm wal-resolve / mm apply-undo: {row.get('kind')} {row.get('entry')}")
+    from .apply_writes import _settle_with
+
+    for row in report.get("pending_writes", []):  # each with the step that settles it, as every apply reply names it
+        print(f"  pending: {_settle_with(report['workspace'], row)}")
     if not report["candidates"]:
         print("  no record shows signs of replacement")
         return

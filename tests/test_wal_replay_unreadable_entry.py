@@ -131,3 +131,44 @@ def test_each_reply_names_an_unreadable_entry_with_its_step_and_the_step_keeps_i
     else:
         with open(kept, "rb") as handle:
             assert handle.read() == BAD[name], "the bytes of the unreadable entry were not kept unchanged"
+
+
+def _refusal(ws: str, name: str) -> str:
+    """The whole reply of ``mm wal-resolve`` for an unreadable entry with any option but ``--keep-live`` alone."""
+    step = f"mm wal-resolve {ws} {name} --keep-live"
+    return f"WAL entry {name} cannot be read: `{step}`; --restore does not apply to it: no copy can be read; nothing was done\n"
+
+
+def _settled_by_the_printed_step(ws: str, text: str, name: str) -> None:
+    """Run the one ``mm wal-resolve`` step that *text* prints for *name*, as printed: it exits 0 and keeps the bytes."""
+    printed = re.findall(r"`(mm wal-resolve [^`]*)`", _named(text, name))
+    assert printed == [f"mm wal-resolve {ws} {name} --keep-live"], printed
+    run = mm(*printed[0].split()[1:])
+    assert run.code == 0, run
+    kept = os.path.join(ws, ".mind-mem-wal", "resolved", name, name)
+    if BAD[name] is None:
+        assert os.path.isdir(kept), "the folder is not kept under resolved/"
+        return
+    with open(kept, "rb") as handle:
+        assert handle.read() == BAD[name], "the bytes of the unreadable entry were not kept unchanged"
+
+
+@pytest.mark.parametrize("name", sorted(BAD))
+@pytest.mark.parametrize("options", [["--restore", "D-1=abc"], [], ["--keep-live", "--restore", "D-1=abc"], ["--restore", "x"]])
+def test_wal_resolve_of_an_unreadable_entry_without_keep_live_alone_refuses_and_names_the_step(ws, name, options) -> None:
+    _plant(ws, name)
+    run = mm("wal-resolve", ws, name, *options)
+    assert (run.code, run.out) == (1, _refusal(ws, name)), run
+    assert os.path.lexists(os.path.join(ws, ".mind-mem-wal", name)), "a refused step moved the entry"
+    _settled_by_the_printed_step(ws, run.out, name)
+
+
+@pytest.mark.parametrize("name", sorted(BAD))
+def test_mm_record_integrity_exits_1_and_names_an_unreadable_entry_with_its_step_until_it_is_settled(ws, name) -> None:
+    _plant(ws, name)
+    run = mm("record-integrity", ws)
+    step = f"mm wal-resolve {ws} {name} --keep-live"
+    pending = [line for line in run.out.splitlines() if "pending" in line]
+    assert run.code == 1 and pending == [f"  pending: WAL entry {name} cannot be read: `{step}`"], run
+    _settled_by_the_printed_step(ws, run.out, name)
+    assert mm("record-integrity", ws).code == 0, "the survey stays loud after the step settled the entry"

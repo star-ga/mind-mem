@@ -74,6 +74,20 @@ def test_each_command_a_failed_apply_reply_names_settles_its_pending_journal(ws,
     _settled(ws, code, out)
 
 
+@pytest.mark.parametrize("verb", ["apply-undo", "wal-resolve"])
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_each_command_mm_record_integrity_names_for_a_pending_journal_settles_it(ws, monkeypatch, verb) -> None:
+    from operator_cli import mm
+
+    _failed_apply(ws, monkeypatch, "undone")
+    (path,) = undo_journal.pending(ws)
+    run = mm("record-integrity", ws)
+    pending = [line for line in run.out.splitlines() if "pending" in line]
+    assert run.code == 1 and len(pending) == 1 and pending[0].startswith(f"  pending: {os.path.basename(path)}: "), run
+    code, out = _mm(verb, _named(pending[0], verb))
+    _settled(ws, code, out)
+
+
 def test_the_wal_status_an_unreadable_journal_reply_names_lists_that_journal(replay_ws, monkeypatch) -> None:
     _crashed_apply(replay_ws, "the crashed op's text")
     (path,) = undo_journal.pending(replay_ws)

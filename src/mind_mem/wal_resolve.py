@@ -12,12 +12,15 @@ of an apply running in another).
 * ``wal-resolve <entry> --keep-live`` closes a refused per-op entry with no
   write. The entry and its copy move to ``.mind-mem-wal/resolved/<entry>/``:
   kept, not deleted. An entry file that cannot be read is named by its file
-  name and settles with ``--keep-live`` alone; it moves there unchanged.
+  name and settles with ``--keep-live`` alone; it moves there unchanged. Any
+  other option on it refuses, names that step and changes nothing.
 * ``wal-resolve <entry> --restore <id>=<live digest>[,...]`` puts back each
   named record from the copy, under the file lock and inside a RESTORE
   admission, only while its live digest still equals the given one
   (compare-and-set). The entry closes when every named record is done.
 * ``apply-undo <snapshot>`` retries the pending undo of a failed apply.
+
+A refusal prints why and exits 1 (``mm wal-replay`` too while anything is left pending).
 """
 
 from __future__ import annotations
@@ -219,6 +222,14 @@ def _journal_refusal(ws: str, path: str) -> str:
     return f"an undo journal settles with {keep} (no write; every record is kept as it is){undo}; --restore does not apply to it"
 
 
+def _unreadable_refusal(ws: str, entry_id: str) -> str:
+    """Why ``wal-resolve`` of an entry file that cannot be read needs ``--keep-live`` alone, with that step whole."""
+    from .apply_writes import _settle_with
+
+    step = _settle_with(ws, {"entry": entry_id, "kind": "per_op", "status": "unreadable"})
+    return f"{step}; --restore does not apply to it: no copy can be read; nothing was done"
+
+
 def wal_resolve(ws: str, entry_id: str, *, keep_live: bool = False, restore: dict[str, str] | None = None) -> tuple[bool, str]:
     """``wal-resolve``: settle one refused per-op entry, or close one pending undo journal (``--keep-live``), under the apply locks."""
     from .undo_journal import pending
@@ -233,6 +244,8 @@ def wal_resolve(ws: str, entry_id: str, *, keep_live: bool = False, restore: dic
     if not found:
         return False, f"no pending entry {entry_id!r}"
     path, entry = found[0]
+    if entry.get("status") == "unreadable" and (restore or not keep_live):  # no copy can be read: --keep-live alone settles it
+        return False, _unreadable_refusal(ws, entry_id)
     if keep_live == bool(restore):
         return False, "give exactly one of --keep-live or --restore id=digest[,...]"
 

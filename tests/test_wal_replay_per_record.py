@@ -243,8 +243,12 @@ def test_a_refused_503_entry_is_named_by_the_integrity_survey_and_by_every_apply
     with contextlib.redirect_stdout(io.StringIO()):
         ok, message = apply_proposal(ws, pid)
     assert ok and entry_id in message and "mm wal-status" in message, message
-    ok, _message = wal_resolve.wal_resolve(ws, entry_id, keep_live=True)
-    assert ok and mm_cli.main(["record-integrity", ws, "--json"]) == 0  # control: settled, the survey is quiet again
+    assert mm_cli.main(["record-integrity", ws]) == 1
+    keep = f"mm wal-resolve {os.path.realpath(ws)} {entry_id} --keep-live"
+    pending = [line for line in capsys.readouterr().out.splitlines() if "pending" in line]
+    assert pending == [f"  pending: {entry_id}: `{keep}` or --restore id=<digest> (from mm wal-status)"], pending
+    assert mm_cli.main(keep.split()[1:]) == 0  # the step as the survey prints it
+    assert mm_cli.main(["record-integrity", ws, "--json"]) == 0  # control: settled, the survey is quiet again
 
 
 def test_the_wal_folder_ignores_itself_in_git(ws, tmp_path) -> None:

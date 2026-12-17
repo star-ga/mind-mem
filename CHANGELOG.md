@@ -135,6 +135,21 @@ All notable changes to MIND-Mem are documented in this file.
   file stops or hangs a replay or an apply. Each heal note names the rollback
   only when it runs. Tests: `tests/test_receipt_heal_read_faults.py`,
   `tests/test_receipt_heal_sweep_window.py`.
+- A write-ahead entry file that cannot be read (not UTF-8, nested too deep for
+  the JSON parser, cut short, or a folder) no longer stops the replay that
+  starts every apply and `mm wal-replay`: it counts as failed, and the pending
+  entries beside it settle. The apply reply, its `WAL:` line on stderr and
+  `mm wal-replay` (exit 1) name each such entry by its file name with the one
+  step that settles it, `mm wal-resolve <workspace> <entry> --keep-live`; that
+  step keeps its bytes unchanged under `resolved/<entry>/`. `mm wal-resolve`
+  of such an entry with `--restore` raised a `ValueError`, and with no option
+  or both options it answered "give exactly one"; each now refuses, exits 1,
+  changes nothing and names that step. `mm record-integrity` exits 1 while
+  any write is pending, an unreadable entry too, and now prints each pending
+  entry and undo journal with the commands that settle it, as the apply reply
+  names them, in place of command names with no arguments. Tests:
+  `tests/test_wal_replay_unreadable_entry.py`,
+  `tests/test_wal_replay_per_record.py`, `tests/test_undo_named_commands_run.py`.
 - The rollback refuses a receipt that is not UTF-8 text instead of raising, and
   a sealed apply journal of the wrong shape, nested too deep for the JSON
   parser, or not UTF-8 is reported as unreadable instead of raising into the
