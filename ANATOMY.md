@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1992 | **Est. tokens:** ~5,637,343
-**Generated:** 2026-12-17 10:02 UTC
+**Files:** 1992 | **Est. tokens:** ~5,637,370
+**Generated:** 2026-12-17 10:15 UTC
 
 ## Token Budget Guide
 
@@ -87,7 +87,7 @@
 | `src/mind_mem/importers/` | 10 | ~34,486 |
 | `src/mind_mem/mcp/` | 3 | ~8,258 |
 | `src/mind_mem/mcp/infra/` | 9 | ~22,246 |
-| `src/mind_mem/mcp/tools/` | 28 | ~111,454 |
+| `src/mind_mem/mcp/tools/` | 28 | ~111,481 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 3 | ~11,913 |
@@ -1025,12 +1025,12 @@
 - `core.py` (~3203 tok, huge) — Context-core MCP tools — ``.mmcore`` bundle lifecycle.
 - `encryption.py` (~2673 tok, huge) — At-rest encryption MCP tools — ``encrypt_file`` / ``decrypt_file``.
 - `frames.py` (~2195 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `governance.py` (~17552 tok, huge) — Governance MCP tools — propose / apply / rollback / scan / contradictions / memory_evolution.
+- `governance.py` (~17566 tok, huge) — Governance MCP tools — propose / apply / rollback / scan / contradictions / memory_evolution.
 - `graph.py` (~10073 tok, huge) — Knowledge-graph + causal-graph MCP tools.
 - `guardrails.py` (~1988 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_helpers.py` (~1919 tok, huge) — Shared tool-internal helpers — workspace paths + lazy-init singletons.
 - `__init__.py` (~146 tok, small) — Per-domain ``@mcp.tool`` modules (v3.2.0 §1.2 PR-3+).
-- `kernels.py` (~2191 tok, huge) — MIND kernel + compiled-truth MCP tools.
+- `kernels.py` (~2204 tok, huge) — MIND kernel + compiled-truth MCP tools.
 - `lineage.py` (~968 tok, large) — MCP wrapping for the v3.11.0 typed block-lineage graph (Pattern 3).
 - `lint.py` (~1611 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `memory_ops.py` (~19224 tok, huge) — Memory operations MCP tools — index / lifecycle / health / export.

@@ -37,7 +37,7 @@ from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
-from ..infra.workspace import _check_workspace, _workspace
+from ..infra.workspace import _check_encrypted_start, _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, get_logger, metrics
 from ._helpers import traced as _traced
 
@@ -1381,8 +1381,8 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             characters. Multi-line reasons are preserved verbatim.
     """
     ws = _workspace()
-    if ws_err := _check_workspace(ws):
-        return ws_err  # a failed encrypted start, before a proposal file is read
+    if refused := _check_encrypted_start(ws, _resolve_backend(ws)):
+        return refused  # a failed encrypted start, before a proposal file is read
     if not proposal_id or not proposal_id.strip():
         return json.dumps({"error": "proposal_id is required"})
     if len(reason.strip()) < 8:
