@@ -5,7 +5,8 @@ file it removes what the derived stores hold of that file, then seals it. The
 order matters for a crash: a crash after the removal leaves a plain file with
 no rows, which the next build indexes again; a sealed file never keeps a row.
 
-The derived stores are the recall index (``recall.db``: every content table,
+The derived stores are the knowledge graph (its rows move into a sealed record,
+see :mod:`mind_mem.sealed_graph_rows`), the recall index (``recall.db``: every content table,
 through :func:`mind_mem.sealed_index.purge_file`, the one removal function the
 builder also calls) and the local vector index. A ``DELETE`` alone leaves the
 bytes of the removed rows in free pages, in FTS segments and in the WAL, so the
@@ -30,6 +31,7 @@ from . import sealed_index
 from .block_parser import _parse_content, parse_file
 from .corpus_registry import CORPUS_DIRS
 from .observability import get_logger
+from .sealed_graph_rows import move_graph_rows
 
 _log = get_logger("sealed_purge")
 
@@ -86,33 +88,13 @@ def _remove_vectors(workspace: str, rel: str, ids: list[str]) -> None:
     save_local_index(workspace, index_path, index)
 
 
-def _graph_rows(workspace: str, ids: list[str]) -> int:
-    """Edges and edge proposals of the knowledge graph whose source is one of *ids*."""
-    path = os.path.join(os.path.abspath(workspace), "memory", "knowledge_graph.db")
-    if not ids or not os.path.isfile(path):
-        return 0
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-    try:
-        marks = ",".join("?" for _ in ids)
-        n = 0
-        for table in ("edges", "edge_proposals"):
-            try:
-                n += conn.execute(f"SELECT count(*) FROM {table} WHERE source_block_id IN ({marks})", ids).fetchone()[0]  # nosec B608
-            except sqlite3.OperationalError:
-                continue
-        return int(n)
-    finally:
-        conn.close()
-
-
-def remove_derived(workspace: str, rel: str, ids: list[str]) -> None:
+def remove_derived(workspace: str, rel: str, ids: list[str], em: Any) -> None:
     """Remove every derived row of *rel* and its block *ids*; raise when one cannot be removed.
 
-    A knowledge-graph row is governed: it is not removed here, and a file that
-    has one is not sealed.
+    The knowledge-graph rows of the blocks move first, sealed with *em*, into
+    the record of :mod:`mind_mem.sealed_graph_rows`.
     """
-    if _graph_rows(workspace, ids):
-        raise RuntimeError("the knowledge graph holds rows of this file")
+    move_graph_rows(workspace, rel, ids, em)
     conn = _connect(workspace)
     if conn is not None:
         try:
@@ -185,7 +167,7 @@ def last_pass(workspace: str, em: Any) -> tuple[list[str], int]:
         except (OSError, ValueError):
             blocks = []  # a file this passphrase cannot open: its rows are still found by path
         try:
-            remove_derived(workspace, rel, block_ids(workspace, rel, blocks))
+            remove_derived(workspace, rel, block_ids(workspace, rel, blocks), em)
         except Exception as exc:
             _log.warning("encrypt_workspace_failed", path=path, error=type(exc).__name__)
             failed += 1
@@ -200,7 +182,7 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
             if sealed_index.is_sealed(path):
                 skipped += 1
                 continue
-            remove_derived(workspace, rel, block_ids(workspace, rel, parse_file(path)))
+            remove_derived(workspace, rel, block_ids(workspace, rel, parse_file(path)), em)
             em.encrypt_file(path)
             encrypted += 1
         except Exception as exc:

@@ -85,10 +85,10 @@ def test_a_removal_that_fails_leaves_the_file_plain(tmp_path: Path, monkeypatch:
     ws = indexed_workspace(tmp_path, monkeypatch)
     real = sealed_purge.remove_derived
 
-    def fail_on_tasks(workspace: str, rel: str, ids: list[str]) -> None:
+    def fail_on_tasks(workspace: str, rel: str, ids: list[str], em: object) -> None:
         if rel == SEALED_REL:
             raise OSError("forced removal failure")
-        real(workspace, rel, ids)
+        real(workspace, rel, ids, em)
 
     monkeypatch.setattr(sealed_purge, "remove_derived", fail_on_tasks)
     assert encrypt_workspace(str(ws)) == {"encrypted": 1, "skipped": 0, "failed": 1}

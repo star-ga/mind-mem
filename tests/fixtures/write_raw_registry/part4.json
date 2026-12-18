@@ -1,9 +1,4 @@
 {
- "src/mind_mem/file_share.py::replace_file::os.replace": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the shared replace of a file other processes read; each caller is listed as replace_file with its own class"
- },
  "src/mind_mem/acl_file.py::_create_exclusive::os.fdopen": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -33,6 +28,16 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
+ },
+ "src/mind_mem/file_share.py::replace_file::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared replace of a file other processes read; each caller is listed as replace_file with its own class"
+ },
+ "src/mind_mem/sealed_graph_rows.py::_append::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "sealed graph record memory/graph_sealed_rows.jsonl (append, one line per sealed file)"
  },
  "src/mind_mem/write_ids.py::stamp::replace_file": {
   "class": "NON_CORPUS",
