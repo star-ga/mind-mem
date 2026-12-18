@@ -80,9 +80,15 @@ All notable changes to MIND-Mem are documented in this file.
   `vault_root`), and the MCP resources give the refusal body; before, a
   resource answered with the workspace path and the error text. A
   `block_store.backend` name that the factory does not know (`"Encrypted"`, a
-  misspelling) now refuses with the cause `start_failed` in every corpus reader
-  and at the MCP door, with or without a passphrase; before, those readers read
-  the corpus in plain. `postgres` keeps the plain store of the local files.
+  misspelling), and a `block_store` section that is not an object
+  (`"block_store": "encrypted"`), now refuse with the cause `start_failed` in
+  every corpus reader, at every network door and at every command line, with
+  or without a passphrase; before, those readers read the corpus in plain.
+  `postgres` keeps the plain store of the local files.
+- `block_store_encrypted.get_block_store` now starts by the same path as
+  `storage.corpus_store`: it reads the backend of the workspace config, so the
+  `encrypted` backend with no passphrase refuses with the cause
+  `passphrase_missing`; before, it returned the plain `MarkdownBlockStore`.
 - With encryption selected, a call derives the key one time or more (600,000
   rounds of PBKDF2-HMAC-SHA256 each). On the test workspace of the suite
   (`tests/_f6_sites.py`) the measured ceilings are 5 for an MCP `recall`, 5

@@ -28,6 +28,7 @@ __all__ = [
     "pass_refusal",
     "reader_of",
     "refusal_line",
+    "start_backend",
     "start_reader",
     "start_root",
     "store_root",
@@ -42,6 +43,27 @@ def encryption_selected(backend: str) -> bool:
     from ..block_store_encrypted import _passphrase
 
     return bool(_passphrase()) or backend == "encrypted"
+
+
+def start_backend(workspace: str) -> str:
+    """The backend that a start of *workspace* uses, from the config that the factory reads.
+
+    A ``block_store`` section that is not usable (``"block_store": "encrypted"``) or a backend name that the factory
+    does not know refuses with the cause ``start_failed``, with or without a passphrase, as
+    :func:`mind_mem.storage.get_block_store` raises on it: never the plain store.
+
+    Raises:
+        BlockStoreError: the section is malformed or the backend is unknown.
+    """
+    from . import _SUPPORTED_BACKENDS, _block_store_section, _config_of
+    from .refusal import StoreRefused
+
+    section, error = _block_store_section(_config_of(workspace))
+    backend = None if error else section.get("backend", "markdown")
+    if backend not in _SUPPORTED_BACKENDS:
+        why = f"a malformed block_store configuration ({error})" if error else f"an unknown block_store.backend={backend!r}"
+        raise StoreRefused(f"the store of {workspace!r} has {why}", cause="start_failed", workspace=workspace)
+    return str(backend)
 
 
 def is_refusal(exc: BaseException) -> bool:

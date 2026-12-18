@@ -103,9 +103,13 @@ def test_the_mcp_check_refuses_the_encrypted_backend_with_no_passphrase(tmp_path
 
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
     ws = _workspace(tmp_path)
-    body = json.loads(_check_encrypted_start(ws, "encrypted") or "{}")
+    body = json.loads(_check_encrypted_start(ws) or "{}")
     assert body.get("cause") == "passphrase_missing" and body.get("workspace") == "ws"
-    assert _check_encrypted_start(ws, "markdown") is None
+    plain = str(tmp_path / "plain")
+    os.makedirs(plain)
+    with contextlib.redirect_stdout(io.StringIO()):
+        init(plain)
+    assert _check_encrypted_start(plain) is None  # no passphrase, the plain backend: no start
 
 
 def test_the_cli_door_prints_error_the_cause_and_the_workspace_and_exits_1(tmp_path, monkeypatch, capsys) -> None:

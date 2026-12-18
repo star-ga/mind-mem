@@ -451,10 +451,12 @@ def start_encrypted_store(workspace: str, passphrase: str | None, *, key_root: s
 
 
 def get_block_store(workspace: str) -> BlockStore:
-    """The EncryptedBlockStore when ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is set (see
-    :func:`start_encrypted_store`), else a plain MarkdownBlockStore."""
-    passphrase = _passphrase()
-    return start_encrypted_store(workspace, passphrase) if passphrase else MarkdownBlockStore(workspace)
+    """The local store of *workspace* by the one start of :mod:`mind_mem.storage`: the encrypted store when encryption is
+    selected (the passphrase, or the ``encrypted`` backend), else the plain store. A failed start raises ``BlockStoreError``."""
+    from .storage import _local_store
+    from .storage.corpus_files import start_backend
+
+    return _local_store(workspace, start_backend(workspace))
 
 
 def encrypt_workspace(workspace: str) -> dict[str, int]:
@@ -500,9 +502,4 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
     return {"encrypted": encrypted, "skipped": skipped, "failed": failed}
 
 
-__all__ = [
-    "EncryptedBlockStore",
-    "get_block_store",
-    "start_encrypted_store",
-    "encrypt_workspace",
-]
+__all__ = ["EncryptedBlockStore", "get_block_store", "start_encrypted_store", "encrypt_workspace"]

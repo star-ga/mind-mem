@@ -201,20 +201,17 @@ def corpus_store(workspace: str, *, root: str | None = None) -> BlockStore:
 
     A sub-root (a namespace folder, a preview sandbox) passes its workspace *root*: the root's config and keys
     decide, and no key folder or salt is made under the sub-root. On ``postgres`` (its blocks are elsewhere) it
-    is the plain store of the local files, as before. A backend name the factory does not know refuses.
+    is the plain store of the local files, as before. A malformed ``block_store`` section or a backend name the factory
+    does not know refuses (see :func:`~mind_mem.storage.corpus_files.start_backend`).
 
     Raises:
-        BlockStoreError: the encrypted store is selected and cannot start, or the backend is unknown (the cause is named).
+        BlockStoreError: the encrypted store is selected and cannot start, or the section is malformed or names an
+            unknown backend (the cause is named).
     """
-    owner = root or workspace
-    backend = _backend_name(owner, _config_of(owner))
-    if backend in _MARKDOWN_BACKENDS:
-        return _local_store(workspace, backend, root=root)
-    if backend == "postgres":
-        return MarkdownBlockStore(workspace)
-    from .refusal import StoreRefused  # the rule of get_block_store for an unknown name, as a refusal: never the plain store
+    from .corpus_files import start_backend  # a malformed section or an unknown name refuses: never the plain store
 
-    raise StoreRefused(f"the store of {owner!r} has an unknown block_store.backend={backend!r}", cause="start_failed", workspace=owner)
+    backend = start_backend(root or workspace)
+    return MarkdownBlockStore(workspace) if backend == "postgres" else _local_store(workspace, backend, root=root)
 
 
 def _backend_name(workspace: str, config: dict[str, Any] | None = None) -> str:
@@ -301,11 +298,10 @@ def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | N
 
     if backend not in _MARKDOWN_BACKENDS:
         return parse_file
-    from .corpus_files import encryption_selected, reader_of
+    from .corpus_files import encryption_selected, reader_of, start_backend
 
-    if not encryption_selected(backend):
-        return parse_file
-    return reader_of(_local_store(workspace, backend))
+    start_backend(workspace)  # a malformed section of the workspace refuses here too, also on the plain path
+    return reader_of(_local_store(workspace, backend)) if encryption_selected(backend) else parse_file
 
 
 def _iter_markdown_active_blocks(

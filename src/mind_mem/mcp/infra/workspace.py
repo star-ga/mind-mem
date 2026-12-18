@@ -138,27 +138,29 @@ def _door_refusal(tool_name: str, roots: list[str] | tuple[str, ...] = ()) -> st
     served = [os.path.realpath(ws)] if is_workspace(ws) else []  # no workspace: the tool answers that itself, and no key folder is made
     served += [r for r in (store_root(p.strip()) for p in roots) if r is not None and r not in served]
     for root in served:
-        backend = _resolve_backend(root)
-        if backend != "postgres" and (refused := _check_encrypted_start(root, backend)) is not None:
-            return refused  # an unknown backend refuses too
+        if (refused := _check_encrypted_start(root)) is not None:
+            return refused  # a malformed section or an unknown backend refuses too
     return None
 
 
-def _check_encrypted_start(ws: str, backend: str) -> str | None:
+def _check_encrypted_start(ws: str) -> str | None:
     """Start the store when encryption is selected (the passphrase, or the ``encrypted`` backend).
 
     A failed start is the tool's answer, before the tool opens a corpus file:
     the refusal body names the cause as a code and the workspace's base name,
-    never the passphrase, the path or the error text (the log keeps those). With no
-    passphrase and no ``encrypted`` backend this reads one variable and returns.
+    never the passphrase, the path or the error text (the log keeps those). The
+    backend comes from the one check of the seam (one config read), so a malformed
+    ``block_store`` section or an unknown backend refuses here. With a well-formed
+    plain config and no passphrase this reads the config and one variable and returns.
     """
     from ...block_store import BlockStoreError
-    from ...storage.corpus_files import encryption_selected, is_refusal
+    from ...storage.corpus_files import encryption_selected, is_refusal, start_backend
     from ...storage.refusal import refusal_body
 
-    if backend in _MARKDOWN_BACKENDS and not encryption_selected(backend):
-        return None  # an unknown backend goes to the seam, which refuses it
     try:
+        backend = start_backend(ws)
+        if backend == "postgres" or not encryption_selected(backend):
+            return None
         from ...storage import corpus_store
 
         corpus_store(ws)
