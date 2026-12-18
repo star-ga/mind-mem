@@ -4,6 +4,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Known issues
+
+- A workspace sealed by `encrypt_workspace` does not scan, stage or apply with
+  its passphrase. `mind-mem-scan` reads the sealed corpus as text, writes a
+  state snapshot that reports every list empty and exits 1 with a decode error;
+  staging a supersede proposal fails the same way and changes no file.
+  `tests/test_sealed_workspace_paths.py` holds the acceptance: the scan, the
+  staging and a governed apply (with its precondition scan and its rollback)
+  give the results of the plain twin, every sealed file stays sealed, the files
+  these paths decrypt are the files `encrypt_workspace` seals, and a wrong or
+  absent passphrase refuses with the cause, exits non-zero and changes no
+  file. Those tests fail on this release until the fix lands.
+
 ### Changed
 
 - The author identity guard accepts one more name and e-mail pair,
