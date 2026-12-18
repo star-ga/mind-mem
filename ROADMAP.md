@@ -7748,3 +7748,11 @@ Owned work:
 - Consumer contract (documentation): a guardrail check with no match is not a permit, and recall output is never authorization.
 
 Acceptance: A detection-signature record without authenticated provenance is refused, and an unreadable signature source gives a hold. Each fixture has a positive control and a mutant that removes its check and turns it red. Existing restore, quarantine and admission tests stay green.
+
+## Portable neural skills and cross-model reasoning transfer (2026-12-18)
+
+Status: BACKLOG / NOT_RUN. Research proposal only. No implementation, training, deployment or release change authorized. External claims remain unverified.
+
+Review storage of evaluation and execution references for optional neural skills. Associate each observation with host revision, core and adapter digests, task split, evaluator version and outcome. Preserve negative results and deduplicate repeated reports by run identity.
+
+Test stale adapter and changed model revisions, duplicate ingestion and scoped retrieval. Historical success must never authorize activation or count as independent evidence on another host.
