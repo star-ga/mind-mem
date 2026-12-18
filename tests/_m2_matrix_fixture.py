@@ -108,7 +108,7 @@ def _write_config(ws: Path, backend: str, extra_store: dict[str, Any] | None = N
     config = json.loads((ws / "mind-mem.json").read_text(encoding="utf-8"))
     config["recall"]["namespace_properties"]["custom"] = {"reachability": "direct-only", "floor": "none"}
     config.setdefault("limits", {})["rate_limit_calls_per_minute"] = 100000
-    if backend == "encrypted":
+    if backend.startswith("encrypted"):
         config["block_store"] = {"backend": "encrypted"}
     if extra_store is not None:
         config["block_store"] = extra_store
@@ -181,8 +181,12 @@ def build_workspace(backend: str, root: Path) -> Iterator[Path]:
         return
     _write_config(ws, backend)
     _fill_files(ws)
-    if backend == "encrypted":
+    if backend.startswith("encrypted"):
         _encrypt_files(ws)
+    if backend == "encrypted-indexed":  # the indexed leg over sealed files: the index holds none, the scan serves
+        from mind_mem.sqlite_index import build_index
+
+        build_index(str(ws), incremental=False)
     yield ws
 
 
@@ -313,7 +317,7 @@ def serve(backend: str, ws: Path, mp: pytest.MonkeyPatch) -> Iterator[Deployment
     mp.setenv("MIND_MEM_WORKSPACE", str(ws))
     mp.setenv("MIND_MEM_CONFIG", str(ws / "mind-mem.json"))
     mp.setenv("MIND_MEM_API_KEY_DB", str(ws.parent / f"{backend}-keys.db"))
-    if backend == "encrypted":
+    if backend.startswith("encrypted"):
         mp.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
     store = APIKeyStore(str(ws.parent / f"{backend}-keys.db"))
     keys = {caller: store.create(PRINCIPAL[caller], ["user"]) for caller in PRINCIPAL}

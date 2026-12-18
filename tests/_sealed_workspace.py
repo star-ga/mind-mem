@@ -11,6 +11,9 @@ from pathlib import Path
 PASSPHRASE = "sealed-index-test-passphrase"
 PLAIN_TOKEN = "quillfernplain"
 SEALED_TOKEN = "zephyrmarrowsealed"
+# Planted in the sealed block and never used as a query, so a byte search for it
+# cannot be satisfied by a logged query string.
+SEALED_SECRET = "obsidianwharfsecret"
 PLAIN_ID = "D-20260601-001"
 SEALED_ID = "T-20260601-001"
 
@@ -26,7 +29,7 @@ def make_workspace(root: Path, *, backend: str = "encrypted") -> Path:
     config = {"recall": {"backend": "bm25"}, "block_store": {"backend": backend}}
     (ws / "mind-mem.json").write_text(json.dumps(config), encoding="utf-8")
     (ws / "decisions" / "DECISIONS.md").write_text(block(PLAIN_ID, f"the {PLAIN_TOKEN} decision stands"), encoding="utf-8")
-    (ws / "tasks" / "TASKS.md").write_text(block(SEALED_ID, f"the {SEALED_TOKEN} task is private"), encoding="utf-8")
+    (ws / "tasks" / "TASKS.md").write_text(block(SEALED_ID, f"the {SEALED_TOKEN} task is private {SEALED_SECRET}"), encoding="utf-8")
     return ws
 
 

@@ -37,6 +37,7 @@ from typing import Any, Mapping
 from . import vector_inertness
 from ._recall_constants import MAX_RERANK_CANDIDATES
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
+from .block_create import BlockStoreError
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
@@ -1678,17 +1679,9 @@ class HybridBackend:
         ):
             return None
         try:
-            from .block_parser import parse_file
-            from .block_store import MarkdownBlockStore
+            from .storage.corpus_reader import read_store_corpus
 
-            store = MarkdownBlockStore(workspace)
-            blocks: list[dict] = []
-            for path in store.list_blocks():
-                try:
-                    blocks.extend(parse_file(path))
-                except Exception as exc:  # pragma: no cover
-                    _log.debug("corpus_block_parse_skipped", error=str(exc))
-                    continue
+            blocks: list[dict] = read_store_corpus(workspace, "corpus_block_parse_skipped")  # the scan leg's reader: sealed files too
             # The graph / KG / prefetch legs resolve neighbour ids straight
             # out of this list, so filtering it here is what makes a withheld
             # block unresolvable to all three at once. Each of them filters
@@ -1789,17 +1782,9 @@ class HybridBackend:
                 all_blocks = corpus
             else:
                 # Legacy path: caller didn't pre-load the corpus.
-                from .block_parser import parse_file
-                from .block_store import MarkdownBlockStore
+                from .storage.corpus_reader import read_store_corpus
 
-                store = MarkdownBlockStore(workspace)
-                all_blocks = []
-                for path in store.list_blocks():
-                    try:
-                        all_blocks.extend(parse_file(path))
-                    except Exception as exc:  # pragma: no cover
-                        _log.debug("graph_expand_block_parse_skipped", error=str(exc))
-                        continue
+                all_blocks = read_store_corpus(workspace, "graph_expand_block_parse_skipped")
             params = resolve_graph_config(self._config)
             with _step("graph_expand", max_hops=params["max_hops"]) as rec:
                 expanded = graph_expand(results, all_blocks, workspace=workspace, **params)
@@ -1851,17 +1836,9 @@ class HybridBackend:
             if corpus is not None:
                 all_blocks = corpus
             else:
-                from .block_parser import parse_file
-                from .block_store import MarkdownBlockStore
+                from .storage.corpus_reader import read_store_corpus
 
-                store = MarkdownBlockStore(workspace)
-                all_blocks = []
-                for path in store.list_blocks():
-                    try:
-                        all_blocks.extend(parse_file(path))
-                    except Exception as exc:  # pragma: no cover
-                        _log.debug("kg_expand_block_parse_skipped", error=str(exc))
-                        continue
+                all_blocks = read_store_corpus(workspace, "kg_expand_block_parse_skipped")
             params = resolve_kg_fusion_config(self._config)
             with _step("kg_expand", max_hops=params["max_hops"]) as rec:
                 with KnowledgeGraph(db_path) as kg:
@@ -2157,7 +2134,7 @@ class HybridBackend:
         """
         agent_id = kwargs.pop("agent_id", None)
         try:
-            from .sqlite_index import _index_present, ensure_index, query_index
+            from .sqlite_index import _index_present, ensure_index, index_sealed_count, query_index
 
             # Flag first, deliberately: with ``auto_build_index`` off this is
             # one attribute test and NOTHING else — no stat, no config read,
@@ -2169,7 +2146,7 @@ class HybridBackend:
             # side tables (calibration, retrieval_log) on the first recall, and a
             # file with no ``blocks_fts`` would divert every later recall into
             # query_index's fallback instead of the scan below.
-            if _index_present(workspace):
+            if _index_present(workspace) and not index_sealed_count(workspace):  # sealed files: the scan below serves
                 return query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs)
         except ImportError:
             _log.debug("sqlite_index_not_available")
@@ -2183,16 +2160,10 @@ class HybridBackend:
             # This fallback is a hybrid leg, not an independent public recall;
             # letting the core apply its gate here would demote these hits once
             # before RRF/finalisation and again at the serving boundary.
-            return recall(
-                workspace,
-                query,
-                limit=limit,
-                scoring_instant=scoring_instant,
-                agent_id=agent_id,
-                _skip_validity=True,
-                **kwargs,
-            )
+            return recall(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, _skip_validity=True, **kwargs)
         except Exception as exc:
+            if isinstance(exc, BlockStoreError):  # a sealed corpus that cannot be read is the refusal, never an empty leg
+                raise
             _log.error("bm25_search_failed", error=str(exc))
             return []
 

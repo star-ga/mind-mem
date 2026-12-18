@@ -54,6 +54,7 @@ from .graph_schema import is_schema_version
 from .knowledge_graph import KnowledgeGraph, Predicate, default_db_path, edge_id
 from .observability import get_logger
 from .relation_review import attach_source_excerpts  # noqa: F401 — re-exported for the CLI and tests
+from .sealed_index import drop_sealed_sources
 
 _log = get_logger("graph_ingest")
 
@@ -595,10 +596,9 @@ def backfill(
         (``None`` when unrestricted) and ``schema_version`` — the id every
         triple this run stages will carry.
     """
-    if corpus is None:
-        corpus = _load_corpus(workspace)
-    if extract_fn is None:
-        extract_fn = _default_extract_fn(workspace)
+    corpus = _load_corpus(workspace) if corpus is None else corpus
+    corpus = corpus if dry_run else drop_sealed_sources(workspace, corpus)  # a staged edge never comes from a sealed file
+    extract_fn = _default_extract_fn(workspace) if extract_fn is None else extract_fn
 
     with_ids = [b for b in corpus if str(b.get("_id") or "").strip()]
     restricted = restrict_to_blocks is not None

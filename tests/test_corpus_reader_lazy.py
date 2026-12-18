@@ -29,8 +29,21 @@ def _files(tmp_path: Path) -> tuple[str, str]:
     return str(plain), str(sealed)
 
 
-def test_markdown_backend_gets_parse_file(tmp_path: Path) -> None:
-    assert lazy_corpus_parse_fn(str(tmp_path), "markdown") is parse_file
+def test_markdown_backend_reads_a_plain_file_as_parse_file_does(tmp_path: Path) -> None:
+    plain, _sealed = _files(tmp_path)
+    crlf = tmp_path / "crlf.md"
+    crlf.write_bytes(PLAIN.replace("\n", "\r\n").encode("utf-8") + b"\xff\n")
+    read = lazy_corpus_parse_fn(str(tmp_path), "markdown")
+    for path in (plain, str(crlf)):
+        assert read(path) == parse_file(path)
+
+
+def test_markdown_backend_refuses_a_sealed_file(tmp_path: Path) -> None:
+    # parse_file reads ciphertext as an empty document; the reply must be the refusal instead.
+    _plain, sealed = _files(tmp_path)
+    assert parse_file(sealed) == []
+    with pytest.raises(BlockStoreError, match="sealed corpus file"):
+        lazy_corpus_parse_fn(str(tmp_path), "markdown")(sealed)
 
 
 def test_plaintext_files_build_no_decrypting_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -41,6 +41,7 @@ from mind_mem.recall_structure_first import structure_first_leg
 from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
 from mind_mem.retrieval_trace import trace_attribution_enabled as _trace_attribution_enabled
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
+from mind_mem.sealed_index import SCAN_SERVED, hybrid_warnings, index_sealed_count
 from mind_mem.sqlite_index import _index_present as fts_index_present
 from mind_mem.sqlite_index import query_index as fts_query
 
@@ -59,6 +60,7 @@ from ._helpers import (
 from .recall_envelope import _apply_bundle_format, _note_warning
 
 _log = get_logger("mcp_server")
+_NO_INDEX_WARNING = "FTS5 index not found — using full scan. Run 'reindex' tool for faster queries."
 
 if TYPE_CHECKING:
     from mind_mem.recall_attestation import IndexAnchorResolution
@@ -1084,6 +1086,7 @@ def _recall_impl_uncached(
         backend = "auto"
     warnings: list[str] = []
     config_warnings: list[str] = []
+    sealed = index_sealed_count(ws)  # the index holds no sealed file, so it does not serve while any is sealed
     used_backend = "scan"
     results: list = []
     hybrid_degraded: dict | None = None
@@ -1124,6 +1127,7 @@ def _recall_impl_uncached(
                 agent_id=agent_id,
             )
             used_backend = "hybrid"
+            warnings.extend(hybrid_warnings(sealed, config))
             # Surface an in-band degradation marker: when the vector leg was
             # unavailable / timed out / failed, ``search`` returns BM25-only
             # results tagged with ``.degraded`` so a caller can tell the
@@ -1151,7 +1155,7 @@ def _recall_impl_uncached(
             # The FTS schema is the question, not the file: recall.db is created by
             # side tables on the first recall and would otherwise divert every later
             # recall off the scan leg while holding no index.
-            if fts_index_present(ws):
+            if fts_index_present(ws) and not sealed:
                 config = _load_config(ws)
                 loaded_recall_cfg = config.get("recall", {})
                 recall_cfg = loaded_recall_cfg if isinstance(loaded_recall_cfg, dict) else {}
@@ -1182,10 +1186,7 @@ def _recall_impl_uncached(
                     from mind_mem.namespaces import NamespaceManager
 
                     results = _filter_indexed_hits_for_agent(
-                        ws,
-                        results,
-                        agent_id=agent_id,
-                        namespace_manager=NamespaceManager(ws, agent_id=agent_id),
+                        ws, results, agent_id=agent_id, namespace_manager=NamespaceManager(ws, agent_id=agent_id)
                     )
                 results = structure_first_leg(results, workspace=ws, config=config, query_tokens=query)
                 used_backend = "sqlite"
@@ -1204,7 +1205,7 @@ def _recall_impl_uncached(
                     agent_id=agent_id,
                 )
                 used_backend = "scan"
-                warnings.append("FTS5 index not found — using full scan. Run 'reindex' tool for faster queries.")
+                warnings.append(SCAN_SERVED.format(n=sealed) if sealed else _NO_INDEX_WARNING)
         except sqlite3.OperationalError as exc:
             if _is_db_locked(exc):
                 return _sqlite_busy_error()
@@ -2075,13 +2076,7 @@ def prefetch(signals: str, limit: int = 5) -> str:
         if bound_agent is None and _prefetch_resolution.resolved and _pf_anticipation_enabled(_prefetch_config):
             _prefetch_bundle_key = _anticipation_generation_key(ws, _prefetch_anchor, _prefetch_config)
         with bind_request_context(_prefetch_request_context):
-            results = prefetch_context(
-                ws,
-                signal_list,
-                limit=limit,
-                scoring_instant=instant,
-                agent_id=bound_agent,
-            )
+            results = prefetch_context(ws, signal_list, limit=limit, scoring_instant=instant, agent_id=bound_agent)
         metrics.inc("mcp_prefetch_queries")
         _log.info("mcp_prefetch", signals=signal_list, results=len(results))
         # Group J — this is the tool the roadmap item calls "idle": it

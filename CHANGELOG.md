@@ -6,6 +6,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- Sealed corpus files stay out of the recall index. The builder writes no row
+  from a sealed file, removes the rows it had before it was sealed, and stores
+  and reports the count of sealed files (`sealed_files`). While the count is
+  above 0, the indexed leg and the lexical leg of hybrid hand the query to the
+  scan leg, which decrypts through the store, and the reply carries a fixed
+  warning. With no passphrase the reply is the store's refusal; a sealed file
+  under a backend other than `encrypted` is refused, not read as empty. The
+  graph legs read sealed files in memory; the vector index and the graph ingest
+  take nothing from them (`tests/test_sealed_index_build.py`,
+  `tests/test_sealed_index_query.py`, `tests/test_sealed_index_rail.py`,
+  `tests/test_sealed_index_off_path.py`).
 - The author identity guard accepts one more name and e-mail pair,
   `Nikolai Nedovodin <info@star.ga>`, beside `STARGA Inc <noreply@star.ga>`.
   A commit passes only when its author pair and its committer pair are each an

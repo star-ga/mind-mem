@@ -1,6 +1,6 @@
 """M2: the namespace-property round trip across every deployment form we ship.
 
-Axes: backend (markdown, encrypted, PostgreSQL) x door (MCP tool in process,
+Axes: backend (markdown, encrypted, encrypted with a built index, PostgreSQL) x door (MCP tool in process,
 MCP over HTTP with a bearer token, REST) x namespace (workspace, shared, agent,
 declared custom root) x caller (owner, other agent, no credential).  Each cell
 asserts what a direct get reaches against what a keyword search and a broad
@@ -42,7 +42,7 @@ from tests._m2_matrix_fixture import (
     serve,
 )
 
-BACKENDS = ("markdown", "encrypted", "postgres")
+BACKENDS = ("markdown", "encrypted", "encrypted-indexed", "postgres")
 DOORS = tuple(PROBES)
 CALLERS = ("owner", "other", "anon")
 # the shipped token maps to the principal "mind-mem-user", whose ACL equals bob's
@@ -186,6 +186,26 @@ def test_encrypted_search_reads_ciphertext_through_the_store_reader(deployment: 
     assert PROBES["mcp_inprocess"](deployment, "owner", ns).broad == (), "the hits did not come through the decrypting reader"
 
 
+@pytest.mark.parametrize("deployment", ["encrypted-indexed"], indirect=True)
+def test_the_indexed_encrypted_cells_have_an_index_that_holds_no_sealed_file(deployment: Deployment) -> None:
+    """The cells above ran on a built index: it counts the sealed files, and the scan leg served each search."""
+    from mind_mem.mcp.infra.workspace import use_workspace
+    from mind_mem.mcp.tools import recall as recall_tool
+    from mind_mem.sealed_index import SCAN_SERVED, index_sealed_count
+
+    sealed = index_sealed_count(deployment.workspace)
+    assert sealed >= 1, "the index counts no sealed file: these cells did not test the indexed leg"
+    with use_workspace(deployment.workspace):
+        envelope = json.loads(recall_tool.recall(NAMESPACES["workspace"].term, limit=5, backend="bm25"))
+    assert envelope["backend"] == "scan"
+    assert SCAN_SERVED.format(n=sealed) in envelope["warnings"]
+    # REST serves the same envelope, warning included.
+    headers = {"Authorization": f"Bearer {deployment.rest_keys['owner']}"}
+    rest = deployment.rest_client.post("/v1/recall", headers=headers, json={"query": NAMESPACES["workspace"].term, "limit": 5})
+    assert rest.status_code == 200, rest.status_code
+    assert SCAN_SERVED.format(n=sealed) in rest.json()["warnings"]
+
+
 # --------------------------------------------------------------------------
 # planted controls: each axis, one mutant of the served path, cell must go red
 # --------------------------------------------------------------------------
@@ -243,6 +263,7 @@ def test_control_backend_axis_store_unreadable(deployment: Deployment, monkeypat
 
     mutants = {
         "encrypted": lambda: monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE"),
+        "encrypted-indexed": lambda: monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE"),
         "postgres": lambda: monkeypatch.setattr(block_store_postgres.PostgresBlockStore, "get_all", lambda *_a, **_k: []),
         "markdown": lambda: monkeypatch.setattr(memory_ops, "_read_direct_source", unreadable),
     }

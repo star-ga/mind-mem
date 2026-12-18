@@ -52,14 +52,9 @@ from .block_parser import parse_file
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
 from .observability import get_logger, metrics, timed
-from .recall import (
-    RecallBackend,
-    date_score,
-    extract_text,
-    get_block_type,
-    get_excerpt,
-)
+from .recall import RecallBackend, date_score, extract_text, get_block_type, get_excerpt
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .sealed_index import parse_unless_sealed
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 _log = get_logger("recall_vector")
@@ -1253,7 +1248,7 @@ class VectorBackend(RecallBackend):
                     continue
 
                 try:
-                    blocks = parse_file(path)
+                    blocks = parse_unless_sealed(path, parse_file)  # no vector from a sealed block
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
                     _log.warning("corpus_parse_error", file=rel_path, error=str(e))
@@ -2051,7 +2046,7 @@ def rebuild_index(workspace: str) -> int:
     backend = VectorBackend(config)
 
     # Collect all blocks from workspace
-    from .block_parser import parse_file as _parse
+    from .sealed_index import parse_unless_sealed as _unsealed
 
     parsed: list[dict] = []
     for subdir in CORPUS_DIRS:
@@ -2061,7 +2056,7 @@ def rebuild_index(workspace: str) -> int:
         for fn in sorted(os.listdir(d)):
             if fn.endswith(".md"):
                 try:
-                    in_file = _parse(os.path.join(d, fn))
+                    in_file = _unsealed(os.path.join(d, fn), parse_file)
                 except Exception as exc:
                     _log.debug("corpus_file_parse_skipped", error=str(exc))
                     continue
