@@ -142,6 +142,7 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- fix: a read of a sealed corpus file writes no plaintext copy to the temp directory: the encrypted store decrypts and parses the bytes in memory under the corpus path, so the blocks equal those of the plain file and a process that dies inside the parse leaves no file (`tests/test_sealed_read_in_memory.py`)
 - fix: `GET /v1/block/{id}` takes the `namespace` query selector of the MCP `get_block` tool, so a shared, agent or declared custom block is reachable over REST by a caller its ACL allows (`tests/test_m2_deployment_matrix.py`)
 - fix: recall searches an encrypted workspace: the scan leg reads root, shared, agent and custom files through the encrypted store's decrypting reader, built only when a sealed file is met; a sealed corpus with no passphrase raises instead of answering empty (`tests/test_corpus_reader_lazy.py`)
 - fix: an unbound caller of a store-backed or hybrid search (PostgreSQL, a declared recall backend) gets the scan leg's reach, the root corpus and declared custom roots, never `shared/` or `agents/<id>/` rows (`tests/test_indexed_namespace_acl.py`, `tests/test_hybrid_recall.py`)
