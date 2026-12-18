@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2041 | **Est. tokens:** ~5,698,364
-**Generated:** 2026-12-18 21:59 UTC
+**Files:** 2041 | **Est. tokens:** ~5,698,821
+**Generated:** 2026-12-18 22:02 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 984 | ~2,672,300 |
+| `tests/` | 984 | ~2,672,757 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1615,7 +1615,7 @@
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""
 - `test_enrichment_output_enforcement.py` (~1491 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_discovery_fields.py` (~1031 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_entity_discovery_store_rows.py` (~529 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_entity_discovery_store_rows.py` (~986 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_ingest.py` (~4122 tok, huge) — Tests for the entity_ingest module — extraction, filtering, signal generation."""
 - `test_entity_merge_claim_race.py` (~1069 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_merge_proposal_retry.py` (~510 tok, large) — # Copyright 2026 STARGA, Inc.

@@ -50,3 +50,47 @@ def test_a_numeric_row_id_is_named_as_text(tmp_path: Path, monkeypatch: pytest.M
     found = _proposals(tmp_path, monkeypatch, [{"_id": 7, "Statement": TEXT_2, "Status": "active", "Type": "decision"}])
     assert found["ringlib"].source_ids == ("7",)
     assert found["ringlib"].source_file == "7"
+
+
+LONG = "w" * 40
+D1, D2 = "D-20260102-001", "D-20260102-002"
+TEXT_LONG = f"we adopted https://github.com/acme/{LONG} for parsing and for several other long reasons that run on"
+TEXT_TRACKED = "the tracked https://github.com/acme/trackedlib is already an entity of this workspace"
+
+
+def _row(block_id: str, statement: str) -> dict[str, Any]:
+    return {
+        "_id": block_id,
+        "_source_file": "decisions/DECISIONS.md",
+        "Type": "Decision",
+        "Date": "2026-01-02",
+        "Statement": statement,
+        "Status": "active",
+    }
+
+
+STORE_ROWS = [_row(D1, TEXT_LONG), _row(D2, TEXT_2), _row("TOOL-trackedlib", TEXT_TRACKED)]
+
+
+def _check_every_field(found: dict[str, Any]) -> None:
+    assert "trackedlib" not in found, "a tracked entity was proposed again"
+    long, ring = found[LONG], found["ringlib"]
+    assert (long.entity_type, long.source_pattern, long.source_ids) == ("project", "github_repo", (D1,))
+    assert (ring.entity_type, ring.source_pattern, ring.source_ids) == ("project", "github_repo", (D2,))
+    assert long.source_file == ring.source_file == "decisions/DECISIONS.md"
+    assert long.excerpt == ("ecision\n2026-01-02\n" + TEXT_LONG)[:120]  # 30 characters before the match, cut at 120
+    assert "github.com/acme/ringlib" in ring.excerpt
+
+
+def test_store_rows_give_proposals_with_every_field(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _check_every_field(_proposals(tmp_path, monkeypatch, STORE_ROWS))
+
+
+def test_store_rows_are_read_for_an_empty_workspace_name_from_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mind_mem import dream_cycle
+
+    _proposals(tmp_path, monkeypatch, STORE_ROWS)
+    monkeypatch.chdir(tmp_path / "ws")
+    _check_every_field({p.slug: p for p in dream_cycle.pass_entity_discovery("")})
