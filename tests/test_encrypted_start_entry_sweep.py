@@ -102,6 +102,7 @@ def _entries() -> dict[str, tuple]:
             if path not in parents:
                 out[f"sub:{path}"] = (kind, target, sub_argv(path, sub))
     out["sub:sqlite_index build --full"] = ("module", "mind_mem.sqlite_index", ["build", "--full"])
+    out["sub:mm graph-backfill --list-pending"] = ("script", "mind_mem.mm_cli:main", ["graph-backfill", "--list-pending"])
     return out
 
 

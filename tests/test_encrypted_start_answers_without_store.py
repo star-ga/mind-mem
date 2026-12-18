@@ -20,7 +20,7 @@ from test_encrypted_start_entry_sweep import ENTRIES
 
 #: The measured size of each list at this head. A list only goes down.
 MAX_ANSWERS_WITHOUT_STORE = 29
-MAX_NO_ENTRY_PATH = 30
+MAX_NO_ENTRY_PATH = 28
 CLASS_1 = sorted(e for e, c in ANSWER_CLASS.items() if c == 1)
 
 
@@ -58,3 +58,4 @@ def test_each_row_with_no_entry_path_carries_its_caller_search_result() -> None:
     stale = {row: sorted(found[row]) for row, (recorded, _why) in NO_ENTRY_PATH.items() if set(recorded) != found[row]}
     assert stale == {}, f"the caller search of these rows changed; search again and name the guard: {stale}"
     assert all(why for _callers, why in NO_ENTRY_PATH.values())
+    assert [row for row, (_c, why) in NO_ENTRY_PATH.items() if "OPEN" in why] == [], "each row names its guard"

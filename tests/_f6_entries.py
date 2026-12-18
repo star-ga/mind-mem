@@ -238,6 +238,7 @@ MCP_ARG_SETS: dict[str, list[dict[str, Any]]] = {
     "rollback_proposal": [{"receipt_ts": "$TS", "reason": "operator rollback in a sweep"}],
     "approve_apply": [{"proposal_id": "$STAGED", "dry_run": False}],
     "memory_verify": [{"mode": "chain"}],
+    "check_guardrails": [{"tool": "Bash", "command": "rm -rf build"}],  # an empty context returns before the guardrail read
 }
 #: A REST body with the guarded argument (the rationale runs the quality gate's recent window).
 REST_ARG_SETS: dict[str, list[dict[str, Any]]] = {

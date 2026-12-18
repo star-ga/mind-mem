@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2016 | **Est. tokens:** ~5,684,827
-**Generated:** 2026-12-17 20:59 UTC
+**Files:** 2017 | **Est. tokens:** ~5,687,512
+**Generated:** 2026-12-18 18:15 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 959 | ~2,661,921 |
+| `tests/` | 960 | ~2,664,606 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1310,9 +1310,9 @@
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `_f6_counts.py` (~2539 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_entries.py` (~3966 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_lists.py` (~3456 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_counts.py` (~2559 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_entries.py` (~3997 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_lists.py` (~3535 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~737 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1614,14 +1614,15 @@
 - `test_embedding_augmentation_probe.py` (~1683 tok, huge) — M1 — the embed-vs-store exposure, measured rather than assumed.
 - `test_embed_fallback_error_provenance.py` (~880 tok, large) — Fallback diagnostics must preserve genuine loader and encoder failures."""
 - `test_embed_last_resort_is_cache_only.py` (~1235 tok, large) — The last-resort embedding fallback must not perform an unbounded download.
-- `test_encrypted_start_answers_without_store.py` (~782 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_answers_without_store.py` (~810 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_blank_env.py` (~669 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_broad_handlers.py` (~703 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_placements.py` (~1711 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_entry_sweep.py` (~3605 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_good_run.py` (~2197 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_entry_sweep.py` (~3636 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_network_decoy.py` (~875 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_no_entry_guards.py` (~2270 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3124 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_doors.py` (~3869 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses.py` (~3058 tok, huge) — # Copyright 2026 STARGA, Inc.

@@ -134,7 +134,9 @@ _INDEX_CALLERS = (
 #: Reader rows that no entry of the sweep reaches on the plain twin (measured): "no current entry path". Each row carries the
 #: result of the caller search (``tests/_f6_callers.py``, AST by name; a test keeps it equal) and the argument, flag or state that
 #: guards the path from an entry. "OPEN" marks a row whose guard is not named yet. Each row has its direct-call refusal test.
-_NOT_SEEN = "OPEN: an entry of the sweep calls a caller, but the measurement does not see the row; the guard is not named"
+#: A row with a flag, state or caller guard has its measured guard in ``tests/test_encrypted_start_no_entry_guards.py``.
+_G = " (guard on: the entry reaches the row and refuses each case; tests/test_encrypted_start_no_entry_guards.py)"
+_VIEW = "the caller's view: a stdio MCP call (unbound) or a caller granted every namespace; the sweep's MCP caller is bound"
 NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
     "apply_engine.py:_live_block_ids": (
         ("apply_engine.py:rewind_snapshot", "backup_restore.py:restore_workspace"),
@@ -165,11 +167,6 @@ NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
         ("hybrid_recall.py:_maybe_entity_prefetch",),
         "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
     ),
-    "graph_ingest.py:_relation_signal_entries": (
-        ("graph_ingest.py:_relation_signal_blocks", "graph_ingest.py:approve_relation_signals"),
-        _NOT_SEEN,
-    ),
-    "guardrails.py:load_guardrails": (("guardrail_surface.py:guardrail_hits",), _NOT_SEEN),
     "hybrid_recall.py:_load_corpus_if_needed": (
         ("hybrid_recall.py:_search",),
         "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
@@ -187,15 +184,19 @@ NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
         ("importers/quarantine.py:propose_import_release",),
         "its caller has no caller by name",
     ),
-    "intel_scan.py:_generate_proposals": (("intel_scan.py:generate_proposals",), _NOT_SEEN),
-    "lint.py:lint": (("lint.py:find_finding", "lint_autofix.py:lint_autofix", "mm_cli.py:_cmd_lint"), _NOT_SEEN),
+    "intel_scan.py:_generate_proposals": (
+        ("intel_scan.py:generate_proposals",),
+        "python -m mind_mem.intel_scan with governance_mode propose in memory/intel-state.json and a contradiction" + _G,
+    ),
+    "lint.py:lint": (("lint.py:find_finding", "lint_autofix.py:lint_autofix", "mm_cli.py:_cmd_lint"), "mm lint with v4.lint.enabled" + _G),
     "mcp/tools/memory_ops.py:_read_direct_source": (
         ("mcp/tools/memory_ops.py:_resolve_block_for_read", "mcp/tools/memory_ops.py:_resolve_block_in_namespace"),
-        _NOT_SEEN,
+        "both callers pass the reader that _direct_reader started for the walk (reached by get_block); the row starts"
+        " its own reader only with no reader argument, which no caller passes (AST test in the guard test file)",
     ),
-    "mcp/tools/memory_ops.py:index_stats": ((), "an MCP tool, registered by the server (no caller by name); " + _NOT_SEEN),
-    "mcp/tools/memory_ops.py:memory_health": ((), "an MCP tool, registered by the server (no caller by name); " + _NOT_SEEN),
-    "mrs.py:collect_corpus_counts": (("mrs.py:workspace_mrs_report",), _NOT_SEEN),
+    "mcp/tools/memory_ops.py:index_stats": ((), "the MCP tool index_stats; " + _VIEW + _G),
+    "mcp/tools/memory_ops.py:memory_health": ((), "the MCP tool memory_health; " + _VIEW + _G),
+    "mrs.py:collect_corpus_counts": (("mrs.py:workspace_mrs_report",), "memory_health with mrs.enabled; " + _VIEW + _G),
     "namespace_retrieval.py:always_injected_hits": (
         ("mcp/tools/recall.py:pack_recall_budget",),
         "a namespace config with always-injected folders",
