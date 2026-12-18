@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2019 | **Est. tokens:** ~5,693,476
-**Generated:** 2026-12-18 22:11 UTC
+**Files:** 2020 | **Est. tokens:** ~5,694,284
+**Generated:** 2026-12-18 22:12 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 962 | ~2,670,246 |
+| `tests/` | 963 | ~2,671,054 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1622,6 +1622,7 @@
 - `test_encrypted_start_entry_sweep.py` (~3669 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_hybrid_guards.py` (~2137 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_network_decoy.py` (~875 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_entry_guards.py` (~2270 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_public_factories.py` (~2950 tok, huge) — # Copyright 2026 STARGA, Inc.
