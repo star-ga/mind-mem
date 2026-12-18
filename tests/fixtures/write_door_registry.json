@@ -184,6 +184,11 @@
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
+ "src/mind_mem/derivation_closure.py::tombstone_closure::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the read_for_write digest of each derived block, under the erase RESTAMP batch admission"
+ },
  "src/mind_mem/dream_cycle.py::_create_entity_block::create_or_none": {
   "class": "CREATE",
   "count": 1,

@@ -44,6 +44,7 @@ from .block_parser import canonical_day, parse_file
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .connection_manager import ConnectionManager
 from .corpus_registry import corpus_label_for, discover_corpus_files
+from .derivation_closure import is_tombstoned
 from .enums import TaskStatus
 from .extractor import extract_facts
 from .observability import get_logger, metrics
@@ -196,7 +197,8 @@ def _admit_ids(
     """The ids in ``(block_id, status)`` *pairs* the index may serve.
 
     The predicate is :func:`admissibility.is_admissible_status` — the one
-    allow-list — plus the governance release set. Nothing here restates
+    allow-list — plus the governance release set, which never readmits a tombstone an erase
+    wrote. Nothing here restates
     the status vocabulary, so a tier that mints a new withheld status
     withholds its blocks from the index with no edit in this module.
 
@@ -204,19 +206,12 @@ def _admit_ids(
     returns without touching the filesystem, so the common case pays no
     probe. Pass *releases* when the caller already resolved it once for a whole index pass.
     """
-    kept: set[str] = set()
-    withheld = 0
-    for bid, status in pairs:
-        if is_admissible_status(status):
-            kept.add(bid)
-        else:
-            withheld += 1
-    if not withheld:
+    kept = {bid for bid, status in pairs if is_admissible_status(status)}
+    if len(kept) == len(pairs):
         return kept
     if releases is None:
         releases = _release_set(workspace)
-    if releases:
-        kept |= {bid for bid, _status in pairs if bid in releases}
+    kept |= {bid for bid, status in pairs if bid in releases and not is_tombstoned(status)}
     return kept
 
 
@@ -2793,18 +2788,19 @@ def _released_withheld_rows(
             return []
         ids = sorted(released)
         placeholders = ",".join("?" for _ in ids)
+        conn.create_function("mm_is_tombstoned", 1, is_tombstoned, deterministic=True)  # the one predicate, ahead of LIMIT
         return list(
             conn.execute(
                 f"""SELECT b.*, f.rank as fts_rank,
                            -bm25(blocks_fts_withheld, {weights}) as bm25_score
                     FROM blocks_fts_withheld f
                     JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}){date_sql}
+                    WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}) AND NOT mm_is_tombstoned(b.status){date_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — `weights` is floats from the static FTS5_COLUMNS; `placeholders` is `? * N` with every id bound; `date_sql` is a fixed fragment whose bounds are bound parameters
                 [fts_query, *ids, *date_params, limit],
             ).fetchall()
-        )
+        )  # a release never readmits an erase's tombstone, and a tombstone never takes a place in the window
     except sqlite3.OperationalError as exc:
         _log.debug("withheld_release_probe_skipped", error=str(exc))
         return []
@@ -3134,11 +3130,11 @@ def _indexed_block_counts(conn: sqlite3.Connection, workspace: str) -> tuple[int
         return total, 0
     placeholders = ",".join("?" for _ in withheld_statuses)
     rows = conn.execute(
-        f"SELECT id FROM blocks WHERE status IN ({placeholders})",  # nosec B608 — placeholders is `? * N`, values passed as bind params
+        f"SELECT id, status FROM blocks WHERE status IN ({placeholders})",  # nosec B608 — placeholders is `? * N`, values passed as bind params
         withheld_statuses,
     ).fetchall()
     releases = _release_set(workspace)
-    withheld = sum(1 for r in rows if r["id"] not in releases)
+    withheld = sum(1 for r in rows if r["id"] not in releases or is_tombstoned(r["status"]))
     return total - withheld, withheld
 
 

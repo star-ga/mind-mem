@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+from .derivation_sources import admitted_text_lines as _admitted_text_lines  # moved; mined text stays admitted-only
+from .derivation_sources import derived_from_field, excerpt_sources
 from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .recompaction import RecompactionConfig
@@ -133,6 +135,7 @@ class EntityProposal:
     source_pattern: str
     excerpt: str
     source_file: str
+    source_ids: tuple[str, ...] = ()  # the blocks the excerpt came from: the stub's DerivedFrom
 
 
 @dataclass(frozen=True)
@@ -278,46 +281,6 @@ _BLOCK_HEADER_RE = re.compile(r"^\[([\w-]+(?:-\d{8}-\d{3})?)\]", re.MULTILINE)
 _DATE_FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
 
 
-# --- Admission over raw Markdown text ---
-
-
-def _admitted_text_lines(workspace: str, rel_path: str, text: str) -> list[str]:
-    """*text*'s lines with every WITHHELD block's lines blanked.
-
-    The Markdown passes mine raw file text, and a daily log or corpus file
-    can hold a quarantined / pending block beside admitted prose. Mining the
-    raw text surfaced that block's content (an entity excerpt, a promoted
-    fact) through a USER-scope tool. Admission is the shared filter's call
-    (:func:`mind_mem.admissibility.admit_workspace_blocks`), never a status
-    check here.
-
-    A block's lines run from its header to the line before the next header
-    (or end of file) — the block parser's own extent, so text the parser
-    would attribute to a withheld block is withheld with it. Prose before
-    the first header belongs to no block and is kept. Lines are blanked,
-    not removed, so reported line numbers stay true to the file.
-    """
-    from .admissibility import admit_workspace_blocks
-    from .block_parser import parse_blocks
-
-    lines = text.split("\n")
-    blocks = parse_blocks(text)
-    if not blocks:
-        return lines
-    for block in blocks:
-        block["_source_file"] = rel_path
-    admitted_starts = {int(b["_line"]) for b in admit_workspace_blocks(blocks, workspace=workspace)}
-    starts = [int(b["_line"]) for b in blocks]
-    masked = list(lines)
-    for index, start in enumerate(starts):
-        if start in admitted_starts:
-            continue
-        end = starts[index + 1] - 1 if index + 1 < len(starts) else len(lines)
-        for lineno in range(start, end + 1):
-            masked[lineno - 1] = ""
-    return masked
-
-
 # --- Pass 1: Entity Discovery ---
 
 
@@ -435,6 +398,7 @@ def _pass_entity_discovery_store(workspace: str, tracked: set[str]) -> list[Enti
                     source_pattern=ent["source_pattern"],
                     excerpt=ent["excerpt"][:120],
                     source_file=source,
+                    source_ids=(str(block["_id"]),) if block.get("_id") else (),
                 )
             )
 
@@ -495,6 +459,7 @@ def pass_entity_discovery(
                     source_pattern=ent["source_pattern"],
                     excerpt=ent["excerpt"][:120],
                     source_file=fname,
+                    source_ids=excerpt_sources(content, ent["excerpt"]),
                 )
             )
 
@@ -1142,7 +1107,8 @@ def _create_entity_block(workspace: str, proposal: EntityProposal) -> str | None
         "Status": ENTITY_STATUS.value,
         "Type": proposal.entity_type,
         "Source": f"{proposal.source_file} ({proposal.source_pattern})",
-        "Excerpt": proposal.excerpt,
+        "Excerpt": " ".join(proposal.excerpt.split()),  # one line: a newline in mined text must not open a field
+        **derived_from_field(proposal.source_ids),  # an erase of a source block reaches this stub
     }
 
     # Admit BEFORE the bytes land, and let a refusal propagate. There is no

@@ -23,6 +23,7 @@ from datetime import datetime
 
 from .capture import append_signals
 from .codepoint_sanitize import sanitize_text_for_ingest
+from .derivation_sources import admitted_text_lines, excerpt_sources
 from .observability import get_logger, metrics
 
 _log = get_logger("entity_ingest")
@@ -298,6 +299,7 @@ def entities_to_signals(entities: list[dict], source_file: str) -> list[dict]:
                 "pattern": "auto-capture-entity",
                 "confidence": "medium",
                 "priority": "P2",
+                "derived_from": ent.get("source_ids", ()),
                 "structure": {
                     "subject": f"{prefix}-{ent['slug']}",
                     "object": ent["entity_type"],
@@ -359,9 +361,9 @@ def main() -> None:
     # cannot ride into entity slugs / signal excerpts.
     all_entities = []
     for source_name, content in texts:
-        content = sanitize_text_for_ingest(content, ws, source=source_name)
-        entities = extract_entities(content)
-        new_entities = filter_new_entities(entities, existing)
+        content = "\n".join(admitted_text_lines(ws, source_name, sanitize_text_for_ingest(content, ws, source=source_name)))
+        entities = extract_entities(content)  # admitted blocks only; each entity names the blocks its excerpt came from
+        new_entities = [{**ent, "source_ids": excerpt_sources(content, ent["excerpt"])} for ent in filter_new_entities(entities, existing)]
         if new_entities:
             all_entities.extend(new_entities)
             for ent in new_entities:
