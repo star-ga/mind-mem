@@ -136,6 +136,16 @@ _INDEX_CALLERS = (
 #: guards the path from an entry. "OPEN" marks a row whose guard is not named yet. Each row has its direct-call refusal test.
 #: A row with a flag, state or caller guard has its measured guard in ``tests/test_encrypted_start_no_entry_guards.py``.
 _G = " (guard on: the entry reaches the row and refuses each case; tests/test_encrypted_start_no_entry_guards.py)"
+_FUSED = (
+    "MCP recall (a stdio caller) whose query names an entity, with recall.vector_enabled: the fused path of"
+    " HybridBackend._search, where the gates of the legs auto-enable on the query (guard on and off"
+)
+_OWN = (
+    "the one caller (HybridBackend._search) passes the corpus that _load_corpus_if_needed loaded under the same gates; the"
+    " row reads by itself only when that load failed with an error that is not a refusal (AST caller search; the guard"
+    " is an injected load error,"
+)
+_GH = " measured, and the refusal of each case with the guard on: tests/test_encrypted_start_hybrid_guards.py)"
 _VIEW = "the caller's view: a stdio MCP call (unbound) or a caller granted every namespace; the sweep's MCP caller is bound"
 NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
     "apply_engine.py:_live_block_ids": (
@@ -159,26 +169,11 @@ NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
     "backup_restore.py:_live_block_ids": (("apply_engine.py:rewind_snapshot", "backup_restore.py:restore_workspace"), "restore with force"),
     "closed_slots.py:_proposal_blocks": (("closed_slots.py:_pending_slot_proposal",), "propose_slot_update with its proposal file present"),
     "conflict_resolver.py:_load_consensus_votes": (("conflict_resolver.py:resolve_contradictions",), "the consensus config flag (enabled)"),
-    "entity_prefetch.py:_load_entity_blocks": (
-        ("entity_prefetch.py:prefetch_entity_blocks",),
-        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
-    ),
-    "entity_prefetch.py:prefetch_entity_blocks": (
-        ("hybrid_recall.py:_maybe_entity_prefetch",),
-        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
-    ),
-    "hybrid_recall.py:_load_corpus_if_needed": (
-        ("hybrid_recall.py:_search",),
-        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
-    ),
-    "hybrid_recall.py:_maybe_graph_expand": (
-        ("hybrid_recall.py:_search",),
-        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
-    ),
-    "hybrid_recall.py:_maybe_kg_expand": (
-        ("hybrid_recall.py:_search",),
-        "the search of the hybrid backend (HybridBackend._search); its own flag is not named",
-    ),
+    "entity_prefetch.py:_load_entity_blocks": (("entity_prefetch.py:prefetch_entity_blocks",), _FUSED + _GH),
+    "entity_prefetch.py:prefetch_entity_blocks": (("hybrid_recall.py:_maybe_entity_prefetch",), _OWN + _GH),
+    "hybrid_recall.py:_load_corpus_if_needed": (("hybrid_recall.py:_search",), _FUSED + _GH),
+    "hybrid_recall.py:_maybe_graph_expand": (("hybrid_recall.py:_search",), _OWN + _GH),
+    "hybrid_recall.py:_maybe_kg_expand": (("hybrid_recall.py:_search",), _OWN + _GH),
     "importers/engine.py:_existing_import_ids": (("importers/engine.py:run_import",), "mm import with an endpoint (a network import)"),
     "importers/quarantine.py:quarantined_import_ids": (
         ("importers/quarantine.py:propose_import_release",),
