@@ -7739,6 +7739,14 @@ Status: Proposed; implementation and validation pending. Deferred source and app
 - Based on recent research. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
 - Acceptance: exact statement and assumption scope, independent reference and negative controls for invalid generalization/transfer, source provenance, matched cost and explicit unresolved obligations. All eligible new owned implementation/tests Pure MIND; name missing prerequisites. No implementation, proof promotion, source/data transfer, research execution, spending, training, deployment or release change authorized by this entry.
 
+## Local AI workspace — bounded recovery records (2026-12-18)
+
+Status: BACKLOG / NOT_RUN. Research proposal only. No implementation, training, deployment or release change authorized. External claims remain unverified.
+
+Evaluate storing scoped references to agent checkpoints with tenant, workspace, run, turn, before/after digests, expiry and coverage gaps. Keep raw file snapshots out of ordinary recall. Record partial restore and irreversible effects separately. The writer retains responsibility for conflict checks.
+
+Test duplicate events, expired references, interrupted recovery, tenant changes and a missing snapshot after restart. Require deterministic ordering, no cross-tenant retrieval and no claim of restoration from a record alone.
+
 ## Detection-signature records and the consumer contract (2026-12-17)
 
 Status: Proposed; implementation and validation pending.
