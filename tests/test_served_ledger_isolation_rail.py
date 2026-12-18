@@ -149,6 +149,7 @@ def test_importing_a_protected_module_loads_no_receipt_or_ledger_module(module: 
         [sys.executable, "-c", _PROBE, f"mind_mem.{module}", watched],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
         env={"PYTHONPATH": str(_SRC.parent), "PATH": "/usr/bin:/bin", "HOME": str(_SRC.parent)},
         check=False,
