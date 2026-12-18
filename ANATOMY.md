@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2039 | **Est. tokens:** ~5,697,442
-**Generated:** 2026-12-18 21:53 UTC
+**Files:** 2041 | **Est. tokens:** ~5,698,364
+**Generated:** 2026-12-18 21:57 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 982 | ~2,671,378 |
+| `tests/` | 984 | ~2,672,300 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1577,6 +1577,7 @@
 - `test_decrypt_file_audit_trail.py` (~1282 tok, large) — Regression test for the `decrypt_file` forensic audit trail
 - `test_dedup.py` (~5670 tok, huge) — Tests for dedup.py -- 4-layer deduplication filter."""
 - `test_dedup_vector.py` (~1087 tok, large) — Tests for vector-enhanced cosine dedup (Layer 2b)."""
+- `test_delete_receipt_fields.py` (~393 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_dependency_audit_closure.py` (~1464 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_closure_doors.py` (~752 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_closure_examples.py` (~2759 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1614,6 +1615,7 @@
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""
 - `test_enrichment_output_enforcement.py` (~1491 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_discovery_fields.py` (~1031 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_entity_discovery_store_rows.py` (~529 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_ingest.py` (~4122 tok, huge) — Tests for the entity_ingest module — extraction, filtering, signal generation."""
 - `test_entity_merge_claim_race.py` (~1069 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_merge_proposal_retry.py` (~510 tok, large) — # Copyright 2026 STARGA, Inc.
