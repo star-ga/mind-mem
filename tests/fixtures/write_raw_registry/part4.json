@@ -24,6 +24,21 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/stage_trace_run.py::_run_one::shutil.copytree": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "stage trace: per-query copy of the workspace into a temporary directory; the source is only read"
+ },
+ "src/mind_mem/stage_trace_run.py::write_trace::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "stage trace: the trace file at the --out path the caller names (temp file then replace)"
+ },
+ "src/mind_mem/stage_trace_run.py::write_trace::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "stage trace: moves the written temp file onto the --out path"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

@@ -1,0 +1,126 @@
+name: Stage Trace
+
+# Recall stage trace, cross-CPU: the synthetic fixture query set runs on
+# x86-64 and on ARM64 with the same Python patch release and the same locked
+# numpy. Each job traces the set twice in separate processes with different
+# hash seeds and diffs the two (the same-CPU control). The compare job diffs
+# x86-64 against ARM64, and each against the committed golden trace. A diff
+# that exits 1 (a difference) or 2 (unverified) fails the run. The per-stage
+# and per-probe bit counts are printed in each diff step.
+
+on:
+  push:
+    paths:
+      - 'src/mind_mem/stage_trace*.py'
+      - 'src/mind_mem/mm_cli_stage_trace.py'
+      - 'src/mind_mem/hybrid_recall.py'
+      - 'src/mind_mem/_recall_core.py'
+      - 'src/mind_mem/sqlite_index.py'
+      - 'src/mind_mem/recall_vector.py'
+      - 'scripts/build_stage_trace_fixture.py'
+      - 'tests/fixtures/stage_trace/**'
+      - '.github/workflows/stage-trace.yml'
+  pull_request:
+    paths:
+      - 'src/mind_mem/stage_trace*.py'
+      - 'src/mind_mem/mm_cli_stage_trace.py'
+      - 'src/mind_mem/hybrid_recall.py'
+      - 'src/mind_mem/_recall_core.py'
+      - 'src/mind_mem/sqlite_index.py'
+      - 'src/mind_mem/recall_vector.py'
+      - 'scripts/build_stage_trace_fixture.py'
+      - 'tests/fixtures/stage_trace/**'
+      - '.github/workflows/stage-trace.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # One patch release and one numpy on both CPUs (numpy as locked in requirements-optional.txt).
+  PYTHON_VERSION: '3.13.18'
+  NUMPY_VERSION: '2.5.5'
+
+jobs:
+  trace:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        lexical: [fts5, scan]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install mind-mem
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . "numpy==${NUMPY_VERSION}"
+
+      - name: Trace twice with different hash seeds
+        env:
+          LEXICAL: ${{ matrix.lexical }}
+        run: |
+          set -euo pipefail
+          for seed in 1 2; do
+            out="run-${seed}"
+            PYTHONHASHSEED="${seed}" python scripts/build_stage_trace_fixture.py --out "${out}" --lexical "${LEXICAL}"
+            PYTHONHASHSEED="${seed}" MIND_MEM_WORKSPACE="${PWD}/${out}/workspace" \
+              python -m mind_mem.mm_cli trace-run --queries "${out}/queries.json" --out "${out}/trace.json"
+          done
+
+      - name: Same-CPU control
+        run: python -m mind_mem.mm_cli trace-diff run-1/trace.json run-2/trace.json
+
+      - name: Name the trace by CPU
+        env:
+          LEXICAL: ${{ matrix.lexical }}
+        run: cp run-1/trace.json "trace-$(python -c 'import platform; print(platform.machine())')-${LEXICAL}.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: stage-trace-${{ matrix.os }}-${{ matrix.lexical }}
+          path: trace-*.json
+          if-no-files-found: error
+
+  compare:
+    needs: trace
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install mind-mem
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . "numpy==${NUMPY_VERSION}"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: stage-trace-*
+          merge-multiple: true
+
+      - name: x86-64 against ARM64, and each against the golden trace
+        run: |
+          set -uo pipefail
+          status=0
+          for lexical in fts5 scan; do
+            golden="tests/fixtures/stage_trace/golden-${lexical}.json"
+            x86="trace-x86_64-${lexical}.json"
+            arm="trace-aarch64-${lexical}.json"
+            for pair in "${x86} ${arm} x86_64,aarch64" "${golden} ${x86} x86_64,x86_64" "${golden} ${arm} x86_64,aarch64"; do
+              set -- ${pair}
+              echo "== ${lexical}: $1 vs $2 (--expect-arch $3)"
+              python -m mind_mem.mm_cli trace-diff "$1" "$2" --expect-arch "$3" || status=1
+            done
+          done
+          exit "${status}"

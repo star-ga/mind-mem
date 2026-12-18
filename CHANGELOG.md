@@ -27,6 +27,21 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Recall stage trace. `mm trace-run --queries FILE --out FILE` runs a query
+  set through hybrid recall, each query on its own copy of the workspace, and
+  writes one record per stage of its ordered output (`normalise`,
+  `retrieve.bm25`, `retrieve.vector`, `admit.bm25`, `admit.vector`, `fuse`,
+  `rerank`, `final`): a count, an order hash and a score hash over the exact
+  binary64 bits. `mm trace-diff A B` prints the first stage that differs and
+  its first differing item, and exits 0 (equal), 1 (a difference) or 2
+  (unverified: a crash, a fan-out, a degraded leg, differing inputs or
+  library versions, a tampered file, one path given twice, or an arch that
+  `--expect-arch` does not name). With no trace running, each stage hook reads
+  one context variable and returns its argument. The `Stage Trace` workflow
+  runs a synthetic fixture on x86-64 and ARM64 and diffs both CPUs against
+  each other and against the golden traces in `tests/fixtures/stage_trace/`
+  (`tests/test_stage_trace_controls.py`, `tests/test_stage_trace_format.py`,
+  `tests/test_stage_trace_hooks.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo

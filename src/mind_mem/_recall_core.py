@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING, Any, Mapping, cast
 
+from . import stage_trace
 from ._recall_constants import (
     _STOPWORDS,
     _VALID_RECALL_KEYS,
@@ -2227,7 +2228,7 @@ def recall(
     avg_wdl = total_wdl / N if N > 0 else 1.0
 
     # Pre-compute query bigrams for phrase matching
-    query_bigrams = get_bigrams(query_tokens)
+    query_bigrams = get_bigrams(stage_trace.seen("normalise", query_tokens, "scan"))
 
     # Pre-compute IDF per query token (constant across all docs)
     _idf_cache = {}
@@ -3198,14 +3199,7 @@ def prefetch_context(
     # 1. Parallel recall for each signal (#477 — avoid N+1 serial calls)
     def _recall_signal(sig: str) -> list[dict]:
         try:
-            return recall(
-                workspace,
-                sig,
-                limit=limit,
-                rerank=True,
-                scoring_instant=instant,
-                agent_id=agent_id,
-            )
+            return recall(workspace, sig, limit=limit, rerank=True, scoring_instant=instant, agent_id=agent_id)
         except RecursionError:
             raise  # structural cycle — never swallow silently
         except Exception as e:

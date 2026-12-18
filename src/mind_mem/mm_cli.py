@@ -2148,13 +2148,7 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
     # whole corpus.
     restrict = stale_schema_blocks(ws) if args.reextract_stale else None
     try:
-        report = backfill(
-            ws,
-            limit=args.limit,
-            offset=args.offset,
-            dry_run=dry_run,
-            restrict_to_blocks=restrict,
-        )
+        report = backfill(ws, limit=args.limit, offset=args.offset, dry_run=dry_run, restrict_to_blocks=restrict)
     except DailyTokenCapExceeded as exc:
         # Fail closed: the extraction model calls this run needs are refused
         # because the workspace's daily token cap is spent. Nothing is
@@ -4783,11 +4777,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_dead.add_argument("--path", action="append", default=[], help="File the action would touch (repeatable).")
     p_dead.set_defaults(func=_cmd_dead_ends)
 
+    from mind_mem.mm_cli_stage_trace import add_stage_trace_parser  # trace-run, trace-diff (recall stage trace)
     from mind_mem.record_integrity import add_integrity_parser
     from mind_mem.review_cli import add_review_parser
     from mind_mem.wal_resolve import add_mm_commands  # wal-replay, wal-status, wal-resolve, apply-undo
 
-    for _register in (add_review_parser, add_integrity_parser, add_mm_commands):
+    for _register in (add_review_parser, add_integrity_parser, add_mm_commands, add_stage_trace_parser):
         _register(sub)
 
     # status

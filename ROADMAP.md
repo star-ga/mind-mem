@@ -6822,7 +6822,7 @@ Proposed. Nothing built. Extends the standing LoCoMo and LongMemEval evals and t
 
 ### Deliverable
 
-`recall --trace` on the reference (Python) path and on the MIND path writes one hash per recall stage of that stage's ordered output (query normalisation, candidate retrieval, score fusion, rerank, admission filter) for a fixed query set. `trace-diff` compares two trace files and prints the first stage that differs and its first differing item. A CI job runs the set on x86-64 and ARM64 and fails on the first difference. The admission filter is a traced stage, so a MIND stage that leaks an item the reference withholds is the reported difference.
+`trace-run` on the reference (Python) path and on the MIND path writes one hash per recall stage of that stage's ordered output (query normalisation, candidate retrieval, score fusion, rerank, admission filter) for a fixed query set. `trace-diff` compares two trace files and prints the first stage that differs and its first differing item. A CI job runs the set on x86-64 and ARM64 and fails on the first difference. The admission filter is a traced stage, so a MIND stage that leaks an item the reference withholds is the reported difference.
 
 ### Measurement
 

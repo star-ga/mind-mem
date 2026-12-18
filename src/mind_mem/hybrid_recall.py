@@ -34,7 +34,7 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import date
 from typing import Any, Mapping
 
-from . import vector_inertness
+from . import stage_trace, vector_inertness
 from ._recall_constants import MAX_RERANK_CANDIDATES
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .enums import Leg
@@ -1149,7 +1149,7 @@ class HybridBackend:
                 # other under whatever landed on disk meanwhile — a fused ranking with no single
                 # policy behind it, described by a row naming one.
                 bm25_future: Future = pool.submit(
-                    bind_current(self._bm25_search),
+                    stage_trace.carry(bind_current(self._bm25_search)),
                     query,
                     workspace,
                     limit=_leg_k,
@@ -1215,11 +1215,11 @@ class HybridBackend:
             # ranks. Filtering each leg's candidates closes that channel.
             # Resolved once and shared by both legs: the staleness check
             # opens the index, so paying it per leg would double it.
-            bm25_results = _filter_agent(bm25_results)
-            vec_results = _filter_agent(vec_results)
+            bm25_results = _filter_agent(stage_trace.seen("retrieve.bm25", bm25_results))
+            vec_results = _filter_agent(stage_trace.seen("retrieve.vector", vec_results))
             _live = live_statuses(workspace)
-            bm25_results = self._admit(bm25_results, workspace, leg=Leg.BM25, overrides=_live)
-            vec_results = self._admit(vec_results, workspace, leg=Leg.VECTOR, overrides=_live)
+            bm25_results = stage_trace.seen("admit.bm25", self._admit(bm25_results, workspace, leg=Leg.BM25, overrides=_live))
+            vec_results = stage_trace.seen("admit.vector", self._admit(vec_results, workspace, leg=Leg.VECTOR, overrides=_live))
 
             _log.info(
                 "hybrid_results_pre_fusion",
@@ -1274,7 +1274,7 @@ class HybridBackend:
             # so with no reranker running this is still ``fused[:limit]``.
             result = self._maybe_cross_encoder_rerank(
                 query,
-                fused,
+                stage_trace.seen("fuse", fused),
                 max(limit, retrieve_wide_k) if validity_on else limit,
                 rerank_depth=_depth,
                 ce_active=_ce_active,
@@ -1285,7 +1285,7 @@ class HybridBackend:
             # both helpers (was O(2N) disk reads, now O(N); architect +
             # python-reviewer 2026-04-20).
             corpus = self._load_corpus_if_needed(query, workspace)
-            result = self._maybe_graph_expand(query, workspace, result, corpus=corpus)
+            result = self._maybe_graph_expand(query, workspace, stage_trace.seen("rerank", result), corpus=corpus)
             result = _filter_agent(result)
             result = self._maybe_kg_expand(query, workspace, result, corpus=corpus)
             result = _filter_agent(result)
@@ -1404,7 +1404,7 @@ class HybridBackend:
         # backend is read-only at query time. Single-query callers
         # take the in-line path to avoid pool-spinup overhead.
         per_query_results: list[list[dict]] = []
-        if len(queries) <= 1:
+        if stage_trace.fan_out(queries) <= 1:
             for q in queries:
                 per_query_results.append(
                     self.search(
