@@ -71,6 +71,8 @@ PLANTED = {
     "string constant": "import operator\nfrom mind_mem import block_store\noperator.attrgetter('MarkdownBlockStore')(block_store)(ws)\n",
     "local class": "class MarkdownBlockStore:\n    pass\nMarkdownBlockStore()\n",
     "conditional alias": "from mind_mem import block_store\nStore = block_store.MarkdownBlockStore if x else None\nStore(ws)\n",
+    "attribute of sys.modules[...]": "import sys\nsys.modules['mind_mem.block_store'].MarkdownBlockStore(ws)\n",
+    "attribute of sys.modules.get(...)": "import sys\nsys.modules.get('mind_mem.block_store').MarkdownBlockStore(ws)\n",
 }
 
 

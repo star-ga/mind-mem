@@ -12,7 +12,9 @@ a use as a value (also a default argument), an import of it, a local ``def`` or
 ``getattr(m, "X")``, ``vars(m)["X"]``, ``globals()["X"]`` and ``attrgetter("X")``).
 A ``getattr`` with a computed name, ``vars()``, ``__dict__`` and
 ``import_module`` with a computed name are hits when the receiver is a module
-that binds a pinned name. ``type(e)(...)`` and ``e.__class__(...)`` are found
+that binds a pinned name. A module receiver is a name bound to a module,
+``import_module``/``__import__`` with a constant name, or ``sys.modules[...]``
+and ``sys.modules.get(...)`` with a constant name. ``type(e)(...)`` and ``e.__class__(...)`` are found
 everywhere (see :func:`reflective_calls`). No AST walk sees every form; the
 run-time pins of the entry sweep cover the rest.
 """
@@ -191,6 +193,8 @@ def _receiver_module(node: ast.AST, refs: dict[str, str], mod: str) -> str:
     with a constant name (a relative name is taken from *mod*'s package). Empty when it is not one."""
     if isinstance(node, ast.Name):
         return refs.get(node.id, "")
+    if key := _modules_lookup(node):
+        return key
     if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)):
         return ""
     func = node.func
@@ -203,6 +207,22 @@ def _receiver_module(node: ast.AST, refs: dict[str, str], mod: str) -> str:
         dots = len(name) - len(name.lstrip("."))
         name = ".".join([*base[: len(base) - (dots - 1)], name.lstrip(".")])
     return name
+
+
+def _is_modules(node: ast.AST) -> bool:
+    """``sys.modules`` (any receiver's ``.modules``) or a bare ``modules`` (``from sys import modules``)."""
+    return (isinstance(node, ast.Attribute) and node.attr == "modules") or (isinstance(node, ast.Name) and node.id == "modules")
+
+
+def _modules_lookup(node: ast.AST) -> str:
+    """The module name of ``sys.modules["X"]`` or ``sys.modules.get("X")`` with a constant name; empty otherwise."""
+    if isinstance(node, ast.Subscript) and _is_modules(node.value):
+        key = node.slice
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args:
+        key = node.args[0] if _is_modules(node.func.value) else None
+    else:
+        return ""
+    return key.value if isinstance(key, ast.Constant) and isinstance(key.value, str) else ""
 
 
 def _assignments(node: ast.AST) -> Iterable[tuple[str, ast.AST]]:
