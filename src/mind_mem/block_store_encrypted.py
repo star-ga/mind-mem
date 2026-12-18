@@ -48,7 +48,6 @@ from .admission import require_admission, require_delete_admission, require_rest
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
-from .corpus_registry import CORPUS_DIRS
 from .file_share import open_bytes
 from .observability import get_logger
 from .storage.refusal import StoreRefused, cause_of_start
@@ -463,33 +462,12 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
     if not passphrase:
         raise RuntimeError("encrypt_workspace requires MIND_MEM_ENCRYPTION_PASSPHRASE")
 
-    from .encryption import _MAGIC, EncryptionManager, has_magic
+    from .encryption import EncryptionManager
+    from .sealed_purge import seal_workspace
 
-    em = EncryptionManager(workspace, passphrase)
-    encrypted = skipped = failed = 0
-    for d in CORPUS_DIRS:
-        dir_path = os.path.join(workspace, d)
-        if not os.path.isdir(dir_path):
-            continue
-        for root, _dirs, files in os.walk(dir_path):
-            for fname in files:
-                if not fname.endswith(".md"):
-                    continue
-                fpath = os.path.join(root, fname)
-                try:
-                    with open_bytes(fpath) as fh:
-                        head = fh.read(len(_MAGIC))
-                    # Either record format counts as already-encrypted; a bare
-                    # ``_MAGIC`` compare would re-encrypt KMS envelope records.
-                    if has_magic(head):
-                        skipped += 1
-                        continue
-                    em.encrypt_file(fpath)
-                    encrypted += 1
-                except Exception as exc:  # pragma: no cover
-                    _log.warning("encrypt_workspace_failed", path=fpath, error=str(exc))
-                    failed += 1
-    return {"encrypted": encrypted, "skipped": skipped, "failed": failed}
+    # Each file's derived rows go first, then the file is sealed; a last pass
+    # covers files that are already sealed.
+    return seal_workspace(workspace, EncryptionManager(workspace, passphrase))
 
 
 __all__ = ["EncryptedBlockStore", "get_block_store", "start_encrypted_store", "encrypt_workspace"]
