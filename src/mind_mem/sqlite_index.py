@@ -66,6 +66,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .sealed_index import parse_unless_sealed, purge_sealed, stored_count
 
 _log = get_logger("sqlite_index")
 
@@ -960,7 +961,7 @@ def _index_file(
         return counts
 
     try:
-        blocks = parse_file(full_path)
+        blocks = parse_unless_sealed(full_path, parse_file)
     except (OSError, UnicodeDecodeError, ValueError):
         _update_file_state(conn, workspace, rel_path)
         return counts
@@ -1389,7 +1390,7 @@ def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: st
         _update_file_state(conn, workspace, rel_path)
         return counts
     try:
-        parsed = parse_file(real)
+        parsed = parse_unless_sealed(real, parse_file)
     except (OSError, UnicodeDecodeError, ValueError):
         _update_file_state(conn, workspace, rel_path)
         return counts
@@ -1606,7 +1607,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 path = os.path.join(ws, rel_path)
                 if os.path.isfile(path):
                     try:
-                        for b in parse_file(path):
+                        for b in parse_unless_sealed(path, parse_file):
                             bid = b.get("_id", "")
                             if bid:
                                 all_block_ids.add(bid)
@@ -1639,6 +1640,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 incremental = False
 
             ns_rows = _namespace_corpus_files(ws)
+            sealed_files = purge_sealed(conn, ws, list(corpus_rows) + ns_rows)  # before any clear or visit: ids still known
 
             if incremental:
                 changed = _get_changed_files(conn, workspace)
@@ -1705,14 +1707,8 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 )
 
             # Update metadata
-            conn.execute(
-                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                ("last_build", datetime.now().isoformat()),
-            )
-            conn.execute(
-                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                ("build_mode", "incremental" if incremental else "full"),
-            )
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", ("last_build", datetime.now().isoformat()))
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", ("build_mode", "incremental" if incremental else "full"))
             conn.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                 ("release_set_hash", release_hash),
@@ -1735,6 +1731,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 "blocks_modified": total_modified,
                 "blocks_deleted": total_deleted,
                 "blocks_unchanged": total_unchanged,
+                "sealed_files": sealed_files,
                 "elapsed_ms": round(elapsed, 1),
             }
 
@@ -3203,6 +3200,7 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
             "last_build": last_build["value"] if last_build else None,
             "stale_files": len(changed),
             "db_size_bytes": os.path.getsize(db_path),
+            "sealed_files": stored_count(conn),
         }
         if include_withheld:
             status["withheld"] = withheld_count
