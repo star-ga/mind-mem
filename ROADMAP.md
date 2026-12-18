@@ -7738,3 +7738,13 @@ Status: Proposed; implementation and validation pending. Deferred source and app
 - Review governed retention/retrieval of authorized technique cards, exact theorem scope and dependencies, verification state, rejected generalizations and counterexamples through existing memory and graph interfaces. Avoid ingesting entire copyrighted commentary or private artifacts without rights. Compare retrieval with/without validated technique context at matched budget; prevent stale or speculative memories from being presented as admitted theorems. Math registry remains sole proof-status owner.
 - Based on recent research. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
 - Acceptance: exact statement and assumption scope, independent reference and negative controls for invalid generalization/transfer, source provenance, matched cost and explicit unresolved obligations. All eligible new owned implementation/tests Pure MIND; name missing prerequisites. No implementation, proof promotion, source/data transfer, research execution, spending, training, deployment or release change authorized by this entry.
+
+## Detection-signature records and the consumer contract (2026-12-17)
+
+Status: Proposed; implementation and validation pending.
+
+Owned work:
+- A detection-signature record type for the host immunity layer. Its provenance is the authenticated principal of the producer. Its source is sealed at capture and anchored outside the store. A signature source that cannot be read gives a hold. mind-mem stores these records and never decides with them.
+- Consumer contract (documentation): a guardrail check with no match is not a permit, and recall output is never authorization.
+
+Acceptance: A detection-signature record without authenticated provenance is refused, and an unreadable signature source gives a hold. Each fixture has a positive control and a mutant that removes its check and turns it red. Existing restore, quarantine and admission tests stay green.
