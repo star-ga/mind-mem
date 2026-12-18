@@ -374,6 +374,9 @@ def _current_block_content(workspace: str | Path, block_id: str) -> str | None:
 
         block = get_block_store(str(workspace)).get_by_id(block_id)
     except Exception as exc:  # store unreachable / not configured
+        from ..storage.corpus_files import pass_refusal
+
+        pass_refusal(exc)  # a refused start is the answer, never an unresolved block
         _log.debug("self_edit_block_lookup_failed", block_id=block_id, error=str(exc))
         return None
     if not block:

@@ -34,6 +34,7 @@ from .capture_block import SignalLanding, _one_line, _signal_block, _signal_stat
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door
 
 _log = get_logger("capture")
 
@@ -54,8 +55,7 @@ _DERIVE_LOCK_SUFFIX = ".capture"
 _DERIVE_LOCK_WAIT = 60.0
 
 
-# ---------------------------------------------------------------------------
-# Pattern definitions with confidence and priority
+# --------------------------------------------------------------------------- Pattern definitions with confidence and priority
 # ---------------------------------------------------------------------------
 
 DECISION_PATTERNS = [
@@ -529,44 +529,44 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None):
-    args = _parse_args(argv)
-    workspace = os.path.abspath(args.workspace)
+    with cli_door((args := _parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        workspace = os.path.abspath(args.workspace)
 
-    scan_all = args.scan_all
+        scan_all = args.scan_all
 
-    if scan_all:
-        logs = find_all_logs(workspace, days=7)
-        if not logs:
-            print("capture: no daily logs found in last 7 days")
-            return
-        total_detected = 0
-        total_written = 0
-        for log_path, date_str in logs:
+        if scan_all:
+            logs = find_all_logs(workspace, days=7)
+            if not logs:
+                print("capture: no daily logs found in last 7 days")
+                return
+            total_detected = 0
+            total_written = 0
+            for log_path, date_str in logs:
+                signals = scan_log(log_path)
+                if signals:
+                    written = append_signals(workspace, signals, date_str)
+                    total_detected += len(signals)
+                    total_written += written
+            _log.info("batch_scan_complete", logs=len(logs), detected=total_detected, written=total_written)
+            metrics.inc("signals_detected", total_detected)
+            metrics.inc("signals_written", total_written)
+            print(f"capture: scanned {len(logs)} log(s) — {total_detected} detected, {total_written} new signals")
+        else:
+            log_path, date_str = find_today_log(workspace)  # type: ignore[assignment]
+            if not log_path:
+                print(f"capture: no daily log for {date_str}, nothing to scan")
+                return
+
             signals = scan_log(log_path)
-            if signals:
-                written = append_signals(workspace, signals, date_str)
-                total_detected += len(signals)
-                total_written += written
-        _log.info("batch_scan_complete", logs=len(logs), detected=total_detected, written=total_written)
-        metrics.inc("signals_detected", total_detected)
-        metrics.inc("signals_written", total_written)
-        print(f"capture: scanned {len(logs)} log(s) — {total_detected} detected, {total_written} new signals")
-    else:
-        log_path, date_str = find_today_log(workspace)  # type: ignore[assignment]
-        if not log_path:
-            print(f"capture: no daily log for {date_str}, nothing to scan")
-            return
+            if not signals:
+                print(f"capture: {date_str} — 0 uncaptured items")
+                return
 
-        signals = scan_log(log_path)
-        if not signals:
-            print(f"capture: {date_str} — 0 uncaptured items")
-            return
-
-        written = append_signals(workspace, signals, date_str)
-        _log.info("scan_complete", date=date_str, detected=len(signals), written=written)
-        metrics.inc("signals_detected", len(signals))
-        metrics.inc("signals_written", written)
-        print(f"capture: {date_str} — {len(signals)} detected, {written} new signals appended")
+            written = append_signals(workspace, signals, date_str)
+            _log.info("scan_complete", date=date_str, detected=len(signals), written=written)
+            metrics.inc("signals_detected", len(signals))
+            metrics.inc("signals_written", written)
+            print(f"capture: {date_str} — {len(signals)} detected, {written} new signals appended")
 
 
 if __name__ == "__main__":

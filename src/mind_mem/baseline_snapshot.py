@@ -415,10 +415,9 @@ def _cli() -> None:
     """mind-mem-baseline CLI entry point."""
     import argparse
 
-    parser = argparse.ArgumentParser(
-        prog="mind-mem-baseline",
-        description="Manage intent classification baseline snapshots.",
-    )
+    from .storage.corpus_files import cli_door
+
+    parser = argparse.ArgumentParser(prog="mind-mem-baseline", description="Manage intent classification baseline snapshots.")
     parser.add_argument(
         "--workspace",
         "-w",
@@ -448,34 +447,33 @@ def _cli() -> None:
     # list
     sub.add_parser("list", help="List all baselines")
 
-    args = parser.parse_args()
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        if args.command == "freeze":
+            result = freeze_baseline(
+                args.workspace,
+                tag=args.tag,
+                last_n=args.last_n,
+                max_age_days=args.max_age_days,
+            )
+            print(json.dumps(result, indent=2))
 
-    if args.command == "freeze":
-        result = freeze_baseline(
-            args.workspace,
-            tag=args.tag,
-            last_n=args.last_n,
-            max_age_days=args.max_age_days,
-        )
-        print(json.dumps(result, indent=2))
+        elif args.command == "drift":
+            result = detect_drift(
+                args.workspace,
+                baseline_tag=args.baseline,
+                last_n=args.last_n,
+                max_age_days=args.max_age_days,
+                significance=args.significance,
+            )
+            print(json.dumps(result, indent=2))
 
-    elif args.command == "drift":
-        result = detect_drift(
-            args.workspace,
-            baseline_tag=args.baseline,
-            last_n=args.last_n,
-            max_age_days=args.max_age_days,
-            significance=args.significance,
-        )
-        print(json.dumps(result, indent=2))
+        elif args.command == "compare":
+            result = compare_baselines(args.workspace, args.v1, args.v2)
+            print(json.dumps(result, indent=2))
 
-    elif args.command == "compare":
-        result = compare_baselines(args.workspace, args.v1, args.v2)
-        print(json.dumps(result, indent=2))
-
-    elif args.command == "list":
-        baselines = list_baselines(args.workspace)
-        print(json.dumps(baselines, indent=2))
+        elif args.command == "list":
+            baselines = list_baselines(args.workspace)
+            print(json.dumps(baselines, indent=2))
 
 
 if __name__ == "__main__":

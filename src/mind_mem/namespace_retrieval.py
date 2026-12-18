@@ -257,9 +257,8 @@ def always_injected_hits(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Read bounded, admitted behaviour blocks from configured always namespaces."""
     from .admissibility import admit_corpus
-    from .block_parser import parse_file
-    from .block_store import MarkdownBlockStore
     from .namespaces import NamespaceManager
+    from .storage.corpus_files import corpus_files
 
     selected: list[dict[str, Any]] = []
     selected_identities: set[tuple[str, str, str]] = set()
@@ -329,11 +328,12 @@ def always_injected_hits(
             processed_namespaces.add(actual_namespace)
             effective_caps[actual_namespace] = cap
             try:
-                store = MarkdownBlockStore(namespace_root)
+                # The workspace root decides and holds the keys (no salt under the namespace); a refusal passes the handler below.
+                source_paths, read = corpus_files(namespace_root, root=workspace)
                 blocks: list[dict[str, Any]] = []
-                for source_path in store.list_blocks():
+                for source_path in source_paths:
                     rel_source = os.path.relpath(source_path, root).replace(os.sep, "/")
-                    blocks.extend({**block, "_source_file": rel_source} for block in parse_file(source_path))
+                    blocks.extend({**block, "_source_file": rel_source} for block in read(source_path))
                 blocks = admit_corpus(blocks)
             except (OSError, ValueError):
                 continue

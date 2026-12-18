@@ -1,0 +1,62 @@
+# Copyright 2026 STARGA, Inc.
+"""The refusal of an encrypted store that cannot start, with its cause as a code.
+
+The full message (it names the workspace path and the error) goes to the log
+and to a CLI's stderr. A network door answers with :func:`refusal_body`: a
+code, the cause and the workspace's base name, never the path or the error text.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from ..block_create import BlockStoreError
+
+#: The closed set of causes.
+CAUSES: tuple[str, ...] = (
+    "passphrase_missing",
+    "passphrase_too_short",
+    "salt_damaged",
+    "key_dir_unwritable",
+    "start_failed",
+    "decrypt_failed",
+)
+REFUSAL_CODE = "encrypted_store_refused"
+
+__all__ = ["CAUSES", "REFUSAL_CODE", "StoreRefused", "cause_of_start", "refusal_body"]
+
+
+class StoreRefused(BlockStoreError):
+    """The encrypted store refuses: it cannot start, or a sealed file does not open. *cause* is one of :data:`CAUSES`."""
+
+    def __init__(self, message: str, *, cause: str, workspace: str) -> None:
+        if cause not in CAUSES:
+            raise ValueError(f"unknown refusal cause {cause!r}")
+        super().__init__(message)
+        self.cause = cause
+        self.workspace = workspace
+
+
+def cause_of_start(exc: BaseException) -> str:
+    """The cause code of an exception raised while the encrypted store starts."""
+    if isinstance(exc, OSError):
+        return "key_dir_unwritable"
+    text = str(exc)
+    if isinstance(exc, ValueError) and "at least 8 characters" in text:
+        return "passphrase_too_short"
+    if isinstance(exc, ValueError) and "salt file" in text:
+        return "salt_damaged"
+    return "start_failed"
+
+
+def refusal_body(exc: BaseException) -> dict[str, Any]:
+    """The answer of every network door to a refusal: the code, the cause, the workspace's base name."""
+    cause = getattr(exc, "cause", None)
+    workspace = getattr(exc, "workspace", "") or ""
+    return {
+        "error": "encrypted store cannot start",
+        "code": REFUSAL_CODE,
+        "cause": cause if cause in CAUSES else "start_failed",
+        "workspace": os.path.basename(os.path.normpath(workspace)) if workspace else "",
+    }

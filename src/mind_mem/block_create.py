@@ -224,17 +224,17 @@ def create_verified(store: Any, block: dict[str, Any]) -> str:
     return verify_readback(store, block)
 
 
-def verify_text_block(path: str, block_text: str) -> str:
+def verify_text_block(path: str, block_text: str, *, read: Callable[[str], list[dict[str, Any]]]) -> str:
     """Read the block *block_text* back from the file *path* by its id and compare every field. Returns the digest.
 
     The read-after-write of a door that appends a rendered block to a file
-    (the session summaries) instead of writing through a block store.
+    (the session summaries) instead of writing through a block store. *read* is the reader of a started store.
     """
-    from .block_parser import parse_blocks, parse_file
+    from .block_parser import parse_blocks
 
     written = parse_blocks(block_text)[0]
     block_id = str(written.get("_id") or "")
-    found = [b for b in parse_file(path) if str(b.get("_id")) == block_id]
+    found = [b for b in read(path) if str(b.get("_id")) == block_id]
     if len(found) > 1:
         raise WriteVerificationError(f"read-after-write: {block_id!r} is held by {len(found)} blocks in {os.path.basename(path)}")
     return check_readback(block_id, written, found[0] if found else None, kept=_kept_as_raw_lines)

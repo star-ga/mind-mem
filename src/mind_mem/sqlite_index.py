@@ -40,7 +40,7 @@ from typing import Any
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
-from .block_parser import canonical_day, parse_file
+from .block_parser import canonical_day
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .connection_manager import ConnectionManager
 from .corpus_registry import corpus_label_for, discover_corpus_files
@@ -66,14 +66,14 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .storage.corpus_files import Reader, cli_door, start_reader
 
 _log = get_logger("sqlite_index")
 
 # DB location relative to workspace
 DB_REL_PATH = ".mind-mem-index/recall.db"
 
-# FTS5 columns and their weights (order matters for bm25() function)
-# bm25() returns negative values; lower = better match
+# FTS5 columns and their weights (order matters for bm25() function) bm25() returns negative values; lower = better match
 FTS5_COLUMNS = [
     ("statement", 3.0),
     ("title", 2.5),
@@ -84,10 +84,8 @@ FTS5_COLUMNS = [
     ("all_text", 1.0),  # catch-all for other fields
 ]
 
-# Leading weight for the block_id column. The blocks_fts table is
-# fts5(block_id, <FTS5_COLUMNS...>), so block_id is the first INDEXED column
-# and bm25() positional weights must include it. A neutral 1.0 keeps block_id
-# searchable without distorting the tuned field weights.
+# Leading weight for the block_id column. The blocks_fts table is fts5(block_id, <FTS5_COLUMNS...>), so block_id is the first INDEXED column
+# and bm25() positional weights must include it. A neutral 1.0 keeps block_id searchable without distorting the tuned field weights.
 _BLOCK_ID_WEIGHT = 1.0
 
 
@@ -146,13 +144,11 @@ def _bm25_weights() -> str:
     return ", ".join(str(w) for w in (_BLOCK_ID_WEIGHT, *(w for _, w in FTS5_COLUMNS)))
 
 
-# Only allow alphanumeric tokens (plus _ - .) through to FTS5 queries
-# to prevent wildcard injection (e.g. "*" matching entire corpus)
+# Only allow alphanumeric tokens (plus _ - .) through to FTS5 queries to prevent wildcard injection (e.g. "*" matching entire corpus)
 _FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
 
 
-# ---------------------------------------------------------------------------
-# Admission — which blocks the index may carry statistics for
+# --------------------------------------------------------------------------- Admission — which blocks the index may carry statistics for
 # ---------------------------------------------------------------------------
 #
 # The searchable table (``blocks_fts``) is the STATISTICS surface: SQLite's
@@ -162,8 +158,7 @@ _FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
 # terms it shares AND for terms it does not, through the document count and
 # the length average. Measured on a 12-block corpus: adding one quarantined
 # block moved a shared term's bm25 from -1.9688 to -1.6026 and an unrelated
-# term's from -2.8718 to -3.1645. That is the withheld content shaping what a
-# caller sees, which is exactly what the gate exists to prevent.
+# term's from -2.8718 to -3.1645. That is the withheld content shaping what a caller sees, which is exactly what the gate exists to prevent.
 #
 # So ``blocks_fts`` carries the ADMITTED set only. ``blocks``, ``index_meta``
 # and ``xref_edges`` still carry every block, which is what keeps the two
@@ -250,8 +245,7 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
     return conn
 
 
-# ---------------------------------------------------------------------------
-# Connection Manager — pooled read/write separation (#466)
+# --------------------------------------------------------------------------- Connection Manager — pooled read/write separation (#466)
 # ---------------------------------------------------------------------------
 
 # BOUNDED, and closed on eviction. Each ConnectionManager holds an open
@@ -259,14 +253,12 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
 # -wal and its -shm. This cache used to be unbounded, and its only eviction
 # was REACTIVE -- a stale entry was dropped when _get_conn_manager was called
 # again FOR THAT SAME PATH and the file had vanished. Nothing re-accesses a
-# workspace once its work is done, so entries were never reached again and
-# their connections were held for the life of the process.
+# workspace once its work is done, so entries were never reached again and their connections were held for the life of the process.
 #
 # Measured: a full test run reached 2,101 open fds -- 55 handles on one
 # recall.db, 38 on its -wal, 13 on its -shm, many marked (deleted) -- then
 # died with "ValueError: I/O operation on closed file" / "lost sys.stderr",
-# the process having crossed the fd limit with pytest's own stream as the
-# casualty. In a long-running MCP server the same shape leaks three
+# the process having crossed the fd limit with pytest's own stream as the casualty. In a long-running MCP server the same shape leaks three
 # descriptors per workspace, permanently.
 #
 # Plain dict, which has been insertion-ordered since 3.7, so LRU needs no
@@ -921,8 +913,10 @@ def _index_file(
     all_block_ids: set,
     force: bool = False,
     releases: frozenset[str] | None = None,
+    *,
+    read: Reader | None = None,
 ) -> dict:
-    """Index a single corpus file with block-level incremental updates.
+    """Index a single corpus file with block-level incremental updates; *read* is the reader of a started store.
 
     Returns dict with counts: new, modified, deleted, unchanged, total.
     When force=True, skips hash comparison and re-indexes all blocks.
@@ -960,7 +954,7 @@ def _index_file(
         return counts
 
     try:
-        blocks = parse_file(full_path)
+        blocks = (read or start_reader(workspace))(full_path)
     except (OSError, UnicodeDecodeError, ValueError):
         _update_file_state(conn, workspace, rel_path)
         return counts
@@ -1362,7 +1356,9 @@ def _write_supersede_edges(conn: sqlite3.Connection, rel_path: str, namespace: s
             )
 
 
-def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: str, releases: frozenset[str]) -> dict:
+def _index_namespace_file(
+    conn: sqlite3.Connection, workspace: str, rel_path: str, releases: frozenset[str], *, read: Reader | None = None
+) -> dict:
     """(Re)index one namespace corpus file: admitted blocks only, whole file at a time.
 
     Admission is :func:`mind_mem.admissibility.admit_corpus` -- the shared
@@ -1389,7 +1385,7 @@ def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: st
         _update_file_state(conn, workspace, rel_path)
         return counts
     try:
-        parsed = parse_file(real)
+        parsed = (read or start_reader(workspace))(real)
     except (OSError, UnicodeDecodeError, ValueError):
         _update_file_state(conn, workspace, rel_path)
         return counts
@@ -1584,7 +1580,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
     """
     ws = os.path.abspath(workspace)
     start = datetime.now()
-
+    read = start_reader(ws)  # the build starts its own root, before the index file is made or changed
     markdown_backend = _is_markdown_backend(workspace)
 
     mgr = _get_conn_manager(workspace)
@@ -1606,7 +1602,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 path = os.path.join(ws, rel_path)
                 if os.path.isfile(path):
                     try:
-                        for b in parse_file(path):
+                        for b in read(path):
                             bid = b.get("_id", "")
                             if bid:
                                 all_block_ids.add(bid)
@@ -1685,9 +1681,9 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             total_unchanged = 0
             for label, rel_path in changed:
                 if _namespace_of(rel_path) is not None:
-                    counts = _index_namespace_file(conn, workspace, rel_path, releases)
+                    counts = _index_namespace_file(conn, workspace, rel_path, releases, read=read)
                 else:
-                    counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases)
+                    counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases, read=read)
                 total_blocks += counts["total"]
                 total_new += counts["new"]
                 total_modified += counts["modified"]
@@ -3217,7 +3213,8 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def main():
+def build_parser() -> argparse.ArgumentParser:
+    """The parser of ``python -m mind_mem.sqlite_index``."""
     parser = argparse.ArgumentParser(description="Mind Mem SQLite FTS5 Index")
     sub = parser.add_subparsers(dest="command")
 
@@ -3237,58 +3234,61 @@ def main():
 
     sp = sub.add_parser("status", help="Show index status")
     sp.add_argument("--workspace", "-w", default=".", help="Workspace path")
+    return parser
 
-    args = parser.parse_args()
 
-    if args.command == "build":
-        ws = os.path.abspath(args.workspace)
-        result = build_index(ws, incremental=not args.full)
-        print("Index build complete:")
-        print(f"  Files checked: {result['files_checked']}")
-        print(f"  Files indexed: {result['files_indexed']}")
-        print(
-            f"  Blocks: {result['blocks_new']} new, {result['blocks_modified']} modified, "
-            f"{result['blocks_deleted']} deleted, {result['blocks_unchanged']} unchanged"
-        )
-        print(f"  Total blocks: {result['total_blocks']}")
-        print(f"  Elapsed: {result['elapsed_ms']:.0f}ms")
+def main():
+    args = build_parser().parse_args()
+    with cli_door(os.path.abspath(args.workspace) if args.command else None):  # every verb serves the workspace
+        if args.command == "build":
+            ws = os.path.abspath(args.workspace)
+            result = build_index(ws, incremental=not args.full)
+            print("Index build complete:")
+            print(f"  Files checked: {result['files_checked']}")
+            print(f"  Files indexed: {result['files_indexed']}")
+            print(
+                f"  Blocks: {result['blocks_new']} new, {result['blocks_modified']} modified, "
+                f"{result['blocks_deleted']} deleted, {result['blocks_unchanged']} unchanged"
+            )
+            print(f"  Total blocks: {result['total_blocks']}")
+            print(f"  Elapsed: {result['elapsed_ms']:.0f}ms")
 
-    elif args.command == "query":
-        ws = os.path.abspath(args.workspace)
-        results = query_index(
-            ws,
-            args.query,
-            limit=args.limit,
-            active_only=args.active_only,
-            graph_boost=args.graph,
-            rerank=not args.no_rerank,
-            rerank_debug=args.rerank_debug,
-        )
-        if args.json:
-            print(json.dumps(results, indent=2))
-        else:
-            if not results:
-                print("No results found.")
+        elif args.command == "query":
+            ws = os.path.abspath(args.workspace)
+            results = query_index(
+                ws,
+                args.query,
+                limit=args.limit,
+                active_only=args.active_only,
+                graph_boost=args.graph,
+                rerank=not args.no_rerank,
+                rerank_debug=args.rerank_debug,
+            )
+            if args.json:
+                print(json.dumps(results, indent=2))
             else:
-                for r in results:
-                    graph_tag = " [graph]" if r.get("via_graph") else ""
-                    print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}")
-                    print(f"        {r['file']}:{r['line']}")
+                if not results:
+                    print("No results found.")
+                else:
+                    for r in results:
+                        graph_tag = " [graph]" if r.get("via_graph") else ""
+                        print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}")
+                        print(f"        {r['file']}:{r['line']}")
 
-    elif args.command == "status":
-        ws = os.path.abspath(args.workspace)
-        status = index_status(ws)
-        if not status["exists"]:
-            print("No index found. Run 'build' to create one.")
+        elif args.command == "status":
+            ws = os.path.abspath(args.workspace)
+            status = index_status(ws)
+            if not status["exists"]:
+                print("No index found. Run 'build' to create one.")
+            else:
+                print("Index status:")
+                print(f"  Blocks: {status['blocks']}")
+                print(f"  Last build: {status['last_build']}")
+                print(f"  Stale files: {status['stale_files']}")
+                print(f"  DB size: {status['db_size_bytes']} bytes")
+
         else:
-            print("Index status:")
-            print(f"  Blocks: {status['blocks']}")
-            print(f"  Last build: {status['last_build']}")
-            print(f"  Stale files: {status['stale_files']}")
-            print(f"  DB size: {status['db_size_bytes']} bytes")
-
-    else:
-        parser.print_help()
+            build_parser().print_help()
 
 
 if __name__ == "__main__":

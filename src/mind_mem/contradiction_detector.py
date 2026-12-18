@@ -25,22 +25,21 @@ import json
 import os
 import re
 
-from .block_parser import parse_blocks, parse_file
+from .block_parser import parse_blocks
 from .fact_slots import changed_fact
 from .granularity_align import _marked_superseded
 from .observability import get_logger, metrics
+from .storage.corpus_files import pass_refusal, start_reader
 
 _log = get_logger("contradiction_detector")
 
-# ---------------------------------------------------------------------------
-# Configuration
+# --------------------------------------------------------------------------- Configuration
 # ---------------------------------------------------------------------------
 
 # Maximum characters for extracted text (guards against unbounded input).
 _MAX_TEXT_LENGTH = 10_000
 
-# Default similarity threshold for flagging potential conflicts.
-# Lower = more flags (false positives cheap), higher = fewer (may miss real ones).
+# Default similarity threshold for flagging potential conflicts. Lower = more flags (false positives cheap), higher = fewer.
 DEFAULT_SIMILARITY_THRESHOLD = 0.7
 
 # Maximum number of similar blocks to retrieve for comparison.
@@ -60,8 +59,7 @@ COMMITTED_CORPUS_FILES = [
 COMMITTED_STATUSES = {"active", "in_progress", "monitoring", "completed"}
 
 
-# ---------------------------------------------------------------------------
-# Text extraction helpers
+# --------------------------------------------------------------------------- Text extraction helpers
 # ---------------------------------------------------------------------------
 
 
@@ -401,7 +399,8 @@ def _store_block(workspace: str, block_id: str) -> dict | None:
             return None
         admitted = admit_corpus([block], workspace=workspace)
         return admitted[0] if admitted else None
-    except Exception:  # a store that cannot answer leaves the recall hit as the only text
+    except Exception as exc:  # a store that cannot answer leaves the recall hit as the only text
+        pass_refusal(exc)  # a refusal is the answer
         return None
 
 
@@ -422,6 +421,7 @@ def _superseded_ids(blocks: list[dict]) -> set[str]:
 
 def _load_committed_blocks(workspace: str) -> list[dict]:
     """Load all committed (non-proposed) blocks from the workspace."""
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     ws = os.path.abspath(workspace)
     blocks = []
 
@@ -430,7 +430,7 @@ def _load_committed_blocks(workspace: str) -> list[dict]:
         if not os.path.isfile(path):
             continue
         try:
-            parsed = parse_file(path)
+            parsed = read(path)
             for block in parsed:
                 block["_source_file"] = rel_path
                 blocks.append(block)
@@ -721,36 +721,32 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="mind-mem Contradiction Detector")
     parser.add_argument("proposal_id", help="Proposal ID to check (e.g., P-20260227-001)")
     parser.add_argument("workspace", nargs="?", default=".", help="Workspace path")
-    parser.add_argument(
-        "--threshold",
-        type=float,
-        default=DEFAULT_SIMILARITY_THRESHOLD,
-        help=f"Similarity threshold (default: {DEFAULT_SIMILARITY_THRESHOLD})",
-    )
+    help_threshold = f"Similarity threshold (default: {DEFAULT_SIMILARITY_THRESHOLD})"
+    parser.add_argument("--threshold", type=float, default=DEFAULT_SIMILARITY_THRESHOLD, help=help_threshold)
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     args = parser.parse_args()
-
     ws = os.path.abspath(args.workspace)
-
     from .apply_engine import find_proposal
+    from .storage.corpus_files import cli_door
 
-    proposal, source_file = find_proposal(ws, args.proposal_id)
-    if not proposal:
-        print(f"Proposal {args.proposal_id} not found.")
-        sys.exit(1)
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        proposal, source_file = find_proposal(ws, args.proposal_id)
+        if not proposal:
+            print(f"Proposal {args.proposal_id} not found.")
+            sys.exit(1)
 
-    report = check_proposal_contradictions(ws, proposal, threshold=args.threshold)
+        report = check_proposal_contradictions(ws, proposal, threshold=args.threshold)
 
-    if args.json:
-        print(json.dumps(report, indent=2))
-    else:
-        print(f"\n{'=' * 60}")
-        print(f"Contradiction Check: {args.proposal_id}")
-        print(f"{'=' * 60}")
-        print(report["summary"])
-        if report["conflicts"]:
-            print(f"\nDetails ({len(report['conflicts'])} conflict(s)):")
-            for c in report["conflicts"]:
-                print(f"  [{c['conflict_type'].upper()}] {c['block_id']} (similarity: {c['similarity']:.2f}, file: {c['source_file']})")
-                print(f"    Existing: {c['existing_excerpt'][:120]}...")
-        print()
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(f"\n{'=' * 60}")
+            print(f"Contradiction Check: {args.proposal_id}")
+            print(f"{'=' * 60}")
+            print(report["summary"])
+            if report["conflicts"]:
+                print(f"\nDetails ({len(report['conflicts'])} conflict(s)):")
+                for c in report["conflicts"]:
+                    print(f"  [{c['conflict_type'].upper()}] {c['block_id']} (similarity: {c['similarity']:.2f}, file: {c['source_file']})")
+                    print(f"    Existing: {c['existing_excerpt'][:120]}...")
+            print()

@@ -62,6 +62,7 @@ from ..admissibility import DECISIONS_FILE as _DECISIONS_FILE
 from ..admissibility import RELEASE_FIELD as _RELEASE_FIELD
 from ..enums import INITIAL_STATUS, IngestTier, Status
 from ..provenance_class import EXTERNAL_INGEST
+from ..storage.corpus_files import start_reader
 
 __all__ = [
     "DECISIONS_FILE",
@@ -133,8 +134,7 @@ class ReleaseTooLargeError(ImportQuarantineError):
     """More ids than :data:`MAX_RELEASE_BLOCKS` in a single proposal."""
 
 
-# ---------------------------------------------------------------------------
-# Predicates + batch identity
+# --------------------------------------------------------------------------- Predicates + batch identity
 # ---------------------------------------------------------------------------
 
 
@@ -228,10 +228,10 @@ def quarantined_import_ids(workspace: str, corpus_file: str) -> tuple[str, ...]:
     path = os.path.join(workspace, corpus_file)
     if not os.path.isfile(path):
         return ()
-    from ..block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except (OSError, UnicodeDecodeError, ValueError):
         return ()
     return tuple(str(b["_id"]) for b in blocks if b.get("_id") and is_quarantined(b.get("Status")))
