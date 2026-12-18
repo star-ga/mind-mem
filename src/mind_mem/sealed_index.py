@@ -97,6 +97,22 @@ def purge_file(conn: sqlite3.Connection, rel_path: str) -> int:
     return len(ids)
 
 
+def drop_sealed_sources(workspace: str, blocks: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """*blocks* less those whose ``_source_file`` is a sealed file: a derived store on disk takes none."""
+    sealed: dict[str, bool] = {}
+    kept: list[dict[str, Any]] = []
+    for block in blocks:
+        source = block.get("_source_file")
+        if isinstance(source, str) and source:
+            if source not in sealed:
+                path = os.path.join(workspace, source)
+                sealed[source] = os.path.isfile(path) and is_sealed(path)
+            if sealed[source]:
+                continue
+        kept.append(block)
+    return kept
+
+
 def parse_unless_sealed(path: str, parse: Callable[[str], list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """Parse *path*; a sealed file gives no block, and nothing after its header is read."""
     if is_sealed(path):
@@ -131,4 +147,64 @@ def stored_count(conn: sqlite3.Connection) -> int:
         return 0
 
 
-__all__ = ["SEALED_COUNT_KEY", "is_sealed", "parse_unless_sealed", "purge_file", "purge_sealed", "stored_count"]
+#: The fixed sentence a reply carries when the scan leg served because the
+#: index holds sealed files. ``{n}`` is the sealed count of the last build.
+SCAN_SERVED = "{n} sealed corpus files are not in the index. The scan leg served this query through the decrypt path of the store."
+
+
+def leg_not_covered(leg: str, n: int) -> str:
+    """The fixed sentence for a leg that reads a store on disk and so cannot cover sealed files."""
+    return f"The {leg} leg does not cover {n} sealed corpus files."
+
+
+def index_sealed_count(workspace: str) -> int:
+    """The sealed count stored by the last build of *workspace*'s index; 0 with no index.
+
+    Opens ``recall.db`` read-only and reads one ``meta`` row. With no index
+    file nothing is opened.
+    """
+    path = os.path.join(os.path.abspath(workspace), ".mind-mem-index", "recall.db")
+    if not os.path.isfile(path):
+        return 0
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return 0
+    try:
+        return stored_count(conn)
+    finally:
+        conn.close()
+
+
+def hybrid_warnings(n: int, config: dict[str, Any] | None) -> list[str]:
+    """The sentences of a hybrid reply on a workspace whose index holds *n* sealed files.
+
+    The lexical leg was served by the scan leg; the vector leg reads its store
+    on disk, and so does the knowledge-graph leg when it is on.
+    """
+    if not n:
+        return []
+    out = [SCAN_SERVED.format(n=n), leg_not_covered("vector", n)]
+    try:
+        from .kg_fusion import is_kg_fusion_enabled
+
+        if is_kg_fusion_enabled(config or {}):
+            out.append(leg_not_covered("knowledge-graph", n))
+    except ImportError:  # pragma: no cover - optional leg
+        pass
+    return out
+
+
+__all__ = [
+    "SCAN_SERVED",
+    "SEALED_COUNT_KEY",
+    "drop_sealed_sources",
+    "hybrid_warnings",
+    "index_sealed_count",
+    "is_sealed",
+    "leg_not_covered",
+    "parse_unless_sealed",
+    "purge_file",
+    "purge_sealed",
+    "stored_count",
+]

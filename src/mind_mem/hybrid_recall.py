@@ -2143,7 +2143,7 @@ class HybridBackend:
         agent_id = kwargs.pop("agent_id", None)
         try:
             from .search_exits import current_rows
-            from .sqlite_index import _index_present, ensure_index, query_index
+            from .sqlite_index import _index_present, ensure_index, index_sealed_count, query_index
 
             # Flag first, deliberately: with ``auto_build_index`` off this is
             # one attribute test and NOTHING else — no stat, no config read,
@@ -2155,7 +2155,7 @@ class HybridBackend:
             # side tables (calibration, retrieval_log) on the first recall, and a
             # file with no ``blocks_fts`` would divert every later recall into
             # query_index's fallback instead of the scan below.
-            if _index_present(workspace):
+            if _index_present(workspace) and not index_sealed_count(workspace):  # sealed files: the scan below serves
                 hits = query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs)
                 return current_rows(hits, workspace)  # the scan below reads the corpus itself
         except ImportError:
@@ -2166,12 +2166,12 @@ class HybridBackend:
         try:
             from .recall import recall
 
-            # The outer MCP hybrid surface owns the one final validity pass.
-            # This fallback is a hybrid leg, not an independent public recall;
-            # letting the core apply its gate here would demote these hits once
-            # before RRF/finalisation and again at the serving boundary.
+            # The outer MCP hybrid surface owns the one final validity pass: this fallback is a hybrid leg, not
+            # a public recall, and the core's gate here would demote these hits before RRF and again at serving.
             return recall(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, _skip_validity=True, **kwargs)
         except Exception as exc:
+            if isinstance(exc, BlockStoreError):  # a refused store or an unreadable sealed corpus is the refusal, not []
+                raise
             _log.error("bm25_search_failed", error=str(exc))
             return []
 

@@ -52,16 +52,9 @@ from .enums import TaskStatus
 from .file_share import read_text, replace_file
 from .observability import get_logger, metrics, timed
 from .path_redact import config_value
-from .recall import (
-    RecallBackend,
-    date_score,
-    extract_text,
-    get_block_type,
-    get_excerpt,
-)
+from .recall import RecallBackend, date_score, extract_text, get_block_type, get_excerpt
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-
-# Import helpers from recall.py
+from .sealed_index import parse_unless_sealed
 from .storage.corpus_files import cli_door, start_reader
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
@@ -1254,7 +1247,7 @@ class VectorBackend(RecallBackend):
                     continue
 
                 try:
-                    blocks = read(path)
+                    blocks = parse_unless_sealed(path, read)  # no vector from a sealed block
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
                     _log.warning("corpus_parse_error", file=rel_path, error=str(e))
@@ -2057,7 +2050,7 @@ def rebuild_index(workspace: str) -> int:
         for fn in sorted(os.listdir(d)):
             if fn.endswith(".md"):
                 try:
-                    in_file = _parse(os.path.join(d, fn))
+                    in_file = parse_unless_sealed(os.path.join(d, fn), _parse)
                 except Exception as exc:
                     _log.debug("corpus_file_parse_skipped", error=str(exc))
                     continue

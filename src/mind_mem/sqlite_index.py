@@ -67,7 +67,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .sealed_index import parse_unless_sealed, purge_sealed, stored_count
+from .sealed_index import index_sealed_count, parse_unless_sealed, purge_sealed, stored_count
 from .status_cell import status_cell
 from .storage.corpus_files import Reader, cli_door, start_reader
 
@@ -2187,7 +2187,7 @@ def _query_index_impl(
         return []
 
     db_path = _db_path(workspace)
-    if not os.path.isfile(db_path):
+    if not os.path.isfile(db_path) or index_sealed_count(workspace):  # a sealed file is not in the index
         _log.info("index_missing_fallback", db=db_path)
         from .recall import recall
 

@@ -10,6 +10,7 @@ path of the store, not ``parse_file``.
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -29,6 +30,8 @@ __all__ = [
     "pass_refusal",
     "reader_of",
     "refusal_line",
+    "scan_reader",
+    "sealed_refusing_reader",
     "start_backend",
     "start_reader",
     "start_root",
@@ -92,11 +95,47 @@ def pass_refusal(exc: BaseException) -> None:
 
 
 def reader_of(store: BlockStore) -> Reader:
-    """The per-file reader of *store*: its decrypt path for the encrypted store, else ``parse_file``."""
-    from ..block_parser import parse_file
+    """The per-file reader of *store*: its decrypt path for the encrypted store, else :func:`sealed_refusing_reader`."""
     from ..block_store_encrypted import EncryptedBlockStore
 
-    return store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else parse_file
+    return store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else sealed_refusing_reader
+
+
+def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
+    """``parse_file`` for a store that cannot decrypt: a sealed file refuses instead of reading as no block.
+
+    The file is read once: a plain file gives what ``parse_file`` gives (the same tolerant decode and newline
+    translation), so a corpus with no sealed file reads the same bytes and opens no other file. A sealed file raises
+    ``StoreRefused`` (``passphrase_missing``), which a walk does not skip, so the reply is the refusal and never the plain hits alone.
+    """
+    from ..block_parser import _parse_content
+    from ..encryption import has_magic
+
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    if has_magic(raw):
+        from .refusal import StoreRefused
+
+        raise StoreRefused(
+            f"{os.path.basename(path)} is a sealed corpus file and the store of this workspace cannot decrypt it: "
+            "set block_store.backend to 'encrypted' and MIND_MEM_ENCRYPTION_PASSPHRASE to read it",
+            cause="passphrase_missing",
+            workspace=store_root(path) or os.path.dirname(path),
+        )
+    return _parse_content(raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"), path)
+
+
+def scan_reader(workspace: str) -> Reader:
+    """Start the store of *workspace* and give the reader of an in-memory walk (the scan leg): it reads a sealed file.
+
+    Nothing that this reader gives goes to disk: a walk whose blocks reach a derived file uses :func:`start_reader`.
+
+    Raises:
+        BlockStoreError: the encrypted store is selected and cannot start.
+    """
+    from . import corpus_store
+
+    return reader_of(corpus_store(workspace))
 
 
 def start_reader(workspace: str, *, root: str | None = None) -> Reader:

@@ -83,7 +83,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import scan_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -1466,7 +1466,7 @@ def recall(
             fixed number of ranked hits.  ``None`` (default) skips the
             whole path — output is unchanged, byte for byte.
     """
-    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read or index open
+    read = scan_reader(workspace)  # the store starts first; a sealed file is read through its decrypt path, in memory
     _validate_recall_agent_id(agent_id)
 
     # THE clock boundary. Resolved once, before any ranking work, and threaded
