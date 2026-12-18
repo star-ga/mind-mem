@@ -4,10 +4,11 @@
 The entries come from their registries (see ``tests/_f6_entries.py``): each MCP
 tool and each of its argument sets, each REST route, each HTTP transport route,
 each console script, each ``python -m`` module, and each subcommand of each
-argparse program (taken from the parser object). Each entry runs every cause
-case (4 with the ``encrypted`` backend, 3 with the passphrase alone): the
-measured series time with all seven on each CLI entry is under 30 minutes on
-the build node (29.2 minutes projected from 924 timed CLI runs, mean 0.47 s).
+argparse program (taken from the parser object). Each in-process entry runs
+every cause case (4 with the ``encrypted`` backend, 3 with the passphrase alone);
+each CLI entry runs the three selection cases, and one subcommand of each
+program runs all seven: with all seven on each CLI entry the measured series
+time of the sweep is 30.8 minutes on the build node, above the 30-minute rule.
 Each case runs on the sealed workspace and on its plain
 twin with the same selection. Each call must open no corpus file (namespace
 roots too), change no file under the workspace (corpus and derived files), build
@@ -46,6 +47,7 @@ from _f6_lists import ANSWERS_WITHOUT_STORE, NO_ENTRY_PATH, NO_STORE_WORK, READE
 from _f6_order import pin_problems
 from _f6_sites import TOKEN, build
 from _f6_sweep import (
+    SELECTION,
     call_child,
     call_grpc,
     call_http,
@@ -63,7 +65,7 @@ from _f6_sweep import (
 from test_encrypted_start_refuses_doors import CASES
 
 _PROGRAM_TARGETS = {target for _kind, target, _way in PROGRAMS.values()}
-#: One subcommand of each program: the placement tests run all seven cause cases on it.
+#: One subcommand of each program runs all seven cause cases.
 _FULL_CAUSES = frozenset(
     {"sub:mm recall", "sub:sqlite_index build", "sub:backup_restore export", "sub:bench.ab_cli selfcheck"}
     | {"sub:baseline_snapshot freeze", "sub:compiled_truth load"}
@@ -111,7 +113,9 @@ _SKIP = {**NOT_CALLED, **{f"sub:{k}": v for k, v in SUB_NOT_CALLED.items()}}
 
 
 def _cases(entry: str) -> list[str]:
-    return list(CASES)
+    if ENTRIES[entry][0] in NETWORK or entry in _FULL_CAUSES:
+        return list(CASES)
+    return list(SELECTION)
 
 
 PARAMS = [(e, c, s) for e in ENTRIES for c in _cases(e) for s in ("sealed", "unsealed")]
