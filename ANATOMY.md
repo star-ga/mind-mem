@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2041 | **Est. tokens:** ~5,698,829
-**Generated:** 2026-12-18 22:30 UTC
+**Files:** 2043 | **Est. tokens:** ~5,700,431
+**Generated:** 2026-12-18 23:44 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 984 | ~2,672,765 |
+| `tests/` | 986 | ~2,674,367 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1518,6 +1518,7 @@
 - `test_client_integrations.py` (~5587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_help_is_harmless.py` (~1922 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_hint_correctness.py` (~1371 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_closure_walk_values.py` (~770 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_codepoint_sanitize.py` (~3333 tok, huge) — Tests for invisible-Unicode ingest sanitization (security).
 - `test_code_scanning_hardening.py` (~1104 tok, large) — Regression tests for the code-scanning findings closed together.
 - `test_coding_schemas.py` (~1284 tok, large) — Tests for mind-mem coding-native memory schemas."""
@@ -1643,6 +1644,7 @@
 - `test_erase_primary_reads.py` (~757 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_reaches_derived_blocks.py` (~2523 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_read_back_every_corpus.py` (~1380 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_refusal_texts.py` (~832 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_release_window_bounds.py` (~1043 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_scope_attribution.py` (~1095 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_twin_and_canonical_copies.py` (~1380 tok, large) — # Copyright 2026 STARGA, Inc.
