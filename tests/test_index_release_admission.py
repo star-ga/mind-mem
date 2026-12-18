@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from mind_mem.block_store import _render_block
 from mind_mem.init_workspace import init
 from mind_mem.sqlite_index import build_index, query_index
@@ -70,3 +72,40 @@ def test_a_released_block_whose_status_is_the_id_of_a_served_block_is_served(tmp
 def test_a_released_block_whose_status_is_a_released_id_is_served(tmp_path: Path) -> None:
     ws = _markdown(tmp_path, {A: "pending", B: C, C: "pending"}, (B, C))
     assert _served(ws) == {B, C}
+
+
+T = "INBOX-20260101-009"
+
+
+def _supersede_case(tmp_path: Path, statuses: dict[str, str], released: tuple[str, ...]) -> list[str]:
+    """*statuses* of A, B, C; B names T in ``Supersedes``. The ids a query that matches T alone returns."""
+    ws = str(tmp_path / "ws")
+    os.makedirs(ws)
+    init(ws)
+    blocks = [{"_id": T, "Statement": "the tapir note", "Date": "2026-01-01", "Status": "active", "Type": "inbox"}]
+    for bid, status in statuses.items():
+        block = {"_id": bid, "Statement": f"the {WORDS[bid]} note", "Date": "2026-01-02", "Status": status, "Type": "inbox"}
+        if bid == B:
+            block["Supersedes"] = T
+        blocks.append(block)
+    (Path(ws) / "memory" / "INBOX.md").write_text("\n".join(_render_block(b) for b in blocks), encoding="utf-8")
+    (Path(ws) / "decisions" / "DECISIONS.md").write_text(_render_block(_release(released)), encoding="utf-8")
+    build_index(ws, incremental=False)
+    return [hit["_id"] for hit in query_index(ws, "tapir", limit=5)]
+
+
+@pytest.mark.parametrize(
+    "statuses,released",
+    [
+        ({A: "pending", B: "active"}, (B,)),
+        ({B: "pending", C: "pending"}, (B, C)),
+        ({A: "pending", B: T}, (B,)),
+        ({B: C, C: "pending"}, (B, C)),
+    ],
+    ids=["active-and-released", "not-the-last-released", "status-is-a-served-id", "status-is-a-released-id"],
+)
+def test_a_released_block_that_supersedes_a_served_note_heads_its_chain(
+    tmp_path: Path, statuses: dict[str, str], released: tuple[str, ...]
+) -> None:
+    hits = _supersede_case(tmp_path, statuses, released)
+    assert B in hits and hits.index(B) < hits.index(T), f"the released superseder was not put above the note it replaces: {hits}"

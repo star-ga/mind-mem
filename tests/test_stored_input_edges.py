@@ -77,6 +77,64 @@ def test_a_released_store_row_with_an_unreadable_empty_status_is_served(
     assert index_status(ws)["blocks"] == 2, "the released row was not counted as admitted"
 
 
+@pytest.mark.parametrize("status", [False, 0, b""], ids=["false", "zero", "empty-blob"])
+def test_a_released_store_row_with_an_unreadable_empty_status_heads_the_chain_it_supersedes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: object
+) -> None:
+    ws = str(tmp_path / "ws")
+    os.makedirs(ws)
+    init(ws)
+    (Path(ws) / "decisions" / "DECISIONS.md").write_text(_render_block(RELEASE), encoding="utf-8")
+    old = "INBOX-20260101-009"
+    rows = [
+        dict(RELEASE),
+        {"_id": old, "Statement": "the tapir note", "Date": "2026-01-01", "Status": "active", "Type": "inbox"},
+        {"_id": RELEASED, "Statement": "a newer note", "Date": "2026-01-02", "Status": status, "Type": "inbox", "Supersedes": old},
+    ]
+    monkeypatch.setattr(storage, "_backend_name", lambda *_args, **_kw: "postgres")
+    monkeypatch.setattr(storage, "get_block_store", lambda *_args, **_kw: _Rows(rows))
+    build_index(ws, incremental=False)
+    hits = [hit["_id"] for hit in query_index(ws, "tapir", limit=5)]
+    assert RELEASED in hits and hits.index(RELEASED) < hits.index(old), (
+        f"the released superseder was not put above the note it replaces: {hits}"
+    )
+
+
+def _index_edit(ws: str, sql: str, params: tuple[object, ...]) -> None:
+    """One hand edit of the index database, as another writer or an operator could leave it."""
+    conn = sqlite3.connect(Path(ws) / ".mind-mem-index" / "recall.db")
+    try:
+        conn.execute(sql, params)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("status", [0, b""], ids=["zero", "empty-blob"])
+def test_a_released_neighbour_with_an_unreadable_empty_status_cell_is_reached_by_the_graph(tmp_path: Path, status: object) -> None:
+    ws = str(tmp_path / "ws")
+    os.makedirs(ws)
+    init(ws)
+    notes = [
+        {
+            "_id": "INBOX-20260101-010",
+            "Statement": "the zeppelin note is here",
+            "Date": "2026-01-01",
+            "Status": "active",
+            "Type": "inbox",
+        },
+        {"_id": RELEASED, "Statement": "a plain neighbour", "Date": "2026-01-01", "Status": "pending", "Type": "inbox"},
+    ]
+    (Path(ws) / "memory" / "INBOX.md").write_text("\n".join(_render_block(b) for b in notes), encoding="utf-8")
+    (Path(ws) / "decisions" / "DECISIONS.md").write_text(_render_block(RELEASE), encoding="utf-8")
+    build_index(ws, incremental=False)
+    _index_edit(ws, "INSERT OR IGNORE INTO xref_edges (src, dst) VALUES (?, ?)", ("INBOX-20260101-010", RELEASED))
+    assert RELEASED in [hit["_id"] for hit in query_index(ws, "zeppelin", limit=5, graph_boost=True)]
+    _index_edit(ws, "UPDATE blocks SET status = ? WHERE id = ?", (status, RELEASED))
+    hits = [hit["_id"] for hit in query_index(ws, "zeppelin", limit=5, graph_boost=True)]
+    assert RELEASED in hits, "a released neighbour whose status cell is an empty non-text value was dropped from the graph"
+
+
 def _edge_db(ws: str, edges: list[tuple[str, str]]) -> None:
     """``co_retrieval`` rows ``(derived, source)`` of the lineage kind, as the closure reader reads them."""
     path = Path(ws) / ".mind-mem-index" / "recall.db"
