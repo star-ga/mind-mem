@@ -248,7 +248,7 @@ def _shape(value: dict[str, Any], tenant: Any) -> tuple[str, str] | None:
     for offset, entry in enumerate(entries):
         if not isinstance(entry, dict) or set(entry) != _ENTRY_KEYS[profile]:
             return "malformed", f"occurrence {offset} has fields not allowed in this profile"
-        if entry["seq"] != start + offset or not _hex(entry["occurrence"], 64):
+        if not _seq(entry["seq"]) or entry["seq"] != start + offset or not _hex(entry["occurrence"], 64):
             return "malformed", f"occurrence {offset} is out of sequence or malformed"
     return None
 

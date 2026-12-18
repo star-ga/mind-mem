@@ -111,3 +111,39 @@ def test_the_report_says_continuity_is_asserted_by_the_exporter(package: dict[st
     """N8: local-audit verify cannot re-derive continuity; the report says whose claim it is."""
     report = occ.verify_occurrences(occ._canonical(package))
     assert report["claims"]["continuity"] == "exporter_asserted"
+
+
+def _reseq(package: dict[str, Any], seq: Any) -> dict[str, Any]:
+    tampered = copy.deepcopy(package)
+    tampered["occurrences"][0]["seq"] = seq
+    tampered["package_sha256"] = occ._digest_of(tampered)
+    return tampered
+
+
+def test_a_float_seq_is_malformed_not_a_crash(package: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """N10: the schema accepts ``1.0`` as an integer, so the verifier must refuse it itself."""
+    tampered = _reseq(package, float(package["occurrences"][0]["seq"]))
+    report = occ.verify_occurrences(occ._canonical(tampered))
+    assert report["status"] == "malformed", report
+
+    from mind_mem import mm_cli
+
+    path = tmp_path / "float-seq.json"
+    path.write_bytes(occ._canonical(tampered))
+    assert mm_cli.main(["receipt", "occurrences", "verify", "--input", str(path)]) == 1
+    assert '"malformed"' in capsys.readouterr().out
+
+
+def test_a_boolean_seq_in_a_digest_only_package_is_malformed(tmp_path: Path) -> None:
+    """N10: ``True`` equals ``1`` in Python, so a bare comparison let it through as ``unavailable``."""
+    ws = tmp_path / "ws"
+    (ws / ".mind-mem-ledger").mkdir(parents=True)
+    (ws / "mind-mem.json").write_text(json.dumps({"served_ledger": {"enabled": True}}), encoding="utf-8")
+    _append(ws, "0")
+    rid.provision(ws)
+    _append(ws, "1")
+    digest_only = json.loads(occ.export_occurrences(ws, profile=occ.DIGEST_ONLY, audience="external"))
+    assert digest_only["occurrences"][0]["seq"] == 1
+    tampered = _reseq(digest_only, True)
+    assert not _schema_accepts(tampered)
+    assert occ.verify_occurrences(occ._canonical(tampered))["status"] == "malformed"
