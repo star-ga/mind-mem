@@ -43,6 +43,7 @@ import os
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional, cast
 
+from . import block_parser
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
@@ -374,7 +375,8 @@ class EncryptedBlockStore(InnerCreateMixin):
     def _parse_maybe_encrypted(self, fpath: str) -> list[dict[str, Any]]:
         """Parse *fpath*, transparently decrypting on the fly.
 
-        Uses a tempfile only for ciphertext, so a plaintext file costs what it costs the inner store.
+        A plain file takes the inner store's ``parse_file`` call. Ciphertext is
+        decrypted and parsed in memory: no plaintext copy touches the disk.
         """
         from .encryption import _MAGIC, has_magic
 
@@ -411,19 +413,10 @@ class EncryptedBlockStore(InnerCreateMixin):
                 workspace=self._workspace,
             ) from exc
 
-        # Write to a tempfile so parse_file can read it; the temp is unlinked immediately after parse.
-        import tempfile
-
-        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".md", prefix=".mm-decrypt-")
-        try:
-            with os.fdopen(tmp_fd, "wb") as fh:
-                fh.write(plaintext)
-            return parse_file(tmp_path)
-        finally:
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+        # Decode as parse_file reads a file (UTF-8, errors="replace", universal
+        # newlines) and parse under the corpus path, so the blocks are the same.
+        text = plaintext.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        return block_parser._parse_content(text, fpath)
 
 
 # ---------------------------------------------------------------------------

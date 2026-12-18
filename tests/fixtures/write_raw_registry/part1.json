@@ -239,16 +239,6 @@
   "count": 1,
   "reason": "copies a corpus file INTO a snapshot folder (the source is only read)"
  },
- "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore._parse_maybe_encrypted::os.fdopen": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "temporary plaintext file for one parse, removed after"
- },
- "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore._parse_maybe_encrypted::os.remove": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "temporary plaintext file for one parse, removed after"
- },
  "src/mind_mem/block_store_postgres.py::PostgresBlockStore.snapshot::open": {
   "class": "NON_CORPUS",
   "count": 1,
