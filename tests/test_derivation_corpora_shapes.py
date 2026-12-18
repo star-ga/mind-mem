@@ -26,7 +26,10 @@ SEALED = "agents/bob"
 
 def _link(root: Path, tmp_path: Path) -> str:
     link = tmp_path / "link"
-    os.symlink(root, link, target_is_directory=True)
+    try:
+        link.symlink_to(root, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:  # a platform without symlink rights
+        pytest.skip(f"no symlink here: {exc}")
     return str(link)
 
 
@@ -47,8 +50,6 @@ def _files_under(corpus_store: object, root: str) -> bool:
 
 
 def test_each_corpus_is_named_by_the_real_path_of_its_root(corpus: Path, tmp_path: Path) -> None:
-    if not hasattr(os, "symlink"):
-        pytest.skip("no symlink on this platform")
     real = os.path.realpath(corpus)
     found = corpora(_link(corpus, tmp_path))
     assert found[0].namespace == "" and found[0].root == real and found[0].writable
