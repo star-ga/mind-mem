@@ -148,6 +148,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `mm receipt occurrences verify` reports a package whose occurrence `seq` is
+  a float or a boolean as `malformed`. A float seq raised an uncaught error, and
+  a boolean seq in a digest-only package verified as `unavailable`
+  (`tests/test_receipt_occurrences_schema.py`). New rails keep the served ledger
+  and the receipt modules out of tier, ranking, truth and compaction code, by
+  import and at runtime in a fresh interpreter
+  (`tests/test_served_ledger_isolation_rail.py`), and each export's size limit
+  is tested (`tests/test_receipt_export_bounds.py`).
 - The occurrence verifier now refuses every identity and disclosure value the
   published schema rejects (an unknown role or continuity, a malformed
   predecessor, a non-string tenant), not only unknown keys, and its report
