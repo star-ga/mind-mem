@@ -54,6 +54,11 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
+ "src/mind_mem/sealed_graph_rows.py::_append::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "sealed graph record memory/graph_sealed_rows.jsonl (append, one line per sealed file)"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

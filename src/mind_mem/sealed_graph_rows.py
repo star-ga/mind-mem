@@ -1,0 +1,223 @@
+"""Graph rows of a corpus file move into a sealed record before the file is sealed.
+
+The knowledge graph (``memory/knowledge_graph.db``) keeps the subject and the
+object of each edge, of each staged edge proposal and of each entity as text.
+When ``encrypt_workspace`` seals a corpus file, the rows that a block of that
+file produced would keep that text in plain form beside the sealed file. They
+are not dropped: an edge can carry a human review (``origin = hitl_approved``)
+that a later extraction cannot give back. They move instead, sealed under the
+key that seals the corpus file, to one record per file in
+``memory/graph_sealed_rows.jsonl``.
+
+What moves, for a file whose blocks have the ids *ids*: each row of ``edges``
+and of ``edge_proposals`` whose ``source_block_id`` names one of those blocks
+(the block id itself, or a sub-id ``<id>::...``), then each entity that a moved
+edge names and that no row that stays names, with its aliases. The two merge
+tables stay as they are.
+
+The order, for each file: append the sealed line and flush it, delete the rows
+in one transaction, drop the bytes that the deleted rows leave in free pages and
+in the WAL, and only then may the caller seal the file. A failure before the
+seal leaves the file plain. A crash after the append and before the delete
+gives a second, equal line on the next run. A crash after the delete leaves the
+rows in the record, so nothing is lost.
+
+This is a storage step, not a graph decision: the same rows go into the record
+of the file that they came from, so no admission is opened. The record line
+keeps the time, the file path, the row count of each table and the SHA-256 of
+the sealed bytes in plain form; the rows themselves are one sealed field.
+:func:`read_records` is the one reader. No MCP, REST or CLI door serves it.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import sqlite3
+from datetime import datetime, timezone
+from typing import Any
+
+from .observability import get_logger
+
+_log = get_logger("sealed_graph_rows")
+
+GRAPH_REL = os.path.join("memory", "knowledge_graph.db")
+RECORD_REL = os.path.join("memory", "graph_sealed_rows.jsonl")
+
+#: The tables whose rows carry a ``source_block_id``.
+_SOURCE_TABLES = ("edges", "edge_proposals")
+#: The columns of each table that stays whose values name an entity.
+_NAMING_COLUMNS = {
+    "edges": ("subject", "object"),
+    "edge_proposals": ("subject", "object"),
+    "entity_merge_proposals": ("winner_id", "loser_id"),
+    "entity_merge_lineage": ("winner_id", "loser_id"),
+}
+
+
+class SealedRecordError(RuntimeError):
+    """The sealed graph record cannot be opened; the message names the cause."""
+
+
+def _names_block(source: Any, ids: set[str]) -> bool:
+    if not isinstance(source, str):
+        return False
+    return source in ids or source.split("::", 1)[0] in ids
+
+
+def _tables(conn: sqlite3.Connection) -> set[str]:
+    return {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+
+def _rows(conn: sqlite3.Connection, table: str) -> list[tuple[int, dict[str, Any]]]:
+    cur = conn.execute(f'SELECT rowid, * FROM "{table}"')  # nosec B608 - a name from _tables()
+    cols = [d[0] for d in cur.description][1:]
+    return [(int(r[0]), dict(zip(cols, r[1:]))) for r in cur.fetchall()]
+
+
+def _canonical(text: Any) -> str:
+    from .knowledge_graph import _canonicalise
+
+    return _canonicalise(str(text))
+
+
+def _collect(conn: sqlite3.Connection, ids: set[str]) -> dict[str, list[tuple[int, dict[str, Any]]]]:
+    """The rows that move, by table, each with its rowid."""
+    present = _tables(conn)
+    moved: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+    stay_names: set[str] = set()
+    for table in _SOURCE_TABLES:
+        if table not in present:
+            continue
+        for rowid, row in _rows(conn, table):
+            if _names_block(row.get("source_block_id"), ids):
+                moved.setdefault(table, []).append((rowid, row))
+            else:
+                for col in _NAMING_COLUMNS[table]:
+                    stay_names.add(str(row.get(col)))
+                    if table == "edge_proposals":
+                        stay_names.add(_canonical(row.get(col)))
+    for table in ("entity_merge_proposals", "entity_merge_lineage"):
+        if table in present:
+            for _rowid, row in _rows(conn, table):
+                stay_names.update(str(row.get(col)) for col in _NAMING_COLUMNS[table])
+    named = {str(row.get(col)) for _rid, row in moved.get("edges", []) for col in ("subject", "object")}
+    orphans = named - stay_names
+    if orphans and "entities" in present:
+        ents = [(rid, row) for rid, row in _rows(conn, "entities") if str(row.get("id")) in orphans]
+        if ents:
+            moved["entities"] = ents
+        if "aliases" in present:
+            alias_rows = [(rid, row) for rid, row in _rows(conn, "aliases") if str(row.get("entity_id")) in orphans]
+            if alias_rows:
+                moved["aliases"] = alias_rows
+    return moved
+
+
+def _counts(moved: dict[str, list[Any]]) -> dict[str, int]:
+    return {table: len(rows) for table, rows in sorted(moved.items())}
+
+
+def _append(workspace: str, rel: str, moved: dict[str, list[tuple[int, dict[str, Any]]]], em: Any) -> None:
+    """Append one line that holds the moved rows sealed, and flush it to disk."""
+    plain = {table: [row for _rid, row in rows] for table, rows in sorted(moved.items())}
+    sealed = em.encrypt(json.dumps(plain, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+    line = {
+        "time": datetime.now(timezone.utc).isoformat(),
+        "file": rel,
+        "counts": _counts(moved),
+        "sha256": hashlib.sha256(sealed).hexdigest(),
+        "rows": base64.b64encode(sealed).decode("ascii"),
+    }
+    path = os.path.join(os.path.abspath(workspace), RECORD_REL)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(line, sort_keys=True) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _delete_rows(conn: sqlite3.Connection, moved: dict[str, list[tuple[int, dict[str, Any]]]]) -> None:
+    """Delete the moved rows in one transaction (the one graph delete outside a merge reversal)."""
+    statements = {
+        "edges": "DELETE FROM edges WHERE rowid = ?",
+        "edge_proposals": "DELETE FROM edge_proposals WHERE rowid = ?",
+        "aliases": "DELETE FROM aliases WHERE rowid = ?",
+        "entities": "DELETE FROM entities WHERE rowid = ?",
+    }
+    with conn:
+        for table in ("edges", "edge_proposals", "aliases", "entities"):
+            conn.executemany(statements[table], [(rid,) for rid, _row in moved.get(table, [])])
+
+
+def _drop_freed(conn: sqlite3.Connection) -> None:
+    """Drop the bytes that the deleted rows left in free pages and in the WAL."""
+    conn.execute("VACUUM")
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+
+def move_graph_rows(workspace: str, rel: str, ids: list[str], em: Any) -> dict[str, int]:
+    """Move the graph rows of the blocks *ids* of *rel* into the sealed record; return the counts.
+
+    A workspace with no graph file opens none and makes none. Any failure
+    raises, so the caller leaves the file plain.
+    """
+    path = os.path.join(os.path.abspath(workspace), GRAPH_REL)
+    if not ids or not os.path.isfile(path):
+        return {}
+    conn = sqlite3.connect(path, timeout=30.0)
+    try:
+        conn.execute("PRAGMA secure_delete = ON")  # a deleted row's bytes are zeroed in its page
+        moved = _collect(conn, set(ids))
+        if not moved:
+            return {}
+        _append(workspace, rel, moved, em)
+        _delete_rows(conn, moved)
+        _drop_freed(conn)
+    finally:
+        conn.close()
+    counts = _counts(moved)
+    _log.info("graph_rows_sealed", path=rel, counts=counts)
+    return counts
+
+
+def read_records(workspace: str, passphrase: str | None) -> list[dict[str, Any]]:
+    """Each line of the sealed record with its rows opened: ``time``, ``file``, ``counts``, ``rows``.
+
+    With no passphrase, a wrong one, or a damaged line, it raises
+    :class:`SealedRecordError` with the cause and writes nothing.
+    """
+    root = os.path.abspath(workspace)
+    path = os.path.join(root, RECORD_REL)
+    if not os.path.isfile(path):
+        return []
+    if not passphrase:
+        raise SealedRecordError("the sealed graph record needs a passphrase (MIND_MEM_ENCRYPTION_PASSPHRASE)")
+    if not os.path.isfile(os.path.join(root, ".mind-mem-keys", "salt")):
+        raise SealedRecordError("the workspace has no key material for the sealed graph record")
+    from .encryption import EncryptionManager
+
+    em = EncryptionManager(root, passphrase)
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for n, raw in enumerate(fh, start=1):
+            if not raw.strip():
+                continue
+            try:
+                line = json.loads(raw)
+                sealed = base64.b64decode(line["rows"], validate=True)
+            except (ValueError, KeyError, TypeError) as exc:
+                raise SealedRecordError(f"line {n} of the sealed graph record is damaged") from exc
+            if hashlib.sha256(sealed).hexdigest() != line.get("sha256"):
+                raise SealedRecordError(f"line {n} of the sealed graph record does not match its digest")
+            try:
+                rows = json.loads(em.decrypt(sealed).decode("utf-8"))
+            except ValueError as exc:
+                raise SealedRecordError(f"line {n} of the sealed graph record does not open with this passphrase") from exc
+            out.append({"time": line.get("time"), "file": line.get("file"), "counts": line.get("counts"), "rows": rows})
+    return out
+
+
+__all__ = ["GRAPH_REL", "RECORD_REL", "SealedRecordError", "move_graph_rows", "read_records"]
