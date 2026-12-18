@@ -192,3 +192,21 @@ def test_control_a_store_kept_in_a_module_dict_outlives_its_entry(sealed_first, 
     seen, _hits_seen = _good_run("mcp:scan", sealed_first, tmp_path, monkeypatch)
     gc.collect()
     assert [ref for ref in seen["stores"] if ref() is not None], "the planted cache should keep a store alive"
+
+
+#: The words of the cost line of the changelog for each entry it names; the number before each is that entry's row.
+_CHANGELOG_COST = {
+    "mcp:recall": "an MCP `recall`",
+    "mcp:approve_apply": "one governed apply (`approve_apply`)",
+    "sub:sqlite_index build": "one index build",
+    "sub:mm anchor": "`mm anchor`",
+}
+
+
+def test_the_changelog_cost_line_gives_the_row_of_each_entry_it_names() -> None:
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CHANGELOG.md")
+    with open(path, encoding="utf-8") as fh:
+        text = " ".join(fh.read().split())
+    assert "On the test workspace of the suite (`tests/_f6_sites.py`) the measured ceilings are" in text
+    wrong = {e: COUNTS[e] for e, words in _CHANGELOG_COST.items() if f"{COUNTS[e]} for {words}" not in text}
+    assert wrong == {}, f"the changelog cost line differs from the ceiling table: {wrong}"
