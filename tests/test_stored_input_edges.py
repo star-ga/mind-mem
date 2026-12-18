@@ -222,7 +222,9 @@ def _ceiling_in_child(ws: str, extra_env: dict[str, str]) -> str:
     env = dict(os.environ)
     env.update(extra_env)
     code = "import sys; from mind_mem.derivation_closure import closure_ceiling; print(closure_ceiling(sys.argv[1]))"
-    proc = subprocess.run([sys.executable, "-c", code, ws], env=env, capture_output=True, text=True, timeout=120, check=False)
+    proc = subprocess.run(
+        [sys.executable, "-c", code, ws], env=env, capture_output=True, text=True, encoding="utf-8", timeout=120, check=False
+    )
     assert proc.returncode == 0, proc.stderr[-2000:]
     return proc.stdout.strip()
 

@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2041 | **Est. tokens:** ~5,698,821
-**Generated:** 2026-12-18 22:02 UTC
+**Files:** 2041 | **Est. tokens:** ~5,698,829
+**Generated:** 2026-12-18 22:30 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 984 | ~2,672,757 |
+| `tests/` | 984 | ~2,672,765 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2215,7 +2215,7 @@
 - `test_stopwords.py` (~247 tok, medium) — Tests for stopword handling."""
 - `test_storage_factory.py` (~3280 tok, huge) — Tests for mind_mem.storage.get_block_store factory (v3.2.0)."""
 - `test_store_approver_argument.py` (~2108 tok, huge) — Each store-level approval function checks the approver its caller names, in both directions.
-- `test_stored_input_edges.py` (~2499 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_stored_input_edges.py` (~2507 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_streaming_front_gate.py` (~5460 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_streaming.py` (~2023 tok, huge) — v3.3.0 — back-pressure-aware streaming ingest queue."""
 - `test_summary_hash_ascii_hex.py` (~1128 tok, large) — # Copyright 2026 STARGA, Inc.
