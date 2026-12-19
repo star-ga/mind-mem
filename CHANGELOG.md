@@ -96,6 +96,9 @@ All notable changes to MIND-Mem are documented in this file.
   (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`; a workspace
   with other folders or namespaces can count another number. With no
   passphrase and no `encrypted` backend no call derives a key.
+- A key folder (`.mind-mem-keys/`) that a test run wrote into the repo root
+  left the tree, and `.gitignore` now covers it. The test session fails when a
+  run leaves a key folder in the repo root.
 
 ### Changed
 
