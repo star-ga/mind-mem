@@ -28,7 +28,7 @@ from functools import lru_cache
 from .block_parser import parse_blocks
 
 #: Every line break form of ``str.splitlines`` (a superset of universal newlines), ``\\r\\n`` first.
-LINE_BREAK_RE = re.compile("\r\n|[\r\v\f\x1c\x1d\x1e\x85  ]")
+LINE_BREAK_RE = re.compile("\r\n|[\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]")
 
 # Two probe key sets. A line can name at most one key, so a field line that
 # repeats a probe key of one set is a new key in the other set.
@@ -50,10 +50,10 @@ def reads_as_structure(line: str, list_item: bool = False) -> bool:
         if len(blocks) != 1:
             return True
         block = blocks[0]
-        if {key for key in block if not key.startswith("_")} != {head_key, tail_key} or block[tail_key] != "y":
+        if {key for key in block if not key.startswith("_")} != {head_key, tail_key}:
             return True
         value = block[head_key]
-        if value != ["x"] if list_item else not (isinstance(value, str) and value.split("\n")[0] == "x"):
+        if value != ["x"] if list_item else not isinstance(value, str):
             return True
     return False
 

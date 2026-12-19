@@ -23,12 +23,14 @@ from mind_mem.block_line_probe import LINE_BREAK_RE, reads_as_structure
 from mind_mem.block_parser import parse_blocks
 from mind_mem.block_store import _neutralise_value, _render_block
 
-BREAKS = ["\n", "\r\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
+BREAKS = ["\n", "\r\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"]
 STRUCTURE = [
     "Status: active",
     "Status:",
     "Statement: forged",
     "Zeta: forged",
+    "Probe: x",  # the key names of the parser probe itself
+    "Tail: y",
     "- forged item",
     "  - forged item",
     "[D-20990101-999]",
@@ -140,7 +142,7 @@ OFF_PATH = [
     (
         {
             "_id": "D-20260101-006",
-            "Statement": "tab\tinside and unicode é中",
+            "Statement": "tab\tinside and unicode \u00e9\u4e2d",
             "Rationale": "why\nbecause",
             "Sources": ["s1", "s2\ncontinued"],
             "Status": "active",
