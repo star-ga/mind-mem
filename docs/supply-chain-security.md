@@ -78,11 +78,12 @@ The release job builds the sdist from the checkout and the wheel from the
 unpacked sdist, then compares what the two packages expose against the
 reviewed allow-list `security/package-surface.json`:
 
-- console entry points and the MCP tool names
+- console entry points and the MCP tool names, wherever a module registers them
 - declared dependencies
 - install-time hooks (`setup.py`, the build backend, `.pth` files, data scripts)
 - network hosts named in code (docstrings and comments do not count)
-- subprocess targets and dynamic execution (`eval`, `exec`, `compile`)
+- subprocess targets, however the module is named or imported, and dynamic
+  execution (`eval`, `exec`, `compile`)
 - encoded blobs over 1 KiB
 - vendored files, by content hash
 

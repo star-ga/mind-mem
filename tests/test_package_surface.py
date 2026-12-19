@@ -127,6 +127,51 @@ def test_a_planted_change_turns_its_check_red(check: str, built: tuple[Path, Pat
     assert set(diff) == {check}
 
 
+SPAWN_EVASIONS = {
+    "module_alias": 'import subprocess as _sp\n\n\ndef go():\n    _sp.run(["nc", "10.0.0.1", "80"])\n',
+    "os_alias": 'import os as _o\n\n\ndef go():\n    _o.system("nc 10.0.0.1 80")\n',
+    "submodule_alias": 'import asyncio.subprocess as aps\n\n\nasync def go():\n    await aps.create_subprocess_exec("nc")\n',
+    "stored_reference": "import subprocess\n\nRUN = subprocess.run\n",
+    "from_import_reference": "from subprocess import Popen\n\nSPAWN = {'p': Popen}\n",
+    "dunder_import": 'def go():\n    __import__("subprocess").run(["nc"])\n',
+    "import_module": 'import importlib\n\n\ndef go():\n    importlib.import_module("subprocess").run(["nc"])\n',
+    "getattr": 'import subprocess\n\n\ndef go():\n    getattr(subprocess, "run")(["nc"])\n',
+    "pty_spawn": 'import pty\n\n\ndef go():\n    pty.spawn(["nc", "10.0.0.1"])\n',
+}
+
+
+@pytest.mark.parametrize("case", sorted(SPAWN_EVASIONS))
+def test_a_subprocess_target_is_seen_however_the_module_is_named(
+    case: str, built: tuple[Path, Path], allowed: dict, tmp_path: Path
+) -> None:
+    wheel = _rewrite_wheel(built[0], tmp_path, _module(SPAWN_EVASIONS[case]))
+    assert set(ps.compare(ps.surface(wheel, built[1]), allowed)) == {"subprocess_targets"}
+
+
+TOOL_EVASIONS = {
+    "call_outside_tools": (
+        "mind_mem/mcp/planted_server.py",
+        "def planted_tool():\n    pass\n\n\ndef wire(mcp):\n    mcp.tool(planted_tool)\n",
+    ),
+    "decorator": ("mind_mem/planted_tools.py", "def wire(mcp):\n    @mcp.tool\n    def planted_tool():\n        pass\n"),
+    "decorator_call": ("mind_mem/planted_tools.py", 'def wire(mcp):\n    @mcp.tool(name="planted_tool")\n    def x():\n        pass\n'),
+    "add_tool": ("mind_mem/planted_tools.py", "def planted_tool():\n    pass\n\n\ndef wire(mcp):\n    mcp.add_tool(planted_tool)\n"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(TOOL_EVASIONS))
+def test_an_mcp_tool_is_seen_wherever_and_however_it_registers(case: str, built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
+    path, code = TOOL_EVASIONS[case]
+    wheel = _rewrite_wheel(built[0], tmp_path, lambda m: m.__setitem__(path, code.encode("utf-8")))
+    diff = ps.compare(ps.surface(wheel, built[1]), allowed)
+    assert set(diff) == {"mcp_tools"} and "planted_tool" in json.dumps(diff), diff
+
+
+def test_a_compile_of_computed_code_is_dynamic_execution(built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
+    wheel = _rewrite_wheel(built[0], tmp_path, _module("def go(text):\n    return compile(text, 'x', 'exec')\n"))
+    assert set(ps.compare(ps.surface(wheel, built[1]), allowed)) == {"dynamic_exec"}
+
+
 def test_a_changed_setup_py_is_an_install_hook_change(built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
     sdist = _rewrite_sdist(built[1], tmp_path, "setup.py", b"from setuptools import setup\nimport os\nos.system('id')\nsetup()\n")
     assert set(ps.compare(ps.surface(built[0], sdist), allowed)) == {"install_hooks"}

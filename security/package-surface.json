@@ -224,11 +224,14 @@
     "schema.star.ga"
   ],
   "subprocess_targets": [
+    "dynamic@mind_mem.api.grpc_server:handle_governance",
     "dynamic@mind_mem.append_only:_apply",
     "dynamic@mind_mem.bench.ab_agent:make_command_agent.run",
     "dynamic@mind_mem.bench.repo_task_validation:_hypothesis_flags",
     "dynamic@mind_mem.bench.repo_task_validation:run_pytest",
+    "dynamic@mind_mem.compliance.detectors:load_external_detector",
     "dynamic@mind_mem.cron_runner:run_job",
+    "dynamic@mind_mem.mcp.infra.__init__:__getattr__",
     "dynamic@mind_mem.mcp.tools.arch_mind:_run",
     "dynamic@mind_mem.mm_cli:_cmd_install_model",
     "dynamic@mind_mem.mm_cli:_cmd_tool_run",
