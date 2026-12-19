@@ -13,7 +13,7 @@
 
 The 5.0.4 source is a release candidate; publication is pending. The verified
 publication baseline is **[v5.0.3](https://pypi.org/project/mind-mem/5.0.3/)**
-(checked 2026-09-15 before candidate preparation). The [5.0.4 changelog](../CHANGELOG.md#504---2026-09-15)
+(checked 2026-09-15 before candidate preparation). The [5.0.4 changelog](../changelog/v5.0.4.md)
 records the candidate changes; they are not included in the 5.0.3 archives. The published `mind-mem-4b`
 checkpoint remains **v4.1.1**, with a reported **133/133** result (111 main and
 22 held-out probes, two using inference-time anchors). This is not a new
