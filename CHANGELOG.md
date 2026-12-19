@@ -61,7 +61,7 @@ All notable changes to MIND-Mem are documented in this file.
 - NM0 document for the optional model-native memory research group
   (`docs/nm0-model-native-memory-inventory.md`): what already covers each NM part,
   the long-context overlap resolved onto the wired `context_budget` path, the
-  unmerged branch work, the baseline plan, and a rights record whose licence and
+  source only on unmerged branches (every branch, full history), the baseline plan, and a rights record whose licence and
   patent checks are still open. No code and no default changes.
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and

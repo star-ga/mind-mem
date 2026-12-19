@@ -66,15 +66,25 @@ path.
 
 ## 3. Unmerged branch work
 
-Every branch of this repository was compared with `main` for source files that exist only
-on the branch and touch an NM part.
+On 2026-12-19 every branch of this repository (156, fetched with full history) was
+compared with `main` at `c194bdad` for Python source files under `src/` that exist on the
+branch and not on `main`, and each such file was read for the NM part it touches. Branches
+that carry the same commits under a second name are covered by the row of their `mm/` name.
+The survey is a point in time: a branch made later is not in it.
 
 | Branch | File only on the branch | NM part | Disposition |
 |---|---|---|---|
-| `autoresearch-recompact/jul10`, `salvage/autoresearch-recompact/jul10` | `src/mind_mem/fold_attestation.py` | Group H recompaction (attestation of a fold) | Landed or re-gated by its owner on its own item. NM does not re-plan it and does not depend on it. |
-| the same two branches | `tiered_memory.py`, `tier_recall.py`, `v4/tier_memory.py`, `v4/eviction.py`, `v4/consolidation_worker.py` | Tier axis | Deleted on `main` on purpose by RA.0. They stay deleted; NM uses `memory_tiers.MemoryTier`. |
+| `autoresearch-recompact/jul10`, `salvage/autoresearch-recompact/jul10` | `fold_attestation.py` | Compressed text state (NM3): attestation of a Group H fold | Landed or re-gated by its owner on its own item. NM does not re-plan it and does not depend on it. |
+| `autoresearch-recompact/jul10`, `salvage/autoresearch-recompact/jul10`, `roadmap/retrieval-attribution` | `bench/recompaction_bench.py` | Compressed text state (NM3): the fact-retention score of recompaction | Lands on the Group H item if at all. NM reuses that score for its compressed state if it lands; NM adds no benchmark registry. |
+| `autoresearch-recompact/jul10`, `salvage/autoresearch-recompact/jul10`, `roadmap/retrieval-attribution`, `fix/recall-recursion-observability-safety`, `fix/security-scanning-181-189` | `tiered_memory.py`, `tier_recall.py`, `v4/tier_memory.py`, `v4/eviction.py`, `v4/consolidation_worker.py` | Tier axis | Deleted on `main` on purpose by RA.0. They stay deleted; NM uses `memory_tiers.MemoryTier`. |
+| `chore/v3.9-retrain-prep`, `feat/v3.10-mcp-wrapping`, `feat/v3.10-on-main`, `feat/v3.9-http-transport`, `feat/v3.9.1-mcp-wrapping`, `fix/ghas-path-injection`, `fix/no-skipped-checks`, `release/v3.9.0` | `tiered_memory.py`, `tier_recall.py` | Tier axis | As the row above: deleted on `main` by RA.0, and they stay deleted. |
+| `fix/evidence-executes-gate-20260909` | `served_outcome_join.py` | Evidence of each served state (NM2, NM5): the outcome side of the served/outcome join (RA.1) | Lands or is re-gated on RA.1. When it lands, NM joins outcomes through it; NM adds no join of its own. The other twelve files only on this branch touch no NM part. |
+| `mm/wave-b-a` | `receipt_identity.py`, `receipt_occurrences.py`, `access_counters.py` | Evidence of each served state (NM2, NM5): RE.2 occurrence receipts and the RA.1 served and credited counters | Lands on RE.2 and RA.1. Native legs are attested through those receipts once they land; NM adds no receipt format and no counter. |
+| `mm/l3899-sealed-index-wave-a`, `mm/l3899-graph-rows`, `roadmap/wave-a-20261217` | `mcp/tools/consolidation_tier.py` | Tier axis: a read-only tier filter over `MemoryTier` | Uses the one tier axis. NM needs nothing from it. |
+| the same three branches | `model_gate_store.py`, `model_gate_override.py`, `model_promotion.py`, `model_promotion_ledger.py`, `model_shapes.py`, `model_weight_scan.py`, `mm_cli_audit_model.py` | Model loading (NM2): the load gate, weight promotion and checkpoint checks for local models | Land with their own rows. NM2 loads a local model only through `load_causal_lm` and the load gate as they stand on `main` when NM2 is built. |
+| `mm/wave-b-c` | `recent_window.py` | Recency: an opt-in recent-window recall arm | Lands on its own row. NM adds no recency rule; its arms take recall as it stands. |
 
-No other branch holds source that covers an NM part.
+The other branches hold no source file only on the branch that touches an NM part.
 
 ## 4. Rights record
 
