@@ -218,7 +218,7 @@ def live_registry() -> list[dict[str, Any]]:
     from mind_mem.mcp.server import mcp
 
     rows: list[dict[str, Any]] = []
-    for tool in asyncio.run(mcp.list_tools()):
+    for tool in asyncio.run(mcp.list_tools(run_middleware=False)):
         schema = tool.parameters or {}
         required = set(schema.get("required", []))
         params = [(name, name in required) for name in (schema.get("properties") or {})]

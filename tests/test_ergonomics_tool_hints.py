@@ -65,19 +65,38 @@ def test_known_tools_get_the_expected_hints(tmp_path):
     assert by_name["observe_signal"].destructiveHint is False
 
 
-def test_off_listing_has_no_hints_and_matches_the_server_without_the_hook(tmp_path):
+#: SHA-256 of the served ``tools/list`` of base ``c194bdad`` (one JSON dump, tools sorted by name).
+BASE_TOOLS_LIST = "fb561fffe6ffa7481c6241c650dd2c0d5a2688e2c56695d6b06d6d196a51a3e0"
+
+
+def _digest(tools) -> str:
+    import hashlib
+    import json
+
+    dump = sorted((t.model_dump(mode="json", exclude_none=True) for t in tools), key=lambda d: d["name"])
+    return hashlib.sha256(json.dumps(dump, sort_keys=True).encode()).hexdigest()
+
+
+@pytest.mark.parametrize("flag", ["false", "absent"])
+def test_off_tools_list_is_the_base_tools_list(tmp_path, flag):
+    workspace = make_workspace(tmp_path, enabled=False)
+    if flag == "absent":
+        os.remove(os.path.join(workspace, "mind-mem.json"))
+    assert _digest(_client_listing(workspace)) == BASE_TOOLS_LIST
+
+
+def test_off_build_context_answers_as_an_unknown_tool_did_on_base(tmp_path):
+    import fastmcp
+    from fastmcp.exceptions import ToolError
+
     from mind_mem.mcp.server import mcp
 
-    workspace = make_workspace(tmp_path, enabled=False)
-    off = [t.model_dump() for t in _listing(workspace)]
-    assert all(t["annotations"] is None for t in off)
-    saved = list(mcp.middleware)
-    mcp.middleware[:] = [m for m in saved if type(m).__name__ != "AgentErgonomics"]
-    try:
-        plain = [t.model_dump() for t in _listing(workspace)]
-    finally:
-        mcp.middleware[:] = saved
-    assert off == plain
+    async def go():
+        async with fastmcp.Client(mcp) as client:
+            await client.call_tool("build_context", {"uri": "memory://block/D-20261201-001"})
+
+    with workspace_env(make_workspace(tmp_path, enabled=False)), pytest.raises(ToolError, match="^Unknown tool: 'build_context'$"):
+        asyncio.run(go())
 
 
 def test_an_unclassified_tool_is_left_alone():

@@ -88,7 +88,7 @@ def _registered_tool_names() -> set[str]:
     """Names of every tool registered on the live FastMCP instance."""
     from mind_mem.mcp.server import mcp
 
-    return {tool.name for tool in asyncio.run(mcp.list_tools())}
+    return {tool.name for tool in asyncio.run(mcp.list_tools(run_middleware=False))}
 
 
 def _probe(tool_name: str) -> str:

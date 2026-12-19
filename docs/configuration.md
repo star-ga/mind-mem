@@ -1627,8 +1627,9 @@ stripped on the way in (`ingest.sanitize_codepoints`, on by default).
 ## Agent-facing ergonomics (`v4.agent_ergonomics`)
 
 Off by default. One switch for the conveniences below; with it off, every
-door answers exactly as before (`build_context` refuses with a message that
-names the key, and `operation_id` is not an accepted argument).
+door answers exactly as before: `tools/list` does not list `build_context`, a
+call to it answers as an unknown tool, and `operation_id` is not an accepted
+argument.
 
 ```json
 {

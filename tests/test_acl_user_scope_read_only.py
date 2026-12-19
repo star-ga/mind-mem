@@ -393,7 +393,7 @@ def registered() -> dict[str, Callable[..., Any]]:
 
     from mind_mem.mcp.server import mcp
 
-    return {tool.name: tool.fn for tool in asyncio.run(mcp.list_tools())}
+    return {tool.name: tool.fn for tool in asyncio.run(mcp.list_tools(run_middleware=False))}
 
 
 @pytest.fixture

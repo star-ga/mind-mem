@@ -1,7 +1,10 @@
 # Copyright 2026 STARGA, Inc.
 """The served-door hook of the agent-ergonomics layer.
 
-One FastMCP middleware, a no-op while ``v4.agent_ergonomics`` is off:
+One FastMCP middleware. While ``v4.agent_ergonomics`` is off it only hides the
+layer's own tools (:data:`TOOLS`): ``tools/list`` leaves them out and a call to
+one answers as an unknown tool, so the served surface is the surface without
+the layer. While it is on:
 
 * ``tools/list`` — every tool carries the four behaviour hints of
   :mod:`mind_mem.ergonomics.tool_hints`;
@@ -25,6 +28,9 @@ from . import retry_safe
 from .flag import enabled
 from .tool_hints import annotate
 from .uris import block_uri
+
+#: The layer's own MCP tools; listed and callable only while the switch is on.
+TOOLS = frozenset({"build_context"})
 
 #: Tools whose JSON answer carries result rows keyed by ``_id``.
 RECALL_TOOLS = frozenset({"recall", "recall_with_axis", "recall_with_guardrails", "recall_with_persona", "hybrid_search"})
@@ -118,12 +124,16 @@ def middleware() -> Any:
     class AgentErgonomics(Middleware):
         async def on_list_tools(self, context: Any, call_next: Any) -> Any:
             tools = await call_next(context)
-            return _with_operation_id(annotate(list(tools))) if enabled(_workspace()) else tools
+            return _with_operation_id(annotate(list(tools))) if enabled(_workspace()) else [t for t in tools if t.name not in TOOLS]
 
         async def on_call_tool(self, context: Any, call_next: Any) -> Any:
             name = getattr(context.message, "name", "")
             workspace = _workspace()
             on = enabled(workspace)
+            if not on and name in TOOLS:
+                from fastmcp.exceptions import NotFoundError
+
+                raise NotFoundError(f"Unknown tool: {name!r}")
             if on and name == "propose_update":
                 sighted = _observed_sight()(**dict(context.message.arguments or {}))
                 if sighted:

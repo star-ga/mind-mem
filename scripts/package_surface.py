@@ -238,7 +238,8 @@ class _Scan(ast.NodeVisitor):
             attr = node.args[1] if len(node.args) > 1 else None
             if not (isinstance(attr, ast.Constant) and attr.value not in _SUBPROCESS[str(self._dotted(first))]):
                 self.targets.add(f"dynamic@{self.site()}")
-        if isinstance(func, ast.Name) and func.id in {"eval", "exec", "compile"} and node.args and not isinstance(node.args[0], ast.Constant):
+        computed = bool(node.args) and not isinstance(node.args[0], ast.Constant)
+        if isinstance(func, ast.Name) and func.id in {"eval", "exec", "compile"} and computed:
             self.dynamic.add(f"{func.id}@{self.site()}")
         self.generic_visit(node)
 

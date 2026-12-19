@@ -35,7 +35,8 @@ All notable changes to MIND-Mem are documented in this file.
   `build_context` tool and a `uri` on recall rows, `mm inline` for
   `- relation [[Target]]` lines, a read-only `mm tui`, `mm sync export|import`
   chunk files and `mm export --markdown DIR`. With the switch off every door
-  answers as before. See `docs/configuration.md`
+  answers as before: `tools/list` does not list `build_context` and a call to
+  it answers as an unknown tool. See `docs/configuration.md`
   (`tests/test_ergonomics_*.py`).
 - Package surface gate (`scripts/package_surface.py`): the release job builds
   the sdist and the wheel and fails when their entry points, MCP tools,

@@ -41,7 +41,7 @@ needs_fastmcp = pytest.mark.skipif(not _HAS_FASTMCP, reason="fastmcp not install
 def _live_tools() -> list:
     from mind_mem.mcp.server import mcp
 
-    return list(asyncio.run(mcp.list_tools()))
+    return list(asyncio.run(mcp.list_tools(run_middleware=False)))
 
 
 # ---------------------------------------------------------------------------
