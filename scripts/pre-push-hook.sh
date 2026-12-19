@@ -25,8 +25,10 @@ if [ ! -x "$guard" ]; then
   exit 1
 fi
 
+swap_guard="$root/scripts/memory_contract_swap_guard.py"
 rc=0
-while read -r _local_ref local_sha _remote_ref _remote_sha; do
+swap_rc=0
+while read -r _local_ref local_sha remote_ref remote_sha; do
   [ -n "${local_sha:-}" ] || continue
   # Branch deletion pushes nothing new.
   [ "$local_sha" = "$ZERO" ] && continue
@@ -35,7 +37,23 @@ while read -r _local_ref local_sha _remote_ref _remote_sha; do
   # already published (e.g. on main, reached through a merge) cannot be un-leaked
   # by refusing this push, and CI checks only base..head for the same reason.
   "$guard" range "$local_sha" --not --remotes=origin || rc=1
+
+  # Main lands by direct push, so the memory contract swap guard (U.4) runs
+  # here, on what main holds now and what this push would make it hold.
+  if [ "${remote_ref:-}" = "refs/heads/main" ] && [ "${remote_sha:-$ZERO}" != "$ZERO" ]; then
+    if [ ! -f "$swap_guard" ]; then
+      echo "pre-push: $swap_guard is missing — refusing to push main unguarded." >&2
+      swap_rc=1
+    elif ! python3 "$swap_guard" --base "$remote_sha" --head "$local_sha"; then
+      swap_rc=1
+    fi
+  fi
 done
+
+if [ "$swap_rc" -ne 0 ]; then
+  echo "pre-push: refusing to push main — the memory contract swap guard did not pass (see above)." >&2
+  exit 1
+fi
 
 if [ "$rc" -ne 0 ]; then
   echo "pre-push: refusing to push — the commits above carry a non-STARGA identity." >&2

@@ -107,10 +107,26 @@ def test_changed_paths_reads_the_change_range(repo: Path) -> None:
     assert swap.changed_paths(base, head, cwd=repo) == ["mind/rrf.mind"]
 
 
-def test_ci_runs_u2_on_both_architectures_and_guards_pull_requests() -> None:
+def test_the_guard_checks_the_named_head_not_the_working_tree(repo: Path) -> None:
+    base = _commit_tree(repo, CORRECT, "base: canonical")
+    head = _commit_tree(repo, INVERTED, "head: inverted, pushed from elsewhere")
+    _git(repo, "checkout", "-q", "--detach", base)  # the working tree holds a tree that passes
+    try:
+        report = swap.guard(base, head, repo=repo, paths=lambda *_: ["mind/bm25.mind"], gate=_gate)
+    finally:
+        _git(repo, "checkout", "-q", "--detach", head)
+    assert (report["before"], report["after"], report["verdict"]) == ("pass", "fail", "fail")
+
+
+def test_ci_runs_u2_on_both_architectures_and_guards_pull_requests_and_pushes_to_main() -> None:
     text = (ROOT / ".github" / "workflows" / "memory-contract.yml").read_text(encoding="utf-8")
     assert "os: [ubuntu-24.04, ubuntu-24.04-arm]" in text
     assert "python3 scripts/memory_contract_reference.py --check" in text
     assert "python3 scripts/memory_contract_gate.py --source src" in text
     assert 'python3 scripts/memory_contract_swap_guard.py --base "$BASE" --head "$HEAD_SHA"' in text
     assert "continue-on-error" not in text
+    job = text[text.index("  swap-guard:") :]
+    assert "if:" not in job.split("steps:")[0], "the swap guard must not be limited to pull requests"
+    assert "github.event.before" in job and "github.sha" in job
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
+    assert "|| github.sha }}" in text.split("concurrency:")[1].split("\n")[1]

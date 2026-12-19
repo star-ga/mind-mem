@@ -49,6 +49,10 @@ All notable changes to MIND-Mem are documented in this file.
   vector backend against them byte for byte (crashed or zero-match legs report
   `unverified`), a CI job that runs it on x86-64 and ARM64, and a swap guard
   that fails a MIND engine or port change unless the gate holds before and after.
+  Main lands by direct push, so the guard runs on every push to main in CI
+  (from the commit main held before; push runs are never cancelled) and in the
+  pre-push hook before a push to main leaves the machine. It checks the commits
+  named, each in its own worktree, never the working tree.
 - Pinecone and Weaviate endpoint migration imports for `mm import`
   (`--from pinecone|weaviate --endpoint URL --collection NAME`). Both readers are
   read-only and bounded (request count, record count, per-response and total bytes,

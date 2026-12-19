@@ -14,9 +14,12 @@ on:
 permissions:
   contents: read
 
+# A pull request run may replace an older one. Every push to main gets its own
+# group and is never cancelled, because the swap guard of a push checks only the
+# commits that push brought.
 concurrency:
-  group: memory-contract-${{ github.ref }}
-  cancel-in-progress: true
+  group: memory-contract-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   parity:
@@ -41,8 +44,9 @@ jobs:
           HF_HUB_OFFLINE: "1"
         run: python3 scripts/memory_contract_gate.py --source src
 
+  # Main lands by direct push as well as by pull request, so the guard runs on
+  # both: a pull request from its base, a push from the commit main held before.
   swap-guard:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
@@ -55,6 +59,6 @@ jobs:
       - run: pip install -e .
       - name: Migration behind parity (U.4)
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: python3 scripts/memory_contract_swap_guard.py --base "$BASE" --head "$HEAD_SHA"

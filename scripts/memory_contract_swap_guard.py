@@ -74,9 +74,10 @@ def run_gate(tree: Path, contract_root: Path = ROOT) -> str:
     return {0: "pass", 1: "fail"}.get(proc.returncode, "unverified")
 
 
-def base_tree(base: str, into: Path, cwd: Path = ROOT) -> Path:
-    tree = into / "base"
-    subprocess.run(["git", "worktree", "add", "--detach", str(tree), base], cwd=cwd, check=True, capture_output=True)
+def checkout(rev: str, into: Path, name: str, cwd: Path = ROOT) -> Path:
+    """A detached worktree of *rev* at ``into/name``."""
+    tree = into / name
+    subprocess.run(["git", "worktree", "add", "--detach", str(tree), rev], cwd=cwd, check=True, capture_output=True)
     return tree
 
 
@@ -86,21 +87,28 @@ def guard(
     *,
     repo: Path = ROOT,
     paths: Callable[[str, str], list[str]] | None = None,
-    gate: Callable[[Path], str] = run_gate,
+    gate: Callable[[Path], str] | None = None,
 ) -> dict[str, object]:
-    """Check one change of *repo* from *base* to *head*; *repo* is checked out at *head*."""
+    """Check one change of *repo* from *base* to *head*.
+
+    Both sides are checked out as their own worktrees, so the guard checks the
+    commits named and never the working tree: a pre-push hook can check the
+    ref it is about to publish wherever the checkout stands. The default gate
+    is the head's own gate, corpus and goldens.
+    """
     listed = paths(base, head) if paths is not None else changed_paths(base, head, cwd=repo)
     swaps = swap_paths(listed)
     if not swaps:
         return {"verdict": decide(swaps, None, None), "swap_paths": []}
     with tempfile.TemporaryDirectory(prefix="swap-guard-") as tmp:
-        tree = base_tree(base, Path(tmp), cwd=repo)
+        trees = [checkout(base, Path(tmp), "base", cwd=repo), checkout(head, Path(tmp), "head", cwd=repo)]
+        run = gate if gate is not None else (lambda tree: run_gate(tree, trees[1]))
         try:
-            before = gate(tree)
+            before, after = run(trees[0]), run(trees[1])
         finally:
-            subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=repo, capture_output=True)
-            shutil.rmtree(tree, ignore_errors=True)
-    after = gate(repo)
+            for tree in trees:
+                subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=repo, capture_output=True)
+                shutil.rmtree(tree, ignore_errors=True)
     return {"verdict": decide(swaps, before, after), "swap_paths": swaps, "before": before, "after": after}
 
 

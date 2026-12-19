@@ -12,7 +12,8 @@ every implementation that has to reproduce them byte for byte.
 | `scripts/memory_contract_reference.py` | The independent double-precision reference. It imports nothing from the package. `--check` proves it still reproduces the goldens. |
 | `scripts/memory_contract_gate.py` | U.2 for this repository: `mm recall`, the graph query API and the local vector backend against the goldens. |
 | `scripts/memory_contract_swap_guard.py` | U.4: a change that touches a swap path passes only when U.2 holds on its base and on its head. |
-| `.github/workflows/memory-contract.yml` | Runs the reference check and U.2 on x86-64 and ARM64, and the swap guard on every pull request. |
+| `.github/workflows/memory-contract.yml` | Runs the reference check and U.2 on x86-64 and ARM64, and the swap guard on every pull request and every push to main. |
+| `scripts/pre-push-hook.sh` | Runs the swap guard before a push to main, from the commit main holds, and refuses the push when it fails or is missing. |
 
 ## What the goldens fix
 
