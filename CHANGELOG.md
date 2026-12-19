@@ -10,7 +10,9 @@ All notable changes to MIND-Mem are documented in this file.
   connection on the error path too. Before, each recall left those SQLite descriptors open until
   the cyclic garbage collector ran: with the collector off, 200 recalls held 400 descriptors on
   `.mind-mem/block_meta.db` and 200 on the index. The count now stays at the first calls' count on
-  every leg and through the MCP door, also when a recall raises
+  every leg and through the MCP door, also when a recall raises and when the block-metadata
+  store or the index is a file that is not a database: a read connection and the retrieval
+  graph's connection now close when their first pragma fails
   (`tests/test_recall_releases_descriptors.py`, `tests/test_recall_store_close_pin.py`).
 
 ### Changed

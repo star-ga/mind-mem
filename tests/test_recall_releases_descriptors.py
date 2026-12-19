@@ -215,3 +215,34 @@ def test_the_close_adds_no_file_read_and_no_clock_read(tmp_path: Path, monkeypat
         _leak(m)
         leaked = measure()
     assert closed == leaked
+
+
+_GARBAGE = b"not a sqlite file" * 400
+
+
+def test_a_corrupt_block_metadata_store_leaves_no_descriptor_open(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    store = Path(ws) / ".mind-mem" / "block_meta.db"
+    store.parent.mkdir(exist_ok=True)
+    store.write_bytes(_GARBAGE)
+    first, last, replies = _run(ws, _core(ws))
+    assert last == first
+    assert all(json.loads(r) for r in replies)  # the reply is still served
+
+
+def test_a_corrupt_index_on_the_hybrid_leg_leaves_no_descriptor_open(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, "hybrid")
+    index = Path(ws) / ".mind-mem-index"
+    for name in ("recall.db-wal", "recall.db-shm"):
+        (index / name).unlink(missing_ok=True)
+    (index / "recall.db").write_bytes(_GARBAGE)
+    first, last, replies = _run(ws, _core(ws), calls=100)
+    assert last == first
+    assert all(json.loads(r) for r in replies)
+
+
+def test_recall_keeps_its_public_signature() -> None:
+    import inspect
+
+    params = list(inspect.signature(recall).parameters)
+    assert recall.__name__ == "recall" and params[:3] == ["workspace", "query", "limit"], params

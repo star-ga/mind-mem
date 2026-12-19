@@ -131,8 +131,12 @@ class ConnectionManager:
         with self._read_lock:
             self._reap_dead_owners_locked()
             conn = sqlite3.connect(self._db_path, check_same_thread=False)
-            self._apply_pragmas(conn, readonly=True)
-            conn.execute("PRAGMA query_only=ON")
+            try:  # a file that is not a database raises DatabaseError here: close it, it is not registered yet
+                self._apply_pragmas(conn, readonly=True)
+                conn.execute("PRAGMA query_only=ON")
+            except BaseException:
+                conn.close()
+                raise
             me = threading.current_thread()
             use_lock = threading.Lock()
             self._read_conns[me.ident or id(me)] = (me, conn, use_lock)

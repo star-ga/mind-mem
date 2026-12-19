@@ -24,6 +24,7 @@ from typing import Any
 
 from .observability import get_logger
 from .scoring_instant import resolve_scoring_instant
+from .sqlite_connect import connect_with_pragmas
 
 _log = get_logger("retrieval_graph")
 
@@ -104,10 +105,7 @@ def graph_db_path(workspace: str) -> str:
 def _connect(workspace: str) -> sqlite3.Connection:
     path = _db_path(workspace)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    conn = sqlite3.connect(path, timeout=5)
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
-    conn.execute("PRAGMA busy_timeout=3000")
+    conn = connect_with_pragmas(path, ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=3000"), timeout=5)  # closed on a failure
     conn.row_factory = sqlite3.Row
     return conn
 
