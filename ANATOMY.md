@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2043 | **Est. tokens:** ~5,700,431
-**Generated:** 2026-12-18 23:44 UTC
+**Files:** 2047 | **Est. tokens:** ~5,704,045
+**Generated:** 2026-12-19 19:29 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 986 | ~2,674,367 |
+| `tests/` | 990 | ~2,677,981 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1578,7 +1578,7 @@
 - `test_decrypt_file_audit_trail.py` (~1282 tok, large) — Regression test for the `decrypt_file` forensic audit trail
 - `test_dedup.py` (~5670 tok, huge) — Tests for dedup.py -- 4-layer deduplication filter."""
 - `test_dedup_vector.py` (~1087 tok, large) — Tests for vector-enhanced cosine dedup (Layer 2b)."""
-- `test_delete_receipt_fields.py` (~393 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `test_delete_receipt_fields.py` (~710 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dependency_audit_closure.py` (~1464 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_closure_doors.py` (~752 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_closure_examples.py` (~2759 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1610,6 +1610,7 @@
 - `test_edge_corroboration.py` (~3178 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_edge_grounded_answer.py` (~4967 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_edge_proposal_retry.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_edge_table_shapes.py` (~803 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_embedding_augmentation_probe.py` (~1683 tok, huge) — M1 — the embed-vs-store exposure, measured rather than assumed.
 - `test_embed_fallback_error_provenance.py` (~880 tok, large) — Fallback diagnostics must preserve genuine loader and encoder failures."""
 - `test_embed_last_resort_is_cache_only.py` (~1235 tok, large) — The last-resort embedding fallback must not perform an unbounded download.
@@ -1618,6 +1619,7 @@
 - `test_entity_discovery_fields.py` (~1031 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_discovery_store_rows.py` (~986 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_ingest.py` (~4122 tok, huge) — Tests for the entity_ingest module — extraction, filtering, signal generation."""
+- `test_entity_ingest_scan_sources.py` (~625 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_merge_claim_race.py` (~1069 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_merge_proposal_retry.py` (~510 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_observations.py` (~1974 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1638,9 +1640,11 @@
 - `test_erase_lineage_kinds_custody.py` (~926 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_log_and_allow_list.py` (~795 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_namespaced_corpora.py` (~2166 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_current_directory.py` (~1187 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_guards.py` (~876 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_schema_as_it_stands.py` (~1867 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_shape.py` (~471 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_workspace_names.py` (~682 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_primary_reads.py` (~757 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_reaches_derived_blocks.py` (~2523 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_read_back_every_corpus.py` (~1380 tok, large) — # Copyright 2026 STARGA, Inc.
