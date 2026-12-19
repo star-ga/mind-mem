@@ -5,12 +5,14 @@
 * L2: ``CHANGELOG.md`` is the index render of ``changelog/``.
 * L3: every fragment of ``changelog/unreleased/`` is well formed.
 * L4: every relative link of the indexes and the pages resolves.
+* L5: the CLI reference generator refuses a page over the limit and names the verb.
 
 Each gate has a control that must fail, so an empty scan cannot pass.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -20,6 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import changelog_layout as layout  # noqa: E402
+import gen_skill_cli_reference as cli_gen  # noqa: E402
 
 LIMIT = 400
 
@@ -27,6 +30,7 @@ LIMIT = 400
 FAMILIES: tuple[str, ...] = (
     "CHANGELOG.md",
     "changelog/**/*.md",
+    "skills/mind-mem/**/*.md",
 )
 
 #: The index files and pages whose relative links must resolve. The files of a
@@ -34,6 +38,8 @@ FAMILIES: tuple[str, ...] = (
 LINKED: tuple[str, ...] = (
     "CHANGELOG.md",
     "changelog/unreleased/*.md",
+    "skills/mind-mem/references/cli.md",
+    "skills/mind-mem/references/cli/*.md",
 )
 
 _LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
@@ -187,3 +193,32 @@ class TestLinks:
     def test_control_a_dead_link_is_red(self, tmp_path: Path) -> None:
         (tmp_path / "CHANGELOG.md").write_text("[ok](CHANGELOG.md) [gone](changelog/v0.md#x)\n", encoding="utf-8")
         assert _dead_links(tmp_path, ("CHANGELOG.md",)) == ["CHANGELOG.md:1: changelog/v0.md#x"]
+
+
+# --------------------------------------------------------------------------- L5
+
+
+class TestGeneratorLimit:
+    @staticmethod
+    def _parser(flags: int) -> argparse.ArgumentParser:
+        parser = argparse.ArgumentParser(prog="mm")
+        subs = parser.add_subparsers(dest="command")
+        subs.add_parser("small", help="a small verb").add_argument("--one")
+        big = subs.add_parser("bigverb", help="a verb with many flags")
+        for n in range(flags):
+            big.add_argument(f"--flag-{n}", help=f"flag {n}")
+        return parser
+
+    def test_a_small_synthetic_parser_renders(self) -> None:
+        rendered = cli_gen.render(self._parser(10))
+        assert {p.name for p in rendered} == {"cli.md", "small.md", "bigverb.md"}
+
+    def test_control_a_page_over_the_limit_names_the_verb(self) -> None:
+        with pytest.raises(ValueError, match="mm bigverb") as caught:
+            cli_gen.render(self._parser(LIMIT))
+        assert "over 400" in str(caught.value)
+
+    def test_the_real_render_is_under_the_limit(self) -> None:
+        rendered = cli_gen.render()
+        assert len(rendered) >= 50, "positive control: the render made almost no page"
+        assert max(len(text.splitlines()) for text in rendered.values()) <= LIMIT

@@ -252,6 +252,7 @@ mind_mem = ["py.typed", "_integrity_manifest.json", "*.mind", "*.pyx", "*.sh", "
 # agent's skills directory. tests/test_skill_manual.py pins the contents.
 "share/mind-mem/skills/mind-mem" = ["skills/mind-mem/SKILL.md"]
 "share/mind-mem/skills/mind-mem/references" = ["skills/mind-mem/references/*.md"]
+"share/mind-mem/skills/mind-mem/references/cli" = ["skills/mind-mem/references/cli/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
