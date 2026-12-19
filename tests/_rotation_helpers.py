@@ -25,6 +25,10 @@ _ROTATE = textwrap.dedent(
     kind, _, suffix = point.partition(":")
 
     def replace(src, dst):
+        if kind == "raise" and str(src).endswith(".rotate.tmp"):
+            swaps[0] += 1
+            if swaps[0] == after:
+                raise OSError("injected failure at a swap")
         real_replace(src, dst)
         if kind == "swap" and str(src).endswith(".rotate.tmp"):
             swaps[0] += 1
@@ -113,7 +117,7 @@ def _child(code: str, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def rotate(ws: Path, old: str, new: str, paths: list[str], point: str = "none", after: int = 0) -> subprocess.CompletedProcess[str]:
-    """Rotate in a child; with point "swap" it stops dead after that many phase-3 swaps."""
+    """Rotate in a child; with point "swap" it stops dead after that many phase-3 swaps, with "raise" the swap numbered *after* raises."""
     return _child(_ROTATE, str(ws), old, new, point, str(after), json.dumps(paths))
 
 

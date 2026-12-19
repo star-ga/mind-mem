@@ -132,7 +132,7 @@ def _record_sealed(workspace: str, sealed: list[str]) -> None:
         with conn:
             for rel in sealed:
                 _update_file_state(conn, workspace, rel)
-            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (sealed_index.SEALED_COUNT_KEY, str(len(sealed))))
+            sealed_index.store_count(conn, workspace, len(sealed))
     finally:
         conn.close()
 

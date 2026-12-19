@@ -27,8 +27,11 @@ the rotation starts new, so after that point the outgoing passphrase is the
 new one.
 
 The files of sealed lines are locked from the first read to the last swap and
-until the manager holds the new key, so a line appended in that window is
-sealed under the key the rotation leaves.
+until the manager holds the new key, so a line that the rotating manager
+appends in that window is sealed under the key the rotation leaves. A manager
+made before the rotation, in this process or another, still holds the outgoing
+key: a line it appends after the rotation opens under no passphrase, and the
+next rotation stops at that line. That case is not covered yet.
 """
 
 from __future__ import annotations
@@ -189,9 +192,11 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
     salt, keys, resumed, stale = _incoming(em, new_passphrase)
     callers = _unique(file_paths)
     line_files = sorted(os.path.realpath(os.path.join(em.workspace, rel)) for rel in SEALED_LINE_FILES)
+    if set(callers) & set(line_files):
+        raise ValueError("key rotation refused: the sealed graph record is re-sealed line by line; leave it out of the file list")
     temps: dict[str, str] = {}
     swapped = 0
-    created_pending = False
+    created_pending = created_previous = False
     with contextlib.ExitStack() as held:
         for path in line_files:
             if os.path.isdir(os.path.dirname(path)):
@@ -213,6 +218,7 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
             # Phase 2: stage, keep the outgoing salt, write the pending salt.
             temps = _write_staged(staged)
             if salt != em._salt:
+                created_previous = not os.path.exists(os.path.join(keys_dir, "salt.previous"))
                 _write_key_material(os.path.join(keys_dir, "salt.previous"), em._salt)
             if not resumed:
                 _write_key_material(os.path.join(keys_dir, _PENDING), salt + _check_value(keys))
@@ -235,6 +241,8 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
                         os.remove(tmp)
             if swapped == 0 and created_pending:
                 _discard_previous_salt(keys_dir, _PENDING)
+                if created_previous:
+                    _discard_previous_salt(keys_dir)
                 raise
             if swapped or resumed:
                 raise RuntimeError("key rotation stopped part way: run the rotation again with the same new passphrase") from exc
@@ -243,7 +251,7 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
         em._salt, em._passphrase = salt, new_passphrase
         em._key = _pbkdf2(new_passphrase, salt)
         em._mac_key, em._enc_key = keys
-    _log.info("key_rotation_complete", files=callers_staged, sealed_lines=lines, resumed=resumed)
+    _log.info("key_rotation_complete", files=callers_staged, line_files=len(line_staged), sealed_lines=lines, resumed=resumed)
     metrics.inc("key_rotations")
     return callers_staged
 

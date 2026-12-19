@@ -6,12 +6,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
-- Key rotation keeps every sealed item readable. `rotate_key` now also re-seals each line of
+- Key rotation re-seals the sealed graph record too. `rotate_key` now also re-seals each line of
   `memory/graph_sealed_rows.jsonl`, and refuses before any change when a file under the
   workspace holds sealed data that the rotation was not given. A rotation that stops part way
   leaves each item readable with the old or the new passphrase, binds the new passphrase so a
   third one is refused, and a second run with the same new passphrase finishes it
-  (`tests/test_sealed_rotation.py`, `tests/test_sealed_rotation_guard.py`). Graph entities
+  (`tests/test_sealed_rotation.py`, `tests/test_sealed_rotation_guard.py`,
+  `tests/test_rotation_review_fixes.py`). A line that a manager made before the rotation
+  appends after it is not covered yet: it opens under no passphrase. Graph entities
   named only by a moved edge proposal now move with it at sealing
   (`tests/test_sealed_graph_entities.py`).
 - Sealed corpus files stay out of the recall index. The builder writes no row
@@ -150,7 +152,7 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
-- fix: `encrypt_workspace` moves the knowledge-graph rows of a corpus file (its edges, its staged edge proposals, and each entity that only they name, with its aliases) into one sealed line of `memory/graph_sealed_rows.jsonl` before it seals the file, then drops the bytes those rows left in the graph file and its WAL; the graph keeps no text of a sealed file, one read function gives each moved row back with the passphrase and refuses without it, a reviewed edge is never lost, and a failure leaves the file plain (`tests/test_sealed_graph_rows.py`)
+- fix: `encrypt_workspace` moves the knowledge-graph rows of a corpus file (its edges, its staged edge proposals, and each entity that only they name, with its aliases) into one sealed line of `memory/graph_sealed_rows.jsonl` before it seals the file, then drops the bytes those rows left in the graph file and its WAL; the graph keeps no text of a sealed file, one read function gives each moved row back with the passphrase and refuses without it, a reviewed edge is never lost at sealing, and a failure leaves the file plain (`tests/test_sealed_graph_rows.py`)
 - fix: `encrypt_workspace` removes what the recall index and the vector index hold of a corpus file, and the bytes those rows held, before it seals the file, then repeats the removal for every file that is already sealed, so a workspace indexed plain (or sealed by an earlier release) keeps no plaintext in a derived store; a removal that fails leaves the file plain and counts it as failed, and the index tracks each sealed file by the hash of its ciphertext (`tests/test_sealed_at_rest_purge.py`)
 - fix: a read of a sealed corpus file writes no plaintext copy to the temp directory: the encrypted store decrypts and parses the bytes in memory under the corpus path, so the blocks equal those of the plain file and a process that dies inside the parse leaves no file (`tests/test_sealed_read_in_memory.py`)
 - fix: `GET /v1/block/{id}` takes the `namespace` query selector of the MCP `get_block` tool, so a shared, agent or declared custom block is reachable over REST by a caller its ACL allows (`tests/test_m2_deployment_matrix.py`)
