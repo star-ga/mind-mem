@@ -2159,8 +2159,7 @@ class TestServedLedgerDefault:
         )
 
     def test_the_probe_can_see_the_off_case(self, tmp_path: Path) -> None:
-        """Positive control: a probe that always answered True would make
-        every assertion here vacuous."""
+        """Positive control: a probe that always answered True would make every assertion here vacuous."""
         from mind_mem.served_ledger import ledger_enabled
 
         (tmp_path / "mind-mem.json").write_text('{"served_ledger": {"enabled": false}}', encoding="utf-8")
@@ -2169,7 +2168,8 @@ class TestServedLedgerDefault:
     def test_the_configuration_table_cell_matches_the_function(self, tmp_path: Path) -> None:
         rows = [
             line
-            for line in (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8").splitlines()
+            for page in [ROOT / "docs" / "configuration.md", *(ROOT / "docs" / "configuration").glob("*.md")]
+            for line in page.read_text(encoding="utf-8").splitlines()
             if line.startswith("| `served_ledger.enabled`")
         ]
         assert len(rows) == 1, f"expected exactly one config row for served_ledger.enabled, found {len(rows)}"

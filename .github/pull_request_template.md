@@ -11,5 +11,5 @@ Brief description of changes.
 
 ## Checklist
 - [ ] Documentation updated (if applicable)
-- [ ] CHANGELOG.md updated (if user-facing)
+- [ ] One fragment added under `changelog/unreleased/` (if user-facing)
 - [ ] No breaking changes (or documented in migration guide)

@@ -356,8 +356,8 @@ _CHANGELOG_ENTRY_RE = re.compile(r"^## ([0-9][^ \n]*) \((\d{4}-\d{2}-\d{2})\)", 
 
 
 def _harvest_changelog() -> Iterator[dict]:
-    path = REPO / "CHANGELOG.md"
-    text = path.read_text(encoding="utf-8")
+    __import__("sys").path.insert(0, str(REPO / "scripts"))  # changelog_layout: the one order rule
+    text = __import__("changelog_layout").history_text(REPO)
     matches = list(_CHANGELOG_ENTRY_RE.finditer(text))
     for i, m in enumerate(matches):
         version, date = m.group(1), m.group(2)

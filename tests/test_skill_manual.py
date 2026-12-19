@@ -5,8 +5,8 @@ An agent follows a skill file literally, so a documented command that no
 longer exists is worse than no documentation: the agent runs it, fails, and
 has nothing else to go on. These tests pin the manual to the code:
 
-* ``references/cli.md`` is generated from ``mm_cli.build_parser()`` and must
-  match a fresh render byte for byte.
+* ``references/cli.md`` and ``references/cli/<verb>.md`` are generated from
+  ``mm_cli.build_parser()``: each path and the set of paths match a fresh render.
 * every leaf command has an example, and every example parses.
 * every ``mm ...`` line in any fenced shell block of any skill file parses
   with the real parser -- subcommand AND flags.
@@ -47,7 +47,7 @@ _FENCE_RE = re.compile(r"```(?:bash|sh|shell)\n(.*?)```", re.DOTALL)
 
 
 def _skill_files() -> list[Path]:
-    return [SKILL_MD, *sorted(REF_DIR.glob("*.md"))]
+    return [SKILL_MD, *sorted(REF_DIR.rglob("*.md"))]
 
 
 def _parses(argv: list[str]) -> tuple[bool, str]:
@@ -108,11 +108,12 @@ class TestGeneratedCliReference:
         assert any(path == "recall" for path, _, _ in leaves)
         assert any(path == "skill install" for path, _, _ in leaves)
 
-    def test_committed_cli_md_matches_the_parser(self) -> None:
-        committed = (REF_DIR / "cli.md").read_text(encoding="utf-8")
-        assert committed == gen.render(), (
-            "skills/mind-mem/references/cli.md has drifted from mm_cli.build_parser(). Run: python3 scripts/gen_skill_cli_reference.py"
-        )
+    def test_committed_pages_match_the_parser(self) -> None:
+        rendered = gen.render()
+        assert gen.OUT in rendered and len(rendered) >= 50, "positive control: the render made almost no page"
+        assert set(gen.PAGES.glob("*.md")) == set(rendered) - {gen.OUT}, "a page file no verb renders, or a missing page"
+        drift = gen.stale(rendered)
+        assert not drift, f"CLI reference drifted from mm_cli.build_parser(): {drift}. Run: python3 scripts/gen_skill_cli_reference.py"
 
     def test_every_leaf_command_has_an_example(self) -> None:
         leaves = {path for path, _, _ in gen.leaf_commands()}
@@ -147,6 +148,7 @@ class TestHandWrittenManual:
         assert len(lines) >= 25, f"positive control: only {len(lines)} documented mm lines found"
         assert any(line.startswith("mm recall") for _, line, fenced in lines if fenced)
         assert any(not fenced for _, _, fenced in lines), "positive control: no inline spans scanned"
+        assert any(path.parent.name == "cli" for path, _, _ in lines), "positive control: no cli/ page scanned"
 
     def test_scanner_rejects_an_invented_command_and_flag(self) -> None:
         """Mutation control: the parse check must fail on things that do not exist."""
@@ -247,7 +249,9 @@ class TestTableOfContents:
         assert {"install.md", "cli.md", "configuration.md", "troubleshooting.md", "mcp-vs-cli.md", "faq.md"} <= refs
         toc = SKILL_MD.read_text(encoding="utf-8")
         unlinked = sorted(r for r in refs if f"references/{r}" not in toc)
-        assert not unlinked, f"reference files the table of contents never links: {unlinked}"
+        index = (REF_DIR / "cli.md").read_text(encoding="utf-8")
+        unlinked += sorted(p.name for p in (REF_DIR / "cli").glob("*.md") if f"](cli/{p.name})" not in index)
+        assert not unlinked, f"reference files the table of contents or cli.md never links: {unlinked}"
         for path in _skill_files():
             for target in re.findall(r"\]\(([^)#\s]+\.md)(?:#[^)]*)?\)", path.read_text(encoding="utf-8")):
                 if target.startswith("http"):
@@ -258,6 +262,7 @@ class TestTableOfContents:
         pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         assert '"share/mind-mem/skills/mind-mem" = ["skills/mind-mem/SKILL.md"]' in pyproject
         assert '"share/mind-mem/skills/mind-mem/references" = ["skills/mind-mem/references/*.md"]' in pyproject
+        assert '"share/mind-mem/skills/mind-mem/references/cli" = ["skills/mind-mem/references/cli/*.md"]' in pyproject
 
 
 # ---------------------------------------------------------------------------
@@ -284,6 +289,7 @@ class TestSkillInstall:
         dest = tmp_path / "mind-mem"
         assert (dest / "SKILL.md").read_bytes() == SKILL_MD.read_bytes()
         assert (dest / "references" / "cli.md").is_file()
+        assert (dest / "references" / "cli" / "recall.md").is_file(), "a cli/ page was not installed"
         assert sorted(first["files"]) == sorted(str(p.relative_to(SKILL_DIR)) for p in SKILL_DIR.rglob("*.md"))
 
         assert install_skill(tmp_path)["status"] == "up_to_date"

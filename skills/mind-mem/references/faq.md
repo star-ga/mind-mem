@@ -49,7 +49,7 @@ notes with `mm send` and read them with `mm inbox`.
 note directory; other `--from` formats read other note trees or JSON dumps.
 Run it again without `--dry-run` to stage it.
 Imported blocks are quarantined until released through review. The
-supported formats are listed under `mm import` in [cli.md](cli.md).
+supported formats are listed under `mm import` in [cli/import.md](cli/import.md).
 
 ### How do I back up or move a workspace?
 

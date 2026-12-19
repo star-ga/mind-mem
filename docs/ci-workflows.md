@@ -18,7 +18,7 @@ or dropped fails this page instead of silently outdating it.
 | CI | `ci.yml` | push to `main`, PR to `main` | Lint, format check, typecheck, and the full OS × Python test matrix |
 | CodeQL | `codeql.yml` | push to `main`, PR, weekly (Mon 04:00 UTC) | Static analysis |
 | Dependency Review | `dependency-review.yml` | PR | Checks dependency security on incoming changes |
-| Docs | `docs.yml` | push to `main` / PR touching `docs/**`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`; manual | Documentation validation |
+| Docs | `docs.yml` | push to `main` / PR touching `docs/**`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `changelog/**`; manual | Documentation validation |
 | Label Sync | `label-sync.yml` | push to `main` touching `.github/labels.yml`; manual | Syncs repo labels from the checked-in definition |
 | pr-review | `pr-review.yml` | PR opened, synchronized, reopened or edited (same-repo branches only; Dependabot skipped) | Posts an automated review comment and fails if the diff, new file names, commit messages, title or body carry private or attribution text; fails closed when the leak list is unavailable |
 | Public-text gates | `public-text-gates.yml` | push to `main`, PR to `main` | Runs `scripts/public_text_gates.py` over every tracked text file; a push to the home repository fails when the private-name list secret is missing |
