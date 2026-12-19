@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2020 | **Est. tokens:** ~5,695,759
-**Generated:** 2026-12-19 20:28 UTC
+**Files:** 2020 | **Est. tokens:** ~5,695,783
+**Generated:** 2026-12-19 20:52 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 964 | ~2,672,309 |
+| `tests/` | 964 | ~2,672,333 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2078,7 +2078,7 @@
 - `test_remote_vector_admission.py` (~2441 tok, huge) — Remote vector hits must be checked against the current corpus authority."""
 - `test_replay_check.py` (~4122 tok, huge) — Replay — does the ledger corroborate what one recall attestation claims?
 - `test_replica_read_after_write.py` (~6313 tok, huge) — Read-after-write on a replicated block store whose replica is behind the primary (fakes, no Postgres).
-- `test_repo_root_artifact_guard.py` (~623 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_repo_root_artifact_guard.py` (~647 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_repo_task_generation.py` (~3390 tok, huge) — Tests for the real-repo A/B task generator.
 - `test_repo_task_mining_exclusion_scope.py` (~1303 tok, large) — The shared-service pre-exclusion must scan everything the harness executes.
 - `test_repo_task_repeats_floor.py` (~1012 tok, large) — ``repeats`` below two silently deleted the determinism guarantee.

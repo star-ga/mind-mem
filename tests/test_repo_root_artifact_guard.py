@@ -50,6 +50,7 @@ def _run(tmp_path: Path, body: str) -> subprocess.CompletedProcess[str]:
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=240,
         check=False,
     )
@@ -69,7 +70,13 @@ def test_control_a_clean_run_passes(tmp_path) -> None:
 
 def test_the_repo_ignores_a_key_folder() -> None:
     probe = subprocess.run(
-        ["git", "check-ignore", "-q", ".mind-mem-keys/salt"], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False
+        ["git", "check-ignore", "-q", ".mind-mem-keys/salt"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
     )
     if probe.returncode == 128:  # not a git checkout (an sdist): nothing to ignore
         return
