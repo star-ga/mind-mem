@@ -11,3 +11,7 @@
   `scripts/gen_skill_cli_reference.py` writes every page, refuses a page over
   400 lines with the name of the verb, and `--check` also fails on a page that
   no verb renders. The wheel ships the `cli/` folder.
+- `docs/cli-reference.md` keeps its intro, the generated verb index and the
+  global options, and links five pages under `docs/cli/`. Each other section
+  moved whole to a page by `scripts/split_doc_pages.py`; only relative link
+  targets changed, so that they still point at the same files.

@@ -31,6 +31,8 @@ FAMILIES: tuple[str, ...] = (
     "CHANGELOG.md",
     "changelog/**/*.md",
     "skills/mind-mem/**/*.md",
+    "docs/cli-reference.md",
+    "docs/cli/*.md",
 )
 
 #: The index files and pages whose relative links must resolve. The files of a
@@ -40,6 +42,8 @@ LINKED: tuple[str, ...] = (
     "changelog/unreleased/*.md",
     "skills/mind-mem/references/cli.md",
     "skills/mind-mem/references/cli/*.md",
+    "docs/cli-reference.md",
+    "docs/cli/*.md",
 )
 
 _LINK_RE = re.compile(r"\]\(([^)\s]+)\)")

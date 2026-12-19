@@ -208,7 +208,7 @@ def test_the_door_is_documented() -> None:
     plan = (REPO_ROOT / "docs" / "plans" / "RESTORE-44-WIRING-PLAN.md").read_text(encoding="utf-8")
     assert "mind-mem-bootstrap" in plan
 
-    cli = (REPO_ROOT / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+    cli = (REPO_ROOT / "docs" / "cli" / "bootstrap.md").read_text(encoding="utf-8")
     assert "mind-mem-bootstrap" in cli, "the console script has no user-facing documentation"
     # The two facts an operator must not have to discover by experiment.
     assert f'"{FLAG}"' in cli, "the docs do not name the flag that turns the door on"
