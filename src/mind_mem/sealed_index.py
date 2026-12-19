@@ -27,6 +27,11 @@ from .encryption import has_magic
 
 #: ``meta`` key that holds the count of sealed corpus files at the last build.
 SEALED_COUNT_KEY = "sealed_files"
+#: Present while a build may have stored a count above 0. Written before such a
+#: count is stored; removed only by a build whose count follows a stored 0, so a
+#: rolled-back build never leaves a count above 0 with no marker. With no marker,
+#: a query reads no count and opens nothing for it.
+MARKER_REL = os.path.join(".mind-mem-index", "sealed_files")
 
 # Longest ciphertext magic is 6 bytes; read a little more so a future magic
 # of up to 16 bytes is still seen.
@@ -131,8 +136,23 @@ def purge_sealed(conn: sqlite3.Connection, workspace: str, rows: Iterable[tuple[
     sealed = sorted({rel for _label, rel in rows if is_sealed(os.path.join(root, *rel.split("/")))})
     for rel in sealed:
         purge_file(conn, rel)
-    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SEALED_COUNT_KEY, str(len(sealed))))
-    return len(sealed)
+    return store_count(conn, root, len(sealed))
+
+
+def store_count(conn: sqlite3.Connection, workspace: str, n: int) -> int:
+    """Store *n* as the sealed count in ``meta`` and keep the marker beside the index in step; return *n*.
+
+    The one writer of the count. The marker is written before a count above 0
+    is stored and removed only when the count it follows is also 0.
+    """
+    marker = os.path.join(os.path.abspath(workspace), MARKER_REL)
+    if n:
+        with open(marker, "a", encoding="utf-8"):
+            pass
+    elif stored_count(conn) == 0 and os.path.exists(marker):
+        os.remove(marker)
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SEALED_COUNT_KEY, str(n)))
+    return n
 
 
 def stored_count(conn: sqlite3.Connection) -> int:
@@ -160,11 +180,12 @@ def leg_not_covered(leg: str, n: int) -> str:
 def index_sealed_count(workspace: str) -> int:
     """The sealed count stored by the last build of *workspace*'s index; 0 with no index.
 
-    Opens ``recall.db`` read-only and reads one ``meta`` row. With no index
-    file nothing is opened.
+    Opens ``recall.db`` read-only and reads one ``meta`` row, only while the
+    marker beside the index is present. With no index or no marker nothing is opened.
     """
-    path = os.path.join(os.path.abspath(workspace), ".mind-mem-index", "recall.db")
-    if not os.path.isfile(path):
+    root = os.path.abspath(workspace)
+    path = os.path.join(root, ".mind-mem-index", "recall.db")
+    if not os.path.isfile(path) or not os.path.isfile(os.path.join(root, MARKER_REL)):
         return 0
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -198,6 +219,7 @@ def hybrid_warnings(n: int, config: dict[str, Any] | None) -> list[str]:
 __all__ = [
     "SCAN_SERVED",
     "SEALED_COUNT_KEY",
+    "store_count",
     "drop_sealed_sources",
     "hybrid_warnings",
     "index_sealed_count",

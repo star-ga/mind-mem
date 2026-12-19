@@ -145,8 +145,9 @@ def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tup
     """Append one line that holds the moved rows sealed to *record_rel*, and flush it to disk.
 
     The rows are sealed under the file's lock, which a passphrase rotation holds
-    from its first read to its last swap, so a line appended in that window is
-    sealed under the key that the rotation leaves.
+    from its first read to its last swap. *em* seals with the key it holds: a
+    manager made before a rotation still holds the outgoing key, so a line it
+    appends after the rotation opens under no passphrase (not covered yet).
     """
     from .mind_filelock import FileLock
 
@@ -282,9 +283,8 @@ def reseal_lines(data: bytes, label: str, open_old: Any, open_new: Any, seal_new
     lines = data.splitlines(keepends=True)
     out, resealed = [], 0
     for n, raw in enumerate(lines, start=1):
-        sealed = sealed_entry(raw)
-        torn = n == len(lines) and not raw.endswith(b"\n")
-        if sealed is None or torn:
+        sealed = sealed_entry(raw)  # None for a plain line and for a torn last line, which does not parse
+        if sealed is None:
             out.append(raw)
             continue
         line = json.loads(raw)
