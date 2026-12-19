@@ -39,11 +39,20 @@ def closes_call_stores(fn: _F) -> _F:
     return wrapper  # type: ignore[return-value]
 
 
-def close_with_call(store: _S) -> _S:
-    """Close *store* when the call that is running returns; refuse outside such a call."""
+def _running_call() -> contextlib.ExitStack:
     stack = _CALL.get()
     if stack is None:
         raise RuntimeError("a call store was opened outside a call that closes it")
+    return stack
+
+
+def close_with_call(store: _S) -> _S:
+    """Close *store* when the call that is running returns; outside such a call, close it now and refuse."""
+    try:
+        stack = _running_call()
+    except RuntimeError:
+        store.close()  # type: ignore[attr-defined]
+        raise
     stack.callback(store.close)  # type: ignore[attr-defined]
     return store
 
@@ -60,6 +69,7 @@ def open_block_meta(workspace: str, manager: Callable[[str], Any], log: Any) -> 
     directory to DIRS fixes NEW workspaces only; creating it here is what
     reaches the existing ones.
     """
+    _running_call()  # a wiring error raises here, before any store is built, and is not logged as an init failure
     try:
         meta_db = os.path.join(workspace, ".mind-mem", "block_meta.db")
         os.makedirs(os.path.dirname(meta_db), mode=0o700, exist_ok=True)
