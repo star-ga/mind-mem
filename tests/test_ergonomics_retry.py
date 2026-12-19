@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
 import json
 import os
 from pathlib import Path
@@ -107,7 +108,16 @@ def test_a_malformed_operation_id_is_refused(ws: str) -> None:
     assert tree_digest(ws) == before
 
 
-def test_off_operation_id_is_refused_and_a_plain_call_is_unchanged(ws: str, tmp_path: Path) -> None:
+class _FrozenClock(datetime.datetime):
+    """``now()`` at one instant, so two workspaces stamp the same ``Captured:`` second."""
+
+    @classmethod
+    def now(cls, tz=None):  # type: ignore[override]
+        return cls(2026, 12, 1, 12, 0, 0, tzinfo=tz) if tz else cls(2026, 12, 1, 12, 0, 0)
+
+
+def test_off_operation_id_is_refused_and_a_plain_call_is_unchanged(ws: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(datetime, "datetime", _FrozenClock)
     set_flag(ws, False)
     with pytest.raises(Exception, match="operation_id"):
         _call(ws, "propose_update", {**ARGS, "operation_id": "op-5"})
