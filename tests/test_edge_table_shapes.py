@@ -69,6 +69,7 @@ def test_the_walk_closes_the_edge_database_it_opened(tmp_path: Path) -> None:
         [("D-20260101-922", "D-20260101-921", EDGE_KIND)],
         "INSERT INTO co_retrieval (mem1_id, mem2_id, kind) VALUES (?, ?, ?)",
     )
+    gc.collect()  # connections that earlier tests left for the collector are not the walk's
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         assert derivation_closure(ws, ["D-20260101-921"], []) == {"D-20260101-922": RELATION_EDGE}
