@@ -27,20 +27,21 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
-- Agent-facing ergonomics behind `v4.agent_ergonomics` (off by default):
-  MCP tool hints derived from the ACL table, an optional `operation_id` that
-  makes `propose_update`, `propose_slot_update` and `propose_edge` safe to
-  retry, sighting counts instead of duplicate proposals, `ReviewAfter:` dates
-  listed by `mm review` as "re-verify", `memory://` URIs with a
-  `build_context` tool and a `uri` on recall rows, `mm inline` for
-  `- relation [[Target]]` lines, a read-only `mm tui`, `mm sync export|import`
-  chunk files and `mm export --markdown DIR`. With the switch off every door
-  answers as before: `tools/list` does not list `build_context` and a call to
-  it answers as an unknown tool. Concurrent calls that carry an `operation_id` wait
-  their turn without blocking the server's event loop. `mm sync import` refuses a chunk
+- Agent-facing ergonomics behind `v4.agent_ergonomics` (off by default): MCP
+  tool hints derived from the ACL table, an optional `operation_id` that makes
+  `propose_update`, `propose_slot_update` and `propose_edge` safe to retry,
+  sighting counts instead of duplicate proposals, `ReviewAfter:` dates listed by
+  `mm review` as "re-verify", `memory://` URIs with a `build_context` tool and a
+  `uri` on recall rows, `mm inline` for `- relation [[Target]]` lines, a
+  read-only `mm tui`, `mm sync export|import` chunk files and `mm export
+  --markdown DIR`. With the switch off every door answers as before:
+  `tools/list` does not list `build_context` and a call to it answers as an
+  unknown tool. Concurrent calls that carry an `operation_id` wait their turn
+  without blocking the server's event loop. `mm sync import` refuses a chunk
   that is over 1 MiB, not UTF-8 JSON or not a record of the expected shape with
-  one error line and exit code 3, before anything is staged. Every `build_context` bundle is recorded as one
-  served-set row with its ids in order, and the bundle names the row. See `docs/configuration.md`
+  one error line and exit code 3, before anything is staged. Every
+  `build_context` bundle is recorded as one served-set row with its ids in
+  order, and the bundle names the row. See `docs/agent-ergonomics.md`
   (`tests/test_ergonomics_*.py`).
 - Package surface gate (`scripts/package_surface.py`): the release job builds
   the sdist and the wheel and fails when their entry points, MCP tools,

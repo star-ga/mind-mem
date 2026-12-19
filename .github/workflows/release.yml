@@ -291,9 +291,7 @@ jobs:
         run: python scripts/check_built_integrity.py --dist dist --source-root src
 
       - name: Package surface gate
-        # The built wheel and sdist must match security/package-surface.json:
-        # entry points, MCP tools, dependencies, install hooks, network hosts,
-        # subprocess targets, dynamic exec, encoded blobs and vendored files.
+        # The built wheel and sdist must match security/package-surface.json.
         run: python scripts/package_surface.py --check --dist dist
 
       - name: Upload dist artifacts
@@ -469,28 +467,17 @@ jobs:
           print("SBOM is bound to the downloaded signed wheel")
           PY
 
-      - name: Write the release checksum file
-        # dist/SHA256SUMS lists every file attached below (wheel, sdist, their
-        # signature bundles and the SBOM); `sha256sum -c SHA256SUMS` checks a
-        # download. The SBOM moves into dist/ so one glob attaches everything.
-        run: |
-          mv sbom.cdx.json dist/sbom.cdx.json
-          python3 scripts/release_checksums.py --write dist
-          python3 scripts/release_checksums.py --verify dist
+      - name: Write dist/SHA256SUMS over every attached file (the SBOM joins dist/ so one glob attaches all)
+        run: mv sbom.cdx.json dist/ && python3 scripts/release_checksums.py --write dist && python3 scripts/release_checksums.py --verify dist
 
       - name: Create GitHub Release
-        # v3.7.0 M9: dropped ``libmindmem.so`` from the file list. The
-        # MIND kernel is built by ``mindc`` (STARGA's internal toolchain)
-        # which isn't reproducible on a public GitHub-hosted runner; the
-        # release was silently omitting the artifact because no build
-        # step produced it. Pure-Python fallback in ``mind_ffi`` returns
-        # bit-identical results within f32 epsilon (see README §"MIND
-        # kernel not loading"), so the release no longer pretends to
-        # ship a precompiled native artifact. Operators who want the
-        # perf path compile from source per ``mind/README.md``.
-        # ``fail_on_unmatched_files`` is set so a future drift between
-        # the file glob and the upload artifacts gates the release
-        # rather than passing silently.
+        # v3.7.0 M9: no ``libmindmem.so`` in the file list. The MIND kernel is built by
+        # ``mindc`` (STARGA's internal toolchain), which a public GitHub-hosted runner
+        # cannot reproduce, and no build step produced it, so it was silently omitted.
+        # The pure-Python fallback in ``mind_ffi`` matches within f32 epsilon (README
+        # §"MIND kernel not loading"); the perf path is compiled from source per
+        # ``mind/README.md``. ``fail_on_unmatched_files`` gates any drift between the
+        # file glob and the uploads instead of passing silently.
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           name: "mind-mem v${{ steps.version.outputs.version }}"
@@ -498,8 +485,7 @@ jobs:
           draft: false
           prerelease: ${{ contains(github.ref, 'beta') || contains(github.ref, 'rc') }}
           fail_on_unmatched_files: true
-          files: |
-            dist/*
+          files: dist/*
 
   # ── Post-publish proof: install the released version from the index ──────────
   # (h) Every gate above this line reasons about the tree, the tag or the API.

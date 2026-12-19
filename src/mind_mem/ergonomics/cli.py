@@ -13,6 +13,8 @@ from .flag import DISABLED, enabled
 
 EXIT_DISABLED = 2
 EXIT_REFUSED = 3
+#: The layer tag on the parsers and options this module adds.
+LAYER = "agent_ergonomics"
 
 
 def _workspace() -> str:
@@ -93,13 +95,15 @@ def add_parsers(sub: Any) -> None:
     p_inline = sub.add_parser("inline", help="Stage edge proposals for '- relation [[Target]]' lines in block bodies or vault notes.")
     p_inline.add_argument("--vault", default="", metavar="DIR", help="Read the Markdown notes under DIR instead of the block bodies.")
     p_inline.set_defaults(func=_gated(_inline))
+    for parser in (p_tui, p_sync, p_inline):
+        parser.mind_mem_layer = LAYER  # type: ignore[attr-defined]  # the generated reference files them apart
 
     p_export = sub.choices.get("export")
     if p_export is None:
         return
     p_export.add_argument(
         "--markdown", default="", metavar="DIR", action=_MarkdownView, help="Write a read-only Markdown view of the admitted corpus."
-    )
+    ).mind_mem_layer = LAYER  # type: ignore[attr-defined]
 
 
 class _MarkdownView(argparse.Action):

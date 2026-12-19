@@ -114,6 +114,16 @@ class TestGeneratedCliReference:
             "skills/mind-mem/references/cli.md has drifted from mm_cli.build_parser(). Run: python3 scripts/gen_skill_cli_reference.py"
         )
 
+    def test_committed_layer_pages_match_the_parser(self) -> None:
+        for layer, page in gen.LAYER_PAGES.items():
+            assert page.read_text(encoding="utf-8") == gen.render(layer), f"{page.name} has drifted; run the generator"
+        assert "--markdown" not in gen.render() and "## mm tui" not in gen.render() and "## mm tui" in gen.render("agent_ergonomics")
+
+    @pytest.mark.parametrize("key", sorted(gen.LAYER_EXAMPLES))
+    def test_layer_example_parses(self, key: str) -> None:
+        ok, err = _parses(_mm_argv(gen.LAYER_EXAMPLES[key]))
+        assert ok, f"example for 'mm {key}' does not parse: {err}"
+
     def test_every_leaf_command_has_an_example(self) -> None:
         leaves = {path for path, _, _ in gen.leaf_commands()}
         missing = sorted(leaves - set(gen.EXAMPLES))
