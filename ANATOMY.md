@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1986 | **Est. tokens:** ~5,622,992
-**Generated:** 2026-12-19 20:30 UTC
+**Files:** 1988 | **Est. tokens:** ~5,626,045
+**Generated:** 2026-12-19 20:37 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 309 | ~1,219,987 |
+| `src/mind_mem/` | 310 | ~1,220,727 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 931 | ~2,606,020 |
+| `tests/` | 932 | ~2,608,333 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -844,8 +844,9 @@
 ### `src/mind_mem/`
 
 - `block_cas.py` (~3566 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `block_create.py` (~4591 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `block_create.py` (~4593 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `block_lineage.py` (~6190 tok, huge) — Typed block-lineage edges + bounded BFS reader (v3.11.0+, Pattern 3).
+- `block_line_probe.py` (~801 tok, large) — Does the block parser read a line of a field value as structure? Asked of the parser itself.
 - `block_lookup.py` (~920 tok, large) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `block_maturity.py` (~3317 tok, huge) — Block maturity metric — consolidation gate (Group H, v4.0.x).
 - `block_metadata.py` (~5685 tok, huge) — mind-mem A-MEM — auto-evolving block metadata.
@@ -854,7 +855,7 @@
 - `block_store_encrypted.py` (~5828 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `block_store_postgres.py` (~22255 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
 - `block_store_postgres_replica.py` (~3607 tok, huge) — v3.2.0 — read-replica routing for PostgresBlockStore.
-- `block_store.py` (~16838 tok, huge) — BlockStore abstraction — decouples block access from storage format.
+- `block_store.py` (~16775 tok, huge) — BlockStore abstraction — decouples block access from storage format.
 - `bootstrap_corpus.py` (~4071 tok, huge) — mind-mem Bootstrap Corpus — one-time backfill from existing knowledge sources.
 - `boundary_witness.py` (~3878 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `calibration.py` (~8306 tok, huge) — Calibration feedback loop — track retrieval quality and adjust block ranking.
@@ -1644,6 +1645,7 @@
 - `test_feedback_success_bench.py` (~1129 tok, large) — Regression gate for benchmarks/feedback_success_bench.py (Group I item 3).
 - `test_field_audit.py` (~1399 tok, large) — Tests for mind-mem per-field mutation audit (field_audit.py)."""
 - `test_field_extraction.py` (~201 tok, medium) — Tests for field token extraction."""
+- `test_field_value_escape.py` (~2313 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_filelock.py` (~7529 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.

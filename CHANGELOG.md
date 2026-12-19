@@ -4,6 +4,31 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- A child interpreter that mind-mem starts to run a module (the auto-update
+  refresh worker, both pip upgrade commands, the validator and the
+  intelligence scan of a governed apply, each scheduled job) now runs as
+  `python -P -m <module>`, with `PYTHONPATH` led by the folder that holds the
+  imported `mind_mem` package. Before, the working directory came first on
+  `sys.path`, so a `mind_mem/` or `pip/` folder in the directory where `mm`
+  ran, or where a server was started, ran as the user (for example a cloned
+  repository whose `mind-mem.json` turns auto-update on). The working
+  directory is not changed. One helper, `mind_mem.module_spawn`, builds each
+  such command, and `tests/test_module_spawn_pin.py` fails on a spawn outside
+  it.
+- A field value can no longer add a field, a block or an end of block to the
+  Markdown store. Each line break form that a read path splits on (`\r\n`,
+  `\r`, `\v`, `\f`, `\x1c` to `\x1e`, `\x85`, `\u2028`, `\u2029`) becomes
+  `\n`, and each later line of a value that the block parser reads as a field,
+  a list item, a block header or a separator is escaped: one leading space, or
+  a backslash for an item line inside a list item. The test of a line is the
+  parser itself. Before, a webhook text with `\r[ID]`, or an inbox file name or
+  `propose_update` tags with a `Status: active` line, could land an active
+  block under a chosen id or change a field of its own block. The escape keeps
+  the payload: nothing is refused. A value with no such line renders byte for
+  byte as before (`tests/test_field_value_escape.py`).
+
 ### Changed
 
 - The author identity guard accepts one more name and e-mail pair,

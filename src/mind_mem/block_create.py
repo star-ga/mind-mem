@@ -172,15 +172,15 @@ def check_readback(
     the record (a block store, a SQLite table, a file). Raises
     :class:`WriteVerificationError` when nothing came back or a written field
     holds another value. *escape* maps a value to the form a store may keep
-    instead (the Markdown store escapes a line that would start a new block);
-    *kept* ``(name, value, stored)`` accepts a value the store holds in another
-    shape (the Markdown store keeps the extra lines of a value as raw lines).
+    instead (the Markdown store escapes each line that it reads as structure);
+    *kept* ``(name, value, stored)`` accepts that escaped value when the store
+    holds it in another shape (the Markdown store keeps later lines as raw lines).
     """
     if stored is None:
         raise WriteVerificationError(f"read-after-write: {record_id!r} is not in the store")
     for name, expected in _written_fields(written).items():
-        accepted = {expected} if escape is None else {expected, _norm(escape(str(written[name])))}
-        if _norm(stored.get(name, "")) not in accepted and not (kept is not None and kept(name, written[name], stored)):
+        accepted = {expected, _norm(shape := written[name] if escape is None else escape(str(written[name])))}
+        if _norm(stored.get(name, "")) not in accepted and not (kept is not None and kept(name, shape, stored)):
             raise WriteVerificationError(f"read-after-write: {record_id!r} holds a different {name} than the one written")
     return block_digest(stored)
 
