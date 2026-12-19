@@ -39,7 +39,8 @@ All notable changes to MIND-Mem are documented in this file.
   it answers as an unknown tool. Concurrent calls that carry an `operation_id` wait
   their turn without blocking the server's event loop. `mm sync import` refuses a chunk
   that is over 1 MiB, not UTF-8 JSON or not a record of the expected shape with
-  one error line and exit code 3, before anything is staged. See `docs/configuration.md`
+  one error line and exit code 3, before anything is staged. Every `build_context` bundle is recorded as one
+  served-set row with its ids in order, and the bundle names the row. See `docs/configuration.md`
   (`tests/test_ergonomics_*.py`).
 - Package surface gate (`scripts/package_surface.py`): the release job builds
   the sdist and the wheel and fails when their entry points, MCP tools,

@@ -70,7 +70,9 @@ def test_a_withheld_block_is_unresolvable_and_answers_like_a_missing_one(ws: str
     withheld = _call(ws, uri=f"memory://block/{DQ}", depth=3)
     missing = _call(ws, uri="memory://block/D-20991231-999", depth=3)
     assert withheld["found"] is False and withheld["blocks"] == []
-    assert {k: v for k, v in withheld.items() if k != "uri"} == {k: v for k, v in missing.items() if k != "uri"}
+    per_call = ("uri", "served")
+    assert {k: v for k, v in withheld.items() if k not in per_call} == {k: v for k, v in missing.items() if k not in per_call}
+    assert withheld["served"]["served_digest"] == missing["served"]["served_digest"]  # each call has its own row; both served nothing
     assert "drop the ledger" not in json.dumps(_call(ws, uri="memory://entity/ledger", depth=3, limit=50))
 
 
@@ -109,11 +111,23 @@ def test_off_the_tool_refuses_and_reads_nothing(ws: str) -> None:
     assert [k for k in set(after) | set(before) if after.get(k) != before.get(k)] == []
 
 
-def test_building_a_bundle_writes_nothing(ws: str) -> None:
-    before = tree_digest(ws)
-    _call(ws, uri="memory://topic/billing", depth=3, limit=50)
+def test_building_a_bundle_writes_only_its_served_row(ws: str) -> None:
+    from mind_mem.recall_digests import served_set_digest
+    from mind_mem.served_ledger import HEAD_RELPATH, LEDGER_RELPATH, read_served_runs, row_hash
+
+    before, rows_before = tree_digest(ws), len(read_served_runs(ws))
+    bundle = _call(ws, uri="memory://topic/billing", depth=3, limit=50)
     after = tree_digest(ws)
-    assert [k for k in set(after) | set(before) if after.get(k) != before.get(k)] == []
+    changed = sorted(k for k in set(after) | set(before) if after.get(k) != before.get(k))
+    # The served row and its head, plus the SQLite sidecars of reading the governed head (as every recall reads it).
+    reads = ("memory/hash_chain_v2.db-wal", "memory/hash_chain_v2.db-shm")
+    assert all(k.replace(os.sep, "/") in (LEDGER_RELPATH, HEAD_RELPATH, *reads) for k in changed), changed
+    rows = read_served_runs(ws)
+    assert len(rows) == rows_before + 1
+    assert list(rows[-1].ids) == _ids(bundle) and rows[-1].served_digest == served_set_digest(_ids(bundle))
+    served = bundle["served"]
+    assert (served["served_seq"], served["served_row_hash"]) == (rows[-1].seq, row_hash(rows[-1]))
+    assert served["served_digest"] == rows[-1].served_digest and served["served_proof"] == "recorded"
 
 
 def _served_recall(workspace: str, *, hook: bool = True) -> dict:

@@ -129,13 +129,14 @@ ROLES: dict[str, str] = {
     "mind_mem.v4.cognitive_kernel": UNATTESTED,
 }
 
-#: Registered ``content`` tools that serve by running the recall engine. Each
-#: must leave a row. Derived nowhere — written down, and checked against
+#: Registered ``content`` tools that serve by running the recall engine, or that
+#: record the set they served (``build_context``). Each must leave a row. Derived nowhere — written down, and checked against
 #: :func:`content_tools` in both directions below, so a new content tool fails
 #: the build until somebody decides which list it belongs in.
 ENGINE_SERVED: frozenset[str] = frozenset(
     {
         "agent_inject",
+        "build_context",
         "chat_with_memory",
         "hybrid_search",
         "pack_recall_budget",
@@ -152,7 +153,7 @@ ENGINE_SERVED: frozenset[str] = frozenset(
 #: are doors and they owe the same proof, but the record they owe is not a
 #: recall attestation and the change is not in this one's reach. Pinned, so the
 #: set cannot grow silently; every name here is an open item, not an exemption.
-STORE_SERVED: frozenset[str] = frozenset({"build_context", "category_summary", "export_memory", "get_block"})
+STORE_SERVED: frozenset[str] = frozenset({"category_summary", "export_memory", "get_block"})
 
 #: Swept tools that are deprecated but still registered. Each call must emit its
 #: DeprecationWarning; the sweep asserts it instead of leaking it into the run.
