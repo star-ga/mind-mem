@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # mind-mem SessionStart hook — prints health summary for context injection
 set -euo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH  # an empty entry is the cwd: dropped (rule of mind_mem.module_spawn)
 
 WS="${MIND_MEM_WORKSPACE:-.}"
 STATE="$WS/memory/intel-state.json"
@@ -15,7 +16,7 @@ CONFIG="$WS/mind-mem.json"
 # Default true, so a workspace with no config behaves exactly as before.
 # Pass paths via env vars to prevent injection from paths with special chars.
 if [ -f "$CONFIG" ]; then
-  RECALL=$(MIND_MEM_CONFIG="$CONFIG" python3 -c "
+  RECALL=$(MIND_MEM_CONFIG="$CONFIG" python3 -P -c "
 import json, os
 try:
     d = json.load(open(os.environ['MIND_MEM_CONFIG']))
@@ -34,7 +35,7 @@ if [ ! -f "$STATE" ]; then
 fi
 
 # Parse JSON with python3 (robust, no jq dependency)
-read -r MODE LAST CONTRADICTIONS < <(MIND_MEM_STATE="$STATE" python3 -c "
+read -r MODE LAST CONTRADICTIONS < <(MIND_MEM_STATE="$STATE" python3 -P -c "
 import json, os, sys
 try:
     d = json.load(open(os.environ['MIND_MEM_STATE']))

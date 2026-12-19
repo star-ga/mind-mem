@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # mind-mem Stop hook — runs auto-capture if enabled
 set -euo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH  # an empty entry is the cwd: dropped (rule of mind_mem.module_spawn)
 
 WS="${MIND_MEM_WORKSPACE:-.}"
 CONFIG="$WS/mind-mem.json"
@@ -11,7 +12,7 @@ CONFIG="$WS/mind-mem.json"
 AUTO="true"
 INGEST="false"
 if [ -f "$CONFIG" ]; then
-  read -r AUTO INGEST < <(MIND_MEM_CONFIG="$CONFIG" python3 -c "
+  read -r AUTO INGEST < <(MIND_MEM_CONFIG="$CONFIG" python3 -P -c "
 import json, os
 try:
     d = json.load(open(os.environ['MIND_MEM_CONFIG']))
@@ -28,7 +29,7 @@ fi
 
 # Run capture — log errors to stderr but don't fail the hook
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-python3 -m mind_mem.capture "$WS" || echo "mind-mem: capture failed (non-fatal)" >&2
+python3 -P -m mind_mem.capture "$WS" || echo "mind-mem: capture failed (non-fatal)" >&2
 
 # Auto-ingest pipeline: transcript scan + session summary (backgrounded, non-blocking)
 if [ "$INGEST" = "true" ]; then
@@ -39,11 +40,11 @@ if [ "$INGEST" = "true" ]; then
       | sort -rn | head -1 | cut -f2-)
     if [ -n "$RECENT_JSONL" ]; then
       # Run transcript capture (backgrounded, non-fatal)
-      (python3 -m mind_mem.transcript_capture "$WS" --transcript "$RECENT_JSONL" 2>&1 \
+      (python3 -P -m mind_mem.transcript_capture "$WS" --transcript "$RECENT_JSONL" 2>&1 \
         || echo "mind-mem: transcript_capture failed (non-fatal)" >&2) &
 
       # Run session summarizer (backgrounded, non-fatal)
-      (python3 -m mind_mem.session_summarizer "$WS" --transcript "$RECENT_JSONL" 2>&1 \
+      (python3 -P -m mind_mem.session_summarizer "$WS" --transcript "$RECENT_JSONL" 2>&1 \
         || echo "mind-mem: session_summarizer failed (non-fatal)" >&2) &
     fi
   fi

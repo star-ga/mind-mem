@@ -204,18 +204,18 @@ def verify_readback(store: Any, block: Mapping[str, Any]) -> str:
 
 
 def _kept_as_raw_lines(name: str, value: Any, stored: Mapping[str, Any]) -> bool:
-    """True when the record keeps every line of *value* (the first as the field, the rest as raw lines, in order)."""
-    lines = [_norm(line) for line in str(value).splitlines() if line.strip()]
+    """True when the record holds *value* as the parser itself reads a ``name: value`` line: that field, and the raw lines in order.
+
+    The parser decides (no second copy of its rules): a later line is a continuation or a raw
+    line, and an empty first line makes the field an empty list (an empty field reads as absent).
+    """
+    from .block_parser import parse_blocks
+
+    alone = parse_blocks(f"[KEPT-0]\n{name}: {value}\n")
+    if len(alone) != 1 or _norm(stored.get(name) or "") != _norm(alone[0].get(name) or ""):
+        return False
     raw = iter(_norm(line) for line in stored.get("_unparsed") or ())
-    if not lines:  # an empty value: the parser keeps an empty field as an empty list
-        return not stored.get(name)
-    if name in stored:
-        if _norm(stored[name]) != lines[0]:
-            return False
-        lines = lines[1:]
-    else:
-        lines[0] = _norm(f"{name}: {lines[0]}")
-    return all(any(line == held for held in raw) for line in lines)
+    return all(any(_norm(line) == held for held in raw) for line in alone[0].get("_unparsed") or ())
 
 
 def create_verified(store: Any, block: dict[str, Any]) -> str:

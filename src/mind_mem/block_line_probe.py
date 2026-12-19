@@ -36,37 +36,39 @@ _PROBE_KEYS = (("Probe", "Tail"), ("Qprobe", "Qtail"))
 
 
 @lru_cache(maxsize=4096)
-def reads_as_structure(line: str, list_item: bool = False) -> bool:
+def reads_as_structure(line: str, list_item: bool = False, open_list: bool = False) -> bool:
     """True when *line*, inside a scalar value (or a list item), is not plain text to the parser.
 
     Plain text is kept as a raw line of the block, or (scalar only) joined to
     the value as a continuation. Anything else (a new or repeated key, a list
     item, a block header, a separator, an ``Ops:`` or signature section) is
-    structure.
+    structure. *open_list*: the value's first line is empty, so its field line
+    is ``Key:`` and the parser opens an empty list, to which an indented item
+    line would add an item.
     """
     for head_key, tail_key in _PROBE_KEYS:
-        head = f"{head_key}:\n- x" if list_item else f"{head_key}: x"
+        head = f"{head_key}:\n- x" if list_item else f"{head_key}:" if open_list else f"{head_key}: x"
         blocks = parse_blocks(f"[PROBE-0]\n{head}\n{line}\n{tail_key}: y\n")
         if len(blocks) != 1:
             return True
         block = blocks[0]
         if {key for key in block if not key.startswith("_")} != {head_key, tail_key}:
             return True
-        value = block[head_key]
-        if value != ["x"] if list_item else not isinstance(value, str):
+        value, expected = block[head_key], ["x"] if list_item else [] if open_list else None
+        if value != expected if expected is not None else not isinstance(value, str):
             return True
     return False
 
 
-def escape_line(line: str, list_item: bool = False) -> str:
+def escape_line(line: str, list_item: bool = False, open_list: bool = False) -> str:
     """*line* as is when it is plain text, else escaped so that the parser reads it as plain text.
 
     The escape is one leading space (the precedent of the separator escape),
     or a leading backslash where a space is not enough (an item line inside a
-    list item, which the parser reads as an indented item).
+    list, which the parser reads as an indented item).
     """
-    if not reads_as_structure(line, list_item):
+    if not reads_as_structure(line, list_item, open_list):
         return line
-    if not reads_as_structure(" " + line, list_item):
+    if not reads_as_structure(" " + line, list_item, open_list):
         return " " + line
     return "\\" + line

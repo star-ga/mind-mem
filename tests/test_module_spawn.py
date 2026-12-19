@@ -50,6 +50,31 @@ def _no_pythonpath() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
 
 
+def _no_package_on_pythonpath(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop each PYTHONPATH entry that holds a ``mind_mem``: only the site's own env can lead a child to this package."""
+    kept = [e for e in os.environ.get("PYTHONPATH", "").split(os.pathsep) if e and not os.path.isdir(os.path.join(e, "mind_mem"))]
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(kept))
+
+
+def _child_package(argv: list[str], env: dict[str, str] | None) -> str:
+    """The ``mind_mem`` folder that a child with the site's interpreter, flags and env imports (env None: inherited)."""
+    flags = [a for a in argv[1 : argv.index("-m")]]
+    out = subprocess.run([argv[0], *flags, "-c", _WHERE], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    return out.stdout.strip() or out.stderr.strip()[-200:]
+
+
+def _record_runs(monkeypatch: pytest.MonkeyPatch, module: object) -> list[tuple[list[str], dict[str, str] | None]]:
+    """Replace ``module.subprocess.run`` with a recorder that returns a clean result (rc 0, a TOTAL line)."""
+    seen: list[tuple[list[str], dict[str, str] | None]] = []
+
+    def fake_run(argv: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        seen.append((list(argv), kw.get("env")))  # type: ignore[arg-type]
+        return subprocess.CompletedProcess(argv, 0, "TOTAL: 0 issues | 0 critical\n", "")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)  # type: ignore[attr-defined]
+    return seen
+
+
 def test_command_form() -> None:
     cmd = module_spawn.module_command("mind_mem.validate_py", "ws", env={"PYTHONPATH": f"{os.pathsep}/a{os.pathsep}{os.pathsep}/b"})
     assert cmd.argv == [sys.executable, "-P", "-m", "mind_mem.validate_py", "ws"]
@@ -130,3 +155,62 @@ def test_scheduled_job(planted: pathlib.Path, tmp_path: pathlib.Path) -> None:
     result = run_job(sorted(KNOWN_JOBS)[0], ws)
     assert "No module named" not in str(result.get("stderr", "")), result
     assert not planted.exists()
+
+
+# Each spawn site: the child that the site starts imports the parent's mind_mem folder, not an
+# installed copy. The PYTHONPATH of the test run holds no mind_mem, so a site that drops the env
+# it was given (or never sets one) leads its child to another copy, or to none.
+
+
+def test_site_apply_validate_and_intel_scan_import_the_parent_package(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+    from mind_mem import apply_engine
+
+    ws = str(tmp_path / "ws")
+    init(ws)
+    _no_package_on_pythonpath(monkeypatch)
+    with monkeypatch.context() as patch:
+        seen = _record_runs(patch, apply_engine)
+        ok, report = check_preconditions(ws)
+    assert ok, report
+    assert [argv[3] for argv, _ in seen] == ["mind_mem.validate_py", "mind_mem.intel_scan"]
+    for argv, env in seen:
+        assert _child_package(argv, env) == PARENT_PKG, argv
+
+
+def test_site_scheduled_job_imports_the_parent_package(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+    from mind_mem import cron_runner
+
+    ws = str(tmp_path / "ws")
+    init(ws)
+    _no_package_on_pythonpath(monkeypatch)
+    with monkeypatch.context() as patch:
+        seen = _record_runs(patch, cron_runner)
+        result = run_job(sorted(KNOWN_JOBS)[0], ws)
+    assert result["status"] == "ok", result
+    ((argv, env),) = seen
+    assert _child_package(argv, env) == PARENT_PKG
+
+
+def test_site_refresh_worker_and_pip_import_the_parent_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_package_on_pythonpath(monkeypatch)
+    seen: list[tuple[list[str], dict[str, str] | None]] = []
+    with monkeypatch.context() as patch:
+        patch.setattr(self_update.subprocess, "Popen", lambda argv, env=None, **_kw: seen.append((list(argv), env)))
+        patch.setattr(
+            self_update.subprocess,
+            "run",
+            lambda argv, env=None, **_kw: (
+                seen.append((list(argv), env)) or subprocess.CompletedProcess(argv, 1, "", "externally-managed-environment")
+            ),
+        )
+        self_update._spawn_refresh_worker("stable")
+        self_update._perform_pip_upgrade(False, lambda _msg: None)
+    assert [argv[3] for argv, _ in seen] == ["mind_mem.self_update", "pip", "pip"]
+    for argv, env in seen:
+        assert _child_package(argv, env) == PARENT_PKG, argv
+
+
+def test_control_a_site_env_dropped_leads_the_child_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_package_on_pythonpath(monkeypatch)
+    argv = module_spawn.module_command("mind_mem.validate_py").argv
+    assert _child_package(argv, None) != PARENT_PKG

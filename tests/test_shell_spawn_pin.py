@@ -1,0 +1,190 @@
+# Copyright 2026 STARGA, Inc.
+"""Static pin: every shell or text file that starts a Python child uses ``-P`` and the PYTHONPATH rule.
+
+The Python side is pinned by ``tests/test_module_spawn_pin.py``. Shell files
+start children too: the ``validate.sh`` shim that ``init_workspace`` copies
+into each workspace, the session hooks (they run in each project folder), the
+``mm`` fallback of the installers, ``bin/mm-run``, the Docker images, and the
+crontab lines that ``cron_runner --install-cron`` prints. ``python -m``,
+``python -c`` and a script on stdin put the working directory first on
+``sys.path``, so each such call needs ``-P`` right before ``-m``, ``-c`` or
+``-``. A ``-c`` whose code imports nothing but ``sys`` is exempt: ``sys`` is
+built in and loaded before the code runs, and a version probe must also run
+on an interpreter that is too old to know ``-P``.
+
+An empty ``PYTHONPATH`` entry is the working directory too (``-P`` keeps it),
+so each bash file that starts a child drops the empty entries first, with
+:data:`PYTHONPATH_RULE` (the rule of ``mind_mem.module_spawn.child_env``).
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import subprocess
+import sys
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+#: Every shipped or installed file that can start a Python child; a new file under these globs is scanned at once.
+GLOBS = (
+    "src/mind_mem/**/*.sh",
+    "src/mind_mem/validate.sh.pre-forwarder",
+    "hooks/*",
+    "bin/*",
+    "*.sh",
+    "Dockerfile",
+    "deploy/**/Dockerfile*",
+)
+PYTHONPATH_RULE = """PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH"""
+#: Files with a child but no PYTHONPATH rule line -> reason.
+NO_RULE = {
+    "Dockerfile": "the image runs no shell that inherits a PYTHONPATH",
+    "deploy/docker/Dockerfile": "the image runs no shell that inherits a PYTHONPATH",
+}
+
+_MODULES = re.compile(r"['\"]?(?:mind_mem\b|pip\b|venv\b|pytest\b|mypy\b|ensurepip\b)")
+_PYTHON = re.compile(r"""(?:^|[\s"'=(;|&`])(?:\S*/)?python[0-9.]*(?:\.exe)?["']?((?:\s+-[A-Za-z]+)*)\s+-(?=\s)""")
+_CALL = re.compile(r"""(?P<prev>\S+)\s+-(?P<flag>[mc])\s+(?P<arg>\S+)""")
+_IMPORT = re.compile(r"(?:^|;|\n)\s*(?:import\s+([\w., ]+)|from\s+([\w.]+)\s+import)")
+
+
+def _is_interpreter(token: str) -> bool:
+    token = token.strip("\"'")
+    return bool(re.fullmatch(r"(?:\S*/)?python[0-9.]*(?:\.exe)?|\$\{?\w*(?:PY|PYTHON|cand|1)\w*\}?", token))
+
+
+def _code_after(text: str, start: int) -> str:
+    """The quoted ``-c`` code that starts at *start* (the opening quote), up to its closing quote."""
+    quote = text[start]
+    end = text.find(quote, start + 1)
+    return text[start + 1 : end if end >= 0 else len(text)]
+
+
+def _imports(code: str) -> set[str]:
+    mods: set[str] = set()
+    for plain, source in _IMPORT.findall(code):
+        mods.update(m.strip().split()[0].split(".")[0] for m in plain.split(",") if m.strip()) if plain else mods.add(source.split(".")[0])
+    return mods
+
+
+def strays(text: str) -> list[str]:
+    """Each call of *text* that starts a Python child without ``-P`` right before ``-m``, ``-c`` or ``-``."""
+    found = []
+    offset = 0
+    for line in text.split("\n"):
+        if not line.lstrip().startswith("#"):
+            for m in _CALL.finditer(line):
+                prev, flag, arg = m.group("prev"), m.group("flag"), m.group("arg")
+                if prev == "-P":
+                    continue
+                if flag == "m" and (_MODULES.match(arg) or _is_interpreter(prev)):
+                    found.append(line.strip())
+                elif flag == "c" and arg[:1] in "'\"" and _imports(_code_after(text, offset + m.start("arg"))) - {"sys"}:
+                    found.append(line.strip())
+            for m in _PYTHON.finditer(line):
+                if "-P" not in m.group(1).split():
+                    found.append(line.strip())
+        offset += len(line) + 1
+    return found
+
+
+def _files() -> list[pathlib.Path]:
+    seen = {p for pattern in GLOBS for p in ROOT.glob(pattern) if p.is_file()}
+    return sorted(seen)
+
+
+def _starts_python(text: str) -> bool:
+    return bool(re.search(r"(?:^|\s|[\"'(])(?:\S*/)?(?:python[0-9.]*|\"?\$\{?\w*PY\w*\}?\"?)\s+-P\s", text))
+
+
+def test_the_globs_find_the_known_files() -> None:
+    rels = {p.relative_to(ROOT).as_posix() for p in _files()}
+    known = {"src/mind_mem/validate.sh", "src/mind_mem/validate.sh.pre-forwarder", "src/mind_mem/smoke_test.sh", "hooks/session-start.sh"}
+    assert (
+        known | {"hooks/session-end.sh", "bin/mm-run", "install.sh", "install-bootstrap.sh", "uninstall.sh", "deploy/docker/Dockerfile"}
+        <= rels
+    )
+
+
+@pytest.mark.parametrize("path", _files(), ids=lambda p: p.relative_to(ROOT).as_posix())
+def test_every_child_uses_safe_path(path: pathlib.Path) -> None:
+    assert strays(path.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("path", _files(), ids=lambda p: p.relative_to(ROOT).as_posix())
+def test_every_bash_file_with_a_child_drops_empty_pythonpath_entries(path: pathlib.Path) -> None:
+    rel, text = path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")
+    if not _starts_python(text) or rel in NO_RULE:
+        return
+    first_call = re.search(r"\s-P\s+-[mc-]", text)
+    rule = text.find(PYTHONPATH_RULE)
+    assert first_call is not None and 0 <= rule < first_call.start(), f"{rel}: the PYTHONPATH rule line must come before the first child"
+
+
+def test_every_no_rule_row_is_still_needed() -> None:
+    for rel in NO_RULE:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert _starts_python(text) and PYTHONPATH_RULE not in text, rel
+
+
+def test_the_printed_crontab_lines() -> None:
+    out = subprocess.run(
+        [sys.executable, "-P", "-c", "import sys; from mind_mem.cron_runner import print_cron_instructions as p; p(sys.argv[1])", "/w s"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        env={"PYTHONPATH": str(ROOT / "src")},
+    ).stdout
+    jobs = [line for line in out.splitlines() if not line.startswith("#")]
+    assert len(jobs) == 3 and strays(out) == []
+    for line in jobs:
+        assert f"PYTHONPATH={ROOT / 'src'} {sys.executable} -P -m mind_mem.cron_runner '/w s' --job " in line
+
+
+def test_the_pythonpath_rule_drops_every_empty_entry() -> None:
+    for given, kept in ((":/a::/b:", "/a:/b"), (":", ""), ("", ""), ("/a", "/a")):
+        out = subprocess.run(
+            ["bash", "-c", f"{PYTHONPATH_RULE}; printf '%s' \"$PYTHONPATH\""],
+            env={"PYTHONPATH": given, "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        ).stdout
+        assert out == kept, given
+
+
+@pytest.mark.parametrize(
+    "planted",
+    [
+        'python3 -m mind_mem.capture "$WS"',
+        'exec "$PY" -m mind_mem.validate_py "$@"',
+        '"$PYTHON" -m pip install x',
+        'PIP_CMD="$PYTHON -m pip"',
+        'x=$(python3 -c "\nimport json, os\nprint(1)\n")',
+        "_mm_can_import() { \"$1\" -c 'import mind_mem' >/dev/null 2>&1; }",
+        "python3 - \"$A\" <<'PY'\nimport mind_mem\nPY",
+        "CMD python3 -c \"import mind_mem; print('ok')\" || exit 1",
+        "0 3 * * * python3 -m mind_mem.cron_runner /w --job intel_scan",
+        "/usr/bin/python3 -u -m mind_mem.x",
+    ],
+)
+def test_control_a_planted_call_without_safe_path_is_found(planted: str) -> None:
+    assert strays(planted)
+
+
+@pytest.mark.parametrize(
+    "clean",
+    [
+        'ver=$(python3 -c "import sys; print(sys.version_info.minor)")',
+        'python3 -P -m mind_mem.capture "$WS"',
+        "bash -c 'echo hi'",
+        "grep -c x file",
+        "# python3 -m mind_mem.validate_py (a comment)",
+    ],
+)
+def test_control_a_safe_or_unrelated_line_is_clean(clean: str) -> None:
+    assert strays(clean) == []

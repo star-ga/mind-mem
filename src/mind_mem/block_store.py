@@ -501,23 +501,23 @@ def _neutralise_value(value: str, *, list_item: bool = False) -> str:
 
     Step 1: each line break form that a read path splits on becomes ``\n``
     (:data:`~mind_mem.block_line_probe.LINE_BREAK_RE`): a bare CR was a real
-    line on the way back in. Then the two escapes this function always had,
-    byte for byte: a ``\n[`` loses its bracket (no block header), and a
-    ``---`` line gets one leading space (no block end; an end before
-    ``Status`` dropped ``Status: quarantined``, and an unstated status is
-    servable). :func:`_locate_block_in_text` uses the parser's separator rule
-    (``line.startswith("---")``), so the write and read boundaries agree.
+    line on the way back in. Then a line that starts with ``[`` or ``---``
+    gets one leading space (no header, no block end: an end before ``Status``
+    dropped it, and an unstated status is servable). An escape only adds a
+    character: no character of a line is lost.
 
     Step 2: each later line that the parser reads as structure (a field, a
     list item, a header, a separator, by the parser's own rule:
     :func:`~mind_mem.block_line_probe.reads_as_structure`) gets one leading
     space, or a backslash where a space is not enough. A line of plain text
-    is left as it is, so a value with no such line renders as before.
+    is left as it is, so a value with no such line renders as before. An
+    empty first line makes the field line ``Key:``, which opens a list: the
+    later lines are tested in that context.
     """
     if "\n" not in (value := LINE_BREAK_RE.sub("\n", value)):
         return value  # one line: nothing to escape
-    first, *rest = _VALUE_SEPARATOR_RE.sub(r"\n \1", value.replace("\n[", "\n ")).split("\n")
-    return "\n".join([first, *(escape_line(line, list_item) for line in rest)])
+    first, *rest = _VALUE_SEPARATOR_RE.sub(r"\n \1", value.replace("\n[", "\n [")).split("\n")
+    return "\n".join([first, *(escape_line(line, list_item, not list_item and first == "") for line in rest)])
 
 
 def _render_block(block: dict[str, Any]) -> str:

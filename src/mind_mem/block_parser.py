@@ -64,8 +64,9 @@ _ENTITY_ID_RE = re.compile(
     r"|C-\d{8}-\d{3}|DREF-\d{8}-\d{3}|I-\d{8}-\d{3})\b"
 )
 
-# Date pattern: YYYY-MM-DD
-# Both separators: a slash-dated corpus otherwise records no ``_dates`` at all.
+#: A block header line, on the raw line (no strip): every reader that finds a block uses this rule.
+BLOCK_HEADER_RE = re.compile(r"^\[([A-Z]+-[^\]]+)\]\s*$")
+# Date pattern YYYY-MM-DD, both separators: a slash-dated corpus otherwise records no ``_dates`` at all.
 _DATE_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2})\b")
 
 
@@ -139,8 +140,7 @@ def parse_blocks(text: str) -> list[dict]:
     for i, line in enumerate(lines):
         lineno = i + 1
 
-        # New block header: [ID]
-        id_match = re.match(r"^\[([A-Z]+-[^\]]+)\]\s*$", line)
+        id_match = BLOCK_HEADER_RE.match(line)  # new block header: [ID]
         if id_match:
             pending_hash.clear()
             if current is not None:

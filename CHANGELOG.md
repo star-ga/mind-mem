@@ -16,7 +16,16 @@ All notable changes to MIND-Mem are documented in this file.
   repository whose `mind-mem.json` turns auto-update on). The working
   directory is not changed. One helper, `mind_mem.module_spawn`, builds each
   such command, and `tests/test_module_spawn_pin.py` fails on a spawn outside
-  it.
+  it (it resolves import aliases, and it also fails on `multiprocessing`,
+  `ProcessPoolExecutor` and `pty`, which `src` does not use).
+- Each shell file that starts a Python child does the same: the `validate.sh`
+  shim that each workspace holds, the session hooks, `bin/mm-run`, the
+  installers, the Docker images, and the crontab lines that
+  `cron_runner --install-cron` prints. Each call runs `python -P` (also a
+  `-c` code and a script on stdin), and each bash file first drops the empty
+  `PYTHONPATH` entries, because an empty entry is the working directory too.
+  The crontab lines name this interpreter and the folder of this package.
+  `tests/test_shell_spawn_pin.py` and `tests/test_shell_spawn.py` pin them.
 - A field value can no longer add a field, a block or an end of block to the
   Markdown store. Each line break form that a read path splits on (`\r\n`,
   `\r`, `\v`, `\f`, `\x1c` to `\x1e`, `\x85`, `\u2028`, `\u2029`) becomes
@@ -25,9 +34,18 @@ All notable changes to MIND-Mem are documented in this file.
   a backslash for an item line inside a list item. The test of a line is the
   parser itself. Before, a webhook text with `\r[ID]`, or an inbox file name or
   `propose_update` tags with a `Status: active` line, could land an active
-  block under a chosen id or change a field of its own block. The escape keeps
-  the payload: nothing is refused. A value with no such line renders byte for
-  byte as before (`tests/test_field_value_escape.py`).
+  block under a chosen id or change a field of its own block. A value whose
+  first line is empty is tested as the empty list that its field line opens.
+  A later line that starts with `[` now keeps its bracket and gets one leading
+  space (the bracket was dropped). The escape keeps the payload: nothing is
+  refused, and the read-after-write check asks the parser how it reads the
+  escaped value. Every reader that finds a block header (the delete and
+  update path, the undo journal) uses the parser's header rule on the raw
+  line, so an indented `  [<id>]` line in a value is text to all of them, as
+  it is to the parser: a delete of `<id>` no longer cuts another block. The
+  session summary escapes each value that comes from the transcript. A value
+  with no such line renders byte for byte as before
+  (`tests/test_field_value_escape.py`, `tests/test_block_boundary_rule.py`).
 
 ### Changed
 

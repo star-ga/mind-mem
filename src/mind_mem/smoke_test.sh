@@ -5,6 +5,7 @@
 # Exit code: 0 = all passed, 1 = failure
 
 set -euo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH  # an empty entry is the cwd: dropped (rule of mind_mem.module_spawn)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
@@ -30,7 +31,7 @@ echo ""
 
 # 1. Init
 echo "--- init ---"
-python3 -m mind_mem.init_workspace "$TMPWS" > /dev/null 2>&1
+python3 -P -m mind_mem.init_workspace "$TMPWS" > /dev/null 2>&1
 check "init creates mind-mem.json" "[ -f '$TMPWS/mind-mem.json' ]"
 check "init creates DECISIONS.md" "[ -f '$TMPWS/decisions/DECISIONS.md' ]"
 check "init creates validate.sh" "[ -f '$TMPWS/maintenance/validate.sh' ]"
@@ -60,7 +61,7 @@ check "capture runs without error" "python3 '$TMPWS/maintenance/capture.py' '$TM
 
 # 6. Unit tests
 echo "--- pytest ---"
-check "all unit tests pass" "python3 -m pytest '$REPO_ROOT/tests/' -q"
+check "all unit tests pass" "python3 -P -m pytest '$REPO_ROOT/tests/' -q"
 
 echo ""
 echo "═══════════════════════════════════════"
