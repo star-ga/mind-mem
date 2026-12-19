@@ -254,12 +254,37 @@ def _xor_bytes(data: bytes, keystream: bytes) -> bytes:
     return bytes(a ^ b for a, b in zip(data, keystream))
 
 
-def _discard_previous_salt(keys_dir: str) -> None:
-    """Remove the retained rotation salt. Safe when it is absent."""
+def _discard_previous_salt(keys_dir: str, name: str = "salt.previous") -> None:
+    """Remove a retained rotation salt (*name* in *keys_dir*). Safe when it is absent."""
     try:
-        os.remove(os.path.join(keys_dir, "salt.previous"))
+        os.remove(os.path.join(keys_dir, name))
     except OSError:
         pass
+
+
+def _derive_pair(passphrase: str, salt: bytes) -> tuple[bytes, bytes]:
+    """The (mac_key, enc_key) pair of *passphrase* under *salt*."""
+    key = _pbkdf2(passphrase, salt)
+    return hmac.new(key, b"authenticate", hashlib.sha256).digest(), hmac.new(key, b"encrypt", hashlib.sha256).digest()
+
+
+def _seal_with(keys: tuple[bytes, bytes], plaintext: bytes) -> bytes:
+    """Seal *plaintext* under the (mac_key, enc_key) pair *keys*."""
+    if len(plaintext) > _MAX_PAYLOAD_BYTES:
+        raise ValueError(f"plaintext exceeds {_MAX_PAYLOAD_BYTES} byte encrypt cap")
+    nonce = os.urandom(_NONCE_SIZE)
+    ciphertext = _xor_bytes(plaintext, _keystream(keys[1], nonce, len(plaintext)))
+    return _MAGIC + nonce + ciphertext + hmac.new(keys[0], nonce + ciphertext, hashlib.sha256).digest()
+
+
+def _open_with(keys: tuple[bytes, bytes], data: bytes) -> bytes | None:
+    """The plaintext of sealed *data* under *keys*, or None when its MAC does not match them."""
+    if data[: len(_MAGIC)] != _MAGIC or len(data) < len(_MAGIC) + _NONCE_SIZE + _MAC_SIZE:
+        return None
+    nonce, ciphertext = data[len(_MAGIC) : len(_MAGIC) + _NONCE_SIZE], data[len(_MAGIC) + _NONCE_SIZE : -_MAC_SIZE]
+    if not hmac.compare_digest(data[-_MAC_SIZE:], hmac.new(keys[0], nonce + ciphertext, hashlib.sha256).digest()):
+        return None
+    return _xor_bytes(ciphertext, _keystream(keys[1], nonce, len(ciphertext)))
 
 
 class _KmsEnvelopeCipher:
@@ -489,17 +514,10 @@ class EncryptionManager:
             raise ValueError(f"plaintext exceeds {_MAX_PAYLOAD_BYTES} byte encrypt cap")
         if self._kms is not None:
             return self._kms.seal(plaintext)
-        nonce = os.urandom(_NONCE_SIZE)
-        ks = _keystream(self._enc_key, nonce, len(plaintext))
-        ciphertext = _xor_bytes(plaintext, ks)
+        # Encrypt-then-MAC: the MAC covers nonce + ciphertext.
+        return _seal_with((self._mac_key, self._enc_key), plaintext)
 
-        # Compute MAC over nonce + ciphertext (encrypt-then-MAC)
-        mac_input = nonce + ciphertext
-        mac = hmac.new(self._mac_key, mac_input, hashlib.sha256).digest()
-
-        return _MAGIC + nonce + ciphertext + mac
-
-    def _previous_keys(self) -> "tuple[bytes, bytes] | None":
+    def _previous_keys(self, name: str = "salt.previous") -> "tuple[bytes, bytes] | None":
         """(mac_key, enc_key) from the retained rotation salt, or None.
 
         Present only while a rotation is in flight or crashed partway. Read
@@ -507,19 +525,12 @@ class EncryptionManager:
         process removes the file, and a stale cache would keep offering a key
         that should no longer decrypt anything.
         """
-        path = os.path.join(self._keys_dir, "salt.previous")
         try:
-            with open(path, "rb") as fh:
-                salt = fh.read()
+            with open(os.path.join(self._keys_dir, name), "rb") as fh:
+                salt = fh.read()[:_SALT_SIZE]
         except OSError:
             return None
-        if len(salt) != _SALT_SIZE:
-            return None
-        key = _pbkdf2(self._passphrase, salt)
-        return (
-            hmac.new(key, b"authenticate", hashlib.sha256).digest(),
-            hmac.new(key, b"encrypt", hashlib.sha256).digest(),
-        )
+        return _derive_pair(self._passphrase, salt) if len(salt) == _SALT_SIZE else None
 
     def decrypt(self, data: bytes) -> bytes:
         """Decrypt data.
@@ -569,12 +580,14 @@ class EncryptionManager:
             # OLD key while `salt` already names the new one. Reporting
             # "data may be tampered" for a half-finished rotation sends the
             # operator hunting an attacker instead of re-running the rotation.
-            previous = self._previous_keys()
-            if previous is not None:
-                prev_mac_key, prev_enc_key = previous
-                prev_expected = hmac.new(prev_mac_key, nonce + ciphertext, hashlib.sha256).digest()
-                if hmac.compare_digest(mac, prev_expected):
-                    return _xor_bytes(ciphertext, _keystream(prev_enc_key, nonce, len(ciphertext)))
+            # The pending salt (``salt.next``) is the incoming salt of a
+            # rotation that stopped after it swapped a file: such a file opens
+            # with the new passphrase and the pending salt.
+            for name in ("salt.previous", "salt.next"):
+                retained = self._previous_keys(name)
+                opened = _open_with(retained, data) if retained is not None else None
+                if opened is not None:
+                    return opened
             raise ValueError("MAC verification failed — data may be tampered")
 
         ks = _keystream(self._enc_key, nonce, len(ciphertext))
@@ -644,6 +657,13 @@ class EncryptionManager:
     def rotate_key(self, new_passphrase: str, file_paths: list[str]) -> int:
         """Rotate encryption key by re-encrypting files with a new passphrase.
 
+        The files of sealed lines (the sealed graph record) are re-sealed too.
+        Every sealed file under the workspace root must be in *file_paths* or
+        be such a file, or the rotation is refused with nothing written; a
+        sealed copy outside the root must be passed by the caller. A rotation
+        that stops part way is finished by running it again with the same new
+        passphrase (see :mod:`mind_mem.key_rotation`).
+
         Args:
             new_passphrase: New passphrase to derive key from.
             file_paths: List of encrypted file paths to re-encrypt.
@@ -668,97 +688,6 @@ class EncryptionManager:
                 "new DEK, or turn v4.tenant_kms off before rotating the passphrase."
             )
 
-        # Derive the new key/material BEFORE touching any files so a
-        # key-rotation crash can't leave the workspace split between
-        # old-salt and new-ciphertext states.
-        new_salt = os.urandom(_SALT_SIZE)
-        new_key = _pbkdf2(new_passphrase, new_salt)
-        new_enc_key = hmac.new(new_key, b"encrypt", hashlib.sha256).digest()
-        new_mac_key = hmac.new(new_key, b"authenticate", hashlib.sha256).digest()
+        from .key_rotation import rotate
 
-        # Phase 1 — decrypt everything with the current key. Abort the
-        # entire rotation on the first failure; a partial rotation is
-        # worse than no rotation (we don't know which key decrypts which
-        # file anymore).
-        plaintexts: list[tuple[str, bytes]] = []
-        for path in file_paths:
-            try:
-                plaintexts.append((path, self.decrypt_file(path)))
-            except (OSError, ValueError) as e:
-                _log.error("key_rotation_decrypt_failed", path=path, error=str(e))
-                raise RuntimeError(f"key rotation aborted: decrypt failed for {path!r}") from e
-
-        # Phase 2 — write all re-encrypted payloads to temp files
-        # alongside the originals. No original is overwritten yet, so a
-        # crash after this phase still leaves every file intact.
-        staged: list[tuple[str, str]] = []  # (final_path, tmp_path)
-        try:
-            for path, plaintext in plaintexts:
-                if len(plaintext) > _MAX_PAYLOAD_BYTES:
-                    raise ValueError(f"key rotation payload for {path!r} exceeds {_MAX_PAYLOAD_BYTES} byte cap")
-                nonce = os.urandom(_NONCE_SIZE)
-                ks = _keystream(new_enc_key, nonce, len(plaintext))
-                ciphertext = _xor_bytes(plaintext, ks)
-                mac = hmac.new(new_mac_key, nonce + ciphertext, hashlib.sha256).digest()
-                encrypted = _MAGIC + nonce + ciphertext + mac
-
-                resolved = os.path.realpath(path)
-                tmp_path = resolved + ".rotate.tmp"
-                with open(tmp_path, "wb") as fh:
-                    fh.write(encrypted)
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                staged.append((resolved, tmp_path))
-
-            # Phase 2.5 — retain the OUTGOING salt before the first swap.
-            #
-            # Phase 3 replaces files one at a time. The moment the first
-            # os.replace lands, the corpus holds a MIX: some files under the
-            # new key, the rest under the old, while ``salt`` still names the
-            # old one. A crash there used to leave data that NEITHER key could
-            # read in full — irreversible loss, not a stalled operation. The
-            # comment below Phase 4 claimed "no files have the new ciphertext
-            # yet", which stops being true after a single swap.
-            #
-            # Keeping the outgoing salt makes every intermediate state
-            # recoverable: decrypt falls back to it, so a half-rotated corpus
-            # reads correctly under either key and the rotation can simply be
-            # re-run.
-            _write_key_material(os.path.join(self._keys_dir, "salt.previous"), self._salt)
-
-            # Phase 3 — atomically swap each file in. os.replace is
-            # atomic on POSIX and Windows.
-            for final_path, tmp_path in staged:
-                with FileLock(final_path):
-                    os.replace(tmp_path, final_path)
-
-            # Phase 4 — persist the new salt once every file has been
-            # swapped. A crash before this step and the old salt is
-            # still valid (no files have the new ciphertext yet);
-            # a crash after and the new salt matches the new files.
-            salt_path = os.path.join(self._keys_dir, "salt")
-            _write_key_material(salt_path, new_salt)
-            # The rotation is complete, so the previous salt is no longer
-            # needed to read anything. Dropping it here — and ONLY here —
-            # keeps the recovery window exactly as long as the risk.
-            _discard_previous_salt(self._keys_dir)
-        except Exception:
-            # Best-effort cleanup of any temp files we staged.
-            for _, tmp_path in staged:
-                try:
-                    if os.path.exists(tmp_path):
-                        os.remove(tmp_path)
-                except OSError:
-                    pass
-            raise
-
-        # Only flip in-memory state once every on-disk artifact has
-        # been committed.
-        self._salt = new_salt
-        self._key = new_key
-        self._enc_key = new_enc_key
-        self._mac_key = new_mac_key
-
-        _log.info("key_rotation_complete", files=len(staged))
-        metrics.inc("key_rotations")
-        return len(staged)
+        return rotate(self, new_passphrase, file_paths)

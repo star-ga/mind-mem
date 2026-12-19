@@ -229,7 +229,6 @@ def test_the_pin_sees_a_planted_third_delete() -> None:
     assert _graph_deletes(Path("planted.py"), planted) == {("planted.py", "sneak")}
 
 
-@pytest.mark.xfail(strict=True, reason="a passphrase rotation leaves the sealed graph record under the old key")
 def test_a_passphrase_rotation_keeps_the_record_readable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.encryption import EncryptionManager
     from mind_mem.sealed_graph_rows import read_records
