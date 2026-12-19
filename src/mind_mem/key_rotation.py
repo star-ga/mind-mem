@@ -1,0 +1,252 @@
+"""Passphrase rotation of a sealed workspace: the phases behind ``EncryptionManager.rotate_key``.
+
+What rotates: each file that the caller names, and each file of sealed lines
+(:data:`mind_mem.sealed_graph_rows.SEALED_LINE_FILES`), whose sealed fields are
+re-sealed in place while every other byte stays equal. Before anything is
+written, every regular file under the workspace root is checked: a sealed file
+or a sealed line that is neither named by the caller nor a file of sealed lines
+stops the rotation, with nothing written, because a rotation would leave it
+under a key that no passphrase opens. A sealed copy outside the root is the
+caller's to name.
+
+The order on disk:
+
+1. Stage every new payload in a ``.rotate.tmp`` file beside its original.
+2. Keep the outgoing salt in ``salt.previous`` and write the incoming salt, with
+   a check value of the new passphrase, to the pending key file ``salt.next``.
+3. Swap each staged file in, in sorted path order.
+4. Write ``salt``, then remove ``salt.next`` and ``salt.previous``.
+
+A stop at any step leaves each file open under the old or the new passphrase:
+the manager falls back to ``salt.previous`` and to ``salt.next``. Running the
+rotation again with the same new passphrase finishes it: a file already under
+the incoming key is kept as it is. Another new passphrase is refused, with
+nothing written, while a pending salt that differs from ``salt`` exists. A
+pending salt equal to ``salt`` is what a finished rotation left: it goes, and
+the rotation starts new, so after that point the outgoing passphrase is the
+new one.
+
+The files of sealed lines are locked from the first read to the last swap and
+until the manager holds the new key, so a line appended in that window is
+sealed under the key the rotation leaves.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import hmac
+import os
+from typing import TYPE_CHECKING
+
+from .encryption import (
+    _SALT_SIZE,
+    _derive_pair,
+    _discard_previous_salt,
+    _open_with,
+    _pbkdf2,
+    _seal_with,
+    _write_key_material,
+    has_magic,
+)
+from .file_share import open_bytes, replace_file
+from .mind_filelock import FileLock
+from .observability import get_logger, metrics
+
+if TYPE_CHECKING:
+    from .encryption import EncryptionManager
+
+_log = get_logger("encryption")
+
+_PENDING = "salt.next"
+_CHECK_LABEL = b"mind-mem pending rotation"
+_TMP_SUFFIX = ".rotate.tmp"
+
+
+def _check_value(keys: tuple[bytes, bytes]) -> bytes:
+    return hmac.new(keys[0], _CHECK_LABEL, hashlib.sha256).digest()
+
+
+def _read_pending(keys_dir: str) -> bytes | None:
+    try:
+        with open_bytes(os.path.join(keys_dir, _PENDING)) as fh:
+            data = fh.read()
+    except OSError:
+        return None
+    return data if len(data) == _SALT_SIZE + hashlib.sha256().digest_size else None
+
+
+def _incoming(em: EncryptionManager, new_passphrase: str) -> tuple[bytes, tuple[bytes, bytes], bool, bool]:
+    """(salt, keys, resumed, stale): the incoming salt and keys of this rotation.
+
+    *resumed* is True when a pending rotation to *new_passphrase* is carried on;
+    *stale* is True when a pending file must go before this rotation writes.
+    """
+    pending = _read_pending(em._keys_dir)
+    if pending is not None and pending[:_SALT_SIZE] != em._salt:
+        salt, check = pending[:_SALT_SIZE], pending[_SALT_SIZE:]
+        keys = _derive_pair(new_passphrase, salt)
+        if not hmac.compare_digest(check, _check_value(keys)):
+            raise RuntimeError(
+                "key rotation refused: a rotation to another new passphrase stopped part way; "
+                "run the rotation again with the same new passphrase"
+            )
+        return salt, keys, True, False
+    # No pending salt, or one equal to ``salt``: what a finished rotation left. It goes; this one starts new.
+    salt = os.urandom(_SALT_SIZE)
+    return salt, _derive_pair(new_passphrase, salt), False, pending is not None
+
+
+def _unique(paths: list[str]) -> list[str]:
+    seen: dict[str, None] = {}
+    for path in paths:
+        seen.setdefault(os.path.realpath(path), None)
+    return list(seen)
+
+
+def _stage_caller_files(em: EncryptionManager, paths: list[str], keys: tuple[bytes, bytes]) -> dict[str, bytes]:
+    """The new payload of each caller file that is under the outgoing key."""
+    staged: dict[str, bytes] = {}
+    for path in paths:
+        try:
+            with open_bytes(path) as fh:
+                data = fh.read()
+            if _open_with(keys, data) is not None:
+                continue  # already under the incoming key: a resumed rotation
+            plain = em.decrypt_file(path)
+        except (OSError, ValueError) as exc:
+            _log.error("key_rotation_decrypt_failed", path=path, error=str(exc))
+            raise RuntimeError(f"key rotation aborted: decrypt failed for {path!r}") from exc
+        staged[path] = _seal_with(keys, plain)
+    return staged
+
+
+def _stage_line_files(em: EncryptionManager, files: list[str], keys: tuple[bytes, bytes]) -> tuple[dict[str, bytes], int]:
+    """The new bytes of each file of sealed lines that holds a line under the outgoing key."""
+    from .sealed_graph_rows import reseal_lines
+
+    def open_old(sealed: bytes) -> bytes | None:
+        try:
+            return em.decrypt(sealed)
+        except ValueError:
+            return None
+
+    staged: dict[str, bytes] = {}
+    total = 0
+    for path in files:
+        if not os.path.isfile(path):
+            continue
+        with open_bytes(path) as fh:
+            data = fh.read()
+        label = os.path.relpath(path, em.workspace)
+        try:
+            fresh, count = reseal_lines(data, label, open_old, lambda s: _open_with(keys, s), lambda p: _seal_with(keys, p))
+        except RuntimeError as exc:
+            raise RuntimeError(f"key rotation aborted: {exc}") from exc
+        if count:
+            staged[path] = fresh
+            total += count
+    return staged, total
+
+
+def _unlisted_sealed_files(root: str, listed: set[str]) -> list[str]:
+    """Each regular file under *root* that holds sealed bytes and is not in *listed*."""
+    from .sealed_graph_rows import sealed_entry
+
+    found = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d != ".mind-mem-keys" and not os.path.islink(os.path.join(dirpath, d)))
+        for name in sorted(filenames):
+            path = os.path.join(dirpath, name)
+            if name.endswith(_TMP_SUFFIX) or os.path.islink(path) or not os.path.isfile(path) or path in listed:
+                continue
+            try:
+                with open_bytes(path) as fh:
+                    data = fh.read()
+            except OSError:
+                continue
+            if has_magic(data) or any(sealed_entry(raw) is not None for raw in data.splitlines()):
+                found.append(os.path.relpath(path, root))
+    return found
+
+
+def _write_staged(staged: dict[str, bytes]) -> dict[str, str]:
+    temps: dict[str, str] = {}
+    for path, data in sorted(staged.items()):
+        tmp = path + _TMP_SUFFIX
+        temps[path] = tmp
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    return temps
+
+
+def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) -> int:
+    """Re-seal the workspace of *em* under *new_passphrase*; return the count of caller files re-sealed."""
+    from .sealed_graph_rows import SEALED_LINE_FILES
+
+    keys_dir = em._keys_dir
+    salt, keys, resumed, stale = _incoming(em, new_passphrase)
+    callers = _unique(file_paths)
+    line_files = sorted(os.path.realpath(os.path.join(em.workspace, rel)) for rel in SEALED_LINE_FILES)
+    temps: dict[str, str] = {}
+    swapped = 0
+    created_pending = False
+    with contextlib.ExitStack() as held:
+        for path in line_files:
+            if os.path.isdir(os.path.dirname(path)):
+                held.enter_context(FileLock(path))
+        # Phase 1: open everything, then check the tree; nothing is written yet.
+        staged = _stage_caller_files(em, callers, keys)
+        callers_staged = len(staged)
+        line_staged, lines = _stage_line_files(em, line_files, keys)
+        staged.update(line_staged)
+        unlisted = _unlisted_sealed_files(em.workspace, set(callers) | set(line_files))
+        if unlisted:
+            raise RuntimeError(
+                "key rotation refused: these files hold sealed data that the rotation was not given, "
+                "and would be left under a key that no passphrase opens: " + ", ".join(unlisted)
+            )
+        try:
+            if stale:
+                _discard_previous_salt(keys_dir, _PENDING)
+            # Phase 2: stage, keep the outgoing salt, write the pending salt.
+            temps = _write_staged(staged)
+            if salt != em._salt:
+                _write_key_material(os.path.join(keys_dir, "salt.previous"), em._salt)
+            if not resumed:
+                _write_key_material(os.path.join(keys_dir, _PENDING), salt + _check_value(keys))
+                created_pending = True
+            # Phase 3: swap, in sorted path order.
+            for path in sorted(temps):
+                lock = FileLock(path) if path not in line_files else contextlib.nullcontext()
+                with lock:
+                    replace_file(temps[path], path)
+                swapped += 1
+            # Phase 4: the new salt, then the pending and the outgoing salt go.
+            if salt != em._salt:
+                _write_key_material(os.path.join(keys_dir, "salt"), salt)
+            _discard_previous_salt(keys_dir, _PENDING)
+            _discard_previous_salt(keys_dir)
+        except Exception as exc:
+            for path, tmp in temps.items():
+                with contextlib.suppress(OSError):
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
+            if swapped == 0 and created_pending:
+                _discard_previous_salt(keys_dir, _PENDING)
+                raise
+            if swapped or resumed:
+                raise RuntimeError("key rotation stopped part way: run the rotation again with the same new passphrase") from exc
+            raise
+        # The manager holds the new key before the files of sealed lines unlock.
+        em._salt, em._passphrase = salt, new_passphrase
+        em._key = _pbkdf2(new_passphrase, salt)
+        em._mac_key, em._enc_key = keys
+    _log.info("key_rotation_complete", files=callers_staged, sealed_lines=lines, resumed=resumed)
+    metrics.inc("key_rotations")
+    return callers_staged
+
+
+__all__: list[str] = ["rotate"]

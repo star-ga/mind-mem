@@ -427,6 +427,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- Key rotation keeps every sealed item readable. `rotate_key` now also re-seals each line of
+  `memory/graph_sealed_rows.jsonl`, and refuses before any change when a file under the
+  workspace holds sealed data that the rotation was not given. A rotation that stops part way
+  leaves each item readable with the old or the new passphrase, binds the new passphrase so a
+  third one is refused, and a second run with the same new passphrase finishes it
+  (`tests/test_sealed_rotation.py`, `tests/test_sealed_rotation_guard.py`). Graph entities
+  named only by a moved edge proposal now move with it at sealing
+  (`tests/test_sealed_graph_entities.py`).
 - Sealed corpus files stay out of the recall index. The builder writes no row
   from a sealed file, removes the rows it had before it was sealed, and stores
   and reports the count of sealed files (`sealed_files`). While the count is

@@ -45,6 +45,9 @@ _log = get_logger("sealed_graph_rows")
 
 GRAPH_REL = os.path.join("memory", "knowledge_graph.db")
 RECORD_REL = os.path.join("memory", "graph_sealed_rows.jsonl")
+#: Every file whose lines hold a sealed field. A passphrase rotation re-seals
+#: each of them, and refuses a workspace that holds a sealed line elsewhere.
+SEALED_LINE_FILES = (RECORD_REL,)
 
 #: The tables whose rows carry a ``source_block_id``.
 _SOURCE_TABLES = ("edges", "edge_proposals")
@@ -83,6 +86,20 @@ def _canonical(text: Any) -> str:
     return _canonicalise(str(text))
 
 
+def _entity_ids(conn: sqlite3.Connection, surfaces: set[str]) -> set[str]:
+    """The entity id of each surface a staged proposal names, by the registry's read-only lookup."""
+    import threading
+
+    from .knowledge_graph import EntityRegistry
+
+    conn.row_factory = sqlite3.Row
+    try:
+        registry = EntityRegistry(conn, threading.RLock())
+        return {eid for surface in surfaces if (eid := registry.lookup(surface)) is not None}
+    finally:
+        conn.row_factory = None
+
+
 def _collect(conn: sqlite3.Connection, ids: set[str]) -> dict[str, list[tuple[int, dict[str, Any]]]]:
     """The rows that move, by table, each with its rowid."""
     present = _tables(conn)
@@ -104,6 +121,10 @@ def _collect(conn: sqlite3.Connection, ids: set[str]) -> dict[str, list[tuple[in
             for _rowid, row in _rows(conn, table):
                 stay_names.update(str(row.get(col)) for col in _NAMING_COLUMNS[table])
     named = {str(row.get(col)) for _rid, row in moved.get("edges", []) for col in ("subject", "object")}
+    if "aliases" in present:
+        stay_names |= _entity_ids(conn, set(stay_names))
+        proposed = {str(row.get(col)) for _rid, row in moved.get("edge_proposals", []) for col in ("subject", "object")}
+        named |= _entity_ids(conn, proposed)
     orphans = named - stay_names
     if orphans and "entities" in present:
         ents = [(rid, row) for rid, row in _rows(conn, "entities") if str(row.get("id")) in orphans]
@@ -120,23 +141,33 @@ def _counts(moved: dict[str, list[Any]]) -> dict[str, int]:
     return {table: len(rows) for table, rows in sorted(moved.items())}
 
 
-def _append(workspace: str, rel: str, moved: dict[str, list[tuple[int, dict[str, Any]]]], em: Any) -> None:
-    """Append one line that holds the moved rows sealed, and flush it to disk."""
+def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tuple[int, dict[str, Any]]]], em: Any) -> None:
+    """Append one line that holds the moved rows sealed to *record_rel*, and flush it to disk.
+
+    The rows are sealed under the file's lock, which a passphrase rotation holds
+    from its first read to its last swap, so a line appended in that window is
+    sealed under the key that the rotation leaves.
+    """
+    from .mind_filelock import FileLock
+
+    if record_rel not in SEALED_LINE_FILES:
+        raise ValueError(f"{record_rel!r} is not a file of sealed lines")
     plain = {table: [row for _rid, row in rows] for table, rows in sorted(moved.items())}
-    sealed = em.encrypt(json.dumps(plain, sort_keys=True, ensure_ascii=False).encode("utf-8"))
-    line = {
-        "time": datetime.now(timezone.utc).isoformat(),
-        "file": rel,
-        "counts": _counts(moved),
-        "sha256": hashlib.sha256(sealed).hexdigest(),
-        "rows": base64.b64encode(sealed).decode("ascii"),
-    }
-    path = os.path.join(os.path.abspath(workspace), RECORD_REL)
+    path = os.path.join(os.path.abspath(workspace), record_rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(line, sort_keys=True) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
+    with FileLock(path):
+        sealed = em.encrypt(json.dumps(plain, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        line = {
+            "time": datetime.now(timezone.utc).isoformat(),
+            "file": rel,
+            "counts": _counts(moved),
+            "sha256": hashlib.sha256(sealed).hexdigest(),
+            "rows": base64.b64encode(sealed).decode("ascii"),
+        }
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(line, sort_keys=True) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
 
 
 def _delete_rows(conn: sqlite3.Connection, moved: dict[str, list[tuple[int, dict[str, Any]]]]) -> None:
@@ -173,7 +204,7 @@ def move_graph_rows(workspace: str, rel: str, ids: list[str], em: Any) -> dict[s
         moved = _collect(conn, set(ids))
         if not moved:
             return {}
-        _append(workspace, rel, moved, em)
+        _append(workspace, RECORD_REL, rel, moved, em)
         _delete_rows(conn, moved)
         _drop_freed(conn)
     finally:
@@ -202,22 +233,91 @@ def read_records(workspace: str, passphrase: str | None) -> list[dict[str, Any]]
     em = EncryptionManager(root, passphrase)
     out = []
     with open(path, encoding="utf-8") as fh:
-        for n, raw in enumerate(fh, start=1):
-            if not raw.strip():
-                continue
-            try:
-                line = json.loads(raw)
-                sealed = base64.b64decode(line["rows"], validate=True)
-            except (ValueError, KeyError, TypeError) as exc:
-                raise SealedRecordError(f"line {n} of the sealed graph record is damaged") from exc
-            if hashlib.sha256(sealed).hexdigest() != line.get("sha256"):
-                raise SealedRecordError(f"line {n} of the sealed graph record does not match its digest")
-            try:
-                rows = json.loads(em.decrypt(sealed).decode("utf-8"))
-            except ValueError as exc:
-                raise SealedRecordError(f"line {n} of the sealed graph record does not open with this passphrase") from exc
-            out.append({"time": line.get("time"), "file": line.get("file"), "counts": line.get("counts"), "rows": rows})
+        lines = fh.readlines()
+    for n, raw in enumerate(lines, start=1):
+        if not raw.strip():
+            continue
+        try:
+            line = json.loads(raw)
+            sealed = base64.b64decode(line["rows"], validate=True)
+        except (ValueError, KeyError, TypeError) as exc:
+            if n == len(lines) and not raw.endswith("\n"):
+                break  # a torn last line: the append that wrote it did not finish
+            raise SealedRecordError(f"line {n} of the sealed graph record is damaged") from exc
+        if hashlib.sha256(sealed).hexdigest() != line.get("sha256"):
+            raise SealedRecordError(f"line {n} of the sealed graph record does not match its digest")
+        try:
+            rows = json.loads(em.decrypt(sealed).decode("utf-8"))
+        except ValueError as exc:
+            raise SealedRecordError(f"line {n} of the sealed graph record does not open with this passphrase") from exc
+        out.append({"time": line.get("time"), "file": line.get("file"), "counts": line.get("counts"), "rows": rows})
     return out
 
 
-__all__ = ["GRAPH_REL", "RECORD_REL", "SealedRecordError", "move_graph_rows", "read_records"]
+def sealed_entry(raw: bytes) -> bytes | None:
+    """The sealed bytes of one line of a file of sealed lines, or None when the line holds none."""
+    from .encryption import has_magic
+
+    if b'"rows"' not in raw:
+        return None
+    try:
+        line = json.loads(raw)
+        sealed = base64.b64decode(line["rows"], validate=True) if isinstance(line, dict) else b""
+    except (ValueError, KeyError, TypeError):
+        return None
+    return sealed if has_magic(sealed) else None
+
+
+def reseal_lines(data: bytes, label: str, open_old: Any, open_new: Any, seal_new: Any) -> tuple[bytes, int]:
+    """*data* with each sealed field under the incoming key; return it and the count re-sealed.
+
+    *open_old* and *open_new* return the plaintext of sealed bytes under the
+    outgoing or the incoming key, or None; *seal_new* seals under the incoming
+    key. A field under the outgoing key is re-sealed and its digest recomputed;
+    a field already under the incoming key, a plain line and a torn last line
+    are kept byte-equal. A full line that opens under neither key, or whose
+    digest does not match, raises naming *label* and the line number, so the
+    caller writes nothing. No key is derived here.
+    """
+    lines = data.splitlines(keepends=True)
+    out, resealed = [], 0
+    for n, raw in enumerate(lines, start=1):
+        sealed = sealed_entry(raw)
+        torn = n == len(lines) and not raw.endswith(b"\n")
+        if sealed is None or torn:
+            out.append(raw)
+            continue
+        line = json.loads(raw)
+        if hashlib.sha256(sealed).hexdigest() != line.get("sha256"):
+            raise SealedRecordError(f"line {n} of {label} does not match its digest")
+        if open_new(sealed) is not None:
+            out.append(raw)
+            continue
+        plain = open_old(sealed)
+        if plain is None:
+            raise SealedRecordError(f"line {n} of {label} opens under neither the outgoing nor the incoming key")
+        fresh = seal_new(plain)
+        text = raw.decode("utf-8")
+        for key, old, new in (
+            ("rows", line["rows"], base64.b64encode(fresh).decode("ascii")),
+            ("sha256", line["sha256"], hashlib.sha256(fresh).hexdigest()),
+        ):
+            field = json.dumps(key) + ": " + json.dumps(old)
+            if text.count(field) != 1:
+                raise SealedRecordError(f"line {n} of {label} has no single {key} field to re-seal")
+            text = text.replace(field, json.dumps(key) + ": " + json.dumps(new))
+        out.append(text.encode("utf-8"))
+        resealed += 1
+    return b"".join(out), resealed
+
+
+__all__ = [
+    "GRAPH_REL",
+    "RECORD_REL",
+    "SEALED_LINE_FILES",
+    "SealedRecordError",
+    "move_graph_rows",
+    "read_records",
+    "reseal_lines",
+    "sealed_entry",
+]

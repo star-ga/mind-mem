@@ -209,12 +209,12 @@
   "count": 1,
   "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
  },
- "src/mind_mem/block_store.py::_atomic_write::replace_file": {
+ "src/mind_mem/block_store.py::_atomic_write::os.unlink": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
   "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
  },
- "src/mind_mem/block_store.py::_atomic_write::os.unlink": {
+ "src/mind_mem/block_store.py::_atomic_write::replace_file": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
   "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
@@ -269,12 +269,12 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/client_config_io.py::atomic_write_text::replace_file": {
+ "src/mind_mem/client_config_io.py::atomic_write_text::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/client_config_io.py::atomic_write_text::os.unlink": {
+ "src/mind_mem/client_config_io.py::atomic_write_text::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -304,11 +304,6 @@
   "count": 1,
   "reason": "derived compiled-truth page under entities/compiled, rebuilt from evidence"
  },
- "src/mind_mem/sealed_text.py::append_text::open": {
-  "class": "STAGE_APPEND",
-  "count": 1,
-  "reason": "appends to a plain proposals file (the resolver's advisory batch) or a plain yearly log archive (compaction); a sealed file is written back whole by rewrite_text"
- },
  "src/mind_mem/context_core.py::build_core::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -329,21 +324,6 @@
   "count": 1,
   "reason": "dream-cycle integrity report file"
  },
- "src/mind_mem/encryption.py::EncryptionManager.rotate_key::open": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
- },
- "src/mind_mem/encryption.py::EncryptionManager.rotate_key::os.remove": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
- },
- "src/mind_mem/encryption.py::EncryptionManager.rotate_key::replace_file": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
- },
  "src/mind_mem/encryption.py::_discard_previous_salt::os.remove": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -353,5 +333,25 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "key material, salt and directory fsync of the key folder"
+ },
+ "src/mind_mem/key_rotation.py::_write_staged::open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator encrypt, decrypt or key rotation of whole files"
+ },
+ "src/mind_mem/key_rotation.py::rotate::os.remove": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator encrypt, decrypt or key rotation of whole files"
+ },
+ "src/mind_mem/key_rotation.py::rotate::replace_file": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator encrypt, decrypt or key rotation of whole files"
+ },
+ "src/mind_mem/sealed_text.py::append_text::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends to a plain proposals file (the resolver's advisory batch) or a plain yearly log archive (compaction); a sealed file is written back whole by rewrite_text"
  }
 }
