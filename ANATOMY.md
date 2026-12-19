@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1991 | **Est. tokens:** ~5,634,529
-**Generated:** 2026-12-19 23:03 UTC
+**Files:** 1991 | **Est. tokens:** ~5,634,707
+**Generated:** 2026-12-19 23:12 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 935 | ~2,616,158 |
+| `tests/` | 935 | ~2,616,336 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1646,7 +1646,7 @@
 - `test_feedback_success_bench.py` (~1129 tok, large) — Regression gate for benchmarks/feedback_success_bench.py (Group I item 3).
 - `test_field_audit.py` (~1399 tok, large) — Tests for mind-mem per-field mutation audit (field_audit.py)."""
 - `test_field_extraction.py` (~201 tok, medium) — Tests for field token extraction."""
-- `test_field_value_escape.py` (~3205 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_field_value_escape.py` (~3383 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_filelock.py` (~7529 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.

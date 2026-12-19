@@ -217,6 +217,20 @@ def test_round_trip_through_the_store(tmp_path, admitted, value: str) -> None:
         assert line.strip() in held, (line, held)
 
 
+def test_after_an_empty_first_line_plain_text_stays_as_it_is() -> None:
+    assert _neutralise_value("\nplain text\n  indented text") == "\nplain text\n  indented text"
+    assert _neutralise_value("\n  - item") == "\n\\  - item"
+
+
+def test_the_readback_needs_every_raw_line() -> None:
+    from mind_mem.block_create import _kept_as_raw_lines
+
+    assert _kept_as_raw_lines("Statement", "a\n b", {"Statement": "a", "_unparsed": ["b"]})
+    assert not _kept_as_raw_lines("Statement", "a\n b", {"Statement": "a", "_unparsed": []})
+    assert _kept_as_raw_lines("Statement", "\n\\  - x", {"Statement": [], "_unparsed": ["\\  - x"]})
+    assert not _kept_as_raw_lines("Statement", "\n\\  - x", {"Statement": ["x"]})
+
+
 def test_a_bracket_line_keeps_its_bracket() -> None:
     assert _neutralise_value("a\n[x") == "a\n [x"  # it was "a\n x": the bracket was dropped
 
