@@ -4,6 +4,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- A recall closes the block-metadata store it opens, and the staleness check closes its index
+  connection on the error path too. Before, each recall left those SQLite descriptors open until
+  the cyclic garbage collector ran: with the collector off, 200 recalls held 400 descriptors on
+  `.mind-mem/block_meta.db` and 200 on the index. The count now stays at the first calls' count on
+  every leg and through the MCP door, also when a recall raises
+  (`tests/test_recall_releases_descriptors.py`, `tests/test_recall_store_close_pin.py`).
+
 ### Changed
 
 - The author identity guard accepts one more name and e-mail pair,

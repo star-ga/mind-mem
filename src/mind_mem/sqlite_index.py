@@ -3034,9 +3034,8 @@ def is_stale(workspace: str, *, verify_hash: bool = False) -> bool:
     if not os.path.isfile(db):
         return True
     try:
-        conn = _connect(workspace, readonly=True)
-        changed = _get_changed_files(conn, workspace, verify_hash=verify_hash)
-        conn.close()
+        with contextlib.closing(_connect(workspace, readonly=True)) as conn:  # closed on the error path too
+            changed = _get_changed_files(conn, workspace, verify_hash=verify_hash)
         return len(changed) > 0
     except (OSError, sqlite3.OperationalError):
         return True
