@@ -119,14 +119,35 @@ def test_mcp_recall_leaves_no_descriptor_open(tmp_path: Path, monkeypatch: pytes
     assert last == first
 
 
-def test_control_with_the_close_removed_grows_and_replies_are_equal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+_CONTROL = """
+import json, resource, sys
+import pytest
+import test_recall_releases_descriptors as t
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+room = hard if hard != resource.RLIM_INFINITY else 4096
+resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, min(room, 4096)), hard))
+calls = t.CALLS if min(room, 4096) >= 2048 else 60  # the leaking run holds about 6 descriptors a call
+ws = sys.argv[1]
+closed = t._run(ws, t._core(ws), calls)
+with pytest.MonkeyPatch.context() as m:
+    t._leak(m)
+    leaked = t._run(ws, t._core(ws), calls)
+print(json.dumps([[dict(closed[0]), dict(closed[1]), closed[2]], [dict(leaked[0]), dict(leaked[1]), leaked[2]]]))
+"""
+
+
+def test_control_with_the_close_removed_grows_and_replies_are_equal(tmp_path: Path) -> None:
+    """Run in a child process: the leaking run holds about 1,200 descriptors, which a full suite in one process cannot spare."""
+    import subprocess
+
     ws = _workspace(tmp_path)
-    first, last, closed = _run(ws, _core(ws))
+    here = Path(__file__).resolve().parent
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(here.parent / "src"), str(here)]))
+    out = subprocess.run([sys.executable, "-c", _CONTROL, ws], capture_output=True, text=True, env=env)
+    assert out.returncode == 0, out.stderr[-2000:]
+    (first, last, closed), (first_leak, last_leak, leaked) = json.loads(out.stdout.strip().splitlines()[-1])
     assert last == first
-    with monkeypatch.context() as m:
-        _leak(m)
-        first_leak, last_leak, leaked = _run(ws, _core(ws))
-    grown = {k for k in last_leak if last_leak[k] > first_leak[k]}
+    grown = {k for k in last_leak if last_leak[k] > first_leak.get(k, 0)}
     assert ".mind-mem/block_meta.db" in grown and ".mind-mem-index/recall.db" in grown, (first_leak, last_leak)
     assert leaked == closed
 
