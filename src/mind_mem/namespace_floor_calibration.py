@@ -109,9 +109,42 @@ def _copy_workspace(workspace: Path, target: Path) -> Path:
     """
     if not (workspace / "mind-mem.json").is_file():
         raise LabelError(f"not a workspace (no mind-mem.json): {workspace}")
+    _refuse_uncopyable_links(workspace)
     copy = target / "ws"
-    shutil.copytree(workspace, copy, symlinks=False, ignore=shutil.ignore_patterns(_LEDGER_DIR))
+    try:
+        shutil.copytree(workspace, copy, symlinks=False, ignore=shutil.ignore_patterns(_LEDGER_DIR))
+    except (shutil.Error, OSError) as exc:
+        failed = exc.args[0][0][0] if isinstance(exc, shutil.Error) and exc.args and exc.args[0] else getattr(exc, "filename", None)
+        raise LabelError(f"a workspace path cannot be copied: {_link_name(workspace, failed)}") from None
     return copy
+
+
+def _link_name(workspace: Path, failed: object) -> str:
+    """The first link on the way to *failed*, as a path inside the workspace."""
+    try:
+        parts = Path(str(failed)).relative_to(workspace).parts
+    except ValueError:
+        return "(outside the workspace)"
+    for i in range(1, len(parts) + 1):
+        if (workspace.joinpath(*parts[:i])).is_symlink():
+            return "/".join(parts[:i])
+    return "/".join(parts) or "."
+
+
+def _refuse_uncopyable_links(workspace: Path) -> None:
+    """Refuse a link that points nowhere, or back to a folder that holds it."""
+    for folder, dirs, files in os.walk(workspace):
+        dirs[:] = [d for d in dirs if d != _LEDGER_DIR]  # the copy leaves the ledger out
+        for name in sorted(dirs + files):
+            path = Path(folder) / name
+            if not path.is_symlink():
+                continue
+            rel = path.relative_to(workspace).as_posix()
+            if not path.exists():
+                raise LabelError(f"a workspace link cannot be copied (it points nowhere): {rel}")
+            real = Path(os.path.realpath(path))
+            if path.is_dir() and Path(os.path.realpath(folder)).is_relative_to(real):
+                raise LabelError(f"a workspace link cannot be copied (it points back to a folder that holds it): {rel}")
 
 
 _Captured = list[dict[str, tuple[str | None, float]]]

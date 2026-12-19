@@ -33,7 +33,10 @@ All notable changes to MIND-Mem are documented in this file.
   `--required-ratio` (default 10) times the highest noise score. It writes no
   configuration and leaves the workspace, its served ledger and its access
   metadata untouched. Scores are read at the floor stage through a read-only
-  observer that is a no-op unless a calibration binds it.
+  observer that is a no-op unless a calibration binds it. A link in the
+  workspace that points nowhere, or back to a folder that holds it, is refused
+  before the copy starts with one JSON error and exit code 2, naming the link
+  by its path inside the workspace.
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
@@ -134,7 +137,7 @@ All notable changes to MIND-Mem are documented in this file.
   variant reranked 200 candidates instead of 50. The depth is now resolved once
   against the caller's limit and passed to each variant; a caller's explicit
   depth reaches every variant too, on the expansion and the decomposition paths
-  (`tests/test_expanded_rerank_depth.py`, `tests/test_wave_b_b_review_fixes.py`). With a
+  (`tests/test_expanded_rerank_depth.py`, `tests/test_floor_calibration_and_rerank_edges.py`). With a
   reranker on, each variant now hands fusion at most the depth (50), not 200; the effect on
   recall quality is not measured. The single-query scan path keeps its own reranker default.
 - The two-process session summary test no longer fails at random. Its worker
