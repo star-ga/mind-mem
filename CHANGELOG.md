@@ -174,6 +174,11 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_provenance_door_acceptance.py`,
   `tests/test_provenance_door_off_golden.py`); the PostgreSQL legs need a
   database and stay skipped.
+- REST `POST /v1/propose_update` takes ActorRole, SessionId and ToolId in the
+  `X-MindMem-Actor-Role`, `X-MindMem-Session-Id` and `X-MindMem-Tool-Id`
+  headers, so with the authenticated ActorId and the Purpose header it can meet
+  a provenance policy that requires all five fields. A request without them
+  writes the block it wrote before; an over-long value is refused as on MCP.
 
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could

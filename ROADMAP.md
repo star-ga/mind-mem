@@ -283,7 +283,7 @@ witnessing and the broader transport/backend acceptance remain separate work.
 
 - [x] **Pluggable redaction layer** — the configured in-tree detector chain and explicit `module:DetectorClass` extension run on the governed write door and the `compliance scan`, `redact`, `screen`, and export CLI doors. Raising or malformed detectors fail closed as the generic `compliance_detector_failed` refusal before persistence or output replacement; valid plugins redact and record detector provenance. The eight built-in detectors remain default and deterministic; external Python is operator-selected and is not sandboxed or independently proven deterministic. The original 2026-09-01 false shipped tick (“zero consumers”) is retained in this corrected entry; this acceptance is source-bound to `tests/test_compliance_redaction.py`, `tests/test_cli_detector_refusal.py`, and the 2026-09-14 focused receipt. RE3 signing and independent observation are separate requirements.
 - [x] **Compliance export pipeline** — `mm export --policy {full|redacted|metadata-only} --since --format --out` and the direct `compliance.export.build_bundle(...)` API require the opt-in `v4.compliance_export` flag, operate on admitted records, report withheld/undated exclusions, and emit deterministic `content_sha256`. The CLI matrix covers all three policies, both formats, and with/without `--since`; `redacted` removes detector findings and `metadata-only` retains provenance fields plus a digest of omitted content. This digest is content integrity evidence, not a signature or independent observation authority. The original 2026-09-01 false shipped tick (“no export verb/policy”) is retained in this corrected entry; RE3 signing/independent observation remains open.
-- [x] **Provenance-rich blocks** — required-write enforcement is implemented in
+- [~] **Provenance-rich blocks** — required-write enforcement is implemented in
   `2f2f351c` (2026-09-14). Admission binds caller-supplied provenance to the actual
   stored block; missing fields and substituted receipt fields are refused.
   Capture preserves those fields, and a refused multi-operation apply restores
@@ -300,9 +300,12 @@ witnessing and the broader transport/backend acceptance remain separate work.
   which passed no provenance to the gate and leaked a traceback on refusal.
   Planted controls seen red: the gate call without `provenance=`, the refusal
   without the importer-error wrapper, a substituted Purpose, and a no-op policy
-  check. Open: the PostgreSQL legs (they need a database, skipped and named in
-  the test). REST carries only ActorId and Purpose, so it cannot meet the
-  five-field default policy. These controls do not authenticate arbitrary
+  check. REST `POST /v1/propose_update` takes ActorRole, SessionId and ToolId in
+  `X-MindMem-Actor-Role`, `X-MindMem-Session-Id` and `X-MindMem-Tool-Id` and meets
+  the five-field default (`test_rest_propose_update_meets_the_five_field_default`,
+  red before the headers). Open, so the box stays `[~]`: the PostgreSQL legs of
+  each door; they need a database DSN, which this track never uses, so they are
+  skipped and named in the test. These controls do not authenticate arbitrary
   caller identity claims. Legacy reads retain their original attribution
   without invented fields.
 - [x] **Time-bounded and event-bounded recall** — **shipped** (`since` / `until` / `event_id` on `recall(...)`, applied in `_apply_post_filters`)

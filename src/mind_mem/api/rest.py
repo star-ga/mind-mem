@@ -33,6 +33,7 @@ except ImportError as _err:  # pragma: no cover
 
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
+from mind_mem.api.rest_provenance import header_claims
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
 from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verify_token
@@ -778,9 +779,7 @@ class ProposeUpdateRequest(BaseModel):
     block_type: str = Field(..., description="Block type: decision | task")
     statement: str = Field(..., min_length=1, max_length=500, description="The proposal statement")
     rationale: str = Field(
-        "",
-        max_length=2000,
-        description="Written reason required for decisions and tasks: at least 8 non-whitespace characters",
+        "", max_length=2000, description="Written reason required for decisions and tasks: at least 8 non-whitespace characters"
     )
     tags: str = Field("", max_length=500, description="Comma-separated tags")
     confidence: str = Field("medium", description="Confidence level: low | medium | high")
@@ -1238,6 +1237,7 @@ def create_app(
                 tags=body.tags,
                 confidence=body.confidence,
                 actor_id=provenance["actor_id"],
+                **header_claims(request.headers),
                 purpose=provenance["purpose"],
             )
         return _parse_tool_json(raw)

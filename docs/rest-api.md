@@ -197,6 +197,12 @@ Request body:
 | `tags` | string | `""` | Comma-separated |
 | `confidence` | string | `"medium"` | `low` \| `medium` \| `high` |
 
+Provenance headers (each optional, each a claim): `X-MindMem-Actor-Role`
+(ActorRole), `X-MindMem-Session-Id` (SessionId) and `X-MindMem-Tool-Id` (ToolId).
+`ActorId` is the authenticated identity and `Purpose` is the `X-MindMem-Purpose`
+header, so a request with the three headers can meet a provenance policy that
+requires all five. A value over 256 characters is refused, as on the MCP door.
+
 ---
 
 ### POST /v1/approve_apply

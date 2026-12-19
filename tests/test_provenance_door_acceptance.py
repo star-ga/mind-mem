@@ -94,9 +94,8 @@ def test_mcp_approve_apply_refuses_missing_and_stores_supplied(tmp_path, monkeyp
 
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_rest_propose_update_refuses_missing_and_stores_supplied(tmp_path, monkeypatch, backend) -> None:
-    # REST carries two of the five fields: ActorId (the authenticated
-    # identity, never the claimed header) and Purpose (a header). The policy
-    # names those two so the door can be satisfied at all.
+    # A policy that names only ActorId (the authenticated identity, never the
+    # claimed header) and Purpose (a header) is met by headers alone.
     workspace = _ws(tmp_path, monkeypatch, backend, ("ActorId", "Purpose"))
     body = {"block_type": "decision", "statement": "Use SQLite for the store", "rationale": "chosen for durability reasons"}
     before = all_ids(workspace)
@@ -113,13 +112,21 @@ def test_rest_propose_update_refuses_missing_and_stores_supplied(tmp_path, monke
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
-def test_rest_propose_update_cannot_meet_the_five_field_default(tmp_path, monkeypatch, backend) -> None:
-    """Recorded limit: REST has no way to send ActorRole, SessionId or ToolId, so the default policy refuses it."""
+def test_rest_propose_update_meets_the_five_field_default(tmp_path, monkeypatch, backend) -> None:
+    """ActorRole, SessionId and ToolId ride in headers; the default policy refuses without them and stores them."""
     workspace = _ws(tmp_path, monkeypatch, backend)
     body = {"block_type": "decision", "statement": "Use SQLite for the store", "rationale": "chosen for durability reasons"}
+    claims = {f"X-MindMem-{h}": VALUES[f] for h, f in (("Actor-Role", "ActorRole"), ("Session-Id", "SessionId"), ("Tool-Id", "ToolId"))}
+    before = all_ids(workspace)
     with rest_client(workspace, monkeypatch) as client:
         refused = client.post("/v1/propose_update", json=body, headers=rest_headers(purpose=True)).json()
+        assert all_ids(workspace) == before
+        stored = client.post("/v1/propose_update", json=body, headers={**rest_headers(purpose=True), **claims}).json()
     assert refused.get("error") == "provenance_required", refused
+    assert stored.get("status") == "proposed", stored
+    block = read_block(workspace, str(stored["block_id"]))
+    assert block is not None and block.get("ActorId") not in (None, "", "claimed-actor")
+    _assert_fields(block, ("ActorRole", "SessionId", "ToolId", "Purpose"))
 
 
 # --- REST POST /v1/approve_apply ---------------------------------------------
@@ -180,3 +187,15 @@ def test_mm_import_refuses_cleanly_when_a_required_field_is_missing(tmp_path, mo
 @pytest.mark.parametrize("door", ["mcp_propose_update", "mcp_approve_apply", "rest_propose_update", "rest_approve_apply", "mm_import"])
 def test_postgres_backend_leg_is_open(door) -> None:
     pytest.skip(f"open: the postgres backend leg of {door} needs a database DSN, which this suite never uses")
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_rest_overlong_provenance_header_is_refused_like_the_mcp_door(tmp_path, monkeypatch, backend) -> None:
+    workspace = _ws(tmp_path, monkeypatch, backend, ("ActorId", "Purpose"))
+    body = {"block_type": "decision", "statement": "Use SQLite for the store", "rationale": "chosen for durability reasons"}
+    before = all_ids(workspace)
+    with rest_client(workspace, monkeypatch) as client:
+        headers = {**rest_headers(purpose=True), "X-MindMem-Session-Id": "s" * 300}
+        answer = client.post("/v1/propose_update", json=body, headers=headers).json()
+    assert "session_id exceeds" in str(answer.get("error")), answer
+    assert all_ids(workspace) == before
