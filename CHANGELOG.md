@@ -133,8 +133,10 @@ All notable changes to MIND-Mem are documented in this file.
   and the rerank depth is floored at the limit it is resolved against, so every
   variant reranked 200 candidates instead of 50. The depth is now resolved once
   against the caller's limit and passed to each variant; a caller's explicit
-  depth reaches every variant too (`tests/test_expanded_rerank_depth.py`). The
-  single-query scan path keeps its own reranker default.
+  depth reaches every variant too, on the expansion and the decomposition paths
+  (`tests/test_expanded_rerank_depth.py`, `tests/test_wave_b_b_review_fixes.py`). With a
+  reranker on, each variant now hands fusion at most the depth (50), not 200; the effect on
+  recall quality is not measured. The single-query scan path keeps its own reranker default.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

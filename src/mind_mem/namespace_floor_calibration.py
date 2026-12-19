@@ -43,6 +43,7 @@ from unittest import mock
 from . import __version__
 from .namespace_floor_observer import observing_floor_stage
 from .namespace_retrieval import namespace_for_path
+from .scoring_instant import resolve_scoring_instant
 
 SCHEMA = "mind-mem/namespace-floor-calibration/1"
 MAX_LABEL_BYTES = 4 * 1024 * 1024
@@ -100,11 +101,16 @@ def load_labels(path: str | Path) -> tuple[list[tuple[str, frozenset[str]]], str
 
 
 def _copy_workspace(workspace: Path, target: Path) -> Path:
-    """Copy *workspace* into *target* without its served ledger."""
+    """Copy *workspace* into *target* without its served ledger.
+
+    A link inside the workspace is copied as the data it points to, never as a
+    link: recall on the copy writes access metadata, and a copied link would
+    carry those writes back into the source.
+    """
     if not (workspace / "mind-mem.json").is_file():
         raise LabelError(f"not a workspace (no mind-mem.json): {workspace}")
     copy = target / "ws"
-    shutil.copytree(workspace, copy, symlinks=True, ignore=shutil.ignore_patterns(_LEDGER_DIR))
+    shutil.copytree(workspace, copy, symlinks=False, ignore=shutil.ignore_patterns(_LEDGER_DIR))
     return copy
 
 
@@ -186,7 +192,7 @@ def calibrate(
     if not (isinstance(min_samples, int) and min_samples >= 1):
         raise LabelError("min_samples must be a positive integer")
     labels, labels_sha = load_labels(labels_path)
-    instant = scoring_instant or date.today()
+    instant = resolve_scoring_instant(scoring_instant)  # None: today in UTC, as the recall seam resolves it
     with tempfile.TemporaryDirectory(prefix="mm-floor-cal-") as tmp:
         copy = _copy_workspace(Path(workspace).resolve(), Path(tmp))
         captured = _capture_scores(copy, labels, limit=limit, instant=instant)

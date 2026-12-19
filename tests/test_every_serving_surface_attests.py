@@ -117,15 +117,11 @@ ROLES: dict[str, str] = {
     "mind_mem.bench.ab_arms": DOOR,
     "mind_mem.bench.eval_adapters": DOOR,
     "mind_mem.contradiction_detector": DOOR,
-    # A measurement, not a serve: ``abstention_eval`` drives labelled queries
-    # through the entry under ``serving_scope()`` -- the same shape as the bench
-    # adapters above -- because the result sets are read for their scores and
-    # discarded; recording eighty candidate sets nobody was handed would put
-    # noise in the ledger the outcome join reads.
+    # Measurements, not serves: ``abstention_eval`` and ``namespace_floor_calibration`` drive
+    # labelled queries through the entry under ``serving_scope()``, the shape of the bench adapters
+    # above; the result sets are read for their scores and discarded, so recording candidate sets
+    # nobody was handed would put noise in the ledger the outcome join reads.
     "mind_mem.abstention_eval": DOOR,
-    # The same shape: ``namespace_floor_calibration`` scores labelled queries on a
-    # disposable workspace copy through the entry under ``serving_scope()`` and
-    # reads the floor-stage scores; nothing it ranks is handed to anyone.
     "mind_mem.namespace_floor_calibration": DOOR,
     # Legs: reached only from inside a recall that is already underway.
     "mind_mem.hybrid_recall": LEG,
