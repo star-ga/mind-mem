@@ -143,7 +143,7 @@ def test_control_with_the_close_removed_grows_and_replies_are_equal(tmp_path: Pa
     ws = _workspace(tmp_path)
     here = Path(__file__).resolve().parent
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(here.parent / "src"), str(here)]))
-    out = subprocess.run([sys.executable, "-c", _CONTROL, ws], capture_output=True, text=True, env=env)
+    out = subprocess.run([sys.executable, "-c", _CONTROL, ws], capture_output=True, text=True, encoding="utf-8", env=env)
     assert out.returncode == 0, out.stderr[-2000:]
     (first, last, closed), (first_leak, last_leak, leaked) = json.loads(out.stdout.strip().splitlines()[-1])
     assert last == first
