@@ -1389,15 +1389,14 @@ def _cmd_kinds_list(args: argparse.Namespace) -> int:
 def _cmd_vault_write(args: argparse.Namespace) -> int:
     from mind_mem.agent_bridge import VaultBlock, VaultBridge
 
-    bridge = VaultBridge(vault_root=args.vault_root)
     block = VaultBlock(
-        relative_path=args.relative_path,
-        block_id=args.id,
-        block_type=args.type,
-        title=args.title or args.id,
-        body=args.body,
+        relative_path=args.relative_path, block_id=args.id, block_type=args.type, title=args.title or args.id, body=args.body
     )
-    target = bridge.write(block, overwrite=args.overwrite)
+    try:
+        target = VaultBridge(vault_root=args.vault_root).write(block, overwrite=args.overwrite, workspace=_workspace())
+    except ValueError as exc:  # a refused target: one line, the caller's own path
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     print(json.dumps({"written": target}, indent=2))
     return 0
 

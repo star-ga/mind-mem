@@ -121,6 +121,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A vault write never changes a file of a workspace's store. `mm vault write`
+  and the MCP tool `vault_sync` refuse a target in a directory that a
+  workspace's store owns (the corpus, memory, namespace, snapshot and
+  maintenance folders, every `.mind-mem*` state folder, the configuration file
+  and any path that resolves to a ledger of record) and write nothing: no file,
+  no folder, no temporary file. A workspace is each folder above the target
+  that holds `mind-mem.json`, and also the workspace the door serves, with or
+  without that file. The store set comes from the corpus registry. The refusal
+  names the caller's relative path and the cause, never the host path; the CLI
+  prints one `ERROR:` line and exits 1. A vault outside every workspace, also
+  one with folders named like the store's, and a `vault/` folder under the
+  workspace root are written as before, byte for byte
+  (`tests/test_vault_write_store_target.py`,
+  `tests/test_vault_write_store_completeness.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
