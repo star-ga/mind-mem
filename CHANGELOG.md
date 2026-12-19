@@ -57,7 +57,9 @@ All notable changes to MIND-Mem are documented in this file.
   variable. Pinecone uses list then fetch (API 2025-04, vector values dropped);
   Weaviate uses the `/v1/objects` cursor. Tested against loopback servers that
   replay the documented response shapes; a run against a live service is still
-  open.
+  open. Every bound is tested at its floor and its top, and the per-response and
+  cumulative byte bounds with a body at the bound and one byte over
+  (`tests/test_endpoint_reader_bounds.py`).
 - NM0 document for the optional model-native memory research group
   (`docs/nm0-model-native-memory-inventory.md`): what already covers each NM part,
   the long-context overlap resolved onto the wired `context_budget` path, the
