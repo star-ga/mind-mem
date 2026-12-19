@@ -31,6 +31,7 @@ import subprocess  # nosec B404 — subprocess is used with a fixed argument lis
 import sys
 import time
 
+from .module_spawn import module_command
 from .observability import get_logger, metrics
 
 _log = get_logger("cron_runner")
@@ -201,13 +202,13 @@ def run_job(job_name: str, workspace: str) -> dict:
         _log.error("script_not_found", job=job_name, path=module_path)
         return {"job": job_name, "status": "error", "error": f"script not found: {module_path}"}
 
-    cmd = [sys.executable, "-m", f"{PACKAGE}.{module}", workspace] + extra_args
-    _log.info("job_start", job=job_name, cmd=" ".join(cmd))
+    job = module_command(f"{PACKAGE}.{module}", workspace, *extra_args)  # -P: a mind_mem/ in the cwd is not imported
+    _log.info("job_start", job=job_name, cmd=" ".join(job.argv))
 
     start = time.monotonic()
     try:
-        result = subprocess.run(  # nosec B603 — cmd is [sys.executable, "-m", "mind_mem.<module>", workspace] + extra_args; module is a fixed package-internal name from JOB_DEFS validated to exist under SCRIPTS_DIR; shell=False (default)
-            cmd, timeout=120, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        result = subprocess.run(  # nosec B603 — argv is [sys.executable, "-P", "-m", "mind_mem.<module>", workspace] + extra_args; module is a fixed package-internal name from JOB_DEFS validated to exist under SCRIPTS_DIR; shell=False (default)
+            job.argv, timeout=120, capture_output=True, text=True, encoding="utf-8", errors="replace", env=job.env
         )
         elapsed_ms = (time.monotonic() - start) * 1000
         metrics.observe(f"job_{job_name}_ms", elapsed_ms)
