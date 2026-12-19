@@ -64,13 +64,7 @@ def test_a_pair_with_zero_compared_items_is_unverified(traced, tmp_path: Path) -
     for q in doc["queries"]:
         q["stages"] = [encode_stage(e["stage"], [], None if e["stage"] == "normalise" else [])[0] for e in q["stages"]]
     code, lines = _pair(doc, _copy(doc), tmp_path)
-    assert (code, lines) == (2, ["unverified: zero items compared"])
-
-
-def test_an_equal_pair_names_its_item_count(traced, tmp_path: Path) -> None:
-    code, lines = _pair(_copy(traced[2]), _copy(traced[2]), tmp_path)
-    items = sum(e["count"] for q in traced[2]["queries"] for e in q["stages"])
-    assert code == 0 and lines[0] == f"equal: 10 queries, 80 stages compared, {items} items"
+    assert (code, lines) == (2, ["unverified: zero ranked items compared"])
 
 
 def test_a_query_that_never_reaches_the_vector_leg_is_not_ok(tmp_path: Path) -> None:
@@ -202,7 +196,7 @@ def test_each_pair_guard(traced, tmp_path: Path) -> None:
     empty = _copy(doc)
     for q in empty["queries"]:
         q["stages"] = []
-    assert _pair(empty, _copy(empty), tmp_path) == (2, ["unverified: zero items compared"])
+    assert _pair(empty, _copy(empty), tmp_path) == (2, ["unverified: zero ranked items compared"])
 
 
 def test_the_truncation_edge_is_256_stored_and_257_truncated() -> None:

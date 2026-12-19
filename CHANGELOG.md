@@ -36,15 +36,17 @@ All notable changes to MIND-Mem are documented in this file.
   its first differing item, and exits 0 (equal), 1 (a difference) or 2
   (unverified: a crash, a fan-out, a degraded leg, a query that never reached
   the vector leg, differing inputs or library versions, a file edited after its
-  run (two hashes: the manifest, and every other field with the host fields),
-  zero compared items, one path given twice, or an arch that `--expect-arch`
+  run (two hashes, each over a line manifest and never over JSON bytes: the
+  stage manifest, and every other field with the host fields; a field that
+  neither covers is refused), zero compared ranked items (the normalise tokens
+  are not items), one path given twice, or an arch that `--expect-arch`
   does not name). With no trace running, each stage hook reads
   one context variable and returns its argument. The `Stage Trace` workflow
   runs a synthetic fixture on x86-64 and ARM64 and diffs both CPUs against
   each other and against the golden traces in `tests/fixtures/stage_trace/`, on
   a push to main and on a pull request (`tests/test_stage_trace_controls.py`,
   `tests/test_stage_trace_format.py`, `tests/test_stage_trace_hooks.py`,
-  `tests/test_stage_trace_review_fixes.py`).
+  `tests/test_stage_trace_guards.py`, `tests/test_stage_trace_counts_and_document.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo

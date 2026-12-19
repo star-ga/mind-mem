@@ -27,7 +27,8 @@ score's IEEE-754 binary64 value, big-endian, with -0.0 written as +0.0, and
 full list; only the stored ``ids`` and ``scores`` stop at :data:`STORED_CAP`.
 
 A query whose trace cannot be compared is ``unverified`` with a reason: a
-stage recorded twice, a fan-out, a degraded leg, a non-finite score, or an
+stage recorded twice, a fan-out, a degraded leg, a vector leg that did not
+run, a non-finite score, or an
 id or token that is empty, not a string, or holds a newline or a tab (the
 line encoding would not be injective for it).
 """
@@ -35,7 +36,6 @@ line encoding would not be injective for it).
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import struct
 import threading
@@ -252,12 +252,78 @@ def file_sha256(doc: dict[str, Any]) -> str:
 VECTOR_STAGES: tuple[str, ...] = ("retrieve.vector", "admit.vector")
 
 
+#: The fields a trace document may hold, at each level. A field outside these
+#: sets would sit outside ``document_sha256``, so the diff refuses the file.
+DOC_KEYS = frozenset({"schema", "path", "arch", "lexical", "package_version", "versions", "inputs", "queries", "probes"})
+DOC_KEYS |= {"file_sha256", "document_sha256"}
+QUERY_KEYS = frozenset({"qid", "query_sha256", "status", "reason", "lexical", "stages"})
+STAGE_KEYS = frozenset({"stage", "count", "order_sha256", "score_sha256", "ids", "scores", "truncated"})
+PROBE_KEYS = frozenset({"probe", "domain", "count", "bits", "sha256"})
+HEADER_KEYS: tuple[str, ...] = ("schema", "path", "arch", "lexical", "package_version")
+
+
+def _field(value: Any) -> str:
+    """One value as a manifest field: a type letter, then the value; tab, newline and backslash escaped."""
+    if value is None:
+        return "n"
+    if isinstance(value, bool):
+        return "b1" if value else "b0"
+    if isinstance(value, int):
+        return f"i{value}"
+    text = str(value).replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+    return f"s{text}"
+
+
+def _fields(values: Sequence[Any] | None) -> str:
+    """A list as its length, then one field per value; ``n`` for no list."""
+    if values is None:
+        return "n"
+    return "\t".join([f"l{len(values)}", *(_field(v) for v in values)])
+
+
+def document_lines(doc: dict[str, Any]) -> list[str]:
+    """The lines ``document_sha256`` covers: the manifest, then every other field, as lines.
+
+    No JSON form is hashed, so a trace writer in another language needs only
+    this line form. Each field is written by :func:`_field`; the order is the
+    manifest, the header keys, the versions sorted by name, then per query
+    its own fields and its stages' ids and scores, then the probes.
+    """
+    lines = manifest_lines(doc)
+    lines += [f"header\t{key}\t{_field(doc.get(key))}" for key in HEADER_KEYS]
+    versions = doc.get("versions") or {}
+    lines += [f"version\t{_field(key)}\t{_field(versions[key])}" for key in sorted(versions)]
+    for q in doc.get("queries") or []:
+        qid = _field(q.get("qid"))
+        lines.append("\t".join(["query", qid, *(_field(q.get(k)) for k in ("query_sha256", "status", "reason", "lexical"))]))
+        for e in q.get("stages") or []:
+            lines.append(
+                "\t".join(
+                    ["stage", qid, _field(e.get("stage")), _field(e.get("truncated")), _fields(e.get("ids")), _fields(e.get("scores"))]
+                )
+            )
+    for p in doc.get("probes") or []:
+        lines.append("\t".join(["probe", *(_field(p.get(k)) for k in ("probe", "domain", "count", "sha256")), _fields(p.get("bits"))]))
+    return lines
+
+
 def document_sha256(doc: dict[str, Any]) -> str:
-    """SHA-256 over every field of *doc* but the two digests, the host fields included.
+    """SHA-256 over :func:`document_lines`, the host fields included.
 
     ``file_sha256`` covers the manifest only, so two CPUs share it; this one
-    also covers arch, versions, reasons and probe bits, so a header edited
-    after the run is caught.
+    also covers arch, versions, reasons, stored lists and probe bits, so a
+    header edited after the run is caught.
     """
-    body = {k: v for k, v in doc.items() if k not in ("file_sha256", "document_sha256")}
-    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return hashlib.sha256(("\n".join(document_lines(doc)) + "\n").encode("utf-8")).hexdigest()
+
+
+def unknown_fields(doc: dict[str, Any]) -> list[str]:
+    """Each field of *doc* outside the known sets, as a dotted name."""
+    out = [k for k in doc if k not in DOC_KEYS]
+    out += [f"inputs.{k}" for k in doc.get("inputs") or {} if k not in INPUT_KEYS]
+    for q in doc.get("queries") or []:
+        out += [f"queries.{k}" for k in q if k not in QUERY_KEYS]
+        for e in q.get("stages") or []:
+            out += [f"stages.{k}" for k in e if k not in STAGE_KEYS]
+    out += [f"probes.{k}" for p in doc.get("probes") or [] for k in p if k not in PROBE_KEYS]
+    return sorted(set(out))

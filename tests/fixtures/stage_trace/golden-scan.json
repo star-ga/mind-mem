@@ -1,6 +1,6 @@
 {
  "arch": "x86_64",
- "document_sha256": "4860ed83c1bfb90716982811a803cccfa04c316b21725a0e94bcfe253a5fcf0c",
+ "document_sha256": "8bb8adde3cf7235660d339e0321c15ea901260b5c9de0031f0818232833918e8",
  "file_sha256": "0f40a81db2fda7e14e546a1174fb78a98498a1dec6be9c06b645c441383a8ee8",
  "inputs": {"config_sha256": "6ffaee0caa16fb48ff14eea5b75e94806923a5b9d3e015919e0c86c42bbb3dae", "corpus_sha256": "4bfec79a35e0de4ce9015eeb2ec1eee32527edb2c75f47ea95986232d143a4f1", "query_set_sha256": "e8663d92357aea228bc436910d0703371ff01079765518d6b07e47da8aef4fb7", "scoring_instant": "2026-06-01"},
  "lexical": "scan",
