@@ -17,14 +17,23 @@ before the tool runs):
 An answer that staged nothing (a refusal) is not recorded, so a retry after a
 fixed payload runs again. The ledger is ``memory/operation_ids.jsonl``, one
 JSON object per line, written under an exclusive lock.
+
+The lock never blocks the event loop. Within one process, calls on one ledger
+wait their turn on an ``asyncio.Lock``; only the call holding it takes the
+file lock that orders processes, and it waits for that lock in a worker
+thread. So a call that holds the lock across its tool run (which FastMCP runs
+in a worker thread) lets every other call wait without stalling the server.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
-from collections.abc import Awaitable, Callable
+import weakref
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 
 from .corpus import canonical_bytes, sha256_hex
@@ -35,6 +44,10 @@ LEDGER = os.path.join("memory", "operation_ids.jsonl")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _ENDED = frozenset({"rejected", "rolled_back"})
 SCHEMA = {"type": "string", "description": "Optional. A retry with the same id and payload returns the first answer and stages nothing."}
+
+
+#: One in-process lock per (event loop, ledger path).
+_LOCKS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]] = weakref.WeakKeyDictionary()
 
 
 class OperationIdError(ValueError):
@@ -101,6 +114,22 @@ def outcome(workspace: str, tool: str, proposal_id: str) -> str:
     return ""
 
 
+@asynccontextmanager
+async def _ledger_lock(workspace: str) -> AsyncIterator[None]:
+    """Hold the ledger: the process-local turn first, then the cross-process file lock."""
+    import fcntl
+
+    path = _ledger(workspace) + ".lock"
+    lock = _LOCKS.setdefault(asyncio.get_running_loop(), {}).setdefault(path, asyncio.Lock())
+    async with lock:
+        with open(path, "a", encoding="utf-8") as handle:
+            await asyncio.to_thread(fcntl.flock, handle, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 async def call(
     workspace: str,
     tool: str,
@@ -111,16 +140,13 @@ async def call(
     answer: Callable[[str], Any],
 ) -> Any:
     """Run *tool* once per (*operation_id*, *payload*); see the module docstring."""
-    import fcntl
-
     if not isinstance(operation_id, str) or not _ID.match(operation_id):
         raise OperationIdError(
             "operation_id must be 1-128 characters of letters, digits, '.', '_', ':' or '-', starting with a letter or digit"
         )
     digest = sha256_hex(canonical_bytes({"tool": tool, "payload": payload}))
     os.makedirs(os.path.dirname(_ledger(workspace)), exist_ok=True)
-    with open(_ledger(workspace) + ".lock", "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    async with _ledger_lock(workspace):
         known = _entries(workspace).get(operation_id)
         if known is not None:
             if known["digest"] != digest:

@@ -39,10 +39,15 @@
   "count": 1,
   "reason": "removes a stale note from the operator's Markdown view folder, which carries the view's marker file (not a corpus record file)"
  },
+ "src/mind_mem/ergonomics/retry_safe.py::_ledger_lock::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the operation-id ledger lock file beside memory/operation_ids.jsonl (not a corpus record file)"
+ },
  "src/mind_mem/ergonomics/retry_safe.py::call::open": {
   "class": "NON_CORPUS",
-  "count": 2,
-  "reason": "the operation-id ledger lock and its append-only memory/operation_ids.jsonl, a replay table of proposal answers (not a corpus record file)"
+  "count": 1,
+  "reason": "the append-only memory/operation_ids.jsonl, a replay table of proposal answers (not a corpus record file)"
  },
  "src/mind_mem/ergonomics/sightings.py::record::open": {
   "class": "NON_CORPUS",
