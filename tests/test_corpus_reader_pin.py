@@ -78,6 +78,10 @@ PLANTED = {
     "attribute of sys.modules.get(...)": "import sys\nsys.modules.get('mind_mem.block_parser').parse_file(p)\n",
     "computed getattr on sys.modules[...]": "import sys\ngetattr(sys.modules['mind_mem.block_parser'], 'parse' + '_file')(p)\n",
     "attribute of an imported modules mapping": "from sys import modules\nmodules['mind_mem.block_parser'].parse_file(p)\n",
+    "dotted import": "import mind_mem.block_parser\nmind_mem.block_parser.parse_file(p)\n",
+    "dotted import in a function": "def f(p):\n    import mind_mem.block_parser\n    return mind_mem.block_parser.parse_file(p)\n",
+    "package attribute chain": "import mind_mem\nmind_mem.block_parser.parse_file(p)\n",
+    "computed getattr on a dotted module": "import mind_mem.block_parser\ngetattr(mind_mem.block_parser, name)(p)\n",
 }
 
 
@@ -102,6 +106,17 @@ def test_control_a_re_export_is_followed_to_its_use_in_another_module(tmp_path) 
     )
     found = violations(tree, MODULE, NAME, ALLOWED, ROWS)
     assert set(found) == {"planted_a.py", "planted_b.py"}
+
+
+def test_control_a_dotted_alias_is_followed_to_its_use_in_another_module(tmp_path) -> None:
+    tree = _planted_tree(
+        tmp_path,
+        {
+            "planted_a.py": "import mind_mem.block_parser\nread = mind_mem.block_parser.parse_file\n",
+            "planted_b.py": "from .planted_a import read\nread(p)\n",
+        },
+    )
+    assert set(violations(tree, MODULE, NAME, ALLOWED, ROWS)) == {"planted_a.py", "planted_b.py"}
 
 
 def test_control_an_alias_in_one_module_does_not_pin_the_same_bare_name_elsewhere(tmp_path) -> None:

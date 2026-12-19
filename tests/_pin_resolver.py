@@ -14,7 +14,9 @@ A ``getattr`` with a computed name, ``vars()``, ``__dict__`` and
 ``import_module`` with a computed name are hits when the receiver is a module
 that binds a pinned name. A module receiver is a name bound to a module,
 ``import_module``/``__import__`` with a constant name, or ``sys.modules[...]``
-and ``sys.modules.get(...)`` with a constant name. ``type(e)(...)`` and ``e.__class__(...)`` are found
+and ``sys.modules.get(...)`` with a constant name, and an attribute chain of a module receiver that names a
+submodule (``import mind_mem`` or ``import mind_mem.block_parser``, then ``mind_mem.block_parser``; also
+inside a function). ``type(e)(...)`` and ``e.__class__(...)`` are found
 everywhere (see :func:`reflective_calls`). No AST walk sees every form; the
 run-time pins of the entry sweep cover the rest.
 """
@@ -22,7 +24,7 @@ run-time pins of the entry sweep cover the rest.
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
 _CHECKS = frozenset({"isinstance", "issubclass"})
@@ -57,6 +59,7 @@ class Resolver:
         self._assign = {m: [pair for node in nodes for pair in _assignments(node)] for m, nodes in self._nodes.items()}
         self._from = {m: [n for n in nodes if isinstance(n, ast.ImportFrom)] for m, nodes in self._nodes.items()}
         self._classes = {m: [n for n in nodes if isinstance(n, ast.ClassDef) and n.bases] for m, nodes in self._nodes.items()}
+        self._dynamic = {m: any(_dynamic_lookup(n, m) for n in nodes) for m, nodes in self._nodes.items()}
         self._fixpoint()
 
     def pinning(self, module: str, name: str) -> Resolver:
@@ -103,7 +106,7 @@ class Resolver:
                 elif (base, a.name) in self.pinned:
                     names.add(a.asname or a.name)
         refs = self.module_refs(mod)
-        if not names and not any(target in self.binds_any for target in refs.values()):
+        if not names and not self._dynamic[mod] and not _reaches(refs.values(), self.binds_any):
             return names  # nothing of this module can refer to the object
         grown = True
         while grown:
@@ -141,8 +144,8 @@ class Resolver:
         for sub in ast.walk(node):
             if isinstance(sub, ast.Name) and sub.id in names:
                 return True
-            if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name) and sub.value.id in refs:
-                if (refs[sub.value.id], sub.attr) in self.pinned:
+            if isinstance(sub, ast.Attribute) and (target := _receiver_module(sub.value, refs, mod, self.paths)):
+                if (target, sub.attr) in self.pinned:
                     return True
         return False
 
@@ -161,7 +164,7 @@ class Resolver:
             line = getattr(node, "lineno", 0)
             if isinstance(node, ast.Name) and node.id in names:
                 out.add((line, fn))
-            elif isinstance(node, ast.Attribute) and (target := _receiver_module(node.value, refs, mod)):
+            elif isinstance(node, ast.Attribute) and (target := _receiver_module(node.value, refs, mod, self.paths)):
                 if (target, node.attr) in self.pinned or (node.attr == "__dict__" and target in binding_mods):
                     out.add((line, fn))
             elif isinstance(node, ast.ImportFrom) and not self.exempt_checks and any((a.asname or a.name) in names for a in node.names):
@@ -182,17 +185,21 @@ class Resolver:
         if fname in ("vars", "globals") and not node.args:
             return mod in binding_mods
         if fname in ("getattr", "vars") and node.args:
-            is_module = _receiver_module(node.args[0], refs, mod) in binding_mods
+            is_module = _receiver_module(node.args[0], refs, mod, self.paths) in binding_mods
             computed = fname == "vars" or (len(node.args) > 1 and not isinstance(node.args[1], ast.Constant))
             return is_module and computed
         return False
 
 
-def _receiver_module(node: ast.AST, refs: dict[str, str], mod: str) -> str:
-    """The package module that *node* is: a name bound to a module, or ``import_module("X")`` / ``__import__("X")``
-    with a constant name (a relative name is taken from *mod*'s package). Empty when it is not one."""
+def _receiver_module(node: ast.AST, refs: dict[str, str], mod: str, modules: Collection[str]) -> str:
+    """The package module that *node* is: a name bound to a module, an attribute of a module that names one of
+    its *modules* (``mind_mem.block_parser`` after ``import mind_mem``), or ``import_module("X")`` /
+    ``__import__("X")`` with a constant name (a relative name is taken from *mod*'s package). Empty otherwise."""
     if isinstance(node, ast.Name):
         return refs.get(node.id, "")
+    if isinstance(node, ast.Attribute):
+        base = _receiver_module(node.value, refs, mod, modules)
+        return f"{base}.{node.attr}" if base and f"{base}.{node.attr}" in modules else ""
     if key := _modules_lookup(node):
         return key
     if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)):
@@ -207,6 +214,16 @@ def _receiver_module(node: ast.AST, refs: dict[str, str], mod: str) -> str:
         dots = len(name) - len(name.lstrip("."))
         name = ".".join([*base[: len(base) - (dots - 1)], name.lstrip(".")])
     return name
+
+
+def _reaches(targets: Iterable[str], binding_mods: set[str]) -> bool:
+    """True when a module name of *targets* is a module that binds the object or a package above one."""
+    return any(b == t or b.startswith(t + ".") for t in targets for b in binding_mods)
+
+
+def _dynamic_lookup(node: ast.AST, mod: str) -> bool:
+    """True for ``sys.modules[...]``, ``sys.modules.get(...)``, ``import_module`` or ``__import__`` with a constant name."""
+    return bool(_modules_lookup(node) or (isinstance(node, ast.Call) and _receiver_module(node, {}, mod, ())))
 
 
 def _is_modules(node: ast.AST) -> bool:

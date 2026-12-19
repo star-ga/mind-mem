@@ -73,6 +73,10 @@ PLANTED = {
     "conditional alias": "from mind_mem import block_store\nStore = block_store.MarkdownBlockStore if x else None\nStore(ws)\n",
     "attribute of sys.modules[...]": "import sys\nsys.modules['mind_mem.block_store'].MarkdownBlockStore(ws)\n",
     "attribute of sys.modules.get(...)": "import sys\nsys.modules.get('mind_mem.block_store').MarkdownBlockStore(ws)\n",
+    "dotted import": "import mind_mem.block_store\nmind_mem.block_store.MarkdownBlockStore(ws)\n",
+    "dotted import in a function": "def f(ws):\n    import mind_mem.block_store\n    return mind_mem.block_store.MarkdownBlockStore(ws)\n",
+    "package attribute chain": "import mind_mem\nmind_mem.block_store.MarkdownBlockStore(ws)\n",
+    "dotted import of the factory module": "import mind_mem.storage\nmind_mem.storage.MarkdownBlockStore(ws)\n",
 }
 
 

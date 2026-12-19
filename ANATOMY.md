@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2020 | **Est. tokens:** ~5,694,284
-**Generated:** 2026-12-18 22:18 UTC
+**Files:** 2019 | **Est. tokens:** ~5,695,136
+**Generated:** 2026-12-19 20:22 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~77,619 |
+| `./` | 39 | ~77,847 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -63,7 +63,6 @@
 | `intelligence/state/snapshots/` | 1 | ~114 |
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,640 |
-| `.mind-mem-keys/` | 1 | ~8 |
 | `.roo/` | 1 | ~22 |
 | `scripts/` | 29 | ~91,722 |
 | `sdk/go/` | 11 | ~9,920 |
@@ -96,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 963 | ~2,671,054 |
+| `tests/` | 963 | ~2,671,686 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -127,7 +126,7 @@
 
 - `AGENTS.md` (~30 tok, tiny) — mind-mem: agent instructions (auto-written)
 - `AUDIT_FINDINGS.md` (~991 tok, large) — Comprehensive Architectural Audit: MIND-Mem (Commit 30d8b71)
-- `conftest.py` (~1427 tok, large) — Shared pytest fixtures for mind-mem test suite."""
+- `conftest.py` (~1634 tok, huge) — Shared pytest fixtures for mind-mem test suite."""
 - `conftest_trace.py` (~466 tok, medium) — Opt-in pytest plugin: find which test/product code leaks live sqlite3 handles.
 - `CONTRIBUTING.md` (~753 tok, large) — Contributing to MIND-Mem
 - `.cursorrules` (~23 tok, tiny) — # mind-mem
@@ -139,7 +138,7 @@
 - `EVIDENCE.md` (~2303 tok, huge) — Evidence Matrix
 - `generate_mind7b_training.py` (~5567 tok, huge) — Generate training data for Mind7B — a purpose-trained 7B model for mind-mem.
 - `.gitattributes` (~252 tok, medium) — # Auto-detect text files and normalize line endings
-- `.gitignore` (~434 tok, medium) — *.pyc
+- `.gitignore` (~455 tok, medium) — *.pyc
 - `.gitleaks.toml` (~314 tok, medium) — title = "mind-mem gitleaks config"
 - `install-bootstrap.sh` (~1756 tok, huge) — mind-mem one-command bootstrap installer
 - `install.sh` (~6047 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
@@ -640,11 +639,6 @@
 - `hybrid.mind` (~169 tok, small)
 - `importance.mind` (~246 tok, medium) — A-MEM: auto-maintained importance scores for memory blocks
 - `intent.mind` (~149 tok, small)
-### `.mind-mem-keys/`
-
-- `salt` (~8 tok, tiny) — c�E.V4/c`�8����6�}k���yQ~���ٳ
-### `mind/`
-
 - `prefetch.mind` (~256 tok, medium) — Prefetch context scoring kernel
 - `query_plan.mind` (~266 tok, medium)
 - `ranking.mind` (~227 tok, medium) — Evidence ranking: combine multiple scoring signals for final ranking
@@ -1386,7 +1380,7 @@
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_open_audit.py` (~744 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_pg_pool_guard.py` (~696 tok, large) — Close the Postgres pools a test opened, so per-test schemas do not pile up.
-- `_pin_resolver.py` (~3831 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_pin_resolver.py` (~4134 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_clock_sentinel.py` (~3033 tok, huge) — Two independent instruments for proving the recall scoring path reads no clock.
 ### `tests/red_team/`
@@ -1573,7 +1567,7 @@
 - `test_contradiction_detector.py` (~5871 tok, huge) — Tests for contradiction_detector.py — Contradiction detection at governance gate (#432).
 - `test_core_export_wiring.py` (~4570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_core_v140.py` (~2707 tok, huge) — Tests for v1.4.0 core hardening: issues #28, #30, #32, #34."""
-- `test_corpus_reader_pin.py` (~1847 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_corpus_reader_pin.py` (~2064 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_correction_supersede_loop.py` (~3202 tok, huge) — A correction proposed through MCP never lands as a second active truth.
 - `test_corroboration_lineage_predicates.py` (~878 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_corroboration_lineage.py` (~2455 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1824,7 +1818,7 @@
 - `test_maintenance_migrate_wiring.py` (~3998 tok, huge) — ``maintenance_migrate`` is actually reachable — from apply and from ``mm``.
 - `test_maintenance_scripts_ship.py` (~1434 tok, large) — Every maintenance script listed must actually reach an install.
 - `test_make_typecheck_gate.py` (~1661 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_markdown_store_construction_pin.py` (~1378 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_markdown_store_construction_pin.py` (~1490 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_markdown_update_delete_readback.py` (~1397 tok, large) — Read-after-write for update and delete on the Markdown store.
 - `test_mcp_agent_inject.py` (~5423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_anchor_tools.py` (~2280 tok, huge) — The external-anchor tools wired onto the audit family in 5.0.0.
