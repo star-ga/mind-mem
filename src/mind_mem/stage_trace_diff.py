@@ -4,15 +4,17 @@
 Exit codes: 0 ``equal``; 1 a difference; 2 ``unverified`` (the two files
 cannot be compared honestly). An unverified pair never prints ``equal``:
 
-* either file is unreadable, has another schema, fails its ``file_sha256``,
-  or holds a stored list that does not match its hash;
+* either file is unreadable, has another schema, fails its ``file_sha256``
+  (the manifest) or its ``document_sha256`` (every other field, the host
+  fields, reasons and probe bits included), or holds a stored list that does
+  not match its hash;
 * the two arguments are one path; ``--expect-arch`` is not met;
 * two ``reference`` files name different python, numpy, sqlite or libc
   versions;
 * the inputs differ, or ``scoring_instant`` is not pinned;
 * a query id occurs twice, the query ids differ, or any query is crashed or
   unverified in either file;
-* the total of compared items is zero.
+* the total of compared items (the larger count of each compared stage) is zero.
 
 Stages are compared in the fixed order of :data:`~mind_mem.stage_trace.STAGES`.
 A stage that one file holds and the other lacks is a difference AT that
@@ -31,7 +33,7 @@ import os
 import struct
 from typing import Any
 
-from .stage_trace import INPUT_KEYS, SCHEMA, STAGES, STORED_CAP, file_sha256
+from .stage_trace import INPUT_KEYS, SCHEMA, STAGES, STORED_CAP, document_sha256, file_sha256
 
 _VERSION_KEYS = ("python", "numpy", "sqlite", "libc")
 
@@ -52,6 +54,8 @@ def _load(path: str, label: str) -> dict[str, Any]:
         raise Unverified(f"{label} has schema {doc.get('schema')!r}, not {SCHEMA}")
     if doc.get("file_sha256") != file_sha256(doc):
         raise Unverified(f"{label} fails its file_sha256")
+    if doc.get("document_sha256") != document_sha256(doc):
+        raise Unverified(f"{label} fails its document_sha256 (a field outside the manifest was changed)")
     for q in doc["queries"]:
         for e in q.get("stages") or []:
             if not e.get("truncated") and not _stored_matches(e):
@@ -104,8 +108,6 @@ def _check_pair(a: dict[str, Any], b: dict[str, Any], expect_arch: tuple[str, st
                 raise Unverified(f"{q.get('qid')} in {label} is {q.get('status')} ({q.get('reason')})")
     if [q.get("qid") for q in a["queries"]] != [q.get("qid") for q in b["queries"]]:
         raise Unverified("the query ids differ")
-    if not any(q.get("stages") for q in a["queries"]):
-        raise Unverified("zero items compared")
 
 
 def _first_item(ea: dict[str, Any], eb: dict[str, Any]) -> str:
@@ -145,7 +147,7 @@ def compare(path_a: str, path_b: str, *, expect_arch: tuple[str, str] | None = N
     first: str | None = None
     per_query: list[str] = []
     stage_bits: dict[str, int] = dict.fromkeys(STAGES, 0)
-    compared = 0
+    compared = items = 0
     for qa, qb in zip(a["queries"], b["queries"]):
         ma = {e["stage"]: e for e in qa.get("stages") or []}
         mb = {e["stage"]: e for e in qb.get("stages") or []}
@@ -155,6 +157,7 @@ def compare(path_a: str, path_b: str, *, expect_arch: tuple[str, str] | None = N
             if ea is None and eb is None:
                 continue
             compared += 1
+            items += max(int((ea or {}).get("count") or 0), int((eb or {}).get("count") or 0))
             stage_bits[stage] += _bit_differences(ea, eb)
             if query_first is not None:
                 continue
@@ -169,12 +172,12 @@ def compare(path_a: str, path_b: str, *, expect_arch: tuple[str, str] | None = N
         if query_first is not None:
             per_query.append(query_first)
             first = first or query_first
-    if compared == 0:
+    if compared == 0 or items == 0:
         return 2, ["unverified: zero items compared"]
     lines = [f"stage {s}: {n} items differ in bits" for s, n in stage_bits.items()]
     lines += _probe_lines(a, b)
     if first is None:
-        return 0, [f"equal: {len(a['queries'])} queries, {compared} stages compared", *lines]
+        return 0, [f"equal: {len(a['queries'])} queries, {compared} stages compared, {items} items", *lines]
     head = [f"first difference: {first}", f"queries that differ: {len(per_query)} of {len(a['queries'])}"]
     return 1, head + [f"  {line}" for line in per_query] + lines
 

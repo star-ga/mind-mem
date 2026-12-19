@@ -1,5 +1,6 @@
 {
  "arch": "x86_64",
+ "document_sha256": "11a0fc6c31823911fe02d3f52395c8556ffee2a67e3cf7ba407f0eed1eedac66",
  "file_sha256": "bd9201febb97d7ad44328a887ae0c9717b545b954744e7a4a78e5479aeb1fbe8",
  "inputs": {"config_sha256": "5a51ccabb3a5a765c6e3b0821e847155ee6407691fa4e8fde0ab169bda6e37df", "corpus_sha256": "4bfec79a35e0de4ce9015eeb2ec1eee32527edb2c75f47ea95986232d143a4f1", "query_set_sha256": "e8663d92357aea228bc436910d0703371ff01079765518d6b07e47da8aef4fb7", "scoring_instant": "2026-06-01"},
  "lexical": "fts5",

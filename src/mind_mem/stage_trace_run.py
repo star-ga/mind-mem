@@ -39,7 +39,7 @@ from contextlib import contextmanager
 from typing import Any
 from unittest import mock
 
-from .stage_trace import SCHEMA, Recorder, file_sha256, query_record, recording, score_bits
+from .stage_trace import SCHEMA, VECTOR_STAGES, Recorder, document_sha256, file_sha256, query_record, recording, score_bits
 
 _LOCK = threading.Lock()
 _CONFIG_NAME = "mind-mem.json"
@@ -167,6 +167,8 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int)
         status, reason = "unverified", f"served backend {envelope.get('backend')!r}, not hybrid"
     elif envelope.get("degraded"):
         status, reason = "unverified", "leg degraded"
+    elif [s for s in VECTOR_STAGES if s not in recorder.stages]:
+        status, reason = "unverified", "the vector leg did not run: " + ", ".join(s for s in VECTOR_STAGES if s not in recorder.stages)
     return query_record(qid, qsha, recorder, status=status, reason=reason)
 
 
@@ -247,6 +249,7 @@ def run_trace(workspace: str, queries_path: str) -> dict[str, Any]:
         "probes": probes,
     }
     doc["file_sha256"] = file_sha256(doc)
+    doc["document_sha256"] = document_sha256(doc)
     return doc
 
 

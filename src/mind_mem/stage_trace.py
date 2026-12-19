@@ -35,6 +35,7 @@ line encoding would not be injective for it).
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import struct
 import threading
@@ -245,3 +246,18 @@ def manifest_lines(doc: dict[str, Any]) -> list[str]:
 
 def file_sha256(doc: dict[str, Any]) -> str:
     return hashlib.sha256(("\n".join(manifest_lines(doc)) + "\n").encode("utf-8")).hexdigest()
+
+
+#: The stages of the vector leg: a query whose trace lacks either did not run the hybrid pipeline.
+VECTOR_STAGES: tuple[str, ...] = ("retrieve.vector", "admit.vector")
+
+
+def document_sha256(doc: dict[str, Any]) -> str:
+    """SHA-256 over every field of *doc* but the two digests, the host fields included.
+
+    ``file_sha256`` covers the manifest only, so two CPUs share it; this one
+    also covers arch, versions, reasons and probe bits, so a header edited
+    after the run is caught.
+    """
+    body = {k: v for k, v in doc.items() if k not in ("file_sha256", "document_sha256")}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()

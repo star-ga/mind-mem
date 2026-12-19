@@ -10,6 +10,7 @@ name: Stage Trace
 
 on:
   push:
+    branches: [main]
     paths:
       - 'src/mind_mem/stage_trace*.py'
       - 'src/mind_mem/mm_cli_stage_trace.py'

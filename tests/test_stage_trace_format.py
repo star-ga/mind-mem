@@ -19,6 +19,7 @@ pytestmark = pytest.mark.timeout(240)
 
 def _write(doc: dict, path: Path) -> Path:
     doc["file_sha256"] = file_sha256(doc)
+    doc["document_sha256"] = stage_trace.document_sha256(doc)
     path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return path
 

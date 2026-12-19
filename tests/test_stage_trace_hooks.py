@@ -104,10 +104,10 @@ def test_removing_the_fan_out_hook_loses_the_fan_out_mark(tmp_path: Path) -> Non
     live = _run(SRC.parent, tmp_path, "trace", "fts5", expansion=True)
     assert {(s, r) for s, r, _ in live.values()} == {("unverified", "fan-out not traced")}, live
     mutant = _run(_mutant(tmp_path, [FAN_OUT]), tmp_path, "trace", "fts5", expansion=True)
-    # Without the mark, a fanned query reads as ok unless one of its variants happened to see the
-    # index mid-build (a degraded leg): never as "fan-out not traced".
+    # Without the mark, a fanned query records the final stage alone and is never "fan-out not
+    # traced"; the vector-stage rule still keeps it from reading as ok, under another reason.
     assert "fan-out not traced" not in {r for _s, r, _ in mutant.values()}
-    assert "ok" in {s for s, _r, _ in mutant.values()}
+    assert {tuple(st) for _s, _r, st in mutant.values()} == {("final",)}, mutant
 
 
 @pytest.mark.parametrize("lexical", ["fts5", "scan"])
