@@ -13,6 +13,7 @@ anchor of a moved section are pointed at the page.
 Usage::
 
     python3 scripts/split_doc_pages.py cli
+    python3 scripts/split_doc_pages.py configuration
 """
 
 from __future__ import annotations
@@ -54,6 +55,45 @@ LAYOUTS: dict[str, Layout] = {
             "## Skill subcommands": "subcommands.md",
             "## MIC/MAP subcommands (v3.8.11)": "subcommands.md",
             "## `mind-mem-bootstrap` — one-shot corpus backfill (5.0.1)": "bootstrap.md",
+        },
+    ),
+    "configuration": Layout(
+        source="docs/configuration.md",
+        folder="docs/configuration",
+        title="configuration reference",
+        keep=("## Full Configuration",),
+        pages={
+            "## Auth Settings (v3.2.0)": "auth-and-block-store.md",
+            "## Block Store Settings (v3.2.0)": "auth-and-block-store.md",
+            "## General Settings": "general-and-recall.md",
+            "## Recall Settings": "general-and-recall.md",
+            "## Categories": "general-and-recall.md",
+            "## Prompts": "general-and-recall.md",
+            "## Extraction (LLM Backend)": "extraction-and-ingest.md",
+            "## Proposal Budget": "extraction-and-ingest.md",
+            "## Compaction": "extraction-and-ingest.md",
+            "## Auto-Ingest": "extraction-and-ingest.md",
+            "## Streaming Ingest Rate Limit": "extraction-and-ingest.md",
+            "## Limits": "extraction-and-ingest.md",
+            "## Block Store (Storage Backend)": "storage-backend.md",
+            "## Environment Variables": "storage-backend.md",
+            "## MIND Kernel Configuration": "storage-backend.md",
+            "## Example Configurations": "examples.md",
+            "## Distributed Recall Cache (v3.2.0+)": "cache-and-data-policy.md",
+            "## Redaction Detectors (`v4.redaction`)": "cache-and-data-policy.md",
+            "## Compliance export (`v4.compliance_export`)": "cache-and-data-policy.md",
+            "## Provenance policy (`v4.provenance`)": "cache-and-data-policy.md",
+            "## Producer Backpressure (`v4.backpressure`)": "cache-and-data-policy.md",
+            "## Structure-Aware Chunk Scoring (`retrieval.smart_chunking`)": "cache-and-data-policy.md",
+            "## Multimodal Inbox Drops (`v4.multi_modal`)": "ingest-ledger-observability.md",
+            "## Tier-Aware Retrieval Scoring — removed (RA.0)": "ingest-ledger-observability.md",
+            "## Served-Set Ledger (RA.1)": "ingest-ledger-observability.md",
+            "## Observability Settings": "ingest-ledger-observability.md",
+            "## Served-run outcome attribution": "ingest-ledger-observability.md",
+            "## Computed abstention (`recall.abstention`)": "abstention-reliability-webhook.md",
+            "## LLM Reliability Profile (`v4.llm_noise_profile`)": "abstention-reliability-webhook.md",
+            "## Model Reliability Score (`mrs`)": "abstention-reliability-webhook.md",
+            "## Webhook Ingest Door (`v4.ingest_serve`)": "abstention-reliability-webhook.md",
         },
     ),
 }

@@ -15,3 +15,8 @@
   global options, and links five pages under `docs/cli/`. Each other section
   moved whole to a page by `scripts/split_doc_pages.py`; only relative link
   targets changed, so that they still point at the same files.
+- `docs/configuration.md` keeps its intro and the full configuration block,
+  and links eight topic pages under `docs/configuration/`, moved the same way.
+  `tests/test_doc_layout.py` checks the line limit of every file of these
+  families, the changelog index, the fragments, the links of each index and
+  page, and the limit of the CLI reference generator.

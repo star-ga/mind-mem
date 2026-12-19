@@ -158,7 +158,7 @@ export MIND_MEM_LLM_BASE_URL="http://lmstudio:1234/v1"
 export MIND_MEM_LLM_API_KEY="optional-key"
 ```
 
-See [Configuration Reference](configuration.md#extraction-llm-backend) for full details.
+See [Configuration Reference](configuration/extraction-and-ingest.md#extraction-llm-backend) for full details.
 
 ## 4. MCP server (for Claude Code / OpenClaw / any MCP-compatible agent)
 
