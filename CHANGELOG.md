@@ -37,7 +37,9 @@ All notable changes to MIND-Mem are documented in this file.
   chunk files and `mm export --markdown DIR`. With the switch off every door
   answers as before: `tools/list` does not list `build_context` and a call to
   it answers as an unknown tool. Concurrent calls that carry an `operation_id` wait
-  their turn without blocking the server's event loop. See `docs/configuration.md`
+  their turn without blocking the server's event loop. `mm sync import` refuses a chunk
+  that is over 1 MiB, not UTF-8 JSON or not a record of the expected shape with
+  one error line and exit code 3, before anything is staged. See `docs/configuration.md`
   (`tests/test_ergonomics_*.py`).
 - Package surface gate (`scripts/package_surface.py`): the release job builds
   the sdist and the wheel and fails when their entry points, MCP tools,

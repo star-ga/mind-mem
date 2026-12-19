@@ -12,7 +12,10 @@ travels instead. A block that comes back gets a new chunk with a higher
 Import reads a chunk folder and stages every live decision or task the
 receiving workspace does not already hold as a ``propose_update`` signal.
 Nothing is applied: the receiving workspace reviews each one like any other
-proposal. Chunks whose name is not the digest of their bytes are refused.
+proposal. A chunk folder is untrusted input: a chunk whose name is not the
+digest of its bytes, that is larger than :data:`MAX_CHUNK_BYTES`, that is not
+UTF-8 JSON, or whose record is not of the shape below is refused with
+:class:`SyncError` before anything is staged.
 """
 
 from __future__ import annotations
@@ -28,6 +31,8 @@ from .corpus import admitted_blocks, canonical_bytes, sha256_hex
 SURFACE = "team_sync"
 DEFAULT_DIR = os.path.join(".mind-mem", "sync")
 _KINDS = {"D-": "decision", "T-": "task"}
+#: Largest chunk file read; a block record is far smaller.
+MAX_CHUNK_BYTES = 1 << 20
 
 
 class SyncError(ValueError):
@@ -38,20 +43,40 @@ def _chunks_dir(sync_dir: str) -> Path:
     return Path(sync_dir) / "chunks"
 
 
+def _record(name: str, data: bytes) -> dict[str, Any]:
+    """The chunk record in *data*, or :class:`SyncError` naming what is wrong with it."""
+    try:
+        record = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise SyncError(f"chunk {name} is not UTF-8 JSON") from exc
+    if not isinstance(record, dict) or record.get("kind") not in ("block", "lifecycle"):
+        raise SyncError(f"chunk {name} is not a block or lifecycle record")
+    generation = record.get("generation")
+    if not isinstance(record.get("id"), str) or not record["id"]:
+        raise SyncError(f"chunk {name} has no block id")
+    if type(generation) is not int or generation < 0:
+        raise SyncError(f"chunk {name} has no generation that is a whole number")
+    if record["kind"] == "block" and not isinstance(record.get("fields"), dict):
+        raise SyncError(f"chunk {name} has no fields object")
+    if record["kind"] == "lifecycle" and record.get("event") != "retired":
+        raise SyncError(f"chunk {name} names an unknown lifecycle event")
+    return record
+
+
 def read_chunks(sync_dir: str) -> list[dict[str, Any]]:
-    """Every chunk in *sync_dir*, verified against its name. Raises :class:`SyncError` on a mismatch."""
+    """Every chunk in *sync_dir*, verified against its name and shape. Raises :class:`SyncError`."""
     folder = _chunks_dir(sync_dir)
     if not folder.is_dir():
         return []
     chunks: list[dict[str, Any]] = []
     for path in sorted(folder.glob("*.json")):
-        data = path.read_bytes()
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_CHUNK_BYTES + 1)
+        if len(data) > MAX_CHUNK_BYTES:
+            raise SyncError(f"chunk {path.name} is larger than {MAX_CHUNK_BYTES} bytes")
         if sha256_hex(data) != path.stem:
             raise SyncError(f"chunk {path.name} does not match its content digest")
-        record = json.loads(data.decode("utf-8"))
-        if not isinstance(record, dict) or record.get("kind") not in ("block", "lifecycle"):
-            raise SyncError(f"chunk {path.name} is not a block or lifecycle record")
-        chunks.append({**record, "_chunk": path.stem})
+        chunks.append({**_record(path.name, data), "_chunk": path.stem})
     return chunks
 
 
