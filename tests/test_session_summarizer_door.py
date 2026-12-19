@@ -190,7 +190,7 @@ def test_daemon_once_runs_nothing_on_a_default_workspace(workspace: str, planted
 
 
 def test_the_job_is_dispatched_as_a_package_module() -> None:
-    """Same contract the three default-on jobs are held to: `python -m`, never a path."""
+    """Same contract the three default-on jobs are held to: `python -P -m`, never a path."""
     assert KNOWN_JOBS[JOB] == OPT_IN_JOB_DEFS[JOB]
     module, extra_args, _toggle = KNOWN_JOBS[JOB]
     with mock.patch("mind_mem.cron_runner.subprocess.run") as run:
@@ -198,7 +198,7 @@ def test_the_job_is_dispatched_as_a_package_module() -> None:
             run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
             run_job(JOB, "/tmp/ws")
     cmd = run.call_args.args[0]
-    assert cmd == [sys.executable, "-m", f"{PACKAGE}.{module}", "/tmp/ws", *extra_args]
+    assert cmd == [sys.executable, "-P", "-m", f"{PACKAGE}.{module}", "/tmp/ws", *extra_args]
     assert not any(str(part).endswith(".py") for part in cmd)
 
 

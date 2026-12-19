@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1988 | **Est. tokens:** ~5,626,045
-**Generated:** 2026-12-19 20:37 UTC
+**Files:** 1988 | **Est. tokens:** ~5,626,048
+**Generated:** 2026-12-19 20:50 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 932 | ~2,608,333 |
+| `tests/` | 932 | ~2,608,336 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2123,7 +2123,7 @@
 - `test_session_boost.py` (~1488 tok, large) — v3.3.0 Tier 2 #5 — session-boundary preservation via recall-side boost.
 - `test_session_expansion_order.py` (~479 tok, medium) — Chosen sessions come out in session order, not in the corpus's alphabetical key order.
 - `test_session_expansion.py` (~742 tok, large) — Session expansion returns whole admitted sessions, ranked by hits then session BM25, within a budget."""
-- `test_session_summarizer_door.py` (~3747 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_session_summarizer_door.py` (~3750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_session_summarizer.py` (~3928 tok, huge) — Comprehensive tests for mind_mem/session_summarizer.py.
 - `test_session_summary_one_read.py` (~2591 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sharded_pg.py` (~4415 tok, huge) — v4.0 prep — sharded Postgres routing tests (mock underlying stores)."""
