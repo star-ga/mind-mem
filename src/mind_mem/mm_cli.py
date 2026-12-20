@@ -6101,9 +6101,9 @@ _NO_STORE_VERBS: Final = frozenset(
 def main(argv: Optional[list[str]] = None) -> int:
     from .storage.corpus_files import cli_door
 
-    args = build_parser().parse_args(argv)  # the roots: each folder argument of the verb, then the one resolver
+    args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
     named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
-    with cli_door(*([] if args.cmd in _NO_STORE_VERBS else [*named, _workspace()])):  # a failed start refuses first
+    with cli_door(*([] if args.cmd in _NO_STORE_VERBS else named or [_workspace()])):  # a failed start refuses first
         _run_auto_update_hook(args)
         return int(args.func(args))
 

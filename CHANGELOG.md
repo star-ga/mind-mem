@@ -66,8 +66,10 @@ All notable changes to MIND-Mem are documented in this file.
   the HTTP transport answers `ok: false` with it. A command line prints
   `ERROR:`, the full message, the cause and the workspace on stderr and exits 1.
 - A command line starts the store of each folder it serves: each folder
-  argument (`--workspace`, a workspace or vault path), then `MIND_MEM_WORKSPACE`
-  or the current folder when the command uses them. A folder inside a workspace
+  argument (`--workspace`, a workspace or vault path), or `MIND_MEM_WORKSPACE`
+  or the current folder only when the command names no folder. So an `mm` verb
+  that names a workspace writes no key folder into the current folder, and a
+  damaged salt there does not refuse it. A folder inside a workspace
   (`mm vault scan <workspace>/decisions`) starts that workspace, also when the
   workspace has no `mind-mem.json` (a folder with a corpus folder is a
   workspace). A refusal prints nothing on stdout before it. Before, the door

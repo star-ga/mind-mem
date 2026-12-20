@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2020 | **Est. tokens:** ~5,695,783
-**Generated:** 2026-12-19 20:52 UTC
+**Files:** 2021 | **Est. tokens:** ~5,699,186
+**Generated:** 2026-12-20 01:57 UTC
 
 ## Token Budget Guide
 
@@ -90,12 +90,12 @@
 | `src/mind_mem/mcp/tools/` | 28 | ~111,567 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 4 | ~14,059 |
+| `src/mind_mem/storage/` | 4 | ~14,085 |
 | `src/mind_mem/templates/` | 19 | ~1,041 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 964 | ~2,672,333 |
+| `tests/` | 965 | ~2,675,710 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1183,7 +1183,7 @@
 - `staleness.py` (~1179 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
-- `corpus_files.py` (~2153 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `corpus_files.py` (~2179 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~5206 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
 - `refusal.py` (~545 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).
@@ -1380,7 +1380,7 @@
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_open_audit.py` (~744 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_pg_pool_guard.py` (~696 tok, large) — Close the Postgres pools a test opened, so per-test schemas do not pile up.
-- `_pin_resolver.py` (~4134 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_pin_resolver.py` (~5152 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_clock_sentinel.py` (~3033 tok, huge) — Two independent instruments for proving the recall scoring path reads no clock.
 ### `tests/red_team/`
@@ -1567,7 +1567,7 @@
 - `test_contradiction_detector.py` (~5871 tok, huge) — Tests for contradiction_detector.py — Contradiction detection at governance gate (#432).
 - `test_core_export_wiring.py` (~4570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_core_v140.py` (~2707 tok, huge) — Tests for v1.4.0 core hardening: issues #28, #30, #32, #34."""
-- `test_corpus_reader_pin.py` (~2064 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_corpus_reader_pin.py` (~2664 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_correction_supersede_loop.py` (~3202 tok, huge) — A correction proposed through MCP never lands as a second active truth.
 - `test_corroboration_lineage_predicates.py` (~878 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_corroboration_lineage.py` (~2455 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1611,8 +1611,9 @@
 - `test_encrypted_start_answers_without_store.py` (~810 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_blank_env.py` (~669 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_broad_handlers.py` (~703 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_cli_cwd_roots.py` (~1125 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_cli_placements.py` (~1711 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_cli_placements.py` (~2019 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_entry_sweep.py` (~3669 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_hybrid_guards.py` (~2137 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1818,7 +1819,7 @@
 - `test_maintenance_migrate_wiring.py` (~3998 tok, huge) — ``maintenance_migrate`` is actually reachable — from apply and from ``mm``.
 - `test_maintenance_scripts_ship.py` (~1434 tok, large) — Every maintenance script listed must actually reach an install.
 - `test_make_typecheck_gate.py` (~1661 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_markdown_store_construction_pin.py` (~1490 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_markdown_store_construction_pin.py` (~1816 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_markdown_update_delete_readback.py` (~1397 tok, large) — Read-after-write for update and delete on the Markdown store.
 - `test_mcp_agent_inject.py` (~5423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_anchor_tools.py` (~2280 tok, huge) — The external-anchor tools wired onto the audit family in 5.0.0.

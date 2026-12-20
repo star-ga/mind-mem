@@ -167,7 +167,8 @@ def cli_door(*roots: str | None) -> Iterator[Reader | None]:
     """The door of a CLI entry, a wrapper: start the store of EACH root, run the body, and answer a refusal from any depth.
 
     *roots* are the folders that the entry serves, in order: each argument that names a folder, then the
-    program's one environment-or-current-folder resolver when the entry uses it. A refusal, at the door or late
+    program's one environment-or-current-folder resolver when the entry uses it (``mm``: only for a verb that names
+    no folder, so a named workspace never starts the current folder). A refusal, at the door or late
     in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. Gives the reader of the
     first root when that root is a workspace itself, else None::
 

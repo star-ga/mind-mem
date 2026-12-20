@@ -13,6 +13,9 @@ the workspace (``$WS`` in its argv). Placements, each on a copy of the template:
   The answer names the cause ``salt_damaged`` and the target.
 * P3: the foreign folder, and the variable names the workspace.
 * P4: the current folder is the workspace, and the variable is unset.
+* P5: the root argument names a good workspace, and the current folder holds
+  a corpus folder with a damaged salt: it is not a root, so it does not refuse
+  and gets no key material.
 
 Each refusal is a non-zero exit, an ``ERROR:`` line with the cause and the
 workspace, and no traceback; and the call opens no corpus file, changes no file
@@ -125,6 +128,21 @@ def test_p4_the_workspace_is_the_current_folder_and_the_variable_is_unset(templa
     before = snapshot(ws)
     answer, seen = _run(entry, ws, template["staged"], tmp_path, ws)
     _assert_refused(entry, ws, answer, seen, before, "passphrase_too_short")
+
+
+@pytest.mark.parametrize("entry", ROOTED)
+def test_p5_a_corpus_folder_with_a_damaged_salt_as_the_current_folder_is_not_a_root(template, tmp_path, monkeypatch, entry) -> None:
+    """The root argument names a good workspace: the current folder holds a corpus folder and a damaged salt, and is not started."""
+    ws = copy(template, "sealed", tmp_path, monkeypatch, None)
+    monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)
+    here = tmp_path / "here"
+    (here / "intelligence").mkdir(parents=True)
+    (here / ".mind-mem-keys").mkdir()
+    (here / ".mind-mem-keys" / "salt").write_bytes(b"torn")
+    answer, _seen = _run(entry, ws, template["staged"], tmp_path, str(here))
+    assert "salt_damaged" not in answer, f"{entry} started the current folder -> {answer[:400]}"
+    assert os.listdir(here / ".mind-mem-keys") == ["salt"], f"{entry} wrote key material in the current folder"  # a backup may land there
+    assert (here / ".mind-mem-keys" / "salt").read_bytes() == b"torn", f"{entry} changed the key folder of the current folder"
 
 
 #: Entries with no root argument whose program reads ``MIND_MEM_WORKSPACE`` (measured): P3 refuses for them too.
