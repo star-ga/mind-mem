@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2064 | **Est. tokens:** ~5,717,818
-**Generated:** 2026-12-20 04:34 UTC
+**Files:** 2065 | **Est. tokens:** ~5,718,256
+**Generated:** 2026-12-20 05:08 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1007 | ~2,691,638 |
+| `tests/` | 1008 | ~2,692,076 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1679,6 +1679,7 @@
 - `test_evidence_objects.py` (~4263 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_evidence_packer.py` (~5180 tok, huge) — Tests for the evidence packer module."""
 - `test_excerpt.py` (~248 tok, medium) — Tests for excerpt generation."""
+- `test_excerpt_scan_ends.py` (~438 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_expand_query_config_knob.py` (~2045 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_expand_query.py` (~265 tok, medium) — Tests for query expansion module."""
 - `test_export_gguf_base_binding.py` (~1413 tok, large) — Offline controls for GGUF source selection and adapter/base binding."""
