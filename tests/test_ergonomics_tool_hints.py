@@ -65,24 +65,30 @@ def test_known_tools_get_the_expected_hints(tmp_path):
     assert by_name["observe_signal"].destructiveHint is False
 
 
-#: SHA-256 of the served ``tools/list`` of base ``c194bdad`` (one JSON dump, tools sorted by name).
-BASE_TOOLS_LIST = "fb561fffe6ffa7481c6241c650dd2c0d5a2688e2c56695d6b06d6d196a51a3e0"
-
-
-def _digest(tools) -> str:
-    import hashlib
-    import json
-
-    dump = sorted((t.model_dump(mode="json", exclude_none=True) for t in tools), key=lambda d: d["name"])
-    return hashlib.sha256(json.dumps(dump, sort_keys=True).encode()).hexdigest()
+#: SHA-256 of the sorted tool names the served ``tools/list`` of base ``c194bdad`` lists, one per line.
+#: Names do not depend on how a fastmcp version serialises a tool, so this pin holds on every allowed version.
+BASE_TOOL_NAMES = "5b6b8bf812c07b17fe32558417197f6bab1c5e147851734d663feeb77808f021"
 
 
 @pytest.mark.parametrize("flag", ["false", "absent"])
 def test_off_tools_list_is_the_base_tools_list(tmp_path, flag):
+    import hashlib
+
+    from mind_mem.mcp.server import mcp
+
     workspace = make_workspace(tmp_path, enabled=False)
     if flag == "absent":
         os.remove(os.path.join(workspace, "mind-mem.json"))
-    assert _digest(_client_listing(workspace)) == BASE_TOOLS_LIST
+    served = _client_listing(workspace)
+    names = sorted(t.name for t in served)
+    assert len(names) == 107 and hashlib.sha256("\n".join(names).encode()).hexdigest() == BASE_TOOL_NAMES
+    saved = list(mcp.middleware)  # and every listed tool is exactly what the server lists without the layer
+    mcp.middleware[:] = [m for m in saved if type(m).__name__ != "AgentErgonomics"]
+    try:
+        plain = {t.name: t.model_dump(mode="json") for t in _client_listing(workspace)}
+    finally:
+        mcp.middleware[:] = saved
+    assert {t.name: t.model_dump(mode="json") for t in served} == {n: d for n, d in plain.items() if n != "build_context"}
 
 
 def test_off_build_context_answers_as_an_unknown_tool_did_on_base(tmp_path):
