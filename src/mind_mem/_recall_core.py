@@ -2758,6 +2758,7 @@ def recall(
 
     # Deduplicate by (file, line) stable key — prevents near-duplicate slots
     seen_keys = set()
+    seen_dia: list = []  # (DiaID, prefix) keys of a DiaID that is not text: a list does not hash, so compare by ==
     deduped = []
     for r in wide_candidates:
         # Primary dedup: file+line
@@ -2767,16 +2768,15 @@ def recall(
         if stable_key != ("", 0):
             seen_keys.add(stable_key)
 
-        # Secondary dedup: DiaID — compound key (DiaID, id_prefix) so one FACT
-        # and one DIA can coexist for the same dialog turn.
+        # Secondary dedup: (DiaID, id_prefix), so one FACT and one DIA can coexist for a dialog turn.
         dia = r.get("DiaID", "")
         if dia:
             rid = r.get("_id", "")
             prefix = "FACT" if rid.startswith("FACT-") else "DIA" if rid.startswith("DIA-") else rid[:4]
             dia_key = (dia, prefix)
-            if dia_key in seen_keys:
+            if dia_key in (seen_keys if isinstance(dia, str) else seen_dia):
                 continue
-            seen_keys.add(dia_key)
+            (seen_keys.add if isinstance(dia, str) else seen_dia.append)(dia_key)
 
         deduped.append(r)
 

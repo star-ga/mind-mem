@@ -501,6 +501,12 @@ All notable changes to MIND-Mem are documented in this file.
   **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
   upgrade.** No other module writes the recall index tables
   (`tests/test_index_table_writers.py`).
+- A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
+  recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
+  hash, so the whole recall failed, not only that block; the context packer had the same
+  defect. A text DiaID keeps its key, two hits with equal DiaID values (text or not) and
+  the same id prefix dedup alike, and no field of a hit changes
+  (`tests/test_recall_dia_dedup.py`).
 
 ### Benchmarks
 
