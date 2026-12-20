@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2054 | **Est. tokens:** ~5,710,583
-**Generated:** 2026-12-20 00:32 UTC
+**Files:** 2058 | **Est. tokens:** ~5,714,111
+**Generated:** 2026-12-20 01:00 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 997 | ~2,684,403 |
+| `tests/` | 1001 | ~2,687,931 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1634,6 +1634,7 @@
 - `test_erase_edge_custody.py` (~2151 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_direction.py` (~798 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_door_scope.py` (~1024 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_edge_table_columns.py` (~515 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_fail_closed.py` (~2098 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_inactive_rows.py` (~989 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_index_seams.py` (~1697 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1641,6 +1642,7 @@
 - `test_erase_lineage_kinds_custody.py` (~926 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_log_and_allow_list.py` (~795 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_namespaced_corpora.py` (~2166 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_absent_and_late.py` (~1037 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_current_directory.py` (~1187 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_guards.py` (~876 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_lookalike_sources.py` (~493 tok, medium) — # Copyright 2026 STARGA, Inc.
@@ -1654,6 +1656,8 @@
 - `test_erase_refusal_texts.py` (~832 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_release_window_bounds.py` (~1043 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_scope_attribution.py` (~1095 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_store_write_errors.py` (~1105 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_tombstone_gate_and_gaps.py` (~871 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_tombstone_results.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_twin_and_canonical_copies.py` (~1380 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_error_codes.py` (~2394 tok, huge) — Tests for mind-mem Error Codes module."""
