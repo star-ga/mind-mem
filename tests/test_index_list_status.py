@@ -103,7 +103,11 @@ def test_a_list_dia_id_does_not_stop_the_index(tmp_path: Any) -> None:
         },
     )
     build_index(ws, incremental=False)
-    assert _index(ws, "walruses") == {"D-20260101-005"}
+    assert [h.get("DiaID") for h in query_index(ws, "walruses")] == ["s1\ns2"]  # one item per line
+    con = sqlite3.connect(sqlite_index._db_path(ws))
+    cells = dict(con.execute("SELECT id, dia_id FROM blocks WHERE id LIKE 'D-20260101-005%'").fetchall())
+    con.close()
+    assert cells == {"D-20260101-005": "s1\ns2", "D-20260101-005::F1": "s1\ns2"}  # the fact row too
     assert _index(ws, "tigers") == {"T-20260101-001"}
 
 
@@ -129,7 +133,7 @@ def test_a_list_status_in_a_namespace_file_does_not_stop_the_index(tmp_path: Any
         json.dump(acl, handle)
     build_index(ws, incremental=False)
     assert _second_writer_commits(ws)
-    assert _index(ws, "badgers", "eve") == {"D-20260101-006"}
+    assert [h.get("DiaID") for h in query_index(ws, "badgers", agent_id="eve")] == ["s1\ns2"]
     assert _index(ws, "tigers") == {"T-20260101-001"}
 
 
@@ -206,3 +210,44 @@ def test_a_released_tombstone_list_gets_one_verdict_on_both_legs(tmp_path: Any) 
     )
     build_index(ws, incremental=False)
     assert _index(ws, "cormorants") == _scan(ws, "cormorants")
+
+
+def _fail_on_tasks(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> None:
+    real = sqlite_index._update_file_state
+
+    def failing(conn: sqlite3.Connection, workspace: str, rel_path: str) -> None:
+        if rel_path.endswith("TASKS.md"):
+            raise error
+        real(conn, workspace, rel_path)
+
+    monkeypatch.setattr(sqlite_index, "_update_file_state", failing)
+
+
+def _committed_rows(ws: str, rel_path: str) -> int:
+    con = sqlite3.connect(sqlite_index._db_path(ws), timeout=0.2)
+    try:
+        return int(con.execute("SELECT COUNT(*) FROM blocks WHERE file = ?", (rel_path,)).fetchone()[0])
+    finally:
+        con.close()
+
+
+def test_an_interrupt_mid_build_also_rolls_back(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A KeyboardInterrupt is no ``Exception``: the rollback must still run."""
+    ws = _ws(tmp_path, {"decisions/DECISIONS.md": ZEBRAS, "tasks/TASKS.md": TIGERS})
+    _fail_on_tasks(monkeypatch, KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        build_index(ws, incremental=False)
+    assert _second_writer_commits(ws)
+
+
+def test_a_failed_file_is_rolled_back_not_committed(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rows of the file that failed are not in the index afterwards."""
+    ws = _ws(tmp_path, {"decisions/DECISIONS.md": ZEBRAS})
+    build_index(ws, incremental=False)
+    with open(os.path.join(ws, "tasks/TASKS.md"), "a", encoding="utf-8") as handle:
+        handle.write("\n" + TIGERS)
+    _fail_on_tasks(monkeypatch, RuntimeError("forced failure"))
+    with pytest.raises(RuntimeError, match="forced failure"):
+        build_index(ws, incremental=True)
+    assert _committed_rows(ws, "tasks/TASKS.md") == 0
+    assert _committed_rows(ws, "decisions/DECISIONS.md") == 1  # control: the earlier build stays
