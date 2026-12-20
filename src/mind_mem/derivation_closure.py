@@ -141,8 +141,13 @@ class ErasePlan:
 
 
 def is_tombstoned(status: object) -> bool:
-    """True when *status* is the tombstone an erase wrote. Spelling is normalised like every status check."""
-    return isinstance(status, str) and status.strip().lower() == TOMBSTONE_STATUS
+    """True when a whole line of a text, an item of a list, tuple or set, or a dict key or value is the tombstone (spelling ignored)."""
+    if isinstance(status, str):  # one compare for the common one-line text; lines are split only when the word occurs
+        text = status.strip().lower()
+        return text == TOMBSTONE_STATUS or (TOMBSTONE_STATUS in text and any(row.strip() == TOMBSTONE_STATUS for row in text.splitlines()))
+    if isinstance(status, dict):
+        return any(map(is_tombstoned, (*status, *status.values())))
+    return isinstance(status, (list, tuple, set, frozenset)) and any(map(is_tombstoned, status))
 
 
 @functools.lru_cache(maxsize=1)

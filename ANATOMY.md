@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2051 | **Est. tokens:** ~5,706,658
-**Generated:** 2026-12-19 22:31 UTC
+**Files:** 2054 | **Est. tokens:** ~5,710,583
+**Generated:** 2026-12-20 00:32 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 311 | ~1,227,406 |
+| `src/mind_mem/` | 311 | ~1,227,522 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 994 | ~2,680,594 |
+| `tests/` | 997 | ~2,684,403 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -789,7 +789,7 @@
 - `accountability_dashboard.py` (~6670 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `accountability_views.py` (~10307 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `acl_file.py` (~2346 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `admissibility.py` (~6884 tok, huge) — What recall is allowed to serve — the servability allow-list.
+- `admissibility.py` (~6890 tok, huge) — What recall is allowed to serve — the servability allow-list.
 - `admission.py` (~13181 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `agent_bridge.py` (~5340 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `agent_messaging.py` (~2909 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -917,7 +917,7 @@
 - `dead_ends.py` (~3969 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `dedup.py` (~4593 tok, huge) — mind-mem 4-layer deduplication filter for search results.
 - `deleted_journal_pg.py` (~952 tok, large) — # Copyright 2026 STARGA, Inc.
-- `derivation_closure.py` (~4752 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `derivation_closure.py` (~4862 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `derivation_corpora.py` (~2050 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `derivation_sources.py` (~936 tok, large) — # Copyright 2026 STARGA, Inc.
 - `dream_cycle.py` (~15267 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
@@ -1581,7 +1581,7 @@
 - `test_delete_receipt_fields.py` (~710 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dependency_audit_closure.py` (~1464 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_closure_doors.py` (~752 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_derivation_closure_examples.py` (~2759 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_derivation_closure_examples.py` (~2768 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_closure_inputs.py` (~1026 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_closure.py` (~3709 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_derivation_corpora_examples.py` (~1742 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2249,6 +2249,9 @@
 - `test_token_expiry.py` (~341 tok, medium) — Pure token-expiry grammar and boundary tests."""
 - `test_tokenization.py` (~436 tok, medium) — Tests for tokenization module."""
 - `test_token_rotation.py` (~2724 tok, huge) — Regression tests for the token rotation primitive (roadmap v4.0.x).
+- `test_tombstone_forms_erase.py` (~970 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_tombstone_forms_recall.py` (~1127 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_tombstone_status_forms.py` (~1703 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_status_spelling.py` (~1768 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tool_output_postgres_backend.py` (~1615 tok, huge) — ``ToolOutputStore`` on the Postgres backend the module advertises.
 - `test_tool_output.py` (~2168 tok, huge) — Tests for mind_mem.tool_output — the context-offload store (§5).

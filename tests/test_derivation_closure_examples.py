@@ -182,7 +182,7 @@ def test_an_absent_or_unreadable_config_is_the_default_ceiling(tmp_path: Path) -
         ("", False),
         (None, False),
         (1, False),
-        (["tombstoned"], False),
+        (["tombstoned"], True),  # an item of a list is a tombstone too
     ],
     ids=[f"status{n}" for n in range(9)],
 )
