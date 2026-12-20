@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2061 | **Est. tokens:** ~5,716,174
-**Generated:** 2026-12-20 02:01 UTC
+**Files:** 2062 | **Est. tokens:** ~5,713,321
+**Generated:** 2026-12-20 02:40 UTC
 
 ## Token Budget Guide
 
@@ -24,7 +24,7 @@
 |-----------|-------|-------------|
 | `./` | 39 | ~77,619 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
-| `.arch-mind/` | 7 | ~16,063 |
+| `.arch-mind/` | 7 | ~12,819 |
 | `audits/` | 5 | ~23,699 |
 | `benchmarks/` | 73 | ~198,070 |
 | `benchmarks/public_release/` | 9 | ~24,766 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1004 | ~2,689,994 |
+| `tests/` | 1005 | ~2,690,385 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -170,7 +170,7 @@
 
 - `baseline_2026-08-29.json` (~159 tok, small) — Keys: _aggregated_for_phase_a, _comment, _languages, _repo_root, edges
 - `fixture.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
-- `last_summary.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
+- `last_summary.json` (~413 tok, medium) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
 - `rescan.py` (~2916 tok, huge) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `rules.mind` (~1931 tok, huge) — mind-mem architectural-governance rules
 - `scan.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
@@ -1518,6 +1518,7 @@
 - `test_client_integrations.py` (~5587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_help_is_harmless.py` (~1922 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_hint_correctness.py` (~1371 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_closure_root_order.py` (~391 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_closure_walk_values.py` (~770 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_codepoint_sanitize.py` (~3333 tok, huge) — Tests for invisible-Unicode ingest sanitization (security).
 - `test_code_scanning_hardening.py` (~1104 tok, large) — Regression tests for the code-scanning findings closed together.
