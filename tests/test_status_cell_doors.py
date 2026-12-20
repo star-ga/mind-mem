@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 from _status_forms import A_ID, B_ID, FORM_IDS, FORMS, MARKDOWN, markdown_workspace, raw_status, store_workspace, verdict
 
+from mind_mem._recall_core import recall
 from mind_mem.block_parser import parse_file
 from mind_mem.sqlite_index import build_index, index_status, merkle_leaves, query_index
 
@@ -94,3 +95,18 @@ def test_cli_graph_query_serves_a_neighbour_exactly_when_admitted(tmp_path: Any,
     graph = _cli(ws, "query", "-q", "zebras", "--graph")
     assert A_ID in graph  # control: the query itself answers
     assert (B_ID in graph) is served
+
+
+@pytest.mark.parametrize(
+    ("label", "released"),
+    [("list-active", False), ("list-active", True), ("text-active", False), ("text-quarantined", False)],
+)
+def test_recall_multi_hop_graph_boost_gives_the_raw_verdict(tmp_path: Any, label: str, released: bool) -> None:
+    """``recall`` on the sqlite backend, a multi-hop query: a withheld B passes no boost to A."""
+    ws = markdown_workspace(tmp_path / "ws", label, released, backend="sqlite")
+    build_index(ws, incremental=False)
+    v = verdict(dict(FORMS)[label], released)
+    hits = {h["_id"]: h for h in recall(ws, "zebras relationship")}
+    assert A_ID in hits  # control: the query answers
+    assert (B_ID in hits) is v
+    assert bool(hits[A_ID].get("via_graph")) is v
