@@ -107,7 +107,7 @@ Imported memory (`mm import`) and agent messages (`mm send`) arrive
 | File | Read it when |
 | --- | --- |
 | [references/install.md](references/install.md) | Installing, upgrading, wiring clients, installing this skill, uninstalling. |
-| [references/cli.md](references/cli.md) | You need the exact flags of a command; [references/cli-ergonomics.md](references/cli-ergonomics.md) for the `v4.agent_ergonomics` verbs. |
+| [references/cli.md](references/cli.md) | You need the exact flags of a command. |
 | [references/configuration.md](references/configuration.md) | Changing `mind-mem.json`, finding which config file is active, environment variables. |
 | [references/troubleshooting.md](references/troubleshooting.md) | A command fails, recall returns nothing, the workspace looks wrong. |
 | [references/mcp-vs-cli.md](references/mcp-vs-cli.md) | Choosing between the CLI and the MCP server, or mapping one to the other. |
