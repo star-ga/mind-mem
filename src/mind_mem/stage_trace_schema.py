@@ -40,6 +40,9 @@ class FileProblem(Exception):
 def read_document(path: str) -> Any:
     """Parse *path* as JSON after its size and nesting depth are within the caps.
 
+    The size is the stat size and the count of bytes read, of which at most
+    one past the cap is read, so a stream with no size is capped too.
+
     Every way a parse can fail (bad bytes, bad JSON, an integer past the
     interpreter's digit limit, recursion) raises :class:`FileProblem`, so a
     hostile file is unverified with a reason and never a crash.
@@ -48,8 +51,11 @@ def read_document(path: str) -> Any:
         size = os.path.getsize(path)
         if size > MAX_FILE_BYTES:
             raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes ({size})")
-        with open(path, "rb") as fh:
-            text = fh.read().decode("utf-8")
+        with open(path, "rb") as fh:  # at most one byte past the cap, whatever the file is: a pipe has no size
+            data = fh.read(MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES:
+            raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes (more were read)")
+        text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise FileProblem(f"is not a readable trace file ({type(exc).__name__})") from exc
     depth = deepest = 0
