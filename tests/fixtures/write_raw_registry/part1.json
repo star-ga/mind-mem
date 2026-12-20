@@ -339,6 +339,11 @@
   "count": 1,
   "reason": "operator encrypt, decrypt or key rotation of whole files"
  },
+ "src/mind_mem/key_rotation.py::_write_staged::os.remove": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "removes the staged .rotate.tmp files of a key rotation whose staging write failed"
+ },
  "src/mind_mem/key_rotation.py::rotate::os.remove": {
   "class": "OPERATOR_REWIND",
   "count": 1,

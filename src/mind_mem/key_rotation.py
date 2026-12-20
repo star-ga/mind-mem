@@ -30,8 +30,8 @@ The files of sealed lines are locked from the first read to the last swap and
 until the manager holds the new key, so a line that the rotating manager
 appends in that window is sealed under the key the rotation leaves. A manager
 made before the rotation, in this process or another, still holds the outgoing
-key: a line it appends after the rotation opens under no passphrase, and the
-next rotation stops at that line. That case is not covered yet.
+key: an append checks under the same lock that the key it holds is the
+workspace's key now, and refuses, so it seals no line under the outgoing key.
 """
 
 from __future__ import annotations
@@ -174,14 +174,21 @@ def _unlisted_sealed_files(root: str, listed: set[str]) -> list[str]:
 
 
 def _write_staged(staged: dict[str, bytes]) -> dict[str, str]:
+    """Write each staged payload beside its original; a failure removes every staged file and raises."""
     temps: dict[str, str] = {}
-    for path, data in sorted(staged.items()):
-        tmp = path + _TMP_SUFFIX
-        temps[path] = tmp
-        with open(tmp, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
+    try:
+        for path, data in sorted(staged.items()):
+            tmp = path + _TMP_SUFFIX
+            temps[path] = tmp
+            with open(tmp, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+    except BaseException:
+        for tmp in temps.values():
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(tmp)
+        raise
     return temps
 
 
