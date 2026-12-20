@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2058 | **Est. tokens:** ~5,714,111
-**Generated:** 2026-12-20 01:00 UTC
+**Files:** 2060 | **Est. tokens:** ~5,715,025
+**Generated:** 2026-12-20 01:14 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1001 | ~2,687,931 |
+| `tests/` | 1003 | ~2,688,845 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1649,6 +1649,7 @@
 - `test_erase_plan_schema_as_it_stands.py` (~1867 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_shape.py` (~471 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_workspace_names.py` (~682 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_workspace_path_text.py` (~514 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_primary_reads.py` (~757 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_reaches_derived_blocks.py` (~2523 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_read_back_every_corpus.py` (~1380 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1660,6 +1661,7 @@
 - `test_erase_tombstone_gate_and_gaps.py` (~871 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_tombstone_results.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_twin_and_canonical_copies.py` (~1380 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_twin_files_across_corpora.py` (~400 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_error_codes.py` (~2394 tok, huge) — Tests for mind-mem Error Codes module."""
 - `test_error_codes_wiring.py` (~823 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_error_paths.py` (~5924 tok, huge) — Error path and edge-case tests for mind-mem — malformed inputs, missing files, bad configs."""
