@@ -78,6 +78,7 @@ def _cli(ws: str, *args: str) -> str:
         [sys.executable, "-m", "mind_mem.sqlite_index", *args, "-w", ws],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
         check=True,
     )
