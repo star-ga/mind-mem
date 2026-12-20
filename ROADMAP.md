@@ -86,12 +86,7 @@ benchmark registry or model-training path.
   the Pure-MIND Core Port. Unmerged branch work that covers a part is landed or
   re-gated, not re-planned. Record the code, weight and dataset licences of the
   upstream method and any model used, and review patent exposure, as separate
-  checks.
-  Written: `docs/nm0-model-native-memory-inventory.md` (the inventory, the
-  long-context overlap resolved onto the wired `context_budget` path, the unmerged
-  branch work, the baseline plan, and the rights record). Still open: the licence
-  checks (code, weights, datasets) and the patent check, each with its holder named
-  in that document; this box stays open until both are recorded.
+  checks. Written: `docs/nm0-model-native-memory-inventory.md`; open until its licence and patent checks are recorded.
 - [ ] **NM1 — Independent reference reproduction.** On one supported local model,
   reproduce a reference method's fixed compression and shared top-K routing with on-demand
   reconstruction, against the reference baseline named in the rights record. When the 2026-11-26
@@ -289,25 +284,9 @@ witnessing and the broader transport/backend acceptance remain separate work.
   Capture preserves those fields, and a refused multi-operation apply restores
   prior writes and returns a structured failure. The named controls are
   `test_governance_provenance_gate.py` and `test_e3_apply_provenance_refusal.py`.
-  Transport/backend acceptance landed in `0186c75e`: under `required`, MCP
-  `propose_update` and `approve_apply`, REST `POST /v1/propose_update` and
-  `POST /v1/approve_apply`, and `mm import` each refuse a write with a missing
-  field before anything persists and store supplied fields that read back
-  unchanged, on the markdown and encrypted backends
-  (`tests/test_provenance_door_acceptance.py`); with the flag absent the import
-  and apply bytes match goldens pinned from `c194bdad`
-  (`tests/test_provenance_door_off_golden.py`). That commit fixed `mm import`,
-  which passed no provenance to the gate and leaked a traceback on refusal.
-  Planted controls seen red: the gate call without `provenance=`, the refusal
-  without the importer-error wrapper, a substituted Purpose, and a no-op policy
-  check. REST `POST /v1/propose_update` takes ActorRole, SessionId and ToolId in
-  `X-MindMem-Actor-Role`, `X-MindMem-Session-Id` and `X-MindMem-Tool-Id` and meets
-  the five-field default (`test_rest_propose_update_meets_the_five_field_default`,
-  red before the headers). Open, so the box stays `[~]`: the PostgreSQL legs of
-  each door; they need a database DSN, which this track never uses, so they are
-  skipped and named in the test. These controls do not authenticate arbitrary
-  caller identity claims. Legacy reads retain their original attribution
-  without invented fields.
+  Transport/backend acceptance: `0186c75e` and `92b4d4ea` (MCP, REST with three provenance headers, `mm import`;
+  markdown and encrypted backends; `tests/test_provenance_door_acceptance.py`). Open: the PostgreSQL legs (need a DSN).
+  These controls do not authenticate caller identity claims. Legacy reads retain their original attribution without invented fields.
 - [x] **Time-bounded and event-bounded recall** — **shipped** (`since` / `until` / `event_id` on `recall(...)`, applied in `_apply_post_filters`)
 - [x] **Vocabulary-bound fields** — **shipped** (`v4/vocabulary.py`, enforced by `v4/block_metadata.validate_block` on the `propose_update` door; opt-in behind both `v4.block_metadata` and `v4.vocabulary`)
 
@@ -5942,10 +5921,9 @@ if a two-machine round trip ever applies a chunk without a review step.
 
 ### Status
 
-- [~] In progress (commit 442ab00c). Built, off by default behind `v4.agent_ergonomics`: §1 behaviour hints on every tool in `tools/list`, derived from the ACL table; §2 `operation_id` on `propose_update`, `propose_slot_update` and `propose_edge`, kept in `memory/operation_ids.jsonl`; §3 sighting counts in `memory/sightings.json`, each also a `VERIFY` evidence row with `verify_kind: sighting`; §4 `ReviewAfter:` dates listed by `mm review` as "re-verify", with a 30-day default for tasks and none for decisions; §5 `memory://` URIs, the `build_context` tool and a `uri` on recall rows; §6 `mm inline`, which stages known relations through `propose_edge`; §7 `mm tui`; §8 `mm sync export` and `mm sync import`; §9 `mm export --markdown DIR`. Every reader goes through the same admission decision as recall. Evidence: `tests/test_ergonomics_tool_hints.py`, `tests/test_ergonomics_retry.py`, `tests/test_ergonomics_sightings.py`, `tests/test_ergonomics_review_after.py`, `tests/test_ergonomics_context.py`, `tests/test_ergonomics_inline.py`, `tests/test_ergonomics_views.py`, `tests/test_ergonomics_retry_concurrency.py` and `tests/test_ergonomics_sync_chunks.py` (73 tests through the served MCP door and `mm`), each acceptance point with a planted control seen red. With the switch off the served `tools/list` equals the digest of the base `c194bdad` list, `build_context` answers as an unknown tool and `operation_id` is refused (commit `a3f03327`). Concurrent calls with an `operation_id` wait their turn without blocking the event loop, and two with one id stage one proposal (commit `b041e60d`; red before: the server hung). `mm sync import` refuses a malformed, oversized or wrongly shaped chunk with one line and exit 3 (commit `ca971010`). Every `build_context` bundle is one served-set row, so the pinned set of unrecorded content surfaces is back to its three names (commit `2dd75fd4`). Open: §10 (needs the Pure-MIND port), and every falsification measurement: wrong-tool calls on a fixed task set (§1), duplicate proposals from retries in a week of real agent logs (§2), a ranking change from sighting counts on LoCoMo and LongMemEval (§3; the counts are not yet fed to ranking), a recall gain over `traverse_graph` alone on the multi-hop subsets (§5 and §6), and a two-machine round trip (§8).
-
-§1–§3 add only optional fields; §5–§6 change tool schemas and must be settled before the
-4B model's final training round, not after.
+- [~] In progress (commits 442ab00c, a3f03327, b041e60d, ca971010, 2dd75fd4, 69469484). Sections 1 to 9 built off by default behind `v4.agent_ergonomics`; evidence in `tests/test_ergonomics_*.py` and the changelog entry. Open: §10 (needs the Pure-MIND port) and every falsification measurement (§1 wrong-tool calls, §2 retry duplicates, §3 ranking change from sightings, §5–§6 multi-hop gain, §8 two-machine round trip).
+  §1–§3 add only optional fields; §5–§6 change tool schemas and must be settled before the
+  4B model's final training round, not after.
 
 ## Training data: answer-only loss, per-fact weighting, and small decision gates (2026-10-14, Proposed)
 
