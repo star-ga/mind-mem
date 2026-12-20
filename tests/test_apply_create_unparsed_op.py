@@ -1,0 +1,41 @@
+# Copyright 2026 STARGA, Inc.
+"""``taken_new_ids`` names an op whose new blocks do not parse; it never skips one in silence.
+
+The probe runs before the apply's snapshot. An op it cannot parse is left to
+the apply, which reports the parse failure when the op runs; the probe logs
+the skip (op name and error type, never the block text). An error of another
+type is not a parse failure and is not caught here.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from mind_mem import apply_create
+
+
+class _Recorder:
+    def __init__(self) -> None:
+        self.warnings: list[tuple[str, dict[str, Any]]] = []
+
+    def warning(self, event: str, **data: Any) -> None:
+        self.warnings.append((event, data))
+
+
+def test_an_op_that_does_not_parse_is_logged_and_left_to_the_apply(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorder = _Recorder()
+    monkeypatch.setattr(apply_create, "_log", recorder, raising=False)
+    proposal = {"Ops": [{"op": "append_block", "new_block": ["not", "text"]}, {"op": "set_field", "patch": "x"}]}
+    assert apply_create.taken_new_ids(None, proposal) == []
+    assert recorder.warnings == [("taken_new_ids_unparsed", {"op": "append_block", "index": 0, "error": "AttributeError"})]
+
+
+def test_an_error_that_is_not_a_parse_failure_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(_text: str) -> list[dict[str, Any]]:
+        raise KeyError("not a parse failure")
+
+    monkeypatch.setattr("mind_mem.block_parser.parse_blocks", boom)
+    with pytest.raises(KeyError):
+        apply_create.taken_new_ids(None, {"Ops": [{"op": "append_block", "patch": "[D-1]\nStatement: x"}]})

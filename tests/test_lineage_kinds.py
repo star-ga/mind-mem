@@ -106,3 +106,20 @@ def test_the_contradicts_first_kernel_sees_a_contradiction_written_after_a_cites
     add_block_edge(ws, B, A, "contradicts")
     out = kernels.contradicts_first_kernel(ws, "tool")
     assert out.metadata == {"contradicts_count": 2} and out.hits[0].block_id == A and out.hits[0].score == 1.5
+
+
+def test_every_statement_is_a_fixed_literal_and_names_the_table() -> None:
+    """No SQL of the module is built from a value: every ``execute`` takes a constant, never an f-string."""
+    import ast
+    import inspect
+
+    from mind_mem import lineage_kinds as lk
+
+    tree = ast.parse(inspect.getsource(lk))
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "execute"]
+    assert calls, "positive control: the module runs SQL"
+    built = [ast.unparse(c.args[0]) for c in calls if isinstance(c.args[0], (ast.JoinedStr, ast.BinOp))]
+    assert built == [], f"SQL built from a value: {built}"
+    for sql in (lk._CREATE, lk._INDEX, lk._SEED, lk._INSERT, lk._PAIRS, lk._NEIGHBOURS[lk.KINDS_TABLE]):
+        assert lk.KINDS_TABLE in sql, sql
+    assert sorted(lk._NEIGHBOURS) == ["co_retrieval", lk.KINDS_TABLE]

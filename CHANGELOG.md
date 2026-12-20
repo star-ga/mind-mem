@@ -4,6 +4,30 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- The rollback reason passes the workspace's `v4.redaction` policy before it
+  reaches disk. `apply_engine.rollback` wrote the operator's reason into
+  `APPLY_RECEIPT.md` and the proposal file as given, so a credential pasted into
+  a reason was stored in clear even where every other governed write is
+  screened. Now `redact` stores the redacted form in both files, `reject`
+  refuses the rollback before anything is restored, a malformed policy refuses
+  it too, and each pass that ran writes its audit entry. With the policy off
+  (the default) the reason is stored as written
+  (`tests/test_rollback_reason_screened.py`).
+- `lineage_kinds` builds no SQL from a value: every statement is a fixed
+  literal, and the neighbour query of each of the two tables comes from a
+  fixed allow-list (`tests/test_lineage_kinds.py`).
+- The new-id probe of an apply (`apply_create.taken_new_ids`) no longer skips
+  an op in silence. It catches only the parse errors of `parse_blocks`, logs
+  `taken_new_ids_unparsed` with the op name, its index and the error type
+  (never the block text), and leaves the op to the apply, which reports the
+  failure. Any other error propagates (`tests/test_apply_create_unparsed_op.py`).
+- Web console: the minimatch shim runs minimatch 11.0.19 and declares that
+  base version (`11.0.19-v3shape.1`); it declared 11.0.3, inside the ranges of
+  GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4. semver moves to 6.3.2 and 7.8.6
+  (GHSA-rfgr-cjwv-66j6). `npm audit` reports 0; lint, typecheck and build pass.
+
 ### Changed
 
 - The author identity guard accepts one more name and e-mail pair,

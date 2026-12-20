@@ -44,6 +44,32 @@ def pending_rollbacks(ws: str, snap_id: str) -> list[str]:
     return out
 
 
+def screened_reason(ws: str, reason: str) -> tuple[str, str | None]:
+    """*reason* as the workspace's ``v4.redaction`` policy lets it reach the receipt and the proposal file.
+
+    Returns ``(text, refusal)``; the caller runs it before the restore, so a refusal changes nothing.
+    ``redact`` gives the redacted text, ``reject`` with a finding and a malformed policy give a refusal,
+    and ``off`` (the default) gives the reason as written. Each pass that ran gets its audit entry.
+    """
+    from .compliance.audit import record_redaction
+    from .compliance.redaction import MODE_OFF, RedactionConfigError, RedactionRefused, redact, redaction_chain_for_workspace, resolve_mode
+
+    if not reason:
+        return reason, None
+    try:
+        mode = resolve_mode(ws)
+        if mode == MODE_OFF:
+            return reason, None
+        result = redact(reason, mode=mode, detectors=redaction_chain_for_workspace(ws))
+    except RedactionRefused as exc:  # the message names the detectors and the count, never the value
+        record_redaction(ws, exc.result, target="rollback.reason")
+        return "", f"the rollback reason: {exc}"
+    except RedactionConfigError as exc:
+        return "", f"the redaction policy is malformed: {exc}"
+    record_redaction(ws, result, target="rollback.reason")
+    return result.text, None
+
+
 def _receipt_written(receipt_path: str, reason: str) -> bool:
     """Append the ``RolledBack`` lines to the receipt once; ``False`` when its lock is not free (the journal stays pending)."""
     from . import apply_engine as ae
