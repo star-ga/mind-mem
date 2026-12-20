@@ -116,13 +116,15 @@ def _mcp(monkeypatch: pytest.MonkeyPatch, ws: Path, scope: str) -> str:
         )
 
 
-def test_positive_control_a_plain_file_write_makes_the_crossing(tmp_path: Path) -> None:
+def test_positive_control_a_plain_file_write_makes_a_second_holder(tmp_path: Path) -> None:
+    """The plain write still puts the id in a second file; the builder now leaves that block out and counts it."""
     ws = _workspace(tmp_path)
     path = ws / "intelligence" / "SCAN_LOG.md"
     path.write_text(path.read_text(encoding="utf-8") + HEADER, encoding="utf-8")
     files, texts = _holders(ws)
     assert files == sorted([OUTSIDE, "intelligence/SCAN_LOG.md"])
-    assert texts == ["harrierquay twin plan", "kestrelvault merger plan"]
+    assert texts == ["kestrelvault merger plan"]
+    assert sqlite_index.index_status(str(ws))["duplicate_root_ids"] == 1
 
 
 def test_mcp_user_scope_refuses_and_writes_no_corpus_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

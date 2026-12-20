@@ -69,6 +69,7 @@ from .enums import TaskStatus
 from .error_codes import DailyTokenCapExceeded
 from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
+from .index_serving import scan_forced
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
@@ -217,8 +218,7 @@ def _filter_indexed_hits_for_agent(
 
 
 # ---------------------------------------------------------------------------
-# Config cache — mtime-based invalidation avoids re-reading mind-mem.json
-# on every recall() call (#473).
+# Config cache — mtime-based invalidation avoids re-reading mind-mem.json on every recall() call (#473).
 # ---------------------------------------------------------------------------
 _config_cache: dict[str, dict[str, Any]] = {}
 _config_mtime: dict[str, float] = {}
@@ -3056,10 +3056,8 @@ _POSTGRES_DELEGATED_RECALL_BACKENDS = frozenset({"hybrid"})
 def _load_backend(workspace: str) -> str | RecallBackend | None:
     """Load recall backend from config. Falls back to BM25 scan.
 
-    Supported backends:
-        "scan" / "tfidf" — in-memory BM25 scan (default, O(corpus))
-        "sqlite"          — SQLite FTS5 index (O(log N))
-        "vector"          — vector embedding backend (requires recall_vector)
+    Supported backends: "scan" / "tfidf" (in-memory BM25 scan, the default, O(corpus)),
+    "sqlite" (SQLite FTS5 index, O(log N)) and "vector" (requires recall_vector).
 
     Backend resolution order:
 
@@ -3073,6 +3071,8 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
        PG user's blocks are invisible to ``recall`` (audit bug 1).
     3. Otherwise fall through to the built-in BM25 Markdown scan.
     """
+    if scan_forced():  # the index gave this query to its scan leg (``index_serving``)
+        return None
     cfg = _get_config(workspace)
     recall_backend: str | None = None
     if isinstance(cfg, dict):

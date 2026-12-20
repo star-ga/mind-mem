@@ -136,17 +136,22 @@ def make_workspace(root: str, *, indexed: bool = True, config: dict[str, object]
         cfg["recall"] = recall
     with open(os.path.join(ws, "mind-mem.json"), "w", encoding="utf-8") as handle:
         json.dump(cfg, handle)
-    if indexed:
-        from mind_mem.sqlite_index import build_index
-
-        build_index(ws)
-    # Age EVERYTHING (the index included) past the recall cache's racy-timestamp
-    # window, after it is built: a file modified inside the window makes the
-    # corpus stamp unnameable and the request bypasses the cache.
+    # Age EVERYTHING past the recall cache's racy-timestamp window: a file
+    # modified inside the window makes the corpus stamp unnameable and the
+    # request bypasses the cache. The corpus is aged BEFORE the index is built,
+    # so the index records the aged state and stays fresh (a stale index gives
+    # every query to the scan leg); the index files are aged after the build.
     past = time.time() - 3600
     for base, _dirs, files in os.walk(ws):
         for name in files:
             os.utime(os.path.join(base, name), (past, past))
+    if indexed:
+        from mind_mem.sqlite_index import build_index
+
+        build_index(ws)
+        for base, _dirs, files in os.walk(os.path.join(ws, ".mind-mem-index")):
+            for name in files:
+                os.utime(os.path.join(base, name), (past, past))
     return ws
 
 

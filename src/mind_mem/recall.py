@@ -200,7 +200,7 @@ _serving = threading.local()
 #: any module underneath it, this covers a leg that crosses a thread. The set is
 #: pinned by ``tests/test_every_serving_surface_attests.py``, which fails the
 #: build on a module that reaches the engine and is classified as neither.
-LEG_MODULES = frozenset({"mind_mem.hybrid_recall", "mind_mem.sqlite_index"})
+LEG_MODULES = frozenset({"mind_mem.hybrid_recall", "mind_mem.index_serving", "mind_mem.sqlite_index"})
 
 
 def in_serving_scope() -> bool:

@@ -24,6 +24,34 @@ All notable changes to MIND-Mem are documented in this file.
   `MIND_MEM_TOKEN`, send it as a bearer token and grant `mind-mem-user` in
   `mind-mem-acl.json` (and `mind-mem-admin` for the admin token), or use stdio.
   With no ACL file nothing changes. See `docs/acl-behaviour-changes.md`.
+- The FTS5 index serves an indexed hit only while the file that the hit names
+  still holds the matched text. Before ranking, each indexed leg (root blocks,
+  fact cards, namespaces, the live-row supplement and released withheld rows)
+  compares the matched full-text row and its `blocks` row with the rows the
+  indexer derives now from the block of that id in the named file, read
+  through the store's read path; a fact card is compared with the card of the
+  same number that the fact extractor derives now from its parent. A row that
+  differs, or whose file cannot be read, is withheld, and a withheld row leaves
+  its slot to the next one. The reply carries no count or warning for it;
+  `index_status` reports `rows_withheld_source_mismatch` (this process) and one
+  log line `index_row_withheld` names the file and the id, never the text.
+  The query now reads each file that its hits name, once.
+- A stale index (a corpus file's size, `mtime_ns`, `ctime_ns` or inode moved
+  since the last build) no longer serves: the indexed leg and the BM25 leg of
+  hybrid give the whole query to the scan leg, as the missing index does, with
+  the same reply keys and backend and validity applied once. A governed write
+  leaves the index stale until the next build, so queries after a write are
+  scanned until then.
+- The index builder makes no row that one block id shares between two root
+  files. When `blocks` already holds an id for another root file, the second
+  block gets no row in any table; the build counts it (`duplicate_root_ids` in
+  the build summary, in `meta` and in `index_status`) and logs
+  `index_duplicate_root_id` with the file and the id. While the count is above
+  0 the index gives every query to the scan leg, so both blocks are found, and
+  the next build indexes the block it left out once the id is free. The FTS
+  schema version is 5, so an existing index is rebuilt in full once
+  (`tests/test_index_root_id_guard.py`, `tests/test_index_row_source_check.py`,
+  `tests/test_index_stale_whole_query_scan.py`, `tests/test_index_forged_claim_lifecycle.py`).
 
 ### Added
 

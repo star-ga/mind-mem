@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from . import index_serving
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
@@ -45,7 +46,8 @@ from .block_provenance import PROVENANCE_FIELD_NAMES
 from .connection_manager import ConnectionManager
 from .corpus_registry import corpus_label_for, discover_corpus_files
 from .enums import TaskStatus
-from .extractor import extract_facts
+from .index_row_source import _extract_fts_fields, _released_withheld_rows, _with_live_supplement, fact_cards, fetch_current
+from .index_row_source import query_scope as index_row_query_scope
 from .observability import get_logger, metrics
 from .preimage import checked_join
 from .recall import (
@@ -97,8 +99,9 @@ _BLOCK_ID_WEIGHT = 1.0
 #: ``blocks_fts_facts`` surface so a derived row stops reweighting its parent.
 #: v4 indexes every namespace recall can serve (``shared/``, ``agents/<id>/``,
 #: declared custom namespaces), each on its own statistics surface, and the
-#: ``supersede_edges`` table recall resolves supersession chains from.
-_FTS_SCHEMA_VERSION = "4"
+#: ``supersede_edges`` table recall resolves supersession chains from. v5 leaves out
+#: a root block whose id another root file holds (``index_serving``).
+_FTS_SCHEMA_VERSION = "5"
 
 
 #: How many blocks one dialogue may contribute before later ones are held
@@ -558,6 +561,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_blocks_file ON blocks(file)")
 
     _init_namespace_schema(conn)
+    index_serving.ensure_skip_table(conn)
     conn.commit()
 
 
@@ -844,44 +848,6 @@ def _compute_block_hash(block: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _as_text(value: object) -> str:
-    """A field value as index text: list items one per line, anything else via str()."""
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (list, tuple)):
-        return "\n".join(_as_text(v) for v in value)
-    if isinstance(value, dict):
-        return json.dumps(value, sort_keys=True, default=str)
-    return str(value)
-
-
-def _extract_fts_fields(block: dict) -> dict:
-    """Extract FTS5 column values from a block.
-
-    Every column is bound as text: a list-valued field (``Statement:\n- a\n- b``)
-    is indexed one item per line instead of failing the whole build.
-    """
-
-    def field(*names: str) -> str:
-        for name in names:
-            text = _as_text(block.get(name))
-            if text:
-                return text
-        return ""
-
-    return {
-        "statement": field("Statement"),
-        "title": field("Title", "Name"),
-        "name": field("Name"),
-        "description": field("Description", "Summary"),
-        "tags": normalise_tags(block.get("Tags", "") or block.get("Keywords", "")),
-        "context": field("Context", "Rationale"),
-        "all_text": " ".join(_as_text(block.get(f)) for f in SEARCH_FIELDS if block.get(f)),
-    }
-
-
 def _extract_xrefs(block: dict, all_block_ids: set) -> list[str]:
     """Extract cross-reference IDs from a block."""
     texts = []
@@ -938,6 +904,7 @@ def _index_file(
     full_path = os.path.join(ws, rel_path)
 
     counts = {"new": 0, "modified": 0, "deleted": 0, "unchanged": 0, "total": 0}
+    index_serving.forget_file(conn, rel_path)
 
     # Load existing block hashes + admission verdicts for this file
     existing_hashes = {}
@@ -1012,6 +979,8 @@ def _index_file(
 
     # Insert new + modified blocks
     for bid in new_ids | modified_ids:
+        if index_serving.claimed_elsewhere(conn, bid, rel_path):
+            continue
         block, content_hash = current_blocks[bid]
         _insert_block(conn, block, bid, rel_path, all_block_ids, admitted=bid in admitted_ids)
         conn.execute(
@@ -1121,88 +1090,45 @@ def _insert_block(
         )
 
     # --- Feature 2: Extract and index atomic fact cards as sub-blocks ---
-    statement = _as_text(block.get("Statement"))
-    if statement and len(statement) > 15:
-        block_date = block.get("Date", "")
-        try:
-            facts = extract_facts(statement, speaker=speaker, date=block_date, source_id=bid)
-        except (ValueError, TypeError):
-            facts = []
-        for i, card in enumerate(facts):
-            fact_id = f"{bid}::F{i + 1}"
-            fact_tags = card.get("type", "FACT")
-            if card.get("speaker"):
-                fact_tags += f", {card['speaker']}"
-            fact_block = {
-                "Statement": card["content"],
-                # NOT the parent's text.
-                #
-                # d487549 copied the whole parent statement into this card's
-                # Context so a card would stay reachable by the language it was
-                # extracted from -- a real problem: a turn reading "my internet
-                # speed has been really good ... I upgraded to 500 Mbps" yields
-                # the card "upgraded to 500 Mbps about three weeks ago", which
-                # carries none of "speed", "internet" or "plan".
-                #
-                # Measured, that cure was far worse. On one LongMemEval haystack
-                # the fact surface went from 14,426 indexed characters to
-                # 448,559 (31x) and the database from 4 KB to 5.2 MB, because a
-                # card's searchable text grew from 37 characters to 1,221 -- the
-                # card became a COPY of its parent. Which is also why it stopped
-                # working: a card that contains its parent's words can only
-                # match when the parent already matched, so the small-to-big
-                # injection branch below has nothing left to contribute. On a
-                # 488-parent corpus injections went 338 to 0. No recall gain was
-                # measured in exchange.
-                #
-                # The parent's language is already searchable on the parent
-                # surface, which is queried separately. A card earns its place by
-                # being SMALL and specific; making it big is the one thing that
-                # cannot help.
-                "Tags": fact_tags,
-                "Date": card.get("date", block_date),
-                "Status": block.get("Status", "active"),
-                "_id": fact_id,
-                "_parent_id": bid,
-            }
-            conn.execute(
-                """INSERT OR REPLACE INTO blocks
-                   (id, type, file, line, status, date, speaker, tags, dia_id, parent_id, json_blob)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    fact_id,
-                    card.get("type", "FACT"),
-                    rel_path,
-                    block.get("_line", 0),
-                    block.get("Status", "active"),
-                    canonical_day(card.get("date", block_date)),
-                    card.get("speaker", ""),
-                    fact_tags,
-                    block.get("DiaID", ""),
-                    bid,
-                    json.dumps(fact_block, default=str),
-                ),
-            )
-            fact_fts = _extract_fts_fields(fact_block)
-            # The FACT surface, never the parent one -- see the table creation
-            # comment: sharing it would put this derived row into the length
-            # average and document count that score its own parent.
-            fact_fts_table = f"{fts_table}_facts" if fts_table == "blocks_fts" else "blocks_fts_facts_withheld"
-            conn.execute(
-                f"""INSERT INTO {fact_fts_table} (block_id, statement, title, name,
-                   description, tags, context, all_text)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",  # nosec B608 — see above: two literals, chosen by the admission verdict
-                (
-                    fact_id,
-                    fact_fts["statement"],
-                    fact_fts["title"],
-                    fact_fts["name"],
-                    fact_fts["description"],
-                    fact_fts["tags"],
-                    fact_fts["context"],
-                    fact_fts["all_text"],
-                ),
-            )
+    for fact_id, card, fact_block in fact_cards(block, bid):
+        conn.execute(
+            """INSERT OR REPLACE INTO blocks
+               (id, type, file, line, status, date, speaker, tags, dia_id, parent_id, json_blob)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                fact_id,
+                card.get("type", "FACT"),
+                rel_path,
+                block.get("_line", 0),
+                block.get("Status", "active"),
+                canonical_day(fact_block["Date"]),
+                card.get("speaker", ""),
+                fact_block["Tags"],
+                block.get("DiaID", ""),
+                bid,
+                json.dumps(fact_block, default=str),
+            ),
+        )
+        fact_fts = _extract_fts_fields(fact_block)
+        # The FACT surface, never the parent one -- see the table creation
+        # comment: sharing it would put this derived row into the length
+        # average and document count that score its own parent.
+        fact_fts_table = f"{fts_table}_facts" if fts_table == "blocks_fts" else "blocks_fts_facts_withheld"
+        conn.execute(
+            f"""INSERT INTO {fact_fts_table} (block_id, statement, title, name,
+               description, tags, context, all_text)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",  # nosec B608 — see above: two literals, chosen by the admission verdict
+            (
+                fact_id,
+                fact_fts["statement"],
+                fact_fts["title"],
+                fact_fts["name"],
+                fact_fts["description"],
+                fact_fts["tags"],
+                fact_fts["context"],
+                fact_fts["all_text"],
+            ),
+        )
 
 
 def _delete_blocks(
@@ -1676,6 +1602,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 conn.execute("DELETE FROM blocks_fts_facts")
                 conn.execute("DELETE FROM blocks_fts_facts_withheld")
                 conn.execute("DELETE FROM xref_edges")
+                index_serving.clear_skips(conn)
                 _clear_namespace_index(conn)
 
             total_blocks = 0
@@ -1703,6 +1630,11 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                     deleted=counts["deleted"],
                     unchanged=counts["unchanged"],
                 )
+
+            # A root block left out for a duplicate id is indexed once the id is free.
+            for rel_path in index_serving.files_to_retry(conn):
+                _index_file(conn, workspace, "", rel_path, all_block_ids, releases=releases)
+            duplicates = index_serving.record_count(conn)
 
             # Update metadata
             conn.execute(
@@ -1736,6 +1668,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 "blocks_deleted": total_deleted,
                 "blocks_unchanged": total_unchanged,
                 "elapsed_ms": round(elapsed, 1),
+                "duplicate_root_ids": duplicates,
             }
 
             # Count the blocks in the index, and SAY WHICH SET each number
@@ -2236,10 +2169,18 @@ def _query_index_impl(
     except (ImportError, Exception) as _cal_err:
         _log.debug("calibration_unavailable_in_fts", error=str(_cal_err))
 
-    # Staleness check: warn but don't auto-rebuild (#34)
-    if is_stale(workspace):
-        _log.info("index_stale", hint="Run 'reindex' tool to update the FTS5 index")
-        metrics.inc("index_stale_queries")
+    # A stale index, or one that left a duplicate root id out, gives the WHOLE
+    # query to the scan leg: index and file state decide, never the query (#34).
+    if index_serving.serve_reason(workspace) is not None:
+        _scan_k = limit if return_k is None else max(limit, return_k)
+        _scan_args: dict[str, Any] = {
+            "active_only": active_only,
+            "graph_boost": graph_boost,
+            "retrieve_wide_k": retrieve_wide_k,
+            "rerank": rerank,
+        }
+        _scan_args.update(rerank_debug=rerank_debug, scoring_instant=scoring_instant, since=since, until=until, agent_id=agent_id)
+        return index_serving.scan_leg(workspace, query, limit=_scan_k, **_scan_args)
 
     query_tokens = tokenize(query)
     if not query_tokens:
@@ -2358,37 +2299,45 @@ def _query_index_impl(
         rows = []
         fact_rows = []
         if view.root_files != ():
-            rows = conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
+            rows = fetch_current(
+                conn,
+                workspace,
+                "blocks_fts",
+                f"""SELECT b.*, f.rank as fts_rank, f.rowid as fts_rowid,
                            -bm25(blocks_fts, {weights}) as bm25_score
                     FROM blocks_fts f
                     JOIN blocks b ON b.id = f.block_id
                     WHERE blocks_fts MATCH ?{date_sql}{root_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — `weights` is a comma-separated list of floats derived from FTS5_COLUMNS (a static constant), never from user input; `date_sql` / `root_sql` are fixed fragments whose values are bound parameters
-                (fts_query, *date_params, *root_params, fetch_k),
-            ).fetchall()
+                (fts_query, *date_params, *root_params),
+                fetch_k,
+            )
             # The FACT surface is queried SEPARATELY so each side's bm25 is computed
             # over its own corpus. Fact scores are on a different scale from parent
             # scores by construction -- a fact card is tens of characters where a
             # session parent is thousands -- so they are never compared numerically
             # against parents. They identify WHICH parents matched; those parents are
             # then scored on the PARENT surface in _aggregate_facts_to_parents.
-            fact_rows = conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
+            fact_rows = fetch_current(
+                conn,
+                workspace,
+                "blocks_fts_facts",
+                f"""SELECT b.*, f.rank as fts_rank, f.rowid as fts_rowid,
                            -bm25(blocks_fts_facts, {weights}) as bm25_score
                     FROM blocks_fts_facts f
                     JOIN blocks b ON b.id = f.block_id
                     WHERE blocks_fts_facts MATCH ?{date_sql}{root_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 -- same provenance as the parent query above
-                (fts_query, *date_params, *root_params, fetch_k),
-            ).fetchall()
+                (fts_query, *date_params, *root_params),
+                fetch_k,
+            )
             rows = _with_live_supplement(
-                conn, "blocks_fts", rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, workspace, "blocks_fts", rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
             )
             fact_rows = _with_live_supplement(
-                conn, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, workspace, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
             )
             rows = (
                 list(rows)
@@ -2406,16 +2355,20 @@ def _query_index_impl(
         # Each namespace the caller reads, on its own statistics surface.
         for _namespace, ns_table, ns_files in view.namespaces:
             ns_sql, ns_params = _file_filter(ns_files)
-            rows += conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
+            rows += fetch_current(
+                conn,
+                workspace,
+                ns_table,
+                f"""SELECT b.*, f.rank as fts_rank, f.rowid as fts_rowid,
                            -bm25({ns_table}, {weights}) as bm25_score
                     FROM {ns_table} f
                     JOIN ns_blocks b ON b.file = f.file AND b.id = f.block_id
                     WHERE {ns_table} MATCH ?{date_sql}{ns_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — ns_table is a validated generated name; weights / fragments as above
-                (fts_query, *date_params, *ns_params, fetch_k),
-            ).fetchall()
+                (fts_query, *date_params, *ns_params),
+                fetch_k,
+            )
     except sqlite3.OperationalError as e:
         _log.warning(
             "fts_query_error_fallback",
@@ -2657,7 +2610,7 @@ def _query_index_impl(
 def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
     # Lease the workspace's manager for the whole query so an LRU eviction on
     # another thread cannot close the raw read connection under it.
-    with leased_conn_manager(workspace):
+    with leased_conn_manager(workspace), index_row_query_scope():
         return _query_index_impl(workspace, *args, **kwargs)
 
 
@@ -2703,111 +2656,6 @@ def _date_predicate(since: str | None, until: str | None) -> tuple[str, tuple[st
         fragment += " AND b.date <= ?"
         params.append(until)
     return fragment, tuple(params)
-
-
-def _with_live_supplement(
-    conn: sqlite3.Connection,
-    fts_table: str,
-    rows: list[sqlite3.Row],
-    fts_query: str,
-    weights: str,
-    fetch_k: int,
-    date_sql: str,
-    date_params: tuple[str, ...],
-    file_sql: str = "",
-    file_params: tuple[str, ...] = (),
-) -> list[sqlite3.Row]:
-    """*rows* plus the live rows a saturated fetch left out because dead rows filled it.
-
-    The FTS fetch is cut at ``fetch_k`` before any demotion can run, so once
-    ``fetch_k`` superseded/revoked rows out-score a live replacement the
-    replacement is never fetched and no later demotion can bring it back.
-    When the fetch came back full AND holds a dead row, a second fetch over
-    live rows only adds every live row a live-only fetch of ``fetch_k`` would
-    have held; rows already present are not repeated. An unsaturated fetch, or
-    one with no dead row, is returned untouched (no extra query runs).
-    """
-    from ._recall_core import _REPLACED_STATUSES
-
-    def _dead(row: sqlite3.Row) -> bool:
-        return str(row["status"] or "").strip().lower() in _REPLACED_STATUSES
-
-    if len(rows) < fetch_k or not any(_dead(r) for r in rows):
-        return rows
-    dead = sorted(_REPLACED_STATUSES)
-    placeholders = ",".join("?" for _ in dead)
-    live_rows = conn.execute(
-        f"""SELECT b.*, f.rank as fts_rank,
-                   -bm25({fts_table}, {weights}) as bm25_score
-            FROM {fts_table} f
-            JOIN blocks b ON b.id = f.block_id
-            WHERE {fts_table} MATCH ?{date_sql}{file_sql}
-              AND LOWER(TRIM(COALESCE(b.status, ''))) NOT IN ({placeholders})
-            ORDER BY bm25_score DESC
-            LIMIT ?""",  # nosec B608 -- fts_table is one of two module constants; weights/date_sql/file_sql as in query_index; values are bound
-        (fts_query, *date_params, *file_params, *dead, fetch_k),
-    ).fetchall()
-    seen = {r["id"] for r in rows}
-    return list(rows) + [r for r in live_rows if r["id"] not in seen]
-
-
-def _released_withheld_rows(
-    conn: sqlite3.Connection,
-    workspace: str,
-    fts_query: str,
-    weights: str,
-    limit: int,
-    *,
-    date_sql: str = "",
-    date_params: tuple[str, ...] = (),
-) -> list:
-    """Hits for blocks a governance RELEASE has admitted since the last index pass.
-
-    A release names ids in ``decisions/DECISIONS.md``; it does not touch
-    the file holding the released block, and it must take effect with no
-    reindex — the index anchor is attested and a release must not churn
-    it. Those blocks live in ``blocks_fts_withheld``, so this is where
-    they come back from.
-
-    They are matched in their own table, which is the point: a withheld
-    document must not be a document of the admitted corpus, whatever the
-    release set later says, or the corpus statistics would leak it in the
-    window before the release. The consequence is that a just-released
-    block is scored against the withheld pool until the next index pass
-    moves it across — a transient scoring difference for the released
-    block alone, never a perturbation of the admitted blocks' scores.
-
-    Costs nothing when nothing is withheld: one indexed probe of an empty
-    table, and the release set (a ``stat``, cached) is resolved only if
-    that probe finds something. An index built before this table existed
-    raises ``OperationalError``, which is caught here rather than
-    escaping into the caller's full-scan fallback — such an index still
-    carries withheld blocks in ``blocks_fts``, where the release path
-    worked without any help from this function.
-    """
-    try:
-        if conn.execute("SELECT 1 FROM blocks_fts_withheld LIMIT 1").fetchone() is None:
-            return []
-        released = _release_set(workspace)
-        if not released:
-            return []
-        ids = sorted(released)
-        placeholders = ",".join("?" for _ in ids)
-        return list(
-            conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
-                           -bm25(blocks_fts_withheld, {weights}) as bm25_score
-                    FROM blocks_fts_withheld f
-                    JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}){date_sql}
-                    ORDER BY bm25_score DESC
-                    LIMIT ?""",  # nosec B608 — `weights` is floats from the static FTS5_COLUMNS; `placeholders` is `? * N` with every id bound; `date_sql` is a fixed fragment whose bounds are bound parameters
-                [fts_query, *ids, *date_params, limit],
-            ).fetchall()
-        )
-    except sqlite3.OperationalError as exc:
-        _log.debug("withheld_release_probe_skipped", error=str(exc))
-        return []
 
 
 def _apply_graph_boost(
@@ -3206,6 +3054,7 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
         }
         if include_withheld:
             status["withheld"] = withheld_count
+        status.update(index_serving.status_counts(conn, workspace))
         return status
     finally:
         if conn is not None:

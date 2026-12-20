@@ -126,10 +126,10 @@ ROLES: dict[str, str] = {
     # Legs: reached only from inside a recall that is already underway.
     "mind_mem.hybrid_recall": LEG,
     "mind_mem.sqlite_index": LEG,
+    "mind_mem.index_serving": LEG,  # the index's own scan leg
     # The residual. Both want the same one-line change — import the ranking
     # function from ``mind_mem.recall`` instead of ``mind_mem._recall_core`` —
-    # and both live in files owned by another change, so they are pinned here
-    # rather than quietly left out of the sweep.
+    # and both live in files owned by another change, so they are pinned here rather than quietly left out of the sweep.
     "mind_mem.walkthrough": UNATTESTED,
     "mind_mem.v4.cognitive_kernel": UNATTESTED,
 }

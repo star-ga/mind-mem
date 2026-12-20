@@ -82,14 +82,14 @@ def test_no_served_hit_carries_text_its_source_no_longer_holds(edited_workspace:
             served += 1
             if current[block_id] not in str(hit.get("excerpt") or ""):
                 stale.append(block_id)
-    assert served == len(WORDS)
+    assert served == len(WORDS) - EDITED
     assert stale == [], f"{len(stale)} of {served} served hits carry text their source no longer holds: {stale}"
 
 
-def test_the_new_text_is_not_reachable_through_the_index_either(edited_workspace: str) -> None:
+def test_the_new_text_finds_each_edited_block(edited_workspace: str) -> None:
     found = [
         number
         for number in range(1, EDITED + 1)
         if any(h.get("_id") == f"D-20261201-{number:03d}" for h in recall(edited_workspace, f"{WORDS[number - 1]}renamed", limit=5))
     ]
-    assert found == []
+    assert found == list(range(1, EDITED + 1))

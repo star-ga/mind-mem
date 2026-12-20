@@ -55,15 +55,15 @@ def _named(hits: list[dict], rel: str) -> list[str]:
     return [str(h.get("_id")) for h in hits if h.get("file") == rel]
 
 
-def test_the_crossing_row_is_built_by_the_indexer(tmp_path: Path) -> None:
+def test_the_indexer_builds_no_crossing_row(tmp_path: Path) -> None:
     import sqlite3
 
     ws = _workspace(tmp_path)
     with sqlite3.connect(sqlite_index._db_path(str(ws))) as conn:
         files = conn.execute("SELECT file FROM blocks WHERE id = ?", (SHARED_ID,)).fetchall()
         texts = sorted(r[0] for r in conn.execute("SELECT statement FROM blocks_fts WHERE block_id = ?", (SHARED_ID,)))
-    assert files == [(INSIDE,)]
-    assert texts == ["kestrelvault merger plan", "lunch menu note"]
+    assert files == [(OUTSIDE,)]
+    assert texts == ["kestrelvault merger plan"]
 
 
 def test_positive_control_the_bound_caller_reads_no_root_decision(tmp_path: Path) -> None:
