@@ -3,7 +3,7 @@
 
 The gate is used only for its batch scope, so a gate object that tests false writes the same tombstones. A
 planned id with no stored copy refuses the erase also after another id was written, and so does a copy that
-can no longer be read.
+can no longer be read, and a copy the write did not reach and that stays live.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from mind_mem.block_store import MarkdownBlockStore
 from mind_mem.derivation_closure import ClosureRefused, plan_delete, tombstone_closure
 from mind_mem.governance_gate import get_gate
 from mind_mem.init_workspace import init
@@ -85,3 +86,32 @@ def test_a_gate_that_tests_false_still_refuses_a_copy_that_is_gone(tmp_path: Pat
         f"refusing the erase: derived block {X1} in the workspace root can no longer be read; the source was not removed"
     )
     assert _statuses(ws) == ["Status: active", "Status: active"]
+
+
+class _Dropping(MarkdownBlockStore):
+    """A store that keeps each write in memory and reads it back from there: the file keeps the live copy."""
+
+    def __init__(self, workspace: str) -> None:
+        super().__init__(workspace)
+        self.kept: dict[str, dict[str, Any]] = {}
+
+    def write_block(self, block: dict[str, Any]) -> str:
+        self.kept[str(block["_id"])] = dict(block)
+        return str(block["_id"])
+
+    def get_by_id(self, block_id: str) -> dict[str, Any] | None:
+        return dict(self.kept[block_id]) if block_id in self.kept else super().get_by_id(block_id)
+
+
+@pytest.mark.parametrize("make", [_Gate, _FalseGate], ids=["gate", "false-gate"])
+def test_a_copy_that_stays_live_after_the_write_refuses_the_erase(tmp_path: Path, make: type[_Gate]) -> None:
+    ws = _workspace(tmp_path)
+    planned = plan_delete(ws, [S])
+    store = _Dropping(ws)
+    held = tuple(replace(copy, corpus=replace(copy.corpus, store=store)) for copy in planned.copies[X1])
+    plan = replace(planned, reached={X1: planned.reached[X1]}, copies={X1: held})
+    with pytest.raises(ClosureRefused) as caught:
+        tombstone_closure(make(ws), plan, "ops", "decisions/DECISIONS.md")
+    assert str(caught.value) == f"refusing the erase: derived block(s) {X1} keep a live copy after the tombstone write"
+    assert store.kept[X1]["Status"] == "tombstoned"
+    assert _statuses(ws) == ["Status: active", "Status: active", "Status: active"]
