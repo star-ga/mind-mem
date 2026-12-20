@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1988 | **Est. tokens:** ~5,627,649
-**Generated:** 2026-12-20 01:48 UTC
+**Files:** 1992 | **Est. tokens:** ~5,634,364
+**Generated:** 2026-12-20 04:12 UTC
 
 ## Token Budget Guide
 
@@ -78,9 +78,9 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~19,994 |
+| `skills/mind-mem/references/` | 6 | ~20,068 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 309 | ~1,219,503 |
+| `src/mind_mem/` | 310 | ~1,220,790 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 933 | ~2,611,161 |
+| `tests/` | 936 | ~2,616,515 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -769,12 +769,12 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~14327 tok, huge) — `mm` command reference
+- `cli.md` (~14344 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
 - `mcp-vs-cli.md` (~765 tok, large) — MCP server or CLI?
-- `troubleshooting.md` (~1278 tok, large) — Troubleshooting
+- `troubleshooting.md` (~1335 tok, large) — Troubleshooting
 ### `skills/mind-mem/`
 
 - `SKILL.md` (~1765 tok, huge) — mind-mem — CLI user manual
@@ -917,6 +917,7 @@
 - `dead_ends.py` (~3969 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `dedup.py` (~4593 tok, huge) — mind-mem 4-layer deduplication filter for search results.
 - `deleted_journal_pg.py` (~952 tok, large) — # Copyright 2026 STARGA, Inc.
+- `doctor_cache.py` (~1287 tok, large) — # Copyright 2026 STARGA, Inc.
 - `dream_cycle.py` (~15532 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
 - `drift_detector.py` (~5752 tok, huge) — mind-mem Semantic Belief Drift Detection.
 - `edge_grounded_answer.py` (~6356 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1301,6 +1302,7 @@
 - `_applied_state.py` (~425 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `conftest.py` (~4624 tok, huge) — Shared test fixtures.
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `_doctor_store.py` (~1683 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 ### `tests/fixtures/`
 
@@ -1578,7 +1580,8 @@
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dialogue_diversity.py` (~1519 tok, huge) — One conversation must not be able to occupy the whole answer.
 - `test_docs_claims.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_rebuild_cache_default_backend.py` (~1338 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
+- `test_doctor_rebuild_cache_default_backend.py` (~893 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
+- `test_doctor_rebuild_cache.py` (~3365 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
 - `test_door_walk.py` (~2488 tok, huge) — The door walk follows every indirection a tool uses to reach a staging or approval function.
 - `test_downgrade_mitigation.py` (~1016 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1734,6 +1737,7 @@
 - `test_indexed_validity_topk.py` (~2073 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_index_list_status.py` (~2769 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_index_stats_b1.py` (~523 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_index_table_writers.py` (~751 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_ingestion_pipeline_wiring.py` (~6491 tok, huge) — The webhook ingest door — wiring proof for `mm ingest-serve` (5.0.1).
 - `test_ingest_tiers.py` (~4614 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_init_workspace_postgres.py` (~1650 tok, huge) — Postgres regression tests for ``init_workspace`` (audit bug #8).

@@ -602,7 +602,7 @@ mm doctor [--rebuild-cache] [--migrate-recall-log]
 
 | Argument | Meaning |
 | --- | --- |
-| `--rebuild-cache` | Copy Postgres-only blocks into the SQLite recall cache. |
+| `--rebuild-cache` | Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no action on Markdown). |
 | `--migrate-recall-log` | Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log. |
 
 Example:

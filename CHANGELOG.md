@@ -486,6 +486,21 @@ All notable changes to MIND-Mem are documented in this file.
   before any error (an interrupt too) leaves it. The scan leg no longer raises
   `TypeError` when a served block has a list status, and `todo` and `doing` keep their
   status boost.
+- `mm doctor --rebuild-cache` on a Postgres workspace now rebuilds the SQLite recall cache
+  with the index builder, the build that reindex runs, and no longer has its own copy of
+  the store rows. The copy skipped admission, so a quarantined block whose store `active`
+  column still read true was written to the cache and served by recall. A store row with
+  a list status raised `ProgrammingError` inside the copy: no row was committed, earlier
+  rows were lost, the write transaction stayed open (a second writer got `database is
+  locked`) and the command still exited 0. Now the rebuild is a full rebuild (a cache row
+  with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
+  class and text with any connection string removed, and keeps the cache it had. The
+  read-only `mm doctor` compares the cache with the blocks admission admits (not the
+  `active` column), reports the count of withheld store rows, and counts cache rows that
+  have no `index_meta` row: those come from the old copy and can hold a withheld block.
+  **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
+  upgrade.** No other module writes the recall index tables
+  (`tests/test_index_table_writers.py`).
 
 ### Benchmarks
 

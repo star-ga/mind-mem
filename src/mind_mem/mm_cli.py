@@ -3189,18 +3189,22 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     `mm doctor` (no flag) → read-only check; reports drift but does
     not modify state. Add a flag to actually repair.
 
-    --rebuild-cache: copy any Postgres-only blocks into the SQLite
-    recall cache so both stores carry the same id set. Safe; does
-    not touch Postgres.
+    --rebuild-cache: on a block-store (Postgres) workspace, rebuild the
+    SQLite recall cache from the store with the index builder (the build
+    reindex runs: admission, fact rows, index metadata). A full rebuild:
+    a cache row with no admitted store row goes. A failed rebuild exits
+    non-zero and keeps the cache it had. No action on a Markdown
+    workspace. Does not write to Postgres.
 
     --migrate-recall-log: add the v2-schema columns (`intent_type`,
     `stage_counts`) to the SQLite `retrieval_log` table for
     workspaces created before 2026-04 where the auto-migrate fired
     and silently skipped. No-op on fresh DBs.
     """
-    import json as _json
     import os as _os
     import sqlite3 as _sqlite3
+
+    from .doctor_cache import is_store_workspace, rebuild, redact, store_parity
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": []}
@@ -3266,7 +3270,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             if "psycopg" in str(exc):
                 report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
         except Exception as exc:
-            report["postgres_count_error"] = str(exc)
+            report["postgres_count_error"] = redact(str(exc), ws)
 
     sq_ids: set[str] = set()
     if sq_exists:
@@ -3285,18 +3289,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # sqlite-only -- so ``in_sync`` went false (and, via the ``healthy``
     # verdict below, the whole doctor call) the moment the default
     # backend had any content at all.
-    # Bound BEFORE the branch, because it is read again ~130 lines below in the
-    # `--rebuild-cache` block. Binding it only inside the Postgres arm made
-    # `mm doctor --rebuild-cache` raise UnboundLocalError on the DEFAULT
-    # markdown/SQLite backend -- the common case, and the one least likely to be
-    # exercised by a Postgres-focused test.
-    pg_only: set = set()
+    # The expected set is what the index builder writes (the admitted store rows);
+    # the cache set is the root rows. See ``doctor_cache.store_parity``.
     if store_class == "PostgresBlockStore":
-        pg_only = pg_ids - sq_ids
-        sq_only = sq_ids - pg_ids
-        report["pg_only_count"] = len(pg_only)
-        report["sqlite_only_count"] = len(sq_only)
-        report["in_sync"] = len(pg_only) == 0 and len(sq_only) == 0
+        report.update(store_parity(ws, sq_path))
     else:
         report["parity"] = "not applicable — single-store backend"
         report["in_sync"] = True
@@ -3420,100 +3416,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         except Exception as exc:
             report["actions"].append({"migrate_recall_log": {"error": str(exc)}})
 
-    # --rebuild-cache: copy PG-only blocks into SQLite.  Fix for #524 +
-    # #525: create the recall.db + initialise the canonical `blocks`
-    # schema if neither exists yet (this is the normal state for
-    # PG-backed workspaces where the SQLite recall cache was never
-    # created lazily).  Without this, --rebuild-cache silently no-ops
-    # because of the `sq_exists` gate.
-    if args.rebuild_cache and pg_only and bs is not None:
-        try:
-            import psycopg
-            from psycopg import sql as _sql
-
-            from .sqlite_index import _init_schema
-
-            written = 0
-            errors = 0
-            _os.makedirs(_os.path.dirname(sq_path), exist_ok=True)
-            sq = _sqlite3.connect(sq_path)
-            _init_schema(sq)
-            sq.commit()
-            pg_schema = getattr(bs, "_schema", "public")
-            pg_dsn = getattr(bs, "_dsn", "")
-            blocks_id = _sql.Identifier(pg_schema, "blocks")
-            with psycopg.connect(pg_dsn) as conn, conn.cursor() as cur:
-                cur.execute(
-                    _sql.SQL("SELECT id, file_path, content, metadata, created_at FROM {tbl} WHERE active AND id = ANY(%s)").format(
-                        tbl=blocks_id
-                    ),
-                    (list(pg_only),),
-                )
-                for bid, fpath, content, metadata, created_at in cur.fetchall():
-                    md = metadata or {}
-                    if isinstance(md, str):
-                        try:
-                            md = _json.loads(md)
-                        except _json.JSONDecodeError:
-                            md = {}
-                    btype_raw = md.get("type") or md.get("Type") or (bid.split("-")[0] if "-" in bid else "block")
-                    btype = {"D": "decision", "I": "incident", "C": "code", "A": "adr", "P": "perf"}.get(
-                        btype_raw[:1].upper(), btype_raw.lower() or "block"
-                    )
-                    json_blob = _json.dumps(
-                        {
-                            "id": bid,
-                            "content": content or "",
-                            "metadata": md,
-                            "created_at": created_at.isoformat() if created_at else "",
-                        }
-                    )
-                    try:
-                        sq.execute(
-                            "INSERT OR REPLACE INTO blocks "
-                            "(id, type, file, line, status, date, speaker, tags, dia_id, parent_id, json_blob) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            (
-                                bid,
-                                btype,
-                                fpath or "",
-                                0,
-                                md.get("Status", md.get("status", "active")) or "active",
-                                created_at.strftime("%Y-%m-%d") if created_at else "",
-                                md.get("Speaker", "") or "",
-                                _json.dumps(md.get("Tags", md.get("tags", []))) or "",
-                                md.get("DiaId", "") or "",
-                                md.get("ParentId", "") or "",
-                                json_blob,
-                            ),
-                        )
-                        # Fix for #525: also populate blocks_fts so `mm recall`
-                        # finds these rows via FTS5 (the recall path queries the
-                        # virtual table, not `blocks`).  Statement is the primary
-                        # search field; fall back to content for blocks whose
-                        # metadata only carries unstructured prose.
-                        statement = md.get("Statement") or md.get("statement") or content or ""
-                        title = md.get("Title") or md.get("Name") or ""
-                        description = md.get("Description") or md.get("Summary") or ""
-                        tags_str_fts = _json.dumps(md.get("Tags") or md.get("Keywords") or md.get("tags") or [])
-                        context = md.get("Context") or md.get("Rationale") or ""
-                        all_text = " ".join(str(v) for v in (statement, title, description, tags_str_fts, context) if v)
-                        # idempotent: clear any prior FTS row for this bid first
-                        sq.execute("DELETE FROM blocks_fts WHERE block_id = ?", (bid,))
-                        sq.execute(
-                            "INSERT INTO blocks_fts (block_id, statement, title, name, "
-                            "description, tags, context, all_text) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (bid, statement, title, title, description, tags_str_fts, context, all_text),
-                        )
-                        written += 1
-                    except _sqlite3.OperationalError:
-                        errors += 1
-            sq.commit()
-            sq.close()
-            report["actions"].append({"rebuild_cache": {"written": written, "errors": errors}})
-        except Exception as exc:
-            report["actions"].append({"rebuild_cache": {"error": str(exc)}})
+    # --rebuild-cache on a block-store workspace: the index builder, the one writer of the
+    # index tables, rebuilds the cache (#524/#525: it creates recall.db when it is missing).
+    rebuild_failed = False
+    if args.rebuild_cache and is_store_workspace(ws):
+        ok, action = rebuild(ws, sq_path)
+        rebuild_failed = not ok
+        report["actions"].append({"rebuild_cache": action})
 
     print(json.dumps(report, indent=2, default=str))
     # A malformed vocabulary declaration counts against health: the write path
@@ -3522,6 +3431,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # ``True`` here, so the exit code is unchanged for every workspace that has
     # not opted in.
     healthy = report.get("in_sync", False) and not report.get("fts_index_empty", False) and report.get("vocabularies", {}).get("ok", True)
+    healthy = healthy and not report.get("cache_rows_without_index_meta", 0)
+    if rebuild_failed:
+        return 1
     return 0 if healthy or args.rebuild_cache or args.migrate_recall_log else 1
 
 
@@ -5005,7 +4917,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.add_argument(
         "--rebuild-cache",
         action="store_true",
-        help="Copy Postgres-only blocks into the SQLite recall cache.",
+        help="Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no action on Markdown).",
     )
     p_doctor.add_argument(
         "--migrate-recall-log",

@@ -13,7 +13,10 @@ mind-mem-verify "$MIND_MEM_WORKSPACE"      # ledgers, chains and spec binding
 instead of being skipped, and `--json` for a machine-readable report.
 
 `mm doctor` only reads unless you pass a repair flag:
-`--rebuild-cache` copies Postgres-only blocks into the SQLite recall cache;
+`--rebuild-cache` rebuilds the SQLite recall cache of a Postgres workspace
+from the store with the index builder (blocks that admission withholds are
+not written; a cache row with no admitted store row goes; a failed rebuild
+exits non-zero and keeps the cache it had; no action on a Markdown workspace);
 `--migrate-recall-log` adds the newer `retrieval_log` columns to an old
 SQLite index. On a plain Markdown workspace, `"parity": "not applicable"`
 is the normal answer.
