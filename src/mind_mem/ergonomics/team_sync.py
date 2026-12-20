@@ -58,6 +58,12 @@ def _record(name: str, data: bytes) -> dict[str, Any]:
         raise SyncError(f"chunk {name} has no generation that is a whole number")
     if record["kind"] == "block" and not isinstance(record.get("fields"), dict):
         raise SyncError(f"chunk {name} has no fields object")
+    fields = record.get("fields") or {}
+    tags = fields.get("Tags", "")
+    if not isinstance(fields.get("Statement", ""), str):
+        raise SyncError(f"chunk {name} has a Statement that is not text")
+    if not isinstance(tags, str) and not (isinstance(tags, list) and all(isinstance(tag, str) for tag in tags)):
+        raise SyncError(f"chunk {name} has Tags that are not text or a list of text")
     if record["kind"] == "lifecycle" and record.get("event") != "retired":
         raise SyncError(f"chunk {name} names an unknown lifecycle event")
     return record
@@ -70,6 +76,8 @@ def read_chunks(sync_dir: str) -> list[dict[str, Any]]:
         return []
     chunks: list[dict[str, Any]] = []
     for path in sorted(folder.glob("*.json")):
+        if path.is_symlink() or not path.is_file():
+            raise SyncError(f"chunk {path.name} is not a regular file")
         with open(path, "rb") as handle:
             data = handle.read(MAX_CHUNK_BYTES + 1)
         if len(data) > MAX_CHUNK_BYTES:

@@ -34,6 +34,13 @@ MALFORMED = {
     "id_not_str": json.dumps({"kind": "block", "id": 7, "generation": 0, "fields": {}}).encode(),
     "fields_not_object": json.dumps({"kind": "block", "id": "D-1", "generation": 0, "fields": "x"}).encode(),
     "lifecycle_unknown_event": json.dumps({"kind": "lifecycle", "id": "D-1", "generation": 0, "event": "x"}).encode(),
+    "id_empty": json.dumps({"kind": "block", "id": "", "generation": 0, "fields": {"Statement": "a b c"}}).encode(),
+    "tags_not_text": json.dumps(
+        {"kind": "block", "id": "D-20261299-001", "generation": 0, "fields": {"Statement": "a b c d e", "Tags": [1, 2]}}
+    ).encode(),
+    "statement_not_text": json.dumps(
+        {"kind": "block", "id": "D-20261299-002", "generation": 0, "fields": {"Statement": {"a": 1}}}
+    ).encode(),
     "over_the_bound": json.dumps({**GOOD, "fields": {"Statement": "x" * team_sync.MAX_CHUNK_BYTES}}).encode(),
 }
 
@@ -68,3 +75,31 @@ def test_a_well_formed_chunk_still_imports(tmp_path: Path, monkeypatch: pytest.M
     code, out, err = run_mm(workspace, "sync", "import", "--dir", str(sync_dir))
     assert code == 0, err
     assert json.loads(out)["staged"] == 1
+
+
+def _padded_record(size: int) -> bytes:
+    """A valid block record of exactly *size* bytes."""
+    shell = json.dumps({**GOOD, "fields": {"Statement": ""}}, sort_keys=True).encode()
+    return json.dumps({**GOOD, "fields": {"Statement": "x" * (size - len(shell))}}, sort_keys=True).encode()
+
+
+def test_a_chunk_over_the_bound_is_refused_even_when_its_name_is_the_digest_of_the_bytes_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    workspace = make_workspace(tmp_path)
+    head = _padded_record(team_sync.MAX_CHUNK_BYTES + 1)
+    assert len(head) == team_sync.MAX_CHUNK_BYTES + 1 and json.loads(head)
+    chunks = tmp_path / "shared" / "chunks"
+    chunks.mkdir(parents=True)
+    (chunks / f"{hashlib.sha256(head).hexdigest()}.json").write_bytes(head + b"tail")
+    code, out, err = run_mm(workspace, "sync", "import", "--dir", str(tmp_path / "shared"))
+    assert code == EXIT_REFUSED and f"is larger than {team_sync.MAX_CHUNK_BYTES} bytes" in err, (out, err)
+
+
+def test_a_folder_named_like_a_chunk_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    workspace = make_workspace(tmp_path)
+    (tmp_path / "shared" / "chunks" / f"{hashlib.sha256(b'').hexdigest()}.json").mkdir(parents=True)
+    code, out, err = run_mm(workspace, "sync", "import", "--dir", str(tmp_path / "shared"))
+    assert code == EXIT_REFUSED and "is not a regular file" in err and "Traceback" not in err, (out, err)

@@ -38,7 +38,8 @@ All notable changes to MIND-Mem are documented in this file.
   `tools/list` does not list `build_context` and a call to it answers as an
   unknown tool. Concurrent calls that carry an `operation_id` wait their turn
   without blocking the server's event loop. `mm sync import` refuses a chunk
-  that is over 1 MiB, not UTF-8 JSON or not a record of the expected shape with
+  that is over 1 MiB, not a regular file, not UTF-8 JSON or not a record of the
+  expected shape (a Statement that is not text, Tags that are not text) with
   one error line and exit code 3, before anything is staged. Every
   `build_context` bundle is recorded as one served-set row with its ids in
   order, and the bundle names the row. See `docs/agent-ergonomics.md`
