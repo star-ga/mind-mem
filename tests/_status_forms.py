@@ -27,6 +27,9 @@ FORMS: tuple[tuple[str, object], ...] = (
     ("text-quarantined", "quarantined"),
     ("text-zzz", "zzz"),
     ("text-empty", ""),
+    ("text-spaces", "   "),
+    ("text-tab-active-newline", "\tactive\n"),
+    ("text-newline-Active", "\nActive"),
     ("absent", ABSENT),
     ("none", None),
     ("empty-list", []),
@@ -53,7 +56,8 @@ FORM_IDS = [label for label, _raw in FORMS]
 #: The Markdown spelling of each form the block parser can produce, measured
 #: with ``parse_file`` (each test re-checks it). ``Status:  Active `` parses
 #: to ``"Active"`` and ``Status:`` then ``- `` lines never give ``[""]``, so
-#: the other rows reach the index only through a block store.
+#: the other rows reach the index only through a block store. ``Status:`` with
+#: two spaces after it and then an indented line keeps a leading newline.
 MARKDOWN: dict[str, str] = {
     "text-active": "Status: active\n",
     "text-quarantined": "Status: quarantined\n",
@@ -61,6 +65,7 @@ MARKDOWN: dict[str, str] = {
     "absent": "",
     "empty-list": "Status:\n",
     "list-active": "Status:\n- active\n",
+    "text-newline-Active": "Status:  \n  Active\n",  # two spaces, then an indented line
 }
 
 A_ID = "D-20260101-001"  # always admitted; B names it, and edges run both ways
