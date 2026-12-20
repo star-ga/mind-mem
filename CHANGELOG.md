@@ -121,25 +121,40 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
-- A vault write never changes a file of a workspace's store. `mm vault write`
-  and the MCP tool `vault_sync` refuse a target in a directory that a
-  workspace's store owns (the corpus, memory, namespace, snapshot and
-  maintenance folders, every `.mind-mem*` state folder and any path that
-  resolves to a ledger of record) or directly in the root folder of a
+- A vault write never changes a file of the store of a workspace above the
+  target or of the workspace that the door serves. `mm vault write` and the MCP
+  tool `vault_sync` refuse a target in a directory that such a store owns (the
+  corpus, memory, namespace, snapshot and maintenance folders, the category
+  summaries, frames, guardrails and `mind/` folders that the product reads back
+  into an agent, and any path that resolves to a ledger of record), in a hidden
+  folder under the workspace root (every `.mind-mem*` state folder and the
+  client folders such as `.gemini/` and `.github/`), in a file that the
+  workspace's configuration names, or directly in the root folder of a
   workspace, whatever the file's name, and write nothing: no file, no folder,
-  no temporary file. A note goes in a folder of the vault: a root file that
-  the code writes under a new name is refused with no change of the check.
-  A store folder of the served workspace that a link takes elsewhere is still
-  refused, and the note is written through a temporary file with a random
-  name, so a link planted next to the target is never opened. A workspace is each folder above the target
-  that holds `mind-mem.json`, and also the workspace the door serves, with or
-  without that file. The store set comes from the corpus registry. The refusal
-  names the caller's relative path and the cause, never the host path; the CLI
-  prints one `ERROR:` line and exits 1. A vault outside every workspace, also
-  one with folders named like the store's, and a `vault/` folder under the
+  no temporary file. A note goes in a folder of the vault: a root file that the
+  code writes under a new name is refused with no change of the check. An entry
+  of the served root that is a link is followed once, so a store folder, a
+  hidden folder or a root file that a link takes elsewhere is still refused,
+  "(reached through a link)". The note is written through a temporary file
+  with a random name in the target folder, so a link planted next to the target
+  is never opened; a new note gets the mode of the umask and an overwrite keeps
+  the old mode. A workspace above the target is each folder that holds
+  `mind-mem.json`. The CLI serves a workspace only when `MIND_MEM_WORKSPACE`
+  names one or the current folder holds `mind-mem.json`; the MCP server serves
+  the workspace it runs for. The door sees those workspaces and no other: a
+  store folder of another workspace that a link takes into the vault is a vault
+  folder to the door, and so is a workspace with no configuration file that the
+  door does not serve. A link below the first level of the served root is not
+  followed. The store set comes from the corpus registry. The refusal names the
+  caller's relative path and the cause, never the host path; the CLI prints one
+  `ERROR:` line and exits 1. A vault outside every workspace, also one with
+  folders named like the store's, and a `vault/` or `notes/` folder under the
   workspace root are written as before, byte for byte
   (`tests/test_vault_write_store_target.py`,
-  `tests/test_vault_write_store_completeness.py`).
+  `tests/test_vault_write_store_completeness.py`,
+  `tests/test_vault_write_served_dirs_and_links.py`,
+  `tests/test_vault_write_cli_workspace_and_note_file.py`,
+  `tests/test_vault_write_unserved_workspace_limit.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

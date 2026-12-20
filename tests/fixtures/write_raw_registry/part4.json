@@ -29,6 +29,11 @@
   "count": 1,
   "reason": "writes a vault note through a random temporary file in an external vault folder; vault_target_guard refuses every store target first"
  },
+ "src/mind_mem/vault_target_guard.py::write_note::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "creates the random temporary file of a vault note exclusively, never through a link; vault_target_guard refuses every store target first"
+ },
  "src/mind_mem/vault_target_guard.py::write_note::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

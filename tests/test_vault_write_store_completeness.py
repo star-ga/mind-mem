@@ -25,7 +25,7 @@ from test_vault_write_store_target import DOORS, NOTE_SHA, STAMP, _tree
 
 from mind_mem import agent_bridge, apply_engine, init_workspace, vault_target_guard
 from mind_mem.apply_engine import apply_proposal, compute_fingerprint
-from mind_mem.corpus_registry import BACKUP_DIRS, CORPUS_DIRS, SNAPSHOT_DIRS
+from mind_mem.corpus_registry import BACKUP_DIRS, CORPUS_DIRS, SERVED_DIRS, SNAPSHOT_DIRS
 from mind_mem.governance_gate import config_path_for, evict_gate
 from mind_mem.init_workspace import init
 from mind_mem.spec_binding import SpecBindingManager
@@ -73,6 +73,14 @@ def lived_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         intel_scan.main()
     except SystemExit:
         pass
+    from mind_mem.category_distiller import CategoryDistiller
+    from mind_mem.hook_installer import AGENT_REGISTRY, install_config
+
+    assert CategoryDistiller().distill(str(ws))  # one category distill: the categories/ folder exists
+    for agent, spec in sorted(AGENT_REGISTRY.items()):
+        if spec.path_tmpl.startswith("{ws}/"):
+            install_config(agent, str(ws))  # one client install per registry row that writes under the workspace
+    assert (ws / "categories").is_dir() and (ws / ".gemini" / "settings.json").is_file() and (ws / "AGENTS.md").is_file()
     return ws
 
 
@@ -97,9 +105,10 @@ def _written(monkeypatch: pytest.MonkeyPatch, ws: Path, door: str, names: list[s
 
 
 def test_the_store_set_comes_from_the_registry() -> None:
-    derived = {name.split("/", 1)[0].casefold() for name in (*CORPUS_DIRS, *BACKUP_DIRS, *SNAPSHOT_DIRS)}
+    derived = {name.split("/", 1)[0].casefold() for name in (*CORPUS_DIRS, *BACKUP_DIRS, *SNAPSHOT_DIRS, *SERVED_DIRS)}
     assert vault_target_guard.STORE_ROOTS == derived
     expected = {"decisions", "tasks", "entities", "intelligence", "memory", "summaries", "shared", "agents", "maintenance"}
+    expected |= {"categories", "frames", "guardrails", "mind"}
     assert expected <= vault_target_guard.STORE_ROOTS
 
 

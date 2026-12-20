@@ -1388,12 +1388,13 @@ def _cmd_kinds_list(args: argparse.Namespace) -> int:
 
 def _cmd_vault_write(args: argparse.Namespace) -> int:
     from mind_mem.agent_bridge import VaultBlock, VaultBridge
+    from mind_mem.vault_target_guard import cli_served_workspace
 
     block = VaultBlock(
         relative_path=args.relative_path, block_id=args.id, block_type=args.type, title=args.title or args.id, body=args.body
     )
     try:
-        target = VaultBridge(vault_root=args.vault_root).write(block, overwrite=args.overwrite, workspace=_workspace())
+        target = VaultBridge(vault_root=args.vault_root).write(block, overwrite=args.overwrite, workspace=cli_served_workspace())
     except ValueError as exc:  # a refused target: one line, the caller's own path
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -1409,8 +1410,7 @@ def _cmd_vault_write(args: argparse.Namespace) -> int:
 # ``mind_mem.importers``) so building the parser stays import-light; the
 # lockstep with ``importers.ALL_SYSTEMS`` is test-enforced. The deferred
 # endpoint-backed systems are listed on purpose — accepting them here is
-# what lets ``_cmd_import`` refuse them with an explicit message instead
-# of an opaque argparse choice error.
+# what lets ``_cmd_import`` refuse them with an explicit message instead of an opaque argparse choice error.
 _IMPORT_SYSTEM_CHOICES: tuple[str, ...] = (
     "agentmem",
     "chatjson",

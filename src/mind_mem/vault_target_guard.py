@@ -14,27 +14,50 @@ The root folder of a workspace is closed: a target directly in it is refused
 whatever its name, so a root file that the code writes under a new name needs
 no edit here. Below the root, store state is derived from the corpus registry,
 never from a second list: the first path segment, compared case-folded, is a
-corpus, backup or snapshot directory, or starts with ``.mind-mem``; or the
-path resolves to a ledger of record. A note goes in a folder of the vault.
+corpus, backup, snapshot or served directory (``SERVED_DIRS``: the folders the
+product reads back into an agent), or starts with a dot (``.mind-mem*`` state
+and the hidden client folders); or the path resolves to a ledger of record;
+or it is a file that the workspace configuration names. A note goes in a
+folder of the vault.
 
-Known limit: a workspace with no configuration file that the door does not
-serve is not seen here. The index build is the guard of that case.
+An entry of the served root that is a link is followed once: a target at or
+below its goal is judged as that entry. The CLI serves a workspace only when
+``MIND_MEM_WORKSPACE`` names one or the current folder holds the configuration
+file (:func:`cli_served_workspace`).
+
+Known limits: the door sees the workspaces above the target and the workspace
+that it serves, and no other. A store folder of another workspace that a link
+takes into the vault is a vault folder to the door, and so is a workspace with
+no configuration file that the door does not serve. A link below the first
+level of the served root is not followed.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import os
-import tempfile
-from typing import Optional
+import secrets
+from typing import Any, Optional
 
-from .corpus_registry import BACKUP_DIRS, CORPUS_DIRS, SNAPSHOT_DIRS, is_ledger_target
+from .corpus_registry import BACKUP_DIRS, CORPUS_DIRS, SERVED_DIRS, SNAPSHOT_DIRS, is_ledger_target
 
 CONFIG_FILE = "mind-mem.json"
 STATE_PREFIX = ".mind-mem"
 
 #: First path segments that a workspace's store owns, case-folded.
-STORE_ROOTS: frozenset[str] = frozenset(name.split("/", 1)[0].casefold() for name in (*CORPUS_DIRS, *BACKUP_DIRS, *SNAPSHOT_DIRS))
+STORE_ROOTS: frozenset[str] = frozenset(
+    name.split("/", 1)[0].casefold() for name in (*CORPUS_DIRS, *BACKUP_DIRS, *SNAPSHOT_DIRS, *SERVED_DIRS)
+)
+
+
+def cli_served_workspace() -> Optional[str]:
+    """The workspace the CLI serves: the one ``MIND_MEM_WORKSPACE`` names, else a configured current folder."""
+    named = os.environ.get("MIND_MEM_WORKSPACE", "").strip()
+    if named:
+        return os.path.realpath(named)
+    here = os.getcwd()
+    return os.path.realpath(here) if os.path.isfile(os.path.join(here, CONFIG_FILE)) else None
 
 
 def _workspaces_above(target: str, served: Optional[str]) -> list[str]:
@@ -69,6 +92,8 @@ def store_state_cause(workspace: str, rel_path: str) -> Optional[str]:
     first = parts[0].casefold()
     if first.startswith(STATE_PREFIX):
         return f"the store state folder {parts[0]!r}"
+    if first.startswith("."):
+        return f"the hidden folder {parts[0]!r}"
     if first in STORE_ROOTS:
         return f"the store directory {parts[0]!r}"
     if is_ledger_target(workspace, "/".join(parts)):
@@ -76,15 +101,56 @@ def store_state_cause(workspace: str, rel_path: str) -> Optional[str]:
     return None
 
 
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+def _configured_cause(workspace: str, target: str) -> Optional[str]:
+    """The cause when *target* is a file that the configuration of *workspace* names (one open, one read)."""
+    try:
+        with open(os.path.join(workspace, CONFIG_FILE), encoding="utf-8") as fh:
+            config = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(config, dict):
+        return None
+    for value in _strings(config):
+        if value.strip() and os.path.realpath(os.path.join(workspace, value.strip())) == target:
+            return "a file that the workspace configuration names"
+    return None
+
+
 def _linked_store_cause(target: str, served: Optional[str]) -> Optional[str]:
-    """The cause when *target* lies in a store folder of the served workspace that a link takes elsewhere."""
+    """The cause when *target* is at or below the goal of a linked entry of the served root.
+
+    One listing of the served root; each entry that is a link is resolved, and
+    a target at or below its goal is judged as ``<entry>/<rest>``. A served
+    root that is absent gives no cause; any other listing error refuses.
+    """
     if not served:
         return None
     root = os.path.realpath(served)
-    for name in sorted(STORE_ROOTS):
-        real = os.path.realpath(os.path.join(root, name))
-        if real != os.path.join(root, name) and (target == real or target.startswith(real + os.sep)):
-            return f"the store directory {name!r} (reached through a link)"
+    try:
+        entries = list(os.scandir(root))
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "a workspace whose root cannot be listed"
+    for entry in entries:
+        if not entry.is_symlink():
+            continue
+        goal = os.path.realpath(entry.path)
+        if target == goal or target.startswith(goal + os.sep):
+            rest = os.path.relpath(target, goal)
+            cause = store_state_cause(root, entry.name if rest == "." else f"{entry.name}/{rest}")
+            if cause:
+                return f"{cause} (reached through a link)"
     return None
 
 
@@ -93,11 +159,22 @@ def write_note(target: str, text: str) -> str:
 
     The temporary name is random and made with ``O_CREAT | O_EXCL`` (and
     ``O_NOFOLLOW`` where the system has it), so a link or a hard link planted
-    at a guessable name next to the target is never opened. A failure removes
-    the temporary file.
+    at a guessable name next to the target is never opened. A new note gets
+    the mode that the umask gives; an overwrite keeps the mode of the old
+    file. A failure removes the temporary file.
     """
-    fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(target)}.", suffix=".tmp", dir=os.path.dirname(target))
+    folder, name = os.path.split(target)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    while True:
+        tmp = os.path.join(folder, f".{name}.{secrets.token_hex(8)}.tmp")
+        try:
+            fd = os.open(tmp, flags, 0o666)
+            break
+        except FileExistsError:
+            continue
     try:
+        with contextlib.suppress(FileNotFoundError):
+            os.fchmod(fd, os.stat(target).st_mode & 0o7777)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
             fh.flush()
@@ -117,7 +194,10 @@ def refuse_store_target(target: str, relative_path: str, *, workspace: Optional[
     spelling, the only path the refusal names. *workspace* is the workspace the
     door serves, if any.
     """
-    causes = [store_state_cause(ws, os.path.relpath(target, ws)) for ws in _workspaces_above(target, workspace)]
+    found = _workspaces_above(target, workspace)
+    causes = [store_state_cause(ws, os.path.relpath(target, ws)) for ws in found]
+    if found and not any(causes):
+        causes.append(_configured_cause(found[0], target))
     for cause in [*causes, _linked_store_cause(target, workspace)]:
         if cause:
             raise ValueError(
@@ -125,4 +205,4 @@ def refuse_store_target(target: str, relative_path: str, *, workspace: Optional[
             )
 
 
-__all__ = ["CONFIG_FILE", "STORE_ROOTS", "refuse_store_target", "store_state_cause", "write_note"]
+__all__ = ["CONFIG_FILE", "STORE_ROOTS", "cli_served_workspace", "refuse_store_target", "store_state_cause", "write_note"]
