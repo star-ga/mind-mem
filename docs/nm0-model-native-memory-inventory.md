@@ -66,11 +66,12 @@ path.
 
 ## 3. Unmerged branch work
 
-On 2026-12-19 every branch of this repository (156, fetched with full history) was
-compared with `main` at `c194bdad` for Python source files under `src/` that exist on the
-branch and not on `main`, and each such file was read for the NM part it touches. Branches
-that carry the same commits under a second name are covered by the row of their `mm/` name.
-The survey is a point in time: a branch made later is not in it.
+On 2026-12-20 every branch of this repository (160, fetched with full history) was
+compared with `main` at `c194bdad` for Python files under `src/`, `bench/` and
+`benchmarks/` that exist on the branch and not on `main` (120 files), and each such file
+was read for the NM part it touches. Branches that carry the same commits under a second
+name are covered by the row of their `mm/` name. The survey is a point in time: a branch
+made later is not in it.
 
 | Branch | File only on the branch | NM part | Disposition |
 |---|---|---|---|
@@ -83,8 +84,14 @@ The survey is a point in time: a branch made later is not in it.
 | `mm/l3899-sealed-index-wave-a`, `mm/l3899-graph-rows`, `roadmap/wave-a-20261217` | `mcp/tools/consolidation_tier.py` | Tier axis: a read-only tier filter over `MemoryTier` | Uses the one tier axis. NM needs nothing from it. |
 | the same three branches | `model_gate_store.py`, `model_gate_override.py`, `model_promotion.py`, `model_promotion_ledger.py`, `model_shapes.py`, `model_weight_scan.py`, `mm_cli_audit_model.py` | Model loading (NM2): the load gate, weight promotion and checkpoint checks for local models | Land with their own rows. NM2 loads a local model only through `load_causal_lm` and the load gate as they stand on `main` when NM2 is built. |
 | `mm/wave-b-c` | `recent_window.py` | Recency: an opt-in recent-window recall arm | Lands on its own row. NM adds no recency rule; its arms take recall as it stands. |
+| `mm/wave-b-c` | `benchmarks/repro_membench.py`, `benchmarks/repro_personamem.py`, `benchmarks/repro_metrics_qa.py`, `benchmarks/memqa_harness.py`, `benchmarks/rerank_fixed.py`, `benchmarks/longmemeval_disclosure.py`, `benchmarks/locomo_judge_report.py` | Benchmark harnesses (NM1, NM4, NM5): MemBench, PersonaMem, the fixed-candidate rerank test and the LongMemEval and LoCoMo reports | Land on "Two more memory benchmarks and a fixed-candidate rerank test" and their own rows. NM runs its arms on these harnesses once they land; NM adds no benchmark registry. |
+| `mm/wave-b-c` | `benchmarks/raw_rag_baseline.py`, `benchmarks/raw_rag_select.py`, `benchmarks/raw_rag_gate.py`, `benchmarks/raw_rag_tables.py` | Plain-retrieval arm (NM4): the Raw-RAG baseline, its selection step, its default gate and the table check | Land on "A plain-retrieval baseline beside every memory number". NM4's plain-retrieval row is this baseline; NM adds no second one. |
+| `mm/wave-b-c` | `benchmarks/own_corpus_recall.py`, `benchmarks/bench_arms.py` | Compressed text state (NM3) and the recency arm: before/after recall on recompaction, and the wiring of the two opt-in A/B arms | Land on their own rows. NM reuses the before/after recall check for its compressed state. |
+| `mm/l3899-sealed-index-wave-a`, `mm/l3899-graph-rows`, `roadmap/wave-a-20261217` | `bench/ab_margins.py` | Paired verdict (NM4): the frozen non-inferiority margin file of the "not worse" verdict | Lands on "A 'not worse' verdict for paired benchmarks". NM4 uses those margins for every arm and sets none of its own. |
+| `mm/wave-b-a` | `benchmarks/receipt_matrix.py`, `benchmarks/receipt_matrix_check.py` | Evidence of each served state (NM2, NM5): the RE.4 receipt matrix and its budget check | Lands on RE.4. NM measures its receipts with this matrix once it lands. |
+| `fix/delete-reaches-derived-blocks` | `derivation_closure.py`, `derivation_sources.py`, `derivation_corpora.py` | Deletion that reaches derived state (NM5.1): an erase reaches every block derived from what it erases | Lands on its own row. NM5.1 deletes through this closure once it lands and adds no deletion path of its own. |
 
-The other branches hold no source file only on the branch that touches an NM part.
+The other files only on a branch touch no NM part.
 
 ## 4. Rights record
 
