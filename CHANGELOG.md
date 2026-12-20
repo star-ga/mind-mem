@@ -128,7 +128,10 @@ All notable changes to MIND-Mem are documented in this file.
   resolves to a ledger of record) or directly in the root folder of a
   workspace, whatever the file's name, and write nothing: no file, no folder,
   no temporary file. A note goes in a folder of the vault: a root file that
-  the code writes under a new name is refused with no change of the check. A workspace is each folder above the target
+  the code writes under a new name is refused with no change of the check.
+  A store folder of the served workspace that a link takes elsewhere is still
+  refused, and the note is written through a temporary file with a random
+  name, so a link planted next to the target is never opened. A workspace is each folder above the target
   that holds `mind-mem.json`, and also the workspace the door serves, with or
   without that file. The store set comes from the corpus registry. The refusal
   names the caller's relative path and the cause, never the host path; the CLI

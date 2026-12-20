@@ -31,7 +31,7 @@ from typing import Any, Iterable, Mapping, Optional
 
 from .data_marking import DATA_PREAMBLE, mark, strip_markers
 from .observability import get_logger
-from .vault_target_guard import refuse_store_target
+from .vault_target_guard import refuse_store_target, write_note
 
 _log = get_logger("agent_bridge")
 
@@ -517,13 +517,7 @@ class VaultBridge:
         if links_section:
             body = body + "\n\n" + links_section
         text = _serialise_frontmatter(fm) + (body + "\n")
-        tmp = target + ".tmp"  # atomic: write to .tmp, then rename
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, target)
-        return target
+        return write_note(target, text)  # a random temporary file in the target folder, then a rename
 
 
 __all__ = [

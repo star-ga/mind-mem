@@ -1,14 +1,4 @@
 {
- "src/mind_mem/agent_bridge.py::VaultBridge.write::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "writes into an external vault folder, not this workspace's corpus"
- },
- "src/mind_mem/agent_bridge.py::VaultBridge.write::os.replace": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "writes into an external vault folder, not this workspace's corpus"
- },
  "src/mind_mem/append_only.py::ensure_append_only::os.open": {
   "class": "NON_CORPUS",
   "count": 1,

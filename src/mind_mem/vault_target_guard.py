@@ -23,7 +23,9 @@ serve is not seen here. The index build is the guard of that case.
 
 from __future__ import annotations
 
+import contextlib
 import os
+import tempfile
 from typing import Optional
 
 from .corpus_registry import BACKUP_DIRS, CORPUS_DIRS, SNAPSHOT_DIRS, is_ledger_target
@@ -74,6 +76,40 @@ def store_state_cause(workspace: str, rel_path: str) -> Optional[str]:
     return None
 
 
+def _linked_store_cause(target: str, served: Optional[str]) -> Optional[str]:
+    """The cause when *target* lies in a store folder of the served workspace that a link takes elsewhere."""
+    if not served:
+        return None
+    root = os.path.realpath(served)
+    for name in sorted(STORE_ROOTS):
+        real = os.path.realpath(os.path.join(root, name))
+        if real != os.path.join(root, name) and (target == real or target.startswith(real + os.sep)):
+            return f"the store directory {name!r} (reached through a link)"
+    return None
+
+
+def write_note(target: str, text: str) -> str:
+    """Write *text* to *target* through a new temporary file in the same folder, then rename it.
+
+    The temporary name is random and made with ``O_CREAT | O_EXCL`` (and
+    ``O_NOFOLLOW`` where the system has it), so a link or a hard link planted
+    at a guessable name next to the target is never opened. A failure removes
+    the temporary file.
+    """
+    fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(target)}.", suffix=".tmp", dir=os.path.dirname(target))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, target)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
+        raise
+    return target
+
+
 def refuse_store_target(target: str, relative_path: str, *, workspace: Optional[str] = None) -> None:
     """Raise ``ValueError`` when the resolved *target* is store state of a workspace.
 
@@ -81,12 +117,12 @@ def refuse_store_target(target: str, relative_path: str, *, workspace: Optional[
     spelling, the only path the refusal names. *workspace* is the workspace the
     door serves, if any.
     """
-    for ws in _workspaces_above(target, workspace):
-        cause = store_state_cause(ws, os.path.relpath(target, ws))
+    causes = [store_state_cause(ws, os.path.relpath(target, ws)) for ws in _workspaces_above(target, workspace)]
+    for cause in [*causes, _linked_store_cause(target, workspace)]:
         if cause:
             raise ValueError(
                 f"vault write refused: {relative_path!r} is in {cause} of a workspace; a vault note never changes a store file"
             )
 
 
-__all__ = ["CONFIG_FILE", "STORE_ROOTS", "refuse_store_target", "store_state_cause"]
+__all__ = ["CONFIG_FILE", "STORE_ROOTS", "refuse_store_target", "store_state_cause", "write_note"]
