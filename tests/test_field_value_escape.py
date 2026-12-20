@@ -41,6 +41,20 @@ STRUCTURE = [
     "ConstraintSignature:",
 ]
 BID = "D-20260101-001"
+#: Item lines: inside a list item a leading space keeps them items, so only they take a backslash.
+ITEM_LINES = {"- forged item", "  - forged item", "- item", "  - item"}
+
+
+def _one_escape(line: str, list_item: bool) -> str:
+    """The one stored form of a later *line*: one leading space; a backslash only for an item line in a list item.
+
+    An indented line inside a scalar value is a continuation of that value (plain text), so it stays as it is.
+    """
+    if list_item and line in ITEM_LINES:
+        return "\\" + line
+    if not list_item and line.startswith("  "):
+        return line
+    return " " + line
 
 
 def _parsed(text: str) -> dict:
@@ -95,6 +109,7 @@ def test_an_escaped_line_reads_as_plain_text(line: str) -> None:
     for list_item in (False, True):
         assert reads_as_structure(line, False) or reads_as_structure(line, True)
         escaped = _neutralise_value(f"x\n{line}", list_item=list_item).split("\n")[1]
+        assert escaped == _one_escape(line, list_item), escaped
         assert not reads_as_structure(escaped, list_item)
         assert _neutralise_value(f"x\n{escaped}", list_item=list_item) == f"x\n{escaped}"  # stable: a second pass adds nothing
 
@@ -194,7 +209,7 @@ def test_no_byte_of_a_line_is_lost(line: str, list_item: bool) -> None:
     value = f"head\n{line}\ntail"
     stored = _neutralise_value(value, list_item=list_item).split("\n")
     assert len(stored) == 3 and stored[0] == "head" and stored[2] == "tail"
-    assert stored[1] == line or (stored[1][:1] in (" ", "\\") and stored[1][1:] == line), stored[1]
+    assert stored[1] == _one_escape(line, list_item), stored[1]
     text = _render_block({"_id": BID, "Status": "q", **({"Tags": [value]} if list_item else {"Statement": value})})
     assert stored[1] in text.split("\n")  # the stored form is what the file holds
     assert _parsed(text)["Status"] == "q"

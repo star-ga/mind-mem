@@ -21,15 +21,22 @@ and fails on:
 * a command string (for ``shell=True``; also an f-string, a ``.format`` or
   ``%`` template, or a ``+`` concatenation, as for ``shlex.split``) where a
   Python interpreter or a placeholder is followed by such a flag,
-* a use of ``sys.executable`` or ``sys._base_executable`` (also through
-  ``getattr``), or ``shutil.which`` of a Python interpreter,
+* a use of ``sys.executable``, ``sys._base_executable`` or ``sys.orig_argv``
+  (also through ``getattr``), ``shutil.which`` of a Python interpreter, an
+  argv led by a path joined from parts that end in an interpreter name
+  (``os.path.join(d, "python3")``, ``d + "/python3"``), or by the ``py``
+  launcher with a version flag (``py -3``),
 * a call of ``os.exec*``, ``os.spawn*``, ``os.posix_spawn*``, ``os.system``,
   ``os.popen``, ``pty.spawn``, ``multiprocessing.set_executable`` or
-  ``asyncio.create_subprocess_*``,
-* any import of ``multiprocessing``, ``pty``,
+  ``asyncio.create_subprocess_*``, also through ``getattr`` with a literal name,
+* any import of ``multiprocessing``, ``pty``, ``runpy``,
   ``concurrent.futures.ProcessPoolExecutor`` or ``concurrent.futures.process``: a ``spawn`` or ``forkserver``
   child (the Linux default from 3.14) imports its modules again, and the
   cwd of the parent can shadow them. ``src`` uses none of them.
+* a dynamic import (``__import__``, ``importlib.import_module``) of a literal
+  name of a module that starts a process (``os``, ``subprocess``, ``pty``,
+  ``multiprocessing``, ``asyncio``, ``concurrent.futures.process``,
+  ``runpy``), and a star import (``from os import *``) of one.
 
 unless the (file, function, kind) row is in :data:`ALLOWED`, with its reason.
 The table is literal and fail-closed: a new row is a reviewed change. The
@@ -60,14 +67,20 @@ ALLOWED: dict[tuple[str, str, str], str] = {
 
 _OS_SPAWN_PREFIXES = ("os.exec", "os.spawn", "os.posix_spawn")
 _SPAWN_CALLS = frozenset({"os.system", "os.popen", "pty.spawn", "multiprocessing.set_executable"})
-_EXECUTABLES = frozenset({"sys.executable", "sys._base_executable"})
+_EXECUTABLES = frozenset({"sys.executable", "sys._base_executable", "sys.orig_argv"})
 _FORBIDDEN_IMPORTS = {
     "multiprocessing": "multiprocessing",
     "pty": "pty",
+    "runpy": "runpy",
     "concurrent.futures.ProcessPoolExecutor": "ProcessPoolExecutor",
     "concurrent.futures.process": "ProcessPoolExecutor",
 }
 _PROCESS_POOL = ("concurrent.futures.ProcessPoolExecutor", "concurrent.futures.process")
+#: Modules that start a process: a dynamic import (``__import__``, ``importlib.import_module``) or a star import of one is found.
+_PROCESS_MODULES = ("os", "posix", "nt", "subprocess", "pty", "multiprocessing", "asyncio", "concurrent.futures.process", "runpy")
+_DYNAMIC_IMPORTS = frozenset({"__import__", "builtins.__import__", "importlib.import_module", "importlib.__import__"})
+#: The Windows launcher ``py``, found with a version flag (``py -3``, ``py -3.12``, ``py -V:3.12``).
+_PY_LAUNCHER = re.compile(r"(?:.*[/\\])?py(?:\.exe)?\Z")
 _PYTHON_NAME = re.compile(r"(?:.*[/\\])?python[0-9.]*(?:\.exe)?\Z")
 #: A short-flag cluster of the interpreter that ends in ``-c`` or ``-m`` (its value may be joined: ``-cimport x``, ``-mmod``).
 _RUN_FLAG = re.compile(r"-[bBdEhiIOPqsSuvVx]*[cm]")
@@ -115,10 +128,16 @@ def _dotted(node: ast.AST, names: dict[str, str]) -> str:
 
 
 def _is_python(node: ast.AST, consts: dict[str, ast.AST] | None = None) -> bool:
-    """A string that names a Python interpreter, or a module constant that holds one."""
+    """A string that names a Python interpreter, a module constant that holds one, or a path joined from parts that end in one."""
     if isinstance(node, ast.Name) and consts and node.id in consts:
         node = consts[node.id]
+    if isinstance(node, (ast.Call, ast.BinOp, ast.JoinedStr)):  # os.path.join(d, "python3"), d + "/python3", f"{d}/python3"
+        return any(_is_python(part) for part in ast.walk(node) if isinstance(part, ast.Constant))
     return isinstance(node, ast.Constant) and isinstance(node.value, str) and bool(_PYTHON_NAME.match(node.value))
+
+
+def _is_process_module(name: object) -> bool:
+    return isinstance(name, str) and any(name == mod or name.startswith(mod + ".") for mod in _PROCESS_MODULES)
 
 
 def _str(node: ast.AST) -> str | None:
@@ -155,18 +174,24 @@ def _elements(node: ast.AST, consts: dict[str, ast.AST]) -> list[ast.AST] | None
     return None
 
 
+def _spawn_call(name: str) -> bool:
+    return name.startswith((*_OS_SPAWN_PREFIXES, "asyncio.create_subprocess_")) or name in _SPAWN_CALLS or name.endswith(".set_executable")
+
+
 def _call_kind(node: ast.Call, names: dict[str, str]) -> str | None:
     name = _dotted(node.func, names)
-    if name.startswith(_OS_SPAWN_PREFIXES) or name in _SPAWN_CALLS:
+    if _spawn_call(name):
         return name
-    if name.startswith("asyncio.create_subprocess_") or name.endswith(".set_executable"):
-        return name
-    if name == "getattr" and len(node.args) >= 2 and _dotted(node.args[0], names) == "sys":
-        attr = node.args[1]
-        if isinstance(attr, ast.Constant) and f"sys.{attr.value}" in _EXECUTABLES:
+    if name == "getattr" and len(node.args) >= 2 and (attr := _str(node.args[1])) is not None:
+        target = f"{_dotted(node.args[0], names)}.{attr}"
+        if target in _EXECUTABLES:
             return "sys.executable"
+        if _spawn_call(target):
+            return target  # getattr(os, "execv")
     if name == "shutil.which" and node.args and _is_python(node.args[0]):
         return "which python"
+    if name in _DYNAMIC_IMPORTS and node.args and _is_process_module(_str(node.args[0])):
+        return "dynamic import"
     return None
 
 
@@ -202,6 +227,8 @@ def _argv_kind(elts: list[ast.AST], consts: dict[str, ast.AST]) -> str | None:
     """``python argv``, or ``run flag`` for ``[py, "-Bc", ...]``, ``[py, "-X", "utf8", "-"]``, ``["env", "python3", "-"]``."""
     if any((flag := _str(item)) is not None and _ANYWHERE_FLAG.fullmatch(flag) for item in elts):
         return "run flag"
+    if _PY_LAUNCHER.match(_str(elts[0]) or "") and re.match(r"-(?:[0-9]|V:)", _str(elts[1]) or ""):
+        return "python argv"
     if all(_str(item) is not None and re.fullmatch(r"-[A-Za-z]?\S*", _str(item) or "") for item in elts) and any(
         _str(item) == "-" for item in elts
     ):
@@ -241,6 +268,8 @@ def _node_kind(node: ast.AST, names: dict[str, str], consts: dict[str, ast.AST])
         return _argv_kind(elts, consts)
     elif isinstance(node, ast.Call):
         return _call_kind(node, names)
+    elif isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names) and _is_process_module(node.module):
+        return "star import"
     elif isinstance(node, (ast.Import, ast.ImportFrom)):
         mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [f"{node.module}.{a.name}" for a in node.names]
         if isinstance(node, ast.ImportFrom):
@@ -358,6 +387,23 @@ def test_the_helper_is_the_one_place_that_builds_the_command() -> None:
         'import subprocess\nPY = "python3"\ndef go():\n    subprocess.run([PY, "x.py"])\n',
         "import subprocess, shlex\ndef go(py):\n    subprocess.run(shlex.split(py + \" -Bc 'import mind_mem'\"))\n",
         'import subprocess\ndef go(py, code):\n    subprocess.run([py, "-B", "-c", code])\n',
+        # A process module by a dynamic or a star import, runpy, the argv of this run, a joined path, the py launcher.
+        'def go():\n    __import__("os").execv("/bin/sh", ["sh"])\n',
+        'import importlib\ndef go(py):\n    importlib.import_module("subprocess").run([py, "x.py"])\n',
+        'import importlib\ndef go():\n    importlib.import_module("multiprocessing").get_context("spawn")\n',
+        'from importlib import import_module as im\ndef go():\n    im("os.path") and im("asyncio")\n',
+        'from os import *\ndef go():\n    execv("/bin/sh", ["sh"])\n',
+        "from subprocess import *\ndef go(py):\n    run([py, 'x.py'])\n",
+        'import runpy\ndef go():\n    runpy.run_module("mind_mem.x")\n',
+        'from runpy import run_path\ndef go():\n    run_path("x.py")\n',
+        'import subprocess, sys\ndef go():\n    subprocess.run([sys.orig_argv[0], "x.py"])\n',
+        'import subprocess, sysconfig as sc, os\ndef go():\n    subprocess.run([os.path.join(sc.get_path("data"), "python3"), "x.py"])\n',
+        'import subprocess\ndef go(d):\n    subprocess.run([d + "/bin/python3", "x.py"])\n',
+        'import subprocess\ndef go(d):\n    subprocess.run([f"{d}/python", "x.py"])\n',
+        'import subprocess\ndef go():\n    subprocess.run(["py", "-3", "x.py"])\n',
+        'import os\ndef go():\n    getattr(os, "execv")("/bin/sh", ["sh"])\n',
+        'import asyncio\nasync def go(py):\n    await getattr(asyncio, "create_subprocess_exec")(py, "x.py")\n',
+        'import subprocess\ndef go():\n    subprocess.run(["C:\\\\Windows\\\\py.exe", "-3", "x.py"])\n',
     ],
 )
 def test_control_a_planted_direct_spawn_is_found(planted: str) -> None:
@@ -384,6 +430,11 @@ def test_control_a_planted_direct_spawn_is_found(planted: str) -> None:
         "import subprocess\ndef go(d):\n    subprocess.run(['tar', '-czf', '-', d])\n",
         "import subprocess\ndef go(d):\n    subprocess.run(['env', 'LC_ALL=C', 'sort', '-'], input=d)\n",
         "def go(n):\n    return '-' * n + ' x'\n",
+        # A dynamic or star import of a module that starts no process; "py" as a file suffix, and with no version flag.
+        'import importlib\ndef go():\n    return importlib.import_module("json"), __import__("json.decoder")\n',
+        "from json import *\ndef go():\n    return dumps({})\n",
+        "import os\ndef go():\n    return getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_CLOEXEC', 0)\n",
+        "def go(d):\n    return {'py': d, 'ext': ('py', 'pyi')[0], 'win': ['py', 'x.py']}\n",
     ],
 )
 def test_control_code_with_no_spawn_is_clean(clean: str) -> None:

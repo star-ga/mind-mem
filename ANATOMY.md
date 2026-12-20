@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1992 | **Est. tokens:** ~5,641,876
-**Generated:** 2026-12-20 02:55 UTC
+**Files:** 1992 | **Est. tokens:** ~5,643,869
+**Generated:** 2026-12-20 05:44 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~77,762 |
+| `./` | 39 | ~77,814 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~16,063 |
 | `audits/` | 5 | ~23,699 |
@@ -31,7 +31,7 @@
 | `benchmarks/repro/` | 1 | ~689 |
 | `benchmarks/repro/niah/` | 4 | ~2,557 |
 | `benchmarks/repro/niah-smoke/` | 5 | ~4,684 |
-| `bin/` | 1 | ~570 |
+| `bin/` | 1 | ~587 |
 | `deploy/` | 2 | ~772 |
 | `deploy/docker/` | 1 | ~827 |
 | `deploy/edge/` | 2 | ~1,149 |
@@ -57,7 +57,7 @@
 | `.github/ISSUE_TEMPLATE/` | 2 | ~179 |
 | `.github/scripts/` | 1 | ~1,332 |
 | `.github/workflows/` | 14 | ~25,413 |
-| `hooks/` | 3 | ~1,116 |
+| `hooks/` | 3 | ~1,150 |
 | `hooks/openclaw/mind-mem/` | 2 | ~1,211 |
 | `intelligence/` | 1 | ~113 |
 | `intelligence/state/snapshots/` | 1 | ~114 |
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 310 | ~1,221,230 |
+| `src/mind_mem/` | 310 | ~1,221,308 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 936 | ~2,623,381 |
+| `tests/` | 936 | ~2,625,193 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -140,8 +140,8 @@
 - `.gitattributes` (~252 tok, medium) — # Auto-detect text files and normalize line endings
 - `.gitignore` (~434 tok, medium) — *.pyc
 - `.gitleaks.toml` (~314 tok, medium) — title = "mind-mem gitleaks config"
-- `install-bootstrap.sh` (~1802 tok, huge) — mind-mem one-command bootstrap installer
-- `install.sh` (~6098 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
+- `install-bootstrap.sh` (~1820 tok, huge) — mind-mem one-command bootstrap installer
+- `install.sh` (~6115 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
 - `INVENTORY.md` (~373 tok, medium) — Public benchmark inventory
 - `LICENSE` (~2695 tok, huge)
 - `Makefile` (~1097 tok, large) — .PHONY: test lint bench install dev clean smoke help regen-bash-literals
@@ -161,7 +161,7 @@
 - `SPEC.md` (~6430 tok, huge) — Mind Mem Formal Specification v1.5.1
 - `train_mind7b_runpod.py` (~1659 tok, huge)
 - `.trivyignore` (~137 tok, small) — # Trivy ignore file — intentionally empty.
-- `uninstall.sh` (~2042 tok, huge) — mind-mem uninstaller — removes the mind-mem MCP server entry from client configs.
+- `uninstall.sh` (~2059 tok, huge) — mind-mem uninstaller — removes the mind-mem MCP server entry from client configs.
 - `.windsurfrules` (~18 tok, tiny) — # mind-mem
 ### `.agents/skills/mind-mem-development/`
 
@@ -292,7 +292,7 @@
 - `train_mind_mem_4b.py` (~3286 tok, huge) — mind-mem-4b v2 training script — Runpod H200 full-fine-tune.
 ### `bin/`
 
-- `mm-run` (~570 tok, large) — #!/usr/bin/env bash
+- `mm-run` (~587 tok, large) — #!/usr/bin/env bash
 ### `deploy/`
 
 - `docker-compose.yml` (~690 tok, large) — name: mind-mem
@@ -612,8 +612,8 @@
 - `HOOK.md` (~270 tok, medium) — Mind Mem
 ### `hooks/`
 
-- `session-end.sh` (~539 tok, large) — mind-mem Stop hook — runs auto-capture if enabled
-- `session-start.sh` (~498 tok, medium) — mind-mem SessionStart hook — prints health summary for context injection
+- `session-end.sh` (~556 tok, large) — mind-mem Stop hook — runs auto-capture if enabled
+- `session-start.sh` (~515 tok, large) — mind-mem SessionStart hook — prints health summary for context injection
 ### `intelligence/`
 
 - `BRIEFINGS.md` (~113 tok, small) — Intelligence Briefings
@@ -1061,7 +1061,7 @@
 - `model_gate.py` (~7436 tok, huge) — Load-gate registry for ``mm audit-model`` checkpoints.
 - `model_provenance.py` (~2127 tok, huge) — Provenance allowlist check for ``mm audit-model`` checkpoints.
 - `model_signing.py` (~2998 tok, huge) — Ed25519 manifest signing for ``mm audit-model`` checkpoints.
-- `module_spawn.py` (~745 tok, large) — The command and environment of a child interpreter that runs a module.
+- `module_spawn.py` (~771 tok, large) — The command and environment of a child interpreter that runs a module.
 - `mrs.py` (~5273 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `multi_modal.py` (~3184 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `namespace_retrieval.py` (~5478 tok, huge) — Configuration and enforcement for namespace retrieval properties.
@@ -1169,7 +1169,7 @@
 
 - `slot_proposal.py` (~511 tok, large) — Render a staged closed-slot proposal (``closed_slots.stage_slot_update``).
 - `smart_chunker.py` (~7592 tok, huge) — mind-mem Smart Chunker — Semantic-boundary document chunking.
-- `smoke_test.sh` (~676 tok, large) — mind-mem Smoke Test — end-to-end verification
+- `smoke_test.sh` (~694 tok, large) — mind-mem Smoke Test — end-to-end verification
 - `snapshot_orphans.py` (~1598 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `spec_binding.py` (~4028 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/spec/`
@@ -1269,8 +1269,8 @@
 ### `src/mind_mem/`
 
 - `validate_py.py` (~5751 tok, huge) — Mind Mem Integrity Validator — canonical engine.
-- `validate.sh` (~1473 tok, large) — src/mind_mem/validate.sh — thin forwarder to the Python validator.
-- `validate.sh.pre-forwarder` (~7183 tok, huge) — #!/usr/bin/env bash
+- `validate.sh` (~1490 tok, large) — src/mind_mem/validate.sh — thin forwarder to the Python validator.
+- `validate.sh.pre-forwarder` (~7200 tok, huge) — #!/usr/bin/env bash
 - `validity_gate.py` (~4353 tok, huge) — Phase-2 recall validity gate — flag-gated, deterministic demotion.
 - `vector_inertness.py` (~3125 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `verify_cli.py` (~10537 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1647,7 +1647,7 @@
 - `test_feedback_success_bench.py` (~1129 tok, large) — Regression gate for benchmarks/feedback_success_bench.py (Group I item 3).
 - `test_field_audit.py` (~1399 tok, large) — Tests for mind-mem per-field mutation audit (field_audit.py)."""
 - `test_field_extraction.py` (~201 tok, medium) — Tests for field token extraction."""
-- `test_field_value_escape.py` (~3854 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_field_value_escape.py` (~4015 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_filelock.py` (~7529 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1860,8 +1860,8 @@
 - `test_model_project_backend.py` (~1703 tok, huge) — Regression tests for the model-project backend (roadmap v4.0.15).
 - `test_model_provenance.py` (~2391 tok, huge) — Tests for ``mind_mem.model_provenance`` — base_model allowlist."""
 - `test_model_signing.py` (~2301 tok, huge) — Tests for ``mind_mem.model_signing`` — Ed25519 manifest signing."""
-- `test_module_spawn_pin.py` (~5651 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_module_spawn.py` (~2451 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_module_spawn_pin.py` (~6685 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_module_spawn.py` (~2767 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mrs_wiring.py` (~6750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_multi_file_recall.py` (~329 tok, medium) — Tests for recall across multiple files."""
 - `test_multi_modal_wiring.py` (~8022 tok, huge) — ``multi_modal`` is actually reachable — and the door it opens quarantines.
@@ -2129,8 +2129,8 @@
 - `test_session_summarizer.py` (~3928 tok, huge) — Comprehensive tests for mind_mem/session_summarizer.py.
 - `test_session_summary_one_read.py` (~2591 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sharded_pg.py` (~4415 tok, huge) — v4.0 prep — sharded Postgres routing tests (mock underlying stores)."""
-- `test_shell_spawn_pin.py` (~3032 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_shell_spawn.py` (~1922 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_shell_spawn_pin.py` (~3078 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_shell_spawn.py` (~2177 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_silent_failure_regressions.py` (~3528 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_skeptical_query.py` (~194 tok, small) — Tests for skeptical query detection."""
 - `test_skill_manual.py` (~3825 tok, huge) — # Copyright 2026 STARGA, Inc.

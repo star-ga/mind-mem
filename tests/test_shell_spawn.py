@@ -23,7 +23,10 @@ from mind_mem.init_workspace import init
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = str(ROOT / "src")
-RULE = """PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH"""
+RULE = (
+    r"""PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')";"""
+    " export PYTHONPATH"
+)
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None or os.name == "nt", reason="needs bash on a POSIX host")
 
@@ -154,8 +157,24 @@ def test_mm_run_recall(tmp_path: pathlib.Path) -> None:
     assert not marker.exists(), marker.read_text(encoding="utf-8")
 
 
-def _run_hook(name: str, args: list[str], cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
+def _run_hook(name: str, args: list[str], cwd: pathlib.Path, lead: str = "") -> subprocess.CompletedProcess[str]:
     script = pathlib.Path(name) if os.path.isabs(name) else ROOT / "hooks" / name
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "MIND_MEM_PYTHON")}
-    env.update(PYTHONPATH=_pythonpath(os.pathsep + SRC), MIND_MEM_WORKSPACE=args[0], HOME=str(cwd.parent / "home"))
+    env.update(PYTHONPATH=_pythonpath(lead + os.pathsep + SRC), MIND_MEM_WORKSPACE=args[0], HOME=str(cwd.parent / "home"))
     return subprocess.run(["bash", str(script)], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+@pytest.mark.parametrize("lead", [".", "rel", "./rel"])
+@pytest.mark.parametrize("site", ["validate shim", "session-start", "mm-run"])
+def test_a_relative_pythonpath_entry_does_not_lead_a_child_to_a_cwd_package(site: str, lead: str, ws: str, tmp_path: pathlib.Path) -> None:
+    project = tmp_path / "project"
+    marker = _plant(project / "rel") if "rel" in lead else _plant(project)
+    if site == "validate shim":
+        done = _run(pathlib.Path(ws) / "maintenance" / "validate.sh", [ws], project, lead + os.pathsep + SRC)
+        assert "TOTAL" in done.stdout, done.stdout + done.stderr
+    elif site == "session-start":
+        done = _run_hook("session-start.sh", [ws], project, lead)
+        assert "mind-mem health" in done.stdout, done.stdout + done.stderr
+    else:
+        _run(ROOT / "bin" / "mm-run", ["--recall", "no-such-handle"], project, lead + os.pathsep + SRC)
+    assert not marker.exists(), marker.read_text(encoding="utf-8")

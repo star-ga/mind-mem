@@ -19,7 +19,8 @@ built in and loaded before the code runs, and a version probe must also run
 on an interpreter that is too old to know ``-P``.
 
 An empty ``PYTHONPATH`` entry is the working directory too (``-P`` keeps it),
-so each bash file that starts a child drops the empty entries first, with
+and ``.`` or any other relative entry is read from it, so each bash file that
+starts a child keeps only the absolute entries first, with
 :data:`PYTHONPATH_RULE` (the rule of ``mind_mem.module_spawn.child_env``).
 """
 
@@ -44,7 +45,10 @@ GLOBS = (
     "Dockerfile",
     "deploy/**/Dockerfile*",
 )
-PYTHONPATH_RULE = """PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH"""
+PYTHONPATH_RULE = (
+    r"""PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')";"""
+    " export PYTHONPATH"
+)
 #: Files with a child but no PYTHONPATH rule line -> reason.
 NO_RULE = {
     "Dockerfile": "the image runs no shell that inherits a PYTHONPATH",
@@ -195,8 +199,9 @@ def test_the_printed_crontab_lines_carry_only_the_package_parent() -> None:
         assert line.split()[5] == f"PYTHONPATH={src}", line
 
 
-def test_the_pythonpath_rule_drops_every_empty_entry() -> None:
-    for given, kept in ((":/a::/b:", "/a:/b"), (":", ""), ("", ""), ("/a", "/a")):
+def test_the_pythonpath_rule_keeps_only_absolute_entries() -> None:
+    cases = ((":/a::/b:", "/a:/b"), (":", ""), ("", ""), ("/a", "/a"), (".:/a:rel:../up:./x:/b", "/a:/b"), ("rel", ""))
+    for given, kept in cases:
         out = subprocess.run(
             ["bash", "-c", f"{PYTHONPATH_RULE}; printf '%s' \"$PYTHONPATH\""],
             env={"PYTHONPATH": given, "PATH": "/usr/bin:/bin"},

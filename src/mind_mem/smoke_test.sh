@@ -5,7 +5,7 @@
 # Exit code: 0 = all passed, 1 = failure
 
 set -euo pipefail
-PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH  # an empty entry is the cwd: dropped (rule of mind_mem.module_spawn)
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"

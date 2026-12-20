@@ -19,8 +19,9 @@ started the server. So:
   source checkout then does not import.
 * ``PYTHONPATH`` starts with the folder that holds the imported
   ``mind_mem`` package (``site-packages``, or ``src`` of a checkout), so
-  the child imports the same package as its parent. An empty entry of the
-  inherited ``PYTHONPATH`` means the working directory, so it is dropped.
+  the child imports the same package as its parent. Only an absolute entry
+  of the inherited ``PYTHONPATH`` is kept: an empty entry means the working
+  directory, and ``.`` or any other relative entry is read from it.
 * The working directory is not changed: a relative workspace argument
   must keep its meaning.
 """
@@ -52,10 +53,10 @@ def package_parent() -> str:
 
 
 def child_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
-    """A copy of *env* (default: this process) whose ``PYTHONPATH`` starts with :func:`package_parent`."""
+    """A copy of *env* (default: this process) whose ``PYTHONPATH`` is :func:`package_parent`, then its absolute entries."""
     result = dict(os.environ if env is None else env)
     root = package_parent()
-    rest = [entry for entry in result.get("PYTHONPATH", "").split(os.pathsep) if entry and entry != root]
+    rest = [entry for entry in result.get("PYTHONPATH", "").split(os.pathsep) if os.path.isabs(entry) and entry != root]
     result["PYTHONPATH"] = os.pathsep.join([root, *rest])
     return result
 

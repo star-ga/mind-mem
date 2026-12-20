@@ -2,7 +2,7 @@
 # mind-mem uninstaller — removes the mind-mem MCP server entry from client configs.
 # Run with --help for usage. Nothing is changed until the arguments parse.
 set -euo pipefail
-PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH  # an empty entry is the cwd: dropped (rule of mind_mem.module_spawn)
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
 info()  { echo -e "${BLUE}[mind-mem]${NC} $*"; }

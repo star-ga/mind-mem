@@ -82,7 +82,28 @@ def test_command_form() -> None:
     assert cmd.env["PYTHONPATH"].split(os.pathsep) == [os.path.dirname(PARENT_PKG), "/a", "/b"]  # an empty entry is the cwd: dropped
 
 
-@pytest.mark.parametrize("bad", ["", "mind_mem.", "-c", "mind_mem;x", "../x", "a b"])
+def test_only_absolute_pythonpath_entries_pass() -> None:
+    given = os.pathsep.join(["", ".", "rel", os.path.join("..", "up"), "/a", os.path.join(".", "x"), "/b"])
+    env = module_spawn.child_env({"PYTHONPATH": given})
+    assert env["PYTHONPATH"].split(os.pathsep) == [os.path.dirname(PARENT_PKG), "/a", "/b"]  # a relative entry is read from the cwd
+
+
+@pytest.mark.parametrize("lead", [".", "rel", os.path.join(".", "rel")])
+def test_a_relative_pythonpath_entry_does_not_lead_the_child_to_a_cwd_package(
+    lead: str, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tmp_path / "project"
+    marker = _plant(project / "rel") if "rel" in lead else _plant(project)
+    monkeypatch.chdir(project)
+    env = _no_pythonpath()
+    env["PYTHONPATH"] = os.pathsep.join([os.path.dirname(PARENT_PKG), lead])
+    for cmd in (module_spawn.module_command("pip", "--version", env=env), module_spawn.module_command("mind_mem", env=env)):
+        argv = cmd.argv if cmd.argv[3] == "pip" else [*cmd.argv[:2], "-c", _WHERE]
+        subprocess.run(argv, env=cmd.env, capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("bad", ["", "mind_mem.", "-c", "mind_mem;x", "../x", "a b", "mind_mem.x\n", "mind_mem\nx"])
 def test_a_module_name_is_validated(bad: str) -> None:
     with pytest.raises(ValueError):
         module_spawn.module_command(bad)

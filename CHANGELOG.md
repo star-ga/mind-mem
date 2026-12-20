@@ -10,15 +10,19 @@ All notable changes to MIND-Mem are documented in this file.
   refresh worker, both pip upgrade commands, the validator and the
   intelligence scan of a governed apply, each scheduled job) now runs as
   `python -P -m <module>`, with `PYTHONPATH` led by the folder that holds the
-  imported `mind_mem` package. Before, the working directory came first on
+  imported `mind_mem` package and then only the absolute entries of the
+  inherited `PYTHONPATH` (an empty entry is the working directory, and `.` or
+  any other relative entry is read from it). Before, the working directory came first on
   `sys.path`, so a `mind_mem/` or `pip/` folder in the directory where `mm`
   ran, or where a server was started, ran as the user (for example a cloned
   repository whose `mind-mem.json` turns auto-update on). The working
   directory is not changed. One helper, `mind_mem.module_spawn`, builds each
   such command, and `tests/test_module_spawn_pin.py` fails on each of these
   forms outside it: an argv list led by a Python interpreter (also a module
-  constant that names one, and also after a launcher such as `env`,
-  `nice -n 5` or `uv run`) or by `sys.executable`; a `-m` or `-c` flag, also
+  constant that names one, a path joined from parts that end in one such as
+  `os.path.join(d, "python3")`, the `py` launcher with a version flag, and
+  also after a launcher such as `env`, `nice -n 5` or `uv run`) or by
+  `sys.executable` or `sys.orig_argv`; a `-m` or `-c` flag, also
   joined or combined (`-mmod`, `-Bc`, `-Em`, `-cimport x`), anywhere in an
   argv; a script on stdin (`-`) after the interpreter, past the values of
   `-X`, `-W` and `-Q`; an argv built with `+` or `*` from literal lists or a
@@ -26,18 +30,26 @@ All notable changes to MIND-Mem are documented in this file.
   which an interpreter, or a placeholder of an f-string, a `.format` or `%`
   template or a `+` concatenation, comes before such a flag; and a call of
   `os.exec*`, `os.spawn*`, `os.system`, `os.popen` or
-  `asyncio.create_subprocess_*`. It resolves import aliases, and it also fails
-  on `multiprocessing`, `ProcessPoolExecutor` (also from
-  `concurrent.futures.process`) and `pty`, which `src` does not use. It does
-  not find an argv built step by step (`append`, `+=`), a flag or an
-  interpreter name kept in a local variable or passed in as an argument
-  (`[py, *flags]`), or a script file run by an interpreter.
+  `asyncio.create_subprocess_*` (also through `getattr` with a literal name).
+  It resolves import aliases, and it also fails on `multiprocessing`,
+  `ProcessPoolExecutor` (also from `concurrent.futures.process`), `pty` and
+  `runpy`, which `src` does not use, on a dynamic import of a literal name of
+  a module that starts a process (`__import__("os")`,
+  `importlib.import_module("subprocess")`), and on a star import of one
+  (`from os import *`). It does not find an argv built step by step
+  (`append`, `+=`), a flag or an interpreter name kept in a local variable or
+  passed in as an argument (`[py, *flags]`), a module or function name that
+  is not a literal (`importlib.import_module(name)`, `getattr(os, name)`,
+  `os.__dict__`), code run by `exec` or `eval`, the `py` launcher with no
+  version flag, an interpreter path with no interpreter name in it (a
+  `sysconfig` variable alone), or a script file run by an interpreter.
 - Each shell file that starts a Python child does the same: the `validate.sh`
   shim that each workspace holds, the session hooks, `bin/mm-run`, the
   installers, the Docker images, and the crontab lines that
   `cron_runner --install-cron` prints. Each call runs `python -P` (also a
-  `-c` code and a script on stdin), and each bash file first drops the empty
-  `PYTHONPATH` entries, because an empty entry is the working directory too.
+  `-c` code and a script on stdin), and each bash file first keeps only the
+  absolute `PYTHONPATH` entries, because an empty entry is the working
+  directory too, and `.` or any other relative entry is read from it.
   The crontab lines name this interpreter, and their `PYTHONPATH` is only the
   folder of this package: no entry of the shell that printed them.
   The `validate.sh` shim puts the folder above itself on `PYTHONPATH` only when

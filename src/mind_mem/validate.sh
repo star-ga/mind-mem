@@ -21,7 +21,7 @@
 # STARGA, Inc. — Apache-2.0.
 
 set -euo pipefail
-PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr -s ':' | sed 's/^://;s/:$//')"; export PYTHONPATH  # an empty entry is the cwd: dropped (rule of mind_mem.module_spawn)
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 if [[ "${MIND_MEM_VALIDATE_BASH:-0}" == "1" ]]; then
     exec bash "$(dirname "${BASH_SOURCE[0]}")/validate.sh.pre-forwarder" "$@"
