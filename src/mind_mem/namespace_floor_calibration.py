@@ -134,8 +134,8 @@ def _link_name(workspace: Path, failed: object) -> str:
 def _refuse_uncopyable_links(workspace: Path) -> None:
     """Refuse a link that points nowhere, or back to a folder that holds it."""
     for folder, dirs, files in os.walk(workspace):
-        dirs[:] = [d for d in dirs if d != _LEDGER_DIR]  # the copy leaves the ledger out
-        for name in sorted(dirs + files):
+        dirs[:] = [d for d in dirs if d != _LEDGER_DIR]  # the copy leaves the ledger out, as a folder or a link
+        for name in sorted(d for d in dirs + files if d != _LEDGER_DIR):
             path = Path(folder) / name
             if not path.is_symlink():
                 continue

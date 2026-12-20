@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -92,3 +93,38 @@ def test_the_evidence_names_the_scoring_date(tmp_path: Path) -> None:
     )
     evidence = report["namespaces"]["workspace"]["proposed"]["evidence"]
     assert evidence["scoring_instant"] == "2026-01-02"
+
+
+def test_a_dangling_link_named_like_the_ledger_is_skipped_as_the_copy_skips_it(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    ledger = ws / cal._LEDGER_DIR
+    if ledger.exists():
+        shutil.rmtree(ledger)
+    os.symlink(tmp_path / "missing-ledger", ledger)
+    report = cal.calibrate(ws, _clear_labels(tmp_path), min_samples=3, required_ratio=1.5)
+    assert report["namespaces"]["workspace"]["verdict"] == "floor"
+
+
+@pytest.mark.parametrize("failed", ["", "memory/secret.md"])
+def test_a_copy_that_the_system_refuses_is_one_json_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, failed: str) -> None:
+    ws = _workspace(tmp_path)
+
+    def _refused(src: object, *_a: object, **_k: object) -> None:
+        raise PermissionError(13, "Permission denied", str(ws / failed) if failed else str(src))
+
+    monkeypatch.setattr(cal.shutil, "copytree", _refused)
+    rc, out = _run(ws, monkeypatch, capsys, "--labels", str(_clear_labels(tmp_path)), "--required-ratio", "1.5", "--min-samples", "3")
+    assert rc == 2 and set(out) == {"error"}
+    assert out["error"] == f"a workspace path cannot be copied: {failed or '.'}"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="the superuser lists any folder")
+def test_a_workspace_root_that_cannot_be_listed_is_one_json_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    ws = _workspace(tmp_path)
+    labels = _clear_labels(tmp_path)
+    ws.chmod(0o311)
+    try:
+        rc, out = _run(ws, monkeypatch, capsys, "--labels", str(labels), "--required-ratio", "1.5", "--min-samples", "3")
+    finally:
+        ws.chmod(0o755)
+    assert rc == 2 and set(out) == {"error"} and "cannot be copied" in out["error"]
