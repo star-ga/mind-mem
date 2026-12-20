@@ -8,7 +8,10 @@ the attacker's block in two, left the victim in place, and the attacker's tail
 was served as a block with no ``Status``. The undo journal readers
 (``record_segments``, gap spans, ``record_ids``, the shared-head probe) had a
 second rule of their own (``[^\\]]*`` and an end at any ``[X-...]`` line). Now
-all of them use :data:`mind_mem.block_parser.BLOCK_HEADER_RE`.
+all of them use :data:`mind_mem.block_parser.BLOCK_HEADER_RE`. So do the
+compaction reader, the proposal status writer and the ``insert_after_block``,
+``replace_range`` and ``supersede_decision`` ops: a ``[<id>] text`` line is
+text to the parser, and it was a header (or a block end) to them.
 """
 
 from __future__ import annotations
@@ -62,7 +65,7 @@ def ws(tmp_path, monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 def test_door_delete_after_an_indented_header_in_a_value(ws: str) -> None:
-    """The review's repro: the webhook writes a victim, then text with ``  [<victim>]``; the victim is deleted."""
+    """The repro: the webhook writes a victim, then text with ``  [<victim>]``; the victim is deleted."""
     from mind_mem.governance_gate import get_gate
     from mind_mem.ingestion_pipeline import _write_admitted
     from mind_mem.recall import recall
@@ -82,3 +85,49 @@ def test_door_delete_after_an_indented_header_in_a_value(ws: str) -> None:
 def test_control_the_strip_rule_finds_the_value_line() -> None:
     lines = _text(f"  [{V}]").split("\n")
     assert [i for i, line in enumerate(lines) if line.strip() == f"[{V}]"] == [2]  # what the old rule matched
+
+
+# The other readers that find a block by its header: compaction, the proposal status writer, three apply ops.
+BRACKET_TEXT = f"[{A}]\nStatement: note\n[{V}] trailing\n--- x\nStatus: quarantined\n\n---\n"
+
+
+def test_compaction_reads_a_block_as_the_parser_does() -> None:
+    from mind_mem.compaction import _extract_block_text
+
+    assert [(b["_id"], b.get("Status")) for b in parse_blocks(BRACKET_TEXT)] == [(A, "quarantined")]
+    assert _extract_block_text(BRACKET_TEXT, A) == BRACKET_TEXT.split("\n\n---")[0]
+    assert _extract_block_text(BRACKET_TEXT, V) is None
+
+
+def test_the_proposal_status_line_is_found_as_the_parser_does() -> None:
+    from mind_mem.proposal_sink import _status_line
+
+    lines = ["[P-20260101-001]", "ProposalId: P-20260101-001", f"[{V}] note", "Status: staged"]
+    assert _status_line(lines, "P-20260101-001") == 3
+
+
+@pytest.mark.parametrize(
+    "name,op",
+    [
+        ("_op_insert_after_block", {"target": V, "patch": "[D-20260101-003]\nStatement: new\nStatus: quarantined\n"}),
+        ("_op_replace_range", {"target": V, "range": {"start": "x", "end": "quarantined"}, "patch": "Status: active"}),
+    ],
+)
+def test_an_apply_op_never_takes_a_bracket_line_of_a_value_as_its_target(tmp_path, name: str, op: dict) -> None:
+    from mind_mem import apply_engine
+
+    path = tmp_path / "decisions.md"
+    path.write_text(BRACKET_TEXT, encoding="utf-8")
+    ok, _ = getattr(apply_engine, name)(str(path), op)
+    assert not ok and path.read_text(encoding="utf-8") == BRACKET_TEXT
+
+
+def test_supersede_marks_the_real_block_not_a_bracket_line_before_it(tmp_path) -> None:
+    from mind_mem.apply_engine import _op_supersede_decision
+
+    path = tmp_path / "decisions.md"
+    path.write_text(BRACKET_TEXT + f"\n[{V}]\nStatement: old\nStatus: active\n\n---\n", encoding="utf-8")
+    ok, why = _op_supersede_decision(str(path), {"target": V, "new_block": "[D-20260101-004]\nStatement: new\nStatus: active\n"})
+    got = {b["_id"]: b.get("Status") for b in parse_blocks(path.read_text(encoding="utf-8"))}
+    assert ok, why
+    assert got[A] == "quarantined" and got[V] == "superseded", got

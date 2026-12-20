@@ -990,7 +990,7 @@ def _op_insert_after_block(filepath, op):
             lines = f.readlines()
 
         # Find end of target block (next block header or EOF)
-        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         found = False
         insert_at = None
 
@@ -1157,7 +1157,7 @@ def _op_replace_range(filepath, op):
         with open(filepath, "r", encoding="utf-8") as f:
             lines = f.readlines()
 
-        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
         start_line = None
         end_line = None
@@ -1342,7 +1342,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         # so an existing SupersededBy is updated in place rather than
         # duplicated.
         successor_id = _first_block_id(new_block)
-        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
         status_line = None
         superseded_by_line = None

@@ -504,20 +504,20 @@ def _neutralise_value(value: str, *, list_item: bool = False) -> str:
     line on the way back in. Then a line that starts with ``[`` or ``---``
     gets one leading space (no header, no block end: an end before ``Status``
     dropped it, and an unstated status is servable). An escape only adds a
-    character: no character of a line is lost.
+    character: no character of a line is lost. A list item whose first line is
+    empty gets one space there: ``- `` alone is no item, so it left its list.
 
     Step 2: each later line that the parser reads as structure (a field, a
     list item, a header, a separator, by the parser's own rule:
     :func:`~mind_mem.block_line_probe.reads_as_structure`) gets one leading
-    space, or a backslash where a space is not enough. A line of plain text
-    is left as it is, so a value with no such line renders as before. An
-    empty first line makes the field line ``Key:``, which opens a list: the
-    later lines are tested in that context.
+    space, or a backslash where a space is not enough. Plain text is left as
+    it is. An empty first line makes the field line ``Key:``, which opens a
+    list: the later lines are tested in that context.
     """
     if "\n" not in (value := LINE_BREAK_RE.sub("\n", value)):
-        return value  # one line: nothing to escape
+        return value or " " * list_item  # one line: nothing to escape
     first, *rest = _VALUE_SEPARATOR_RE.sub(r"\n \1", value.replace("\n[", "\n [")).split("\n")
-    return "\n".join([first, *(escape_line(line, list_item, not list_item and first == "") for line in rest)])
+    return "\n".join([first or " " * list_item, *(escape_line(line, list_item, not list_item and first == "") for line in rest)])
 
 
 def _render_block(block: dict[str, Any]) -> str:

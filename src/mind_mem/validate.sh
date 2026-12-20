@@ -78,9 +78,12 @@ else
         # its parent on PYTHONPATH rather than giving up. This is the path the repo's
         # own tests take -- they invoke the package copy directly, which never gets
         # an interpreter baked in (that only happens when init() writes a workspace).
-        _MM_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        # Only when this shim itself sits in a mind_mem package folder: the
+        # workspace copy lives in <ws>/maintenance, and <ws> must never go on
+        # PYTHONPATH (a planted <ws>/mind_mem would then be imported).
+        _MM_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
         _MM_PKG_PARENT="$(dirname "$_MM_HERE")"
-        if [[ -f "$_MM_PKG_PARENT/mind_mem/__init__.py" ]]; then
+        if [[ "$(basename "$_MM_HERE")" == "mind_mem" ]] && [[ -f "$_MM_HERE/__init__.py" ]]; then
             for cand in python3 python; do
                 command -v "$cand" >/dev/null 2>&1 || continue
                 if PYTHONPATH="$_MM_PKG_PARENT${PYTHONPATH:+:$PYTHONPATH}" \

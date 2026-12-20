@@ -11,13 +11,19 @@ and fails on:
 
 * a string that is ``-c`` or starts with ``-m``, or an argv list whose first
   item names a Python interpreter, outside the helper,
+* an argv list that is not led by a plain command name and whose leading
+  flags hold a joined cluster with ``c`` or ``m`` (``-Bc``, ``-Em``,
+  ``-cimport mind_mem``) or a ``-`` (a script on stdin),
+* a command string (for ``shell=True``; also an f-string or a ``.format`` or
+  ``%`` template) where a Python interpreter or a placeholder is followed by
+  such a flag,
 * a use of ``sys.executable`` or ``sys._base_executable`` (also through
   ``getattr``), or ``shutil.which`` of a Python interpreter,
 * a call of ``os.exec*``, ``os.spawn*``, ``os.posix_spawn*``, ``os.system``,
   ``os.popen``, ``pty.spawn``, ``multiprocessing.set_executable`` or
   ``asyncio.create_subprocess_*``,
-* any import of ``multiprocessing``, ``pty`` or
-  ``concurrent.futures.ProcessPoolExecutor``: a ``spawn`` or ``forkserver``
+* any import of ``multiprocessing``, ``pty``,
+  ``concurrent.futures.ProcessPoolExecutor`` or ``concurrent.futures.process``: a ``spawn`` or ``forkserver``
   child (the Linux default from 3.14) imports its modules again, and the
   cwd of the parent can shadow them. ``src`` uses none of them.
 
@@ -51,8 +57,25 @@ ALLOWED: dict[tuple[str, str, str], str] = {
 _OS_SPAWN_PREFIXES = ("os.exec", "os.spawn", "os.posix_spawn")
 _SPAWN_CALLS = frozenset({"os.system", "os.popen", "pty.spawn", "multiprocessing.set_executable"})
 _EXECUTABLES = frozenset({"sys.executable", "sys._base_executable"})
-_FORBIDDEN_IMPORTS = {"multiprocessing": "multiprocessing", "pty": "pty", "concurrent.futures.ProcessPoolExecutor": "ProcessPoolExecutor"}
+_FORBIDDEN_IMPORTS = {
+    "multiprocessing": "multiprocessing",
+    "pty": "pty",
+    "concurrent.futures.ProcessPoolExecutor": "ProcessPoolExecutor",
+    "concurrent.futures.process": "ProcessPoolExecutor",
+}
+_PROCESS_POOL = ("concurrent.futures.ProcessPoolExecutor", "concurrent.futures.process")
 _PYTHON_NAME = re.compile(r"(?:.*[/\\])?python[0-9.]*(?:\.exe)?\Z")
+#: A short-flag cluster of the interpreter that ends in ``-c`` or ``-m`` (its value may be joined: ``-cimport x``, ``-mmod``).
+_RUN_FLAG = re.compile(r"-[bBdEhiIOPqsSuvVx]*[cm]")
+#: In a command string: an interpreter or a placeholder, its other flags, then a run flag; or an interpreter, then ``-`` (stdin).
+_FLAGS = r"(?:\s+-[A-Za-z]\S*(?:\s+[^\s-]\S*)?)*?\s+"
+_COMMAND = re.compile(
+    r"(?:\A|[\s;&|(`'\"])(?:"
+    r"(?:\S*[/\\])?(?:python[0-9.]*(?:\.exe)?|\{[^{}]*\}|%(?:\([^)]*\))?s)" + _FLAGS + r"-[bBdEhiIOPqsSuvVx]*[cm]"
+    r"|(?:\S*[/\\])?python[0-9.]*(?:\.exe)?" + _FLAGS + r"-(?=\s|\Z))"
+)
+#: Keyword arguments whose string is text for people (argparse), not a command.
+_DISPLAY_KEYWORDS = frozenset({"prog", "usage", "help", "description", "epilog"})
 
 
 def _aliases(tree: ast.AST) -> dict[str, str]:
@@ -97,16 +120,41 @@ def _call_kind(node: ast.Call, names: dict[str, str]) -> str | None:
     return None
 
 
+def _argv_kind(node: ast.List | ast.Tuple) -> str | None:
+    """``run flag`` for ``[py, "-Bc", ...]``, ``[py, "-cimport x"]`` or ``[py, "-"]``: the leading flags of an argv list."""
+    first = node.elts[0]
+    if isinstance(first, ast.Constant) and not _is_python(first):
+        return None  # led by a plain command name (``git``, ``sh``): not an interpreter
+    for item in node.elts[1:]:
+        if not (isinstance(item, ast.Constant) and isinstance(item.value, str) and item.value.startswith("-")):
+            return None
+        flag = item.value
+        if flag == "-" or (_RUN_FLAG.match(flag) and flag != "-c" and not flag.startswith("-m")):
+            return "run flag"
+    return None
+
+
+def _template(node: ast.JoinedStr) -> str:
+    """The text of an f-string with ``{}`` for each value."""
+    return "".join(part.value if isinstance(part, ast.Constant) else "{}" for part in node.values)
+
+
 def _node_kind(node: ast.AST, names: dict[str, str]) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         if node.value == "-c":
             return "-c"
         if node.value.startswith("-m"):
             return "-m"
+        if _COMMAND.search(node.value):
+            return "command string"
+    elif isinstance(node, ast.JoinedStr) and _COMMAND.search(_template(node)):
+        return "command string"
     elif isinstance(node, (ast.Attribute, ast.Name)) and _dotted(node, names) in _EXECUTABLES:
         return "sys.executable"
     elif isinstance(node, (ast.List, ast.Tuple)) and node.elts and _is_python(node.elts[0]):
         return "python argv"
+    elif isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) > 1:
+        return _argv_kind(node)
     elif isinstance(node, ast.Call):
         return _call_kind(node, names)
     elif isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -125,13 +173,22 @@ def scan(source: str) -> list[tuple[str, str, int]]:
     tree = ast.parse(source)
     names = _aliases(tree)
     found: list[tuple[str, str, int]] = []
+    # A bare string statement (a docstring) is text for people: it runs nothing.
+    docs = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+    docs |= {
+        id(n.value)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.keyword) and n.arg in _DISPLAY_KEYWORDS and isinstance(n.value, ast.Constant)
+    }
 
     def visit(node: ast.AST, func: str) -> None:
         for child in ast.iter_child_nodes(node):
             name = child.name if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else func
+            if id(child) in docs:
+                continue
             if (kind := _node_kind(child, names)) is not None:
                 found.append((func, kind, getattr(child, "lineno", 0)))
-            elif isinstance(child, ast.Attribute) and _dotted(child, names) == "concurrent.futures.ProcessPoolExecutor":
+            elif isinstance(child, ast.Attribute) and _dotted(child, names).startswith(_PROCESS_POOL):
                 found.append((func, "ProcessPoolExecutor", child.lineno))
             visit(child, name)
 
@@ -187,6 +244,20 @@ def test_the_helper_is_the_one_place_that_builds_the_command() -> None:
         "import os as o\ndef go():\n    o.execv('/bin/sh', ['sh'])\n",
         "from os import execv\ndef go():\n    execv('/bin/sh', ['sh'])\n",
         "import sys as s\nimport subprocess\ndef go():\n    subprocess.run([s.executable, 'x.py'])\n",
+        # Joined or combined flags, a script on stdin, a command string, the process module.
+        'import subprocess\ndef go(py):\n    subprocess.run([py, "-Bc", "import mind_mem"])\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py, "-Em", "mind_mem.x"])\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py, "-cimport mind_mem"])\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py, "-"], input="import mind_mem")\n',
+        'import subprocess\ndef go(py):\n    subprocess.run((py, "-B", "-"), input="import mind_mem")\n',
+        'import subprocess\ndef go():\n    subprocess.run("python3 -m mind_mem.x ws", shell=True)\n',
+        "import subprocess\ndef go():\n    subprocess.run(\"cd /w && /usr/bin/python3.12 -X utf8 -Bc 'import mind_mem'\", shell=True)\n",
+        'import subprocess\ndef go():\n    subprocess.run("python3 - < x.py", shell=True)\n',
+        'import subprocess\ndef go(py):\n    subprocess.run(f"{py} -m mind_mem.x", shell=True)\n',
+        'import subprocess\ndef go(py):\n    subprocess.run("{} -m mind_mem.x".format(py), shell=True)\n',
+        'import subprocess\ndef go(py):\n    subprocess.run("%s -mmind_mem.x" % py, shell=True)\n',
+        "from concurrent.futures.process import ProcessPoolExecutor\ndef go():\n    ProcessPoolExecutor()\n",
+        "import concurrent.futures.process\ndef go():\n    concurrent.futures.process.ProcessPoolExecutor()\n",
     ],
 )
 def test_control_a_planted_direct_spawn_is_found(planted: str) -> None:
@@ -201,6 +272,13 @@ def test_control_a_planted_direct_spawn_is_found(planted: str) -> None:
         "from concurrent.futures import ThreadPoolExecutor\ndef go():\n    ThreadPoolExecutor().submit(print)\n",
         "import os as _os\ndef go():\n    return _os.path.join('a', 'b')\n",
         "def go():\n    return {'backend': 'python'}\n",
+        # Text for people and plain strings that only look like flags.
+        'import argparse\ndef go():\n    return argparse.ArgumentParser(prog="python -m mind_mem.x")\n',
+        'def go():\n    """Run python3 -m mind_mem.x, or python3 - < file."""\n',
+        'def go(error):\n    return f"{error} - the flag needs root"\n',
+        'def go(ns):\n    return f"# log\\n- namespace: {ns}\\n- producer: x\\n"\n',
+        "def go(s):\n    return s.strip().lstrip(('-', '\u2013'))\n",
+        "def go(p):\n    return [p + '-shm', p + '-checkpoint.json', '-c statement_timeout=5000']\n",
     ],
 )
 def test_control_code_with_no_spawn_is_clean(clean: str) -> None:

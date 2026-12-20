@@ -8,7 +8,9 @@ into each workspace, the session hooks (they run in each project folder), the
 crontab lines that ``cron_runner --install-cron`` prints. ``python -m``,
 ``python -c`` and a script on stdin put the working directory first on
 ``sys.path``, so each such call needs ``-P`` right before ``-m``, ``-c`` or
-``-``. A ``-c`` whose code imports nothing but ``sys`` is exempt: ``sys`` is
+``-``. A joined or combined flag (``-mmind_mem.x``, ``-Bc``, ``-Em``) needs a
+``-P`` among the flags before it, and a backslash line continuation is joined
+before the scan. A ``-c`` whose code imports nothing but ``sys`` is exempt: ``sys`` is
 built in and loaded before the code runs, and a version probe must also run
 on an interpreter that is too old to know ``-P``.
 
@@ -19,6 +21,7 @@ so each bash file that starts a child drops the empty entries first, with
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import subprocess
@@ -48,6 +51,12 @@ _MODULES = re.compile(r"['\"]?(?:mind_mem\b|pip\b|venv\b|pytest\b|mypy\b|ensurep
 _PYTHON = re.compile(r"""(?:^|[\s"'=(;|&`])(?:\S*/)?python[0-9.]*(?:\.exe)?["']?((?:\s+-[A-Za-z]+)*)\s+-(?=\s)""")
 _CALL = re.compile(r"""(?P<prev>\S+)\s+-(?P<flag>[mc])\s+(?P<arg>\S+)""")
 _IMPORT = re.compile(r"(?:^|;|\n)\s*(?:import\s+([\w., ]+)|from\s+([\w.]+)\s+import)")
+#: An interpreter, its other flags, then a JOINED run flag: ``-Bc``, ``-Em``, ``-mmind_mem.x``, ``-cimport x``.
+_JOINED = re.compile(
+    r"""(?:^|[\s"'=(;|&`])(?:(?:\S*/)?python[0-9.]*(?:\.exe)?["']?|"?\$\{?\w*(?:PY|PYTHON|cand)\w*\}?"?)"""
+    r"""(?P<flags>(?:\s+-[A-Za-z]\S*(?:\s+[^\s-]\S*)?)*?)\s+(?P<run>-(?P<lead>[bBdEhiIOPqsSuvVx]*)[cm]\S*)"""
+)
+_CONTINUATION = re.compile(r"\\\r?\n")
 
 
 def _is_interpreter(token: str) -> bool:
@@ -70,7 +79,11 @@ def _imports(code: str) -> set[str]:
 
 
 def strays(text: str) -> list[str]:
-    """Each call of *text* that starts a Python child without ``-P`` right before ``-m``, ``-c`` or ``-``."""
+    """Each call of *text* that starts a Python child without ``-P`` right before ``-m``, ``-c`` or ``-``.
+
+    A backslash line continuation is joined first: the call is one command line for the shell.
+    """
+    text = _CONTINUATION.sub(" ", text)
     found = []
     offset = 0
     for line in text.split("\n"):
@@ -85,6 +98,12 @@ def strays(text: str) -> list[str]:
                     found.append(line.strip())
             for m in _PYTHON.finditer(line):
                 if "-P" not in m.group(1).split():
+                    found.append(line.strip())
+            for m in _JOINED.finditer(line):
+                run, lead = m.group("run"), m.group("lead")
+                if run in ("-m", "-c"):
+                    continue  # the plain flag: the rule above
+                if "P" not in lead and not any(re.fullmatch(r"-[A-Za-z]*P[A-Za-z]*", f) for f in m.group("flags").split()):
                     found.append(line.strip())
         offset += len(line) + 1
     return found
@@ -144,6 +163,25 @@ def test_the_printed_crontab_lines() -> None:
         assert f"PYTHONPATH={ROOT / 'src'} {sys.executable} -P -m mind_mem.cron_runner '/w s' --job " in line
 
 
+def test_the_printed_crontab_lines_carry_only_the_package_parent() -> None:
+    # cron runs in HOME: an extra or relative entry of the shell that printed the line must not reach it.
+    src = str(ROOT / "src")
+    given = os.pathsep.join([src, "src", ".", "/opt/x", "", "rel"])
+    out = subprocess.run(
+        [sys.executable, "-P", "-c", "import sys; from mind_mem.cron_runner import print_cron_instructions as p; p(sys.argv[1])", "/w"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        cwd=ROOT,
+        env={"PYTHONPATH": given},
+    ).stdout
+    jobs = [line for line in out.splitlines() if not line.startswith("#")]
+    assert len(jobs) == 3
+    for line in jobs:
+        assert line.split()[5] == f"PYTHONPATH={src}", line
+
+
 def test_the_pythonpath_rule_drops_every_empty_entry() -> None:
     for given, kept in ((":/a::/b:", "/a:/b"), (":", ""), ("", ""), ("/a", "/a")):
         out = subprocess.run(
@@ -170,6 +208,15 @@ def test_the_pythonpath_rule_drops_every_empty_entry() -> None:
         "CMD python3 -c \"import mind_mem; print('ok')\" || exit 1",
         "0 3 * * * python3 -m mind_mem.cron_runner /w --job intel_scan",
         "/usr/bin/python3 -u -m mind_mem.x",
+        # Joined or combined flags, and a call split over lines.
+        "python3 -mmind_mem.x ws",
+        "python3 -Bc 'import mind_mem'",
+        "python3 -Em mind_mem.x",
+        "python3 -cimport\\ mind_mem",
+        '"$PY" -Im mind_mem.x',
+        "python3 -X utf8 -Bm mind_mem.x",
+        "python3 \\\n  -m mind_mem.x",
+        "python3 -B \\\n  -c 'import mind_mem'",
     ],
 )
 def test_control_a_planted_call_without_safe_path_is_found(planted: str) -> None:
@@ -184,6 +231,10 @@ def test_control_a_planted_call_without_safe_path_is_found(planted: str) -> None
         "bash -c 'echo hi'",
         "grep -c x file",
         "# python3 -m mind_mem.validate_py (a comment)",
+        "python3 -PBc 'import mind_mem'",
+        "python3 -B -P -Em mind_mem.x",
+        "python3 -P \\\n  -m mind_mem.x",
+        "tar -czf out.tgz dir",
     ],
 )
 def test_control_a_safe_or_unrelated_line_is_clean(clean: str) -> None:

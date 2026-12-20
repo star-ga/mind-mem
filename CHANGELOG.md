@@ -15,17 +15,31 @@ All notable changes to MIND-Mem are documented in this file.
   ran, or where a server was started, ran as the user (for example a cloned
   repository whose `mind-mem.json` turns auto-update on). The working
   directory is not changed. One helper, `mind_mem.module_spawn`, builds each
-  such command, and `tests/test_module_spawn_pin.py` fails on a spawn outside
-  it (it resolves import aliases, and it also fails on `multiprocessing`,
-  `ProcessPoolExecutor` and `pty`, which `src` does not use).
+  such command, and `tests/test_module_spawn_pin.py` fails on each of these
+  forms outside it: an argv list led by a Python interpreter or by
+  `sys.executable`; a `-m` or `-c` flag, also joined or combined (`-mmod`,
+  `-Bc`, `-Em`, `-cimport x`); a script on stdin (`-`); a command string for
+  `shell=True` in which an interpreter, or a placeholder of an f-string, a
+  `.format` or a `%` template, comes before such a flag; and a call of
+  `os.exec*`, `os.spawn*`, `os.system`, `os.popen` or
+  `asyncio.create_subprocess_*`. It resolves import aliases, and it also fails
+  on `multiprocessing`, `ProcessPoolExecutor` (also from
+  `concurrent.futures.process`) and `pty`, which `src` does not use.
 - Each shell file that starts a Python child does the same: the `validate.sh`
   shim that each workspace holds, the session hooks, `bin/mm-run`, the
   installers, the Docker images, and the crontab lines that
   `cron_runner --install-cron` prints. Each call runs `python -P` (also a
   `-c` code and a script on stdin), and each bash file first drops the empty
   `PYTHONPATH` entries, because an empty entry is the working directory too.
-  The crontab lines name this interpreter and the folder of this package.
-  `tests/test_shell_spawn_pin.py` and `tests/test_shell_spawn.py` pin them.
+  The crontab lines name this interpreter, and their `PYTHONPATH` is only the
+  folder of this package: no entry of the shell that printed them.
+  The `validate.sh` shim puts the folder above itself on `PYTHONPATH` only when
+  it sits in a `mind_mem` package folder. Before, the copy in a workspace put
+  the workspace on `PYTHONPATH` when no interpreter could import mind-mem, so
+  a planted `<workspace>/mind_mem/` ran and could fake a passing validation.
+  `tests/test_shell_spawn_pin.py` (it also finds joined flags such as `-Bc`
+  and a call split by a backslash line continuation) and
+  `tests/test_shell_spawn.py` pin them.
 - A field value can no longer add a field, a block or an end of block to the
   Markdown store. Each line break form that a read path splits on (`\r\n`,
   `\r`, `\v`, `\f`, `\x1c` to `\x1e`, `\x85`, `\u2028`, `\u2029`) becomes
@@ -37,15 +51,20 @@ All notable changes to MIND-Mem are documented in this file.
   block under a chosen id or change a field of its own block. A value whose
   first line is empty is tested as the empty list that its field line opens.
   A later line that starts with `[` now keeps its bracket and gets one leading
-  space (the bracket was dropped). The escape keeps the payload: nothing is
+  space (the bracket was dropped). A list item whose first line is empty
+  keeps its place in its list (it was dropped, and its later lines stayed as
+  text). The escape keeps the payload: nothing is
   refused, and the read-after-write check asks the parser how it reads the
   escaped value. Every reader that finds a block header (the delete and
-  update path, the undo journal) uses the parser's header rule on the raw
-  line, so an indented `  [<id>]` line in a value is text to all of them, as
-  it is to the parser: a delete of `<id>` no longer cuts another block. The
+  update path, the undo journal, compaction, the proposal status writer, and
+  the `insert_after_block`, `replace_range` and `supersede_decision` ops) uses
+  the parser's header rule on the raw line, so an indented `  [<id>]` line or
+  a `[<id>] text` line is text to all of them, as it is to the parser: a
+  delete of `<id>` no longer cuts another block. The
   session summary escapes each value that comes from the transcript. A value
-  with no such line renders byte for byte as before
-  (`tests/test_field_value_escape.py`, `tests/test_block_boundary_rule.py`).
+  with no such line, other than an empty list item, renders byte for byte as
+  before (`tests/test_field_value_escape.py`,
+  `tests/test_block_boundary_rule.py`).
 
 ### Changed
 

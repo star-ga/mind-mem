@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -82,6 +84,46 @@ def test_control_validate_shim_without_the_pythonpath_rule(ws: str, tmp_path: pa
     shim = _unsafe_copy(pathlib.Path(ws) / "maintenance" / "validate.sh", tmp_path / "unsafe.sh", RULE)
     _run(shim, [ws], tmp_path / "project", os.pathsep + SRC)  # the leading empty entry is the cwd
     assert "planted mind_mem" in marker.read_text(encoding="utf-8")
+
+
+def _no_mind_mem_python(folder: pathlib.Path) -> pathlib.Path:
+    """A ``python3`` and ``python`` that import no installed mind_mem (``-S``: no site folders)."""
+    folder.mkdir(parents=True)
+    for name in ("python3", "python"):
+        exe = folder / name
+        exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" -S "$@"\n', encoding="utf-8")
+        exe.chmod(0o755)
+    return folder / "python3"
+
+
+def _run_with_no_importable_python(
+    script: pathlib.Path, args: list[str], cwd: pathlib.Path, bindir: pathlib.Path
+) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "MIND_MEM_PYTHON", "MIND_MEM_WORKSPACE")}
+    env.update(PATH=f"{bindir}{os.pathsep}{env.get('PATH', '/usr/bin:/bin')}", PYTHONNOUSERSITE="1")
+    return subprocess.run(["bash", str(script), *args], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+def test_workspace_shim_never_puts_the_workspace_on_pythonpath(ws: str, tmp_path: pathlib.Path) -> None:
+    # No interpreter can import mind_mem: the shim reaches its package-parent fallback.
+    py = _no_mind_mem_python(tmp_path / "bin")
+    shim = pathlib.Path(ws) / "maintenance" / "validate.sh"
+    shim.write_text(re.sub(r'PY_BAKED="[^"]*"', f'PY_BAKED="{py}"', shim.read_text(encoding="utf-8"), count=1), encoding="utf-8")
+    marker = _plant(pathlib.Path(ws))  # <ws>/mind_mem
+    (tmp_path / "clean").mkdir()
+    done = _run_with_no_importable_python(shim, [ws], tmp_path / "clean", tmp_path / "bin")
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert done.returncode != 0, done.stdout  # no mind_mem to run: the planted one must not fake a pass
+
+
+def test_control_package_shim_keeps_its_fallback(tmp_path: pathlib.Path) -> None:
+    # The same no-import setup reaches the fallback, and the package copy still runs the validator.
+    _no_mind_mem_python(tmp_path / "bin")
+    ws = tmp_path / "ws"
+    init(str(ws))
+    (tmp_path / "clean").mkdir()
+    done = _run_with_no_importable_python(ROOT / "src" / "mind_mem" / "validate.sh", [str(ws)], tmp_path / "clean", tmp_path / "bin")
+    assert "TOTAL" in done.stdout, done.stdout + done.stderr
 
 
 def test_session_start_hook(ws: str, tmp_path: pathlib.Path) -> None:

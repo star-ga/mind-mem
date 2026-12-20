@@ -217,6 +217,31 @@ def test_round_trip_through_the_store(tmp_path, admitted, value: str) -> None:
         assert line.strip() in held, (line, held)
 
 
+#: List items whose first line is empty: ``- `` alone is no item to the parser, so each one left its list.
+EMPTY_FIRST_ITEMS = ["", "\nforged", "\n  - forged item", "\r\nStatus: active", "\n[D-20990101-999]\nsecond"]
+
+
+@pytest.mark.parametrize("item", EMPTY_FIRST_ITEMS)
+def test_a_list_item_with_an_empty_first_line_keeps_its_place(item: str) -> None:
+    got = _parsed(_render_block({"_id": BID, "Status": "q", "Tags": ["a", item, "b"]}))
+    assert got["Tags"] == ["a", "", "b"] and got["Status"] == "q" and _keys(got) == {"Status", "Tags"}
+
+
+def test_round_trip_of_list_items_with_an_empty_first_line_through_the_store(tmp_path, admitted) -> None:
+    from mind_mem.init_workspace import init
+    from mind_mem.storage import get_block_store
+
+    init(str(tmp_path))
+    store = get_block_store(str(tmp_path))
+    store.write_block({"_id": BID, "Statement": "s", "Status": "quarantined", "Tags": ["a", *EMPTY_FIRST_ITEMS, "b"]})
+    (got,) = [b for b in store.get_all() if b["_id"] == BID]
+    assert got["Tags"] == ["a", *([""] * len(EMPTY_FIRST_ITEMS)), "b"], got["Tags"]
+    assert got["Status"] == "quarantined" and _keys(got) == {"Statement", "Status", "Tags"}
+    held = "\n".join(got.get("_unparsed", ()))
+    for later in ("forged", "forged item", "Status: active", "[D-20990101-999]", "second"):
+        assert later in held, (later, held)  # each later line stays in the block as a raw line
+
+
 def test_after_an_empty_first_line_plain_text_stays_as_it_is() -> None:
     assert _neutralise_value("\nplain text\n  indented text") == "\nplain text\n  indented text"
     assert _neutralise_value("\n  - item") == "\n\\  - item"
@@ -229,6 +254,11 @@ def test_the_readback_needs_every_raw_line() -> None:
     assert not _kept_as_raw_lines("Statement", "a\n b", {"Statement": "a", "_unparsed": []})
     assert _kept_as_raw_lines("Statement", "\n\\  - x", {"Statement": [], "_unparsed": ["\\  - x"]})
     assert not _kept_as_raw_lines("Statement", "\n\\  - x", {"Statement": ["x"]})
+    # Two or more raw lines: each one must be held, in order.
+    assert _kept_as_raw_lines("Statement", "a\n b\n c", {"Statement": "a", "_unparsed": [" b", " c"]})
+    assert not _kept_as_raw_lines("Statement", "a\n b\n c", {"Statement": "a", "_unparsed": [" b"]})
+    assert not _kept_as_raw_lines("Statement", "a\n b\n c", {"Statement": "a", "_unparsed": [" c"]})
+    assert not _kept_as_raw_lines("Statement", "a\n b\n c", {"Statement": "a", "_unparsed": [" c", " b"]})
 
 
 def test_a_bracket_line_keeps_its_bracket() -> None:
