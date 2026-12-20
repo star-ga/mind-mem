@@ -11,6 +11,7 @@ rows fails the build until it has a row.
 
 from __future__ import annotations
 
+import ast
 import shutil
 import sys
 from pathlib import Path
@@ -82,6 +83,17 @@ PLANTED = {
     "dotted import in a function": "def f(p):\n    import mind_mem.block_parser\n    return mind_mem.block_parser.parse_file(p)\n",
     "package attribute chain": "import mind_mem\nmind_mem.block_parser.parse_file(p)\n",
     "computed getattr on a dotted module": "import mind_mem.block_parser\ngetattr(mind_mem.block_parser, name)(p)\n",
+    "module assigned to a name": "from . import block_parser\nm = block_parser\nm.parse_file(p)\n",
+    "module in a conditional": "from . import block_parser\nm = block_parser if x else None\nm.parse_file(p)\n",
+    "module in a dict value": "from . import block_parser\nD = {'k': block_parser}\nD['k'].parse_file(p)\n",
+    "module in a list": "from . import block_parser\nL = [block_parser]\nL[0].parse_file(p)\n",
+    "alias of a module alias": "from . import block_parser\nm = block_parser\nn = m or None\nn.parse_file(p)\n",
+    "module alias in a function": "def f(p, ws):\n    from . import block_parser\n    m = block_parser\n    return m.parse_file(p)\n",
+    "dotted module assigned to a name": "import mind_mem.block_parser\nm = mind_mem.block_parser\nm.parse_file(p)\n",
+    "package assigned then an attribute chain": "import mind_mem\npk = mind_mem\npk.block_parser.parse_file(p)\n",
+    "__import__ then the attribute chain": "__import__('mind_mem.block_parser').block_parser.parse_file(p)\n",
+    "__import__ of the package then the chain": "__import__('mind_mem').block_parser.parse_file(p)\n",
+    "__import__ assigned to a name": "pk = __import__('mind_mem.block_parser')\npk.block_parser.parse_file(p)\n",
 }
 
 
@@ -117,6 +129,31 @@ def test_control_a_dotted_alias_is_followed_to_its_use_in_another_module(tmp_pat
         },
     )
     assert set(violations(tree, MODULE, NAME, ALLOWED, ROWS)) == {"planted_a.py", "planted_b.py"}
+
+
+def test_control_a_module_alias_is_followed_to_its_use_in_another_module(tmp_path) -> None:
+    tree = _planted_tree(
+        tmp_path,
+        {"planted_a.py": "from . import block_parser\nM = block_parser\n", "planted_b.py": "from .planted_a import M\nM.parse_file(p)\n"},
+    )
+    assert "planted_b.py" in violations(tree, MODULE, NAME, ALLOWED, ROWS)
+
+
+@pytest.mark.parametrize(
+    ("call", "module"),
+    [
+        ("__import__('mind_mem.block_parser')", "mind_mem"),  # Python returns the top package
+        ("__import__('mind_mem.block_parser', fromlist=['x'])", "mind_mem.block_parser"),
+        ("__import__('mind_mem.block_parser', None, None, ('parse_file',))", "mind_mem.block_parser"),
+        ("__import__('mind_mem.block_parser', fromlist=[])", "mind_mem"),
+        ("__import__('block_parser', globals(), None, [], 1)", "mind_mem.block_parser"),
+    ],
+)
+def test_the_resolver_models_dunder_import_as_python_runs_it(call, module) -> None:
+    from _pin_resolver import _receiver_module
+
+    node = ast.parse(call, mode="eval").body
+    assert _receiver_module(node, {}, "mind_mem.planted", {"mind_mem", "mind_mem.block_parser"}) == {module}
 
 
 def test_control_an_alias_in_one_module_does_not_pin_the_same_bare_name_elsewhere(tmp_path) -> None:

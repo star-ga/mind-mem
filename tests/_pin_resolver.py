@@ -12,13 +12,20 @@ a use as a value (also a default argument), an import of it, a local ``def`` or
 ``getattr(m, "X")``, ``vars(m)["X"]``, ``globals()["X"]`` and ``attrgetter("X")``).
 A ``getattr`` with a computed name, ``vars()``, ``__dict__`` and
 ``import_module`` with a computed name are hits when the receiver is a module
-that binds a pinned name. A module receiver is a name bound to a module,
-``import_module``/``__import__`` with a constant name, or ``sys.modules[...]``
-and ``sys.modules.get(...)`` with a constant name, and an attribute chain of a module receiver that names a
-submodule (``import mind_mem`` or ``import mind_mem.block_parser``, then ``mind_mem.block_parser``; also
-inside a function). ``type(e)(...)`` and ``e.__class__(...)`` are found
-everywhere (see :func:`reflective_calls`). No AST walk sees every form; the
-run-time pins of the entry sweep cover the rest.
+that binds a pinned name. A module receiver is: a name bound to a module by an
+import, or by an assignment anywhere in the module whose value is a module
+receiver (plain, in a conditional, a ``BoolOp``, a tuple, list, set or dict
+value; to a fixpoint, and through ``from X import m`` of such a name); a
+subscript of such a name (``D["k"]`` after ``D = {"k": block_parser}``);
+``import_module("X")`` (the module ``X``); ``__import__("X.y")`` (the top
+package ``X``, as Python returns it, or ``X.y`` with a non-empty ``fromlist``);
+``sys.modules[...]`` and ``sys.modules.get(...)`` with a constant name; and an
+attribute chain of a module receiver that names a submodule (``mind_mem.block_parser``
+after ``import mind_mem``, ``pk = mind_mem`` or ``__import__("mind_mem.block_parser")``;
+also inside a function). ``type(e)(...)`` and ``e.__class__(...)`` are found
+everywhere (see :func:`reflective_calls`). Not followed: a module stored in an
+attribute (``self.m = block_parser``) or returned by a function. No AST walk sees
+every form; the run-time pins of the entry sweep cover the rest.
 """
 
 from __future__ import annotations
@@ -54,7 +61,7 @@ class Resolver:
         self.exempt_checks = exempt_checks
         self.root_module = module
         self.pinned: set[tuple[str, str]] = {(module, name)}
-        self._refs: dict[str, dict[str, str]] = {}
+        self._refs: dict[str, dict[str, frozenset[str]]] = {}
         self._nodes = {m: list(ast.walk(t)) for m, t in self.trees.items()}
         self._assign = {m: [pair for node in nodes for pair in _assignments(node)] for m, nodes in self._nodes.items()}
         self._from = {m: [n for n in nodes if isinstance(n, ast.ImportFrom)] for m, nodes in self._nodes.items()}
@@ -75,21 +82,32 @@ class Resolver:
     def _is_pkg(self, mod: str) -> bool:
         return self.paths[mod].name == "__init__.py" if mod in self.paths else False
 
-    def module_refs(self, mod: str) -> dict[str, str]:
-        """Local names of *mod* bound to a module of the package (``import X as y``, ``from P import sub``)."""
+    def module_refs(self, mod: str) -> dict[str, frozenset[str]]:
+        """Local names of *mod* bound to modules of the package: ``import X as y``, ``from P import sub``, and an
+        assignment of a module receiver (``m = block_parser``, ``m = a if x else b``, ``D = {"k": block_parser}``)."""
         if mod in self._refs:
             return self._refs[mod]
-        refs: dict[str, str] = self._refs.setdefault(mod, {})
+        refs: dict[str, frozenset[str]] = self._refs.setdefault(mod, {})  # set first: an import cycle ends here
         for node in self._nodes[mod]:
             if isinstance(node, ast.Import):
                 for a in node.names:
                     if a.name in self.paths:
-                        refs[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+                        _bind(refs, a.asname or a.name.split(".")[0], {a.name if a.asname else a.name.split(".")[0]})
             elif isinstance(node, ast.ImportFrom):
                 base = _source_module(mod, self._is_pkg(mod), node)
                 for a in node.names:
                     if f"{base}.{a.name}" in self.paths:
-                        refs[a.asname or a.name] = f"{base}.{a.name}"
+                        _bind(refs, a.asname or a.name, {f"{base}.{a.name}"})
+                    elif base in self.paths and base != mod and (exported := self.module_refs(base).get(a.name)):
+                        _bind(refs, a.asname or a.name, exported)  # a module alias of another module of the package
+        grown = True
+        while grown:  # assignment aliases of a module, to a fixpoint (``n = m`` after ``m = block_parser``)
+            grown = False
+            for target, value in self._assign[mod]:
+                found = _value_modules(value, refs, mod, self.paths)
+                if found and not found <= refs.get(target, frozenset()):
+                    _bind(refs, target, found)
+                    grown = True
         return refs
 
     def binds(self, mod: str) -> set[str]:
@@ -106,7 +124,7 @@ class Resolver:
                 elif (base, a.name) in self.pinned:
                     names.add(a.asname or a.name)
         refs = self.module_refs(mod)
-        if not names and not self._dynamic[mod] and not _reaches(refs.values(), self.binds_any):
+        if not names and not self._dynamic[mod] and not _reaches((t for ts in refs.values() for t in ts), self.binds_any):
             return names  # nothing of this module can refer to the object
         grown = True
         while grown:
@@ -144,8 +162,8 @@ class Resolver:
         for sub in ast.walk(node):
             if isinstance(sub, ast.Name) and sub.id in names:
                 return True
-            if isinstance(sub, ast.Attribute) and (target := _receiver_module(sub.value, refs, mod, self.paths)):
-                if (target, sub.attr) in self.pinned:
+            if isinstance(sub, ast.Attribute) and (targets := _receiver_module(sub.value, refs, mod, self.paths)):
+                if any((t, sub.attr) in self.pinned for t in targets):
                     return True
         return False
 
@@ -164,8 +182,8 @@ class Resolver:
             line = getattr(node, "lineno", 0)
             if isinstance(node, ast.Name) and node.id in names:
                 out.add((line, fn))
-            elif isinstance(node, ast.Attribute) and (target := _receiver_module(node.value, refs, mod, self.paths)):
-                if (target, node.attr) in self.pinned or (node.attr == "__dict__" and target in binding_mods):
+            elif isinstance(node, ast.Attribute) and (targets := _receiver_module(node.value, refs, mod, self.paths)):
+                if any((t, node.attr) in self.pinned for t in targets) or (node.attr == "__dict__" and targets & binding_mods):
                     out.add((line, fn))
             elif isinstance(node, ast.ImportFrom) and not self.exempt_checks and any((a.asname or a.name) in names for a in node.names):
                 out.add((line, fn))  # an import of the reader binds it for a use; a check of the class needs its import
@@ -177,7 +195,7 @@ class Resolver:
                 out.add((line, fn))
         return sorted(out)
 
-    def _computed_lookup(self, node: ast.Call, refs: dict[str, str], binding_mods: set[str], mod: str) -> bool:
+    def _computed_lookup(self, node: ast.Call, refs: dict[str, frozenset[str]], binding_mods: set[str], mod: str) -> bool:
         func = node.func
         fname = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
         if fname == "import_module":
@@ -185,35 +203,72 @@ class Resolver:
         if fname in ("vars", "globals") and not node.args:
             return mod in binding_mods
         if fname in ("getattr", "vars") and node.args:
-            is_module = _receiver_module(node.args[0], refs, mod, self.paths) in binding_mods
+            is_module = bool(_receiver_module(node.args[0], refs, mod, self.paths) & binding_mods)
             computed = fname == "vars" or (len(node.args) > 1 and not isinstance(node.args[1], ast.Constant))
             return is_module and computed
         return False
 
 
-def _receiver_module(node: ast.AST, refs: dict[str, str], mod: str, modules: Collection[str]) -> str:
-    """The package module that *node* is: a name bound to a module, an attribute of a module that names one of
-    its *modules* (``mind_mem.block_parser`` after ``import mind_mem``), or ``import_module("X")`` /
-    ``__import__("X")`` with a constant name (a relative name is taken from *mod*'s package). Empty otherwise."""
+def _bind(refs: dict[str, frozenset[str]], name: str, modules: Iterable[str]) -> None:
+    refs[name] = refs.get(name, frozenset()) | frozenset(modules)
+
+
+def _value_modules(node: ast.AST, refs: dict[str, frozenset[str]], mod: str, modules: Collection[str]) -> frozenset[str]:
+    """The package modules that a value can be: a module receiver, or one inside a conditional, a ``BoolOp``,
+    a tuple, list or set, a dict value, a starred item or a walrus. A call result (other than an import) is not one."""
+    if isinstance(node, ast.IfExp):
+        return _value_modules(node.body, refs, mod, modules) | _value_modules(node.orelse, refs, mod, modules)
+    if isinstance(node, (ast.BoolOp, ast.Dict, ast.Tuple, ast.List, ast.Set)):
+        items = node.values if isinstance(node, (ast.BoolOp, ast.Dict)) else node.elts
+        return frozenset(t for item in items if item is not None for t in _value_modules(item, refs, mod, modules))
+    if isinstance(node, (ast.Starred, ast.NamedExpr)):
+        return _value_modules(node.value, refs, mod, modules)
+    return _receiver_module(node, refs, mod, modules)
+
+
+def _receiver_module(node: ast.AST, refs: dict[str, frozenset[str]], mod: str, modules: Collection[str]) -> frozenset[str]:
+    """The package modules that *node* can be: a name bound to a module (see :meth:`Resolver.module_refs`), a
+    subscript of one (a module in a dict or list), an attribute of a module that names one of its *modules*
+    (``mind_mem.block_parser`` after ``import mind_mem``), ``sys.modules[...]``, ``import_module("X")`` (``X``; a
+    relative name is taken from *mod*'s package) or ``__import__`` with a constant name (see :func:`_dunder_import`).
+    Empty otherwise."""
     if isinstance(node, ast.Name):
-        return refs.get(node.id, "")
+        return refs.get(node.id, frozenset())
     if isinstance(node, ast.Attribute):
-        base = _receiver_module(node.value, refs, mod, modules)
-        return f"{base}.{node.attr}" if base and f"{base}.{node.attr}" in modules else ""
+        bases = _receiver_module(node.value, refs, mod, modules)
+        return frozenset(f"{b}.{node.attr}" for b in bases if f"{b}.{node.attr}" in modules)
     if key := _modules_lookup(node):
-        return key
+        return frozenset({key})
+    if isinstance(node, ast.Subscript):
+        return _receiver_module(node.value, refs, mod, modules)
     if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)):
-        return ""
+        return frozenset()
     func = node.func
     fname = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
     name = node.args[0].value
-    if fname not in ("import_module", "__import__") or not isinstance(name, str):
-        return ""
+    if not isinstance(name, str) or fname not in ("import_module", "__import__"):
+        return frozenset()
+    if fname == "__import__":
+        return frozenset({_dunder_import(node, name, mod)})
     if name.startswith("."):
         base = mod.split(".")[:-1]
         dots = len(name) - len(name.lstrip("."))
         name = ".".join([*base[: len(base) - (dots - 1)], name.lstrip(".")])
-    return name
+    return frozenset({name})
+
+
+def _dunder_import(node: ast.Call, name: str, mod: str) -> str:
+    """The module that ``__import__(name, globals, locals, fromlist, level)`` returns: with an empty ``fromlist``
+    the top package of *name* (``mind_mem`` for ``"mind_mem.block_parser"``), else the named module itself.
+    A ``level`` above 0 is taken from *mod*'s package. A ``fromlist`` that is not a constant counts as non-empty."""
+    kw = {k.arg: k.value for k in node.keywords if k.arg}
+    fromlist = node.args[3] if len(node.args) > 3 else kw.get("fromlist")
+    level = node.args[4] if len(node.args) > 4 else kw.get("level")
+    empty = fromlist is None or (isinstance(fromlist, (ast.List, ast.Tuple)) and not fromlist.elts)
+    empty = empty or (isinstance(fromlist, ast.Constant) and not fromlist.value)
+    depth = level.value if isinstance(level, ast.Constant) and isinstance(level.value, int) else 0
+    base = mod.split(".")[: len(mod.split(".")) - depth] if depth else []
+    return ".".join([*base, name.split(".")[0] if empty else name]) if name or not base else ".".join(base)
 
 
 def _reaches(targets: Iterable[str], binding_mods: set[str]) -> bool:

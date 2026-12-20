@@ -77,6 +77,17 @@ PLANTED = {
     "dotted import in a function": "def f(ws):\n    import mind_mem.block_store\n    return mind_mem.block_store.MarkdownBlockStore(ws)\n",
     "package attribute chain": "import mind_mem\nmind_mem.block_store.MarkdownBlockStore(ws)\n",
     "dotted import of the factory module": "import mind_mem.storage\nmind_mem.storage.MarkdownBlockStore(ws)\n",
+    "module assigned to a name": "from . import block_store\nm = block_store\nm.MarkdownBlockStore(ws)\n",
+    "module in a conditional": "from . import block_store\nm = block_store if x else None\nm.MarkdownBlockStore(ws)\n",
+    "module in a dict value": "from . import block_store\nD = {'k': block_store}\nD['k'].MarkdownBlockStore(ws)\n",
+    "module in a list": "from . import block_store\nL = [block_store]\nL[0].MarkdownBlockStore(ws)\n",
+    "alias of a module alias": "from . import block_store\nm = block_store\nn = m or None\nn.MarkdownBlockStore(ws)\n",
+    "module alias in a function": "def f(ws):\n    from . import block_store\n    m = block_store\n    return m.MarkdownBlockStore(ws)\n",
+    "dotted module assigned to a name": "import mind_mem.block_store\nm = mind_mem.block_store\nm.MarkdownBlockStore(ws)\n",
+    "package assigned then an attribute chain": "import mind_mem\npk = mind_mem\npk.block_store.MarkdownBlockStore(ws)\n",
+    "__import__ then the attribute chain": "__import__('mind_mem.block_store').block_store.MarkdownBlockStore(ws)\n",
+    "__import__ of the package then the chain": "__import__('mind_mem').block_store.MarkdownBlockStore(ws)\n",
+    "__import__ assigned to a name": "pk = __import__('mind_mem.block_store')\npk.block_store.MarkdownBlockStore(ws)\n",
 }
 
 
