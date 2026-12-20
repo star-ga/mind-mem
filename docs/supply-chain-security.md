@@ -82,8 +82,10 @@ reviewed allow-list `security/package-surface.json`:
 - declared dependencies
 - install-time hooks (`setup.py`, the build backend, `.pth` files, data scripts)
 - network hosts named in code (docstrings and comments do not count)
-- subprocess targets, however the module is named or imported, and dynamic
-  execution (`eval`, `exec`, `compile`)
+- subprocess targets, however the module is named, imported or reached (an alias,
+  a rebinding, a star import, `sys.modules`, `vars`, `__dict__`, `getattr`, a computed
+  import), native library loads through `ctypes`, and dynamic execution (`eval`,
+  `exec`, `compile`)
 - encoded blobs over 1 KiB
 - vendored files, by content hash
 

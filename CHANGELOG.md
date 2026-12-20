@@ -52,9 +52,12 @@ All notable changes to MIND-Mem are documented in this file.
   `SHA256SUMS` file written and verified by `scripts/release_checksums.py`.
   A subprocess target is seen however its module is named (an `import ... as`
   alias, a stored reference, `__import__`, `importlib.import_module`, `getattr`,
-  `pty.spawn`), an MCP tool wherever any shipped module registers it (a call,
-  `add_tool`, or a `@x.tool` decorator), and `compile` of computed code counts as
-  dynamic execution.
+  `pty.spawn`, a module rebound to another name, a star import, `sys.modules`,
+  `vars` or `__dict__`), a native library load through `ctypes` is listed as a
+  `native@` site, an MCP tool is seen wherever any shipped module registers it (a
+  call, `add_tool`, a `@x.tool` decorator, a method kept under another name, or
+  `getattr(x, "tool")`), and `compile` of computed code counts as dynamic
+  execution. The source scan lives in `scripts/package_surface_scan.py`.
 - Memory contract v1 parity corpus and gates (`docs/memory-contract-v1.md`): a
   shared corpus with goldens frozen from an independent double-precision
   reference, a gate that checks `mm recall`, the graph query API and the local

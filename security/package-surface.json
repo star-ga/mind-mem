@@ -240,6 +240,7 @@
     "dynamic@mind_mem.self_update:_spawn_refresh_worker",
     "dynamic@mind_mem.world_git_probe:_run",
     "git",
+    "native@mind_mem.mind_ffi:MindMemKernel.__init__",
     "sys.executable",
     "tail"
   ],

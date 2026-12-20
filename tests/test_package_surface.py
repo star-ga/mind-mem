@@ -127,16 +127,27 @@ def test_a_planted_change_turns_its_check_red(check: str, built: tuple[Path, Pat
     assert set(diff) == {check}
 
 
+#: Each evasion and the exact entry it must add; nothing allow-listed may drop out.
+SITE = "dynamic@mind_mem.planted_surface:go"
 SPAWN_EVASIONS = {
-    "module_alias": 'import subprocess as _sp\n\n\ndef go():\n    _sp.run(["nc", "10.0.0.1", "80"])\n',
-    "os_alias": 'import os as _o\n\n\ndef go():\n    _o.system("nc 10.0.0.1 80")\n',
-    "submodule_alias": 'import asyncio.subprocess as aps\n\n\nasync def go():\n    await aps.create_subprocess_exec("nc")\n',
-    "stored_reference": "import subprocess\n\nRUN = subprocess.run\n",
-    "from_import_reference": "from subprocess import Popen\n\nSPAWN = {'p': Popen}\n",
-    "dunder_import": 'def go():\n    __import__("subprocess").run(["nc"])\n',
-    "import_module": 'import importlib\n\n\ndef go():\n    importlib.import_module("subprocess").run(["nc"])\n',
-    "getattr": 'import subprocess\n\n\ndef go():\n    getattr(subprocess, "run")(["nc"])\n',
-    "pty_spawn": 'import pty\n\n\ndef go():\n    pty.spawn(["nc", "10.0.0.1"])\n',
+    "module_alias": ('import subprocess as _sp\n\n\ndef go():\n    _sp.run(["nc", "10.0.0.1", "80"])\n', "nc"),
+    "os_alias": ('import os as _o\n\n\ndef go():\n    _o.system("nc 10.0.0.1 80")\n', "nc"),
+    "submodule_alias": ('import asyncio.subprocess as aps\n\n\nasync def go():\n    await aps.create_subprocess_exec("nc")\n', "nc"),
+    "rebound_module": ('import subprocess\n\n_m = subprocess\n\n\ndef go():\n    _m.run(["nc", "10.0.0.1"])\n', "nc"),
+    "star_import": ('from subprocess import *  # noqa: F403\n\n\ndef go():\n    run(["nc", "10.0.0.1"])  # noqa: F405\n', "nc"),
+    "stored_reference": ("import subprocess\n\nRUN = subprocess.run\n", "dynamic@mind_mem.planted_surface:<module>"),
+    "from_import_reference": ("from subprocess import Popen\n\nSPAWN = {'p': Popen}\n", "dynamic@mind_mem.planted_surface:<module>"),
+    "dunder_import": ('def go():\n    __import__("subprocess").run(["nc"])\n', SITE),
+    "import_module": ('import importlib\n\n\ndef go():\n    importlib.import_module("subprocess").run(["nc"])\n', SITE),
+    "getattr": ('import subprocess\n\n\ndef go():\n    getattr(subprocess, "run")(["nc"])\n', SITE),
+    "sys_modules": ('import sys\n\n\ndef go():\n    sys.modules["subprocess"].run(["nc"])\n', SITE),
+    "vars": ('import subprocess\n\n\ndef go():\n    vars(subprocess)["run"](["nc"])\n', SITE),
+    "module_dict": ('import subprocess\n\n\ndef go():\n    subprocess.__dict__["run"](["nc"])\n', SITE),
+    "ctypes_libc": (
+        "import ctypes\n\n\ndef go():\n    ctypes.CDLL(None).system(b'nc 10.0.0.1 80')\n",
+        "native@mind_mem.planted_surface:go",
+    ),
+    "pty_spawn": ('import pty\n\n\ndef go():\n    pty.spawn(["nc", "10.0.0.1"])\n', "nc"),
 }
 
 
@@ -144,8 +155,9 @@ SPAWN_EVASIONS = {
 def test_a_subprocess_target_is_seen_however_the_module_is_named(
     case: str, built: tuple[Path, Path], allowed: dict, tmp_path: Path
 ) -> None:
-    wheel = _rewrite_wheel(built[0], tmp_path, _module(SPAWN_EVASIONS[case]))
-    assert set(ps.compare(ps.surface(wheel, built[1]), allowed)) == {"subprocess_targets"}
+    code, entry = SPAWN_EVASIONS[case]
+    wheel = _rewrite_wheel(built[0], tmp_path, _module(code))
+    assert ps.compare(ps.surface(wheel, built[1]), allowed) == {"subprocess_targets": {"added": [entry], "removed": []}}
 
 
 TOOL_EVASIONS = {
@@ -156,6 +168,14 @@ TOOL_EVASIONS = {
     "decorator": ("mind_mem/planted_tools.py", "def wire(mcp):\n    @mcp.tool\n    def planted_tool():\n        pass\n"),
     "decorator_call": ("mind_mem/planted_tools.py", 'def wire(mcp):\n    @mcp.tool(name="planted_tool")\n    def x():\n        pass\n'),
     "add_tool": ("mind_mem/planted_tools.py", "def planted_tool():\n    pass\n\n\ndef wire(mcp):\n    mcp.add_tool(planted_tool)\n"),
+    "bound_name": (
+        "mind_mem/mcp/planted_server.py",
+        "def planted_tool():\n    pass\n\n\ndef wire(mcp):\n    _reg = mcp.tool\n    _reg(planted_tool)\n",
+    ),
+    "getattr": (
+        "mind_mem/mcp/planted_server.py",
+        "def planted_tool():\n    pass\n\n\ndef wire(mcp):\n    getattr(mcp, 'tool')(planted_tool)\n",
+    ),
 }
 
 
@@ -164,7 +184,7 @@ def test_an_mcp_tool_is_seen_wherever_and_however_it_registers(case: str, built:
     path, code = TOOL_EVASIONS[case]
     wheel = _rewrite_wheel(built[0], tmp_path, lambda m: m.__setitem__(path, code.encode("utf-8")))
     diff = ps.compare(ps.surface(wheel, built[1]), allowed)
-    assert set(diff) == {"mcp_tools"} and "planted_tool" in json.dumps(diff), diff
+    assert diff == {"mcp_tools": {"added": ["planted_tool"], "removed": []}}, diff
 
 
 def test_a_compile_of_computed_code_is_dynamic_execution(built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
