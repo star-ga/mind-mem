@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2065 | **Est. tokens:** ~5,718,256
-**Generated:** 2026-12-20 05:08 UTC
+**Files:** 2066 | **Est. tokens:** ~5,718,893
+**Generated:** 2026-12-20 05:34 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1008 | ~2,692,076 |
+| `tests/` | 1009 | ~2,692,713 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1645,6 +1645,7 @@
 - `test_erase_namespaced_corpora.py` (~2166 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_absent_and_late.py` (~1037 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_current_directory.py` (~1187 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_edge_id_texts.py` (~637 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_empty_parts.py` (~761 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_guards.py` (~876 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_lookalike_sources.py` (~493 tok, medium) — # Copyright 2026 STARGA, Inc.
