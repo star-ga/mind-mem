@@ -53,6 +53,9 @@ def _load(path: str, label: str) -> dict[str, Any]:
         raise Unverified(f"{label} is not a trace file")
     if doc.get("schema") != SCHEMA:
         raise Unverified(f"{label} has schema {doc.get('schema')!r}, not {SCHEMA}")
+    problem = _shape_problem(doc)
+    if problem:
+        raise Unverified(f"{label} is not a trace file: {problem}")
     unknown = unknown_fields(doc)
     if unknown:
         raise Unverified(f"{label} has fields outside the document hash: {', '.join(unknown)}")
@@ -65,6 +68,55 @@ def _load(path: str, label: str) -> dict[str, Any]:
             if not e.get("truncated") and not _stored_matches(e):
                 raise Unverified(f"{label} {q.get('qid')} {e.get('stage')}: the stored list does not match its hash")
     return doc
+
+
+def _is_count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _texts(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def _stage_problem(where: str, e: Any) -> str | None:
+    if not isinstance(e, dict):
+        return f"{where} is {type(e).__name__}, not an object"
+    if e.get("stage") not in STAGES:
+        return f"{where} names no known stage"
+    ids: Any = e.get("ids")
+    scores: Any = e.get("scores")
+    count: Any = e.get("count")
+    truncated: Any = e.get("truncated")
+    if not _texts(ids) or not (scores is None or _texts(scores)):
+        return f"{where} holds ids or scores that are not lists of text"
+    if not _is_count(count) or not isinstance(truncated, bool):
+        return f"{where} holds a count that is not a whole number of 0 or more, or a truncated flag that is not true or false"
+    if scores is not None and len(scores) != len(ids):
+        return f"{where} holds {len(scores)} scores for {len(ids)} ids"
+    if truncated != (count > STORED_CAP) or len(ids) != min(count, STORED_CAP):
+        return f"{where} counts {count} items but stores {len(ids)} (truncated {truncated})"
+    return None
+
+
+def _shape_problem(doc: dict[str, Any]) -> str | None:
+    """Why *doc* is not shaped as a trace file, or None."""
+    for key in ("versions", "inputs"):
+        if key in doc and not isinstance(doc[key], dict):
+            return f"{key} is {type(doc[key]).__name__}, not an object"
+    probes = doc.get("probes", [])
+    if not isinstance(probes, list):
+        return "probes is not a list"
+    for n, q in enumerate(doc["queries"]):
+        if not isinstance(q, dict) or not isinstance(q.get("stages"), list):
+            return f"query {n + 1} is not an object with a list of stages"
+        for m, e in enumerate(q["stages"]):
+            problem = _stage_problem(f"query {n + 1} stage {m + 1}", e)
+            if problem:
+                return problem
+    for n, p in enumerate(probes):
+        if not isinstance(p, dict) or not _texts(p.get("bits")) or p.get("count") != len(p["bits"]):
+            return f"probe {n + 1} is not an object whose count is the length of its list of bits"
+    return None
 
 
 def _stored_matches(e: dict[str, Any]) -> bool:

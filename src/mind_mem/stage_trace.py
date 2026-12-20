@@ -270,6 +270,8 @@ def _field(value: Any) -> str:
         return "b1" if value else "b0"
     if isinstance(value, int):
         return f"i{value}"
+    if isinstance(value, float):
+        return f"f{value!r}"
     text = str(value).replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
     return f"s{text}"
 
