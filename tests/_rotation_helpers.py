@@ -45,6 +45,16 @@ _ROTATE = textwrap.dedent(
         return write
 
     os.replace = replace
+    if kind == "fsync":  # the fsync call numbered *after* raises, as a full disk does
+        real_fsync, calls = os.fsync, [0]
+
+        def fsync(fd):
+            calls[0] += 1
+            if calls[0] == after:
+                raise OSError(28, "No space left on device (injected)")
+            real_fsync(fd)
+
+        os.fsync = fsync
     encryption._write_key_material = hooked(encryption._write_key_material)
     try:
         from mind_mem import key_rotation
@@ -117,7 +127,8 @@ def _child(code: str, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def rotate(ws: Path, old: str, new: str, paths: list[str], point: str = "none", after: int = 0) -> subprocess.CompletedProcess[str]:
-    """Rotate in a child; with point "swap" it stops dead after that many phase-3 swaps, with "raise" the swap numbered *after* raises."""
+    """Rotate in a child; with point "swap" it stops dead after that many phase-3 swaps, with "raise" the swap numbered *after* raises,
+    with "fsync" the fsync call numbered *after* raises."""
     return _child(_ROTATE, str(ws), old, new, point, str(after), json.dumps(paths))
 
 

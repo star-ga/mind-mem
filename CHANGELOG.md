@@ -12,8 +12,11 @@ All notable changes to MIND-Mem are documented in this file.
   leaves each item readable with the old or the new passphrase, binds the new passphrase so a
   third one is refused, and a second run with the same new passphrase finishes it
   (`tests/test_sealed_rotation.py`, `tests/test_sealed_rotation_guard.py`,
-  `tests/test_rotation_review_fixes.py`). A line that a manager made before the rotation
-  appends after it is not covered yet: it opens under no passphrase. Graph entities
+  `tests/test_rotation_review_fixes.py`). A manager made before the rotation, in this process
+  or another, can no longer append to the record: under the record's lock the append checks
+  that the key it holds is the workspace's key now and refuses with nothing written, so the
+  file it was sealing stays plain (`tests/test_rotation_staging_and_stale_manager.py`). A
+  staging write that fails removes every staged file. Graph entities
   named only by a moved edge proposal now move with it at sealing
   (`tests/test_sealed_graph_entities.py`).
 - Sealed corpus files stay out of the recall index. The builder writes no row
