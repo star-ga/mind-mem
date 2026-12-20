@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1991 | **Est. tokens:** ~5,638,410
-**Generated:** 2026-12-20 01:12 UTC
+**Files:** 1992 | **Est. tokens:** ~5,641,876
+**Generated:** 2026-12-20 02:54 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 935 | ~2,619,915 |
+| `tests/` | 936 | ~2,623,381 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1467,6 +1467,7 @@
 - `test_bitemporal_edge_validity.py` (~2524 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_block_boundary_rule.py` (~1559 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_block_id_format.py` (~345 tok, medium) — Tests for block ID format validation."""
+- `test_block_id_prefix.py` (~1234 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_block_lineage.py` (~2303 tok, huge) — Tests for the v3.11.0 typed block-lineage graph (Pattern 3)."""
 - `test_block_maturity_group_h.py` (~4178 tok, huge) — Tests for Group H maturity metric — consolidation gate.
 - `test_block_metadata.py` (~945 tok, large) — Tests for A-MEM block metadata evolution."""
@@ -1859,7 +1860,7 @@
 - `test_model_project_backend.py` (~1703 tok, huge) — Regression tests for the model-project backend (roadmap v4.0.15).
 - `test_model_provenance.py` (~2391 tok, huge) — Tests for ``mind_mem.model_provenance`` — base_model allowlist."""
 - `test_model_signing.py` (~2301 tok, huge) — Tests for ``mind_mem.model_signing`` — Ed25519 manifest signing."""
-- `test_module_spawn_pin.py` (~3886 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_module_spawn_pin.py` (~5651 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_module_spawn.py` (~2451 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mrs_wiring.py` (~6750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_multi_file_recall.py` (~329 tok, medium) — Tests for recall across multiple files."""
@@ -2128,7 +2129,7 @@
 - `test_session_summarizer.py` (~3928 tok, huge) — Comprehensive tests for mind_mem/session_summarizer.py.
 - `test_session_summary_one_read.py` (~2591 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sharded_pg.py` (~4415 tok, huge) — v4.0 prep — sharded Postgres routing tests (mock underlying stores)."""
-- `test_shell_spawn_pin.py` (~2565 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_shell_spawn_pin.py` (~3032 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_shell_spawn.py` (~1922 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_silent_failure_regressions.py` (~3528 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_skeptical_query.py` (~194 tok, small) — Tests for skeptical query detection."""

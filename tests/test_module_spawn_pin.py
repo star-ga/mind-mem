@@ -9,14 +9,18 @@ This test parses every file of ``src/`` with ``ast``, resolves import aliases
 (``import os as o``, ``from os import execv``, ``from sys import executable``),
 and fails on:
 
-* a string that is ``-c`` or starts with ``-m``, or an argv list whose first
-  item names a Python interpreter, outside the helper,
-* an argv list that is not led by a plain command name and whose leading
-  flags hold a joined cluster with ``c`` or ``m`` (``-Bc``, ``-Em``,
-  ``-cimport mind_mem``) or a ``-`` (a script on stdin),
-* a command string (for ``shell=True``; also an f-string or a ``.format`` or
-  ``%`` template) where a Python interpreter or a placeholder is followed by
-  such a flag,
+* a string that is ``-c`` or starts with ``-m``, or an argv list led by a
+  Python interpreter (also a module constant that names one, and also after
+  a launcher such as ``env``, ``nice -n 5`` or ``uv run``), outside the helper,
+* a combined run flag (``-Bc``, ``-Em``) or a joined ``-c`` code
+  (``-cimport mind_mem``) anywhere in an argv list, a list of flags only that
+  holds ``-`` (``("-B", "-")``), and an interpreter flag ``-`` (a script on
+  stdin) after an interpreter that is not a plain command name; the scan
+  steps over the values of ``-X``, ``-W`` and ``-Q``, and it reads an argv
+  built with ``+`` or ``*`` (a literal list, or a module constant) as one list,
+* a command string (for ``shell=True``; also an f-string, a ``.format`` or
+  ``%`` template, or a ``+`` concatenation, as for ``shlex.split``) where a
+  Python interpreter or a placeholder is followed by such a flag,
 * a use of ``sys.executable`` or ``sys._base_executable`` (also through
   ``getattr``), or ``shutil.which`` of a Python interpreter,
 * a call of ``os.exec*``, ``os.spawn*``, ``os.posix_spawn*``, ``os.system``,
@@ -67,6 +71,15 @@ _PROCESS_POOL = ("concurrent.futures.ProcessPoolExecutor", "concurrent.futures.p
 _PYTHON_NAME = re.compile(r"(?:.*[/\\])?python[0-9.]*(?:\.exe)?\Z")
 #: A short-flag cluster of the interpreter that ends in ``-c`` or ``-m`` (its value may be joined: ``-cimport x``, ``-mmod``).
 _RUN_FLAG = re.compile(r"-[bBdEhiIOPqsSuvVx]*[cm]")
+#: A run flag that is no other tool's flag, so it is found anywhere: a combined cluster, or ``-c`` with joined code.
+_ANYWHERE_FLAG = re.compile(r"-[bBdEhiIOPqsSuvVx]+[cm]\S*|-[bBdEhiIOPqsSuvVx]*c\S*[\s;(]")
+#: Interpreter flags whose value is the next argv item.
+_VALUED_FLAGS = frozenset({"-X", "-W", "-Q", "--check-hash-based-pycs"})
+#: Commands that run the rest of their argv as a command (their own options are skipped).
+_LAUNCHERS = frozenset(
+    {"env", "nice", "ionice", "nohup", "timeout", "stdbuf", "setsid", "sudo", "doas", "chrt", "taskset", "time", "exec"}
+    | {"uv", "uvx", "pipx", "poetry", "pdm", "hatch", "rye", "conda", "xvfb-run"}
+)
 #: In a command string: an interpreter or a placeholder, its other flags, then a run flag; or an interpreter, then ``-`` (stdin).
 _FLAGS = r"(?:\s+-[A-Za-z]\S*(?:\s+[^\s-]\S*)?)*?\s+"
 _COMMAND = re.compile(
@@ -101,8 +114,45 @@ def _dotted(node: ast.AST, names: dict[str, str]) -> str:
     return ""
 
 
-def _is_python(node: ast.AST) -> bool:
+def _is_python(node: ast.AST, consts: dict[str, ast.AST] | None = None) -> bool:
+    """A string that names a Python interpreter, or a module constant that holds one."""
+    if isinstance(node, ast.Name) and consts and node.id in consts:
+        node = consts[node.id]
     return isinstance(node, ast.Constant) and isinstance(node.value, str) and bool(_PYTHON_NAME.match(node.value))
+
+
+def _str(node: ast.AST) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _constants(tree: ast.Module) -> dict[str, ast.AST]:
+    """Module-level ``NAME = <str, list or tuple literal>``: an interpreter name or an argv part kept in a constant."""
+    out: dict[str, ast.AST] = {}
+    for node in tree.body:
+        target, value = (node.targets[0], node.value) if isinstance(node, ast.Assign) and len(node.targets) == 1 else (None, None)
+        if isinstance(node, ast.AnnAssign):
+            target, value = node.target, node.value
+        if isinstance(target, ast.Name) and isinstance(value, (ast.Constant, ast.List, ast.Tuple)):
+            out[target.id] = value
+    return out
+
+
+def _elements(node: ast.AST, consts: dict[str, ast.AST]) -> list[ast.AST] | None:
+    """The items of an argv built from literal lists: ``[a, *B]``, ``[a] + [b]``, ``[a] * 1``; ``None`` for anything else."""
+    if isinstance(node, ast.Name) and isinstance(consts.get(node.id), (ast.List, ast.Tuple)):
+        node = consts[node.id]
+    if isinstance(node, (ast.List, ast.Tuple)):
+        items: list[ast.AST] = []
+        for elt in node.elts:
+            inner = _elements(elt.value, consts) if isinstance(elt, ast.Starred) else None
+            items.extend(inner if inner is not None else [elt])
+        return items
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _elements(node.left, consts), _elements(node.right, consts)
+        return None if left is None and right is None else [*(left or [node.left]), *(right or [node.right])]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+        return _elements(node.left, consts) or _elements(node.right, consts)
+    return None
 
 
 def _call_kind(node: ast.Call, names: dict[str, str]) -> str | None:
@@ -120,26 +170,60 @@ def _call_kind(node: ast.Call, names: dict[str, str]) -> str | None:
     return None
 
 
-def _argv_kind(node: ast.List | ast.Tuple) -> str | None:
-    """``run flag`` for ``[py, "-Bc", ...]``, ``[py, "-cimport x"]`` or ``[py, "-"]``: the leading flags of an argv list."""
-    first = node.elts[0]
-    if isinstance(first, ast.Constant) and not _is_python(first):
-        return None  # led by a plain command name (``git``, ``sh``): not an interpreter
-    for item in node.elts[1:]:
-        if not (isinstance(item, ast.Constant) and isinstance(item.value, str) and item.value.startswith("-")):
-            return None
-        flag = item.value
-        if flag == "-" or (_RUN_FLAG.match(flag) and flag != "-c" and not flag.startswith("-m")):
+def _interpreters(elts: list[ast.AST], consts: dict[str, ast.AST]) -> list[int]:
+    """The argv positions that can hold the interpreter: a Python name after any launcher prefix, or a value (a variable)."""
+    first = _str(elts[0])
+    if first is None or _is_python(elts[0], consts):
+        return [0]
+    if first.rsplit("/", 1)[-1] not in _LAUNCHERS:
+        return []  # led by a plain command name (``git``, ``sh``): not an interpreter
+    named = [i for i, item in enumerate(elts) if _is_python(item, consts)]
+    return named[:1] or [i for i, item in enumerate(elts) if _str(item) is None]
+
+
+def _stdin_or_run_flag(flags: list[ast.AST]) -> bool:
+    """The interpreter's own flags (the items after it): ``-``, or a joined or combined ``-c`` or ``-m``."""
+    skip = False
+    for item in flags:
+        flag = _str(item)
+        if skip:
+            skip = False
+            continue
+        if flag is None or not flag.startswith("-"):
+            return False  # the script or the first argument: the interpreter flags end here
+        if flag in _VALUED_FLAGS:
+            skip = True
+        elif flag == "-" or (_RUN_FLAG.match(flag) and flag != "-c" and not flag.startswith("-m")):
+            return True
+    return False
+
+
+def _argv_kind(elts: list[ast.AST], consts: dict[str, ast.AST]) -> str | None:
+    """``python argv``, or ``run flag`` for ``[py, "-Bc", ...]``, ``[py, "-X", "utf8", "-"]``, ``["env", "python3", "-"]``."""
+    if any((flag := _str(item)) is not None and _ANYWHERE_FLAG.fullmatch(flag) for item in elts):
+        return "run flag"
+    if all(_str(item) is not None and re.fullmatch(r"-[A-Za-z]?\S*", _str(item) or "") for item in elts) and any(
+        _str(item) == "-" for item in elts
+    ):
+        return "run flag"  # a list of interpreter flags only, kept for a later argv (``FLAGS = ("-B", "-")``)
+    for at in _interpreters(elts, consts):
+        if at and _is_python(elts[at], consts):
+            return "python argv"
+        if _stdin_or_run_flag(elts[at + 1 :]):
             return "run flag"
     return None
 
 
-def _template(node: ast.JoinedStr) -> str:
-    """The text of an f-string with ``{}`` for each value."""
-    return "".join(part.value if isinstance(part, ast.Constant) else "{}" for part in node.values)
+def _template(node: ast.AST) -> str:
+    """The text of an f-string or a ``+`` concatenation of strings, with ``{}`` for each value."""
+    if isinstance(node, ast.JoinedStr):
+        return "".join(part.value if isinstance(part, ast.Constant) else "{}" for part in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _template(node.left) + _template(node.right)
+    return _str(node) or "{}"
 
 
-def _node_kind(node: ast.AST, names: dict[str, str]) -> str | None:
+def _node_kind(node: ast.AST, names: dict[str, str], consts: dict[str, ast.AST]) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         if node.value == "-c":
             return "-c"
@@ -147,14 +231,14 @@ def _node_kind(node: ast.AST, names: dict[str, str]) -> str | None:
             return "-m"
         if _COMMAND.search(node.value):
             return "command string"
-    elif isinstance(node, ast.JoinedStr) and _COMMAND.search(_template(node)):
+    elif isinstance(node, (ast.JoinedStr, ast.BinOp)) and _COMMAND.search(_template(node)):
         return "command string"
     elif isinstance(node, (ast.Attribute, ast.Name)) and _dotted(node, names) in _EXECUTABLES:
         return "sys.executable"
-    elif isinstance(node, (ast.List, ast.Tuple)) and node.elts and _is_python(node.elts[0]):
+    elif isinstance(node, (ast.List, ast.Tuple)) and node.elts and _is_python(node.elts[0], consts):
         return "python argv"
-    elif isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) > 1:
-        return _argv_kind(node)
+    elif isinstance(node, (ast.List, ast.Tuple, ast.BinOp)) and (elts := _elements(node, consts)) and len(elts) > 1:
+        return _argv_kind(elts, consts)
     elif isinstance(node, ast.Call):
         return _call_kind(node, names)
     elif isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -171,7 +255,7 @@ def _node_kind(node: ast.AST, names: dict[str, str]) -> str | None:
 def scan(source: str) -> list[tuple[str, str, int]]:
     """Each spawn finding of *source* as ``(function, kind, line)``."""
     tree = ast.parse(source)
-    names = _aliases(tree)
+    names, consts = _aliases(tree), _constants(tree)
     found: list[tuple[str, str, int]] = []
     # A bare string statement (a docstring) is text for people: it runs nothing.
     docs = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
@@ -186,7 +270,7 @@ def scan(source: str) -> list[tuple[str, str, int]]:
             name = child.name if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else func
             if id(child) in docs:
                 continue
-            if (kind := _node_kind(child, names)) is not None:
+            if (kind := _node_kind(child, names, consts)) is not None:
                 found.append((func, kind, getattr(child, "lineno", 0)))
             elif isinstance(child, ast.Attribute) and _dotted(child, names).startswith(_PROCESS_POOL):
                 found.append((func, "ProcessPoolExecutor", child.lineno))
@@ -258,6 +342,22 @@ def test_the_helper_is_the_one_place_that_builds_the_command() -> None:
         'import subprocess\ndef go(py):\n    subprocess.run("%s -mmind_mem.x" % py, shell=True)\n',
         "from concurrent.futures.process import ProcessPoolExecutor\ndef go():\n    ProcessPoolExecutor()\n",
         "import concurrent.futures.process\ndef go():\n    concurrent.futures.process.ProcessPoolExecutor()\n",
+        # A launcher prefix, a valued flag before the run flag, an argv built from parts, a constant, a concatenation.
+        'import subprocess\ndef go():\n    subprocess.run(["/usr/bin/env", "python3", "-Bc", "import mind_mem"])\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py, "-X", "utf8", "-Bc", "import mind_mem"])\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py, "-W", "ignore", "-"], input="import mind_mem")\n',
+        'import subprocess\ndef go():\n    subprocess.run(["nice", "-n", "5", "python3", "-Em", "mind_mem.x"])\n',
+        'import subprocess\ndef go():\n    subprocess.run(["env", "python3", "-"], input="import mind_mem")\n',
+        'import subprocess\ndef go():\n    subprocess.run(["uv", "run", "python", "x.py"])\n',
+        'import subprocess\ndef go(py):\n    subprocess.run(["timeout", "9", py, "-"], input="import mind_mem")\n',
+        'import subprocess\ndef go(py):\n    subprocess.run(["nice", "-n", "5", py, "-X", "utf8", "-Q", "new", "-"], input="x")\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py] + ["-Bc", "import mind_mem"])\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py] * 1 + ["-"], input="import mind_mem")\n',
+        'import subprocess\ndef go(py):\n    subprocess.run([py, *["-B", "-"]], input="import mind_mem")\n',
+        'import subprocess\nFL = ("-B", "-")\ndef go(py):\n    subprocess.run([py, *FL], input="import mind_mem")\n',
+        'import subprocess\nPY = "python3"\ndef go():\n    subprocess.run([PY, "x.py"])\n',
+        "import subprocess, shlex\ndef go(py):\n    subprocess.run(shlex.split(py + \" -Bc 'import mind_mem'\"))\n",
+        'import subprocess\ndef go(py, code):\n    subprocess.run([py, "-B", "-c", code])\n',
     ],
 )
 def test_control_a_planted_direct_spawn_is_found(planted: str) -> None:
@@ -279,6 +379,11 @@ def test_control_a_planted_direct_spawn_is_found(planted: str) -> None:
         'def go(ns):\n    return f"# log\\n- namespace: {ns}\\n- producer: x\\n"\n',
         "def go(s):\n    return s.strip().lstrip(('-', '\u2013'))\n",
         "def go(p):\n    return [p + '-shm', p + '-checkpoint.json', '-c statement_timeout=5000']\n",
+        # Tuples of signs and suffixes, other tools' flags and stdin, a launcher of a plain command.
+        "def go(s):\n    return s.split('-')[0] in ('-', '_') or s in (' ', '-') or s.endswith(('-state.json', '-checkpoint.json'))\n",
+        "import subprocess\ndef go(d):\n    subprocess.run(['tar', '-czf', '-', d])\n",
+        "import subprocess\ndef go(d):\n    subprocess.run(['env', 'LC_ALL=C', 'sort', '-'], input=d)\n",
+        "def go(n):\n    return '-' * n + ' x'\n",
     ],
 )
 def test_control_code_with_no_spawn_is_clean(clean: str) -> None:

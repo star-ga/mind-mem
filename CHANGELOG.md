@@ -16,15 +16,22 @@ All notable changes to MIND-Mem are documented in this file.
   repository whose `mind-mem.json` turns auto-update on). The working
   directory is not changed. One helper, `mind_mem.module_spawn`, builds each
   such command, and `tests/test_module_spawn_pin.py` fails on each of these
-  forms outside it: an argv list led by a Python interpreter or by
-  `sys.executable`; a `-m` or `-c` flag, also joined or combined (`-mmod`,
-  `-Bc`, `-Em`, `-cimport x`); a script on stdin (`-`); a command string for
-  `shell=True` in which an interpreter, or a placeholder of an f-string, a
-  `.format` or a `%` template, comes before such a flag; and a call of
+  forms outside it: an argv list led by a Python interpreter (also a module
+  constant that names one, and also after a launcher such as `env`,
+  `nice -n 5` or `uv run`) or by `sys.executable`; a `-m` or `-c` flag, also
+  joined or combined (`-mmod`, `-Bc`, `-Em`, `-cimport x`), anywhere in an
+  argv; a script on stdin (`-`) after the interpreter, past the values of
+  `-X`, `-W` and `-Q`; an argv built with `+` or `*` from literal lists or a
+  module constant; a command string for `shell=True` or `shlex.split` in
+  which an interpreter, or a placeholder of an f-string, a `.format` or `%`
+  template or a `+` concatenation, comes before such a flag; and a call of
   `os.exec*`, `os.spawn*`, `os.system`, `os.popen` or
   `asyncio.create_subprocess_*`. It resolves import aliases, and it also fails
   on `multiprocessing`, `ProcessPoolExecutor` (also from
-  `concurrent.futures.process`) and `pty`, which `src` does not use.
+  `concurrent.futures.process`) and `pty`, which `src` does not use. It does
+  not find an argv built step by step (`append`, `+=`), a flag or an
+  interpreter name kept in a local variable or passed in as an argument
+  (`[py, *flags]`), or a script file run by an interpreter.
 - Each shell file that starts a Python child does the same: the `validate.sh`
   shim that each workspace holds, the session hooks, `bin/mm-run`, the
   installers, the Docker images, and the crontab lines that
@@ -37,9 +44,13 @@ All notable changes to MIND-Mem are documented in this file.
   it sits in a `mind_mem` package folder. Before, the copy in a workspace put
   the workspace on `PYTHONPATH` when no interpreter could import mind-mem, so
   a planted `<workspace>/mind_mem/` ran and could fake a passing validation.
-  `tests/test_shell_spawn_pin.py` (it also finds joined flags such as `-Bc`
-  and a call split by a backslash line continuation) and
-  `tests/test_shell_spawn.py` pin them.
+  `tests/test_shell_spawn_pin.py` (it also finds joined flags such as `-Bc`,
+  a call split by a backslash line continuation, any `$var` interpreter where
+  a command starts, a stdin script after `-X`, `-W` or `-Q` and their values,
+  and a `-c` whose code is a variable or calls `__import__`) and
+  `tests/test_shell_spawn.py` pin them. It does not find a script file run
+  by an interpreter, or a command that comes whole from a variable
+  (`exec "$@"`).
 - A field value can no longer add a field, a block or an end of block to the
   Markdown store. Each line break form that a read path splits on (`\r\n`,
   `\r`, `\v`, `\f`, `\x1c` to `\x1e`, `\x85`, `\u2028`, `\u2029`) becomes
@@ -60,11 +71,13 @@ All notable changes to MIND-Mem are documented in this file.
   the `insert_after_block`, `replace_range` and `supersede_decision` ops) uses
   the parser's header rule on the raw line, so an indented `  [<id>]` line or
   a `[<id>] text` line is text to all of them, as it is to the parser: a
-  delete of `<id>` no longer cuts another block. The
+  delete of `<id>` no longer cuts another block, and an id that is a prefix
+  of another id (`D-20260101-100`, `D-20260101-1000`) names only its own
+  block. The
   session summary escapes each value that comes from the transcript. A value
   with no such line, other than an empty list item, renders byte for byte as
   before (`tests/test_field_value_escape.py`,
-  `tests/test_block_boundary_rule.py`).
+  `tests/test_block_boundary_rule.py`, `tests/test_block_id_prefix.py`).
 
 ### Changed
 

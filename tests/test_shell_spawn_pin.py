@@ -10,7 +10,11 @@ crontab lines that ``cron_runner --install-cron`` prints. ``python -m``,
 ``sys.path``, so each such call needs ``-P`` right before ``-m``, ``-c`` or
 ``-``. A joined or combined flag (``-mmind_mem.x``, ``-Bc``, ``-Em``) needs a
 ``-P`` among the flags before it, and a backslash line continuation is joined
-before the scan. A ``-c`` whose code imports nothing but ``sys`` is exempt: ``sys`` is
+before the scan. The interpreter is a Python name, or any ``$var`` where a
+command starts (also after ``env``, ``nice -n 5`` or ``timeout 9``), and the
+scan steps over the values of ``-X``, ``-W`` and ``-Q``. A ``-c`` whose code is
+a variable, or calls ``__import__``, is a finding.
+A ``-c`` whose code imports nothing but ``sys`` is exempt: ``sys`` is
 built in and loaded before the code runs, and a version probe must also run
 on an interpreter that is too old to know ``-P``.
 
@@ -48,20 +52,27 @@ NO_RULE = {
 }
 
 _MODULES = re.compile(r"['\"]?(?:mind_mem\b|pip\b|venv\b|pytest\b|mypy\b|ensurepip\b)")
-_PYTHON = re.compile(r"""(?:^|[\s"'=(;|&`])(?:\S*/)?python[0-9.]*(?:\.exe)?["']?((?:\s+-[A-Za-z]+)*)\s+-(?=\s)""")
+#: One flag of the interpreter before its run flag: a short-flag cluster, or ``-X``, ``-W`` or ``-Q`` with its value.
+_PY_FLAGS = r"""(?:\s+(?:-[XWQ]\s*[^\s-]\S*|-[bBdEhiIOPqsSuvVx]+))"""
+#: The interpreter: a Python name anywhere, or any ``$var`` where a command starts (also after a launcher:
+#: ``env``, ``nice -n 5``, ``timeout 9``), so that ``find "$dir" -mmin 5`` is no interpreter call.
+_INTERPRETER = (
+    r"""(?:(?:^|[\s"'=(;|&`])(?:\S*/)?python[0-9.]*(?:\.exe)?"""
+    r"""|(?:^|[;&|(`{=!]|\b(?:if|then|do|else|while|until|exec|env|nohup|command|sudo|time)|\bnice(?:\s+-n)?(?:\s+-?\d+)?"""
+    r"""|\btimeout\s+\S+)\s*["']?\$\{?\w+\}?)["')]?"""
+)
+#: An interpreter, its flags, then ``-`` (a script on stdin).
+_PYTHON = re.compile(_INTERPRETER + r"""(""" + _PY_FLAGS + r"""*)\s+-(?=\s|$)""")
 _CALL = re.compile(r"""(?P<prev>\S+)\s+-(?P<flag>[mc])\s+(?P<arg>\S+)""")
 _IMPORT = re.compile(r"(?:^|;|\n)\s*(?:import\s+([\w., ]+)|from\s+([\w.]+)\s+import)")
 #: An interpreter, its other flags, then a JOINED run flag: ``-Bc``, ``-Em``, ``-mmind_mem.x``, ``-cimport x``.
-_JOINED = re.compile(
-    r"""(?:^|[\s"'=(;|&`])(?:(?:\S*/)?python[0-9.]*(?:\.exe)?["']?|"?\$\{?\w*(?:PY|PYTHON|cand)\w*\}?"?)"""
-    r"""(?P<flags>(?:\s+-[A-Za-z]\S*(?:\s+[^\s-]\S*)?)*?)\s+(?P<run>-(?P<lead>[bBdEhiIOPqsSuvVx]*)[cm]\S*)"""
-)
+_JOINED = re.compile(_INTERPRETER + r"""(?P<flags>""" + _PY_FLAGS + r"""*?)\s+(?P<run>-(?P<lead>[bBdEhiIOPqsSuvVx]*)[cm]\S*)""")
 _CONTINUATION = re.compile(r"\\\r?\n")
 
 
 def _is_interpreter(token: str) -> bool:
     token = token.strip("\"'")
-    return bool(re.fullmatch(r"(?:\S*/)?python[0-9.]*(?:\.exe)?|\$\{?\w*(?:PY|PYTHON|cand|1)\w*\}?", token))
+    return bool(re.fullmatch(r"(?:\S*/)?python[0-9.]*(?:\.exe)?|\$\{?\w+\}?", token))
 
 
 def _code_after(text: str, start: int) -> str:
@@ -75,7 +86,7 @@ def _imports(code: str) -> set[str]:
     mods: set[str] = set()
     for plain, source in _IMPORT.findall(code):
         mods.update(m.strip().split()[0].split(".")[0] for m in plain.split(",") if m.strip()) if plain else mods.add(source.split(".")[0])
-    return mods
+    return mods | ({"__import__"} if "__import__" in code else set())
 
 
 def strays(text: str) -> list[str]:
@@ -96,8 +107,10 @@ def strays(text: str) -> list[str]:
                     found.append(line.strip())
                 elif flag == "c" and arg[:1] in "'\"" and _imports(_code_after(text, offset + m.start("arg"))) - {"sys"}:
                     found.append(line.strip())
+                elif flag == "c" and _is_interpreter(prev) and arg.lstrip("\"'").startswith("$"):
+                    found.append(line.strip())  # code in a variable: what it imports is not known here
             for m in _PYTHON.finditer(line):
-                if "-P" not in m.group(1).split():
+                if not any(re.fullmatch(r"-[A-Za-z]*P[A-Za-z]*", f) for f in m.group(1).split()):
                     found.append(line.strip())
             for m in _JOINED.finditer(line):
                 run, lead = m.group("run"), m.group("lead")
@@ -217,6 +230,16 @@ def test_the_pythonpath_rule_drops_every_empty_entry() -> None:
         "python3 -X utf8 -Bm mind_mem.x",
         "python3 \\\n  -m mind_mem.x",
         "python3 -B \\\n  -c 'import mind_mem'",
+        # Any variable as the interpreter, a valued flag before stdin, code that is not visible, a launcher.
+        '"$interp" -Bc "import mind_mem"',
+        "python3 -W ignore - <<'PY'\nimport mind_mem\nPY",
+        "\"$interp\" -W ignore -X utf8 - <<'PY'",
+        'nice -n 5 "$py" -X utf8 -Em mind_mem.x',
+        "env python3 - < x.py",
+        "if \"$cand\" -Bc 'import mind_mem'; then :; fi",
+        "python3 -c \"__import__('mind_mem')\"",
+        'python3 -c "$CODE"',
+        '$(command -v python3) -Bc "import mind_mem"',
     ],
 )
 def test_control_a_planted_call_without_safe_path_is_found(planted: str) -> None:
@@ -235,6 +258,11 @@ def test_control_a_planted_call_without_safe_path_is_found(planted: str) -> None
         "python3 -B -P -Em mind_mem.x",
         "python3 -P \\\n  -m mind_mem.x",
         "tar -czf out.tgz dir",
+        # A variable that is an argument, not the command.
+        'find "$dir" -mmin -5 -name x',
+        'grep -c "$pattern" file',
+        'cut -f2- "$f" - | sort',
+        "\"$interp\" -P -W ignore - <<'PY'",
     ],
 )
 def test_control_a_safe_or_unrelated_line_is_clean(clean: str) -> None:
