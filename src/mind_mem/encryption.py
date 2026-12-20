@@ -52,6 +52,7 @@ import struct
 import tempfile
 from typing import TYPE_CHECKING
 
+from . import key_check
 from .apply_restore_record import file_lock
 from .file_share import open_bytes, replace_file
 from .mind_filelock import FileLock
@@ -443,17 +444,17 @@ class EncryptionManager:
         except OSError:  # nosec B110 — best-effort on filesystems w/o chmod
             pass
 
+        self._minted = False
         self._salt = self._get_or_create_salt()
         self._passphrase = passphrase
         self._key = _pbkdf2(passphrase, self._salt)
-
-        # Derive separate keys for encryption and MAC
-        self._enc_key = hmac.new(self._key, b"encrypt", hashlib.sha256).digest()
+        self._enc_key = hmac.new(self._key, b"encrypt", hashlib.sha256).digest()  # separate keys for encryption and MAC
         self._mac_key = hmac.new(self._key, b"authenticate", hashlib.sha256).digest()
+        if self._minted:  # a new salt gets the check value of this key
+            key_check.write(self._keys_dir, self._salt, self._mac_key)
 
-        # Opt-in KMS envelope provider. ``None`` — the default, and the only
-        # value a stock install ever sees — leaves every byte of the path
-        # below untouched.
+        # Opt-in KMS envelope provider. ``None`` — the default, and the only value a stock
+        # install ever sees — leaves every byte of the path below untouched.
         self._kms: _KmsEnvelopeCipher | None = _kms_envelope_cipher(self._keys_dir)
 
     def _get_or_create_salt(self) -> bytes:
@@ -493,6 +494,7 @@ class EncryptionManager:
 
             salt = os.urandom(_SALT_SIZE)
             _write_key_material(salt_path, salt)
+            self._minted = True
             _log.info("encryption_salt_created")
             return salt
 
@@ -602,18 +604,16 @@ class EncryptionManager:
             with open(resolved, "rb") as f:
                 plaintext = f.read()
 
-            # Nothing to do for empty files. Encrypting an empty
-            # plaintext would write a header-only ciphertext whose
-            # magic bytes mask the file as "already encrypted" on
-            # the next call — permanently losing the ability to
-            # reach the original zero-byte state.
+            # Nothing to do for empty files. Encrypting an empty plaintext would write a header-only
+            # ciphertext whose magic bytes mask the file as "already encrypted" on the next call —
+            # permanently losing the ability to reach the original zero-byte state.
             if not plaintext:
                 return
 
             # Skip if already encrypted, in EITHER record format.
             if has_magic(plaintext):
                 return
-
+            key_check.refuse(self)  # under the file's lock: only the workspace's key seals
             _replace_corpus_file(resolved, self.encrypt(plaintext))
 
         _log.info("file_encrypted", path=file_path)

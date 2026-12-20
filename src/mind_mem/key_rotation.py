@@ -15,7 +15,8 @@ The order on disk:
 2. Keep the outgoing salt in ``salt.previous`` and write the incoming salt, with
    a check value of the new passphrase, to the pending key file ``salt.next``.
 3. Swap each staged file in, in sorted path order.
-4. Write ``salt``, then remove ``salt.next`` and ``salt.previous``.
+4. Write the check value of the incoming key (``salt.check``), then ``salt``,
+   then remove ``salt.next`` and ``salt.previous``.
 
 A stop at any step leaves each file open under the old or the new passphrase:
 the manager falls back to ``salt.previous`` and to ``salt.next``. Running the
@@ -30,8 +31,9 @@ The files of sealed lines are locked from the first read to the last swap and
 until the manager holds the new key, so a line that the rotating manager
 appends in that window is sealed under the key the rotation leaves. A manager
 made before the rotation, in this process or another, still holds the outgoing
-key: an append checks under the same lock that the key it holds is the
-workspace's key now, and refuses, so it seals no line under the outgoing key.
+key: an append checks under the same lock that its salt is the salt on disk
+and that its key gives the stored check value (:mod:`mind_mem.key_check`), and
+refuses, so it seals no line under the outgoing key.
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ import hmac
 import os
 from typing import TYPE_CHECKING
 
+from . import key_check
 from .encryption import (
     _SALT_SIZE,
     _derive_pair,
@@ -237,8 +240,9 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
                 with lock:
                     replace_file(temps[path], path)
                 swapped += 1
-            # Phase 4: the new salt, then the pending and the outgoing salt go.
+            # Phase 4: the check value of the new key, the new salt, then the pending and the outgoing salt go.
             if salt != em._salt:
+                key_check.write(keys_dir, salt, keys[0])
                 _write_key_material(os.path.join(keys_dir, "salt"), salt)
             _discard_previous_salt(keys_dir, _PENDING)
             _discard_previous_salt(keys_dir)
