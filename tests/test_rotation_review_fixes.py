@@ -115,8 +115,12 @@ def test_a_failure_after_a_swap_says_to_run_again_and_a_second_run_finishes(tmp_
 
 
 def test_a_line_that_matches_its_digest_but_opens_under_no_key_stops_the_rotation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import key_check
+
     ws, corpus = _sealed(tmp_path, monkeypatch)
-    _append(str(ws), RECORD_REL, "decisions/OTHER.md", {"edges": [(1, {"subject": "x"})]}, EncryptionManager(str(ws), THIRD_PASSPHRASE))
+    with monkeypatch.context() as planted:  # a line that an earlier release or another tool wrote under a foreign key
+        planted.setattr(key_check, "problem", lambda em: None)
+        _append(str(ws), RECORD_REL, "decisions/OTHER.md", {"edges": [(1, {"subject": "x"})]}, EncryptionManager(str(ws), THIRD_PASSPHRASE))
     before = data_tree(ws)
     _refused(rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus), "line 2 of memory/graph_sealed_rows.jsonl opens under neither")
     assert data_tree(ws) == before

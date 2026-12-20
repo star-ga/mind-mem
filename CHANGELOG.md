@@ -12,11 +12,19 @@ All notable changes to MIND-Mem are documented in this file.
   leaves each item readable with the old or the new passphrase, binds the new passphrase so a
   third one is refused, and a second run with the same new passphrase finishes it
   (`tests/test_sealed_rotation.py`, `tests/test_sealed_rotation_guard.py`,
-  `tests/test_rotation_review_fixes.py`). A manager made before the rotation, in this process
-  or another, can no longer append to the record: under the record's lock the append checks
-  that the key it holds is the workspace's key now and refuses with nothing written, so the
-  file it was sealing stays plain (`tests/test_rotation_staging_and_stale_manager.py`). A
-  staging write that fails removes every staged file. Graph entities
+  `tests/test_rotation_review_fixes.py`). A workspace now keeps a check value of its key
+  beside the salt (`.mind-mem-keys/salt.check`): a new salt gets it when it is made, and a
+  rotation writes the incoming one just before the incoming salt. Before a file is sealed
+  and, under the record's lock, before a line is appended to the record, the manager's salt
+  must be the salt on disk and its key must give the stored check value. A manager made
+  before a rotation, in this process or another, one made after it with the outgoing
+  passphrase, and one with any other passphrase are refused with nothing written, so the
+  file stays plain and the record unchanged; this covers `encrypt_workspace`, the sealing
+  pass and each write of the encrypted block store. A workspace whose salt was made before
+  the check value existed has none until its next rotation, and there only the salt is
+  compared (`tests/test_rotation_staging_and_stale_manager.py`,
+  `tests/test_rotation_key_check.py`). A staging write that fails, or that a Ctrl-C stops,
+  removes every staged file and reports its own cause. Graph entities
   named only by a moved edge proposal now move with it at sealing
   (`tests/test_sealed_graph_entities.py`).
 - Sealed corpus files stay out of the recall index. The builder writes no row

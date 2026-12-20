@@ -16,7 +16,7 @@ THIRD_PASSPHRASE = "a-third-passphrase-never-used"
 
 _ROTATE = textwrap.dedent(
     """
-    import json, os, sys
+    import builtins, json, os, sys, time
     from mind_mem import encryption
     ws, old, new, point, after = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
     paths = json.loads(sys.argv[6])
@@ -42,19 +42,35 @@ _ROTATE = textwrap.dedent(
             real(path, data)
             if kind == "key-after" and str(path).endswith(suffix):
                 os._exit(17)
+            if kind == "key-pause" and str(path).endswith(suffix):  # holds the rotation open for *after* seconds
+                open(os.environ["ROTATE_READY"], "w").close()
+                time.sleep(after)
         return write
 
     os.replace = replace
-    if kind == "fsync":  # the fsync call numbered *after* raises, as a full disk does
+    if kind in ("fsync", "fsync-interrupt"):  # the fsync call numbered *after* fails, as a full disk or a Ctrl-C does
         real_fsync, calls = os.fsync, [0]
 
         def fsync(fd):
             calls[0] += 1
             if calls[0] == after:
+                if kind == "fsync-interrupt":
+                    raise KeyboardInterrupt
                 raise OSError(28, "No space left on device (injected)")
             real_fsync(fd)
 
         os.fsync = fsync
+    if kind == "deny-staging":  # the staging file numbered *after* cannot be created
+        real_open, made = builtins.open, [0]
+
+        def deny(file, *args, **kwargs):
+            if str(file).endswith(".rotate.tmp"):
+                made[0] += 1
+                if made[0] == after:
+                    raise PermissionError(13, "Permission denied (injected)", str(file))
+            return real_open(file, *args, **kwargs)
+
+        builtins.open = deny
     encryption._write_key_material = hooked(encryption._write_key_material)
     try:
         from mind_mem import key_rotation
@@ -130,6 +146,15 @@ def rotate(ws: Path, old: str, new: str, paths: list[str], point: str = "none", 
     """Rotate in a child; with point "swap" it stops dead after that many phase-3 swaps, with "raise" the swap numbered *after* raises,
     with "fsync" the fsync call numbered *after* raises."""
     return _child(_ROTATE, str(ws), old, new, point, str(after), json.dumps(paths))
+
+
+def rotate_in_background(ws: Path, old: str, new: str, paths: list[str], point: str, after: int, ready: Path) -> subprocess.Popen[str]:
+    """Rotate in a child that runs on while the caller acts; with point "key-pause:<name>" it writes *ready* once it has
+    written that key file and holds the rotation open for *after* seconds."""
+    env = dict(os.environ, ROTATE_READY=str(ready))
+    env["PYTHONPATH"] = os.pathsep.join([str(Path(__file__).resolve().parents[1] / "src"), env.get("PYTHONPATH", "")])
+    args = [sys.executable, "-c", _ROTATE, str(ws), old, new, point, str(after), json.dumps(paths)]
+    return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env)
 
 
 def open_all(ws: Path, passphrase: str, paths: list[str]) -> dict[str, str | None]:

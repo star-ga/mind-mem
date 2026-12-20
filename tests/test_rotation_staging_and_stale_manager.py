@@ -137,8 +137,9 @@ record, salt, ready = sys.argv[2], sys.argv[3], sys.argv[4]
 with FileLock(record):
     open(ready, "w").close()
     time.sleep(1.5)
-    with open(salt, "wb") as fh:  # what a rotation's last phase does while it holds the lock
-        fh.write(os.urandom(len(open(salt, "rb").read())))
+    size = len(open(salt, "rb").read())
+    with open(salt, "wb") as fh:  # what a rotation's last phase does while it holds the lock: a new salt
+        fh.write(os.urandom(size))
 """
 
 

@@ -286,9 +286,10 @@ class TestSaltIntegrity:
         salt_path = self._salt_path(workspace)
 
         assert os.path.getsize(salt_path) == _SALT_SIZE
-        assert os.listdir(keys_dir) == ["salt"]
+        assert sorted(os.listdir(keys_dir)) == ["salt", "salt.check"]  # the salt and its key check value, no temp file
         if os.name == "posix":
             assert stat.S_IMODE(os.stat(salt_path).st_mode) == 0o600
+            assert stat.S_IMODE(os.stat(salt_path + ".check").st_mode) == 0o600
 
     def test_rotated_salt_is_owner_only(self, workspace):
         mgr = EncryptionManager(workspace, "old-passphrase-12345")

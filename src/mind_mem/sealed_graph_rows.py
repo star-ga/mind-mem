@@ -142,16 +142,12 @@ def _counts(moved: dict[str, list[Any]]) -> dict[str, int]:
 
 
 def _refuse_outgoing_key(em: Any) -> None:
-    """Raise when *em* holds a key that a rotation has since replaced (its salt is not the salt on disk)."""
-    try:
-        with open(os.path.join(em._keys_dir, "salt"), "rb") as fh:
-            current = fh.read()
-    except OSError as exc:
-        raise SealedRecordError(f"the workspace key cannot be read ({type(exc).__name__}); nothing was sealed") from exc
-    if current != em._salt:
-        raise SealedRecordError(
-            "the passphrase was rotated after this manager was made: open the workspace again with the new passphrase; nothing was sealed"
-        )
+    """Raise when *em* does not hold the workspace's key now: its salt or its check value is not the workspace's."""
+    from .key_check import problem
+
+    message = problem(em)
+    if message is not None:
+        raise SealedRecordError(message)
 
 
 def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tuple[int, dict[str, Any]]]], em: Any) -> None:
@@ -159,8 +155,8 @@ def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tup
 
     The rows are sealed under the file's lock, which a passphrase rotation holds
     from its first read to its last swap. *em* seals with the key it holds, so
-    under that lock the salt it was made with must be the workspace's salt now:
-    a manager made before a rotation is refused, and nothing is written.
+    under that lock its salt and its key check value must be the workspace's
+    now: any other manager is refused, and nothing is written.
     """
     from .mind_filelock import FileLock
 
