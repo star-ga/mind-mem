@@ -38,9 +38,14 @@ All notable changes to MIND-Mem are documented in this file.
   the vector leg, differing inputs or library versions, a file edited after its
   run (two hashes, each over a line manifest and never over JSON bytes: the
   stage manifest, and every other field with the host fields; a field that
-  neither covers is refused), a file that does not match the one schema of
-  every field and type, checked before any field is used (including a count
-  that is not a whole number or that its stored list does not bear out),
+  neither covers is refused), a file larger than 256 MiB or nested deeper
+  than 32 levels (refused before it is parsed), a file that does not parse
+  (an integer past the parser's digit limit included), a file that does not
+  match the one schema of every field and type at every position, checked
+  before any field is used (the four library versions python, numpy, sqlite
+  and libc are required; a count that is not a whole number or that its
+  stored list does not bear out, and a truncated flag that is not true or
+  false, are refused),
   zero compared ranked items (the normalise tokens
   are not items), one path given twice, or an arch that `--expect-arch`
   does not name). With no trace running, each stage hook reads

@@ -29,15 +29,15 @@ and supersession run between the two.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import struct
 from typing import Any
 
+from . import stage_trace_schema
 from .stage_trace import INPUT_KEYS, SCHEMA, STAGES, STORED_CAP, document_sha256, file_sha256, unknown_fields
-from .stage_trace_schema import shape_problem
+from .stage_trace_schema import VERSION_KEYS, shape_problem
 
-_VERSION_KEYS = ("python", "numpy", "sqlite", "libc")
+_VERSION_KEYS = VERSION_KEYS
 
 
 class Unverified(Exception):
@@ -46,10 +46,9 @@ class Unverified(Exception):
 
 def _load(path: str, label: str) -> dict[str, Any]:
     try:
-        with open(path, encoding="utf-8") as fh:
-            doc: dict[str, Any] = json.load(fh)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise Unverified(f"{label} is not a readable trace file ({type(exc).__name__})") from exc
+        doc: dict[str, Any] = stage_trace_schema.read_document(path)
+    except stage_trace_schema.FileProblem as exc:
+        raise Unverified(f"{label} {exc}") from exc
     problem = shape_problem(doc)
     if problem:
         raise Unverified(f"{label} is not a trace file: {problem}")

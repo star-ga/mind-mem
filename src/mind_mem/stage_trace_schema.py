@@ -14,12 +14,56 @@ must count its bits.
 
 from __future__ import annotations
 
+import json
+import os
+import re
 from collections.abc import Callable
 from typing import Any
 
 from .stage_trace import INPUT_KEYS, STAGES, STORED_CAP
 
 Rule = tuple[str, Callable[[Any], bool]]
+
+#: The library versions every trace file names (the diff compares them on a pair of reference files).
+VERSION_KEYS = ("python", "numpy", "sqlite", "libc")
+#: A trace file larger than this, or nested deeper, is unverified before it is parsed.
+MAX_FILE_BYTES = 256 * 1024 * 1024
+MAX_DEPTH = 32
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+_BRACKET = re.compile(r"[\[\]{}]")
+
+
+class FileProblem(Exception):
+    """The file cannot be read as a trace document; the message is the reason."""
+
+
+def read_document(path: str) -> Any:
+    """Parse *path* as JSON after its size and nesting depth are within the caps.
+
+    Every way a parse can fail (bad bytes, bad JSON, an integer past the
+    interpreter's digit limit, recursion) raises :class:`FileProblem`, so a
+    hostile file is unverified with a reason and never a crash.
+    """
+    try:
+        size = os.path.getsize(path)
+        if size > MAX_FILE_BYTES:
+            raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes ({size})")
+        with open(path, "rb") as fh:
+            text = fh.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise FileProblem(f"is not a readable trace file ({type(exc).__name__})") from exc
+    depth = deepest = 0
+    for mark in _BRACKET.finditer(_STRING.sub('""', text)):
+        depth += 1 if mark.group() in "[{" else -1
+        if depth > deepest:
+            deepest = depth
+            if deepest > MAX_DEPTH:
+                raise FileProblem(f"has nesting deeper than {MAX_DEPTH}")
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
+        raise FileProblem(f"is not a readable trace file ({type(exc).__name__})") from exc
+
 
 TEXT: Rule = ("text", lambda v: isinstance(v, str))
 TEXT_OR_NONE: Rule = ("text or none", lambda v: v is None or isinstance(v, str))
@@ -94,6 +138,9 @@ def shape_problem(doc: Any) -> str | None:
     problem = _fields_problem("the inputs", doc["inputs"], INPUT)
     if problem:
         return problem
+    for key in VERSION_KEYS:
+        if key not in doc["versions"]:
+            return f"the versions have no {key}"
     for key, version in doc["versions"].items():
         if not isinstance(version, str):
             return f"the versions: {key} is not text"
@@ -114,4 +161,4 @@ def shape_problem(doc: Any) -> str | None:
     return None
 
 
-__all__ = ["DOCUMENT", "INPUT", "PROBE", "QUERY", "STAGE", "shape_problem"]
+__all__ = ["DOCUMENT", "INPUT", "PROBE", "QUERY", "STAGE", "VERSION_KEYS", "FileProblem", "read_document", "shape_problem"]

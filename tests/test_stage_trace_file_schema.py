@@ -50,6 +50,7 @@ def _pair(traced: dict, doc: dict, tmp_path: Path) -> tuple[int, list[str]]:
 def _at(doc: dict, level: str) -> dict:
     return {
         "doc": doc,
+        "versions": doc["versions"],
         "inputs": doc["inputs"],
         "query": doc["queries"][0],
         "stage": doc["queries"][0]["stages"][1],
@@ -71,6 +72,10 @@ WRONG: list[tuple[str, str, Any]] = [
     ("doc", "probes", None),
     ("doc", "file_sha256", 7),
     ("doc", "document_sha256", 7),
+    ("versions", "python", 7),
+    ("versions", "numpy", None),
+    ("versions", "sqlite", ["3"]),
+    ("versions", "libc", 3.0),
     ("inputs", "corpus_sha256", 7),
     ("inputs", "query_set_sha256", ["x"]),
     ("inputs", "config_sha256", 7),
@@ -89,6 +94,8 @@ WRONG: list[tuple[str, str, Any]] = [
     ("stage", "ids", [5, 6]),
     ("stage", "scores", [1.0, 2.0]),
     ("stage", "truncated", "no"),
+    ("stage", "truncated", 0),
+    ("stage", "truncated", 1),
     ("stage", "order_sha256", None),
     ("stage", "score_sha256", 7),
     ("probe", "probe", ["x"]),
@@ -167,3 +174,61 @@ def test_a_true_or_false_count_exits_2(traced: dict, tmp_path: Path, ids: list[s
     _reseal(doc)
     code, lines = _pair(traced, doc, tmp_path)
     assert code == 2 and lines[0].startswith("unverified: B is not a trace file:"), lines
+
+
+#: A wrong value at a later position: the schema checks every query, stage and probe.
+POSITIONS: list[tuple[str, Any]] = [
+    ("query 2", lambda doc: doc["queries"][1].__setitem__("qid", ["x"])),
+    ("query 10", lambda doc: doc["queries"][9]["stages"][1].__setitem__("count", doc["queries"][9]["stages"][1]["count"] + 1)),
+    ("stage 7", lambda doc: doc["queries"][0]["stages"][6].__setitem__("count", doc["queries"][0]["stages"][6]["count"] + 1)),
+    ("stage 8", lambda doc: doc["queries"][0]["stages"][7].__setitem__("stage", ["final"])),
+    ("probe 2", lambda doc: doc["probes"].append({**doc["probes"][0], "probe": ["x"]})),
+]
+
+
+@pytest.mark.parametrize(("where", "edit"), POSITIONS, ids=[w for w, _e in POSITIONS])
+def test_a_wrong_value_at_a_later_position_exits_2(traced: dict, tmp_path: Path, where: str, edit: Any) -> None:
+    doc = _copy(traced)
+    edit(doc)
+    _reseal(doc)
+    code, lines = _pair(traced, doc, tmp_path)
+    assert code == 2 and lines[0].startswith("unverified: B is not a trace file:"), lines
+
+
+def _write_pair(traced: dict, tmp_path: Path, text: str) -> tuple[int, list[str]]:
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text(json.dumps(traced), encoding="utf-8")
+    b.write_text(text, encoding="utf-8")
+    return diff(a, b)
+
+
+def test_an_integer_too_long_to_parse_exits_2(traced: dict, tmp_path: Path) -> None:
+    text = json.dumps(traced).replace('"count": ', '"count": ' + "9" * 5000 + ', "x": ', 1)
+    code, lines = _write_pair(traced, tmp_path, text)
+    assert code == 2 and lines[0].startswith("unverified: B is not a readable trace file"), lines
+
+
+def test_a_nesting_too_deep_exits_2_before_parsing(traced: dict, tmp_path: Path) -> None:
+    code, lines = _write_pair(traced, tmp_path, "[" * 200000 + "]" * 200000)
+    assert code == 2 and "nesting deeper than" in lines[0], lines
+
+
+def test_a_file_too_large_exits_2_before_reading(traced: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import stage_trace_schema
+
+    text = json.dumps(traced)
+    monkeypatch.setattr(stage_trace_schema, "MAX_FILE_BYTES", len(text.encode("utf-8")) - 1)
+    code, lines = _write_pair(traced, tmp_path, text)
+    assert code == 2 and "larger than" in lines[0], lines
+
+
+def test_a_pair_without_the_four_version_keys_exits_2(traced: dict, tmp_path: Path) -> None:
+    a, b = _copy(traced), _copy(traced)
+    for doc in (a, b):
+        doc["versions"] = {}
+        _reseal(doc)
+    pa, pb = tmp_path / "a.json", tmp_path / "b.json"
+    pa.write_text(json.dumps(a), encoding="utf-8")
+    pb.write_text(json.dumps(b), encoding="utf-8")
+    code, lines = diff(pa, pb)
+    assert code == 2 and lines[0].startswith("unverified: A is not a trace file: the versions have no"), lines
