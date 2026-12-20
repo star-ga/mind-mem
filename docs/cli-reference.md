@@ -699,7 +699,8 @@ Walk a Markdown vault and print all parsed blocks as JSON.
 ### `mm vault write <vault_root> <relative_path>`
 
 Write a block to a vault file. A target in a directory that a workspace's store
-owns is refused with one `ERROR:` line and exit code 1, and nothing is written.
+owns, or directly in the root folder of a workspace, is refused with one `ERROR:`
+line and exit code 1, and nothing is written. A note goes in a folder of the vault.
 
 ---
 

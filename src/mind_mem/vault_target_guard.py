@@ -10,10 +10,12 @@ also the workspace that the calling door serves, with or without that file.
 A folder above the target that only mirrors the store's folder names
 (``decisions/``, ``tasks/``) is a vault, not a workspace, and is written.
 
-Store state is derived from the corpus registry, never from a second list:
-the first path segment under the workspace, compared case-folded, is a corpus,
-backup or snapshot directory, or starts with ``.mind-mem``; or the path is the
-configuration file; or the path resolves to a ledger of record.
+The root folder of a workspace is closed: a target directly in it is refused
+whatever its name, so a root file that the code writes under a new name needs
+no edit here. Below the root, store state is derived from the corpus registry,
+never from a second list: the first path segment, compared case-folded, is a
+corpus, backup or snapshot directory, or starts with ``.mind-mem``; or the
+path resolves to a ledger of record. A note goes in a folder of the vault.
 
 Known limit: a workspace with no configuration file that the door does not
 serve is not seen here. The index build is the guard of that case.
@@ -60,9 +62,9 @@ def store_state_cause(workspace: str, rel_path: str) -> Optional[str]:
     parts = [p for p in rel_path.replace("\\", "/").split("/") if p]
     if not parts:
         return None
+    if len(parts) == 1:
+        return "the root folder"
     first = parts[0].casefold()
-    if len(parts) == 1 and first == CONFIG_FILE:
-        return "the workspace configuration file"
     if first.startswith(STATE_PREFIX):
         return f"the store state folder {parts[0]!r}"
     if first in STORE_ROOTS:

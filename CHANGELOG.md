@@ -124,9 +124,11 @@ All notable changes to MIND-Mem are documented in this file.
 - A vault write never changes a file of a workspace's store. `mm vault write`
   and the MCP tool `vault_sync` refuse a target in a directory that a
   workspace's store owns (the corpus, memory, namespace, snapshot and
-  maintenance folders, every `.mind-mem*` state folder, the configuration file
-  and any path that resolves to a ledger of record) and write nothing: no file,
-  no folder, no temporary file. A workspace is each folder above the target
+  maintenance folders, every `.mind-mem*` state folder and any path that
+  resolves to a ledger of record) or directly in the root folder of a
+  workspace, whatever the file's name, and write nothing: no file, no folder,
+  no temporary file. A note goes in a folder of the vault: a root file that
+  the code writes under a new name is refused with no change of the check. A workspace is each folder above the target
   that holds `mind-mem.json`, and also the workspace the door serves, with or
   without that file. The store set comes from the corpus registry. The refusal
   names the caller's relative path and the cause, never the host path; the CLI
