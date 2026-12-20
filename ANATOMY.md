@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2063 | **Est. tokens:** ~5,717,417
-**Generated:** 2026-12-20 04:28 UTC
+**Files:** 2064 | **Est. tokens:** ~5,717,818
+**Generated:** 2026-12-20 04:34 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1006 | ~2,691,237 |
+| `tests/` | 1007 | ~2,691,638 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2231,6 +2231,7 @@
 - `test_stdio_unbound_notice.py` (~1594 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stdio_unbound_reach.py` (~3248 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stdio_unbound_transport.py` (~1591 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_still_live_namespace_names.py` (~401 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_stopwords.py` (~247 tok, medium) — Tests for stopword handling."""
 - `test_storage_factory.py` (~3280 tok, huge) — Tests for mind_mem.storage.get_block_store factory (v3.2.0)."""
 - `test_store_approver_argument.py` (~2108 tok, huge) — Each store-level approval function checks the approver its caller names, in both directions.
