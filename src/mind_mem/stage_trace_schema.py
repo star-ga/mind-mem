@@ -1,0 +1,117 @@
+# Copyright 2026 STARGA, Inc.
+"""The shape of a stage trace file: every field, its type, and how the fields agree.
+
+``mm trace-diff`` checks a file against this schema before it uses any field,
+so a file that parses as JSON but holds a wrong type anywhere is unverified
+with a reason (exit 2) and never a crash, which would exit 1, the code of a
+difference. Each field of a document, an input, a query, a stage and a probe is
+required and typed here; ``document_sha256`` may be missing, and the hash check
+then names it. Beyond the types, a stage must count what it stores (a stage
+past :data:`~mind_mem.stage_trace.STORED_CAP` items stores exactly the cap and
+says it is truncated), hold one score per id when it holds scores, and a probe
+must count its bits.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from .stage_trace import INPUT_KEYS, STAGES, STORED_CAP
+
+Rule = tuple[str, Callable[[Any], bool]]
+
+TEXT: Rule = ("text", lambda v: isinstance(v, str))
+TEXT_OR_NONE: Rule = ("text or none", lambda v: v is None or isinstance(v, str))
+COUNT: Rule = ("a whole number of 0 or more", lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0)
+FLAG: Rule = ("true or false", lambda v: isinstance(v, bool))
+LIST: Rule = ("a list", lambda v: isinstance(v, list))
+OBJECT: Rule = ("an object", lambda v: isinstance(v, dict))
+TEXTS: Rule = ("a list of text", lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v))
+TEXTS_OR_NONE: Rule = ("a list of text or none", lambda v: v is None or TEXTS[1](v))
+STAGE_NAME: Rule = ("a known stage name", lambda v: isinstance(v, str) and v in STAGES)
+
+DOCUMENT: dict[str, Rule] = {
+    "schema": TEXT,
+    "path": TEXT,
+    "arch": TEXT,
+    "lexical": TEXT_OR_NONE,
+    "package_version": TEXT,
+    "versions": OBJECT,
+    "inputs": OBJECT,
+    "queries": LIST,
+    "probes": LIST,
+    "file_sha256": TEXT,
+}
+INPUT: dict[str, Rule] = dict.fromkeys(INPUT_KEYS, TEXT_OR_NONE)
+QUERY: dict[str, Rule] = {
+    "qid": TEXT,
+    "query_sha256": TEXT,
+    "status": TEXT,
+    "reason": TEXT_OR_NONE,
+    "lexical": TEXT_OR_NONE,
+    "stages": LIST,
+}
+STAGE: dict[str, Rule] = {
+    "stage": STAGE_NAME,
+    "count": COUNT,
+    "ids": TEXTS,
+    "scores": TEXTS_OR_NONE,
+    "truncated": FLAG,
+    "order_sha256": TEXT,
+    "score_sha256": TEXT,
+}
+PROBE: dict[str, Rule] = {"probe": TEXT, "domain": TEXT, "count": COUNT, "bits": TEXTS, "sha256": TEXT}
+
+
+def _fields_problem(where: str, value: Any, schema: dict[str, Rule]) -> str | None:
+    if not isinstance(value, dict):
+        return f"{where} is {type(value).__name__}, not an object"
+    for key, (what, ok) in schema.items():
+        if key not in value:
+            return f"{where} has no {key}"
+        if not ok(value[key]):
+            return f"{where}: {key} is not {what}"
+    return None
+
+
+def _stage_agrees(where: str, e: dict[str, Any]) -> str | None:
+    count, ids, scores, truncated = e["count"], e["ids"], e["scores"], e["truncated"]
+    if scores is not None and len(scores) != len(ids):
+        return f"{where} holds {len(scores)} scores for {len(ids)} ids"
+    if truncated != (count > STORED_CAP) or len(ids) != min(count, STORED_CAP):
+        return f"{where} counts {count} items but stores {len(ids)} (truncated {truncated})"
+    return None
+
+
+def shape_problem(doc: Any) -> str | None:
+    """Why *doc* is not shaped as a trace file, or None when every field is."""
+    problem = _fields_problem("the document", doc, DOCUMENT)
+    if problem:
+        return problem
+    if "document_sha256" in doc and not isinstance(doc["document_sha256"], str):
+        return "the document: document_sha256 is not text"
+    problem = _fields_problem("the inputs", doc["inputs"], INPUT)
+    if problem:
+        return problem
+    for key, version in doc["versions"].items():
+        if not isinstance(version, str):
+            return f"the versions: {key} is not text"
+    for n, q in enumerate(doc["queries"], 1):
+        problem = _fields_problem(f"query {n}", q, QUERY)
+        if problem:
+            return problem
+        for m, e in enumerate(q["stages"], 1):
+            problem = _fields_problem(f"query {n} stage {m}", e, STAGE) or _stage_agrees(f"query {n} stage {m}", e)
+            if problem:
+                return problem
+    for n, p in enumerate(doc["probes"], 1):
+        problem = _fields_problem(f"probe {n}", p, PROBE)
+        if problem:
+            return problem
+        if p["count"] != len(p["bits"]):
+            return f"probe {n} counts {p['count']} bits but holds {len(p['bits'])}"
+    return None
+
+
+__all__ = ["DOCUMENT", "INPUT", "PROBE", "QUERY", "STAGE", "shape_problem"]
