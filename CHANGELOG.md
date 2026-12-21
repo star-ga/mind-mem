@@ -472,6 +472,11 @@ All notable changes to MIND-Mem are documented in this file.
   `mind_mem.read_own_write` gives the primary read and the fallback read their own typed
   names, and the hard-negative summary of `mind_mem.retrieval_graph` is typed as a map of
   numbers, so the type check passes on mypy 2.5 too.
+  The index binds a status that holds the tombstone word in a list, tuple, set or dict
+  into its `status` cell as the word itself, so a release no longer readmits it at the
+  FTS door, the graph boost or the admitted counts. The index admission filter admits
+  no empty id, so a hand-made index row with an empty id is not served as a graph
+  neighbour.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
