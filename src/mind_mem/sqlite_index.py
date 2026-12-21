@@ -203,9 +203,6 @@ def _admit_ids(
     the status vocabulary, so a tier that mints a new withheld status
     withholds its blocks from the index with no edit in this module.
 
-    An empty id is never admitted: the build indexes no block under it, and
-    no delete door can name it, so nothing could ever withdraw it.
-
     The release set is resolved **lazily**: an all-admissible batch
     returns without touching the filesystem, so the common case pays no
     probe. Pass *releases* when the caller already resolved it once for a whole index pass.
