@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from _census_reason_fixtures import AWS, CANARIES, CLEAN, GITHUB, REASON, entries, holders, set_policy, snapshot
@@ -136,6 +137,18 @@ def test_a_recovery_refused_by_its_read_only_checks_leaves_the_ledger_as_it_was(
     capsys.readouterr()
     assert rc == 3
     assert entries(ws, TARGET) == [], "the screen ran before the read-only refusal"
+
+
+def test_a_rehearsal_on_a_copy_takes_the_policy_of_the_named_workspace(ws, tmp_path, capsys) -> None:
+    """``--store`` outside the workspace: the positional workspace still names the policy."""
+    copy = tmp_path / "rehearsal" / "chain.jsonl"
+    copy.parent.mkdir()
+    copy.write_bytes(Path(_store(ws)).read_bytes())
+    set_policy(ws, "reject")
+    rc = main(["chain", "recover", ws, "--store", str(copy), "--confirm", "--reason", REASON])
+    out = capsys.readouterr()
+    assert rc == 3 and "redaction_refused" in out.err
+    assert holders(str(copy.parent)) == {} and len(entries(ws, TARGET)) == 1
 
 
 def test_the_python_door_takes_the_policy_of_the_store_workspace(ws) -> None:
