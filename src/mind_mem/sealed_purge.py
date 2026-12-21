@@ -27,7 +27,7 @@ import os
 import sqlite3
 from typing import Any
 
-from . import sealed_index
+from . import key_check, sealed_index
 from .block_parser import _parse_content, parse_file
 from .corpus_registry import CORPUS_DIRS
 from .observability import get_logger
@@ -175,22 +175,34 @@ def last_pass(workspace: str, em: Any) -> tuple[list[str], int]:
 
 
 def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
-    """Remove, then seal, each plain corpus file; then the last pass, the record and the scrub."""
+    """Remove, then seal, each plain corpus file; then the last pass, the record and the scrub.
+
+    The run holds the workspace's rotation lock, and the key of *em* is checked
+    before anything is removed: a manager that does not hold the workspace's key
+    now writes nothing, and each plain file counts in ``failed``.
+    """
     encrypted = skipped = failed = 0
-    for path, rel in _corpus_files(workspace):
-        try:
-            if sealed_index.is_sealed(path):
-                skipped += 1
-                continue
-            remove_derived(workspace, rel, block_ids(workspace, rel, parse_file(path)), em)
-            em.encrypt_file(path)
-            encrypted += 1
-        except Exception as exc:
-            _log.warning("encrypt_workspace_failed", path=path, error=type(exc).__name__)
-            failed += 1
-    sealed, late = last_pass(workspace, em)
-    _record_sealed(workspace, sealed)
-    scrub(workspace)
+    with key_check.sealing(em):
+        refused = key_check.problem(em)
+        if refused is not None:
+            files = _corpus_files(workspace)
+            skipped = sum(1 for path, _rel in files if sealed_index.is_sealed(path))
+            _log.warning("encrypt_workspace_refused", reason=refused)
+            return {"encrypted": 0, "skipped": skipped, "failed": len(files) - skipped}
+        for path, rel in _corpus_files(workspace):
+            try:
+                if sealed_index.is_sealed(path):
+                    skipped += 1
+                    continue
+                remove_derived(workspace, rel, block_ids(workspace, rel, parse_file(path)), em)
+                em.encrypt_file(path)
+                encrypted += 1
+            except Exception as exc:
+                _log.warning("encrypt_workspace_failed", path=path, error=type(exc).__name__)
+                failed += 1
+        sealed, late = last_pass(workspace, em)
+        _record_sealed(workspace, sealed)
+        scrub(workspace)
     return {"encrypted": encrypted, "skipped": skipped, "failed": failed + late}
 
 

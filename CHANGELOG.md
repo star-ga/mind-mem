@@ -20,10 +20,16 @@ All notable changes to MIND-Mem are documented in this file.
   before a rotation, in this process or another, one made after it with the outgoing
   passphrase, and one with any other passphrase are refused with nothing written, so the
   file stays plain and the record unchanged; this covers `encrypt_workspace`, the sealing
-  pass and each write of the encrypted block store. A workspace whose salt was made before
-  the check value existed has none until its next rotation, and there only the salt is
-  compared (`tests/test_rotation_staging_and_stale_manager.py`,
-  `tests/test_rotation_key_check.py`). A staging write that fails, or that a Ctrl-C stops,
+  pass and each write of the encrypted block store. A rotation holds the workspace's
+  rotation lock from its first read to its last key write; each seal, the sealing pass and
+  each write of the encrypted block store take it before they check the key, so a seal that
+  comes while a rotation runs waits for it and is then refused. A refused sealing pass checks
+  the key before it removes anything, so each plain file keeps its recall rows and vector
+  entries, and a refused write of the encrypted block store writes no file. A workspace whose
+  salt was made before the check value existed, or whose first manager stopped between
+  writing the salt and its check value, has none until its next rotation, and there only the
+  salt is compared (`tests/test_rotation_staging_and_stale_manager.py`,
+  `tests/test_rotation_key_check.py`, `tests/test_rotation_seal_window.py`). A staging write that fails, or that a Ctrl-C stops,
   removes every staged file and reports its own cause. Graph entities
   named only by a moved edge proposal now move with it at sealing
   (`tests/test_sealed_graph_entities.py`).

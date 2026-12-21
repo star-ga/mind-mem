@@ -9,8 +9,15 @@ disk and that its key gives the stored check value. A manager made before a
 rotation, one made after it with the outgoing passphrase, and one with any
 other passphrase are refused, and nothing is sealed.
 
-Limits: a workspace whose salt was made before the check value existed has
-none until its next rotation, and there only the salt is compared. A check
+A rotation holds the workspace's rotation lock (:func:`rotation_lock`) from
+its first read to its last key write. A seal takes it first (:func:`sealing`),
+then the file's lock, and checks the key under both, so a seal that comes while
+a rotation runs waits for it and is then refused. A seal that waits longer than
+the lock's timeout is refused too, and nothing is sealed.
+
+Limits: a workspace whose salt was made before the check value existed, or
+whose first manager stopped between writing the salt and writing its check
+value, has none until its next rotation, and there only the salt is compared. A check
 value whose salt is not the salt on disk is what a rotation that stopped
 between its two key writes leaves; there too only the salt is compared until
 the rotation is run again.
@@ -18,13 +25,20 @@ the rotation is run again.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import os
+from collections.abc import Iterator
+from contextvars import ContextVar
 from typing import Any
 
+from .mind_filelock import FileLock, LockTimeout
+
 CHECK_NAME = "salt.check"
+ROTATION_LOCK = "rotation"
 _LABEL = b"mind-mem workspace key check"
+_HELD: ContextVar[frozenset[str]] = ContextVar("mind_mem_rotation_locks_held", default=frozenset())
 
 
 class WorkspaceKeyError(ValueError):
@@ -68,6 +82,36 @@ def problem(em: Any) -> str | None:
     return None
 
 
+@contextlib.contextmanager
+def rotation_lock(keys_dir: str, refusal: str | None = None) -> Iterator[None]:
+    """Hold the rotation lock of the keys in *keys_dir*; a holder in this context takes it again at no cost.
+
+    A wait that runs out raises :class:`LockTimeout`, or :class:`WorkspaceKeyError` with *refusal* when one is given.
+    """
+    path = os.path.realpath(os.path.join(keys_dir, ROTATION_LOCK))
+    if path in _HELD.get():
+        yield
+        return
+    lock = FileLock(path)
+    try:
+        lock.acquire()
+    except LockTimeout as exc:
+        if refusal is None:
+            raise
+        raise WorkspaceKeyError(refusal) from exc
+    token = _HELD.set(_HELD.get() | {path})
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+        lock.release()
+
+
+def sealing(em: Any) -> contextlib.AbstractContextManager[None]:
+    """Wait for a running rotation of the workspace of the manager *em*, and keep the next one out while this seal runs."""
+    return rotation_lock(em._keys_dir, "a passphrase rotation of this workspace is still running: try again later; nothing was sealed")
+
+
 def refuse(em: Any) -> None:
     """Raise :class:`WorkspaceKeyError` when the manager *em* does not hold the workspace's key now."""
     message = problem(em)
@@ -75,4 +119,4 @@ def refuse(em: Any) -> None:
         raise WorkspaceKeyError(message)
 
 
-__all__ = ["CHECK_NAME", "WorkspaceKeyError", "problem", "refuse", "value", "write"]
+__all__ = ["CHECK_NAME", "ROTATION_LOCK", "WorkspaceKeyError", "problem", "refuse", "rotation_lock", "sealing", "value", "write"]
