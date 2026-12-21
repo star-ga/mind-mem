@@ -103,7 +103,7 @@ def test_a_relative_pythonpath_entry_does_not_lead_the_child_to_a_cwd_package(
     assert not marker.exists(), marker.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("bad", ["", "mind_mem.", "-c", "mind_mem;x", "../x", "a b", "mind_mem.x\n", "mind_mem\nx"])
+@pytest.mark.parametrize("bad", ["", "mind_mem.", "-c", "mind_mem;x", "../x", "a b", "mind_mem.x\n", "mind_mem\nx", "1x", "mind_mem.9x"])
 def test_a_module_name_is_validated(bad: str) -> None:
     with pytest.raises(ValueError):
         module_spawn.module_command(bad)
