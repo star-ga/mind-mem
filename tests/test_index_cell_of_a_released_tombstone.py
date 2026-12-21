@@ -82,9 +82,7 @@ def test_a_released_list_status_without_the_word_is_served_at_each_index_door(tm
 
 
 @pytest.mark.parametrize(("lines", "served"), [(LISTS["word-first"][0], False), (PENDING[0], True)], ids=["tombstone", "pending"])
-def test_recall_on_the_index_backend_serves_a_released_list_status_only_without_the_word(
-    tmp_path: Any, lines: str, served: bool
-) -> None:
+def test_recall_on_the_index_backend_serves_a_released_list_status_only_without_the_word(tmp_path: Any, lines: str, served: bool) -> None:
     ws = _workspace(tmp_path / "ws", lines, backend="sqlite")
     build_index(ws, incremental=False)
     hits = {h["_id"] for h in recall(ws, "owls payload")}
@@ -101,9 +99,7 @@ STORE_FORMS = {
 
 
 @pytest.mark.parametrize("label", sorted(STORE_FORMS))
-def test_a_released_store_row_with_the_word_in_a_container_is_withheld(
-    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, label: str
-) -> None:
+def test_a_released_store_row_with_the_word_in_a_container_is_withheld(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, label: str) -> None:
     ws = store_workspace(tmp_path / "ws", monkeypatch, STORE_FORMS[label], released=True)
     summary = build_index(ws)
     assert summary["source"] == "block_store"
