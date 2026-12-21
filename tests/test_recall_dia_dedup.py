@@ -69,6 +69,17 @@ def test_equal_diaid_values_dedup_alike(tmp_path: Any, dias: dict[str, str], kep
         assert h.get("DiaID") == parsed[h["_id"]]
 
 
+@pytest.mark.parametrize("dia", ["DiaID: s1\n- s2", "DiaID: s1"], ids=["equal-lists", "equal-text"])
+def test_equal_diaid_values_with_two_prefixes_keep_both(tmp_path: Any, dia: str) -> None:
+    """The prefix is part of the key for every DiaID form: a decision and a dialog turn that share a DiaID both stay."""
+    text = (
+        f"[{ONE}]\nStatement: zebras note one\nStatus: active\n{dia}\n\n[DIA-D1-1]\nStatement: zebras note two\nStatus: active\n{dia}\n\n"
+    )
+    ws = new_workspace(tmp_path / "ws", {"decisions/DECISIONS.md": text})
+    ids = sorted(h["_id"] for h in recall(ws, "zebras", limit=10))
+    assert ids == [ONE, "DIA-D1-1"], ids
+
+
 DIALOG = (
     "[DIA-D1-1]\nStatement: [Alice] Do zebras sleep standing?\nStatus: active\nDiaID: D1:1\n- s9\nTags: session-1, Alice\n\n"
     "[DIA-D1-2]\nStatement: [Bob] Zebras sleep standing up.\nStatus: active\nDiaID: D1:2\nTags: session-1, Bob\n\n"

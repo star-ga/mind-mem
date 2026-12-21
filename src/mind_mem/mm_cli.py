@@ -3204,11 +3204,18 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import os as _os
     import sqlite3 as _sqlite3
 
-    from .doctor_cache import is_store_workspace, rebuild, redact, store_parity
+    from .doctor_cache import index_build_command, is_store_workspace, rebuild, redact, store_parity
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": []}
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
+    # --rebuild-cache on a block-store workspace runs first, so the report gives the state after it. The index
+    # builder, the one writer of the index tables, rebuilds the cache (#524/#525: it creates a missing recall.db).
+    rebuild_failed = False
+    if args.rebuild_cache and is_store_workspace(ws):
+        ok, action = rebuild(ws, sq_path)
+        rebuild_failed = not ok
+        report["actions"].append({"rebuild_cache": action})
     sq_exists = _os.path.exists(sq_path)
     report["sqlite_recall_db"] = {"path": sq_path, "exists": sq_exists}
 
@@ -3325,9 +3332,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
                     "fts_rows": fts_rows or 0,
                     "store_active_blocks": store_active,
                     "advice": (
-                        "BM25 FTS index empty/missing while the store has blocks — hybrid "
-                        "recall degrades to the 1/(k+1) single-arm noise floor. Run "
-                        "`mm doctor --rebuild-cache` (or reindex) to populate blocks_fts."
+                        "BM25 FTS index empty/missing while the store has blocks — hybrid recall degrades "
+                        f"to the 1/(k+1) single-arm noise floor. Rebuild the index: `{index_build_command(ws)}`."
                     ),
                 }
             }
@@ -3415,14 +3421,6 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             report["actions"].append({"migrate_recall_log": {"added_columns": added}})
         except Exception as exc:
             report["actions"].append({"migrate_recall_log": {"error": str(exc)}})
-
-    # --rebuild-cache on a block-store workspace: the index builder, the one writer of the
-    # index tables, rebuilds the cache (#524/#525: it creates recall.db when it is missing).
-    rebuild_failed = False
-    if args.rebuild_cache and is_store_workspace(ws):
-        ok, action = rebuild(ws, sq_path)
-        rebuild_failed = not ok
-        report["actions"].append({"rebuild_cache": action})
 
     print(json.dumps(report, indent=2, default=str))
     # A malformed vocabulary declaration counts against health: the write path

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import sqlite3
 from typing import Any
 
@@ -38,6 +39,17 @@ def is_store_workspace(workspace: str) -> bool:
     from .sqlite_index import _is_markdown_backend
 
     return not _is_markdown_backend(workspace)
+
+
+def index_build_command(workspace: str) -> str:
+    """The command that rebuilds the recall index of *workspace* on its backend.
+
+    ``--rebuild-cache`` acts on a block-store workspace only. The index
+    builder's own command rebuilds a Markdown workspace.
+    """
+    if is_store_workspace(workspace):
+        return "mm doctor --rebuild-cache"
+    return f"python3 -m mind_mem.sqlite_index build --full --workspace {shlex.quote(workspace)}"
 
 
 def _configured_dsns(workspace: str) -> list[str]:
@@ -56,28 +68,39 @@ def redact(text: str, workspace: str) -> str:
     return _URL_DSN.sub("<dsn>", text)
 
 
-def _root_ids(db_path: str) -> set[str]:
+def _read_cache(db_path: str, query: str, *, needs: tuple[str, ...]) -> list[tuple[Any, ...]] | None:
+    """The rows of *query* on the cache, or None when the file or a table in *needs* is absent.
+
+    Other writers (calibration, the retrieval log, the graph tables) create
+    ``recall.db`` with their own tables only, before the index builder runs.
+    """
     if not os.path.exists(db_path):
-        return set()
+        return None
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        return {r[0] for r in conn.execute("SELECT id FROM blocks WHERE parent_id = ''")}
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        return conn.execute(query).fetchall() if set(needs) <= tables else None
     finally:
         conn.close()
+
+
+def _root_ids(db_path: str) -> set[str]:
+    rows = _read_cache(db_path, "SELECT id FROM blocks WHERE parent_id = ''", needs=("blocks",))
+    return {r[0] for r in rows or ()}
 
 
 def rows_without_index_meta(db_path: str) -> int:
-    """Root rows of ``blocks`` that have no ``index_meta`` row (0 with no cache)."""
-    if not os.path.exists(db_path):
-        return 0
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
-        got = conn.execute(
-            "SELECT count(*) FROM blocks b WHERE b.parent_id = '' AND NOT EXISTS (SELECT 1 FROM index_meta m WHERE m.block_id = b.id)"
-        ).fetchone()
-    finally:
-        conn.close()
-    return int(got[0]) if got else 0
+    """Root rows of ``blocks`` that have no ``index_meta`` row (0 with no index schema).
+
+    The earlier copy also created the schema (``_init_schema``), so a cache it
+    wrote has both tables.
+    """
+    rows = _read_cache(
+        db_path,
+        "SELECT count(*) FROM blocks b WHERE b.parent_id = '' AND NOT EXISTS (SELECT 1 FROM index_meta m WHERE m.block_id = b.id)",
+        needs=("blocks", "index_meta"),
+    )
+    return int(rows[0][0]) if rows else 0
 
 
 def store_parity(workspace: str, db_path: str) -> dict[str, Any]:

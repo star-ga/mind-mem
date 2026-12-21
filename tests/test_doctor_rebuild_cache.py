@@ -66,6 +66,8 @@ def test_a_withheld_row_is_served_by_no_door_after_the_rebuild(
     ws, _store = store_ws(tmp_path / "ws", monkeypatch, rows, disk=disk)
     rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
     assert rc == 0, report
+    action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
+    assert (action["written"], action["blocks_admitted"]) == (3 + int(released),) * 2, action
     assert A_ID in _served(ws, "zebras")  # control: the rebuild wrote the admitted rows
     assert (B_ID in _served(ws, "owls")) is released
     assert (B_ID in {h["_id"] for h in recall(ws, "owls")}) is released
@@ -107,8 +109,14 @@ def test_a_failed_rebuild_is_loud_and_keeps_the_cache(
             ["host=replica.invalid password=PASSWORDMARKER"],
             "host=replica.invalid password=PASSWORDMARKER",
         ),
+        ("host=db.invalid port=1 dbname=none", None, "POSTGRES://doctor:PASSWORDMARKER@replica.invalid:1/none"),
+        (
+            "host=db.invalid port=1 dbname=none",
+            [" ", "", "host=replica.invalid password=PASSWORDMARKER"],
+            "host=replica.invalid password=PASSWORDMARKER",
+        ),
     ],
-    ids=["configured-url", "configured-key-value", "other-url", "replica-key-value"],
+    ids=["configured-url", "configured-key-value", "other-url", "replica-key-value", "upper-case-url", "blank-replicas"],
 )
 def test_a_failed_rebuild_reports_no_connection_string(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dsn: str, replicas: list[str] | None, named: str
@@ -123,7 +131,7 @@ def test_a_failed_rebuild_reports_no_connection_string(
     assert rc != 0, report
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert action["error_class"] == "RuntimeError", action
-    assert "connection to" in action["error"], action  # the text stays, the DSN goes
+    assert action["error"] == "connection to <dsn> failed", action  # the text stays, the DSN goes
     assert "PASSWORDMARKER" not in out
     assert A_ID in _served(ws, "zebras")
     assert second_writer_is_free(ws)
@@ -167,6 +175,8 @@ def test_parity_sees_a_missing_and_a_stale_row(tmp_path: Any, monkeypatch: pytes
     rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert (rc, action["removed"]) == (0, 1), report
+    assert (report["in_sync"], report["pg_only_count"], report["sqlite_only_count"]) == (True, 0, 0), report  # after the rebuild
+    assert "parity_advice" not in report, report
     rc, report, _out = doctor(monkeypatch, capsys)
     assert (report["in_sync"], rc) == (True, 0), report
     assert C_ID not in _served(ws, "otters")
@@ -258,3 +268,43 @@ def test_a_status_form_loses_no_row(
     assert second_writer_is_free(ws)
     if label == "list-active" and released:
         assert cell(ws, B_ID) == "!unreadable"
+
+
+@pytest.mark.parametrize("door", ["zero-bytes", "retrieval-log-only", "graph-tables", "calibration"])
+def test_the_rebuild_works_on_a_cache_file_with_no_index_schema(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], door: str
+) -> None:
+    """Other writers create ``recall.db`` with their own tables only: the advice of the doctor works there."""
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note"), row(B_ID, "owls payload", "quarantined")])
+    os.makedirs(os.path.dirname(db_path(ws)))
+    if door == "graph-tables":
+        from mind_mem.retrieval_graph import ensure_graph_tables
+
+        ensure_graph_tables(ws)
+    elif door == "calibration":
+        from mind_mem.calibration import CalibrationManager
+
+        CalibrationManager(ws)
+    else:
+        conn = sqlite3.connect(db_path(ws))
+        if door == "retrieval-log-only":
+            conn.execute("CREATE TABLE retrieval_log (id INTEGER)")
+            conn.commit()
+        conn.close()
+    conn = sqlite3.connect(db_path(ws))
+    try:
+        assert "blocks" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}  # control: no index schema
+    finally:
+        conn.close()
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert "parity_error" not in report, report
+    assert (report["in_sync"], report["pg_only_count"], report["cache_rows_without_index_meta"], rc) == (False, 1, 0, 1), report
+    advice = next(a["fts_index_empty"]["advice"] for a in report["actions"] if "fts_index_empty" in a)
+    assert "`mm doctor --rebuild-cache`" in advice and "--rebuild-cache" in report["parity_advice"], report
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
+    assert (rc, action["written"], action["removed"]) == (0, 1, 0), report
+    assert (report["in_sync"], report.get("fts_index_empty", False)) == (True, False), report  # the report of after
+    assert A_ID in _served(ws, "zebras") and B_ID not in _served(ws, "owls")
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (report["in_sync"], rc) == (True, 0), report

@@ -495,12 +495,17 @@ All notable changes to MIND-Mem are documented in this file.
   locked`) and the command still exited 0. Now the rebuild is a full rebuild (a cache row
   with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
   class and text with any connection string removed, and keeps the cache it had. The
-  read-only `mm doctor` compares the cache with the blocks admission admits (not the
+  rebuild also works when `recall.db` holds only the tables of another writer
+  (calibration, the retrieval log, the graph tables), and its report gives the parity of
+  after the rebuild. The read-only `mm doctor` compares the cache with the blocks admission admits (not the
   `active` column), reports the count of withheld store rows, and counts cache rows that
   have no `index_meta` row: those come from the old copy and can hold a withheld block.
   **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
   upgrade.** No other module writes the recall index tables
-  (`tests/test_index_table_writers.py`).
+  (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
+  action, the hints for an empty index (`mm doctor`, the hybrid BM25 warning, the recall
+  warning for an empty workspace) now name
+  `python3 -m mind_mem.sqlite_index build --full -w <workspace>`.
 - A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
   recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
   hash, so the whole recall failed, not only that block; the context packer had the same

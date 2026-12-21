@@ -2132,7 +2132,7 @@ class HybridBackend:
             reason=marker["reason"],
             recall_db=marker.get("recall_db", ""),
             fts_rows=marker.get("fts_rows", "0"),
-            advice="BM25 index empty/missing while store has blocks — run reindex / `mm doctor --rebuild-cache`",
+            advice=f"BM25 index empty/missing while store has blocks — run `python3 -m mind_mem.sqlite_index build --full -w {workspace}`",
         )
         return _as_results(results, _merge_leg_markers(raw_marker, {"leg": marker["leg"], "reason": marker["reason"]}))
 
