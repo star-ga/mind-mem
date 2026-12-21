@@ -558,6 +558,25 @@ All notable changes to MIND-Mem are documented in this file.
   configured `cross_encoder.model` / `cross_encoder.device`; it previously always loaded
   the default MiniLM cross-encoder whatever was configured.
 
+### Security
+
+- A list, set, dict or other non-text `Status` no longer stops the index build, and
+  the index never serves or counts a block that admission withholds. A `- item` line
+  below `Status:`, a bare `Status:` line (parsed as `[]`) or a store row with a dict
+  status made `build_index` raise `ProgrammingError`, leave its write transaction open
+  (a second writer got `database is locked`) and skip every later corpus file.
+  Admission still reads the raw value. The `status` column now holds the raw text of a
+  text status, and for any other value its admission class: `""` when the raw value is
+  admissible, `!unreadable` when it is not. So the graph boost, the admitted and
+  withheld counts, the chain-head fetch, the fact-parent injection and the Merkle leaf
+  set give the same verdict as admission: a `Status:` plus `- active` block stays
+  withheld on each of them, and a store row with an empty set stays served. This is the
+  same mapping the live-status map uses for a stale index. A list `DiaID` is stored one
+  item per line. `build_index` rolls back the open transaction, under the write lock,
+  before any error (an interrupt too) leaves it. The scan leg no longer raises
+  `TypeError` when a served block has a list status, and `todo` and `doing` keep their
+  status boost.
+
 ### Benchmarks
 
 - LoCoMo workspaces include what a turn shared: the image description is stored with the
