@@ -11,6 +11,7 @@ folder argument today: a registry check keeps that true.
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import shutil
@@ -22,13 +23,16 @@ from _f6_sweep import copy, fill, no_leak, pinned, snapshot
 from test_encrypted_start_entry_sweep import ENTRIES
 from test_encrypted_start_refuses_doors import _as_admin
 
+from mind_mem.mcp.infra.workspace import ROOT_PARAMS as DOOR_ROOT_PARAMS
+from mind_mem.mcp.infra.workspace import SERVER_WORKSPACE_TOOLS
+
 #: The argument names of a folder that a network door serves.
 ROOT_PARAMS = ("repo", "path", "vault_root")
 DECOY = sorted(e for e, spec in ENTRIES.items() if spec[0] == "mcp" and any(str(spec[2].get(p, "")).startswith("$WS") for p in ROOT_PARAMS))
 
 
-def _call_with_server_workspace(entry: str, target: str, server_ws: str, staged: str) -> tuple[str, dict]:
-    """Call the MCP tool bound to *server_ws* (the decoy), with its folder argument naming *target*."""
+def _call_with_server_workspace(entry: str, target: str, server_ws: str, staged: str, watch: str = "") -> tuple[str, dict]:
+    """Call the MCP tool bound to *server_ws*, with its folder argument naming *target*; the pins watch *watch* (default *target*)."""
     import contextlib
     import io
 
@@ -37,7 +41,7 @@ def _call_with_server_workspace(entry: str, target: str, server_ws: str, staged:
     _kind, name, kwargs = ENTRIES[entry]
     with rate_limit._rate_limiters_lock:
         rate_limit._rate_limiters.clear()
-    with pinned(target) as seen, _as_admin(server_ws), contextlib.redirect_stdout(io.StringIO()):
+    with pinned(watch or target) as seen, _as_admin(server_ws), contextlib.redirect_stdout(io.StringIO()):
         try:
             answer = str(mcp_tools()[name](**fill(kwargs, target, staged)))
         except Exception as exc:  # noqa: BLE001 - recorded, then judged
@@ -70,3 +74,31 @@ def test_a_folder_argument_is_a_root_a_good_decoy_workspace_does_not_hide_the_ta
     assert snapshot(target) == before and no_leak(answer, target, TOKEN) is None
     body = json.loads(answer)
     assert body.get("cause") == "salt_damaged" and body.get("workspace") == os.path.basename(target), f"{entry} -> {answer[:300]}"
+
+
+def test_a_tool_with_a_folder_argument_serves_the_server_workspace_only_when_its_body_reads_it() -> None:
+    """The door's list of tools that serve both roots is the set of folder-argument tools whose body resolves the server's workspace."""
+    both = set()
+    for name, fn in mcp_tools().items():
+        if set(inspect.signature(fn).parameters) & DOOR_ROOT_PARAMS and "_workspace()" in inspect.getsource(inspect.unwrap(fn)):
+            both.add(name)
+    assert both == set(SERVER_WORKSPACE_TOOLS), both
+
+
+@pytest.mark.parametrize("entry", DECOY)
+def test_a_damaged_server_workspace_does_not_refuse_a_call_that_names_a_good_folder(template, tmp_path, monkeypatch, entry) -> None:
+    """The reverse decoy: the call names a good folder; the server's workspace (damaged salt) is a root only of a tool that reads it."""
+    server = copy(template, "sealed", tmp_path, monkeypatch, "backend:damaged-salt")
+    target = str(tmp_path / "target")
+    shutil.copytree(template["ws"], target, symlinks=True)  # sealed under the good passphrase: it starts well
+    monkeypatch.setenv("MIND_MEM_VAULT_ALLOW_ANY", "true")
+    monkeypatch.chdir(server)
+    before = snapshot(server)
+    answer, seen = _call_with_server_workspace(entry, target, server, template["staged"], watch=server)
+    assert snapshot(server) == before and no_leak(answer, server, TOKEN) is None
+    assert [f for p, f in seen["opens"] if p.startswith(os.path.realpath(server) + os.sep)] == [], answer[:300]
+    if entry.split(":", 1)[1] in SERVER_WORKSPACE_TOOLS:
+        body = json.loads(answer)
+        assert body.get("cause") == "salt_damaged" and body.get("workspace") == os.path.basename(server), f"{entry} -> {answer[:300]}"
+    else:
+        assert "encrypted_store_refused" not in answer, f"{entry}: the server workspace refused a good folder: {answer[:300]}"

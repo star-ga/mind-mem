@@ -115,6 +115,9 @@ NO_STORE_TOOLS: frozenset[str] = frozenset({"encrypt_file", "decrypt_file"})
 #: The parameter names of a tool argument that names a folder (a repository, a model or a vault): a root of the door.
 ROOT_PARAMS: frozenset[str] = frozenset({"repo", "path", "vault_root"})
 
+#: Tools with a folder argument whose body also serves the server's workspace (``vault_sync``: its graph for the links).
+SERVER_WORKSPACE_TOOLS: frozenset[str] = frozenset({"vault_sync"})
+
 
 def root_arguments(signature: Any, args: tuple, kwargs: dict) -> list[str]:
     """The values of the tool's folder arguments (see :data:`ROOT_PARAMS`), bound by the tool's signature."""
@@ -128,15 +131,17 @@ def root_arguments(signature: Any, args: tuple, kwargs: dict) -> list[str]:
 def _door_refusal(tool_name: str, roots: list[str] | tuple[str, ...] = ()) -> str | None:
     """The door start of every MCP tool, before its body: the refusal body on a failed start, else None.
 
-    It starts the server's workspace, then the workspace that holds each folder argument (*roots*).
+    The roots are the workspace that holds each folder argument (*roots*). The server's workspace is a root
+    only when the call names no folder, or when the tool's body serves it too (:data:`SERVER_WORKSPACE_TOOLS`).
     """
     if tool_name in NO_STORE_TOOLS:
         return None
     from ...storage.corpus_files import is_workspace, store_root
 
+    named = [p.strip() for p in roots if p.strip()]
     ws = _workspace()
-    served = [os.path.realpath(ws)] if is_workspace(ws) else []  # no workspace: the tool answers that itself, and no key folder is made
-    served += [r for r in (store_root(p.strip()) for p in roots) if r is not None and r not in served]
+    served = [os.path.realpath(ws)] if (not named or tool_name in SERVER_WORKSPACE_TOOLS) and is_workspace(ws) else []
+    served += [r for r in (store_root(p) for p in named) if r is not None and r not in served]
     for root in served:
         if (refused := _check_encrypted_start(root)) is not None:
             return refused  # a malformed section or an unknown backend refuses too

@@ -57,7 +57,9 @@ All notable changes to MIND-Mem are documented in this file.
   changes its file. A walk into a derived file still gets no block from a
   sealed file, so no text of a sealed file reaches a derived file in the clear.
   `category_distiller` lost its fallback reader, which reported an empty corpus.
-- A network door answers a refusal with status 500 and the body
+  `apply_engine.rewind_snapshot` starts the store before it reads the
+  snapshot's `MANIFEST.json` or a copy in the snapshot.
+- A network door (any REST route too) answers a refusal with status 500 and exactly the body
   `{"error": "encrypted store cannot start", "code": "encrypted_store_refused",
   "cause": "<cause>", "workspace": "<base name>"}`, never the path, the error
   text or the passphrase. The cause is one of `passphrase_missing`,
@@ -78,8 +80,11 @@ All notable changes to MIND-Mem are documented in this file.
   refusal at any depth of a command is the one `ERROR:` line and exit status 1,
   never a traceback. `mind-mem-baseline`, `python -m mind_mem.compiled_truth`
   and `python -m mind_mem.apply_engine` now refuse a failed start too.
-- An MCP tool also starts the store of each folder argument (`repo`, `path`,
-  `vault_root`), and the MCP resources give the refusal body; before, a
+- An MCP tool starts the store of each folder argument (`repo`, `path`,
+  `vault_root`). It starts the server's workspace only when the call names no
+  folder or the tool also reads that workspace (`vault_sync`), so a damaged
+  salt there does not refuse a call on a good folder. The MCP resources give
+  the refusal body; before, a
   resource answered with the workspace path and the error text. A
   `block_store.backend` name that the factory does not know (`"Encrypted"`, a
   misspelling), and a `block_store` section that is not an object
