@@ -37,3 +37,12 @@ def test_each_character_in_each_position(position: str, char: str) -> None:
     else:
         with pytest.raises(ValueError):
             module_spawn.module_command(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [".".join(["p"] * 12), "a" + "b" * 200, "a." + "c" * 200, "_." + ".".join(["x" + "9" * 40] * 6)],
+    ids=["twelve-parts", "long-first-part", "long-dotted-part", "deep-and-long"],
+)
+def test_a_deep_or_long_name_is_accepted(name: str) -> None:
+    assert module_spawn.module_command(name).argv[-1] == name
