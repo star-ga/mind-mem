@@ -31,7 +31,7 @@ def _sanitize_reason_for_markdown(reason: str) -> str:
     normalized = reason.replace("\r\n", "\n")
     out_lines = []
     for index, ln in enumerate(normalized.split("\n")):
-        if index and ln.strip() and not continues_field("  " + ln):
+        if index and not continues_field("  " + ln):
             # A later line is written indented under its key; one the reader would not continue
             # (a PEM armour line, a list item) would become a stray line the status rewrite refuses.
             out_lines.append("\\" + ln.lstrip())
