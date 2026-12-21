@@ -323,7 +323,7 @@ def call_child(
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=120,
+        timeout=60,  # under the per-test limit of CI: an entry that waits fails its own test, not the whole session
         stdin=subprocess.DEVNULL,
     )
     pins = (

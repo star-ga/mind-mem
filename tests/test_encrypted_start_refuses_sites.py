@@ -8,9 +8,10 @@ damaged salt file, a key directory that cannot be created, the ``encrypted``
 backend with no passphrase), the site raises :class:`BlockStoreError` that
 names the cause, opens no watched file, and leaves each file's bytes, inode and
 mtime as they were. Controls: a good passphrase on the sealed workspace gives
-the result of the plain twin (the sites that do not yet are named, strict
-``xfail``, for their own row), and a workspace with no passphrase and no
-encrypted backend opens the plain store with no key derivation.
+the result of the plain twin (the sites that do not yet are named for their
+own row, and a strict test asserts that they still differ), and a workspace
+with no passphrase and no encrypted backend opens the plain store with no key
+derivation.
 """
 
 from __future__ import annotations
@@ -68,10 +69,9 @@ def test_each_site_refuses_each_cause_and_opens_no_corpus_file(pairs, tmp_path, 
     assert state(ws) == before
 
 
-@pytest.mark.parametrize("site", sorted(SITES))
+@pytest.mark.parametrize("site", sorted(set(SITES) - set(NOT_YET_EQUAL)))
 def test_with_the_good_passphrase_each_site_gives_the_result_of_the_plain_twin(pairs, tmp_path, monkeypatch, site) -> None:
-    if site in NOT_YET_EQUAL:
-        pytest.xfail(f"sealed-workspace row: {NOT_YET_EQUAL[site]}")
+    """The sites of :data:`NOT_YET_EQUAL` are not here: the strict test below asserts that they still differ."""
     sealed = SITES[site](_copy(pairs, tmp_path, monkeypatch, "backend"))
     plain = SITES[site](_copy(pairs, tmp_path, monkeypatch, "backend", "plain"))
     assert sealed == plain

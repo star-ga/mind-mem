@@ -277,6 +277,8 @@ SUB_ARGV: dict[str, list[str]] = {
     "mm compliance scan": ["compliance", "scan", "--text", "a text"],
     "mm compliance redact": ["compliance", "redact", "--text", "a text"],
     "mm compliance screen": ["compliance", "screen", "--text", "a text"],
+    # the viewer serves until it is stopped: a port out of range ends its body after the door, before it binds
+    "mm view": ["view", "--port", "-1"],
 }
 _SERVER = "starts a server that waits; each request starts the store at its own door"
 _CLIENT = "writes the client config of the operator's machine, outside any workspace"
