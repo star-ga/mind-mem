@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1994 | **Est. tokens:** ~5,638,629
-**Generated:** 2026-12-21 03:58 UTC
+**Files:** 1995 | **Est. tokens:** ~5,640,670
+**Generated:** 2026-12-21 04:01 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 938 | ~2,620,358 |
+| `tests/` | 939 | ~2,622,399 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1389,7 +1389,7 @@
 - `_restore_scope.py` (~540 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_review_autoapprove_scan.py` (~1369 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_review_fixtures.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_status_forms.py` (~1496 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_status_forms.py` (~1570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stdio_reach_fixture.py` (~1098 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_supersede_scenarios.py` (~1708 tok, huge) — Workspaces and recall legs shared by the supersede-chain and index-namespace tests.
 - `test_ab_report_unstated_comparability.py` (~1031 tok, large) — An unstated comparability field is not agreement.
@@ -2162,6 +2162,7 @@
 - `test_staging_doors_stamp.py` (~4519 tok, huge) — Every registered tool that stages a proposal records the transport-bound proposer.
 - `test_stale_write_refused.py` (~1939 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stamp_line_separators.py` (~3188 tok, huge) — A proposer stamp never holds a line separator or a control character.
+- `test_status_cell_binds.py` (~1967 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_doors.py` (~1269 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_readers.py` (~2347 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stdio_isolation_claims.py` (~1880 tok, huge) — # Copyright 2026 STARGA, Inc.
