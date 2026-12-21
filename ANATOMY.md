@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2087 | **Est. tokens:** ~5,741,312
-**Generated:** 2026-12-21 07:21 UTC
+**Files:** 2087 | **Est. tokens:** ~5,741,545
+**Generated:** 2026-12-21 07:31 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1029 | ~2,714,711 |
+| `tests/` | 1029 | ~2,714,944 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1805,7 +1805,7 @@
 - `test_indexed_validity_topk.py` (~2073 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_index_list_status.py` (~2769 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_index_release_admission.py` (~1089 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_index_release_of_a_container_status.py` (~571 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_index_release_of_a_container_status.py` (~804 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_index_serves_no_empty_id.py` (~838 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_index_stats_b1.py` (~523 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_ingestion_pipeline_wiring.py` (~6491 tok, huge) — The webhook ingest door — wiring proof for `mm ingest-serve` (5.0.1).
