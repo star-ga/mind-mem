@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2002 | **Est. tokens:** ~5,648,056
-**Generated:** 2026-12-21 08:37 UTC
+**Files:** 2003 | **Est. tokens:** ~5,650,206
+**Generated:** 2026-12-21 10:36 UTC
 
 ## Token Budget Guide
 
@@ -80,14 +80,14 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,001 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 309 | ~1,220,253 |
+| `src/mind_mem/` | 309 | ~1,220,329 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~16,422 |
 | `src/mind_mem/importers/` | 10 | ~34,486 |
 | `src/mind_mem/mcp/` | 3 | ~8,258 |
 | `src/mind_mem/mcp/infra/` | 9 | ~22,047 |
-| `src/mind_mem/mcp/tools/` | 28 | ~111,459 |
+| `src/mind_mem/mcp/tools/` | 28 | ~111,560 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 2 | ~11,732 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 946 | ~2,629,379 |
+| `tests/` | 947 | ~2,631,352 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -930,7 +930,7 @@
 - `error_codes.py` (~1918 tok, huge) — mind-mem Error Codes — structured error classification.
 - `event_fanout.py` (~4869 tok, huge) — Governance event fan-out (v4.0 prep).
 - `evidence_bundle.py` (~2205 tok, huge) — Structured evidence bundle for answerer co-design (v3.3.0 Tier 3 #7).
-- `evidence_objects.py` (~15297 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `evidence_objects.py` (~15373 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `evidence_packer.py` (~3313 tok, huge) — Deterministic evidence packer for Mind-Mem.
 - `evidence_recovery.py` (~10839 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `extraction_feedback.py` (~1990 tok, huge) — mind-mem Extraction Quality Feedback Tracker.
@@ -1034,7 +1034,7 @@
 - `kernels.py` (~2153 tok, huge) — MIND kernel + compiled-truth MCP tools.
 - `lineage.py` (~968 tok, large) — MCP wrapping for the v3.11.0 typed block-lineage graph (Pattern 3).
 - `lint.py` (~1611 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `memory_ops.py` (~19224 tok, huge) — Memory operations MCP tools — index / lifecycle / health / export.
+- `memory_ops.py` (~19325 tok, huge) — Memory operations MCP tools — index / lifecycle / health / export.
 - `mic_map.py` (~2436 tok, huge) — MIC/MAP serialization MCP tools — wraps ``mind_mem.mic_map``.
 - `model.py` (~4291 tok, huge) — Model audit / signing MCP tools — wraps ``mind_mem.model_audit``,
 - `ontology.py` (~969 tok, large) — Ontology MCP tools — ``ontology_load`` + ``ontology_validate``.
@@ -1300,7 +1300,7 @@
 - `acl_invalid_states.py` (~867 tok, large) — # Copyright 2026 STARGA, Inc.
 - `anon_http_harness.py` (~1497 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_applied_state.py` (~425 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `_census_reason_fixtures.py` (~672 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_census_reason_fixtures.py` (~693 tok, large) — # Copyright 2026 STARGA, Inc.
 - `conftest.py` (~4624 tok, huge) — Shared test fixtures.
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
@@ -1504,7 +1504,7 @@
 - `test_causal_graph.py` (~1566 tok, huge) — Tests for mind-mem temporal causal graph (causal_graph.py)."""
 - `test_causal_lm_import.py` (~596 tok, large)
 - `test_causal_lm_loader.py` (~622 tok, large)
-- `test_chain_recover_reason_screened.py` (~1650 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_chain_recover_reason_screened.py` (~1977 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_chain_transaction_capability.py` (~1204 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_chain_truncation.py` (~5069 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_change_stream_backpressure.py` (~956 tok, large) — The change stream's backpressure counters, and the drain that gives
@@ -1578,6 +1578,7 @@
 - `test_decrypt_file_audit_trail.py` (~1282 tok, large) — Regression test for the `decrypt_file` forensic audit trail
 - `test_dedup.py` (~5670 tok, huge) — Tests for dedup.py -- 4-layer deduplication filter."""
 - `test_dedup_vector.py` (~1087 tok, large) — Tests for vector-enhanced cosine dedup (Layer 2b)."""
+- `test_delete_failure_reply.py` (~1324 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dependency_audit_closure.py` (~1464 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_detection.py` (~326 tok, medium) — Tests for query detection module."""
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1862,7 +1863,7 @@
 - `test_model_gate.py` (~3410 tok, huge) — Tests for ``mind_mem.model_gate`` — load-gate registry."""
 - `test_model_project_backend.py` (~1703 tok, huge) — Regression tests for the model-project backend (roadmap v4.0.15).
 - `test_model_provenance.py` (~2391 tok, huge) — Tests for ``mind_mem.model_provenance`` — base_model allowlist."""
-- `test_model_revert_reason_screened.py` (~1530 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_model_revert_reason_screened.py` (~1831 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_model_signing.py` (~2301 tok, huge) — Tests for ``mind_mem.model_signing`` — Ed25519 manifest signing."""
 - `test_mrs_wiring.py` (~6750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_multi_file_recall.py` (~329 tok, medium) — Tests for recall across multiple files."""
