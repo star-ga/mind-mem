@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2068 | **Est. tokens:** ~5,720,179
-**Generated:** 2026-12-20 05:50 UTC
+**Files:** 2075 | **Est. tokens:** ~5,725,215
+**Generated:** 2026-12-21 02:43 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1011 | ~2,693,999 |
+| `tests/` | 1018 | ~2,699,035 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1606,6 +1606,7 @@
 - `test_dream_entity_id_claim.py` (~616 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_drift_detector_encrypted_backend.py` (~1531 tok, huge) — Drift detection over an ``encrypted`` block-store backend.
 - `test_drift_detector.py` (~3914 tok, huge) — Tests for mind-mem semantic belief drift detection (drift_detector.py)."""
+- `test_drift_findings_written_before_the_report.py` (~334 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_dsn_redaction.py` (~542 tok, large) — Tests for DSN password redaction in mm_cli.
 - `test_e3_apply_provenance_refusal.py` (~1692 tok, huge) — Public apply keeps provenance refusals structured and transactional."""
 - `test_edge_cases.py` (~4078 tok, huge) — Edge-case and stress tests for mind-mem — block_parser, recall, and MCP server."""
@@ -1645,12 +1646,14 @@
 - `test_erase_log_and_allow_list.py` (~795 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_namespaced_corpora.py` (~2166 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_absent_and_late.py` (~1037 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_copy_checks.py` (~934 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_current_directory.py` (~1187 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_edge_id_texts.py` (~637 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_edge_table_names.py` (~931 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_empty_parts.py` (~761 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_guards.py` (~876 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_lookalike_sources.py` (~493 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_row_ids_named_like_relations.py` (~698 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_schema_as_it_stands.py` (~1867 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_shape.py` (~471 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_workspace_names.py` (~682 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1832,6 +1835,7 @@
 - `test_legacy_restore_symlink_confinement.py` (~1152 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_lifecycle_evidence.py` (~5244 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_lifecycle_filter.py` (~1781 tok, huge) — Unit tests for the optional lifecycle block field and recall filter.
+- `test_lineage_edge_reads.py` (~919 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_lineage_edge_weight.py` (~490 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_lineage_kinds.py` (~1230 tok, large) — Every explicit lineage kind of a block pair is kept, so ``derived_from`` is never lost.
 - `test_lineage_oracle.py` (~1083 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1932,6 +1936,7 @@
 - `test_multi_file_recall.py` (~329 tok, medium) — Tests for recall across multiple files."""
 - `test_multi_modal_wiring.py` (~8022 tok, huge) — ``multi_modal`` is actually reachable — and the door it opens quarantines.
 - `test_named_approver.py` (~2215 tok, huge) — An approval needs a named approver.
+- `test_namespace_corpus_kinds_of_the_working_directory.py` (~776 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_namespace_reachability.py` (~2646 tok, huge) — M2: namespace direct-get versus production recall reachability.
 - `test_namespace_read_guards.py` (~2522 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_namespaces.py` (~5908 tok, huge) — Tests for namespaces.py — zero external deps (stdlib unittest)."""
@@ -1977,6 +1982,7 @@
 - `test_pg_pool_guard.py` (~1415 tok, large) — Per-test Postgres schemas must not leave pools, threads or connections behind.
 - `test_pg_restore_file_path.py` (~1186 tok, large) — restore() must preserve each block's file_path (routing metadata).
 - `test_pipeline_hash.py` (~3381 tok, huge) — Tests for v3.9 hash-of-code pipeline invalidation."""
+- `test_plan_on_a_bare_thread.py` (~495 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_postgres_active_admission.py` (~6732 tok, huge) — R2-06 — on Postgres, ``blocks.active`` must mean what admission means.
 - `test_postgres_block_store.py` (~8651 tok, huge) — v3.2.0 §1.4 PR-5 — PostgresBlockStore integration tests.
 - `test_postgres_partial_import.py` (~992 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2265,6 +2271,7 @@
 - `test_token_rotation.py` (~2724 tok, huge) — Regression tests for the token rotation primitive (roadmap v4.0.x).
 - `test_tombstone_forms_erase.py` (~970 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_forms_recall.py` (~1127 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_tombstone_scope_texts.py` (~880 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_status_forms.py` (~1703 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_status_spelling.py` (~1768 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tool_output_postgres_backend.py` (~1615 tok, huge) — ``ToolOutputStore`` on the Postgres backend the module advertises.
