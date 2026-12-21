@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2028 | **Est. tokens:** ~5,711,748
-**Generated:** 2026-12-21 08:19 UTC
+**Files:** 2028 | **Est. tokens:** ~5,712,253
+**Generated:** 2026-12-21 09:32 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 971 | ~2,687,729 |
+| `tests/` | 971 | ~2,688,234 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1997,7 +1997,7 @@
 - `test_read_surface_admission.py` (~6897 tok, huge) — Every read surface, swept with a three-status canary.
 - `test_read_surface_classification.py` (~9355 tok, huge) — The registry-wide read-surface classification — the committed table.
 - `test_read_surface_host_paths.py` (~4308 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_read_surface_paths.py` (~4260 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_read_surface_paths.py` (~4765 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_read_surface_resources.py` (~7373 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_abstention.py` (~5431 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_abstention_wiring.py` (~5731 tok, huge) — # Copyright 2026 STARGA, Inc.
