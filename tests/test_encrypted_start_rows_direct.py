@@ -23,12 +23,14 @@ import pytest
 from _f6_lists import RAW_OPEN_ROWS, READER_ROWS
 from _f6_sites import NS_CONFIG, RECALL_CONFIG, build
 from _f6_sweep import copy, pinned, snapshot
-from test_encrypted_start_refuses_doors import TARGET, _as_admin
+from test_encrypted_start_refuses_doors import GOOD, TARGET, _as_admin
 
 from mind_mem.block_store import BlockStoreError
 
 QUERY = "What does Alice say about the alpha service plan"
 DECISIONS = os.path.join("decisions", "DECISIONS.md")
+#: A real snapshot (its MANIFEST.json and its .md copies are in the watched set), made with the good passphrase.
+SNAPSHOT = os.path.join("intelligence", "applied", "20261219-000001")
 _CASES = {"backend:short-passphrase": "passphrase_too_short", "backend:no-passphrase": "passphrase_missing"}
 
 
@@ -83,7 +85,7 @@ DIRECT: dict[str, Callable[[str], Any]] = {
     "apply_engine.py:check_deferred_cooldown": lambda ws: _f("apply_engine.py:check_deferred_cooldown")(ws, _PROPOSAL),
     "apply_engine.py:check_fingerprint_dedup": lambda ws: _f("apply_engine.py:check_fingerprint_dedup")(ws, _PROPOSAL),
     "apply_engine.py:find_proposal": lambda ws: _f("apply_engine.py:find_proposal")(ws, "P-20261201-001"),
-    "apply_engine.py:rewind_snapshot": lambda ws: _f("apply_engine.py:rewind_snapshot")(ws, os.path.join(ws, "f6-no-snapshot")),
+    "apply_engine.py:rewind_snapshot": lambda ws: _f("apply_engine.py:rewind_snapshot")(ws, os.path.join(ws, SNAPSHOT)),
     "apply_engine.py:stage_supersede_decision": lambda ws: _f("apply_engine.py:stage_supersede_decision")(
         ws, target=TARGET, statement="The alpha service uses plan 7.", rationale="a sufficiently long written reason"
     ),
@@ -177,10 +179,18 @@ def _call(row: str) -> Callable[[str], Any]:
 
 #: A file a row needs before it reads (made before the snapshot): the KG expansion reads the corpus only when its graph exists.
 PREPARE: dict[str, Callable[[str], Any]] = {
+    "apply_engine.py:rewind_snapshot": lambda ws: _good_snapshot(ws),
     "hybrid_recall.py:_maybe_kg_expand": lambda ws: (
         _mod("knowledge_graph").KnowledgeGraph(_mod("knowledge_graph").default_db_path(ws)).close()
     ),
 }
+
+
+def _good_snapshot(ws: str) -> None:
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+        made = _mod("apply_engine").create_snapshot(ws, os.path.basename(SNAPSHOT))
+    assert os.path.isfile(os.path.join(made, "MANIFEST.json")) and made == os.path.join(ws, SNAPSHOT), made
 
 
 def test_every_row_has_a_direct_call_or_a_named_helper_reason() -> None:

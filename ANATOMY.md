@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2021 | **Est. tokens:** ~5,699,186
-**Generated:** 2026-12-20 01:59 UTC
+**Files:** 2021 | **Est. tokens:** ~5,700,284
+**Generated:** 2026-12-21 02:39 UTC
 
 ## Token Budget Guide
 
@@ -86,7 +86,7 @@
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,541 |
 | `src/mind_mem/mcp/` | 3 | ~8,480 |
-| `src/mind_mem/mcp/infra/` | 9 | ~22,977 |
+| `src/mind_mem/mcp/infra/` | 9 | ~23,061 |
 | `src/mind_mem/mcp/tools/` | 28 | ~111,567 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 965 | ~2,675,710 |
+| `tests/` | 965 | ~2,676,724 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1002,7 +1002,7 @@
 - `__init__.py` (~838 tok, large) — MCP infrastructure compatibility exports, resolved only when requested.
 - `observability.py` (~3143 tok, huge) — Observability + DB-busy helpers for the MCP surface.
 - `rate_limit.py` (~1147 tok, large) — Per-client sliding-window rate limiter for the MCP surface.
-- `workspace.py` (~3114 tok, huge) — Workspace resolution + path-safety helpers.
+- `workspace.py` (~3198 tok, huge) — Workspace resolution + path-safety helpers.
 ### `src/mind_mem/mcp/`
 
 - `__init__.py` (~215 tok, medium) — v3.2.0 §1.2 decomposition namespace — subpackage for MCP server modules.
@@ -1310,7 +1310,7 @@
 - `_f6_order.py` (~737 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_sweep.py` (~4105 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_sweep.py` (~4145 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
 
 - `ci_jobs_advisory_red.json` (~2657 tok, huge) — Keys: _provenance, workflow_runs, 90000000001
@@ -1618,19 +1618,19 @@
 - `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_hybrid_guards.py` (~2137 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_network_decoy.py` (~875 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_network_decoy.py` (~1387 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_entry_guards.py` (~2270 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_public_factories.py` (~2950 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3163 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses_doors.py` (~3869 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses_doors.py` (~3882 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses.py` (~3058 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_sites.py` (~1961 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_rows_direct.py` (~2747 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_rows_direct.py` (~2893 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_shell_engine.py` (~943 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_subcommand_registry.py` (~782 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_unknown_backend.py` (~935 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_wrong_key.py` (~1127 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_wrong_key.py` (~1430 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""
 - `test_enrichment_output_enforcement.py` (~1491 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_entity_ingest.py` (~4122 tok, huge) — Tests for the entity_ingest module — extraction, filtering, signal generation."""

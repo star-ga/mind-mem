@@ -726,20 +726,20 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
 def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", metadata=None):
     """The explicit rewind (``OPERATOR_REWIND``): put the whole snapshot back with ``store.restore`` inside a RESTORE record.
 
-    It withdraws every block written since the snapshot; the record names the
-    snapshot's manifest digest, the ids it reinstates and, spelled out, the
-    ids it withdraws. A restore rewinds memory, never configuration. No apply
-    undo calls this (the undo is record by record, ``apply_undo``).
+    It withdraws every block written since the snapshot; the record names the snapshot's manifest digest,
+    the ids it reinstates and, spelled out, the ids it withdraws. A restore rewinds memory, never
+    configuration. No apply undo calls this (the undo is record by record, ``apply_undo``).
 
     Raises:
         GovernanceBypassError: the gate refused; nothing was restored.
     """
     from .governance_gate import get_gate
 
+    read = start_reader(ws)  # the store starts first: a failed start refuses before MANIFEST.json or a copy is read
     active_receipt = current_admission()
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    reinstated = _block_ids_in_snapshot(snap_dir, list(files), start_reader(ws))
+    reinstated = _block_ids_in_snapshot(snap_dir, list(files), read)
     withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
     snap_name = os.path.basename(os.path.normpath(snap_dir))
     record = {"snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
