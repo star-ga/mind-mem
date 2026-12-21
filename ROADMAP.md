@@ -7762,3 +7762,9 @@ Acceptance: cross-SDK semantic and byte compatibility for supported formats, bou
 Status: Proposed; implementation and validation pending. Documentation only; no change to the current language, package surface, or release claims.
 
 Extend the existing deferred versioned memory consolidation study and LLM-backed operation tests. Temporary inference activations/cache revisions are not durable facts, source provenance or authorization. Only independently admitted, source-linked versioned records may enter durable memory; maintain explicit uncertainty, exact authorized retrieval fallback, retention/deletion propagation and tenant isolation. Test context disambiguation, contradictory observations/correction, stale summaries and derived-index resurrection after cancel/delete. Generic public fixtures only; no new model runtime dependencies or persistent raw neural state. Compare recall quality and total cost under existing benchmarks; no result or implementation claimed.
+
+## Positional arithmetic qualification (2026-12-21)
+
+Extend existing deferred governed context reconstruction: preserve document/version/span/source order, truncation markers and authorization when rendering a retrieved context. Position numbers in one transient prompt are not stable durable record identities, source truth or chronological evidence. Test reordered/overlapping chunks, stale summaries, tokenization revision, deletion, tenant isolation and authorized retrieval fallback against frozen examples. No transformer kernel, new embedding/index or position identity guarantee.
+
+Status: BACKLOG / NOT_RUN. Review-only planning; preserve existing ownership, compiler-first prerequisites, independent evaluation, budget, claims and release gates. No implementation, training, paid compute, deployment, proof promotion or new guarantee authorized.
