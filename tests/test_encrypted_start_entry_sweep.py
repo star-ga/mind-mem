@@ -197,44 +197,46 @@ def _record_pin(entry: str, problems: list[str]) -> None:
             fh.write("".join(f"{entry}\t{p}\n" for p in problems))
 
 
-def test_on_the_plain_twin_each_entry_reaches_store_work_and_the_sweep_runs_each_reader_row(templates, tmp_path_factory) -> None:
-    from concurrent.futures import ThreadPoolExecutor
+#: The rows that the plain-twin run of each entry reached, by entry: filled by the per-entry test, read by the union test.
+_REACHED: dict[str, set[str]] = {}
+REACH = [e for e in ENTRIES if e not in _SKIP]
 
-    template = templates("backend")
-    reached: dict[str, bool] = {}
+
+def _reach(entry: str, template: dict, tmp_path, monkeypatch) -> tuple[bool, set[str]]:
+    """One run of *entry* on the plain twin with the good passphrase: whether it did store work, and the rows it reached.
+
+    The host HOME holds no file that an entry reads (transcripts, client configs): HOME is an empty folder of the run.
+    """
+    home = str(tmp_path / "home")
+    os.makedirs(home)
+    monkeypatch.setenv("HOME", home)
+    ws = copy(template, "unsealed", tmp_path, monkeypatch, None)  # plaintext files and a store that starts
+    if _door(entry) == "cli":
+        kind, target, argv = ENTRIES[entry]
+        env = {"MIND_MEM_WORKSPACE": ws, "HOME": home}
+        seen = call_child(kind, target, [fill(a, ws, template["staged"]) for a in argv], ws, tmp_path, env=env)[1]
+    else:
+        seen = run(entry, ws, template["staged"], tmp_path)[1]
+    return bool(seen["opens"] or seen["built"] or seen.get("readers")), _rows_of(seen)
+
+
+@pytest.mark.parametrize("entry", REACH)
+def test_on_the_plain_twin_each_entry_reaches_store_work(templates, tmp_path, monkeypatch, entry) -> None:
+    reached, _REACHED[entry] = _reach(entry, templates("backend"), tmp_path, monkeypatch)
+    assert reached or entry.split("#")[0] in NO_STORE_WORK, f"{entry} did no store work on the plain twin and is not on the list"
+
+
+def test_the_union_of_the_plain_twin_runs_runs_each_reader_row(templates, tmp_path_factory) -> None:
+    """The rows of every entry's run above, in this session; an entry with no record (a selected run) runs here."""
     rows: Counter[str] = Counter()
-    jobs: list[tuple[str, str, object]] = []
-    home = str(tmp_path_factory.mktemp("home"))  # the host HOME holds no file that an entry reads (transcripts, client configs)
-    with pytest.MonkeyPatch.context() as mp:  # the plain twin with the good passphrase: plaintext files, a store that starts
-        mp.setenv("HOME", home)
-        for entry in ENTRIES:
-            if entry in _SKIP:
-                continue
-            tmp_path = tmp_path_factory.mktemp("reach")
-            ws = copy(template, "unsealed", tmp_path, mp, None)
-            if _door(entry) == "cli":
-                jobs.append((entry, ws, tmp_path))
-                continue
-            _answer, seen = run(entry, ws, template["staged"], tmp_path)
-            reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
-            rows.update(_rows_of(seen))
-
-        def child(job: tuple[str, str, object]) -> tuple[str, dict]:
-            entry, ws, tmp = job
-            kind, target, argv = ENTRIES[entry]
-            return entry, call_child(
-                kind, target, [fill(a, ws, template["staged"]) for a in argv], ws, tmp, env={"MIND_MEM_WORKSPACE": ws, "HOME": home}
-            )[1]
-
-        with ThreadPoolExecutor(4) as pool:  # each child has its own workspace, record files and MIND_MEM_WORKSPACE
-            for entry, seen in pool.map(child, jobs):
-                reached[entry] = bool(seen["opens"] or seen["built"] or seen.get("readers"))
-                rows.update(_rows_of(seen))
+    for entry in REACH:
+        if entry not in _REACHED:
+            with pytest.MonkeyPatch.context() as mp:
+                _REACHED[entry] = _reach(entry, templates("backend"), tmp_path_factory.mktemp("reach"), mp)[1]
+        rows.update(_REACHED[entry])
     if os.environ.get("F6_RECORD_REACH"):
         with open(os.environ["F6_RECORD_REACH"], "w", encoding="utf-8") as fh:
             fh.write("\n".join(sorted(rows)))
-    unreached = sorted(e for e, ok in reached.items() if not ok and e.split("#")[0] not in NO_STORE_WORK)
-    assert unreached == [], f"entries with no store work on the plain twin and not on the list: {unreached}"
     missing = sorted(r for r in READER_ROWS if r not in rows and r not in NO_ENTRY_PATH)
     assert missing == [], f"reader rows that no entry reaches and that are not listed: {missing}"
     stale = sorted(r for r in NO_ENTRY_PATH if r in rows)
