@@ -5,7 +5,6 @@
 #        [--no-install] [--installer pipx|pip] [--package SPEC]
 set -euo pipefail
 PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
-
 MIND_MEM_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEFAULT_WORKSPACE="$HOME/.mind-mem/workspace"
 DEFAULT_PACKAGE_SPEC=""   # populated by select_package_spec()

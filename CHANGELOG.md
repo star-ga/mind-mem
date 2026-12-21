@@ -60,7 +60,11 @@ All notable changes to MIND-Mem are documented in this file.
   a call split by a backslash line continuation, any `$var` interpreter where
   a command starts, a stdin script after `-X`, `-W` or `-Q` and their values,
   and a `-c` whose code is a variable or calls `__import__`) and
-  `tests/test_shell_spawn.py` pin them. It does not find a script file run
+  `tests/test_shell_spawn.py` pin them, and `tests/test_shell_pythonpath_rule.py`
+  runs `smoke_test.sh`, `validate.sh.pre-forwarder`, `install.sh`,
+  `uninstall.sh` and `install-bootstrap.sh` with `.`, `rel` or `./rel` first
+  on `PYTHONPATH` and checks that each child gets only absolute entries and
+  imports no planted `pip`. The pin does not find a script file run
   by an interpreter, or a command that comes whole from a variable
   (`exec "$@"`).
 - A field value can no longer add a field, a block or an end of block to the

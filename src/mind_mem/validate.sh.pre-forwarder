@@ -19,7 +19,6 @@
 # will convert this script into a thin shim that execs the Python
 # entrypoint; until then, prefer `validate_py`.
 # ──────────────────────────────────────────────────────────────────
-
 set -uo pipefail
 PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
