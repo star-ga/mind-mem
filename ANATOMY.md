@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2028 | **Est. tokens:** ~5,712,285
-**Generated:** 2026-12-21 09:43 UTC
+**Files:** 2028 | **Est. tokens:** ~5,712,323
+**Generated:** 2026-12-21 10:31 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 971 | ~2,688,234 |
+| `tests/` | 971 | ~2,688,272 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1308,7 +1308,7 @@
 - `_f6_counts.py` (~2576 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_entries.py` (~3999 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3570 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_order.py` (~737 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_f6_order.py` (~774 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_sweep.py` (~4169 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1611,7 +1611,7 @@
 - `test_embed_fallback_error_provenance.py` (~880 tok, large) — Fallback diagnostics must preserve genuine loader and encoder failures."""
 - `test_embed_last_resort_is_cache_only.py` (~1235 tok, large) — The last-resort embedding fallback must not perform an unbounded download.
 - `test_encrypted_start_answers_without_store.py` (~810 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_blank_env.py` (~669 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_blank_env.py` (~670 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_broad_handlers.py` (~703 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_cwd_roots.py` (~1125 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.

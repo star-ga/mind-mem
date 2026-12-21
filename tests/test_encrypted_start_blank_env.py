@@ -42,7 +42,7 @@ def test_a_blank_variable_serves_the_workspace_that_the_door_started(template, t
     cwd = ws if entry == "sub:mm lineage flag" else _away(tmp_path)  # lineage flag has no root argument
     got, _seen = _run(entry, ws, template, tmp_path, cwd)
     assert got["rc"] == 0, got["err"][-400:]
-    assert not os.path.exists(os.path.join(cwd, BLANK)), f"{entry} served a folder named by the blank value"
+    assert BLANK not in os.listdir(cwd), f"{entry} served a folder named by the blank value"  # Windows strips end spaces in a path
     assert not os.path.exists(os.path.join(cwd, ".mind-mem-keys")) or cwd == ws
 
 
@@ -55,4 +55,4 @@ def test_a_blank_variable_and_a_failed_start_refuse_for_the_workspace(template, 
     got, seen = _run(entry, ws, template, tmp_path, cwd)
     assert [f for _p, f in seen["opens"] if f != "<index>"] == [] and snapshot(ws) == before
     assert cli_refusal(json.dumps(got), "passphrase_too_short", os.path.realpath(ws)) is None, got["err"][-400:]
-    assert no_leak(json.dumps(got), ws, TOKEN) is None and not os.path.exists(os.path.join(cwd, BLANK))
+    assert no_leak(json.dumps(got), ws, TOKEN) is None and BLANK not in os.listdir(cwd)
