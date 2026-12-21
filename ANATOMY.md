@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2076 | **Est. tokens:** ~5,725,709
-**Generated:** 2026-12-21 02:53 UTC
+**Files:** 2076 | **Est. tokens:** ~5,725,841
+**Generated:** 2026-12-21 03:12 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1019 | ~2,699,529 |
+| `tests/` | 1019 | ~2,699,661 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1982,7 +1982,7 @@
 - `test_pg_pool_guard.py` (~1415 tok, large) — Per-test Postgres schemas must not leave pools, threads or connections behind.
 - `test_pg_restore_file_path.py` (~1186 tok, large) — restore() must preserve each block's file_path (routing metadata).
 - `test_pipeline_hash.py` (~3381 tok, huge) — Tests for v3.9 hash-of-code pipeline invalidation."""
-- `test_plan_on_a_bare_thread.py` (~495 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `test_plan_on_a_bare_thread.py` (~627 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_postgres_active_admission.py` (~6732 tok, huge) — R2-06 — on Postgres, ``blocks.active`` must mean what admission means.
 - `test_postgres_block_store.py` (~8651 tok, huge) — v3.2.0 §1.4 PR-5 — PostgresBlockStore integration tests.
 - `test_postgres_partial_import.py` (~992 tok, large) — # Copyright 2026 STARGA, Inc.
