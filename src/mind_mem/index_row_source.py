@@ -32,7 +32,7 @@ import json
 import os
 import sqlite3
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -204,13 +204,12 @@ def _matched_fields(conn: sqlite3.Connection, table: str, rowids: list[int]) -> 
     return out
 
 
-def current_rows(conn: sqlite3.Connection, workspace: str, table: str, rows: Sequence[sqlite3.Row]) -> list[sqlite3.Row]:
-    """The rows of *rows* (matched in *table*) that are the rows the indexer would write now."""
-    if not rows:
-        return list(rows)
+def _keep_current(
+    workspace: str, table: str, rows: Sequence[sqlite3.Row], fields_ok: Callable[[sqlite3.Row, tuple[str, ...]], bool]
+) -> list[sqlite3.Row]:
+    """The rows whose ``json_blob`` (and, by *fields_ok*, matched fields) are what the indexer writes now; the rest counted and logged."""
     from .content_lifecycle import content_identity
 
-    matched = _matched_fields(conn, table, [int(r["fts_rowid"]) for r in rows])
     wanted = [{"_id": str(r["id"]).split("::F", 1)[0], "file": r["file"]} for r in rows]
     sources = _sources(workspace, wanted)
     kept: list[sqlite3.Row] = []
@@ -218,12 +217,28 @@ def current_rows(conn: sqlite3.Connection, workspace: str, table: str, rows: Seq
         identity = content_identity(want)
         expected = _expected(sources.get(identity) if identity is not None else None, str(row["id"]))
         blob = json.loads(row["json_blob"]) if row["json_blob"] else {}
-        if expected is not None and matched.get(int(row["fts_rowid"])) == expected[0] and _canonical(blob) == expected[1]:
+        if expected is not None and fields_ok(row, expected[0]) and _canonical(blob) == expected[1]:
             kept.append(row)
             continue
         _record_withheld(workspace)
         _log.warning("index_row_withheld", file=str(row["file"]), block_id=str(row["id"]), table=table)
     return kept
+
+
+def current_rows(conn: sqlite3.Connection, workspace: str, table: str, rows: Sequence[sqlite3.Row]) -> list[sqlite3.Row]:
+    """The rows of *rows* (matched in *table*) that are the rows the indexer would write now."""
+    if not rows:
+        return list(rows)
+    matched = _matched_fields(conn, table, [int(r["fts_rowid"]) for r in rows])
+    return _keep_current(workspace, table, rows, lambda row, fields: matched.get(int(row["fts_rowid"])) == fields)
+
+
+def current_block_rows(workspace: str | None, rows: Sequence[sqlite3.Row]) -> list[sqlite3.Row]:
+    """The ``blocks`` rows of *rows*, reached by id and not by a match, whose ``json_blob`` is the current block.
+
+    A caller with no workspace names no file to compare with; the query path always passes one.
+    """
+    return _keep_current(workspace, "blocks", rows, lambda row, fields: True) if rows and workspace is not None else list(rows)
 
 
 def fetch_current(conn: sqlite3.Connection, workspace: str, table: str, sql: str, params: Sequence[Any], fetch_k: int) -> list[sqlite3.Row]:

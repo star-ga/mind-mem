@@ -46,7 +46,14 @@ from .block_provenance import PROVENANCE_FIELD_NAMES
 from .connection_manager import ConnectionManager
 from .corpus_registry import corpus_label_for, discover_corpus_files
 from .enums import TaskStatus
-from .index_row_source import _extract_fts_fields, _released_withheld_rows, _with_live_supplement, fact_cards, fetch_current
+from .index_row_source import (
+    _extract_fts_fields,
+    _released_withheld_rows,
+    _with_live_supplement,
+    current_block_rows,
+    fact_cards,
+    fetch_current,
+)
 from .index_row_source import query_scope as index_row_query_scope
 from .observability import get_logger, metrics
 from .preimage import checked_join
@@ -1790,6 +1797,7 @@ def _aggregate_facts_to_parents(
             f"SELECT * FROM blocks WHERE id IN ({placeholders}) AND parent_id = ''",  # nosec B608 — placeholders is `? * N`, values passed as bind params
             list(missing),
         ).fetchall()
+        rows = current_block_rows(workspace, rows)  # a parent reached by its card serves the row of its file now
         admitted = _admit_ids([(r["id"], r["status"]) for r in rows], workspace=workspace)
 
         # Score the injected parents on the PARENT surface, not by rescaling a
@@ -2013,7 +2021,7 @@ def _index_head_fetcher(conn: sqlite3.Connection, workspace: str, view: _CallerV
         for row in rows:
             if not view.readable(str(row["namespace"] or ""), str(row["file"])):
                 continue
-            if not _admit_ids([(row["id"], row["status"])], workspace=workspace):
+            if not _admit_ids([(row["id"], row["status"])], workspace=workspace) or not current_block_rows(workspace, [row]):
                 continue
             return _row_to_hit(row, 0.0)
         return None
@@ -2733,7 +2741,7 @@ def _apply_graph_boost(
                 f"SELECT * FROM blocks WHERE id IN ({placeholders})",  # nosec B608 — placeholders is `? * N`, values passed as bind params
                 new_ids,
             ).fetchall()
-            for row in rows:
+            for row in current_block_rows(workspace, rows):
                 block_data = json.loads(row["json_blob"]) if row["json_blob"] else {}
                 results.append(
                     {
