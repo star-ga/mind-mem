@@ -160,13 +160,9 @@ def _safe_source_path(workspace: str, source: str) -> str | None:
     return resolved if os.path.isfile(resolved) else None
 
 
-def _identity_blocks(blocks: list[dict[str, Any]], workspace: str) -> dict[ContentIdentity, dict[str, Any]]:
-    """Re-read the exact source files named by already ACL-selected rows."""
-    from .request_context import context_config_for
-    from .storage import _backend_name, _corpus_parse_fn
-
-    bound = context_config_for(workspace)
-    config = dict(bound) if bound is not None else None
+def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str) -> dict[ContentIdentity, dict[str, Any]]:
+    """Re-read the exact source files named by already ACL-selected rows, through *backend*'s reader."""
+    from .storage import _corpus_parse_fn
 
     sources: dict[str, str] = {}
     for block in blocks:
@@ -175,7 +171,7 @@ def _identity_blocks(blocks: list[dict[str, Any]], workspace: str) -> dict[Conte
             path = _safe_source_path(workspace, source)
             if path is not None:
                 sources.setdefault(path, source.replace("\\", "/"))
-    read = _corpus_parse_fn(workspace, _backend_name(workspace, config), sources=sources.values())
+    read = _corpus_parse_fn(workspace, backend, sources=sources.values())
     out: dict[ContentIdentity, dict[str, Any]] = {}
     for path, source in sources.items():
         try:
@@ -213,10 +209,10 @@ def live_content_blocks(
         from .storage import _MARKDOWN_BACKENDS, _backend_name
 
         bound = context_config_for(workspace)
-        config = dict(bound) if bound is not None else None
-        if _backend_name(workspace, config) not in _MARKDOWN_BACKENDS:
+        backend = _backend_name(workspace, dict(bound) if bound is not None else None)  # one read of the configuration
+        if backend not in _MARKDOWN_BACKENDS:
             return live_content_blocks(workspace)
-        return _identity_blocks(blocks, workspace)
+        return _identity_blocks(blocks, workspace, backend)
     from .request_context import context_config_for
     from .storage import iter_blocks
 

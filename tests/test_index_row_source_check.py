@@ -143,13 +143,14 @@ def test_a_withheld_row_leaves_its_slot_to_the_next_row(tmp_path: Path) -> None:
 
 
 def test_a_hand_edited_fact_card_is_withheld(tmp_path: Path) -> None:
-    ws = _workspace(tmp_path, [("D-20261201-001", LONG)])
+    ws = _workspace(tmp_path, [("D-20261201-001", LONG), ("D-20261201-002", "ospreyledger zebrafinch note")])
     with sqlite3.connect(sqlite_index._db_path(ws)) as conn:
         cards = [r[0] for r in conn.execute("SELECT block_id FROM blocks_fts_facts ORDER BY block_id")]
     assert cards and cards[0] == "D-20261201-001::F1"
     assert _ids(recall(ws, "Mbps", limit=5)) == ["D-20261201-001"]
     _edit_row(ws, "blocks_fts_facts", cards[0], "zebrafinch card text")
-    assert _ids(recall(ws, "zebrafinch", limit=5)) == []
+    assert _ids(sqlite_index.query_index(ws, "zebrafinch", limit=5)) == ["D-20261201-002"]
+    assert _ids(recall(ws, "zebrafinch", limit=5)) == ["D-20261201-002"]
 
 
 def test_a_card_whose_parent_changed_unseen_by_file_state_is_withheld(tmp_path: Path) -> None:
@@ -226,6 +227,7 @@ def test_the_live_supplement_checks_its_rows_too(tmp_path: Path) -> None:
 def test_a_row_whose_block_left_its_file_is_withheld(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, [("D-20261201-001", "kestrelvault merger plan"), ("D-20261201-002", "ospreyledger plan")])
     _replace_in(ws, DEC, "[D-20261201-001]", "[D-20261201-009]")
+    assert _ids(sqlite_index.query_index(ws, "kestrelvault", limit=5)) == []
     assert _ids(recall(ws, "kestrelvault", limit=5)) == []
     assert _ids(recall(ws, "ospreyledger", limit=5)) == ["D-20261201-002"]
 

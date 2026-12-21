@@ -1097,7 +1097,7 @@ def _insert_block(
         )
 
     # --- Feature 2: Extract and index atomic fact cards as sub-blocks ---
-    for fact_id, card, fact_block in fact_cards(block, bid):
+    for fact_id, card, fact_block in index_serving.free_cards(conn, fact_cards(block, bid), rel_path):
         conn.execute(
             """INSERT OR REPLACE INTO blocks
                (id, type, file, line, status, date, speaker, tags, dia_id, parent_id, json_blob)
@@ -1638,9 +1638,9 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                     unchanged=counts["unchanged"],
                 )
 
-            # A root block left out for a duplicate id is indexed once the id is free.
+            # A root block or card left out for a duplicate id is indexed once the id is free (the whole file, cards included).
             for rel_path in index_serving.files_to_retry(conn):
-                _index_file(conn, workspace, "", rel_path, all_block_ids, releases=releases)
+                _index_file(conn, workspace, "", rel_path, all_block_ids, force=True, releases=releases)
             duplicates = index_serving.record_count(conn)
 
             # Update metadata
@@ -2188,7 +2188,7 @@ def _query_index_impl(
 
     # A stale index, or one that left a duplicate root id out, gives the WHOLE
     # query to the scan leg: index and file state decide, never the query (#34).
-    if index_serving.serve_reason(workspace) is not None:
+    if index_serving.serve_reason(workspace, _markdown) is not None:
         return index_serving.scan_leg(workspace, query, **_scan_args)
 
     query_tokens = tokenize(query)

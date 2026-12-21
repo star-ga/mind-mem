@@ -22,7 +22,7 @@ indexed when the duplicate goes away.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -51,21 +51,25 @@ def _forced_scan() -> Iterator[None]:
         _scan_forced.reset(token)
 
 
-def serve_reason(workspace: str) -> str | None:
-    """Why the index must not serve a query of *workspace* now, or None when it may."""
+def serve_reason(workspace: str, markdown: bool | None = None) -> str | None:
+    """Why the index must not serve a query of *workspace* now, or None when it may.
+
+    *markdown* is the caller's own reading of the backend, so one query reads
+    the configuration once; None reads it here.
+    """
     from . import sqlite_index
 
     stale = sqlite_index.is_stale(workspace)
     if stale:
         _log.info("index_stale", hint="Run 'reindex' tool to update the FTS5 index")
         metrics.inc("index_stale_queries")
-    if not sqlite_index._is_markdown_backend(workspace):
+    if not (sqlite_index._is_markdown_backend(workspace) if markdown is None else markdown):
         return None
     if stale:
         return "stale"
     try:
         conn = sqlite_index._get_conn_manager(workspace).get_read_connection()
-        if stored_count(conn) > 0:
+        if stored_count(conn) != 0:
             return DUPLICATE_KEY
     except sqlite3.Error:
         return "stale"
@@ -102,24 +106,42 @@ def clear_skips(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM root_id_skips")
 
 
-def claimed_elsewhere(conn: sqlite3.Connection, bid: str, rel_path: str) -> bool:
-    """True, and the skip recorded and logged, when ``blocks`` holds *bid* for another root file."""
-    row = conn.execute("SELECT file FROM blocks WHERE id = ? AND parent_id = ''", (bid,)).fetchone()
-    if row is None or row[0] == rel_path:
-        return False
+def _skip(conn: sqlite3.Connection, rel_path: str, bid: str, kept_file: str) -> None:
     conn.execute(
         "INSERT OR REPLACE INTO root_id_skips (file_path, block_id, kept_file) VALUES (?, ?, ?)",
-        (rel_path, bid, row[0]),
+        (rel_path, bid, kept_file),
     )
-    _log.warning("index_duplicate_root_id", file=rel_path, block_id=bid, kept_file=row[0])
+    _log.warning("index_duplicate_root_id", file=rel_path, block_id=bid, kept_file=kept_file)
+
+
+def claimed_elsewhere(conn: sqlite3.Connection, bid: str, rel_path: str) -> bool:
+    """True, and the skip recorded and logged, when ``blocks`` holds *bid* for another block.
+
+    Another block is a root block of another file, or a fact card of any file:
+    a root block whose id is a card id would replace that card's row.
+    """
+    row = conn.execute("SELECT file, parent_id FROM blocks WHERE id = ?", (bid,)).fetchone()
+    if row is None or (row[0] == rel_path and not row[1]):
+        return False
+    _skip(conn, rel_path, bid, row[0])
     return True
 
 
+def free_cards(conn: sqlite3.Connection, cards: Iterable[tuple[str, Any, Any]], rel_path: str) -> Iterator[tuple[str, Any, Any]]:
+    """The fact cards of a block of *rel_path* whose id no root block holds; a held id is skipped as a duplicate."""
+    for card in cards:
+        row = conn.execute("SELECT file FROM blocks WHERE id = ? AND parent_id = ''", (card[0],)).fetchone()
+        if row is None:
+            yield card
+        else:
+            _skip(conn, rel_path, card[0], row[0])
+
+
 def files_to_retry(conn: sqlite3.Connection) -> list[str]:
-    """Root files with a skipped block whose id no other file holds now."""
+    """Root files with a skipped block or card whose id no other block holds now."""
     rows = conn.execute(
         """SELECT DISTINCT s.file_path FROM root_id_skips s
-           WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE b.id = s.block_id AND b.parent_id = '' AND b.file != s.file_path)
+           WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE b.id = s.block_id AND (b.parent_id != '' OR b.file != s.file_path))
            ORDER BY s.file_path"""
     ).fetchall()
     return [r[0] for r in rows]
@@ -133,12 +155,13 @@ def record_count(conn: sqlite3.Connection) -> int:
 
 
 def stored_count(conn: sqlite3.Connection) -> int:
-    """The count the last build stored; 0 for an index built before the guard."""
+    """The count the last build stored; 0 for an index built before the guard, -1 for a value that is not a count."""
     row = conn.execute("SELECT value FROM meta WHERE key = ?", (DUPLICATE_KEY,)).fetchone()
     try:
-        return int(row[0]) if row is not None else 0
+        count = int(row[0]) if row is not None else 0
     except (TypeError, ValueError):
-        return 0
+        return -1
+    return count if count >= 0 else -1
 
 
 def status_counts(conn: sqlite3.Connection, workspace: str) -> dict[str, int]:

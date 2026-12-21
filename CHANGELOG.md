@@ -48,7 +48,13 @@ All notable changes to MIND-Mem are documented in this file.
   the build summary, in `meta` and in `index_status`) and logs
   `index_duplicate_root_id` with the file and the id. While the count is above
   0 the index gives every query to the scan leg, so both blocks are found, and
-  the next build indexes the block it left out once the id is free. The FTS
+  the next build indexes the block it left out once the id is free. A root
+  block whose id is a fact-card id of another block, in another file or the
+  same one, is left out and counted the same way, and so is a card whose id a
+  root block already holds; once the id is free the next build indexes that
+  file whole, cards included. A block whose own `index_meta` row is gone is no
+  duplicate of itself. A stored count that is not a whole number at or above 0
+  stops the index serving, and `index_status` reports it as -1. The FTS
   schema version is 5, so an existing index is rebuilt in full once
   (`tests/test_index_root_id_guard.py`, `tests/test_index_row_source_check.py`,
   `tests/test_index_stale_whole_query_scan.py`, `tests/test_index_forged_claim_lifecycle.py`).
@@ -58,6 +64,12 @@ All notable changes to MIND-Mem are documented in this file.
   failing index entered the indexed leg again until the recursion limit. The
   failing index keeps its `_fallback` mark, and validity runs once. A store
   that is not Markdown keeps the old form (`tests/test_index_fallbacks_scan_leg.py`).
+  The scan leg that stands in for the index logs no retrieval, as the index
+  logs none, and the retrieval graph's readers make no table (a missing table
+  is an empty graph), so a recall against a stale index writes nothing to
+  `.mind-mem-index/recall.db` and the recall cache can hold its answer. A plain
+  scan recall still logs its retrieval
+  (`tests/test_index_scan_leg_leaves_index_file.py`).
 - A hit that the index reaches by id and not by a match takes the same check as
   a matched row: a parent injected because one of its fact cards matched, the
   live head of a chain that a retired hit names (also when another leg asks for
