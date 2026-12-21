@@ -2,13 +2,13 @@
 
 The store's folders are the real directories of a known workspace's root whose
 name is a store directory or starts with ``.mind-mem``. Each real directory
-below them is listed; a link found there is resolved once and never entered.
+below them is listed; a link found there is resolved, and the folder it leads
+to is searched the same way (second hops: ``test_vault_write_store_link_hops.py``).
 A vault target at or below the link's goal is refused with the cause of that
 store folder. Every workspace the door knows is walked: each workspace above
 the target and the one the door serves. A link below a folder that is not the
-store's, and a link inside a folder that a store link leads to, are not
-followed (two stated limits); a hard link is no link, and the write is a
-rename, so the store file keeps its bytes.
+store's is not followed (a stated limit); a hard link is no link, and the write
+is a rename, so the store file keeps its bytes.
 """
 
 from __future__ import annotations
@@ -211,20 +211,6 @@ def test_limit_a_link_below_a_hidden_folder_that_is_not_the_store_s_is_not_follo
     _written(door, monkeypatch, ws, data, "wf/x.md")
 
 
-@pytest.mark.parametrize("door", sorted(DOORS))
-def test_limit_a_link_inside_a_folder_that_a_store_link_leads_to_is_not_followed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, door: str
-) -> None:
-    ws = _ws(tmp_path)
-    data, data2 = tmp_path / "data", tmp_path / "data2"
-    (data / "arch").mkdir(parents=True)
-    (data2 / "x").mkdir(parents=True)
-    (ws / "decisions" / "archive").mkdir()
-    _link(ws / "decisions" / "archive", data / "arch")
-    _link(data / "arch" / "sub", data2 / "x", move=False)
-    _written(door, monkeypatch, ws, data2, "x/n.md")
-
-
 def _walked(ws: Path) -> int:
     """The real directories the walk lists: store folders at the root and each real directory below them."""
     count = 0
@@ -261,7 +247,7 @@ def test_one_outside_write_lists_the_root_and_each_walked_directory_once(
         os.symlink(tmp_path / "elsewhere", ws / "decisions" / "archive" / "out")
     vault = tmp_path / "vault"
     vault.mkdir()
-    expected = 1 + _walked(ws)
+    expected = 1 + _walked(ws) + (1 if layout == "lived-in" else 0)  # 1 + D, and the one directory a link there leads to
     seen = _listings(monkeypatch)
     vault_target_guard.refuse_store_target(str(vault / "x.md"), "x.md", workspace=str(ws))
     first = list(seen)

@@ -104,3 +104,41 @@ def test_a_file_planted_at_the_temporary_name_is_never_opened(tmp_path: Path, mo
     assert _sha(store) == store_sha and _sha(planted) == store_sha
     assert (vault / "note.md").read_text(encoding="utf-8") == "a note\n"
     assert sorted(p.name for p in vault.iterdir()) == [planted.name, "note.md"]
+
+
+@pytest.mark.skipif(os.sep != "/", reason="a backslash is a separator where it is the system's separator")
+@pytest.mark.parametrize("rel", ["zz\\x.md", "notes\\x.md"])
+@pytest.mark.parametrize("door", sorted(DOORS))
+def test_a_root_file_whose_name_holds_a_backslash_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, door: str, rel: str) -> None:
+    ws = _ws(tmp_path)
+    before = _tree(ws)
+    rc, out = DOORS[door](monkeypatch, ws, ws, rel, False)
+    assert rc != 0 and "the root folder" in out and "vault write refused" in out, out
+    assert _tree(ws) == before and not (ws / rel).exists()
+
+
+@pytest.mark.parametrize("door", sorted(DOORS))
+def test_a_vault_beside_the_workspace_whose_name_starts_with_its_name_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, door: str
+) -> None:
+    from test_vault_write_store_folder_links import _written
+
+    ws = _ws(tmp_path)
+    beside = tmp_path / "ws-notes"
+    beside.mkdir()
+    _written(door, monkeypatch, ws, beside, "x.md")
+
+
+def test_the_temporary_file_of_a_note_has_a_hidden_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[str]] = []
+    real = os.replace
+
+    def replace(src: str, dst: str) -> None:
+        seen.append(sorted(os.listdir(os.path.dirname(dst))))
+        real(src, dst)
+
+    monkeypatch.setattr(vault_target_guard.os, "replace", replace)
+    vault_target_guard.write_note(str(tmp_path / "n.md"), "a note\n")
+    monkeypatch.undo()
+    assert len(seen) == 1 and len(seen[0]) == 1 and seen[0][0].startswith(".n.md.") and seen[0][0].endswith(".tmp"), seen
+    assert sorted(os.listdir(tmp_path)) == ["n.md"]

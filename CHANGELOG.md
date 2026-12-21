@@ -134,7 +134,9 @@ All notable changes to MIND-Mem are documented in this file.
   no temporary file. A note goes in a folder of the vault: a root file that the
   code writes under a new name is refused with no change of the check. A link
   at the root of a workspace that the door knows, or at any depth in that
-  workspace's own store folders, is followed once and never entered, so a store
+  workspace's own store folders, is followed, and each folder that a store link
+  leads to is searched the same way, at each hop and wherever it lies (a set of
+  real paths ends the walk), so a store
   folder, a store file, a hidden folder or a root file that a link takes
   elsewhere is still refused, "(reached through a link)". The note is written through a temporary file
   with a random name in the target folder, so a link planted next to the target
@@ -146,8 +148,7 @@ All notable changes to MIND-Mem are documented in this file.
   store folder of another workspace that a link takes into the vault is a vault
   folder to the door, and so is a workspace with no configuration file that the
   door does not serve. A link below a hidden folder that is not the store's,
-  such as `.github/workflows`, is not followed, and neither is a link inside a
-  folder that a store link leads to; a change made between the check and the
+  such as `.github/workflows`, is not followed; a change made between the check and the
   write is not seen. The store set comes from the corpus registry. The refusal names the
   caller's relative path and the cause, never the host path; the CLI prints one
   `ERROR:` line and exits 1. A vault outside every workspace, also one with
@@ -157,7 +158,8 @@ All notable changes to MIND-Mem are documented in this file.
   `tests/test_vault_write_store_completeness.py`,
   `tests/test_vault_write_served_dirs_and_links.py`,
   `tests/test_vault_write_cli_workspace_and_note_file.py`,
-  `tests/test_vault_write_unserved_workspace_limit.py`).
+  `tests/test_vault_write_unserved_workspace_limit.py`,
+  `tests/test_vault_write_store_link_hops.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

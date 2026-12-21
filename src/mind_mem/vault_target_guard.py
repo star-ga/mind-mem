@@ -22,9 +22,14 @@ folder of the vault.
 
 For each workspace the door knows, the root is listed once, and so is each
 real directory of the store's own folders (a root folder whose name is a store
-directory or starts with ``.mind-mem``), at any depth. A link found there is
-resolved once and never entered: a target at or below its goal is judged as
-the entry the link stands at. The CLI serves a workspace only when
+directory or starts with ``.mind-mem``), at any depth. A link found there, or at
+the root with a store name, is resolved with ``realpath``: a target at or below
+its goal is judged as the entry the link stands at, and a goal that is a
+directory is entered and searched the same way, at each hop, wherever it lies.
+A set of real paths ends the walk, so each real directory is listed at most
+once per write; a store with no link costs no more than before, and a linked
+store also lists each directory of the trees its links lead to. The goal of a
+root link with no store name is judged and not entered. The CLI serves a workspace only when
 ``MIND_MEM_WORKSPACE`` names one or the current folder holds the configuration
 file (:func:`cli_served_workspace`).
 
@@ -32,8 +37,7 @@ Known limits: the door sees the workspaces above the target and the workspace
 that it serves, and no other. A store folder of another workspace that a link
 takes into the vault is a vault folder to the door, and so is a workspace with
 no configuration file that the door does not serve. A link below a hidden
-folder that is not the store's (``.github/``) is not followed, and neither is a
-link inside a folder that a store link leads to. A Windows directory junction
+folder that is not the store's (``.github/``) is not followed. A Windows directory junction
 is not checked as a link. A change made between the check and the write is not
 seen, and the walk makes that time longer.
 """
@@ -90,7 +94,8 @@ def _workspaces_above(target: str, served: Optional[str]) -> list[str]:
 
 def store_state_cause(workspace: str, rel_path: str) -> Optional[str]:
     """Why *rel_path* under *workspace* is store state, or None when it is not."""
-    parts = [p for p in rel_path.replace("\\", "/").split("/") if p]
+    spelled = rel_path.replace(os.altsep, os.sep) if os.altsep else rel_path  # a backslash is a name character on POSIX
+    parts = [p for p in spelled.split(os.sep) if p]
     if not parts:
         return None
     if len(parts) == 1:
@@ -155,24 +160,37 @@ def _listing(path: str) -> list[os.DirEntry[str]]:
 
 
 def _linked_store_cause(target: str, workspaces: list[str]) -> Optional[str]:
-    """The cause when *target* is at or below the goal of a link at the root or in a store folder.
+    """The cause when *target* is at or below the goal of a store link, at any hop.
 
-    *workspaces* are real paths. For each workspace: one listing of the root, then one listing of each real
-    directory of the store's own folders, at any depth. A link is resolved once
-    and never entered, so the walk stays in one tree and ends. A directory that
-    is gone gives no cause; any other listing error refuses.
+    *workspaces* are real paths. For each: one listing of the root, where each
+    link is judged and the goal of a store-named link is entered; then each real
+    directory of the store's folders and of each goal is listed, each link in it
+    judged, and its goal entered when that is a directory. Every listed path is
+    a real path and is listed at most once per write (one set for all
+    workspaces; the root listing does not count as walked), so the walk ends.
+    A directory that is gone gives no cause; any other listing error refuses.
     """
+    walked: set[str] = set()
     for root in workspaces:
         try:
             entries = _listing(root)
         except OSError:
             return "a workspace whose root cannot be listed"
+        pending: list[tuple[str, str]] = []
         for entry in entries:
-            if entry.is_symlink() and (cause := _goal_cause(root, entry.name, os.path.realpath(entry.path), target)):
-                return cause
-        pending = [(e.path, e.name) for e in entries if _is_store_folder(e.name) and e.is_dir(follow_symlinks=False)]
+            if entry.is_symlink():
+                goal = os.path.realpath(entry.path)
+                if cause := _goal_cause(root, entry.name, goal, target):
+                    return cause
+                if _is_store_folder(entry.name) and os.path.isdir(goal):
+                    pending.append((goal, entry.name))
+            elif _is_store_folder(entry.name) and entry.is_dir(follow_symlinks=False):
+                pending.append((entry.path, entry.name))
         while pending:
             path, rel = pending.pop()
+            if path in walked:
+                continue
+            walked.add(path)
             try:
                 entries = _listing(path)
             except OSError:
@@ -180,8 +198,11 @@ def _linked_store_cause(target: str, workspaces: list[str]) -> Optional[str]:
             for entry in entries:
                 entry_rel = f"{rel}/{entry.name}"
                 if entry.is_symlink():
-                    if cause := _goal_cause(root, entry_rel, os.path.realpath(entry.path), target):
+                    goal = os.path.realpath(entry.path)
+                    if cause := _goal_cause(root, entry_rel, goal, target):
                         return cause
+                    if os.path.isdir(goal):
+                        pending.append((goal, entry_rel))
                 elif entry.is_dir(follow_symlinks=False):
                     pending.append((entry.path, entry_rel))
     return None

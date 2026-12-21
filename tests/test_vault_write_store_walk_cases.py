@@ -4,21 +4,18 @@ The walk covers every workspace the door knows, not only the nearest one.
 Store folder names are compared case-folded. A link's goal is resolved with
 ``realpath``, so a goal reached through a second link is still found. A hidden
 entry inside a store folder is checked like any other. A store folder that is
-itself a link at the root is resolved, never entered: a link inside its goal
-is not followed (a stated limit).
+itself a link at the root is resolved and its goal is searched too
+(``test_vault_write_store_link_hops.py``).
 """
 
 from __future__ import annotations
 
-import hashlib
 import os
-import shutil
 from pathlib import Path
 
 import pytest
-from test_vault_write_store_target import DOORS, NOTE_SHA, STAMP, _tree, _ws
+from test_vault_write_store_target import DOORS, _tree, _ws
 
-from mind_mem import agent_bridge
 from mind_mem.init_workspace import init
 
 
@@ -68,20 +65,3 @@ def test_a_hidden_link_inside_a_store_folder_is_refused(tmp_path: Path, monkeypa
     (ws / entry).parent.mkdir(exist_ok=True)
     (ws / entry).symlink_to(data / "ch")
     _refused(door, monkeypatch, ws, data, "ch/served.jsonl", [ws, data])
-
-
-@pytest.mark.parametrize("door", sorted(DOORS))
-def test_limit_a_root_store_link_is_resolved_and_never_entered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, door: str) -> None:
-    monkeypatch.setattr(agent_bridge, "_now_iso", lambda: STAMP)
-    ws = _ws(tmp_path)
-    data, data2 = tmp_path / "data", tmp_path / "data2"
-    data.mkdir()
-    (data2 / "x").mkdir(parents=True)
-    shutil.move(str(ws / "decisions"), str(data / "dec"))
-    (ws / "decisions").symlink_to(data / "dec")
-    (data / "dec" / "x").symlink_to(data2 / "x")
-    before = _tree(ws)
-    rc, out = DOORS[door](monkeypatch, ws, data2, "x/n.md", False)
-    assert rc == 0, out
-    assert hashlib.sha256((data2 / "x" / "n.md").read_bytes()).hexdigest() == NOTE_SHA
-    assert _tree(ws) == before
