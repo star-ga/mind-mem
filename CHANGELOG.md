@@ -30,6 +30,26 @@ All notable changes to MIND-Mem are documented in this file.
   restored its records, under `off` and `flag`: the reason sanitizer escapes
   each such line with the block reader's own continuation rule
   (`tests/test_reason_multiline.py`).
+- The reason of `mm chain recover --reason` (and of
+  `EvidenceChain.recover_by_reanchor`) and the reason of a model revert
+  (`WeightRegistry.revert`, `model_gate.revert_weights`) pass the `v4.redaction`
+  policy before any state change. The recovery wrote the reason into the anchor
+  record of the new evidence segment as given, and the revert wrote it as the
+  `detail` of a promotion-ledger event as given. The recovery takes the policy of
+  its workspace (with no workspace named, the folder that holds `memory/`) and
+  screens after its read-only checks, before the archive is made. The promotion
+  ledger (`model_promotions.json` beside the gate registry, in `~/.mind-mem` by
+  default) is no workspace file, so the `mind-mem.json` of the folder that holds
+  it decides (`~/.mind-mem/mind-mem.json` by default, else the ambient config),
+  and the audit entry goes to that folder. `flag` stores the reason as written
+  with one audit entry, `redact` stores `[REDACTED:<detector>]`, and `reject`, a
+  malformed policy or a configured detector that fails refuse with nothing
+  changed. With the policy off (the default) the reason is stored as written
+  (`tests/test_chain_recover_reason_screened.py`,
+  `tests/test_model_revert_reason_screened.py`).
+- `rollback_proposal` takes the refusal key of the reason screen from a returned
+  value (`apply_engine.rollback_outcome` returns the outcome and the key), never
+  from the words the engine prints (`tests/test_rollback_refusal_returned.py`).
 - `lineage_kinds` builds no SQL from a value: every statement is a fixed
   literal, and the neighbour query of each of the two tables comes from a
   fixed allow-list (`tests/test_lineage_kinds.py`).

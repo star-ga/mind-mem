@@ -1485,16 +1485,13 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
     import contextlib
     import io
 
-    from mind_mem.apply_engine import rollback as engine_rollback
+    from mind_mem.apply_engine import rollback_outcome
 
     capture = io.StringIO()
-    with contextlib.redirect_stdout(capture):
-        success = engine_rollback(ws, receipt_ts, reason=reason)
+    with contextlib.redirect_stdout(capture):  # the refusal key is a returned value, never read from the printed log
+        success, refused = rollback_outcome(ws, receipt_ts, reason=reason)
 
     log_output = capture.getvalue()
-    from mind_mem.compliance.reason_screen import REFUSAL_KEYS
-
-    refused = next((key for key in REFUSAL_KEYS if f"refusing rollback of {receipt_ts}: {key}: " in log_output), None)
     metrics.inc("mcp_rollbacks")
     _log.info("mcp_rollback", receipt_ts=receipt_ts, success=success, has_reason=True)
 

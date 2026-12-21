@@ -4079,15 +4079,13 @@ def _cmd_chain_witness(args: argparse.Namespace) -> int:
 def _cmd_chain_recover(args: argparse.Namespace) -> int:
     """``mm chain recover`` — seal a damaged chain and re-anchor it.
 
-    Prints the damage census first, every time, including on the run that
-    acts: an operator retiring a governance ledger sees what is being
-    retired before it happens, not in a summary afterwards.
+    Prints the damage census first, every time, including on the run that acts: an operator retiring a
+    governance ledger sees what is being retired before it happens, not in a summary afterwards.
 
-    Without ``--confirm`` this is a report and nothing else. With it, the
-    damaged file is archived byte-for-byte and the store is replaced by a
-    single anchor record naming that archive and its sha256. No stored
-    hash is rewritten, no record is dropped, and the archive keeps failing
-    to verify — the break is made permanent, not repaired.
+    Without ``--confirm`` this is a report and nothing else. With it, the damaged file is archived byte-for-byte
+    and the store is replaced by a single anchor record naming that archive and its sha256. No stored hash is
+    rewritten, no record is dropped, and the archive keeps failing to verify — the break is made permanent, not
+    repaired. The workspace's ``v4.redaction`` policy screens ``--reason`` before the archive is made.
     """
     from mind_mem.evidence_recovery import ChainRecoveryRefused, recover_chain, survey_chain_file
     from mind_mem.mind_filelock import LockTimeout
@@ -4122,6 +4120,7 @@ def _cmd_chain_recover(args: argparse.Namespace) -> int:
             reason=args.reason,
             confirm=True,
             expected_sha256=args.expect_sha256,
+            workspace=os.path.realpath(os.path.expanduser(getattr(args, "workspace", "") or ".")),
         )
     except ChainRecoveryRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -5836,7 +5835,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Actually seal and re-anchor. Without it nothing is archived, replaced or written.",
     )
     ch_recover.add_argument("--actor", default="operator", help="Identity recorded in the anchor record.")
-    ch_recover.add_argument("--reason", default="", help="Free text recorded in the anchor's metadata.")
+    ch_recover.add_argument("--reason", default="", help="Free text for the anchor's metadata; the v4.redaction policy screens it.")
     ch_recover.add_argument(
         "--expect-sha256",
         default=None,

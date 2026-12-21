@@ -367,19 +367,14 @@ def gate_remove(path: str | Path) -> bool:
 # regressed recall would be un-reconstructible the moment the daemon
 # restarted, which is exactly when an operator goes looking.
 #
-# Rather than wire that second registry, its semantics are merged HERE, into
-# the module that already owns "which model bytes may mind-mem consume" and
-# already has an atomic, path-overridable, tested on-disk ledger.
-# ``online_trainer.WeightRegistry`` survives as a thin facade over these
-# functions so the historical API keeps resolving, but there is exactly ONE
-# implementation of the promotion rule and exactly one place it is written
-# down.
+# Rather than wire that second registry, its semantics are merged HERE, into the module that already owns "which
+# model bytes may mind-mem consume" and already has an atomic, path-overridable, tested on-disk ledger.
+# ``online_trainer.WeightRegistry`` survives as a thin facade over these functions so the historical API keeps
+# resolving, but there is exactly ONE implementation of the promotion rule and exactly one place it is written down.
 #
-# The merge also buys a coupling neither half had alone: promotion runs the
-# LOAD GATE on the candidate's own bytes (``verify_load_gate``, default on).
-# The old registry would happily promote a path that had never been audited,
-# which made the gate above bypassable by a single write to the weight
-# registry. Fail-closed: no audit, no promotion.
+# The merge also buys a coupling neither half had alone: promotion runs the LOAD GATE on the candidate's own bytes
+# (``verify_load_gate``, default on). The old registry would happily promote a path that had never been audited,
+# which made the gate above bypassable by a single write to the weight registry. Fail-closed: no audit, no promotion.
 
 #: Ledger filename, written beside the gate registry.
 DEFAULT_PROMOTION_FILENAME = "model_promotions.json"
@@ -510,10 +505,9 @@ def evaluate_promotion(
 def _promotion_ledger_path(ledger_path: str | Path | None = None) -> Path:
     """Resolve the promotion ledger.
 
-    Explicit argument wins; then ``MIND_MEM_PROMOTION_LEDGER``; otherwise it
-    sits beside whatever ``_registry_path`` resolved to, so a test that
-    isolates the gate registry isolates the ledger with it and no test can
-    write the operator's real one by forgetting a second env var.
+    Explicit argument wins; then ``MIND_MEM_PROMOTION_LEDGER``; otherwise it sits beside whatever ``_registry_path``
+    resolved to (``~/.mind-mem/model_promotions.json``), so a test that isolates the gate registry isolates the ledger
+    with it and no test can write the operator's real one by forgetting a second env var.
     """
     if ledger_path is not None:
         return Path(ledger_path).expanduser().resolve()
@@ -612,17 +606,14 @@ def promote_weights(
 ) -> PromotionDecision:
     """Promote the registered candidate to active, or refuse and say why.
 
-    Order of checks is deliberate: the MRR rule is pure and free, the load
-    gate hashes a checkpoint directory. A candidate that cannot clear the
-    cheap bar never pays for the expensive one.
+    Order of checks is deliberate: the MRR rule is pure and free, the load gate hashes a checkpoint directory. A
+    candidate that cannot clear the cheap bar never pays for the expensive one.
 
-    Every outcome — promotion, MRR refusal, gate refusal — is appended to
-    the persisted event log before returning. A refusal that is not written
-    down is a refusal nobody can review.
+    Every outcome — promotion, MRR refusal, gate refusal — is appended to the persisted event log before returning. A
+    refusal that is not written down is a refusal nobody can review.
 
-    ``now`` is injected. The ledger is an operator surface, not the scored
-    recall path, but a caller that wants a reproducible ledger (a test, a
-    replay) must be able to get one without patching the clock.
+    ``now`` is injected. The ledger is an operator surface, not the scored recall path, but a caller that wants a
+    reproducible ledger (a test, a replay) must be able to get one without patching the clock.
     """
     stamp = now or _now_iso()
     ledger = load_promotion_ledger(ledger_path)
@@ -704,17 +695,26 @@ def revert_weights(
 ) -> PromotionDecision:
     """Restore the rollback slot to active. The revert log is PERSISTED.
 
-    The in-memory predecessor kept reverts in a ``deque`` that died with the
-    process; an auto-revert fired by an MRR regression at 03:00 left no
-    trace by morning. Here both the state change and the event survive.
+    The in-memory predecessor kept reverts in a ``deque`` that died with the process; an auto-revert fired by an MRR
+    regression at 03:00 left no trace by morning. Here both the state change and the event survive.
+
+    The ledger is no workspace file, so the ``v4.redaction`` policy of the folder that holds it (by default the
+    user-level ``~/.mind-mem/mind-mem.json``, else the ambient config) screens *reason* before any write: ``off`` and
+    ``flag`` store it as written, ``redact`` stores ``[REDACTED:<detector>]``, and ``reject``, a malformed policy or a
+    failing detector refuse with the ledger as it was and the refusal key as ``reason``.
     """
+    from .compliance.reason_screen import screen_reason
+
+    screened = screen_reason(str(_promotion_ledger_path(ledger_path).parent), reason, target="model_revert.reason")
+    if screened.refusal is not None:
+        return PromotionDecision(ok=False, reason=screened.refusal.key, model_id=model_id, detail=screened.refusal.message)
     stamp = now or _now_iso()
     ledger = load_promotion_ledger(ledger_path)
     slot = _slot(ledger, model_id)
     rb = WeightRef.from_dict(slot.get("rollback"))
 
     if rb is None:
-        decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=reason)
+        decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=screened.text)
         _append_event(ledger, {"event": EVENT_REVERT_REFUSED, "at": stamp, **decision.as_dict()})
         _save_promotion_ledger(ledger, ledger_path)
         return decision
@@ -726,7 +726,7 @@ def revert_weights(
         reason=REASON_REVERTED,
         model_id=model_id,
         baseline_mrr=rb.base_mrr,
-        detail=reason,
+        detail=screened.text,
     )
     _append_event(ledger, {"event": EVENT_REVERTED, "at": stamp, **decision.as_dict()})
     _save_promotion_ledger(ledger, ledger_path)

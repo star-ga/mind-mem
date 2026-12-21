@@ -3,9 +3,11 @@
 
 The callees are the proposal-status sink (``_mark_proposal_status``), the
 rollback close (``rollback_finish.finish``, imported as ``finish_rollback``)
-and its two writes (``_receipt_written``, ``_proposal_marked``). Each call is
-keyed ``(relpath, enclosing qualname, callee)`` with its count, never a line
-number, and has a class:
+and its two writes (``_receipt_written``, ``_proposal_marked``), the anchor of
+``mm chain recover --reason`` (``evidence_recovery._anchor_metadata``) and the
+``detail`` of a promotion-ledger event (``model_gate.PromotionDecision``). Each
+call is keyed ``(relpath, enclosing qualname, callee)``, never a line number,
+and has a class:
 
 * ``operator-screened``: operator text; the enclosing door calls ``screen_reason`` first;
 * ``program``: text the program writes (fixed words, snapshot ids, record ids);
@@ -22,13 +24,21 @@ import ast
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-#: callee -> the positional index of its reason (``None``: keyword only).
-CALLEES = {"_mark_proposal_status": None, "finish": 2, "finish_rollback": 2, "_receipt_written": 1, "_proposal_marked": 2}
+#: callee -> (the positional index of its reason text or ``None`` for keyword only, the keyword of that text).
+CALLEES = {
+    "_mark_proposal_status": (None, "reason"),
+    "finish": (2, "reason"),
+    "finish_rollback": (2, "reason"),
+    "_receipt_written": (1, "reason"),
+    "_proposal_marked": (2, "reason"),
+    "_anchor_metadata": (3, "reason"),
+    "PromotionDecision": (None, "detail"),
+}
 CLASSES = ("operator-screened", "program", "delegate", "none")
 SCREEN = "screen_reason"
 
 REGISTRY = {
-    "src/mind_mem/apply_engine.py::rollback::finish_rollback": ("operator-screened", "R1: the operator's rollback reason"),
+    "src/mind_mem/apply_engine.py::_rollback_outcome::finish_rollback": ("operator-screened", "R1: the operator's rollback reason"),
     "src/mind_mem/apply_engine.py::_apply_proposal_locked::_mark_proposal_status": ("none", "the apply's status lines"),
     "src/mind_mem/mcp/tools/governance.py::reject_proposal::_mark_proposal_status": ("operator-screened", "J1: the rejection reason"),
     "src/mind_mem/apply_undo.py::_finish::finish": ("program", "P3: fixed words and the ids of kept records"),
@@ -37,6 +47,10 @@ REGISTRY = {
     "src/mind_mem/rollback_finish.py::finish::_receipt_written": ("delegate", "the reason finish was given"),
     "src/mind_mem/rollback_finish.py::finish::_proposal_marked": ("delegate", "the reason finish was given"),
     "src/mind_mem/rollback_finish.py::_proposal_marked::_mark_proposal_status": ("delegate", "the reason finish was given"),
+    "src/mind_mem/evidence_recovery.py::recover_chain::_anchor_metadata": ("operator-screened", "mm chain recover --reason"),
+    "src/mind_mem/model_gate.py::revert_weights::PromotionDecision": ("operator-screened", "the reason of a model revert"),
+    "src/mind_mem/model_gate.py::promote_weights._refuse::PromotionDecision": ("program", "fixed words, MRR numbers, a gate refusal"),
+    "src/mind_mem/model_gate.py::promote_weights::PromotionDecision": ("program", "the promoted version and fixed words"),
 }
 
 
@@ -50,8 +64,8 @@ def _callee(call: ast.Call) -> str:
 
 
 def _passes_reason(call: ast.Call, callee: str) -> bool:
-    index = CALLEES[callee]
-    return any(k.arg == "reason" for k in call.keywords) or (index is not None and len(call.args) > index)
+    index, keyword = CALLEES[callee]
+    return any(k.arg == keyword for k in call.keywords) or (index is not None and len(call.args) > index)
 
 
 class _Scan(ast.NodeVisitor):
@@ -113,11 +127,24 @@ def test_every_class_is_known_and_every_operator_door_calls_the_screen() -> None
             assert key.rsplit("::", 1)[0] in screened, f"{key} writes operator text but its door does not call {SCREEN}"
 
 
+PLANTED = (
+    "def door(path, pid, why):\n    _mark_proposal_status(path, pid, 'rejected', reason=why)\n"
+    "def anchor(survey, path, sha, why, companion):\n    return _anchor_metadata(survey, path, sha, why, companion)\n"
+    "def revert(model_id, why):\n    return PromotionDecision(ok=True, reason='reverted', model_id=model_id, detail=why)\n"
+    "def screened(ws, model_id, why):\n    text = screen_reason(ws, why, target='t').text\n"
+    "    return PromotionDecision(ok=True, reason='reverted', model_id=model_id, detail=text)\n"
+)
+
+
 def test_positive_control_a_planted_unscreened_caller_is_seen(tmp_path) -> None:
     pkg = tmp_path / "src" / "mind_mem"
     pkg.mkdir(parents=True)
-    body = "def door(path, pid, why):\n    _mark_proposal_status(path, pid, 'rejected', reason=why)\n"
-    (pkg / "planted.py").write_text(body, encoding="utf-8")
+    (pkg / "planted.py").write_text(PLANTED, encoding="utf-8")
     found, screened = scan(str(tmp_path))
-    assert found == {"src/mind_mem/planted.py::door::_mark_proposal_status": {"reason"}}
-    assert screened == set()
+    assert found == {
+        "src/mind_mem/planted.py::door::_mark_proposal_status": {"reason"},
+        "src/mind_mem/planted.py::anchor::_anchor_metadata": {"reason"},
+        "src/mind_mem/planted.py::revert::PromotionDecision": {"reason"},
+        "src/mind_mem/planted.py::screened::PromotionDecision": {"reason"},
+    }
+    assert screened == {"src/mind_mem/planted.py::screened"}, "only the door that calls the screen counts as screened"

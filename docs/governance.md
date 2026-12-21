@@ -155,6 +155,12 @@ with the keys `redaction_refused`, `compliance_config_invalid` and
 `compliance_detector_failed`. Text that crash recovery writes (fixed words,
 snapshot ids, record ids) is not screened.
 
+The reason of `mm chain recover --reason` passes the workspace's policy after
+the recovery's read-only checks and before the archive is made. The reason of
+a model revert (`WeightRegistry.revert`) passes the policy of the folder that
+holds the promotion ledger (`~/.mind-mem/mind-mem.json` by default) before the
+ledger is written. The modes and keys are the same.
+
 ### Separation of duties
 
 The identity that proposed a change cannot approve it. Every staging store has
@@ -185,7 +191,7 @@ corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (14,171 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (14,190 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.
