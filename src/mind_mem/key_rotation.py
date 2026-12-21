@@ -27,8 +27,13 @@ pending salt equal to ``salt`` is what a finished rotation left: it goes, and
 the rotation starts new, so after that point the outgoing passphrase is the
 new one.
 
-The files of sealed lines are locked from the first read to the last swap and
-until the manager holds the new key, so a line that the rotating manager
+The workspace's rotation lock (:func:`mind_mem.key_check.rotation_lock`) is
+held from before the first read until the manager holds the new key. Each seal
+of a corpus file takes it before it checks the key, so a seal by a manager made
+before the rotation, in this process or another, waits for the rotation and is
+then refused; a rotation that waits longer than the lock's timeout for a seal
+to end is refused with nothing written. The files of sealed lines are locked
+for the same span, so a line that the rotating manager
 appends in that window is sealed under the key the rotation leaves. A manager
 made before the rotation, in this process or another, still holds the outgoing
 key: an append checks under the same lock that its salt is the salt on disk
@@ -56,7 +61,7 @@ from .encryption import (
     has_magic,
 )
 from .file_share import open_bytes, replace_file
-from .mind_filelock import FileLock
+from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger, metrics
 
 if TYPE_CHECKING:
@@ -200,7 +205,6 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
     from .sealed_graph_rows import SEALED_LINE_FILES
 
     keys_dir = em._keys_dir
-    salt, keys, resumed, stale = _incoming(em, new_passphrase)
     callers = _unique(file_paths)
     line_files = sorted(os.path.realpath(os.path.join(em.workspace, rel)) for rel in SEALED_LINE_FILES)
     if set(callers) & set(line_files):
@@ -209,9 +213,14 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
     swapped = 0
     created_pending = created_previous = False
     with contextlib.ExitStack() as held:
+        try:  # the rotation lock first: a seal takes it before the file's lock, and the sealing pass before the record's
+            held.enter_context(key_check.rotation_lock(keys_dir))
+        except LockTimeout as exc:
+            raise RuntimeError("key rotation refused: the workspace is being sealed; run the rotation again when that ends") from exc
         for path in line_files:
             if os.path.isdir(os.path.dirname(path)):
                 held.enter_context(FileLock(path))
+        salt, keys, resumed, stale = _incoming(em, new_passphrase)
         # Phase 1: open everything, then check the tree; nothing is written yet.
         staged = _stage_caller_files(em, callers, keys)
         callers_staged = len(staged)

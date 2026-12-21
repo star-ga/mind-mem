@@ -599,7 +599,7 @@ class EncryptionManager:
     def encrypt_file(self, file_path: str) -> None:
         """Encrypt the file *file_path* in place (temp file and ``os.replace`` under its lock: a crash leaves either version)."""
         resolved = os.path.realpath(file_path)
-        with file_lock(resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
+        with key_check.sealing(self), file_lock(resolved):  # no rotation runs until the replace; file_lock is held-aware
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES)
             with open(resolved, "rb") as f:
                 plaintext = f.read()
@@ -613,7 +613,7 @@ class EncryptionManager:
             # Skip if already encrypted, in EITHER record format.
             if has_magic(plaintext):
                 return
-            key_check.refuse(self)  # under the file's lock: only the workspace's key seals
+            key_check.refuse(self)  # under both locks: only the workspace's key seals
             _replace_corpus_file(resolved, self.encrypt(plaintext))
 
         _log.info("file_encrypted", path=file_path)

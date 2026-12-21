@@ -40,10 +40,10 @@ from __future__ import annotations
 
 import copy
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any, Iterator, Optional, cast
 
-from . import block_parser
+from . import block_parser, key_check
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
@@ -318,9 +318,8 @@ class EncryptedBlockStore(InnerCreateMixin):
         over:
 
         * **A plaintext window exists on disk** between the unseal and
-          the re-seal. The ``finally`` bounds it — a write that raises
-          still re-seals — but a crash inside the window leaves the file
-          plaintext. That is recoverable rather than lossy: the read
+          the re-seal. The ``finally`` bounds it, and no rotation runs
+          inside it, but a crash there leaves the file plain. That is recoverable rather than lossy: the read
           path handles plain files, and ``encrypt_workspace`` re-seals
           them. The alternative, reproducing the inner store's
           read-modify-write here so the file is never written in the
@@ -342,17 +341,17 @@ class EncryptedBlockStore(InnerCreateMixin):
 
         had_content = os.path.isfile(target) and os.path.getsize(target) > 0
         was_sealed = had_content and self._em.is_encrypted(target)
-        # Short-circuits: the corpus probe only runs on the create path.
-        seal_after = was_sealed or (not had_content and self._corpus_is_sealed())
-        if was_sealed:
-            self._em.decrypt_file_in_place(target)
-        try:
-            yield
-        finally:
-            if seal_after and os.path.isfile(target):
-                # encrypt_file is a no-op on an already-sealed or
-                # zero-length file, so this is safe to call blind.
-                self._em.encrypt_file(target)
+        seal_after = was_sealed or (not had_content and self._corpus_is_sealed())  # the corpus probe: create path only
+        with key_check.sealing(self._em) if seal_after else nullcontext():  # no rotation runs until the re-seal
+            if seal_after:
+                key_check.refuse(self._em)  # before the file is unsealed or written: a refusal writes nothing
+            if was_sealed:
+                self._em.decrypt_file_in_place(target)
+            try:
+                yield
+            finally:
+                if seal_after and os.path.isfile(target):
+                    self._em.encrypt_file(target)  # a no-op on a sealed or empty file: safe to call blind
 
     def _corpus_is_sealed(self) -> bool:
         """True when any block file the inner store manages is ciphertext.
