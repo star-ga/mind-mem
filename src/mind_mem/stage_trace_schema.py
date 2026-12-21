@@ -46,9 +46,18 @@ def read_document(path: str) -> Any:
     read takes chunks of at most 1 MiB, so it reserves no memory for the cap.
 
     Every way a parse can fail (bad bytes, bad JSON, an integer past the
-    interpreter's digit limit, recursion) raises :class:`FileProblem`, so a
-    hostile file is unverified with a reason and never a crash.
+    interpreter's digit limit, recursion, running out of memory) raises
+    :class:`FileProblem`, so a hostile file is unverified with a reason and
+    never a crash. On running out of memory, what was read is dropped first.
     """
+    try:
+        return _parse(path)
+    except MemoryError:
+        pass  # leaving the handler drops the frames that hold what was read
+    raise FileProblem("is too large for the memory of this process (MemoryError)")
+
+
+def _parse(path: str) -> Any:
     try:
         size = os.path.getsize(path)
         if size > MAX_FILE_BYTES:

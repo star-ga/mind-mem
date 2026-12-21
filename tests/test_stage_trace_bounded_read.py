@@ -4,7 +4,9 @@ The reader asks for at most 1 MiB at a time and stops one byte past the cap,
 so it reserves no memory for the cap: a valid pair compares in a small
 address space, and a stream that never ends is refused after the cap. A file
 whose stat size is past the cap is refused before it is opened. A trace that
-a writer sends through a pipe in parts is read whole.
+a writer sends through a pipe in parts is read whole, a file longer than one
+chunk is read whole even where a character spans two chunks, and a read that
+runs out of memory is unverified (exit 2), never a difference.
 """
 
 from __future__ import annotations
@@ -83,7 +85,7 @@ def test_a_stream_that_never_ends_is_read_in_bounded_chunks_and_refused(tmp_path
     with pytest.raises(stage_trace_schema.FileProblem, match="more were read"):
         stage_trace_schema.read_document(str(empty))
     assert sum(endless.sizes) == 5 * 1024 * 1024 + 1
-    assert max(endless.sizes) <= 1024 * 1024
+    assert endless.sizes == [1024 * 1024] * 5 + [1]  # whole chunks of 1 MiB, then the one byte past the cap
 
 
 @pytest.mark.parametrize("size", [10 * 1024**3, 1001], ids=["sparse 10 GiB", "one byte past a cap of 1000"])
@@ -121,3 +123,52 @@ def test_a_trace_sent_through_a_pipe_in_two_parts_is_read_whole(pair: tuple[Path
     finally:
         writer.join(timeout=30)
     assert code == 0, lines
+
+
+def test_a_file_longer_than_one_chunk_is_read_whole_across_a_split_character(tmp_path: Path) -> None:
+    chunk = stage_trace_schema._CHUNK
+    head = b'{"k": "'
+    data = b" " * (chunk - 1 - len(head)) + head + "\u00e9".encode() + b'"}' + b" " * (chunk + chunk // 2)
+    assert data[chunk - 1 : chunk + 1] == "\u00e9".encode() and len(data) > 2 * chunk  # the character spans the first chunk edge
+    path = tmp_path / "long.json"
+    path.write_bytes(data)
+    assert stage_trace_schema.read_document(str(path)) == {"k": "\u00e9"}
+
+
+def test_a_valid_trace_longer_than_two_chunks_compares_equal(pair: tuple[Path, Path], tmp_path: Path) -> None:
+    padded = tmp_path / "padded.json"
+    padded.write_bytes(b" " * (2 * stage_trace_schema._CHUNK) + pair[1].read_bytes())
+    code, lines = diff(pair[0], padded)
+    assert code == 0, lines
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/zero") or not sys.platform.startswith("linux"), reason="a Linux endless device")
+@pytest.mark.parametrize("mib", [100, 300])
+def test_running_out_of_memory_while_reading_is_unverified_never_a_difference(pair: tuple[Path, Path], mib: int) -> None:
+    def limit() -> None:
+        resource.setrlimit(resource.RLIMIT_AS, (mib * 1024 * 1024, mib * 1024 * 1024))
+
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    done = subprocess.run(
+        [sys.executable, "-m", "mind_mem.mm_cli", "trace-diff", str(pair[0]), "/dev/zero"],
+        preexec_fn=limit,  # noqa: PLW1509 - the child sets its own limit before it runs
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=200,
+    )
+    lines = done.stdout.strip().splitlines()
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert len(lines) == 1 and lines[0].startswith("unverified: B "), lines
+
+
+def test_running_out_of_memory_while_comparing_is_unverified(pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import stage_trace_diff
+
+    def no_memory(*_a: object, **_k: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(stage_trace_diff, "_check_pair", no_memory)
+    code, lines = stage_trace_diff.compare(str(pair[0]), str(pair[1]))
+    assert code == 2 and lines == ["unverified: the pair is too large for the memory of this process (MemoryError)"]

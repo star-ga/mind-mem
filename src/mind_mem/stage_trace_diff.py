@@ -143,6 +143,14 @@ def _bit_differences(ea: dict[str, Any] | None, eb: dict[str, Any] | None) -> in
 def compare(path_a: str, path_b: str, *, expect_arch: tuple[str, str] | None = None) -> tuple[int, list[str]]:
     """Compare two trace files; return the exit code and the lines to print."""
     try:
+        return _compare(path_a, path_b, expect_arch)
+    except MemoryError:
+        pass  # leaving the handler drops the frames that hold the documents
+    return 2, ["unverified: the pair is too large for the memory of this process (MemoryError)"]
+
+
+def _compare(path_a: str, path_b: str, expect_arch: tuple[str, str] | None) -> tuple[int, list[str]]:
+    try:
         if os.path.realpath(path_a) == os.path.realpath(path_b):
             raise Unverified("the two arguments are one path")
         a, b = _load(path_a, "A"), _load(path_b, "B")

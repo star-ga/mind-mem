@@ -43,7 +43,8 @@ All notable changes to MIND-Mem are documented in this file.
   1 MiB, so a pipe or a device is capped too and no memory is reserved for
   the cap; a file past the cap by its size is refused before it is opened) or nested deeper than 32 levels, where brackets inside
   text do not count (refused before it is parsed), a file that cannot be read
-  or decoded, with its cause, a file that does not parse
+  or decoded, with its cause, a read or a comparison that runs out of memory
+  (what was read is dropped first, and the exit is 2, never 1), a file that does not parse
   (an integer past the parser's digit limit included), a file that does not
   match the one schema of every field and type at every position, checked
   before any field is used (the four library versions python, numpy, sqlite
