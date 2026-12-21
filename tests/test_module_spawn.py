@@ -103,10 +103,17 @@ def test_a_relative_pythonpath_entry_does_not_lead_the_child_to_a_cwd_package(
     assert not marker.exists(), marker.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("bad", ["", "mind_mem.", "-c", "mind_mem;x", "../x", "a b", "mind_mem.x\n", "mind_mem\nx", "1x", "mind_mem.9x"])
+@pytest.mark.parametrize(
+    "bad", ["", "mind_mem.", "-c", "mind_mem;x", "../x", "a b", "mind_mem.x\n", "mind_mem\nx", "1x", "mind_mem.9x", "a-b", "mind-mem.x"]
+)
 def test_a_module_name_is_validated(bad: str) -> None:
     with pytest.raises(ValueError):
         module_spawn.module_command(bad)
+
+
+@pytest.mark.parametrize("good", ["mind_mem.validate_py", "_private", "mind_mem.a.b", "x9"])
+def test_a_valid_module_name_is_accepted(good: str) -> None:
+    assert module_spawn.module_command(good).argv[-1] == good
 
 
 def test_the_child_imports_the_package_of_its_parent(planted: pathlib.Path) -> None:
@@ -231,7 +238,11 @@ def test_site_refresh_worker_and_pip_import_the_parent_package(monkeypatch: pyte
         assert _child_package(argv, env) == PARENT_PKG, argv
 
 
-def test_control_a_site_env_dropped_leads_the_child_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
-    _no_package_on_pythonpath(monkeypatch)
-    argv = module_spawn.module_command("mind_mem.validate_py").argv
-    assert _child_package(argv, None) != PARENT_PKG
+def test_control_a_site_env_dropped_leads_the_child_elsewhere(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    decoy = tmp_path / "decoy"
+    (decoy / "mind_mem").mkdir(parents=True)
+    (decoy / "mind_mem" / "__init__.py").write_text("", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(decoy))
+    cmd = module_spawn.module_command("mind_mem.validate_py")
+    assert _child_package(cmd.argv, cmd.env) == PARENT_PKG
+    assert _child_package(cmd.argv, None) == str(decoy / "mind_mem")
