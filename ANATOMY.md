@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2028 | **Est. tokens:** ~5,712,253
-**Generated:** 2026-12-21 09:32 UTC
+**Files:** 2028 | **Est. tokens:** ~5,712,285
+**Generated:** 2026-12-21 09:39 UTC
 
 ## Token Budget Guide
 
@@ -90,7 +90,7 @@
 | `src/mind_mem/mcp/tools/` | 28 | ~111,567 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 4 | ~14,085 |
+| `src/mind_mem/storage/` | 4 | ~14,117 |
 | `src/mind_mem/templates/` | 19 | ~1,041 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
@@ -1184,7 +1184,7 @@
 - `status_cell.py` (~334 tok, medium) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
-- `corpus_files.py` (~2179 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `corpus_files.py` (~2211 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~5206 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
 - `refusal.py` (~545 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).

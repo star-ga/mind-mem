@@ -128,6 +128,8 @@ def store_root(path: str) -> str | None:
 
     from ..corpus_registry import CORPUS_DIRS
 
+    if "\x00" in path:  # names no folder: there is no store to start, and the body refuses the argument
+        return None
     here = os.path.realpath(path)
     if is_workspace(here):
         return here
