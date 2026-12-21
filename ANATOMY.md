@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2022 | **Est. tokens:** ~5,701,103
-**Generated:** 2026-12-21 02:46 UTC
+**Files:** 2022 | **Est. tokens:** ~5,701,486
+**Generated:** 2026-12-21 07:32 UTC
 
 ## Token Budget Guide
 
@@ -80,13 +80,13 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 308 | ~1,222,103 |
+| `src/mind_mem/` | 308 | ~1,222,160 |
 | `src/mind_mem/api/` | 5 | ~29,419 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
 | `src/mind_mem/importers/` | 10 | ~34,541 |
 | `src/mind_mem/mcp/` | 3 | ~8,480 |
-| `src/mind_mem/mcp/infra/` | 9 | ~23,061 |
+| `src/mind_mem/mcp/infra/` | 9 | ~23,129 |
 | `src/mind_mem/mcp/tools/` | 28 | ~111,567 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 966 | ~2,677,543 |
+| `tests/` | 966 | ~2,677,801 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -867,7 +867,7 @@
 - `chain_of_note.py` (~1498 tok, large) — Chain-of-note evidence packing (v3.4.0).
 - `change_stream.py` (~3164 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `chat_citations.py` (~2480 tok, huge) — Citation extraction + validation for the conversational chat layer.
-- `chat_cli.py` (~1135 tok, large) — ``mind-mem-chat`` — ask a workspace a question, get cited answers.
+- `chat_cli.py` (~1192 tok, large) — ``mind-mem-chat`` — ask a workspace a question, get cited answers.
 - `chat_generators.py` (~2047 tok, huge) — Pluggable answer generators for the conversational chat layer.
 - `chat_memory.py` (~10925 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
@@ -1002,7 +1002,7 @@
 - `__init__.py` (~838 tok, large) — MCP infrastructure compatibility exports, resolved only when requested.
 - `observability.py` (~3143 tok, huge) — Observability + DB-busy helpers for the MCP surface.
 - `rate_limit.py` (~1147 tok, large) — Per-client sliding-window rate limiter for the MCP surface.
-- `workspace.py` (~3198 tok, huge) — Workspace resolution + path-safety helpers.
+- `workspace.py` (~3266 tok, huge) — Workspace resolution + path-safety helpers.
 ### `src/mind_mem/mcp/`
 
 - `__init__.py` (~215 tok, medium) — v3.2.0 §1.2 decomposition namespace — subpackage for MCP server modules.
@@ -1304,13 +1304,13 @@
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `_f6_counts.py` (~2559 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_entries.py` (~3997 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_counts.py` (~2576 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_entries.py` (~3999 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~737 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_sweep.py` (~4145 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_sweep.py` (~4169 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
 
 - `ci_jobs_advisory_red.json` (~2657 tok, huge) — Keys: _provenance, workflow_runs, 90000000001
@@ -1618,14 +1618,14 @@
 - `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_hybrid_guards.py` (~2137 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_network_decoy.py` (~1387 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_network_decoy.py` (~1584 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_entry_guards.py` (~2270 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_public_factories.py` (~2950 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3163 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_doors.py` (~3882 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses.py` (~3058 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses_sites.py` (~1961 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses_sites.py` (~1979 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rest_body.py` (~819 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rows_direct.py` (~2893 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_shell_engine.py` (~943 tok, large) — # Copyright 2026 STARGA, Inc.

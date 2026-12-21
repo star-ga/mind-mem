@@ -78,8 +78,9 @@ All notable changes to MIND-Mem are documented in this file.
   started only the variable or the current folder, so `mm vault scan <workspace>`
   run from another folder read and printed the corpus on a failed start. A
   refusal at any depth of a command is the one `ERROR:` line and exit status 1,
-  never a traceback. `mind-mem-baseline`, `python -m mind_mem.compiled_truth`
-  and `python -m mind_mem.apply_engine` now refuse a failed start too.
+  never a traceback (`mind-mem-chat` gave a traceback before).
+  `mind-mem-baseline`, `python -m mind_mem.compiled_truth` and
+  `python -m mind_mem.apply_engine` now refuse a failed start too.
 - An MCP tool starts the store of each folder argument (`repo`, `path`,
   `vault_root`). It starts the server's workspace only when the call names no
   folder or the tool also reads that workspace (`vault_sync`), so a damaged
