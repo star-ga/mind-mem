@@ -6,7 +6,9 @@ install time and at run time:
 
 * ``entry_points``: every console script and entry point;
 * ``mcp_tools``: every MCP tool name any shipped module registers (``<x>.tool(<fn>)``,
-  ``<x>.add_tool``, ``@<x>.tool`` and ``@<x>.tool(...)``);
+  ``<x>.add_tool``, ``@<x>.tool`` and ``@<x>.tool(...)``, also through a bound name).
+  With ``--runtime-tools`` the gate also imports the built wheel's server and adds
+  every tool it registers at run time, however the registration is spelled;
 * ``dependencies``: every runtime requirement, by name and extra;
 * ``install_hooks``: the sdist's ``setup.py`` digest, its build system, any
   other top-level Python file in the sdist, ``.pth`` files and data scripts in
@@ -29,6 +31,7 @@ Usage::
     python3 scripts/package_surface.py --check              # build, compare, exit 1 on any difference
     python3 scripts/package_surface.py --check --dist dist  # compare already-built files
     python3 scripts/package_surface.py --write              # rewrite the allow-list
+    python3 scripts/package_surface.py --check --runtime-tools  # also list the tools the server registers
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ import configparser
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -149,6 +153,35 @@ def surface(wheel: Path, sdist: Path) -> dict[str, Any]:
     }
 
 
+#: Run with the unpacked wheel first on the import path: the tools the shipped server registers.
+_LIST_TOOLS = (
+    "import asyncio, json, os, mind_mem\n"
+    "assert os.path.realpath(mind_mem.__file__).startswith(os.path.realpath(os.getcwd())), mind_mem.__file__\n"
+    "from mind_mem.mcp.server import mcp\n"
+    "try:\n    tools = asyncio.run(mcp.list_tools(run_middleware=False))\n"
+    "except TypeError:\n    tools = asyncio.run(mcp.list_tools())\n"
+    "print(json.dumps(sorted(tool.name for tool in tools)))\n"
+)
+
+
+def runtime_tools(wheel: Path, python: str = sys.executable) -> list[str]:
+    """Every MCP tool the wheel's server registers when it is imported.
+
+    The wheel is unpacked and put first on the import path of *python*, which
+    must have the runtime dependencies installed. This sees a registration the
+    source scan cannot read (a computed attribute, a wrapper, a write into the
+    server's tool table), so the gate does not rest on the scan for tools.
+    """
+    with tempfile.TemporaryDirectory(prefix="package-surface-wheel-") as tmp:
+        with zipfile.ZipFile(wheel) as zf:
+            zf.extractall(tmp)
+        env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "MIND_MEM_WORKSPACE"}}
+        env["PYTHONPATH"] = tmp
+        run = {"cwd": tmp, "env": env, "check": True, "capture_output": True, "text": True, "encoding": "utf-8"}
+        out = subprocess.run([python, "-c", _LIST_TOOLS], **run)  # type: ignore[call-overload]
+    return list(json.loads(out.stdout.strip().splitlines()[-1]))
+
+
 def compare(found: dict[str, Any], allowed: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Per check class, what the build has that the allow-list lacks, and the reverse."""
     out: dict[str, dict[str, Any]] = {}
@@ -181,9 +214,13 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--write", action="store_true")
     parser.add_argument("--dist", type=Path, help="directory holding one built wheel and one sdist")
     parser.add_argument("--allow-list", type=Path, default=ALLOW_LIST)
+    parser.add_argument("--runtime-tools", action="store_true", help="also import the wheel's server and list its tools")
     args = parser.parse_args(argv)
     with tempfile.TemporaryDirectory(prefix="package-surface-") as tmp:
-        found = surface(*_artifacts(args.dist, Path(tmp)))
+        wheel, sdist = _artifacts(args.dist, Path(tmp))
+        found = surface(wheel, sdist)
+        if args.runtime_tools:
+            found["mcp_tools"] = sorted(set(found["mcp_tools"]) | set(runtime_tools(wheel)))
     if args.write:
         args.allow_list.write_text(json.dumps(found, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"wrote {args.allow_list}")

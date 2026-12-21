@@ -78,16 +78,32 @@ The release job builds the sdist from the checkout and the wheel from the
 unpacked sdist, then compares what the two packages expose against the
 reviewed allow-list `security/package-surface.json`:
 
-- console entry points and the MCP tool names, wherever a module registers them
+- console entry points, and the MCP tool names the built wheel's server
+  registers when it is imported (`--runtime-tools`), joined with the names the
+  source scan reads; the run-time list sees a registration however it is spelled
 - declared dependencies
 - install-time hooks (`setup.py`, the build backend, `.pth` files, data scripts)
 - network hosts named in code (docstrings and comments do not count)
-- subprocess targets, however the module is named, imported or reached (an alias,
-  a rebinding, a star import, `sys.modules`, `vars`, `__dict__`, `getattr`, a computed
-  import), native library loads through `ctypes`, and dynamic execution (`eval`,
-  `exec`, `compile`)
+- subprocess targets, native library loads through `ctypes`, and dynamic
+  execution (`eval`, `exec`, `compile`)
 - encoded blobs over 1 KiB
 - vendored files, by content hash
+
+The scan finds a program start reached through these forms: an import alias
+(also `from ... import ... as`), a second name made by assignment, annotation,
+walrus, tuple unpacking, a default parameter or a loop variable, a star import,
+`sys.modules`, `globals()`, `locals()`, `vars`, `__dict__`, `getattr`, a
+computed import (`__import__`, `importlib.import_module`,
+`importlib.__import__`, `builtins.__import__`) and an event loop's
+`subprocess_exec` or `subprocess_shell`. A spawn module used for anything but
+an attribute read (stored in a container, passed to a call, returned) is
+listed as a `dynamic@` site. The scan does not find a program started through:
+a spawn module kept as an object attribute or a class attribute and read back
+later, a name reached through `builtins` or `__builtins__` other than
+`__import__`, `multiprocessing` and `concurrent.futures.ProcessPoolExecutor`
+(which start the Python interpreter), `webbrowser`, or a native extension
+module other than the `ctypes` loaders. Code read from a data file and
+executed is caught only as dynamic execution.
 
 Any difference fails the release before upload. A change that is meant gets
 reviewed and recorded with:

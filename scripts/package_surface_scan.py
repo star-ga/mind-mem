@@ -3,9 +3,13 @@
 
 Reads shipped Python modules and reports what they reach at run time: network
 hosts in string literals, programs they start, code they execute from computed
-text, encoded blobs, and the MCP tools they register. Each class reads the
-property, not one call shape: a module or function bound to a second name, a
-computed import or attribute, and a registration through any spelling count.
+text, encoded blobs, and the MCP tools they register. A spawn module counts
+under a second name however it is bound (assignment, annotation, walrus,
+tuple, default parameter, loop variable), and a spawn module object that is
+used for anything but an attribute read (stored, passed, returned) is listed
+as a ``dynamic@`` site. The forms this scan does not see are named in
+``docs/supply-chain-security.md``; the gate also lists the tools a built
+wheel registers at run time (``package_surface.runtime_tools``).
 """
 
 from __future__ import annotations
@@ -47,7 +51,11 @@ _SUBPROCESS = {
     "pty": {"spawn"},
 }
 #: Calls that reach a module by a name computed at run time.
-_DYNAMIC_IMPORTS = {"__import__", "importlib.import_module"}
+_DYNAMIC_IMPORTS = {"__import__", "importlib.import_module", "importlib.__import__", "builtins.__import__"}
+#: Event-loop methods that start a program; the program is the argument after the protocol factory.
+_LOOP_SPAWN = {"subprocess_exec", "subprocess_shell"}
+#: Calls whose result is a namespace that can hold a spawn module.
+_NAMESPACES = {"globals", "locals", "vars"}
 #: Native library loaders: a loaded library can start a program with no Python call at all.
 _NATIVE = (
     "ctypes.CDLL",
@@ -74,6 +82,8 @@ class Scan(ast.NodeVisitor):
         self.modules: dict[str, str] = {}
         self.called: set[int] = set()
         self.docstrings: set[int] = set()
+        self.bases: set[int] = set()  # names read as the base of an attribute
+        self.bound: set[int] = set()  # names consumed by a binding to a second name
 
     def site(self) -> str:
         return ":".join([self.stack[0], ".".join(self.stack[1:]) or "<module>"])
@@ -91,11 +101,27 @@ class Scan(ast.NodeVisitor):
             self.docstrings.add(id(node.body[0].value))
         self.generic_visit(node)
 
+    def _defaults(self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> None:
+        """A parameter whose default is a spawn module is that module under a second name."""
+        args = node.args
+        positional = [*args.posonlyargs, *args.args]
+        for arg, default in zip(positional[len(positional) - len(args.defaults) :], args.defaults):
+            self._bind(ast.Name(arg.arg), default)
+        for arg, kw_default in zip(args.kwonlyargs, args.kw_defaults):
+            if kw_default is not None:
+                self._bind(ast.Name(arg.arg), kw_default)
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._defaults(node)
         self._scope(node, node.name)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._defaults(node)
         self._scope(node, node.name)
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        self._defaults(node)
+        self.generic_visit(node)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self._scope(node, node.name)
@@ -124,10 +150,29 @@ class Scan(ast.NodeVisitor):
         while isinstance(node, ast.Attribute):
             parts.append(node.attr)
             node = node.value
+        if isinstance(node, ast.NamedExpr):
+            head = self._dotted(node.value)
+            return None if head is None else ".".join([head, *reversed(parts)])
         if not isinstance(node, ast.Name):
             return None
         parts.append(self.modules.get(node.id, node.id))
         return ".".join(reversed(parts))
+
+    def _spawn_module(self, node: ast.AST) -> str | None:
+        """The spawn module *node* evaluates to, if it is one."""
+        dotted = self._dotted(node) if isinstance(node, (ast.Name, ast.Attribute, ast.NamedExpr)) else None
+        return dotted if dotted in _SUBPROCESS else None
+
+    def _bind(self, target: ast.AST, value: ast.AST) -> None:
+        """Record *target* as a second name of the spawn module *value* evaluates to."""
+        if isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)) and len(target.elts) == len(value.elts):
+            for sub_target, sub_value in zip(target.elts, value.elts):
+                self._bind(sub_target, sub_value)
+            return
+        module = self._spawn_module(value)
+        if isinstance(target, ast.Name) and module is not None:
+            self.modules[target.id] = module
+            self.bound.add(id(value.value if isinstance(value, ast.NamedExpr) else value))
 
     def _is_spawn(self, node: ast.AST) -> bool:
         if isinstance(node, ast.Name) and node.id in self.from_imports:
@@ -139,13 +184,38 @@ class Scan(ast.NodeVisitor):
         return attr in _SUBPROCESS.get(module, set())
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        bound = self._dotted(node.value) if isinstance(node.value, (ast.Name, ast.Attribute)) else None
         for target in node.targets:
-            if isinstance(target, ast.Name) and bound in _SUBPROCESS:
-                self.modules[target.id] = str(bound)  # the spawn module under a second name
+            self._bind(target, node.value)
+        self.generic_visit(node)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        if node.value is not None:
+            self._bind(node.target, node.value)
+        self.generic_visit(node)
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        self._bind(node.target, node.value)
+        self.generic_visit(node)
+
+    def _loop(self, node: ast.For | ast.AsyncFor | ast.comprehension) -> None:
+        if isinstance(node.iter, (ast.Tuple, ast.List, ast.Set)):
+            for element in node.iter.elts:
+                self._bind(node.target, element)
+
+    def visit_For(self, node: ast.For) -> None:
+        self._loop(node)
+        self.generic_visit(node)
+
+    def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
+        self._loop(node)
+        self.generic_visit(node)
+
+    def visit_comprehension(self, node: ast.comprehension) -> None:
+        self._loop(node)
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
+        self.bases.add(id(node.value))
         if id(node) not in self.called and self._is_spawn(node):
             self.targets.add(f"dynamic@{self.site()}")  # a spawn function kept for a later call
         if node.attr == "__dict__" and self._dotted(node.value) in _SUBPROCESS:
@@ -154,13 +224,19 @@ class Scan(ast.NodeVisitor):
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
         key = node.slice.value if isinstance(node.slice, ast.Constant) else None
-        if self._dotted(node.value) == "sys.modules" and (key is None or key in _SUBPROCESS):
-            self.targets.add(f"dynamic@{self.site()}")  # a spawn module fetched from the module table
+        table = self._dotted(node.value) == "sys.modules"
+        call = node.value if isinstance(node.value, ast.Call) else None
+        namespace = call is not None and not call.args and isinstance(call.func, ast.Name) and call.func.id in _NAMESPACES
+        if (table or namespace) and (key is None or key in _SUBPROCESS):
+            self.targets.add(f"dynamic@{self.site()}")  # a spawn module fetched from the module table or a namespace
         self.generic_visit(node)
 
     def visit_Name(self, node: ast.Name) -> None:
         if id(node) not in self.called and self._is_spawn(node):
             self.targets.add(f"dynamic@{self.site()}")
+        escapes = isinstance(node.ctx, ast.Load) and id(node) not in self.bases and id(node) not in self.bound
+        if escapes and self.modules.get(node.id) in _SUBPROCESS:
+            self.targets.add(f"dynamic@{self.site()}")  # the spawn module itself, stored, passed or returned
 
     def visit_Constant(self, node: ast.Constant) -> None:
         value = node.value
@@ -177,6 +253,8 @@ class Scan(ast.NodeVisitor):
         self.called.add(id(func))
         if self._is_spawn(func):
             self.targets.add(self._program(node))
+        elif isinstance(func, ast.Attribute) and func.attr in _LOOP_SPAWN:
+            self.targets.add(self._program(node, skip=1))  # loop.subprocess_exec(protocol_factory, program, ...)
         name = self._dotted(func) if isinstance(func, (ast.Name, ast.Attribute)) else None
         first = node.args[0] if node.args else None
         named = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else None
@@ -186,6 +264,8 @@ class Scan(ast.NodeVisitor):
             self.targets.add(f"dynamic@{self.site()}")
         if name in _DYNAMIC_IMPORTS and (named is None or named in _SUBPROCESS):
             self.targets.add(f"dynamic@{self.site()}")  # a spawn module reached by a computed import
+        if name in {"getattr", "hasattr"} and first is not None:
+            self.bases.add(id(first))  # an attribute read by name: judged by the getattr rule below
         if name == "getattr" and first is not None and self._dotted(first) in _SUBPROCESS:
             attr = node.args[1] if len(node.args) > 1 else None
             if not (isinstance(attr, ast.Constant) and attr.value not in _SUBPROCESS[str(self._dotted(first))]):
@@ -195,8 +275,8 @@ class Scan(ast.NodeVisitor):
             self.dynamic.add(f"{func.id}@{self.site()}")
         self.generic_visit(node)
 
-    def _program(self, node: ast.Call) -> str:
-        arg = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in {"args", "path", "cmd"}), None)
+    def _program(self, node: ast.Call, skip: int = 0) -> str:
+        arg = node.args[skip] if len(node.args) > skip else next((k.value for k in node.keywords if k.arg in {"args", "path", "cmd"}), None)
         if isinstance(arg, (ast.List, ast.Tuple)) and arg.elts:
             arg = arg.elts[0]
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and arg.value.strip():
@@ -238,11 +318,13 @@ def mcp_tools(files: dict[str, bytes]) -> list[str]:
     names: set[str] = set()
     for path, data in files.items():
         tree = ast.parse(data.decode("utf-8"), filename=path)
-        bound = {  # names a registration method is kept under: ``_reg = mcp.tool``
+        bound = {  # names a registration method is kept under: ``_reg = mcp.tool``, ``_reg: Any = mcp.tool``
             t.id
             for node in ast.walk(tree)
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Attribute) and node.value.attr in {"tool", "add_tool"}
-            for t in node.targets
+            if isinstance(node, (ast.Assign, ast.AnnAssign))
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr in {"tool", "add_tool"}
+            for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
             if isinstance(t, ast.Name)
         }
         for node in ast.walk(tree):
@@ -252,7 +334,7 @@ def mcp_tools(files: dict[str, bytes]) -> list[str]:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for dec in node.decorator_list:
                     target = dec.func if isinstance(dec, ast.Call) else dec
-                    if isinstance(target, ast.Attribute) and target.attr == "tool":
+                    if isinstance(target, ast.Attribute) and target.attr == "tool" or isinstance(target, ast.Name) and target.id in bound:
                         names.add(_tool_name(ast.Name(node.name), path, dec.keywords if isinstance(dec, ast.Call) else None))
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in {"tool", "add_tool"}:
                 if node.args:

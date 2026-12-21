@@ -242,7 +242,7 @@ def test_release_checksums_cover_the_built_wheel_and_sdist(built: tuple[Path, Pa
 
 def test_the_release_runs_the_surface_gate_and_attaches_checksums() -> None:
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    assert "python scripts/package_surface.py --check --dist dist" in text
+    assert "python scripts/package_surface.py --check --dist dist --runtime-tools" in text
     assert "python3 scripts/release_checksums.py --write dist" in text
     assert "python3 scripts/release_checksums.py --verify dist" in text
     assert text.index("release_checksums.py --write dist") < text.index("name: Create GitHub Release")

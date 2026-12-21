@@ -39,8 +39,9 @@ All notable changes to MIND-Mem are documented in this file.
   unknown tool. Concurrent calls that carry an `operation_id` wait their turn
   without blocking the server's event loop. `mm sync import` refuses a chunk
   that is over 1 MiB, not a regular file, not UTF-8 JSON or not a record of the
-  expected shape (a Statement that is not text, Tags that are not text) with
-  one error line and exit code 3, before anything is staged. Every
+  expected shape (a Statement that is not text, Tags that are not text,
+  fields that are not an object), or that cannot be read, with one error line
+  and exit code 3, before anything is staged. Every
   `build_context` bundle is recorded as one served-set row holding the ids
   served, in order, the governed head and the day. The bundle names the row
   with its four ledger keys and its day. With no readable governed head no
@@ -51,7 +52,11 @@ All notable changes to MIND-Mem are documented in this file.
   the sdist and the wheel and fails when their entry points, MCP tools,
   dependencies, install hooks, network hosts, subprocess targets, dynamic
   execution, encoded blobs or vendored files differ from the reviewed
-  allow-list `security/package-surface.json`. Releases now also carry a
+  allow-list `security/package-surface.json`. With `--runtime-tools`, which
+  the release job uses, the gate also imports the built wheel's server and
+  adds every MCP tool it registers at run time. `docs/supply-chain-security.md`
+  lists the forms through which the scan finds a program start, and the forms
+  it does not find. Releases now also carry a
   `SHA256SUMS` file written and verified by `scripts/release_checksums.py`.
   A subprocess target is seen however its module is named (an `import ... as`
   alias, a stored reference, `__import__`, `importlib.import_module`, `getattr`,
