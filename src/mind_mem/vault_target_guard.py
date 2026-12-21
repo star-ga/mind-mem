@@ -33,8 +33,9 @@ that it serves, and no other. A store folder of another workspace that a link
 takes into the vault is a vault folder to the door, and so is a workspace with
 no configuration file that the door does not serve. A link below a hidden
 folder that is not the store's (``.github/``) is not followed, and neither is a
-link inside a folder that a store link leads to. A change made between the
-check and the write is not seen, and the walk makes that time longer.
+link inside a folder that a store link leads to. A Windows directory junction
+is not checked as a link. A change made between the check and the write is not
+seen, and the walk makes that time longer.
 """
 
 from __future__ import annotations

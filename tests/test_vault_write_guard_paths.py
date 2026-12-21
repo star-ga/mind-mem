@@ -71,9 +71,16 @@ def test_every_link_entry_of_the_served_root_is_checked(tmp_path: Path, monkeypa
     os.symlink(data / "dec", ws / "decisions")
     real = os.scandir
 
-    def sorted_listing(path: str) -> list[os.DirEntry[str]]:
+    class _Sorted(list):  # a listing in name order that works as the context manager pathlib also asks for
+        def __enter__(self) -> _Sorted:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+    def sorted_listing(path: str) -> _Sorted:
         with real(path) as it:
-            return sorted(it, key=lambda entry: entry.name)
+            return _Sorted(sorted(it, key=lambda entry: entry.name))
 
     monkeypatch.setattr(vault_target_guard.os, "scandir", sorted_listing)
     before, outside = _tree(ws), _tree(data)
