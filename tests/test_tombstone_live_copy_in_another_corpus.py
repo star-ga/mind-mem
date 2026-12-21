@@ -79,9 +79,7 @@ def test_an_id_live_in_a_corpus_the_plan_missed_refuses_the_erase(tmp_path: Path
     x = SPELLINGS[spelling]()
     assert sorted([x, Y])[-1] == Y  # Y's record is the last one read
     _block, seen = read_for_write(_RowStore([x, Y]), Y)
-    assert {"ingest-tier": x in {t.value for t in IngestTier}, "record-field": x in {"_id", "Status", "Statement"}}.get(
-        spelling, x in seen
-    )
+    assert {"ingest-tier": x in {t.value for t in IngestTier}, "record-field": x in {"_id", "Status", "Statement"}}.get(spelling, x in seen)
     gate, plan, store_a, store_b = _setup(tmp_path, x, x_live_in_b=True)
     with pytest.raises(ClosureRefused) as caught:
         tombstone_closure(gate, plan, "ops", "rows")
