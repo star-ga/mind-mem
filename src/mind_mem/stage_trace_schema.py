@@ -28,6 +28,7 @@ Rule = tuple[str, Callable[[Any], bool]]
 VERSION_KEYS = ("python", "numpy", "sqlite", "libc")
 #: A trace file larger than this, or nested deeper, is unverified before it is parsed.
 MAX_FILE_BYTES = 256 * 1024 * 1024
+_CHUNK = 1024 * 1024
 MAX_DEPTH = 32
 _STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 _BRACKET = re.compile(r"[\[\]{}]")
@@ -41,7 +42,8 @@ def read_document(path: str) -> Any:
     """Parse *path* as JSON after its size and nesting depth are within the caps.
 
     The size is the stat size and the count of bytes read, of which at most
-    one past the cap is read, so a stream with no size is capped too.
+    one past the cap is read, so a stream with no size is capped too. The
+    read takes chunks of at most 1 MiB, so it reserves no memory for the cap.
 
     Every way a parse can fail (bad bytes, bad JSON, an integer past the
     interpreter's digit limit, recursion) raises :class:`FileProblem`, so a
@@ -51,11 +53,15 @@ def read_document(path: str) -> Any:
         size = os.path.getsize(path)
         if size > MAX_FILE_BYTES:
             raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes ({size})")
+        chunks: list[bytes] = []
+        total = 0
         with open(path, "rb") as fh:  # at most one byte past the cap, whatever the file is: a pipe has no size
-            data = fh.read(MAX_FILE_BYTES + 1)
-        if len(data) > MAX_FILE_BYTES:
+            while total <= MAX_FILE_BYTES and (chunk := fh.read(min(_CHUNK, MAX_FILE_BYTES + 1 - total))):
+                chunks.append(chunk)
+                total += len(chunk)
+        if total > MAX_FILE_BYTES:
             raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes (more were read)")
-        text = data.decode("utf-8")
+        text = b"".join(chunks).decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise FileProblem(f"is not a readable trace file ({type(exc).__name__})") from exc
     depth = deepest = 0

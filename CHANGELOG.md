@@ -39,8 +39,9 @@ All notable changes to MIND-Mem are documented in this file.
   run (two hashes, each over a line manifest and never over JSON bytes: the
   stage manifest, and every other field with the host fields; a field that
   neither covers is refused), a file larger than 256 MiB by its size or by
-  the bytes read (at most one byte past the cap is read, so a pipe or a
-  device is capped too) or nested deeper than 32 levels, where brackets inside
+  the bytes read (at most one byte past the cap is read, in chunks of at most
+  1 MiB, so a pipe or a device is capped too and no memory is reserved for
+  the cap; a file past the cap by its size is refused before it is opened) or nested deeper than 32 levels, where brackets inside
   text do not count (refused before it is parsed), a file that cannot be read
   or decoded, with its cause, a file that does not parse
   (an integer past the parser's digit limit included), a file that does not
