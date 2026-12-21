@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 1996 | **Est. tokens:** ~5,643,947
-**Generated:** 2026-12-21 07:58 UTC
+**Files:** 1996 | **Est. tokens:** ~5,644,123
+**Generated:** 2026-12-21 08:25 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 940 | ~2,625,541 |
+| `tests/` | 940 | ~2,625,717 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1580,7 +1580,7 @@
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dialogue_diversity.py` (~1519 tok, huge) — One conversation must not be able to occupy the whole answer.
 - `test_docs_claims.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_cache_edges.py` (~2923 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_cache_edges.py` (~3099 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~893 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
 - `test_doctor_rebuild_cache.py` (~4378 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has

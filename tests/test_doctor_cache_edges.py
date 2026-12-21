@@ -181,6 +181,13 @@ def _fail_store_construction(monkeypatch: pytest.MonkeyPatch, _store: Any) -> No
     monkeypatch.setattr("mind_mem.storage.get_block_store", broken)
 
 
+def _fail_store_import(monkeypatch: pytest.MonkeyPatch, _store: Any) -> None:
+    def broken(workspace: str, config: Any = None) -> Any:
+        raise ModuleNotFoundError(f"No module named 'psycopg' ({MARKED_DSN})")
+
+    monkeypatch.setattr("mind_mem.storage.get_block_store", broken)
+
+
 def _fail_ping_text(monkeypatch: pytest.MonkeyPatch, store: Any) -> None:
     failed = {"backend": "postgres", "ok": False, "error": f"connection to {MARKED_DSN} failed"}
     monkeypatch.setattr(store, "ping", lambda timeout=5.0: failed)
@@ -194,28 +201,36 @@ def _fail_ping_raise(monkeypatch: pytest.MonkeyPatch, store: Any) -> None:
 
 
 def _fail_with_a_password_fragment(_monkeypatch: pytest.MonkeyPatch, store: Any) -> None:
-    store.fail = RuntimeError("invalid connection option password=PASSWORDMARKER and password = 'PASSWORDMARKER two'")
+    store.fail = RuntimeError("bad option password=PASSWORDMARKER and PASSWORD=PASSWORDMARKER and password = 'secret PASSWORDMARKER'")
+
+
+DOWN = {"backend": "postgres", "ok": False, "error": "connection to <dsn> failed"}
 
 
 @pytest.mark.parametrize(
-    "fault",
-    [_fail_store_construction, _fail_ping_text, _fail_ping_raise, _fail_with_a_password_fragment],
-    ids=["store-construction", "ping-error", "ping-raises", "password-fragment"],
+    ("fault", "field", "expected"),
+    [
+        (_fail_store_construction, "block_store_error", "connection to <dsn> failed"),
+        (_fail_store_import, "block_store_error", "No module named 'psycopg' (<dsn>)"),
+        (_fail_ping_text, "block_store_health", DOWN),
+        (_fail_ping_raise, "block_store_health", DOWN),
+        (_fail_with_a_password_fragment, "parity_error", "RuntimeError: bad option " + " and ".join(["password=<redacted>"] * 3)),
+    ],
+    ids=["store-construction", "store-import", "ping-error", "ping-raises", "password-fragment"],
 )
 def test_no_store_error_in_the_report_holds_a_connection_string(
-    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], fault: Any
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], fault: Any, field: str, expected: Any
 ) -> None:
     dsn = "host=db.invalid port=1 dbname=none" if fault is _fail_with_a_password_fragment else MARKED_DSN
     ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")], dsn=dsn)
     rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
     assert rc == 0 and A_ID in _served(ws, "zebras"), report  # control: the store works before the fault
+    assert report["block_store_health"] == {"backend": "postgres", "ok": True, "error": None}, report
     fault(monkeypatch, store)
     for flags in ((), ("--rebuild-cache",)):
-        rc, report, out = doctor(monkeypatch, capsys, *flags)
+        _rc, report, out = doctor(monkeypatch, capsys, *flags)
         assert "PASSWORDMARKER" not in out, out
-        error = report.get("block_store_error") or report.get("block_store_health", {}).get("error") or report.get("parity_error")
-        assert error, report
-        assert "<dsn>" in error or "password=<redacted>" in error, report  # the text stays, the secret goes
+        assert report[field] == expected, report  # the text stays, the secret goes
 
 
 def test_the_sqlite_error_fields_hold_no_connection_string(
