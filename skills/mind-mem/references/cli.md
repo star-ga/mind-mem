@@ -1498,7 +1498,7 @@ mm chain recover [<workspace>] [--store STORE] [--confirm] [--actor ACTOR] [--re
 | `--store` | Recover this JSONL file instead of <workspace>/memory/evidence_chain.jsonl. Rehearse on a copy first. |
 | `--confirm` | Actually seal and re-anchor. Without it nothing is archived, replaced or written. |
 | `--actor` | Identity recorded in the anchor record. |
-| `--reason` | Free text recorded in the anchor's metadata. |
+| `--reason` | Free text for the anchor's metadata; the v4.redaction policy screens it. |
 | `--expect-sha256` | Refuse unless the digest surveyed under the append lock matches this reviewed 64-hex SHA-256 pin. |
 | `--json` | Emit machine-readable JSON for the result. |
 
