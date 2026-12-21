@@ -16,7 +16,9 @@ from mind_mem import module_spawn
 
 _FIRST = set(string.ascii_letters + "_")
 _REST = _FIRST | set(string.digits)
-_CHARS = sorted(set(string.printable) | {" ", "\x00", "\x7f"})
+# Letters, digits and case pairs outside ASCII that a Unicode or case-insensitive class would let in.
+_NON_ASCII = {"\u00e9", "\u0130", "\u0131", "\u017f", "\u212a", "\u0430", "\uff21", "\u0661", "\u0663", "\u00b2"}
+_CHARS = sorted(set(string.printable) | {"\u2028", "\x00", "\x7f"} | _NON_ASCII)
 _POSITIONS = {
     "first": ("{}x", _FIRST),
     "tail": ("a{}", _REST),
