@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2022 | **Est. tokens:** ~5,701,486
-**Generated:** 2026-12-21 07:34 UTC
+**Files:** 2028 | **Est. tokens:** ~5,711,742
+**Generated:** 2026-12-21 07:36 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 308 | ~1,222,160 |
+| `src/mind_mem/` | 309 | ~1,222,494 |
 | `src/mind_mem/api/` | 5 | ~29,419 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 966 | ~2,677,801 |
+| `tests/` | 971 | ~2,687,723 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1181,6 +1181,7 @@
 - `speculative_prefetch.py` (~3195 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `sqlite_wal.py` (~292 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `staleness.py` (~1179 tok, large) — # Copyright 2026 STARGA, Inc.
+- `status_cell.py` (~334 tok, medium) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
 - `corpus_files.py` (~2179 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1397,6 +1398,7 @@
 - `_restore_scope.py` (~540 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_review_autoapprove_scan.py` (~1369 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_review_fixtures.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_status_forms.py` (~1570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stdio_reach_fixture.py` (~1098 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_supersede_scenarios.py` (~1708 tok, huge) — Workspaces and recall legs shared by the supersede-chain and index-namespace tests.
 - `test_ab_report_unstated_comparability.py` (~1031 tok, large) — An unstated comparability field is not agreement.
@@ -1767,6 +1769,7 @@
 - `test_indexed_source_hash_admission.py` (~636 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_indexed_source_status_overlay.py` (~471 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_indexed_validity_topk.py` (~2073 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_index_list_status.py` (~2769 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_index_stats_b1.py` (~523 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_ingestion_pipeline_wiring.py` (~6491 tok, huge) — The webhook ingest door — wiring proof for `mm ingest-serve` (5.0.1).
 - `test_ingest_tiers.py` (~4614 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2192,6 +2195,9 @@
 - `test_staging_doors_stamp.py` (~4519 tok, huge) — Every registered tool that stages a proposal records the transport-bound proposer.
 - `test_stale_write_refused.py` (~1939 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stamp_line_separators.py` (~3188 tok, huge) — A proposer stamp never holds a line separator or a control character.
+- `test_status_cell_binds.py` (~1967 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_status_cell_doors.py` (~1269 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_status_cell_readers.py` (~2347 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stdio_isolation_claims.py` (~1880 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stdio_unbound_notice.py` (~1594 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stdio_unbound_reach.py` (~3248 tok, huge) — # Copyright 2026 STARGA, Inc.
