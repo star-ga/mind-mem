@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2076 | **Est. tokens:** ~5,725,841
-**Generated:** 2026-12-21 03:12 UTC
+**Files:** 2076 | **Est. tokens:** ~5,725,914
+**Generated:** 2026-12-21 04:39 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1019 | ~2,699,661 |
+| `tests/` | 1019 | ~2,699,734 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1835,7 +1835,7 @@
 - `test_legacy_restore_symlink_confinement.py` (~1152 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_lifecycle_evidence.py` (~5244 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_lifecycle_filter.py` (~1781 tok, huge) — Unit tests for the optional lifecycle block field and recall filter.
-- `test_lineage_edge_reads.py` (~919 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_lineage_edge_reads.py` (~992 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_lineage_edge_weight.py` (~490 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_lineage_kinds.py` (~1230 tok, large) — Every explicit lineage kind of a block pair is kept, so ``derived_from`` is never lost.
 - `test_lineage_oracle.py` (~1083 tok, large) — # Copyright 2026 STARGA, Inc.
