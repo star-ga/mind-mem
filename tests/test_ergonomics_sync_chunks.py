@@ -48,6 +48,8 @@ MALFORMED = {
     "lifecycle_fields_list": json.dumps(
         {"kind": "lifecycle", "id": "D-20261202-009", "generation": 0, "event": "retired", "fields": [1]}
     ).encode(),
+    "statement_lone_surrogate": b'{"fields":{"Statement":"lone \\ud800 x"},"generation":0,"id":"D-20261202-017","kind":"block"}',
+    "id_lone_surrogate": b'{"fields":{"Statement":"a b c d"},"generation":0,"id":"D-20261202-\\udfff","kind":"block"}',
     "over_the_bound": json.dumps({**GOOD, "fields": {"Statement": "x" * team_sync.MAX_CHUNK_BYTES}}).encode(),
 }
 

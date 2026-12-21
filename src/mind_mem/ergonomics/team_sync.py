@@ -68,6 +68,10 @@ def _record(name: str, data: bytes) -> dict[str, Any]:
         raise SyncError(f"chunk {name} has Tags that are not text or a list of text")
     if record["kind"] == "lifecycle" and record.get("event") != "retired":
         raise SyncError(f"chunk {name} names an unknown lifecycle event")
+    try:  # a JSON escape can spell a lone surrogate, which no later write can encode
+        json.dumps(record, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise SyncError(f"chunk {name} holds text that is not valid Unicode") from exc
     return record
 
 
