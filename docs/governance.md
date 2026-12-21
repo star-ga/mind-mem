@@ -144,6 +144,17 @@ provenance class. `off` and `flag` retain their non-rewriting behavior.
 The signal still requires the ordinary governed approval process; retaining
 its rationale does not approve it.
 
+The reason of `rollback_proposal` and of `reject_proposal` passes the same
+policy before any state change: the rollback after its read-only refusal
+checks, the rejection after its status check. `off` and `flag` do not
+rewrite: the reason is stored as written, and `flag` records one audit entry
+with the detector counts. `redact` stores `[REDACTED:<detector>]` in the
+receipt and the proposal file. `reject`, a malformed policy and a configured
+detector that fails refuse the rollback or the rejection with nothing changed,
+with the keys `redaction_refused`, `compliance_config_invalid` and
+`compliance_detector_failed`. Text that crash recovery writes (fixed words,
+snapshot ids, record ids) is not screened.
+
 ### Separation of duties
 
 The identity that proposed a change cannot approve it. Every staging store has
@@ -174,7 +185,7 @@ corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (14,134 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (14,171 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

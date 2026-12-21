@@ -26,10 +26,16 @@ def _sanitize_reason_for_markdown(reason: str) -> str:
     terminate the block early (``[TYPE-id]``) or inject new headers
     / block-quotes that could mimic a status change.
     """
+    from .block_parser import continues_field
+
     normalized = reason.replace("\r\n", "\n")
     out_lines = []
-    for ln in normalized.split("\n"):
-        if re.match(r"^\[[A-Z]+-[^\]]+\]", ln):
+    for index, ln in enumerate(normalized.split("\n")):
+        if index and ln.strip() and not continues_field("  " + ln):
+            # A later line is written indented under its key; one the reader would not continue
+            # (a PEM armour line, a list item) would become a stray line the status rewrite refuses.
+            out_lines.append("\\" + ln.lstrip())
+        elif re.match(r"^\[[A-Z]+-[^\]]+\]", ln):
             # New proposal-block delimiter — escape so parsing stops only
             # where we placed the boundary.
             out_lines.append("\\" + ln)

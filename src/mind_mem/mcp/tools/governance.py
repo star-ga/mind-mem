@@ -1365,20 +1365,17 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
 
 @mcp_tool_observe
 def reject_proposal(proposal_id: str, reason: str) -> str:
-    """Reject a staged proposal explicitly, preserving the rationale.
+    """Reject a staged proposal with a written reason (>= 8 non-whitespace characters).
 
-    v3.6.1: fills the "no explicit rejection tool" gap — previously
-    rejection happened implicitly by letting proposals expire. Now
-    operators can reject with a mandatory written reason (≥ 8
-    non-whitespace characters) which gets appended as a ``Reason:``
-    line inside the proposal block. The audit chain answers "why did
-    we reject P-20260412-007?" months later with the rationale in the
-    file, not in Slack.
-
-    Args:
-        proposal_id: The proposal's ID (e.g. ``P-20260412-007``).
-        reason: Human-written rationale. Required, ≥ 8 non-whitespace
-            characters. Multi-line reasons are preserved verbatim.
+    v3.6.1: the reason is appended as a ``Reason:`` line inside the proposal
+    block, so the audit chain answers "why did we reject P-20260412-007?"
+    from the file. Multi-line reasons are kept line by line. The workspace's
+    ``v4.redaction`` policy screens the reason after the status check and
+    before the status write: ``off`` (the default) and ``flag`` store it as
+    written, ``redact`` stores ``[REDACTED:<detector>]`` for each finding,
+    and ``reject``, a malformed policy or a failing detector refuse with
+    nothing changed. ``reason_preserved`` is true only when the stored text
+    is the supplied text; ``reason_findings`` gives the detector counts.
     """
     ws = _workspace()
 
@@ -1398,6 +1395,7 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
         )
 
     from mind_mem.apply_engine import _mark_proposal_status, find_proposal
+    from mind_mem.compliance.reason_screen import screen_reason
 
     proposal, source_file = find_proposal(ws, proposal_id)
     if not proposal or not source_file:
@@ -1413,8 +1411,10 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             }
         )
 
-    ok = _mark_proposal_status(source_file, proposal_id, "rejected", reason=reason)
-    if not ok:
+    stored, refusal, findings = screen_reason(ws, reason, target="reject.reason")
+    if refusal is not None:  # names detectors and a count, never the value
+        return json.dumps({"error": refusal.key, "reason": refusal.message, "proposal_id": proposal_id, "status": "unchanged"})
+    if not _mark_proposal_status(source_file, proposal_id, "rejected", reason=stored):
         return json.dumps(
             {
                 "_schema_version": MCP_SCHEMA_VERSION,
@@ -1431,11 +1431,7 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
         )
 
     metrics.inc("mcp_rejections")
-    _log.info(
-        "mcp_reject",
-        proposal_id=proposal_id,
-        reason_length=len(reason.strip()),
-    )
+    _log.info("mcp_reject", proposal_id=proposal_id, reason_length=len(reason.strip()))
 
     _invalidate_recall_cache()
 
@@ -1445,7 +1441,8 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             "status": "rejected",
             "proposal_id": proposal_id,
             "source_file": source_file,
-            "reason_preserved": True,
+            "reason_preserved": stored == reason,
+            **({"reason_findings": findings} if findings else {}),
         },
         indent=2,
     )
@@ -1453,14 +1450,14 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
 
 @mcp_tool_observe
 def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
-    """Rollback an applied proposal using its receipt timestamp.
+    """Rollback an applied proposal by its receipt timestamp, with a written reason (>= 8 characters).
 
-    v3.6.1: ``reason`` is required (≥ 8 non-whitespace characters). The
-    rationale is appended to the APPLY_RECEIPT.md as a ``Reason: <text>``
-    line so the audit chain preserves why the rollback was initiated.
-    This closes the "recurring churn is invisible" gap — a rejection
-    rationale three months ago shows up next to the receipt, not in
-    chat scrollback.
+    v3.6.1: the reason is appended to APPLY_RECEIPT.md and to the proposal as a
+    ``Reason:`` line. The ``v4.redaction`` policy screens it after the read-only
+    refusal checks and before the restore: ``off`` (the default) and ``flag``
+    store it as written, ``redact`` stores ``[REDACTED:<detector>]``, and
+    ``reject``, a malformed policy or a failing detector refuse with nothing
+    changed and the refusal key in ``error``.
     """
     ws = _workspace()
 
@@ -1495,7 +1492,9 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
         success = engine_rollback(ws, receipt_ts, reason=reason)
 
     log_output = capture.getvalue()
+    from mind_mem.compliance.reason_screen import REFUSAL_KEYS
 
+    refused = next((key for key in REFUSAL_KEYS if f"refusing rollback of {receipt_ts}: {key}: " in log_output), None)
     metrics.inc("mcp_rollbacks")
     _log.info("mcp_rollback", receipt_ts=receipt_ts, success=success, has_reason=True)
 
@@ -1522,6 +1521,7 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
             "status": "rolled_back" if success else "rollback_failed",
             "receipt_ts": receipt_ts,
             "success": success,
+            **({"error": refused} if refused else {}),
             "log": log_output[-2000:] if len(log_output) > 2000 else log_output,
         },
         indent=2,

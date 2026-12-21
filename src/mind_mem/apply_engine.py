@@ -43,6 +43,7 @@ from .block_store import (
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
 )
+from .compliance.reason_screen import screen_reason
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
 from .maintenance_migrate import migrate_for_apply
@@ -55,7 +56,6 @@ from .proposal_status import _mark_proposal_status, _proposal_status_line, _sani
 from .read_own_write import get_all_current
 from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
-from .rollback_finish import screened_reason
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -2305,9 +2305,9 @@ def rollback(ws, receipt_ts, reason="", strict=False):
     # a receipt-less snapshot dir (left by an apply that failed its preconditions), a deleted
     # receipt on an already rolled-back snapshot, and a symlinked receipt (whose state check
     # was skipped while the restore still ran, so the caller heard "refused" after the rewind).
-    reason, refusal = screened_reason(ws, reason)  # the v4.redaction policy screens the reason before anything is restored
-    if refusal is None:
-        refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
+    refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
+    if refusal is None:  # the v4.redaction policy screens the reason after the read-only checks, before any state change
+        reason, refusal, _counts = screen_reason(ws, reason, target="rollback.reason")
     if refusal is None:  # all or nothing, record by record from the apply's journal, under the undo window's locks
         rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
         print(f"Restoring from snapshot: {snap_dir}")

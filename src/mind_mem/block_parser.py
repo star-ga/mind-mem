@@ -43,14 +43,7 @@ class BlockCorruptedError(ValueError):
         context: Surrounding lines for debugging.
     """
 
-    def __init__(
-        self,
-        message: str,
-        *,
-        block_line_number: int = 0,
-        file_path: str = "",
-        context: str = "",
-    ):
+    def __init__(self, message: str, *, block_line_number: int = 0, file_path: str = "", context: str = ""):
         super().__init__(message)
         self.block_line_number = block_line_number
         self.file_path = file_path
@@ -108,6 +101,11 @@ _NEGATION_RE = re.compile(
 
 # Nested dict fields recognized in ConstraintSignature parsing
 _DICT_FIELDS = {"scope", "axis", "lifecycle"}
+
+
+def continues_field(line: str) -> bool:
+    """True when the reader appends *line* to the scalar field above it: a 2+ space indent, not a list item."""
+    return line.startswith("  ") and not line.lstrip().startswith("-")
 
 
 def parse_blocks(text: str) -> list[dict]:
@@ -429,8 +427,7 @@ def parse_blocks(text: str) -> list[dict]:
                 _keep_unparsed(current, line)  # an item under a single-value field
             continue
 
-        # Continuation line: indented text (2+ spaces, not a list item) appends to previous scalar field
-        if current_field and line.startswith("  ") and not line.lstrip().startswith("-"):
+        if current_field and continues_field(line):  # indented text appends to the previous scalar field
             continuation = line.strip()
             cont_val = current.get(current_field)
             if continuation and isinstance(cont_val, str):

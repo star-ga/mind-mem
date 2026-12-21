@@ -6,15 +6,30 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
-- The rollback reason passes the workspace's `v4.redaction` policy before it
-  reaches disk. `apply_engine.rollback` wrote the operator's reason into
-  `APPLY_RECEIPT.md` and the proposal file as given, so a credential pasted into
-  a reason was stored in clear even where every other governed write is
-  screened. Now `redact` stores the redacted form in both files, `reject`
-  refuses the rollback before anything is restored, a malformed policy refuses
-  it too, and each pass that ran writes its audit entry. With the policy off
-  (the default) the reason is stored as written
-  (`tests/test_rollback_reason_screened.py`).
+- The reason of a rollback and of a rejection passes the workspace's
+  `v4.redaction` policy before any state change. `apply_engine.rollback` (and
+  `rollback_proposal` over MCP, REST, gRPC and `staged_change`) wrote the
+  operator's reason into `APPLY_RECEIPT.md` and the proposal file as given, and
+  `reject_proposal` (and `mm review --reject`) wrote it into the proposal file
+  as given, so a credential pasted into a reason was stored in clear under an
+  active policy. Now `flag` stores the reason as written with one audit entry,
+  `redact` stores `[REDACTED:<detector>]` in each file, and `reject`, a
+  malformed policy or a configured detector that fails refuse the rollback or
+  the rejection with nothing changed, with the reply keys of `propose_update`
+  (`redaction_refused`, `compliance_config_invalid`,
+  `compliance_detector_failed`). The workspace's detector subset and plugins
+  decide. A rollback runs the screen after its read-only refusal checks, so a
+  refused snapshot leaves no audit entry. `reject_proposal` reports
+  `reason_preserved` only when the stored text is the supplied text. Text that
+  crash recovery writes is not screened. With the policy off (the default) the
+  reason is stored as written (`tests/test_rollback_reason_screened.py`,
+  `tests/test_reject_reason_screened.py`, `tests/test_reason_screen_adapters.py`,
+  `tests/test_reason_door_registry.py`, `tests/test_reason_program_text.py`).
+- A multi-line reason whose later lines start with `-` (a PEM armour line, a
+  list item) no longer makes the proposal status write refuse after a rollback
+  restored its records, under `off` and `flag`: the reason sanitizer escapes
+  each such line with the block reader's own continuation rule
+  (`tests/test_reason_multiline.py`).
 - `lineage_kinds` builds no SQL from a value: every statement is a fixed
   literal, and the neighbour query of each of the two tables comes from a
   fixed allow-list (`tests/test_lineage_kinds.py`).
