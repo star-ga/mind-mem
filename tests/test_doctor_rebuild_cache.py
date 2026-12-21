@@ -201,6 +201,27 @@ def _plant_old_writer_row(ws: str, bid: str, text: str) -> None:
         conn.close()
 
 
+def test_a_cache_with_no_index_meta_table_is_flagged(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A ``blocks`` table with no ``index_meta`` table (not written by the builder): each root row is counted."""
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    build_index(ws, incremental=False)
+    conn = sqlite3.connect(db_path(ws))
+    try:
+        conn.execute("DROP TABLE index_meta")
+        conn.commit()
+    finally:
+        conn.close()
+    _plant_old_writer_row(ws, B_ID, "owls payload")
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert "parity_error" not in report, report
+    assert (report["cache_rows_without_index_meta"], report["sqlite_only_count"], rc) == (2, 1, 1), report
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert (rc, report["cache_rows_without_index_meta"], report["in_sync"]) == (0, 0, True), report
+    assert B_ID not in _served(ws, "owls") and A_ID in _served(ws, "zebras")
+
+
 @pytest.mark.parametrize(("planted", "removed"), [(B_ID, 1), (A_ID, 0)], ids=["withheld-row", "admitted-row"])
 def test_a_row_of_the_old_copy_is_flagged_and_then_removed(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], planted: str, removed: int

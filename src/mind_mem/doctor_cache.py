@@ -90,16 +90,15 @@ def _root_ids(db_path: str) -> set[str]:
 
 
 def rows_without_index_meta(db_path: str) -> int:
-    """Root rows of ``blocks`` that have no ``index_meta`` row (0 with no index schema).
+    """Root rows of ``blocks`` that have no ``index_meta`` row (0 with no ``blocks`` table).
 
-    The earlier copy also created the schema (``_init_schema``), so a cache it
-    wrote has both tables.
+    With no ``index_meta`` table no root row has one: the builder creates both tables.
     """
-    rows = _read_cache(
-        db_path,
-        "SELECT count(*) FROM blocks b WHERE b.parent_id = '' AND NOT EXISTS (SELECT 1 FROM index_meta m WHERE m.block_id = b.id)",
-        needs=("blocks", "index_meta"),
-    )
+    has_meta = _read_cache(db_path, "SELECT 1", needs=("index_meta",)) is not None
+    query = "SELECT count(*) FROM blocks b WHERE b.parent_id = ''"
+    if has_meta:
+        query += " AND NOT EXISTS (SELECT 1 FROM index_meta m WHERE m.block_id = b.id)"
+    rows = _read_cache(db_path, query, needs=("blocks",))
     return int(rows[0][0]) if rows else 0
 
 
