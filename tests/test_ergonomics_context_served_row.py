@@ -42,11 +42,23 @@ def ws(tmp_path: Path):
     evict_gate(workspace)
 
 
-def _call(workspace: str, uri: str = URI) -> dict:
+def _call(workspace: str, uri: str = URI, depth: int = 2, limit: int = 20) -> dict:
     from mind_mem.mcp.tools.ergonomics import build_context
 
     with workspace_env(workspace):
-        return json.loads(build_context(uri=uri, depth=2, limit=20))
+        return json.loads(build_context(uri=uri, depth=depth, limit=limit))
+
+
+def _canonical(uri: str = URI, depth: int = 2, limit: int = 20) -> bytes:
+    """The request as canonical JSON, written out here and not taken from the tool."""
+    return json.dumps({"depth": depth, "limit": limit, "tool": "build_context", "uri": uri}, sort_keys=True, separators=(",", ":")).encode()
+
+
+def _expected_digest(uri: str = URI, depth: int = 2, limit: int = 20) -> str:
+    """SHA-256 of ``MM_BUILD_CONTEXT_REQUEST_v1 NUL <canonical request> NUL``, built by hand."""
+    import hashlib
+
+    return hashlib.sha256(b"MM_BUILD_CONTEXT_REQUEST_v1\x00" + _canonical(uri, depth, limit) + b"\x00").hexdigest()
 
 
 def _rows(workspace: str) -> tuple:
@@ -71,16 +83,35 @@ def _governed_write(workspace: str, block_id: str) -> None:
 
 
 def test_p1_the_request_digest_has_its_own_tag(ws: str) -> None:
-    from mind_mem.recall_digests import QUERY_TAG, query_hash
+    import hashlib
 
-    bundle = _call(ws)
+    from mind_mem.recall_digests import query_hash
+
+    _call(ws)
     row = _rows(ws)[-1]
-    assert row.query_hash != query_hash(URI)
-    assert row.query_hash != query_hash(json.dumps({"depth": 2, "limit": 20, "tool": "build_context", "uri": URI}))
-    from mind_mem.mcp.tools.ergonomics import REQUEST_TAG, request_digest
+    canonical = _canonical().decode()
+    assert row.query_hash not in (query_hash(URI), query_hash(canonical))  # never a recall's query digest of the same text
+    assert row.query_hash != hashlib.sha256(b"MM_QUERY_v1\x00" + _canonical() + b"\x00").hexdigest()
+    assert row.query_hash == _expected_digest()
+    # A known answer, so a change of the tag or the framing is seen even if both sides move together.
+    assert _expected_digest() == "8443237f08243eb6f58ce77cab2e96bfb3d714b1828ef543e048f73fd342310d"
 
-    assert REQUEST_TAG.encode("utf-8") + b"\x00" != QUERY_TAG
-    assert row.query_hash == request_digest({"tool": "build_context", "uri": URI, "depth": 2, "limit": 20}), bundle
+
+def test_p1_the_request_digest_binds_every_request_field(ws: str) -> None:
+    from mind_mem.recall_digests import run_id
+
+    requests = [(URI, 1, 20), (URI, 2, 20), (URI, 2, 21), ("memory://entity/billing", 2, 20)]
+    rows = []
+    for uri, depth, limit in requests:
+        _call(ws, uri, depth, limit)
+        rows.append(_rows(ws)[-1])
+    assert rows[0].ids == rows[1].ids == rows[2].ids, "positive control: equal ids, so only the request tells the rows apart"
+    assert [row.query_hash for row in rows] == [_expected_digest(*request) for request in requests]
+    assert len({row.query_hash for row in rows}) == len(requests)
+    assert len({run_id(query_hash=r.query_hash, served_digest=r.served_digest, pipeline_hash=r.pipeline_hash) for r in rows}) == len(
+        requests
+    )
+    assert len({row.run_id for row in rows}) == len(requests)
 
 
 def test_p1_the_pipeline_hash_names_this_door_not_a_recall_setup(ws: str) -> None:
@@ -153,7 +184,7 @@ def test_p2_an_unreadable_governed_head_gives_no_row_and_says_unproven(ws: str) 
     served = _call(ws)["served"]
     assert len(_rows(ws)) == before
     assert served["served_proof"] == "unproven" and served["served_seq"] is None and served["served_row_hash"] is None
-    assert served["ledger_error"], served
+    assert served["ledger_error"] == "governed head path is not a regular file", served
     assert all(key in served for key in KEYS)
 
 
