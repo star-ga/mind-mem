@@ -40,7 +40,6 @@ def _built(tmp_path: Path, form: str, layout: str) -> tuple[str, dict]:
     return str(ws), config["recall"]
 
 
-@pytest.mark.xfail(strict=True, reason="a vector build gives a row to each copy of a block id (row N vector leg)")
 @pytest.mark.parametrize("layout", LAYOUTS)
 @pytest.mark.parametrize("form", FORMS)
 def test_the_build_keeps_the_first_block_of_an_id_and_serves(tmp_path: Path, form: str, layout: str) -> None:
@@ -50,3 +49,44 @@ def test_the_build_keeps_the_first_block_of_an_id_and_serves(tmp_path: Path, for
     hits = list(VectorBackend(recall_cfg).search(ws, "alpha crane text", 5))
     assert [(h["_id"], h["file"]) for h in hits] == [("D-20261201-001", "decisions/DECISIONS.md")]
     assert "alpha crane text" in hits[0]["excerpt"]
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("form", FORMS)
+def test_the_count_is_stored_in_the_index_and_reported(tmp_path: Path, form: str, layout: str) -> None:
+    from mind_mem import sqlite_index
+    from mind_mem.vector_row_source import stored_duplicates
+
+    ws, _recall_cfg = _built(tmp_path, form, layout)
+    assert stored_duplicates(ws) == 1
+    sqlite_index.build_index(ws, incremental=False)
+    assert sqlite_index.index_status(ws)["vector_duplicate_ids"] == 1
+
+
+def test_the_left_out_block_is_logged_by_file_and_id_without_text(tmp_path: Path) -> None:
+    import logging
+
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = records.append  # type: ignore[method-assign]
+    logger = logging.getLogger("mind-mem.vector_row_source")
+    logger.addHandler(handler)
+    try:
+        _built(tmp_path, "local index", "two root files")
+    finally:
+        logger.removeHandler(handler)
+    lines = [json.dumps(getattr(r, "data", {})) for r in records if r.getMessage() == "vector_duplicate_id"]
+    assert len(lines) == 1 and "tasks/TASKS.md" in lines[0] and "D-20261201-001" in lines[0]
+    assert "bravo" not in lines[0] and "alpha" not in lines[0]
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_a_build_with_no_duplicate_stores_zero(tmp_path: Path, form: str) -> None:
+    from mind_mem.vector_row_source import stored_duplicates
+
+    ws, _recall_cfg = _built(tmp_path, form, "two root files")
+    Path(ws, "tasks", "TASKS.md").write_text("", encoding="utf-8")
+    from mind_mem.recall_vector import VectorBackend, rebuild_index
+
+    rebuild_index(ws) if form == "local rebuild" else VectorBackend(_recall_cfg).index(ws)
+    assert stored_duplicates(ws) == 0

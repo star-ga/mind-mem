@@ -52,6 +52,29 @@ All notable changes to MIND-Mem are documented in this file.
   schema version is 5, so an existing index is rebuilt in full once
   (`tests/test_index_root_id_guard.py`, `tests/test_index_row_source_check.py`,
   `tests/test_index_stale_whole_query_scan.py`, `tests/test_index_forged_claim_lifecycle.py`).
+- A missing index and an index whose full-text query fails give the query to
+  the scan leg too, for a Markdown store, in the form of a stale index. With
+  `recall.backend` set to `sqlite`, a missing index answered nothing and a
+  failing index entered the indexed leg again until the recursion limit. The
+  failing index keeps its `_fallback` mark, and validity runs once. A store
+  that is not Markdown keeps the old form (`tests/test_index_fallbacks_scan_leg.py`).
+- A hit that the index reaches by id and not by a match takes the same check as
+  a matched row: a parent injected because one of its fact cards matched, the
+  live head of a chain that a retired hit names (also when another leg asks for
+  the heads, and on a stale index), and a neighbour that the cross-reference
+  graph adds. Its `blocks` row must equal the current block of that id in the
+  file it names, or the hit is not injected, pulled or added; the count and the
+  log line are those of a matched row (`tests/test_index_reached_rows_check.py`).
+- Both vector producers, `VectorBackend.index` and the `rebuild_index` that the
+  MCP `reindex(include_vectors=True)` tool calls, write each local row with one
+  builder, so each row holds the block id, its file and the digest of its
+  content. A vector build gives one row to one block id: a block whose id an
+  earlier block of the build holds gets no row, the build counts it
+  (`duplicate_ids` in the local index and in the sqlite-vec metadata, reported
+  as `vector_duplicate_ids` by `index_status`) and logs `vector_duplicate_id`
+  with the file and the id. Before, the local forms kept a row for each copy
+  and the sqlite-vec build failed on its primary key and left an empty table
+  (`tests/test_vector_build_duplicate_ids.py`).
 
 ### Added
 

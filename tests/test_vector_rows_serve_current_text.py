@@ -48,6 +48,7 @@ def _fixed_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("embed", "_embed_for_provider", "embed_llama_cpp"):
         monkeypatch.setattr(VectorBackend, name, lambda self, texts: fixed_embed(texts))
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)  # an earlier test can leave it set to another folder
 
 
 def _block(block_id: str, statement: str) -> str:

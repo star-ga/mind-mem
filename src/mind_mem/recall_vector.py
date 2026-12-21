@@ -57,10 +57,10 @@ from .recall import (
     date_score,
     extract_text,
     get_block_type,
-    get_excerpt,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
+from .vector_row_source import DUPLICATE_KEY, unique_blocks, vector_row
 
 _log = get_logger("recall_vector")
 
@@ -129,8 +129,9 @@ def canonical_local_index(
     dimension: int | None,
     blocks: list[dict[str, Any]],
     embeddings: list[list[float]],
+    duplicate_ids: int = 0,
 ) -> dict[str, Any]:
-    """Build the canonical local-index payload.
+    """Build the canonical local-index payload (with the count of blocks the build left out as duplicate ids).
 
     ``model`` and ``dimension`` are carried because the reader needs them to
     tell a stale index (embedded under a different model / width) from a
@@ -143,6 +144,7 @@ def canonical_local_index(
         "dimension": dimension,
         "blocks": blocks,
         "embeddings": embeddings,
+        "duplicate_ids": duplicate_ids,
     }
 
 
@@ -1077,6 +1079,7 @@ class VectorBackend(RecallBackend):
             self._set_vec_meta(conn, "dimension", str(dim))
             self._set_vec_meta(conn, "built_at", datetime.now().isoformat())
             self._set_vec_meta(conn, "block_count", str(len(blocks)))
+            self._set_vec_meta(conn, DUPLICATE_KEY, str(getattr(self, "_duplicate_ids", 0)))
 
             conn.commit()
             _log.info(
@@ -1267,6 +1270,7 @@ class VectorBackend(RecallBackend):
             if not all_blocks:
                 _log.warning("no_blocks_found", workspace=workspace)
                 return
+            all_blocks, self._duplicate_ids = unique_blocks(all_blocks)  # one row to one block id
 
             _log.info("blocks_loaded", count=len(all_blocks))
 
@@ -1281,20 +1285,8 @@ class VectorBackend(RecallBackend):
                 if not text.strip():
                     continue
 
-                meta = {
-                    "_id": block.get("_id", "?"),
-                    "type": get_block_type(block.get("_id", "")),
-                    "excerpt": get_excerpt(block),
-                    "file": block.get("_source_file", "?"),
-                    "line": block.get("_line", 0),
-                    "status": block.get("Status", ""),
-                    "date": block.get("Date", ""),
-                    # A remote hit must be checked against the current
-                    # source row before it can cross the recall boundary.
-                    "source_digest": source_content_digest(block),
-                }
                 texts.append(self._augment_for_embedding(block, text))
-                block_metadata.append(meta)
+                block_metadata.append(vector_row(block))  # each served row is checked against this digest
 
             if not texts:
                 _log.warning("no_searchable_text", workspace=workspace)
@@ -1375,7 +1367,8 @@ class VectorBackend(RecallBackend):
             blocks: List of block metadata dicts
             embeddings: List of embedding vectors
         """
-        self._save_local_index(workspace, canonical_local_index(self.model_name, self.dimension, blocks, embeddings))
+        dups = getattr(self, "_duplicate_ids", 0)
+        self._save_local_index(workspace, canonical_local_index(self.model_name, self.dimension, blocks, embeddings, dups))
 
     def _index_qdrant(self, workspace: str, blocks: list[dict], embeddings: list[list[float]]):
         """Build Qdrant vector index.
@@ -2085,8 +2078,8 @@ def rebuild_index(workspace: str) -> int:
     # anything unlabelled.
     from .admissibility import admit_corpus
 
-    blocks = admit_corpus(parsed, workspace=workspace)
-    withheld = len(parsed) - len(blocks)
+    blocks, duplicates = unique_blocks(admit_corpus(parsed, workspace=workspace))  # one row to one block id
+    withheld = len(parsed) - len(blocks) - duplicates
     if withheld:
         _log.info("rebuild_index_withheld", workspace=workspace, withheld=withheld)
 
@@ -2128,21 +2121,7 @@ def rebuild_index(workspace: str) -> int:
         # may produce numpy arrays so we coerce defensively.
         if hasattr(emb, "tolist"):
             emb = emb.tolist()
-        bid = str(b.get("_id", f"block_{i}"))
-        block_meta.append(
-            {
-                "_id": bid,
-                "type": get_block_type(bid),
-                "excerpt": get_excerpt(b),
-                "file": b.get("_source_file", "?"),
-                "line": b.get("_line", 0),
-                "status": b.get("Status", ""),
-                "date": b.get("Date", ""),
-                # The embedded text, kept because the legacy record carried it
-                # and dropping it would lose a field the file already had.
-                "text": texts[i],
-            }
-        )
+        block_meta.append(vector_row(b, texts[i]))  # the embedded text is kept, as the legacy record carried it
         embeddings.append(list(emb))
 
     # ``getattr``: the writer must not require anything of the producer beyond
@@ -2155,7 +2134,7 @@ def rebuild_index(workspace: str) -> int:
     save_local_index(
         workspace,
         getattr(backend, "index_path", ".mind-mem-vectors"),
-        canonical_local_index(getattr(backend, "model_name", None), dimension, block_meta, embeddings),
+        canonical_local_index(getattr(backend, "model_name", None), dimension, block_meta, embeddings, duplicates),
     )
 
     # v4.pq (default OFF): compress the same vectors into 1 byte per

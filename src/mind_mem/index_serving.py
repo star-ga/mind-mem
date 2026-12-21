@@ -142,10 +142,13 @@ def stored_count(conn: sqlite3.Connection) -> int:
 
 
 def status_counts(conn: sqlite3.Connection, workspace: str) -> dict[str, int]:
-    """The two counts ``index_status`` reports."""
+    """The counts ``index_status`` reports: those of the full-text index, then those of the vector index."""
     from .index_row_source import withheld_count
+    from .vector_row_source import stored_duplicates
 
-    return {DUPLICATE_KEY: stored_count(conn), "rows_withheld_source_mismatch": withheld_count(workspace)}
+    counts = {DUPLICATE_KEY: stored_count(conn), "rows_withheld_source_mismatch": withheld_count(workspace)}
+    counts["vector_duplicate_ids"] = stored_duplicates(workspace)
+    return counts
 
 
 __all__ = ["DUPLICATE_KEY", "scan_forced", "scan_leg", "serve_reason", "status_counts"]
