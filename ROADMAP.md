@@ -7748,3 +7748,11 @@ Owned work:
 - Consumer contract (documentation): a guardrail check with no match is not a permit, and recall output is never authorization.
 
 Acceptance: A detection-signature record without authenticated provenance is refused, and an unreadable signature source gives a hold. Each fixture has a positive control and a mutant that removes its check and turns it red. Existing restore, quarantine and admission tests stay green.
+
+## Adaptive MIC/MAP serialization and compression qualification (2026-12-20)
+
+Status: Proposed; implementation and validation pending. Deferred qualification within existing ownership and release gates; no new protocol or priority override.
+
+Extend the shipped MIC/MAP Python toolchain and MIC/MAP Scale Hardening (fuzz corpus, streaming parser and native accelerator) by reviewing existing graph serialization and qualified lossless transfer/storage wrappers. MIC/MAP remains typed IR graph interchange, not arbitrary document, audit-record or KV encoding. Keep canonical graph bytes, historical identities, governed store admission, federation scope and existing streaming API unchanged; no new mesh, schema or private dependency. Compare adaptive bypass, compressed streaming, bounded dictionary and exact reference/delta options only through appropriate existing interfaces.
+
+Acceptance: cross-SDK semantic and byte compatibility for supported formats, bounded memory, truncated/corrupt/expansion-limit input, stale dictionaries, scope/authorization refusal, off-path invariance and no recall/audit integrity regression. Measure raw/compressed complete bytes, decode/encode latency, allocation, throughput and retrieval impact where applicable. No implementation, deployment, publication of performance claims or release change authorized by this entry. New owned code and tests in Pure MIND where supported; name missing compiler prerequisites.
