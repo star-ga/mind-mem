@@ -396,7 +396,7 @@
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 300,
+            "line": 297,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
