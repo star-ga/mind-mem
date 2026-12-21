@@ -20,16 +20,21 @@ and the hidden client folders); or the path resolves to a ledger of record;
 or it is a file that the workspace configuration names. A note goes in a
 folder of the vault.
 
-An entry of the served root that is a link is followed once: a target at or
-below its goal is judged as that entry. The CLI serves a workspace only when
+For each workspace the door knows, the root is listed once, and so is each
+real directory of the store's own folders (a root folder whose name is a store
+directory or starts with ``.mind-mem``), at any depth. A link found there is
+resolved once and never entered: a target at or below its goal is judged as
+the entry the link stands at. The CLI serves a workspace only when
 ``MIND_MEM_WORKSPACE`` names one or the current folder holds the configuration
 file (:func:`cli_served_workspace`).
 
 Known limits: the door sees the workspaces above the target and the workspace
 that it serves, and no other. A store folder of another workspace that a link
 takes into the vault is a vault folder to the door, and so is a workspace with
-no configuration file that the door does not serve. A link below the first
-level of the served root is not followed.
+no configuration file that the door does not serve. A link below a hidden
+folder that is not the store's (``.github/``) is not followed, and neither is a
+link inside a folder that a store link leads to. A change made between the
+check and the write is not seen, and the walk makes that time longer.
 """
 
 from __future__ import annotations
@@ -126,31 +131,58 @@ def _configured_cause(workspace: str, target: str) -> Optional[str]:
     return None
 
 
-def _linked_store_cause(target: str, served: Optional[str]) -> Optional[str]:
-    """The cause when *target* is at or below the goal of a linked entry of the served root.
+def _is_store_folder(name: str) -> bool:
+    folded = name.casefold()
+    return folded in STORE_ROOTS or folded.startswith(STATE_PREFIX)
 
-    One listing of the served root; each entry that is a link is resolved, and
-    a target at or below its goal is judged as ``<entry>/<rest>``. A served
-    root that is absent gives no cause; any other listing error refuses.
-    """
-    if not served:
+
+def _goal_cause(root: str, entry_rel: str, goal: str, target: str) -> Optional[str]:
+    """The cause when *target* is at or below *goal*, judged as ``<entry_rel>/<rest>`` under *root*."""
+    if target != goal and not target.startswith(goal + os.sep):
         return None
-    root = os.path.realpath(served)
+    rest = os.path.relpath(target, goal)
+    cause = store_state_cause(root, entry_rel if rest == "." else f"{entry_rel}/{rest}")
+    return f"{cause} (reached through a link)" if cause else None
+
+
+def _listing(path: str) -> list[os.DirEntry[str]]:
+    """The entries of *path*; a directory that is gone has none."""
     try:
-        entries = list(os.scandir(root))
+        return list(os.scandir(path))
     except FileNotFoundError:
-        return None
-    except OSError:
-        return "a workspace whose root cannot be listed"
-    for entry in entries:
-        if not entry.is_symlink():
-            continue
-        goal = os.path.realpath(entry.path)
-        if target == goal or target.startswith(goal + os.sep):
-            rest = os.path.relpath(target, goal)
-            cause = store_state_cause(root, entry.name if rest == "." else f"{entry.name}/{rest}")
-            if cause:
-                return f"{cause} (reached through a link)"
+        return []
+
+
+def _linked_store_cause(target: str, workspaces: list[str]) -> Optional[str]:
+    """The cause when *target* is at or below the goal of a link at the root or in a store folder.
+
+    *workspaces* are real paths. For each workspace: one listing of the root, then one listing of each real
+    directory of the store's own folders, at any depth. A link is resolved once
+    and never entered, so the walk stays in one tree and ends. A directory that
+    is gone gives no cause; any other listing error refuses.
+    """
+    for root in workspaces:
+        try:
+            entries = _listing(root)
+        except OSError:
+            return "a workspace whose root cannot be listed"
+        for entry in entries:
+            if entry.is_symlink() and (cause := _goal_cause(root, entry.name, os.path.realpath(entry.path), target)):
+                return cause
+        pending = [(e.path, e.name) for e in entries if _is_store_folder(e.name) and e.is_dir(follow_symlinks=False)]
+        while pending:
+            path, rel = pending.pop()
+            try:
+                entries = _listing(path)
+            except OSError:
+                return "a store folder that cannot be listed"
+            for entry in entries:
+                entry_rel = f"{rel}/{entry.name}"
+                if entry.is_symlink():
+                    if cause := _goal_cause(root, entry_rel, os.path.realpath(entry.path), target):
+                        return cause
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append((entry.path, entry_rel))
     return None
 
 
@@ -198,7 +230,9 @@ def refuse_store_target(target: str, relative_path: str, *, workspace: Optional[
     causes = [store_state_cause(ws, os.path.relpath(target, ws)) for ws in found]
     if found and not any(causes):
         causes.append(_configured_cause(found[0], target))
-    for cause in [*causes, _linked_store_cause(target, workspace)]:
+    served = os.path.realpath(workspace) if workspace else None
+    known = [*found, *([served] if served and served not in found else [])]
+    for cause in [*causes, _linked_store_cause(target, known)]:
         if cause:
             raise ValueError(
                 f"vault write refused: {relative_path!r} is in {cause} of a workspace; a vault note never changes a store file"

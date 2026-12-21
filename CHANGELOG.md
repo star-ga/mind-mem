@@ -132,10 +132,11 @@ All notable changes to MIND-Mem are documented in this file.
   workspace's configuration names, or directly in the root folder of a
   workspace, whatever the file's name, and write nothing: no file, no folder,
   no temporary file. A note goes in a folder of the vault: a root file that the
-  code writes under a new name is refused with no change of the check. An entry
-  of the served root that is a link is followed once, so a store folder, a
-  hidden folder or a root file that a link takes elsewhere is still refused,
-  "(reached through a link)". The note is written through a temporary file
+  code writes under a new name is refused with no change of the check. A link
+  at the root of a workspace that the door knows, or at any depth in that
+  workspace's own store folders, is followed once and never entered, so a store
+  folder, a store file, a hidden folder or a root file that a link takes
+  elsewhere is still refused, "(reached through a link)". The note is written through a temporary file
   with a random name in the target folder, so a link planted next to the target
   is never opened; a new note gets the mode of the umask and an overwrite keeps
   the old mode. A workspace above the target is each folder that holds
@@ -144,8 +145,10 @@ All notable changes to MIND-Mem are documented in this file.
   the workspace it runs for. The door sees those workspaces and no other: a
   store folder of another workspace that a link takes into the vault is a vault
   folder to the door, and so is a workspace with no configuration file that the
-  door does not serve. A link below the first level of the served root is not
-  followed. The store set comes from the corpus registry. The refusal names the
+  door does not serve. A link below a hidden folder that is not the store's,
+  such as `.github/workflows`, is not followed, and neither is a link inside a
+  folder that a store link leads to; a change made between the check and the
+  write is not seen. The store set comes from the corpus registry. The refusal names the
   caller's relative path and the cause, never the host path; the CLI prints one
   `ERROR:` line and exits 1. A vault outside every workspace, also one with
   folders named like the store's, and a `vault/` or `notes/` folder under the
