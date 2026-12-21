@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2075 | **Est. tokens:** ~5,725,215
-**Generated:** 2026-12-21 02:46 UTC
+**Files:** 2076 | **Est. tokens:** ~5,725,709
+**Generated:** 2026-12-21 02:53 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1018 | ~2,699,035 |
+| `tests/` | 1019 | ~2,699,529 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2271,6 +2271,7 @@
 - `test_token_rotation.py` (~2724 tok, huge) — Regression tests for the token rotation primitive (roadmap v4.0.x).
 - `test_tombstone_forms_erase.py` (~970 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_forms_recall.py` (~1127 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_tombstone_row_store_ids.py` (~494 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_scope_texts.py` (~880 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_status_forms.py` (~1703 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tombstone_status_spelling.py` (~1768 tok, huge) — # Copyright 2026 STARGA, Inc.
