@@ -116,9 +116,10 @@ def _build(root: str, mode: str) -> dict[str, str]:
 
 def assert_refusal_body(answer: str, ws: str, cause: str) -> None:
     """A network answer to a refusal: the code, the cause, the base name; no passphrase and no absolute path."""
+    from mind_mem.storage.refusal import StoreRefused, refusal_body
+
     body = json.loads(answer)
-    assert body["code"] == "encrypted_store_refused" and body["cause"] == cause, body
-    assert body["workspace"] == os.path.basename(ws), body
+    assert body == refusal_body(StoreRefused("", cause=cause, workspace=ws)), body  # exactly: no field holds the exception text
     assert GOOD not in answer and SHORT not in answer and ws not in answer and os.path.dirname(ws) not in answer
 
 

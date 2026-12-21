@@ -19,12 +19,16 @@ import pytest
 from _f6_lists import READER_ROWS
 from _f6_sites import NAMESPACE_FILE, build
 from _f6_sweep import copy
+from test_encrypted_start_refuses_doors import TARGET
 from test_encrypted_start_rows_direct import DIRECT, PREPARE
 
 from mind_mem.encryption import EncryptionManager
 from mind_mem.storage.refusal import StoreRefused
 
 OTHER_KEY = "another-passphrase-long-enough"
+#: Two passphrases that share their first 64 characters: the key comes from the whole passphrase, so they give two keys.
+LONG = "f6-a-long-passphrase-" + "x" * 48 + "-first-tail"
+LONG_TWIN = LONG[:64] + "-second-tail"
 DECISIONS = os.path.join("decisions", "DECISIONS.md")
 PEOPLE = os.path.join("entities", "people.md")
 #: The file each D row reads (default: DECISIONS.md), sealed under another key.
@@ -102,3 +106,18 @@ def test_control_the_good_key_gives_the_blocks(template, tmp_path, monkeypatch) 
 
     ws = copy(template, "unsealed", tmp_path, monkeypatch, None)
     assert {b["_id"] for b in iter_active_blocks(ws)} >= {"PER-ALICE"}
+
+
+def test_the_key_comes_from_the_whole_passphrase_never_a_prefix(template, tmp_path, monkeypatch) -> None:
+    """A file sealed with a long passphrase does not open with a passphrase that differs only after character 64."""
+    from mind_mem.storage import iter_blocks
+
+    assert len(LONG) > 64 and LONG[:64] == LONG_TWIN[:64] and LONG != LONG_TWIN
+    ws = copy(template, "unsealed", tmp_path, monkeypatch, None)
+    EncryptionManager(ws, LONG).encrypt_file(os.path.join(ws, DECISIONS))  # the store's own salt: only the passphrase tail differs
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", f"  {LONG_TWIN}  ")
+    with pytest.raises(StoreRefused) as raised:
+        list(iter_blocks(ws))
+    assert raised.value.cause == "decrypt_failed"
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", f"  {LONG}  ")  # control: the whole passphrase (stripped) opens the file
+    assert TARGET in {b["_id"] for b in iter_blocks(ws)}

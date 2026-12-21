@@ -27,6 +27,7 @@ from _f6_sites import watched
 from test_encrypted_start_refuses_doors import ADMIN, CAUSES, CODES, GOOD, SHORT, TARGET, _as_admin
 
 import mind_mem
+from mind_mem.storage.refusal import StoreRefused, refusal_body
 
 SRC = os.path.realpath(os.path.dirname(mind_mem.__file__))
 TS = "20261201-000000"
@@ -354,9 +355,8 @@ def refusal_of(kind: str, answer: str, cause: str, ws: str | None = None) -> str
             body = json.loads(got["body"])
         except (ValueError, KeyError, TypeError):
             return "not a JSON answer"
-        ok = (
-            got["status"] == 500 and isinstance(body, dict) and body.get("code") == "encrypted_store_refused" and body.get("cause") == cause
-        )
+        exact = refusal_body(StoreRefused("", cause=cause, workspace=ws or "")) | ({"ok": False} if kind == "http" and "ok" in body else {})
+        ok = got["status"] == 500 and isinstance(body, dict) and (body == exact if ws else body.get("cause") == cause)
         return None if ok else f"status {got.get('status')} without the refusal body"
     return cli_refusal(answer, cause, ws)
 
