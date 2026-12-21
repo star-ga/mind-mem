@@ -95,28 +95,21 @@ def _stub_embedder(backend, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(backend, "_embed_for_provider", lambda texts: [[1.0, 0.0] for _ in texts])
 
 
+def _bound_rows(workspace: str) -> list[dict]:
+    """The row of one block, with the block written to the file the row names, so the row binds to it."""
+    from mind_mem.block_parser import parse_file
+    from mind_mem.vector_row_source import vector_row
+
+    path = Path(workspace, "decisions", "DECISIONS.md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[DEC-20260101-001]\nStatement: rotate the signing key\nDate: 2026-01-01\nStatus: active\n", encoding="utf-8")
+    return [vector_row({**b, "_source_file": "decisions/DECISIONS.md"}) for b in parse_file(str(path))]
+
+
 def _write_canonical(backend, workspace: str) -> None:
     from mind_mem.recall_vector import canonical_local_index
 
-    backend._save_local_index(
-        workspace,
-        canonical_local_index(
-            "test-model",
-            2,
-            [
-                {
-                    "_id": "DEC-20260101-001",
-                    "type": "decision",
-                    "excerpt": "rotate the signing key",
-                    "file": "decisions/DECISIONS.md",
-                    "line": 1,
-                    "status": "active",
-                    "date": "2026-01-01",
-                }
-            ],
-            [[1.0, 0.0]],
-        ),
-    )
+    backend._save_local_index(workspace, canonical_local_index("test-model", 2, _bound_rows(workspace), [[1.0, 0.0]]))
 
 
 def _write_legacy_list(backend, workspace: str) -> None:
@@ -173,21 +166,7 @@ class TestCanonicalShapeServes:
         ws = str(tmp_path)
         backend = _backend()
         _stub_embedder(backend, monkeypatch)
-        backend._index_local(
-            ws,
-            [
-                {
-                    "_id": "DEC-20260101-001",
-                    "type": "decision",
-                    "excerpt": "rotate the signing key",
-                    "file": "decisions/DECISIONS.md",
-                    "line": 1,
-                    "status": "active",
-                    "date": "2026-01-01",
-                }
-            ],
-            [[1.0, 0.0]],
-        )
+        backend._index_local(ws, _bound_rows(ws), [[1.0, 0.0]])
 
         # 1. The file exists ON DISK in the shape under test.
         on_disk = json.loads(Path(backend._get_index_path(ws)).read_text(encoding="utf-8"))
@@ -318,18 +297,17 @@ class TestLegacyListShapeIsVisible:
         assert "reindex" in events[0]["remediation"]
         assert captured_vector_logs.level_of("index_legacy_list_shape") == "WARNING"
 
-    def test_the_existing_on_disk_index_keeps_serving(self, tmp_path, monkeypatch):
-        """Migrated on read: an already-reindexed workspace is not left dead."""
+    def test_the_existing_on_disk_index_serves_nothing_until_a_vector_build_and_says_why(self, tmp_path, monkeypatch):
+        """A legacy record holds no file and no digest, so no row can bind: the leg is empty, named and marked, never silent."""
         ws = str(tmp_path)
         backend = _backend()
         _stub_embedder(backend, monkeypatch)
         _write_legacy_list(backend, ws)
 
         hits = backend._search_local(ws, QUERY, 10, False)
-        assert backend.last_index_diagnostic == "legacy_list_shape"
-        assert hits, "a legacy index was adapted to nothing — that is the silent zero-result defect again"
-        assert hits[0]["_id"] == "DEC-20260101-001"
-        assert hits[0]["excerpt"] == "rotate the signing key"
+        assert backend.last_index_diagnostic == "no_source_digest"
+        assert list(hits) == []
+        assert hits.degraded == {"leg": "vector", "reason": "no_source_digest", "index_shape": "legacy_list_shape"}
 
     def test_what_a_legacy_file_cannot_prove_is_not_invented(self, tmp_path, monkeypatch):
         """Legacy records carry no status, so ``active_only`` stays empty — the

@@ -87,6 +87,27 @@ All notable changes to MIND-Mem are documented in this file.
   with the file and the id. Before, the local forms kept a row for each copy
   and the sqlite-vec build failed on its primary key and left an empty table
   (`tests/test_vector_build_duplicate_ids.py`).
+- Each vector row is served bound to the block that its file holds now, for
+  the local JSON index, sqlite-vec, Qdrant and Pinecone, below every door
+  (`search`, `search_batch`, core recall, hybrid, MCP recall and the two
+  command lines). The leg reads the named file and serves a row only when the
+  current block of that id gives the digest the row holds; every served field
+  (excerpt, type, line, status, date) comes from that block. A row with
+  another digest, no digest, or a file claim to another root file or outside
+  the workspace is withheld, counted (`vector_rows_withheld_source_mismatch`
+  in `index_status`) and logged as `vector_row_withheld` with file, id and leg,
+  never the text. Before, a local row served its build-time excerpt after an
+  edit. A withheld row leaves its slot to the next one (sqlite-vec widens its
+  fetch). An index in which no row holds a digest (one built before rows held
+  one, or a legacy list file) serves nothing from the leg until the next
+  vector build: the leg sets `last_index_diagnostic` to `no_source_digest`,
+  logs one warning with the remedy and marks the reply `degraded` with that
+  reason; the legacy list file's marker reason changes from `status_absent`
+  to `no_source_digest`. When a provider gives rows and none binds, the engine
+  serves nothing, as before, and does not scan in their place. After an edit
+  the edited block is out of the vector leg until a vector build; hybrid finds
+  it by its words. Each vector query reads the files its rows name once more
+  (`tests/test_vector_rows_bound.py`, `tests/test_vector_rows_serve_current_text.py`).
 
 ### Added
 

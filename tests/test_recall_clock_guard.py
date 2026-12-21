@@ -44,6 +44,8 @@ from _recall_clock_sentinel import (
 )
 
 from mind_mem import _recall_core, calibration, hybrid_recall, recall_vector, sqlite_index
+from mind_mem.block_parser import parse_file
+from mind_mem.vector_row_source import vector_row
 
 INSTANT = date(2026, 8, 27)
 
@@ -261,16 +263,12 @@ def test_temporal_decay_leg_reads_no_clock() -> None:
 def test_dense_local_leg_reads_no_clock(tmp_path, monkeypatch) -> None:
     """The local dense index multiplies in its own recency boost."""
     ws = str(tmp_path)
+    write_workspace(ws, BLOCKS)  # each row binds to the block of the file it names
     backend = recall_vector.VectorBackend({"provider": "local"})
     index_dir = os.path.join(ws, backend.index_path)
     os.makedirs(index_dir, exist_ok=True)
-    payload = {
-        "blocks": [
-            {"_id": bid, "type": "decision", "date": when, "status": "active", "excerpt": text, "file": "f", "line": 1}
-            for bid, text, when in BLOCKS
-        ],
-        "embeddings": [[1.0, 0.0], [0.9, 0.1], [0.8, 0.2]],
-    }
+    blocks = [{**b, "_source_file": "decisions/DECISIONS.md"} for b in parse_file(os.path.join(ws, "decisions", "DECISIONS.md"))]
+    payload = {"blocks": [vector_row(b) for b in blocks], "embeddings": [[1.0, 0.0], [0.9, 0.1], [0.8, 0.2]]}
     with open(os.path.join(index_dir, "index.json"), "w", encoding="utf-8") as fh:
         json.dump(payload, fh)
     # A stub embedder keeps the leg reachable without the optional model

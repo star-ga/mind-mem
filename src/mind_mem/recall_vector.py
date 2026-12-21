@@ -60,7 +60,16 @@ from .recall import (
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
-from .vector_row_source import DUPLICATE_KEY, unique_blocks, vector_row
+from .vector_row_source import (
+    DUPLICATE_KEY,
+    all_withheld,
+    bind_first,
+    bind_rows,
+    no_digest_reply,
+    unique_blocks,
+    vector_row,
+    withheld_in_call,
+)
 
 _log = get_logger("recall_vector")
 
@@ -1157,39 +1166,31 @@ class VectorBackend(RecallBackend):
                 fetch_limit = min(int(limit / ratio) + limit, max(limit * 10, 200))
             else:
                 fetch_limit = limit
-            rows = conn.execute(
-                """
-                SELECT block_id, distance
-                FROM vec_blocks
-                WHERE embedding MATCH ?
-                  AND k = ?
-                ORDER BY distance
-                """,
-                (query_bytes, fetch_limit),
-            ).fetchall()
+            if meta and not any(isinstance(v, dict) and v.get("source_digest") for v in meta.values()):
+                return no_digest_reply(self, workspace, "sqlite_vec")
+            results: list[dict] = []
+            seen: set[str] = set()
+            sources: dict = {}
+            while True:  # widen k until *limit* rows bind or the table gives no more
+                rows = conn.execute(
+                    "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+                    (query_bytes, fetch_limit),
+                ).fetchall()
+                fresh = []
+                for block_id, distance in rows:
+                    block = meta.get(block_id, {})
+                    if block_id in seen or (active_only and block.get("status", "") != "active"):
+                        continue
+                    seen.add(block_id)
+                    row = {"_id": block_id, "type": block.get("type", "unknown"), "score": round(1.0 - distance / 2.0, 4)}
+                    row.update(excerpt=block.get("excerpt", ""), file=block.get("file", "?"), line=block.get("line", 0))
+                    fresh.append({**row, "status": block.get("status", ""), "_source_digest": block.get("source_digest")})
+                results += bind_rows(workspace, fresh, "sqlite_vec", sources)  # cosine distance 0..2 to a similarity
+                if len(results) >= limit or len(rows) < fetch_limit:
+                    break
+                fetch_limit *= 2
         finally:
             conn.close()
-
-        results = []
-        for block_id, distance in rows:
-            block = meta.get(block_id, {})
-            status = block.get("status", "")
-            if active_only and status != "active":
-                continue
-            # Convert cosine distance (0=identical, 2=opposite) to similarity score
-            score = round(1.0 - distance / 2.0, 4)
-            results.append(
-                {
-                    "_id": block_id,
-                    "type": block.get("type", "unknown"),
-                    "score": score,
-                    "excerpt": block.get("excerpt", ""),
-                    "file": block.get("file", "?"),
-                    "line": block.get("line", 0),
-                    "status": status,
-                }
-            )
-
         return results[:limit]
 
     def _get_index_path(self, workspace: str) -> str:
@@ -1510,20 +1511,19 @@ class VectorBackend(RecallBackend):
 
         _log.info("vector_search_start", query=query, limit=limit, provider=self.provider)
 
-        with timed("vector_search"):
+        with timed("vector_search"), withheld_in_call() as withheld:
             if self.provider == "sqlite_vec":
                 results = self._search_sqlite_vec(workspace, query, limit, active_only)
             elif self.provider in ("local", "llama_cpp"):
                 results = self._search_local(workspace, query, limit, active_only, scoring_instant=scoring_instant)
-            elif self.provider == "qdrant":
-                results = self._search_qdrant(workspace, query, limit, active_only)
-            elif self.provider == "pinecone":
-                results = self._search_pinecone(workspace, query, limit, active_only)
+            elif self.provider in ("qdrant", "pinecone"):  # a remote row is bound to its file below the door
+                remote = self._search_qdrant if self.provider == "qdrant" else self._search_pinecone
+                results = bind_rows(workspace, remote(workspace, query, limit, active_only), self.provider)
             elif self.provider == "postgres":
                 results = self._search_postgres(workspace, query, limit, active_only)
             else:
                 raise ValueError(f"Unknown provider: {self.provider}")
-
+            results = all_withheld(results, withheld[0])  # rows given and none bound: the engine does not scan in their place
             metrics.inc("vector_searches")
             metrics.inc("vector_results", len(results))
             _log.info(
@@ -1614,6 +1614,8 @@ class VectorBackend(RecallBackend):
             metrics.inc("vector_index_load_errors")
             _log.error("index_mismatch", blocks=len(blocks), embeddings=len(embeddings))
             return []
+        if not any(isinstance(b, dict) and b.get("source_digest") for b in blocks):
+            return no_digest_reply(self, workspace, self.last_index_diagnostic or "local")
 
         # Generate query embedding
         if self.provider == "llama_cpp":
@@ -1665,6 +1667,7 @@ class VectorBackend(RecallBackend):
                 "file": block.get("file", "?"),
                 "line": block.get("line", 0),
                 "status": status,
+                "_source_digest": block.get("source_digest"),
             }
             if block.get("speaker"):
                 result_item["speaker"] = block["speaker"]
@@ -1674,8 +1677,9 @@ class VectorBackend(RecallBackend):
                 result_item["Date"] = block.get("Date") or block.get("date")
             results.append(result_item)
 
-        # Sort by score descending
+        # Sort by score descending; each row is bound to the file it names before the cut.
         results.sort(key=lambda r: r["score"], reverse=True)
+        results = bind_first(workspace, results, limit, "local")
         if dropped_absent and self.last_index_diagnostic == "legacy_list_shape":
             from .hybrid_recall import RecallResults
 

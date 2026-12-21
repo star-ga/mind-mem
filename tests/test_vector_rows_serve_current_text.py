@@ -138,7 +138,6 @@ def _stale(hits: list[dict]) -> list[str]:
     return [str(h.get("_id")) for h in hits if OLD in json.dumps(h)]
 
 
-@pytest.mark.xfail(strict=True, reason="a local vector row serves its index-time excerpt (row N vector leg)")
 @pytest.mark.parametrize("door", sorted(DOORS))
 @pytest.mark.parametrize("form", FORMS)
 def test_no_door_serves_the_index_time_text_of_an_edited_block(tmp_path: Path, form: str, door: str) -> None:
@@ -146,7 +145,6 @@ def test_no_door_serves_the_index_time_text_of_an_edited_block(tmp_path: Path, f
     assert _stale(DOORS[door](ws)) == []
 
 
-@pytest.mark.xfail(strict=True, reason="a local vector row serves its index-time excerpt (row N vector leg)")
 @pytest.mark.parametrize("form", FORMS)
 def test_the_vector_command_line_serves_no_index_time_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, form: str) -> None:
     from mind_mem.recall_vector import main
@@ -155,7 +153,6 @@ def test_the_vector_command_line_serves_no_index_time_text(tmp_path: Path, monke
     assert _stale(_cli(main, ["recall_vector", "-w", ws, "-q", OLD, "--json"], monkeypatch)) == []
 
 
-@pytest.mark.xfail(strict=True, reason="a local vector row serves its index-time excerpt (row N vector leg)")
 @pytest.mark.parametrize("form", FORMS)
 def test_the_recall_command_line_serves_no_index_time_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, form: str) -> None:
     from mind_mem._recall_core import main

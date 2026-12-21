@@ -9,6 +9,15 @@ block id, the file it came from and the digest of its current content
 A build gives one row to one block id: a block whose id an earlier block of
 the same build holds gets no row. The count is stored in the index, logged
 with file and id (never the text), and reported by ``index_status``.
+
+A row is served only bound to the file it names (:func:`bind_rows`): the
+current block of that id in that file must give the digest the row holds, and
+every served field is built from that block. A row with no digest, no file, a
+file outside the workspace or another digest is withheld, counted per process
+and workspace, and logged with file, id and leg (never the text). A search
+whose provider gave rows and none bound answers with an empty carrier that says
+so (``rows_withheld``): the engine then serves nothing, as it did when the
+funnel withheld those rows, and does not scan in their place.
 """
 
 from __future__ import annotations
@@ -16,6 +25,10 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from .observability import get_logger, metrics
@@ -24,6 +37,35 @@ _log = get_logger("vector_row_source")
 
 #: Key, in the local index and in the sqlite-vec metadata, of the count of blocks left out as duplicate ids.
 DUPLICATE_KEY = "duplicate_ids"
+
+#: The diagnostic of a vector index in which no row holds a digest (built before rows held one).
+NO_DIGEST = "no_source_digest"
+
+_withheld_lock = threading.Lock()
+_withheld: dict[str, int] = {}
+_call_withheld: ContextVar[list[int] | None] = ContextVar("mind_mem_vector_call_withheld", default=None)
+
+
+@contextmanager
+def withheld_in_call() -> Iterator[list[int]]:
+    """Count, for the duration of one search call in this context, the rows that :func:`bind_rows` withholds."""
+    seen = [0]
+    token = _call_withheld.set(seen)
+    try:
+        yield seen
+    finally:
+        _call_withheld.reset(token)
+
+
+def all_withheld(results: list[dict[str, Any]], withheld: int) -> list[dict[str, Any]]:
+    """*results*, or, when they are empty because every row was withheld, an empty carrier that says so."""
+    if results or not withheld:
+        return results
+    from .hybrid_recall import RecallResults
+
+    marked = RecallResults([])
+    setattr(marked, "rows_withheld", withheld)  # noqa: B010 - a runtime field of this carrier only
+    return marked
 
 
 def vector_row(block: dict[str, Any], text: str | None = None) -> dict[str, Any]:
@@ -90,4 +132,114 @@ def stored_duplicates(workspace: str) -> int:
     return count
 
 
-__all__ = ["DUPLICATE_KEY", "stored_duplicates", "unique_blocks", "vector_row"]
+def _named_file(workspace: str, row: dict[str, Any]) -> str | None:
+    """The workspace-relative file *row* names, or None when it names none or one outside the workspace."""
+    source = row.get("_source_file") or row.get("file")
+    if not isinstance(source, str) or not source or source == "?" or os.path.isabs(source):
+        return None
+    root = os.path.realpath(workspace)
+    full = os.path.realpath(os.path.join(root, source))
+    return source if full.startswith(root + os.sep) else None
+
+
+def _withhold(workspace: str, row: dict[str, Any], leg: str) -> None:
+    key = os.path.realpath(workspace)
+    with _withheld_lock:
+        _withheld[key] = _withheld.get(key, 0) + 1
+    if (seen := _call_withheld.get()) is not None:
+        seen[0] += 1
+    metrics.inc("vector_rows_withheld_source_mismatch")
+    _log.warning("vector_row_withheld", file=str(row.get("_source_file") or row.get("file") or ""), block_id=str(row.get("_id")), leg=leg)
+
+
+def withheld_count(workspace: str) -> int:
+    """How many vector rows this process withheld for *workspace* (``index_status``)."""
+    with _withheld_lock:
+        return _withheld.get(os.path.realpath(workspace), 0)
+
+
+def bind_rows(workspace: str, rows: list[dict[str, Any]], leg: str, sources: dict[Any, Any] | None = None) -> list[dict[str, Any]]:
+    """Each row of *rows* bound to the current block of the file it names, in order; the rest withheld.
+
+    A row holds its id, its file and its digest (``_source_digest``). A remote
+    row (``_remote_vector``) keeps its source keys for the admission that the
+    caller runs; a local row leaves with the keys it had and no digest.
+    *sources* shares the file reads of one query among several calls.
+    """
+    from .content_lifecycle import content_identity, live_content_blocks
+    from .recall import get_block_type, get_excerpt
+    from .recall_vector import source_content_digest
+
+    known: dict[Any, Any] = sources if sources is not None else {}
+    checked: list[tuple[dict[str, Any], str | None]] = []
+    for row in rows:
+        source, bid, digest = _named_file(workspace, row), row.get("_id"), row.get("_source_digest")
+        ok = source is not None and isinstance(bid, str) and bool(bid) and isinstance(digest, str) and len(digest) == 64
+        checked.append((row, source if ok else None))
+    unread = sorted({s for _row, s in checked if s is not None and ("file", s) not in known})
+    for source in unread:
+        known[("file", source)] = True
+        try:
+            for identity, block in live_content_blocks(workspace, blocks=[{"_id": "", "file": source}]).items():
+                known.setdefault(identity, block)
+        except Exception as exc:  # an unreadable file serves no row
+            _log.warning("vector_row_source_unreadable", file=source, error=type(exc).__name__)
+    bound: list[dict[str, Any]] = []
+    for row, source in checked:
+        key = content_identity({**row, "file": source}) if source is not None else None
+        current = known.get(key) if key is not None else None
+        if current is None or source_content_digest(current) != row.get("_source_digest"):
+            _withhold(workspace, row, leg)
+            continue
+        out = dict(row)
+        out.update({"_id": current.get("_id"), "type": get_block_type(str(current.get("_id", ""))), "excerpt": get_excerpt(current)})
+        out.update({"file": source, "line": current.get("_line", 0), "status": current.get("Status", current.get("status", ""))})
+        if row.get("_remote_vector") is True:
+            out.update({"date": current.get("Date", current.get("date", "")), "_source_file": source})
+        else:
+            out.pop("_source_digest", None)
+            if "Date" in out:
+                out["Date"] = current.get("Date", current.get("date", ""))
+        bound.append(out)
+    return bound
+
+
+def bind_first(workspace: str, rows: list[dict[str, Any]], limit: int, leg: str) -> list[dict[str, Any]]:
+    """The first *limit* rows of the ranked *rows* that bind; a withheld row leaves its slot to the next one."""
+    kept: list[dict[str, Any]] = []
+    sources: dict[Any, Any] = {}
+    start = 0
+    while len(kept) < limit and start < len(rows):
+        take = rows[start : start + limit - len(kept)]
+        start += len(take)
+        kept += bind_rows(workspace, take, leg, sources)
+    return kept
+
+
+def no_digest_reply(backend: Any, workspace: str, leg: str) -> list[dict[str, Any]]:
+    """The reply of a vector index in which no row holds a digest: nothing served, named and marked, never silent.
+
+    The decision reads the index state only, never the query or a hit.
+    """
+    from .hybrid_recall import RecallResults
+
+    backend.last_index_diagnostic = NO_DIGEST
+    _log.warning("vector_index_has_no_source_digest", workspace=workspace, leg=leg, remedy="rebuild the vector index")
+    marked = RecallResults([])
+    marked.degraded = {"leg": "vector", "reason": NO_DIGEST, "index_shape": leg}
+    return marked
+
+
+__all__ = [
+    "DUPLICATE_KEY",
+    "NO_DIGEST",
+    "all_withheld",
+    "bind_first",
+    "bind_rows",
+    "no_digest_reply",
+    "stored_duplicates",
+    "unique_blocks",
+    "vector_row",
+    "withheld_count",
+    "withheld_in_call",
+]
