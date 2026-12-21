@@ -24,6 +24,8 @@ from mind_mem.init_workspace import init
 
 PARENT_PKG = os.path.dirname(os.path.abspath(mind_mem.__file__))
 _WHERE = "import mind_mem, os; print(os.path.dirname(os.path.abspath(mind_mem.__file__)))"
+#: Two absolute entries: "/a" and "/b" on POSIX, and with a drive on Windows, where "/a" has none and is not absolute.
+_ABS = (os.path.abspath(os.sep + "a"), os.path.abspath(os.sep + "b"))
 
 
 def _plant(folder: pathlib.Path) -> pathlib.Path:
@@ -76,16 +78,18 @@ def _record_runs(monkeypatch: pytest.MonkeyPatch, module: object) -> list[tuple[
 
 
 def test_command_form() -> None:
-    cmd = module_spawn.module_command("mind_mem.validate_py", "ws", env={"PYTHONPATH": f"{os.pathsep}/a{os.pathsep}{os.pathsep}/b"})
+    a, b = _ABS
+    cmd = module_spawn.module_command("mind_mem.validate_py", "ws", env={"PYTHONPATH": os.pathsep.join(["", a, "", b])})
     assert cmd.argv == [sys.executable, "-P", "-m", "mind_mem.validate_py", "ws"]
     assert "-I" not in cmd.argv
-    assert cmd.env["PYTHONPATH"].split(os.pathsep) == [os.path.dirname(PARENT_PKG), "/a", "/b"]  # an empty entry is the cwd: dropped
+    assert cmd.env["PYTHONPATH"].split(os.pathsep) == [os.path.dirname(PARENT_PKG), a, b]  # an empty entry is the cwd: dropped
 
 
 def test_only_absolute_pythonpath_entries_pass() -> None:
-    given = os.pathsep.join(["", ".", "rel", os.path.join("..", "up"), "/a", os.path.join(".", "x"), "/b"])
+    a, b = _ABS
+    given = os.pathsep.join(["", ".", "rel", os.path.join("..", "up"), a, os.path.join(".", "x"), b])
     env = module_spawn.child_env({"PYTHONPATH": given})
-    assert env["PYTHONPATH"].split(os.pathsep) == [os.path.dirname(PARENT_PKG), "/a", "/b"]  # a relative entry is read from the cwd
+    assert env["PYTHONPATH"].split(os.pathsep) == [os.path.dirname(PARENT_PKG), a, b]  # a relative entry is read from the cwd
 
 
 @pytest.mark.parametrize("lead", [".", "rel", os.path.join(".", "rel")])

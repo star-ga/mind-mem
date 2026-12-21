@@ -4,9 +4,9 @@
 > estimates to decide whether you need the full file or the summary is enough.
 > Re-generate with: `anatomy .`
 
-**Project:** `mm-sec-base`
-**Files:** 2010 | **Est. tokens:** ~5,693,834
-**Generated:** 2026-12-21 05:38 UTC
+**Project:** `mind-mem`
+**Files:** 2000 | **Est. tokens:** ~5,656,357
+**Generated:** 2026-12-21 07:04 UTC
 
 ## Token Budget Guide
 
@@ -22,9 +22,9 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 41 | ~86,704 |
+| `./` | 39 | ~77,814 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
-| `.arch-mind/` | 13 | ~38,005 |
+| `.arch-mind/` | 7 | ~16,063 |
 | `audits/` | 5 | ~23,699 |
 | `benchmarks/` | 73 | ~198,070 |
 | `benchmarks/public_release/` | 9 | ~24,766 |
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~827 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 101 | ~255,139 |
+| `docs/` | 99 | ~247,985 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 943 | ~2,636,838 |
+| `tests/` | 943 | ~2,637,347 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -150,8 +150,6 @@
 - `mind-mem.example.json` (~203 tok, medium) — Keys: recall, prompts, categories, extraction, limits
 - `.pre-commit-config.yaml` (~366 tok, medium) — repos:
 - `PROJECT.md` (~4445 tok, huge) — MIND-Mem — Persistent AI Memory System
-- `PROJECT.md` (~4445 tok, huge) — MIND-Mem — Persistent AI Memory System
-- `PROJECT.md` (~4445 tok, huge) — MIND-Mem — Persistent AI Memory System
 - `pyproject.toml` (~4074 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
@@ -172,15 +170,9 @@
 
 - `baseline_2026-08-29.json` (~159 tok, small) — Keys: _aggregated_for_phase_a, _comment, _languages, _repo_root, edges
 - `fixture.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
-- `fixture.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
-- `fixture.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
-- `last_summary.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
-- `last_summary.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
 - `last_summary.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
 - `rescan.py` (~2916 tok, huge) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `rules.mind` (~1931 tok, huge) — mind-mem architectural-governance rules
-- `scan.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
-- `scan.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
 - `scan.json` (~3657 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
 - `scan_v3813.json` (~86 tok, small) — Keys: _fixture, acyclicity_q16, depth_q16, equality_q16, evidence_chain_density
 ### `audits/`
@@ -474,8 +466,6 @@
 - `federation-setup.md` (~2406 tok, huge) — mind-mem federation & multi-machine setup
 - `getting-started.md` (~493 tok, medium) — Getting Started
 - `glossary.md` (~263 tok, medium) — Glossary
-- `governance.md` (~3577 tok, huge) — MIND-Mem — governance implementation and boundaries
-- `governance.md` (~3577 tok, huge) — MIND-Mem — governance implementation and boundaries
 - `governance.md` (~3577 tok, huge) — MIND-Mem — governance implementation and boundaries
 - `GOVERNED_WRITES.md` (~2664 tok, huge) — Governed writes
 - `guardrails.md` (~1920 tok, huge) — GUARDRAIL blocks
@@ -1659,7 +1649,7 @@
 - `test_feedback_success_bench.py` (~1129 tok, large) — Regression gate for benchmarks/feedback_success_bench.py (Group I item 3).
 - `test_field_audit.py` (~1399 tok, large) — Tests for mind-mem per-field mutation audit (field_audit.py)."""
 - `test_field_extraction.py` (~201 tok, medium) — Tests for field token extraction."""
-- `test_field_value_escape.py` (~4015 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_field_value_escape.py` (~4054 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_filelock.py` (~7529 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1875,7 +1865,7 @@
 - `test_model_signing.py` (~2301 tok, huge) — Tests for ``mind_mem.model_signing`` — Ed25519 manifest signing."""
 - `test_module_spawn_pin_controls.py` (~2337 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_module_spawn_pin.py` (~4479 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_module_spawn.py` (~2896 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_module_spawn.py` (~2944 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mrs_wiring.py` (~6750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_multi_file_recall.py` (~329 tok, medium) — Tests for recall across multiple files."""
 - `test_multi_modal_wiring.py` (~8022 tok, huge) — ``multi_modal`` is actually reachable — and the door it opens quarantines.
@@ -2139,12 +2129,12 @@
 - `test_session_boost.py` (~1488 tok, large) — v3.3.0 Tier 2 #5 — session-boundary preservation via recall-side boost.
 - `test_session_expansion_order.py` (~479 tok, medium) — Chosen sessions come out in session order, not in the corpus's alphabetical key order.
 - `test_session_expansion.py` (~742 tok, large) — Session expansion returns whole admitted sessions, ranked by hits then session BM25, within a budget."""
-- `test_session_summarizer_door.py` (~4156 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_session_summarizer_door.py` (~4309 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_session_summarizer.py` (~3928 tok, huge) — Comprehensive tests for mind_mem/session_summarizer.py.
 - `test_session_summary_one_read.py` (~2591 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sharded_pg.py` (~4415 tok, huge) — v4.0 prep — sharded Postgres routing tests (mock underlying stores)."""
 - `test_shell_pythonpath_rule.py` (~1463 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_shell_spawn_pin.py` (~3078 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_shell_spawn_pin.py` (~3347 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_shell_spawn.py` (~2177 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_silent_failure_regressions.py` (~3528 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_skeptical_query.py` (~194 tok, small) — Tests for skeptical query detection."""

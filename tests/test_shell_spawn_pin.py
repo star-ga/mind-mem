@@ -29,10 +29,13 @@ from __future__ import annotations
 import os
 import pathlib
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 
 import pytest
+from _platform_compat import minimal_child_env
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 #: Every shipped or installed file that can start a Python child; a new file under these globs is scanned at once.
@@ -176,8 +179,10 @@ def test_the_printed_crontab_lines() -> None:
     ).stdout
     jobs = [line for line in out.splitlines() if not line.startswith("#")]
     assert len(jobs) == 3 and strays(out) == []
+    # The line is shell text, quoted with shlex: on Windows a backslash path is quoted and "/w s" gains a drive.
+    run = shlex.join([sys.executable, "-P", "-m", "mind_mem.cron_runner", os.path.abspath("/w s"), "--job"])
     for line in jobs:
-        assert f"PYTHONPATH={ROOT / 'src'} {sys.executable} -P -m mind_mem.cron_runner '/w s' --job " in line
+        assert f"PYTHONPATH={shlex.quote(str(ROOT / 'src'))} {run} " in line
 
 
 def test_the_printed_crontab_lines_carry_only_the_package_parent() -> None:
@@ -196,15 +201,31 @@ def test_the_printed_crontab_lines_carry_only_the_package_parent() -> None:
     jobs = [line for line in out.splitlines() if not line.startswith("#")]
     assert len(jobs) == 3
     for line in jobs:
-        assert line.split()[5] == f"PYTHONPATH={src}", line
+        assert line.split()[5] == f"PYTHONPATH={shlex.quote(src)}", line
 
 
-def test_the_pythonpath_rule_keeps_only_absolute_entries() -> None:
+def _bash() -> str:
+    """The bash that runs the rule: on Windows that is Git Bash (``install.sh`` runs there).
+
+    A bare ``bash`` there finds ``System32\\bash.exe`` (the WSL launcher, exit 1 with no distribution)
+    before any PATH entry, and ``shutil.which`` can too, so take the one beside ``git`` first.
+    """
+    if os.name != "nt":
+        return "bash"
+    git = shutil.which("git")
+    beside_git = os.path.join(os.path.dirname(os.path.dirname(git)), "bin", "bash.exe") if git else ""
+    for found in (beside_git, shutil.which("bash") or ""):
+        if os.path.isfile(found) and not found.lower().endswith(("\\system32\\bash.exe", "\\windowsapps\\bash.exe")):
+            return found
+    raise AssertionError("Git Bash is required to run install.sh on Windows")
+
+
+def test_the_pythonpath_rule_keeps_only_absolute_entries(tmp_path: pathlib.Path) -> None:
     cases = ((":/a::/b:", "/a:/b"), (":", ""), ("", ""), ("/a", "/a"), (".:/a:rel:../up:./x:/b", "/a:/b"), ("rel", ""))
     for given, kept in cases:
         out = subprocess.run(
-            ["bash", "-c", f"{PYTHONPATH_RULE}; printf '%s' \"$PYTHONPATH\""],
-            env={"PYTHONPATH": given, "PATH": "/usr/bin:/bin"},
+            [_bash(), "-c", f"{PYTHONPATH_RULE}; printf '%s' \"$PYTHONPATH\""],
+            env=minimal_child_env(tmp_path, PYTHONPATH=given),
             capture_output=True,
             text=True,
             encoding="utf-8",
