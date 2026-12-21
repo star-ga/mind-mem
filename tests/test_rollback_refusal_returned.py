@@ -67,3 +67,17 @@ def test_a_held_apply_lock_refuses_with_no_key(ws, monkeypatch) -> None:
     assert _outcome(ws, snap, CLEAN) == (False, None)
     with contextlib.redirect_stdout(io.StringIO()):
         assert apply_engine.rollback(ws, snap, reason=CLEAN) is False
+
+
+@MARKDOWN
+def test_a_close_that_fails_and_an_escaping_snapshot_path_refuse_with_no_key(ws, monkeypatch) -> None:
+    _pid, snap = applied(ws, monkeypatch)
+    monkeypatch.setattr(apply_engine, "finish_rollback", lambda *_a, **_k: False)
+    assert _outcome(ws, snap, CLEAN) == (False, None), "a rollback whose close failed reads as rolled back"
+    monkeypatch.undo()
+
+    def _escapes(*_args, **_kwargs):
+        raise ValueError("the snapshot path escapes the workspace")
+
+    monkeypatch.setattr(apply_engine, "_safe_resolve", _escapes)
+    assert _outcome(ws, snap, CLEAN) == (False, None), "a snapshot path that escapes reads as rolled back"
