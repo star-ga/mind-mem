@@ -5,6 +5,7 @@
 * An edge database with no ``co_retrieval`` table gives no edges, and the plan still walks the field relation.
 * The edge read waits for a lock held a short time (the reader's busy timeout is 5 seconds), and refuses the
   erase when the lock outlives that wait: an edge it cannot read leaves the closure unknown.
+* On every platform: a lock that is released only after the walk returns outlives each wait, so the erase is refused.
 """
 
 from __future__ import annotations
@@ -89,3 +90,31 @@ def test_the_edge_read_refuses_the_erase_when_the_lock_outlives_its_busy_timeout
     assert reached is None
     assert "the lineage edges cannot be read" in str(error)
     assert waited < 5.6
+
+
+SAFETY_RELEASE = 20.0  # seconds: a reader that never gives up gets the edges here and fails the test; it never hangs it
+
+
+def test_the_edge_read_refuses_the_erase_on_every_platform_while_the_lock_outlives_the_walk(tmp_path: Path) -> None:
+    with sqlite3.connect(_db(tmp_path)) as con:
+        con.execute(DDL)
+        con.execute("INSERT INTO co_retrieval VALUES (?, ?, 'derived_from', 0)", (E, S))
+    holder = sqlite3.connect(_db(tmp_path), isolation_level=None, check_same_thread=False)
+    holder.execute("BEGIN EXCLUSIVE")
+    once = threading.Lock()
+
+    def release() -> None:
+        with once:
+            if holder.in_transaction:
+                holder.execute("COMMIT")
+
+    safety = threading.Timer(SAFETY_RELEASE, release)
+    safety.start()
+    try:
+        with pytest.raises(ClosureRefused, match="the lineage edges cannot be read"):
+            derivation_closure(str(tmp_path), [S], [])
+    finally:
+        safety.cancel()
+        safety.join()
+        release()
+        holder.close()
