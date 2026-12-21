@@ -40,7 +40,8 @@ All notable changes to MIND-Mem are documented in this file.
   without blocking the server's event loop. `mm sync import` refuses a chunk
   that is over 1 MiB, not a regular file, not UTF-8 JSON or not a record of the
   expected shape (a Statement that is not text, Tags that are not text,
-  fields that are not an object), or that cannot be read, with one error line
+  fields that are not an object, text that is not valid Unicode), or that
+  cannot be read, with one error line
   and exit code 3, before anything is staged. Every
   `build_context` bundle is recorded as one served-set row holding the ids
   served, in order, the governed head and the day. The bundle names the row
