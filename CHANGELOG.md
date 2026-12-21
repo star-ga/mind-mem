@@ -41,8 +41,11 @@ All notable changes to MIND-Mem are documented in this file.
   that is over 1 MiB, not a regular file, not UTF-8 JSON or not a record of the
   expected shape (a Statement that is not text, Tags that are not text) with
   one error line and exit code 3, before anything is staged. Every
-  `build_context` bundle is recorded as one served-set row with its ids in
-  order, and the bundle names the row. See `docs/configuration.md`
+  `build_context` bundle is recorded as one served-set row holding the ids
+  served, in order, the governed head and the day. The bundle names the row
+  with its four ledger keys and its day. With no readable governed head no
+  row is written, and the bundle says `unproven` with the reason. See
+  `docs/configuration.md`
   (`tests/test_ergonomics_*.py`).
 - Package surface gate (`scripts/package_surface.py`): the release job builds
   the sdist and the wheel and fails when their entry points, MCP tools,
