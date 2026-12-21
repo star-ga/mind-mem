@@ -623,42 +623,41 @@ def _mcp_door_actor() -> str:
     return f"{MCP_STDIO_ACTOR_PREFIX}{name or MCP_UNRESOLVED_USER}"
 
 
+#: The reply key of a delete leg that raised. The reply holds no exception text: that text can name a path or a value.
+DELETE_FAILED = "delete_failed"
+
+
+def _delete_failed(block_id: str, where: str, exc: Exception) -> str:
+    """The fixed reply of a delete leg that raised; the local log names the error type, never the error text."""
+    _log.warning("mcp_delete_memory_item_failed", block_id=block_id, where=where, error_type=type(exc).__name__)
+    message = f"Delete failed on the {where}; the server log names the error type"
+    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": DELETE_FAILED, "message": message, "block_id": block_id})
+
+
 def _delete_from_store(ws: str, block_id: str, backend: str, receipt: AdmissionReceipt) -> str:
     """Remove *block_id* through the configured block store.
 
-    Runs inside the caller's open ``admit_delete`` scope. The store owns
-    both halves of the delete contract —
-    :func:`~mind_mem.admission.require_delete_admission` as its first
-    statement and
-    :meth:`~mind_mem.admission.AdmissionReceipt.record_removal` on
-    success — so this leg neither checks admission nor records the
-    removal itself; doing either here would be a second implementation of
-    the seam.
+    Runs inside the caller's open ``admit_delete`` scope. The store owns both halves of the delete contract —
+    :func:`~mind_mem.admission.require_delete_admission` as its first statement and
+    :meth:`~mind_mem.admission.AdmissionReceipt.record_removal` on success — so this leg neither checks
+    admission nor records the removal itself; doing either here would be a second implementation of the seam.
 
-    Audit bug #5: on a non-Markdown backend (e.g. Postgres) the block of
-    record lives in the store; the local corpus files are empty init
-    templates. Markdown line-splicing would then report "Source file not
-    found" while the block stayed in the store — a delete that reports
-    the ID as wrong and removes nothing.
+    Audit bug #5: on a non-Markdown backend (e.g. Postgres) the block of record lives in the store; the local
+    corpus files are empty init templates. Markdown line-splicing would then report "Source file not found"
+    while the block stayed in the store — a delete that reports the ID as wrong and removes nothing. A store
+    that raises gets the fixed :data:`DELETE_FAILED` reply; a record changed after the read is named.
     """
     from mind_mem.block_cas import delete_unchanged, door_read
 
     try:
         store = get_block_store(ws)
         outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
-        removed = bool(outcome.removed)
-        if outcome.refused:
-            raise ValueError(f"block {block_id!r} changed after it was read; nothing was removed, read it again")
     except Exception as exc:
-        _log.warning("mcp_delete_memory_item_store_failed", block_id=block_id, error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Delete failed on the {backend} block store: {exc}",
-                "block_id": block_id,
-            }
-        )
-    if not removed:
+        return _delete_failed(block_id, f"{backend} block store", exc)
+    if outcome.refused:
+        error = f"Block {block_id} changed after it was read; nothing was removed, read it again"
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id})
+    if not outcome.removed:
         return json.dumps(
             {
                 "_schema_version": MCP_SCHEMA_VERSION,
@@ -696,8 +695,7 @@ def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: Admissio
         store = get_block_store(ws)
         outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
     except Exception as exc:
-        _log.warning("mcp_delete_memory_item_corpus_failed", block_id=block_id, error=str(exc))
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": f"Delete failed: {exc}", "block_id": block_id})
+        return _delete_failed(block_id, "markdown corpus", exc)
     if outcome.refused:
         error = f"Block {block_id} changed after it was read; nothing was removed, read it again"
         return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id})
@@ -793,7 +791,7 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
             return json.dumps(
                 {
                     "_schema_version": MCP_SCHEMA_VERSION,
-                    "error": f"Source file not found: {filepath}",
+                    "error": f"Source file not found: {os.path.basename(filepath)}",
                     "block_id": block_id,
                 }
             )

@@ -21,11 +21,13 @@ CLEAN = "sealing: the stale writer forked the chain"
 LEDGER = os.path.join(".mind-mem-audit", "chain.jsonl")
 
 
-def set_policy(folder: str, mode: str, *, detectors: list[str] | None = None) -> None:
+def set_policy(folder: str, mode: str, *, detectors: list[str] | None = None, plugins: list[str] | None = None) -> None:
     """Write ``mind-mem.json`` in *folder* with the ``v4.redaction`` policy *mode* (every built-in detector by default)."""
     policy: dict = {"enabled": True, "mode": mode}
     if detectors is not None:
         policy["detectors"] = detectors
+    if plugins:
+        policy["plugins"] = plugins
     Path(folder).mkdir(parents=True, exist_ok=True)
     Path(folder, "mind-mem.json").write_text(json.dumps({"v4": {"redaction": policy}}), encoding="utf-8")
 

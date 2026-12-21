@@ -903,19 +903,19 @@ class EvidenceChain:
 
         Args:
             actor: Who is performing the recovery; recorded in the anchor.
-            reason: Free text recorded in the anchor's metadata.
+            reason: Free text for the anchor's metadata, screened by the ``v4.redaction`` policy of the folder
+                that holds the store's ``memory/`` folder before the archive is made.
             confirm: Must be ``True`` for anything to happen.
-            expected_sha256: Optional reviewed digest checked under the
-                store's append lock before recovery writes anything.
+            expected_sha256: Optional reviewed digest checked under the store's append lock before recovery writes.
 
         Returns:
             A :class:`~mind_mem.evidence_recovery.RecoveryResult`.
 
         Raises:
-            ChainRecoveryRefused: If *confirm* is not ``True``, if this is a
-                memory-only chain, if the store is absent or empty, if the
-                stored chain verifies clean, or if the archive path is
-                taken. Nothing on disk changed in any of those cases.
+            ChainRecoveryRefused: If *confirm* is not ``True``, if this is a memory-only chain, if the store is absent
+                or empty, if the stored chain verifies clean, if the archive path is taken, or if the ``v4.redaction``
+                policy refuses the reason (``redaction_refused``, ``compliance_config_invalid`` for a malformed policy,
+                ``compliance_detector_failed`` for a failing detector). Nothing on disk changed but the ledger entry of a reject.
         """
         from .evidence_recovery import ChainRecoveryRefused, recover_chain
 

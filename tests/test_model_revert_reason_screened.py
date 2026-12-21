@@ -13,8 +13,8 @@ the screen goes to that folder's ``.mind-mem-audit/chain.jsonl``.
 * ``off`` (the default): stored as written, and the chain does not run;
 * ``flag``: stored as written, one ledger entry with the counts;
 * ``redact``: ``[REDACTED:<detector>]`` in the ledger, no file holds a value;
-* ``reject`` and a malformed policy: refused, the promotion ledger as it was,
-  and the decision names detectors and a count only.
+* ``reject``, a malformed policy and a failing detector plugin: refused, the
+  promotion ledger as it was, and the decision names detectors and a count only.
 """
 
 from __future__ import annotations
@@ -24,10 +24,12 @@ import os
 from pathlib import Path
 
 import pytest
-from _census_reason_fixtures import AWS, CANARIES, CLEAN, GITHUB, REASON, entries, holders, set_policy
+from _census_reason_fixtures import AWS, CANARIES, CLEAN, GITHUB, REASON, entries, holders, set_policy, snapshot
+from _reason_screen_fixtures import plant_plugin
 
 from mind_mem import model_gate
 from mind_mem.compliance import redaction
+from mind_mem.compliance.reason_screen import DETECTOR_FAILED
 from mind_mem.online_trainer import WeightRef, WeightRegistry
 
 TARGET = "model_revert.reason"
@@ -126,6 +128,23 @@ def test_a_malformed_policy_refuses_and_changes_nothing(ledger) -> None:
     assert decision.ok is False and decision.reason == "compliance_config_invalid"
     assert ledger.read_bytes() == before
     assert entries(str(ledger.parent), TARGET) == []
+
+
+def test_a_failing_detector_plugin_refuses_and_changes_nothing(ledger, tmp_path, monkeypatch) -> None:
+    """A configured detector that raises refuses with the stable key: the promotion ledger and the audit ledger as they were."""
+    folder = str(ledger.parent)
+    set_policy(folder, "redact", plugins=[plant_plugin(tmp_path, monkeypatch)])
+    before = snapshot(folder)
+    reason = f"reverting: detector-crash {GITHUB}"
+    decision = model_gate.revert_weights("emb", reason=reason, ledger_path=ledger)
+    assert decision.ok is False and decision.reason == DETECTOR_FAILED
+    reply = json.dumps(decision.as_dict())
+    assert "provider detail" not in reply and "detector-crash" not in reply and GITHUB not in reply
+    assert _revert(ledger, reason) is False
+    assert snapshot(folder) == before, "a refused revert changed the promotion ledger or the audit ledger"
+    assert entries(folder, TARGET) == []
+    assert _revert(ledger, CLEAN) is True  # control: the same plugin admits a clean reason
+    assert _events(ledger)[0]["detail"] == CLEAN
 
 
 def test_the_default_ledger_takes_the_policy_of_its_own_folder(monkeypatch) -> None:

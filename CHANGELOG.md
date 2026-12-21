@@ -47,6 +47,17 @@ All notable changes to MIND-Mem are documented in this file.
   changed. With the policy off (the default) the reason is stored as written
   (`tests/test_chain_recover_reason_screened.py`,
   `tests/test_model_revert_reason_screened.py`).
+- `delete_memory_item` (MCP) answers a delete that raised with a fixed refusal,
+  `{"error": "delete_failed", "message": ...}`, on both legs (Markdown corpus
+  and block store). It returned the exception text (`Delete failed: <text>`),
+  which can name a server path or a stored value; the local log now names the
+  error type only. A store record changed after the read keeps its own reply,
+  and a missing corpus file is named by its file name, not its server path
+  (`tests/test_delete_failure_reply.py`). A failing detector plugin through
+  `mm chain recover --reason` and through `WeightRegistry.revert` /
+  `revert_weights` refuses with `compliance_detector_failed` and leaves the
+  files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
+  `tests/test_model_revert_reason_screened.py`).
 - `rollback_proposal` takes the refusal key of the reason screen from a returned
   value (`apply_engine.rollback_outcome` returns the outcome and the key), never
   from the words the engine prints (`tests/test_rollback_refusal_returned.py`).

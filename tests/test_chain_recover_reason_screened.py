@@ -7,8 +7,9 @@ record of the new segment. The policy switch is the contract:
 * ``off`` (the default): stored as written, and the chain does not run;
 * ``flag``: stored as written, one ledger entry with the counts;
 * ``redact``: ``[REDACTED:<detector>]`` in the anchor, no file holds a value;
-* ``reject`` and a malformed policy: refused before the archive is made,
-  every file as it was, and the output names detectors and a count only.
+* ``reject``, a malformed policy and a failing detector plugin: refused before
+  the archive is made, every file as it was, and the output names detectors
+  and a count only.
 
 The screen runs after the in-lock read-only checks, so a recovery refused for
 another cause leaves the ledger as it was.
@@ -22,9 +23,11 @@ from pathlib import Path
 
 import pytest
 from _census_reason_fixtures import AWS, CANARIES, CLEAN, GITHUB, REASON, entries, holders, set_policy, snapshot
+from _reason_screen_fixtures import plant_plugin
 from test_mm_cli_chain_recover import _restart_at_genesis, _seed
 
 from mind_mem.compliance import redaction
+from mind_mem.compliance.reason_screen import DETECTOR_FAILED, REFUSAL_KEYS
 from mind_mem.evidence_objects import EvidenceChain
 from mind_mem.mm_cli import main
 
@@ -131,6 +134,22 @@ def test_a_malformed_policy_refuses_and_changes_nothing(ws, capsys) -> None:
     assert entries(ws, TARGET) == []
 
 
+def test_a_failing_detector_plugin_refuses_and_changes_nothing(ws, tmp_path, capsys, monkeypatch) -> None:
+    """A configured detector that raises refuses with the stable key: every file and the ledger as they were."""
+    set_policy(ws, "redact", plugins=[plant_plugin(tmp_path, monkeypatch)])
+    before = snapshot(ws)
+    rc, out = _recover(ws, f"sealing: detector-crash {GITHUB}", capsys)
+    assert rc == 3, out
+    assert DETECTOR_FAILED in out
+    assert "provider detail" not in out and "detector-crash" not in out
+    _no_value_in(out)
+    assert snapshot(ws) == before, "a refused recovery changed a file or the ledger"
+    assert entries(ws, TARGET) == []
+    rc, out = _recover(ws, CLEAN, capsys)  # control: the same plugin admits a clean reason
+    assert rc == 0, out
+    assert _anchor_reason(ws) == CLEAN
+
+
 def test_a_recovery_refused_by_its_read_only_checks_leaves_the_ledger_as_it_was(ws, capsys) -> None:
     set_policy(ws, "redact")
     rc = main(["chain", "recover", ws, "--confirm", "--reason", REASON, "--expect-sha256", "0" * 64])
@@ -162,3 +181,10 @@ def test_the_python_door_takes_the_policy_of_the_store_workspace(ws) -> None:
     _no_value_in(str(refused.value))
     assert {k: v for k, v in snapshot(ws).items() if not k.startswith(".mind-mem-audit")} == before
     assert len(entries(ws, TARGET)) == 1
+
+
+def test_the_python_door_names_the_policy_refusal_in_its_raises_section() -> None:
+    raises = (EvidenceChain.recover_by_reanchor.__doc__ or "").split("Raises:")[-1]
+    assert "v4.redaction" in raises
+    for key in REFUSAL_KEYS:
+        assert key in raises, f"the Raises section of recover_by_reanchor does not name {key}"
