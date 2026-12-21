@@ -2130,9 +2130,18 @@ def _query_index_impl(
         )
         return []
 
+    # The scan leg of a stale, missing or failing index, in one form: a limit of max(limit, return_k), validity left to the caller.
+    _scan_args: dict[str, Any] = {"active_only": active_only, "graph_boost": graph_boost, "retrieve_wide_k": retrieve_wide_k}
+    _scan_args.update(
+        rerank=rerank, rerank_debug=rerank_debug, scoring_instant=scoring_instant, since=since, until=until, agent_id=agent_id
+    )
+    _scan_args["limit"] = limit if return_k is None else max(limit, return_k)
+    _markdown = _is_markdown_backend(workspace)
     db_path = _db_path(workspace)
     if not os.path.isfile(db_path):
         _log.info("index_missing_fallback", db=db_path)
+        if _markdown:
+            return index_serving.scan_leg(workspace, query, **_scan_args)
         from .recall import recall
 
         _active.add(workspace)
@@ -2172,15 +2181,7 @@ def _query_index_impl(
     # A stale index, or one that left a duplicate root id out, gives the WHOLE
     # query to the scan leg: index and file state decide, never the query (#34).
     if index_serving.serve_reason(workspace) is not None:
-        _scan_k = limit if return_k is None else max(limit, return_k)
-        _scan_args: dict[str, Any] = {
-            "active_only": active_only,
-            "graph_boost": graph_boost,
-            "retrieve_wide_k": retrieve_wide_k,
-            "rerank": rerank,
-        }
-        _scan_args.update(rerank_debug=rerank_debug, scoring_instant=scoring_instant, since=since, until=until, agent_id=agent_id)
-        return index_serving.scan_leg(workspace, query, limit=_scan_k, **_scan_args)
+        return index_serving.scan_leg(workspace, query, **_scan_args)
 
     query_tokens = tokenize(query)
     if not query_tokens:
@@ -2379,20 +2380,8 @@ def _query_index_impl(
         # Fallback to filesystem scan — results are still valid but may be slower
         from .recall import recall
 
-        fallback_results = recall(
-            workspace,
-            query,
-            limit=limit,
-            active_only=active_only,
-            graph_boost=graph_boost,
-            retrieve_wide_k=retrieve_wide_k,
-            rerank=rerank,
-            rerank_debug=rerank_debug,
-            scoring_instant=scoring_instant,
-            since=since,
-            until=until,
-            agent_id=agent_id,
-        )
+        _same_args = {**_scan_args, "limit": limit}  # the old form of a store that is not Markdown
+        fallback_results = index_serving.scan_leg(workspace, query, **_scan_args) if _markdown else recall(workspace, query, **_same_args)
         for r in fallback_results:
             r["_fallback"] = "bm25_scan"
         return fallback_results
