@@ -108,7 +108,25 @@ def test_a_relative_pythonpath_entry_does_not_lead_the_child_to_a_cwd_package(
 
 
 @pytest.mark.parametrize(
-    "bad", ["", "mind_mem.", "-c", "mind_mem;x", "../x", "a b", "mind_mem.x\n", "mind_mem\nx", "1x", "mind_mem.9x", "a-b", "mind-mem.x"]
+    "bad",
+    [
+        "",
+        "mind_mem.",
+        "-c",
+        "mind_mem;x",
+        "../x",
+        "a b",
+        "mind_mem.x\n",
+        "mind_mem\nx",
+        "1x",
+        "mind_mem.9x",
+        "a-b",
+        "mind-mem.x",
+        "mind_mem.a-b",
+        "mind_mem.-x",
+        "a/b",
+        "mind_mem/x",
+    ],
 )
 def test_a_module_name_is_validated(bad: str) -> None:
     with pytest.raises(ValueError):

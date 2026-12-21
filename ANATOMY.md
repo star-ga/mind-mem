@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2000 | **Est. tokens:** ~5,656,357
-**Generated:** 2026-12-21 07:04 UTC
+**Files:** 2000 | **Est. tokens:** ~5,656,405
+**Generated:** 2026-12-21 08:12 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 943 | ~2,637,347 |
+| `tests/` | 943 | ~2,637,395 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1865,7 +1865,7 @@
 - `test_model_signing.py` (~2301 tok, huge) — Tests for ``mind_mem.model_signing`` — Ed25519 manifest signing."""
 - `test_module_spawn_pin_controls.py` (~2337 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_module_spawn_pin.py` (~4479 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_module_spawn.py` (~2944 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_module_spawn.py` (~2992 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mrs_wiring.py` (~6750 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_multi_file_recall.py` (~329 tok, medium) — Tests for recall across multiple files."""
 - `test_multi_modal_wiring.py` (~8022 tok, huge) — ``multi_modal`` is actually reachable — and the door it opens quarantines.
