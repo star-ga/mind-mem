@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -70,26 +71,29 @@ def edited_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     return ws
 
 
-def test_no_served_hit_carries_text_its_source_no_longer_holds(edited_workspace: str) -> None:
-    current = {b["_id"]: b["Statement"] for b in parse_file(os.path.join(edited_workspace, "decisions", "DECISIONS.md"))}
-    served = 0
+def _ids(numbers: range) -> set[str]:
+    return {f"D-20261201-{number:03d}" for number in numbers}
+
+
+def test_each_block_is_served_with_its_current_text_by_a_word_it_holds(edited_workspace: str) -> None:
+    blocks = {b["_id"]: b for b in parse_file(os.path.join(edited_workspace, "decisions", "DECISIONS.md"))}
+    for number in range(1, EDITED + 1):  # control: the old word is in no field of an edited block
+        fields = " ".join(str(v) for v in blocks[f"D-20261201-{number:03d}"].values()).lower()
+        assert WORDS[number - 1] not in re.findall(r"[a-z0-9]+", fields)
+    by_old: set[str] = set()
+    by_new: set[str] = set()
     stale: list[str] = []
     for number, word in enumerate(WORDS, 1):
         block_id = f"D-20261201-{number:03d}"
-        for hit in recall(edited_workspace, word, limit=5):
-            if hit.get("_id") != block_id:
-                continue
-            served += 1
-            if current[block_id] not in str(hit.get("excerpt") or ""):
-                stale.append(block_id)
-    assert served == len(WORDS) - EDITED
-    assert stale == [], f"{len(stale)} of {served} served hits carry text their source no longer holds: {stale}"
-
-
-def test_the_new_text_finds_each_edited_block(edited_workspace: str) -> None:
-    found = [
-        number
-        for number in range(1, EDITED + 1)
-        if any(h.get("_id") == f"D-20261201-{number:03d}" for h in recall(edited_workspace, f"{WORDS[number - 1]}renamed", limit=5))
-    ]
-    assert found == list(range(1, EDITED + 1))
+        queries = [(word, by_old)] + ([(f"{word}renamed", by_new)] if number <= EDITED else [])
+        for query, found in queries:
+            for hit in recall(edited_workspace, query, limit=5):
+                hit_id = str(hit.get("_id"))
+                if hit_id in blocks and blocks[hit_id]["Statement"] not in str(hit.get("excerpt") or ""):
+                    stale.append(f"{query}:{hit_id}")
+                if hit_id == block_id:
+                    found.add(block_id)
+    assert stale == [], f"{len(stale)} served hits carry text their source no longer holds: {stale}"
+    assert by_old == _ids(range(EDITED + 1, len(WORDS) + 1))
+    assert by_new == _ids(range(1, EDITED + 1))
+    assert by_old | by_new == _ids(range(1, len(WORDS) + 1))
