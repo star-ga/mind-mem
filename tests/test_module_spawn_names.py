@@ -9,6 +9,7 @@ positions, so a widened character class at any position fails a cell.
 from __future__ import annotations
 
 import string
+import sys
 
 import pytest
 
@@ -64,26 +65,16 @@ def test_a_bad_character_after_a_long_valid_prefix_is_refused(tail: str) -> None
         module_spawn.module_command("a" * 10_000 + tail)
 
 
-def test_the_name_pattern_has_no_length_or_depth_cap() -> None:
-    # A cap at or above the longest row above cannot fail a finite row, so the pattern itself is pinned: no bounded repeat.
-    assert "{" not in module_spawn._MODULE_RE.pattern
+class _HugeName(str):
+    """A name that reports a huge length: a check gated on len() takes its long-name branch."""
+
+    def __len__(self) -> int:
+        return sys.maxsize
 
 
-def test_the_check_reads_the_whole_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[str] = []
-    real = module_spawn._MODULE_RE
-
-    class _Recorder:
-        pattern = real.pattern
-
-        def match(self, text: str) -> object:
-            seen.append(text)
-            return real.match(text)
-
-    class _Name(str):
-        """Slicing returns a plain str, so a check that reads a cut copy at any length sees a different object."""
-
-    monkeypatch.setattr(module_spawn, "_MODULE_RE", _Recorder())
-    name = _Name("mind_mem." + "x" * 50_000)
-    module_spawn.module_command(name)
-    assert len(seen) == 1 and seen[0] is name
+def test_a_name_that_reports_a_huge_length_is_still_checked_whole() -> None:
+    good = _HugeName("mind_mem.x")
+    assert module_spawn.module_command(good).argv[-1] is good
+    for bad in ("a/x", "a" * 200_000 + "/x"):
+        with pytest.raises(ValueError):
+            module_spawn.module_command(_HugeName(bad))
