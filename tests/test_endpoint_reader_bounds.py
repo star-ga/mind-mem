@@ -4,7 +4,9 @@
 Each bound is checked at its floor (0 refused, 1 accepted), at its top (top
 accepted, top + 1 refused) and against non-integers. The per-response and the
 cumulative byte bounds are checked with a body exactly at the bound (read) and
-one byte over it (refused), through a loopback server.
+one byte over it (refused), through a loopback server. The timeout is
+checked at its floor (0 refused), at its top (300 accepted, 300.5 and 301
+refused) and against booleans and non-numbers.
 """
 
 from __future__ import annotations
@@ -104,3 +106,14 @@ def test_the_cumulative_bound_reads_up_to_it_and_refuses_one_byte_over(server: s
     short.get("/1", [])
     with pytest.raises(ImportParseError, match="cumulative response exceeds"):
         short.get("/2", [])
+
+
+@pytest.mark.parametrize("value", [300, 300.0, 0.001, 1])
+def test_the_timeout_accepts_a_number_above_zero_up_to_its_top(value: float) -> None:
+    assert Bounds("t", timeout=value).timeout == value
+
+
+@pytest.mark.parametrize("value", [0, 0.0, -1, 300.5, 301, True, False, "30", None])
+def test_the_timeout_refuses_zero_its_top_plus_any_fraction_and_non_numbers(value: Any) -> None:
+    with pytest.raises(ImportParseError, match="t timeout must be a number greater than 0 and at most 300 seconds"):
+        Bounds("t", timeout=value)
