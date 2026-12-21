@@ -102,3 +102,18 @@ def test_a_damaged_server_workspace_does_not_refuse_a_call_that_names_a_good_fol
         assert body.get("cause") == "salt_damaged" and body.get("workspace") == os.path.basename(server), f"{entry} -> {answer[:300]}"
     else:
         assert "encrypted_store_refused" not in answer, f"{entry}: the server workspace refused a good folder: {answer[:300]}"
+
+
+def test_the_door_reads_each_folder_argument_by_name_and_no_other_argument() -> None:
+    """``root_arguments`` gives the value of each name of ``ROOT_PARAMS`` (by keyword or by position), and no other value."""
+    import inspect
+
+    from mind_mem.mcp.infra.workspace import root_arguments
+
+    def tool(query: str, repo: str = "", path: str = "", vault_root: str = "", block_type: str = "") -> None: ...
+
+    sig = inspect.signature(tool)
+    named = {p: f"/{p}" for p in DOOR_ROOT_PARAMS}
+    assert sorted(root_arguments(sig, (), {"query": "/q", "block_type": "/b", **named})) == sorted(named.values())
+    assert root_arguments(sig, ("/q", "/r"), {"block_type": "/b"}) == ["/r"]
+    assert root_arguments(None, (), {"query": "/q", "block_type": "/b", "vault_root": " "}) == []

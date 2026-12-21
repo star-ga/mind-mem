@@ -125,7 +125,13 @@ def root_arguments(signature: Any, args: tuple, kwargs: dict) -> list[str]:
         named = signature.bind_partial(*args, **kwargs).arguments if signature is not None else kwargs
     except TypeError:
         named = kwargs  # the call does not bind: the body raises before any read
-    return [v for k, v in named.items() if k in ROOT_PARAMS and isinstance(v, str) and v.strip()]
+    # each name of ROOT_PARAMS, read by name: no other argument of the call (a field of a REST body) reaches a path
+    values = (
+        named["repo"] if "repo" in named else None,
+        named["path"] if "path" in named else None,
+        named["vault_root"] if "vault_root" in named else None,
+    )
+    return [v for v in values if isinstance(v, str) and v.strip()]
 
 
 def _door_refusal(tool_name: str, roots: list[str] | tuple[str, ...] = ()) -> str | None:

@@ -82,7 +82,8 @@ All notable changes to MIND-Mem are documented in this file.
   `mind-mem-baseline`, `python -m mind_mem.compiled_truth` and
   `python -m mind_mem.apply_engine` now refuse a failed start too.
 - An MCP tool starts the store of each folder argument (`repo`, `path`,
-  `vault_root`). It starts the server's workspace only when the call names no
+  `vault_root`), read by its name: no other argument of a call, such as a field
+  of a REST body, reaches a path check. It starts the server's workspace only when the call names no
   folder or the tool also reads that workspace (`vault_sync`), so a damaged
   salt there does not refuse a call on a good folder. The MCP resources give
   the refusal body; before, a
