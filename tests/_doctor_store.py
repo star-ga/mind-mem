@@ -117,12 +117,20 @@ def _psycopg(store: PostgresBlockStore) -> tuple[types.ModuleType, types.ModuleT
 
 
 def store_ws(
-    root: Any, monkeypatch: Any, rows: list[dict[str, Any]], *, disk: str = "", dsn: str = DSN, replicas: list[str] | None = None
+    root: Any,
+    monkeypatch: Any,
+    rows: list[dict[str, Any]],
+    *,
+    disk: str = "",
+    dsn: str = DSN,
+    replicas: list[str] | None = None,
+    store_class: str = "PostgresBlockStore",
 ) -> tuple[str, PostgresBlockStore]:
     """A PostgreSQL-configured workspace whose rows come from a stand-in store.
 
     *disk* goes into ``decisions/DECISIONS.md`` (the index build reads the
-    release set from there). Recall uses the sqlite backend.
+    release set from there). Recall uses the sqlite backend. *store_class*
+    names the class of the stand-in (a replicated store has another name).
     """
     ws = new_workspace(
         root,
@@ -130,7 +138,8 @@ def store_ws(
         backend="sqlite",
         extra={"block_store": {"backend": "postgres", "dsn": dsn, **({"replicas": replicas} if replicas else {})}},
     )
-    store = PostgresBlockStore(rows, dsn=dsn)
+    cls = PostgresBlockStore if store_class == "PostgresBlockStore" else type(store_class, (PostgresBlockStore,), {})
+    store = cls(rows, dsn=dsn)
     mod, sql = _psycopg(store)
     monkeypatch.setattr("mind_mem.storage.get_block_store", lambda workspace, config=None: store)
     monkeypatch.setitem(sys.modules, "psycopg", mod)

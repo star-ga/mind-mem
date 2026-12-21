@@ -68,6 +68,7 @@ def test_a_withheld_row_is_served_by_no_door_after_the_rebuild(
     assert rc == 0, report
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert (action["written"], action["blocks_admitted"]) == (3 + int(released),) * 2, action
+    assert (action["errors"], action["source"]) == (0, "block_store"), action
     assert A_ID in _served(ws, "zebras")  # control: the rebuild wrote the admitted rows
     assert (B_ID in _served(ws, "owls")) is released
     assert (B_ID in {h["_id"] for h in recall(ws, "owls")}) is released
@@ -86,7 +87,7 @@ def test_a_failed_rebuild_is_loud_and_keeps_the_cache(
     assert rc == 0 and B_ID in _served(ws, "owls"), report  # control: the first rebuild is good
     store.rows = [row(A_ID, "zebras note"), row("D-20260101-004", "bad row", _source_file=["x"]), row(C_ID, "otters note")]
     rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
-    assert rc != 0, report
+    assert rc == 1, report
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert action["error_class"] == "ProgrammingError", action
     assert action["error"], action
@@ -128,7 +129,7 @@ def test_a_failed_rebuild_reports_no_connection_string(
     assert rc == 0 and A_ID in _served(ws, "zebras"), report  # control
     store.fail = RuntimeError(f"connection to {named} failed")
     rc, report, out = doctor(monkeypatch, capsys, "--rebuild-cache")
-    assert rc != 0, report
+    assert rc == 1, report
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert action["error_class"] == "RuntimeError", action
     assert action["error"] == "connection to <dsn> failed", action  # the text stays, the DSN goes

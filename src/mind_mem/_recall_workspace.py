@@ -20,6 +20,7 @@ only when results are empty (potentially DB-touching).
 from __future__ import annotations
 
 import os
+import shlex
 
 __all__ = [
     "resolve_workspace",
@@ -197,14 +198,14 @@ def empty_workspace_warning(health: WorkspaceHealth) -> str:
         reason = f"{health.backend} store is empty/unbuilt (0 blocks)"
     # --rebuild-cache acts on a block-store workspace only; the index builder's own command rebuilds a Markdown one.
     if health.backend in _MARKDOWN_BACKENDS:
-        rebuild = f"python3 -m mind_mem.sqlite_index build --full -w {health.workspace}"
+        rebuild = f"python3 -m mind_mem.sqlite_index build --full -w {shlex.quote(health.workspace)}"
     else:
         rebuild = "mm doctor --rebuild-cache"
     return (
         f"recall: WARNING — {reason}.\n"
         f"recall:   resolved workspace: {health.workspace}\n"
         f"recall:   backend: {health.backend}\n"
-        f"recall:   fix: run `mind-mem-init {health.workspace}` "
+        f"recall:   fix: run `mind-mem-init {shlex.quote(health.workspace)}` "
         f"(or `{rebuild}`), "
         f"or set MIND_MEM_WORKSPACE / pass --workspace <path>."
     )

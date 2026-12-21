@@ -28,6 +28,7 @@ has always used. It costs nothing unless the cross-encoder actually runs.
 from __future__ import annotations
 
 import os
+import shlex
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as _FutureTimeout
 from contextlib import AbstractContextManager, nullcontext
@@ -2111,10 +2112,9 @@ class HybridBackend:
         Under ``recall.strict_hybrid=true`` the structural failure RAISES
         (:class:`BM25LegError`) instead of degrading.
         """
-        # scoring_instant is a NAMED parameter of this function, so it does
-        # NOT ride in **kwargs -- forwarding only **kwargs silently dropped
-        # it and the BM25 leg re-resolved to today, which is precisely the
-        # pass-through the clock guard exists to catch.
+        # scoring_instant is a NAMED parameter of this function, so it does NOT ride in **kwargs -- forwarding only
+        # **kwargs silently dropped it and the BM25 leg re-resolved to today, which is precisely the pass-through
+        # the clock guard exists to catch.
         results = self._bm25_search_raw(query, workspace, limit=limit, scoring_instant=scoring_instant, **kwargs)
         raw_marker: LegMarker | None = getattr(results, "degraded", None)
         if results:
@@ -2132,7 +2132,7 @@ class HybridBackend:
             reason=marker["reason"],
             recall_db=marker.get("recall_db", ""),
             fts_rows=marker.get("fts_rows", "0"),
-            advice=f"BM25 index empty/missing while store has blocks — run `python3 -m mind_mem.sqlite_index build --full -w {workspace}`",
+            advice=f"BM25 index empty, store has blocks: run `python3 -m mind_mem.sqlite_index build --full -w {shlex.quote(workspace)}`",
         )
         return _as_results(results, _merge_leg_markers(raw_marker, {"leg": marker["leg"], "reason": marker["reason"]}))
 

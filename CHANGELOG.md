@@ -505,7 +505,15 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
   action, the hints for an empty index (`mm doctor`, the hybrid BM25 warning, the recall
   warning for an empty workspace) now name
-  `python3 -m mind_mem.sqlite_index build --full -w <workspace>`.
+  `python3 -m mind_mem.sqlite_index build --full -w <workspace>`, with the path quoted for
+  the shell. The rebuild also works when a crashed writer left a hot rollback journal on
+  `recall.db` (the cache is opened for writing, so SQLite rolls the journal back), and a
+  `#` or `%` in the workspace path no longer makes the doctor read another file. A store
+  whose every row is withheld is healthy after a good rebuild: the empty full-text check
+  counts the admitted rows (new report field `store_admitted_count`), not the `active`
+  column. A replicated or sharded store gets the parity and the old-row count too, the
+  parity reads the store once, and the store errors in the report (`block_store_error`,
+  `block_store_health.error`) have any connection string and `password=` value removed.
 - A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
   recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
   hash, so the whole recall failed, not only that block; the context packer had the same

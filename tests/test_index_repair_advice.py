@@ -72,8 +72,9 @@ def test_the_doctor_advice_on_markdown_fills_the_index(
     assert (rc, report.get("fts_index_empty", False)) == (0, False), report
 
 
-def test_the_hybrid_degrade_advice_fills_the_index(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    ws = _emptied_markdown_index(tmp_path / "ws")
+@pytest.mark.parametrize("root", ["ws", "w s"], ids=["plain-path", "path-with-a-space"])
+def test_the_hybrid_degrade_advice_fills_the_index(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, root: str) -> None:
+    ws = _emptied_markdown_index(tmp_path / root)
     logged: list[dict[str, Any]] = []
 
     class _Log:
@@ -96,3 +97,11 @@ def test_the_empty_workspace_hint_names_the_command_of_its_backend(backend: str,
     hint = empty_workspace_warning(WorkspaceHealth(os.path.join(os.sep, "tmp", "ws"), backend, configured=True, blocks=0))
     assert f"`{named}" in hint, hint
     assert ("--rebuild-cache" in hint) is (backend == "postgres"), hint
+
+
+def test_the_empty_workspace_hint_commands_work_with_a_space_in_the_path(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = _emptied_markdown_index(tmp_path / "w s")
+    hint = empty_workspace_warning(WorkspaceHealth(ws, "markdown", configured=True, blocks=0))
+    assert shlex.split(re.findall(r"`([^`]+)`", hint)[0]) == ["mind-mem-init", ws], hint
+    _run_named_command(hint, monkeypatch)
+    assert _fts_rows(ws) >= 2

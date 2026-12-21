@@ -28,10 +28,12 @@ import os
 import re
 import shlex
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 REBUILD_ADVICE = "run `mm doctor --rebuild-cache` to rebuild the recall cache from the block store"
 _URL_DSN = re.compile(r"\bpostgres(?:ql)?://\S+", re.IGNORECASE)
+_PASSWORD_KV = re.compile(r"\bpassword\s*=\s*(?:'(?:[^'\\]|\\.)*'|\S+)", re.IGNORECASE)
 
 
 def is_store_workspace(workspace: str) -> bool:
@@ -62,10 +64,10 @@ def _configured_dsns(workspace: str) -> list[str]:
 
 
 def redact(text: str, workspace: str) -> str:
-    """*text* with each configured DSN and each ``postgres://`` URL replaced."""
+    """*text* with each configured DSN, each ``postgres://`` URL and each ``password=`` value replaced."""
     for dsn in _configured_dsns(workspace):
         text = text.replace(dsn, "<dsn>")
-    return _URL_DSN.sub("<dsn>", text)
+    return _PASSWORD_KV.sub("password=<redacted>", _URL_DSN.sub("<dsn>", text))
 
 
 def _read_cache(db_path: str, query: str, *, needs: tuple[str, ...]) -> list[tuple[Any, ...]] | None:
@@ -73,10 +75,12 @@ def _read_cache(db_path: str, query: str, *, needs: tuple[str, ...]) -> list[tup
 
     Other writers (calibration, the retrieval log, the graph tables) create
     ``recall.db`` with their own tables only, before the index builder runs.
+    The file is opened for writing (never created): a reader that can write
+    rolls back the journal a crashed writer left, and a read-only one fails on it.
     """
     if not os.path.exists(db_path):
         return None
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{Path(os.path.abspath(db_path)).as_uri()}?mode=rw", uri=True)
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         return conn.execute(query).fetchall() if set(needs) <= tables else None
@@ -104,12 +108,14 @@ def rows_without_index_meta(db_path: str) -> int:
 
 def store_parity(workspace: str, db_path: str) -> dict[str, Any]:
     """The parity fields of the doctor report for a block-store workspace."""
-    from .storage import iter_active_blocks, iter_blocks
+    from .admissibility import admit_corpus
+    from .storage import iter_blocks
 
     report: dict[str, Any] = {}
     try:
-        expected = {b["_id"] for b in iter_active_blocks(workspace) if b.get("_id")}
-        every = {b["_id"] for b in iter_blocks(workspace, active_only=False) if b.get("_id")}
+        rows = iter_blocks(workspace, active_only=False)  # one read; admitted as iter_active_blocks admits it
+        expected = {b["_id"] for b in admit_corpus(rows) if b.get("_id")}
+        every = {b["_id"] for b in rows if b.get("_id")}
         cached = _root_ids(db_path)
         report["cache_rows_without_index_meta"] = rows_without_index_meta(db_path)
     except Exception as exc:  # the store or the cache cannot be read: say so, not in sync
@@ -119,6 +125,7 @@ def store_parity(workspace: str, db_path: str) -> dict[str, Any]:
     report["pg_only_count"] = len(expected - cached)
     report["sqlite_only_count"] = len(cached - expected)
     report["store_withheld_count"] = len(every - expected)
+    report["store_admitted_count"] = len(expected)
     report["in_sync"] = not (expected ^ cached)
     if not report["in_sync"] or report["cache_rows_without_index_meta"]:
         report["parity_advice"] = REBUILD_ADVICE

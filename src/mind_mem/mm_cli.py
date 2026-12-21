@@ -3232,13 +3232,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         # gated behind the ``[postgres]`` extra to keep the default
         # install lean). Emit a clear one-line hint so users don't have
         # to interpret a bare ImportError trace.
-        report["block_store_error"] = str(exc)
+        report["block_store_error"] = redact(str(exc), ws)
         if "psycopg" in str(exc):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
         store_class = ""
         bs = None
     except Exception as exc:
-        report["block_store_error"] = str(exc)
+        report["block_store_error"] = redact(str(exc), ws)
         store_class = ""
         bs = None
 
@@ -3248,9 +3248,11 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # where a broken DSN was masked by the SQLite recall cache for days).
     if store_class == "PostgresBlockStore" and bs is not None and hasattr(bs, "ping"):
         try:
-            report["block_store_health"] = bs.ping(timeout=5.0)
+            health = bs.ping(timeout=5.0)
+            error = health.get("error")
+            report["block_store_health"] = {**health, "error": redact(error, ws)} if isinstance(error, str) else health
         except Exception as exc:  # defensive — ping() is documented non-raising
-            report["block_store_health"] = {"backend": "postgres", "ok": False, "error": str(exc)}
+            report["block_store_health"] = {"backend": "postgres", "ok": False, "error": redact(str(exc), ws)}
 
     pg_ids: set[str] = set()
     if store_class == "PostgresBlockStore" and bs is not None:
@@ -3296,9 +3298,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # sqlite-only -- so ``in_sync`` went false (and, via the ``healthy``
     # verdict below, the whole doctor call) the moment the default
     # backend had any content at all.
-    # The expected set is what the index builder writes (the admitted store rows);
-    # the cache set is the root rows. See ``doctor_cache.store_parity``.
-    if store_class == "PostgresBlockStore":
+    # The expected set is what the index builder writes (the admitted store rows); the cache set is the root
+    # rows. See ``doctor_cache.store_parity``. Every store class (primary, replicated, sharded) is checked.
+    if is_store_workspace(ws):
         report.update(store_parity(ws, sq_path))
     else:
         report["parity"] = "not applicable — single-store backend"
@@ -3313,7 +3315,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     fts_rows: int | None = None
     if sq_exists:
         try:
-            sqf = _sqlite3.connect(f"file:{sq_path}?mode=ro", uri=True)
+            sqf = _sqlite3.connect(f"{Path(_os.path.abspath(sq_path)).as_uri()}?mode=ro", uri=True)  # keeps a '#' or '%' of the path
             frow = sqf.execute("SELECT count(*) FROM blocks_fts").fetchone()
             fts_rows = int(frow[0]) if frow else 0
             sqf.close()
@@ -3321,7 +3323,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             report["sqlite_fts_error"] = str(exc)
             fts_rows = None  # table/schema missing == structurally empty
     report["sqlite_fts_rows"] = fts_rows
-    store_active = len(pg_ids) if pg_ids else len(sq_ids)
+    # On a store workspace the builder writes the admitted rows only: a store whose every row is withheld has an empty FTS.
+    store_active = report.get("store_admitted_count", len(pg_ids) if pg_ids else len(sq_ids))
     fts_empty = (not sq_exists) or (fts_rows in (None, 0))
     if fts_empty and store_active > 0:
         report["fts_index_empty"] = True

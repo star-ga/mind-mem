@@ -1,0 +1,233 @@
+# Copyright 2026 STARGA, Inc.
+"""``mm doctor`` on a store workspace: the edges of the recall-cache checks.
+
+Every case runs the command as the CLI runs it, against the stand-in store
+and the stand-in ``psycopg`` of ``tests/_doctor_store.py``: no database is
+reached.
+
+* A ``recall.db`` in rollback-journal mode with the journal a crashed writer
+  left (a hot journal): ``--rebuild-cache`` rolls it back and rebuilds.
+* A store whose every row is withheld: after a good rebuild the read-only
+  doctor is healthy, because the empty full-text table is what the builder
+  writes for that store.
+* A replicated store gets the parity and the old-row count too.
+* The parity reads the store one time.
+* No store error in the report holds a connection string or a password.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sqlite3
+from typing import Any
+
+import pytest
+from _doctor_store import db_path, doctor, row, store_ws
+from test_doctor_rebuild_cache import _plant_old_writer_row
+
+from mind_mem.sqlite_index import _init_schema, query_index
+
+A_ID = "D-20260101-001"  # admitted
+B_ID = "IMP-20260101-001"  # withheld
+STALE_ID = "D-20260101-007"  # in the cache, not in the store
+MARKED_DSN = "postgresql://doctor:PASSWORDMARKER@db.invalid:1/none"
+
+
+def _served(ws: str, query: str) -> set[str]:
+    return {h["_id"] for h in query_index(ws, query)}
+
+
+def _action(report: dict[str, Any]) -> dict[str, Any]:
+    return next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
+
+
+def _plant_hot_journal(db: str, *, index_schema: bool) -> None:
+    """*db* and the journal of a writer that stopped inside its transaction (no process holds a lock).
+
+    A copy of the files of an open transaction is the state a crash leaves.
+    With *index_schema* the cache holds the builder's tables and one root
+    row, and the stopped writer had deleted that row.
+    """
+    os.makedirs(os.path.dirname(db), exist_ok=True)
+    src = os.path.join(os.path.dirname(db), "writer.db")
+    conn = sqlite3.connect(src, isolation_level=None)
+    try:
+        conn.execute("PRAGMA journal_mode=DELETE")
+        if index_schema:
+            _init_schema(conn)
+            conn.execute("INSERT INTO blocks (id, type, file) VALUES (?, 'decision', '')", (STALE_ID,))
+        conn.execute("CREATE TABLE side_log (x TEXT)")
+        conn.execute("PRAGMA cache_size=1")
+        conn.execute("BEGIN")
+        conn.executemany("INSERT INTO side_log VALUES (?)", [("x" * 500,) for _ in range(2000)])
+        if index_schema:
+            conn.execute("DELETE FROM blocks")
+        shutil.copyfile(src, db)
+        shutil.copyfile(src + "-journal", db + "-journal")
+        conn.execute("ROLLBACK")
+    finally:
+        conn.close()
+    os.remove(src)
+
+
+@pytest.mark.parametrize("index_schema", [False, True], ids=["side-tables-only", "index-schema"])
+def test_the_rebuild_rolls_back_a_hot_journal(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], index_schema: bool
+) -> None:
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    _plant_hot_journal(db_path(ws), index_schema=index_schema)
+    ro = sqlite3.connect(f"file:{db_path(ws)}?mode=ro", uri=True)
+    try:
+        with pytest.raises(sqlite3.OperationalError):  # control: the journal is hot, a read-only reader cannot roll it back
+            ro.execute("SELECT name FROM sqlite_master").fetchall()
+    finally:
+        ro.close()
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert rc == 0, report
+    action = _action(report)
+    assert (action["written"], action["removed"], action["errors"]) == (1, int(index_schema), 0), action
+    assert not os.path.exists(db_path(ws) + "-journal")
+    assert A_ID in _served(ws, "zebras")
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (report["in_sync"], report["sqlite_only_count"], rc) == (True, 0, 0), report
+
+
+@pytest.mark.parametrize("admitted", [False, True], ids=["every-row-withheld", "one-admitted-row"])
+def test_a_store_whose_every_row_is_withheld_is_healthy_after_a_rebuild(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], admitted: bool
+) -> None:
+    rows = [row(B_ID, "owls payload", "quarantined")] + ([row(A_ID, "zebras note")] if admitted else [])
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, rows)
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert (rc, _action(report)["written"]) == (0, int(admitted)), report
+    for flags in ((), ("--rebuild-cache",), ()):
+        rc, report, _out = doctor(monkeypatch, capsys, *flags)
+        assert "fts_index_empty" not in report, report
+        assert (report["in_sync"], report["store_withheld_count"], report["store_admitted_count"]) == (True, 1, int(admitted)), report
+        assert rc == 0, report
+    assert B_ID not in _served(ws, "owls")
+
+
+def test_an_admitted_row_with_an_empty_fts_table_is_still_flagged(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Control of the case above: the check counts the admitted rows, and one admitted row with no FTS row is red."""
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note"), row(B_ID, "owls payload", "quarantined")])
+    doctor(monkeypatch, capsys, "--rebuild-cache")
+    conn = sqlite3.connect(db_path(ws))
+    try:
+        conn.execute("DELETE FROM blocks_fts")
+        conn.commit()
+    finally:
+        conn.close()
+    rc, report, _out = doctor(monkeypatch, capsys)
+    entry = next(a["fts_index_empty"] for a in report["actions"] if "fts_index_empty" in a)
+    assert (report["fts_index_empty"], entry["store_active_blocks"], rc) == (True, 1, 1), report
+    assert "`mm doctor --rebuild-cache`" in entry["advice"], entry
+
+
+def test_a_workspace_path_with_uri_characters_is_read_as_it_is(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The cache is opened by a ``file:`` URI: a ``#`` or a ``%`` in the path must not change it."""
+    ws, _store = store_ws(tmp_path / "w#s %3Fx", monkeypatch, [row(A_ID, "zebras note")])
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert (rc, _action(report)["written"]) == (0, 1), report
+    _plant_old_writer_row(ws, B_ID, "owls payload")
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert "sqlite_fts_error" not in report and "fts_index_empty" not in report, report
+    assert (report["sqlite_fts_rows"], report["sqlite_only_count"], report["cache_rows_without_index_meta"], rc) == (2, 1, 1, 1), report
+
+
+def test_a_replicated_store_gets_the_parity_and_the_old_row_count(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [row(A_ID, "zebras note"), row(B_ID, "owls payload", "quarantined")]
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, rows, store_class="ReplicatedPostgresBlockStore")
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert (rc, report["block_store_class"]) == (0, "ReplicatedPostgresBlockStore"), report
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (report["in_sync"], report["store_withheld_count"], report["cache_rows_without_index_meta"], rc) == (True, 1, 0, 0), report
+    _plant_old_writer_row(ws, B_ID, "owls payload")
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (report["in_sync"], report["cache_rows_without_index_meta"], rc) == (False, 1, 1), report
+    assert "--rebuild-cache" in report["parity_advice"], report
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert (rc, _action(report)["removed"], report["cache_rows_without_index_meta"]) == (0, 1, 0), report
+    assert B_ID not in _served(ws, "owls")
+
+
+def test_the_parity_reads_the_store_one_time(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note"), row(B_ID, "owls payload", "quarantined")])
+    doctor(monkeypatch, capsys, "--rebuild-cache")
+    calls: list[dict[str, Any]] = []
+    get_all = store.get_all
+
+    def counted(**kw: Any) -> list[dict[str, Any]]:
+        calls.append(kw)
+        return get_all(**kw)
+
+    monkeypatch.setattr(store, "get_all", counted)
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (report["in_sync"], report["store_withheld_count"], rc) == (True, 1, 0), report
+    assert calls == [{"active_only": False}], calls
+
+
+def _fail_store_construction(monkeypatch: pytest.MonkeyPatch, _store: Any) -> None:
+    def broken(workspace: str, config: Any = None) -> Any:
+        raise RuntimeError(f"connection to {MARKED_DSN} failed")
+
+    monkeypatch.setattr("mind_mem.storage.get_block_store", broken)
+
+
+def _fail_ping_text(monkeypatch: pytest.MonkeyPatch, store: Any) -> None:
+    failed = {"backend": "postgres", "ok": False, "error": f"connection to {MARKED_DSN} failed"}
+    monkeypatch.setattr(store, "ping", lambda timeout=5.0: failed)
+
+
+def _fail_ping_raise(monkeypatch: pytest.MonkeyPatch, store: Any) -> None:
+    def broken(timeout: float = 5.0) -> dict[str, Any]:
+        raise RuntimeError(f"connection to {MARKED_DSN} failed")
+
+    monkeypatch.setattr(store, "ping", broken)
+
+
+def _fail_with_a_password_fragment(_monkeypatch: pytest.MonkeyPatch, store: Any) -> None:
+    store.fail = RuntimeError("invalid connection option password=PASSWORDMARKER and password = 'PASSWORDMARKER two'")
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [_fail_store_construction, _fail_ping_text, _fail_ping_raise, _fail_with_a_password_fragment],
+    ids=["store-construction", "ping-error", "ping-raises", "password-fragment"],
+)
+def test_no_store_error_in_the_report_holds_a_connection_string(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], fault: Any
+) -> None:
+    dsn = "host=db.invalid port=1 dbname=none" if fault is _fail_with_a_password_fragment else MARKED_DSN
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")], dsn=dsn)
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert rc == 0 and A_ID in _served(ws, "zebras"), report  # control: the store works before the fault
+    fault(monkeypatch, store)
+    for flags in ((), ("--rebuild-cache",)):
+        rc, report, out = doctor(monkeypatch, capsys, *flags)
+        assert "PASSWORDMARKER" not in out, out
+        error = report.get("block_store_error") or report.get("block_store_health", {}).get("error") or report.get("parity_error")
+        assert error, report
+        assert "<dsn>" in error or "password=<redacted>" in error, report  # the text stays, the secret goes
+
+
+def test_the_sqlite_error_fields_hold_no_connection_string(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The cache errors come from SQLite, which never sees the store's DSN: measured on a file that is not a database."""
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")], dsn=MARKED_DSN)
+    with open(os.path.join(ws, "mind-mem.json"), encoding="utf-8") as handle:
+        assert "PASSWORDMARKER" in handle.read()  # control: the doctor reads a config that holds the marker
+    os.makedirs(os.path.dirname(db_path(ws)))
+    with open(db_path(ws), "wb") as handle:
+        handle.write(b"not a database " * 200)
+    rc, report, out = doctor(monkeypatch, capsys)
+    assert report["sqlite_count_error"] and report["sqlite_fts_error"] and report["parity_error"], report
+    assert "PASSWORDMARKER" not in out and rc == 1, report
