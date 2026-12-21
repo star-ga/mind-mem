@@ -58,6 +58,8 @@ def _record(name: str, data: bytes) -> dict[str, Any]:
         raise SyncError(f"chunk {name} has no generation that is a whole number")
     if record["kind"] == "block" and not isinstance(record.get("fields"), dict):
         raise SyncError(f"chunk {name} has no fields object")
+    if "fields" in record and not isinstance(record["fields"], dict):
+        raise SyncError(f"chunk {name} has fields that are not an object")
     fields = record.get("fields") or {}
     tags = fields.get("Tags", "")
     if not isinstance(fields.get("Statement", ""), str):
@@ -78,8 +80,11 @@ def read_chunks(sync_dir: str) -> list[dict[str, Any]]:
     for path in sorted(folder.glob("*.json")):
         if path.is_symlink() or not path.is_file():
             raise SyncError(f"chunk {path.name} is not a regular file")
-        with open(path, "rb") as handle:
-            data = handle.read(MAX_CHUNK_BYTES + 1)
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read(MAX_CHUNK_BYTES + 1)
+        except OSError as exc:
+            raise SyncError(f"chunk {path.name} cannot be read: {exc.strerror or type(exc).__name__}") from exc
         if len(data) > MAX_CHUNK_BYTES:
             raise SyncError(f"chunk {path.name} is larger than {MAX_CHUNK_BYTES} bytes")
         if sha256_hex(data) != path.stem:

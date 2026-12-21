@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,12 @@ MALFORMED = {
     ).encode(),
     "statement_not_text": json.dumps(
         {"kind": "block", "id": "D-20261299-002", "generation": 0, "fields": {"Statement": {"a": 1}}}
+    ).encode(),
+    "lifecycle_fields_text": json.dumps(
+        {"kind": "lifecycle", "id": "D-20261202-009", "generation": 0, "event": "retired", "fields": "x"}
+    ).encode(),
+    "lifecycle_fields_list": json.dumps(
+        {"kind": "lifecycle", "id": "D-20261202-009", "generation": 0, "event": "retired", "fields": [1]}
     ).encode(),
     "over_the_bound": json.dumps({**GOOD, "fields": {"Statement": "x" * team_sync.MAX_CHUNK_BYTES}}).encode(),
 }
@@ -103,3 +110,66 @@ def test_a_folder_named_like_a_chunk_is_refused(tmp_path: Path, monkeypatch: pyt
     (tmp_path / "shared" / "chunks" / f"{hashlib.sha256(b'').hexdigest()}.json").mkdir(parents=True)
     code, out, err = run_mm(workspace, "sync", "import", "--dir", str(tmp_path / "shared"))
     assert code == EXIT_REFUSED and "is not a regular file" in err and "Traceback" not in err, (out, err)
+
+
+def _staged(workspace: str) -> bytes:
+    signals = Path(workspace, "intelligence", "SIGNALS.md")
+    return signals.read_bytes() if signals.exists() else b""
+
+
+def test_a_chunk_that_is_a_symlink_to_a_valid_record_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    workspace = make_workspace(tmp_path)
+    data = json.dumps(GOOD, sort_keys=True).encode()
+    outside = tmp_path / "outside.json"
+    outside.write_bytes(data)
+    chunks = tmp_path / "shared" / "chunks"
+    chunks.mkdir(parents=True)
+    (chunks / f"{hashlib.sha256(data).hexdigest()}.json").symlink_to(outside)
+    before = _staged(workspace)
+    code, out, err = run_mm(workspace, "sync", "import", "--dir", str(tmp_path / "shared"))
+    assert code == EXIT_REFUSED and "is not a regular file" in err and err.count("\n") == 1, (out, err)
+    assert _staged(workspace) == before
+
+
+def test_a_chunk_of_exactly_the_bound_is_read_and_one_byte_more_is_refused(tmp_path: Path) -> None:
+    for size, accepted in ((team_sync.MAX_CHUNK_BYTES, True), (team_sync.MAX_CHUNK_BYTES + 1, False)):
+        data = _padded_record(size)
+        assert len(data) == size
+        sync_dir = tmp_path / str(size)
+        _plant(sync_dir, data)
+        if accepted:
+            assert len(team_sync.read_chunks(str(sync_dir))) == 1
+        else:
+            with pytest.raises(team_sync.SyncError, match=f"larger than {team_sync.MAX_CHUNK_BYTES} bytes"):
+                team_sync.read_chunks(str(sync_dir))
+
+
+def _unreadable(path: str, *args: object, **kwargs: object) -> object:
+    raise PermissionError(13, "Permission denied", path)
+
+
+def test_a_chunk_that_cannot_be_read_is_refused_with_one_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    workspace = make_workspace(tmp_path)
+    _plant(tmp_path / "shared", json.dumps(GOOD, sort_keys=True).encode())
+    monkeypatch.setattr(team_sync, "open", _unreadable, raising=False)  # what a mode 000 file answers to a reader without root
+    before = _staged(workspace)
+    code, out, err = run_mm(workspace, "sync", "import", "--dir", str(tmp_path / "shared"))
+    assert code == EXIT_REFUSED and err.startswith("error: chunk ") and err.count("\n") == 1, (out, err)
+    assert "Traceback" not in err and _staged(workspace) == before
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root reads a mode 000 file")
+def test_a_chunk_of_mode_000_is_refused_with_one_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    workspace = make_workspace(tmp_path)
+    data = json.dumps(GOOD, sort_keys=True).encode()
+    _plant(tmp_path / "shared", data)
+    chunk = tmp_path / "shared" / "chunks" / f"{hashlib.sha256(data).hexdigest()}.json"
+    chunk.chmod(0)
+    try:
+        code, out, err = run_mm(workspace, "sync", "import", "--dir", str(tmp_path / "shared"))
+    finally:
+        chunk.chmod(0o600)
+    assert code == EXIT_REFUSED and err.startswith("error: chunk ") and err.count("\n") == 1, (out, err)
