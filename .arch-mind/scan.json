@@ -4,27 +4,27 @@
     "intra_package_edges": 138,
     "longest_path": 5,
     "max_mcp_tool_overlap": 3,
-    "module_count": 514,
-    "pure_modules": 364,
-    "redundancy_body_tokens": 509107,
+    "module_count": 515,
+    "pure_modules": 365,
+    "redundancy_body_tokens": 509203,
     "redundancy_duplicate_functions": 57,
     "redundancy_duplicate_groups": 23,
     "redundancy_excess": 32,
-    "redundancy_functions_analysed": 3819,
+    "redundancy_functions_analysed": 3821,
     "redundancy_redundant_tokens": 1673,
-    "sum_abs_symbol_diffs": 2099098,
-    "sum_decision_points": 29553,
+    "sum_abs_symbol_diffs": 2106232,
+    "sum_decision_points": 29562,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4213,
+    "sum_symbols": 4215,
     "total_edges": 138,
     "total_mcp_tools": 41
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 509107,
-    "functions_analysed": 3819,
+    "body_tokens_total": 509203,
+    "functions_analysed": 3821,
     "groups": [
       {
         "copies": 5,
@@ -396,7 +396,7 @@
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 293,
+            "line": 294,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
@@ -531,7 +531,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1528,
+      "python": 1534,
       "rust": 0,
       "typescript": 17
     },
