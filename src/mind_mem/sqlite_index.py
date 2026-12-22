@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from . import index_serving
+from . import index_build_pass, index_serving
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
@@ -1590,58 +1590,19 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                     changed = list(corpus_rows) + ns_rows
             else:
                 changed = list(corpus_rows) + ns_rows
-                # Clear the index for a full rebuild — the SAME set of tables
-                # ``_build_index_from_store`` clears, which is where this list
-                # comes from. Clearing only file_state/index_meta made every
-                # block "new" while its old rows survived, and ``blocks_fts``
-                # has no primary key to absorb the second copy: three full
-                # rebuilds of a one-block corpus left blocks=1 and
-                # blocks_fts=3 (measured). Duplicated documents inflate the
-                # bm25 document count and the length average — the same
-                # corpus-statistics distortion this module's admission split
-                # exists to prevent, arriving from the other direction — and
-                # they double up in the result list. Stale rows for blocks
-                # since deleted from the corpus were never dropped either.
-                conn.execute("DELETE FROM file_state")
-                conn.execute("DELETE FROM index_meta")
-                conn.execute("DELETE FROM blocks")
-                conn.execute("DELETE FROM blocks_fts")
-                conn.execute("DELETE FROM blocks_fts_withheld")
-                conn.execute("DELETE FROM blocks_fts_facts")
-                conn.execute("DELETE FROM blocks_fts_facts_withheld")
-                conn.execute("DELETE FROM xref_edges")
-                index_serving.clear_skips(conn)
-                _clear_namespace_index(conn)
-
-            total_blocks = 0
-            total_new = 0
-            total_modified = 0
-            total_deleted = 0
-            total_unchanged = 0
-            for label, rel_path in changed:
-                if _namespace_of(rel_path) is not None:
-                    counts = _index_namespace_file(conn, workspace, rel_path, releases)
-                else:
-                    counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases)
-                total_blocks += counts["total"]
-                total_new += counts["new"]
-                total_modified += counts["modified"]
-                total_deleted += counts["deleted"]
-                total_unchanged += counts["unchanged"]
-                # Chunked commit: commit after each file to reduce lock hold time
-                conn.commit()
-                _log.info(
-                    "indexed_file",
-                    file=rel_path,
-                    new=counts["new"],
-                    modified=counts["modified"],
-                    deleted=counts["deleted"],
-                    unchanged=counts["unchanged"],
-                )
-
-            # A root block or card left out for a duplicate id is indexed once the id is free (the whole file, cards included).
-            for rel_path in index_serving.files_to_retry(conn):
-                _index_file(conn, workspace, "", rel_path, all_block_ids, force=True, releases=releases)
+            with index_serving.known_skips(conn):
+                if incremental and index_serving.has_skips(conn):
+                    incremental = False  # a contested id: the full build decides its holder, whatever the history
+                    changed = list(corpus_rows) + ns_rows
+                if not incremental:
+                    index_build_pass.clear_for_rebuild(conn)
+                totals = index_build_pass.visit_files(conn, workspace, changed, all_block_ids, force, releases)
+                if incremental and index_serving.has_skips(conn):
+                    incremental = False  # this pass contested an id: build it again in full, so no history decides
+                    changed = list(corpus_rows) + ns_rows
+                    index_build_pass.clear_for_rebuild(conn)
+                    totals = index_build_pass.visit_files(conn, workspace, changed, all_block_ids, force, releases)
+            total_blocks, total_new, total_modified, total_deleted, total_unchanged = totals
             duplicates = index_serving.record_count(conn)
 
             # Update metadata

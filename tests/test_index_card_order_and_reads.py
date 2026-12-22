@@ -89,7 +89,7 @@ def test_an_unchanged_build_retries_no_file_while_a_block_of_the_same_file_holds
     if order == "both at once":
         ws = _same_file_card(tmp_path)
         sqlite_index.build_index(ws, incremental=False)
-    else:  # the root block with the card id is indexed first, so the later block's card is the one left out
+    else:  # the root block with the card id is indexed first; the full build of the bytes still decides the holder
         ws = _workspace(tmp_path, {DEC: _block(CARD, "harrierword secret text here")})
         sqlite_index.build_index(ws, incremental=False)
         with open(Path(ws) / DEC, "a", encoding="utf-8") as fh:
@@ -109,8 +109,7 @@ def test_an_unchanged_build_retries_no_file_while_a_block_of_the_same_file_holds
         assert index_serving.files_to_retry(conn) == []
     assert [r for r in records if r.getMessage() == "index_duplicate_root_id"] == []
     assert _rows(ws, "SELECT file_path, block_id FROM root_id_skips") == [(DEC, CARD)]
-    kept = "" if order == "card block added later" else "D-20261201-001"  # the block indexed first keeps the id
-    assert _rows(ws, "SELECT parent_id FROM blocks WHERE id = ?", (CARD,)) == [(kept,)]
+    assert _rows(ws, "SELECT parent_id FROM blocks WHERE id = ?", (CARD,)) == [("D-20261201-001",)]  # whatever the history
 
 
 def test_serve_reason_takes_the_caller_s_reading_of_the_backend(tmp_path: Path) -> None:

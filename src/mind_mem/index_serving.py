@@ -127,8 +127,28 @@ def forget_file(conn: sqlite3.Connection, rel_path: str) -> None:
     conn.execute("DELETE FROM root_id_skips WHERE file_path = ?", (rel_path,))
 
 
+def has_skips(conn: sqlite3.Connection) -> bool:
+    """True when the index holds a skipped root block or card: a contested id, which a full build decides."""
+    ensure_skip_table(conn)
+    return conn.execute("SELECT 1 FROM root_id_skips LIMIT 1").fetchone() is not None
+
+
 def clear_skips(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM root_id_skips")
+
+
+_known_skips: ContextVar[frozenset[tuple[str, str]]] = ContextVar("mind_mem_index_known_skips", default=frozenset())
+
+
+@contextmanager
+def known_skips(conn: sqlite3.Connection) -> Iterator[None]:
+    """For one build: a skip that the index already held is recorded again without a second warning."""
+    ensure_skip_table(conn)
+    token = _known_skips.set(frozenset((str(r[0]), str(r[1])) for r in conn.execute("SELECT file_path, block_id FROM root_id_skips")))
+    try:
+        yield
+    finally:
+        _known_skips.reset(token)
 
 
 def _skip(conn: sqlite3.Connection, rel_path: str, bid: str, kept_file: str) -> None:
@@ -136,7 +156,8 @@ def _skip(conn: sqlite3.Connection, rel_path: str, bid: str, kept_file: str) -> 
         "INSERT OR REPLACE INTO root_id_skips (file_path, block_id, kept_file) VALUES (?, ?, ?)",
         (rel_path, bid, kept_file),
     )
-    _log.warning("index_duplicate_root_id", file=rel_path, block_id=bid, kept_file=kept_file)
+    if (rel_path, bid) not in _known_skips.get():
+        _log.warning("index_duplicate_root_id", file=rel_path, block_id=bid, kept_file=kept_file)
 
 
 def claimed_elsewhere(conn: sqlite3.Connection, bid: str, rel_path: str) -> bool:

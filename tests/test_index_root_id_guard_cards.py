@@ -77,7 +77,8 @@ def test_a_card_whose_id_a_root_block_holds_is_counted_and_both_blocks_are_found
     ws = _card_after_the_root_block(tmp_path)
     summary = sqlite_index.build_index(ws, incremental=True)
     assert summary["duplicate_root_ids"] == 1
-    assert _rows(ws, "SELECT file, parent_id FROM blocks WHERE id = ?", (CARD,)) == [("tasks/TASKS.md", "")]
+    # The full build of these bytes decides the holder, not the order of the edits: the card, indexed first there.
+    assert _rows(ws, "SELECT file, parent_id FROM blocks WHERE id = ?", (CARD,)) == [(DEC, "D-20261201-001")]
     assert index_serving.serve_reason(ws) == index_serving.DUPLICATE_KEY
     assert _found(ws, "harrierword") == [(CARD, "tasks/TASKS.md")]
     assert _found(ws, "bike") == [("D-20261201-001", DEC)]
