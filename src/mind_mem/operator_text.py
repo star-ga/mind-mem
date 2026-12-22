@@ -84,6 +84,7 @@ _WHOLE_URL_QUERY_VALUE = re.compile(r"[^&]*", _FLAGS)  # the text is one URL: a 
 _OPTION = re.compile(r"[a-z_]+")  # each libpq option name; another word after a raw "&" is a part of the value
 _STARTS_WITH_URL = re.compile(r"[a-z][a-z0-9+.\-]*://", _FLAGS)
 _QUOTE_MARK = re.compile(r"[\"']")
+_DROPPED_IN_A_URL: Final = {9: None, 10: None, 13: None}  # a URL parser drops a raw tab, LF and CR wherever they stand
 _CMD_SPECIAL = re.compile(r"[&|<>^()%,;=]")
 
 Span = tuple[int, int]
@@ -161,7 +162,7 @@ def _slash_spans(text: str, users: Iterable[re.Match[str]], anywhere: _Run, befo
 
 def _query_name(key: re.Match[str]) -> str:
     """The name that a driver reads: a URL parser drops a raw tab, CR and LF, and the escapes are decoded."""
-    return unquote(key.group(1).translate({9: None, 10: None, 13: None})).strip()
+    return unquote(key.group(1).translate(_DROPPED_IN_A_URL)).strip()
 
 
 def _query_spans(text: str) -> Iterator[Span]:
@@ -231,9 +232,11 @@ def _forms(dsn: str) -> list[str]:
     """*dsn* as a driver error can write a piece of it.
 
     libpq names a URL key decoded. psycopg writes a host with ``repr``, which
-    escapes a single quote only when the host holds a double quote too.
+    escapes a single quote only when the host holds a double quote too. A URL
+    parser quotes a piece with each raw tab, LF and CR gone.
     """
-    plain = [dsn, unquote(dsn)]
+    whole = dict.fromkeys((dsn, dsn.translate(_DROPPED_IN_A_URL)))
+    plain = [form for text in whole for form in (text, unquote(text))]
     escaped = [repr(form + "'\"")[1:-4] for form in plain]
     return [*plain, *escaped, *(form.replace("\\'", "'") for form in escaped)]
 
