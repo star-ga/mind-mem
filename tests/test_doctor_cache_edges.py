@@ -316,11 +316,11 @@ def test_a_cache_that_cannot_be_written_is_still_read(
     """SQLite opens a file it may not write for reading, so the read-only doctor works on it."""
     ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
     doctor(monkeypatch, capsys, "--rebuild-cache")
-    os.chmod(db_path(ws), 0o444)
+    os.chmod(db_path(ws), 0o400)
     try:
         rc, report, _out = doctor(monkeypatch, capsys)
     finally:
-        os.chmod(db_path(ws), 0o644)
+        os.chmod(db_path(ws), 0o600)
     assert (rc, report["in_sync"], "parity_error" in report) == (0, True, False), report
 
 
