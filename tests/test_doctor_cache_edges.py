@@ -277,10 +277,10 @@ def test_a_store_that_is_down_gets_no_driver_hint(
     monkeypatch.setattr(store, "ping", lambda timeout=5.0: {"backend": "postgres", "ok": False, "error": error})
     rc, report, _out = doctor(monkeypatch, capsys)
     assert (rc, report["block_store_health"]["error"], "install_hint" in report) == (1, error, False), report
-    missing = 'The PostgreSQL backend requires psycopg. Install it with: pip install "mind-mem[postgres]"'
-    monkeypatch.setattr(store, "ping", lambda timeout=5.0: {"backend": "postgres", "ok": False, "error": missing})
-    rc, report, _out = doctor(monkeypatch, capsys)
-    assert (rc, "mind-mem[postgres]" in report["install_hint"]) == (1, True), report  # control: the driver is missing
+    for missing in ("The PostgreSQL backend requires psycopg. Install it", "No module named 'psycopg'"):  # control
+        monkeypatch.setattr(store, "ping", lambda timeout=5.0, text=missing: {"backend": "postgres", "ok": False, "error": text})
+        rc, report, _out = doctor(monkeypatch, capsys)
+        assert (rc, "mind-mem[postgres]" in report["install_hint"]) == (1, True), report
 
 
 def test_a_host_with_the_name_of_the_driver_gets_no_driver_hint(
