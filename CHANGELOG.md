@@ -268,6 +268,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `mm trace-run` no longer fails on Windows when it removes a workspace copy.
+  A recall left files open on the copy, and an open file cannot be removed
+  there. The staleness check of the index now closes its connection on every
+  path. Each recall closes the block metadata store that it opens when it
+  returns or raises, not when the collector runs. Before each copy is removed,
+  the trace run closes the cached index and calibration connections of that
+  copy. Two tests read the open files on Linux with the collector off: after a
+  trace run, none is below a removed copy, and 20 hybrid recalls open no more
+  files, on the index and the scan path. A folder given in place of a trace
+  file is refused before it is opened, with one text on every system: "is not
+  a regular file". A pipe and a device are read as before.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

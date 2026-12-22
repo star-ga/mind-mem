@@ -78,9 +78,8 @@ def test_a_stream_that_runs_past_the_cap_exits_2(traced: dict, tmp_path: Path, m
     [
         (lambda p: p.write_bytes(b'{"schema": "\xff\xfe"}'), "UnicodeDecodeError"),
         (lambda p: None, "FileNotFoundError"),
-        (lambda p: p.mkdir(), "IsADirectoryError"),
     ],
-    ids=["bad bytes", "missing", "a folder"],
+    ids=["bad bytes", "missing"],
 )
 def test_a_file_that_cannot_be_read_exits_2_with_its_cause(traced: dict, tmp_path: Path, make_b, cause: str) -> None:  # type: ignore[no-untyped-def]
     a, b = tmp_path / "a.json", tmp_path / "b.json"
@@ -88,6 +87,15 @@ def test_a_file_that_cannot_be_read_exits_2_with_its_cause(traced: dict, tmp_pat
     make_b(b)
     code, lines = diff(a, b)
     assert code == 2 and lines[0] == f"unverified: B is not a readable trace file ({cause})", lines
+
+
+def test_a_folder_in_place_of_a_trace_file_exits_2_with_one_text_on_every_system(traced: dict, tmp_path: Path) -> None:
+    """The type is tested before the open, so the cause is not the system's own error (a folder gives another on Windows)."""
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    _write(a, traced)
+    b.mkdir()
+    code, lines = diff(a, b)
+    assert code == 2 and lines[0] == "unverified: B is not a regular file", lines
 
 
 @pytest.mark.parametrize("reason", ["[" * 40, 'q" ' + "[" * 40, "q\\ " + "{" * 40], ids=["plain", "after a quote", "after a backslash"])

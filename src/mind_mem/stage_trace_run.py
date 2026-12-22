@@ -130,6 +130,7 @@ def _fresh_router(copy: str) -> Iterator[None]:
 def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int, held: str | None) -> dict[str, Any]:
     from .mcp.infra.workspace import use_workspace
     from .mcp.tools import recall as recall_tool
+    from .workspace_handles import release_workspace
 
     qid, qsha = q["qid"], _sha256_bytes(q["text"].encode("utf-8"))
     recorder = Recorder()
@@ -148,6 +149,8 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int,
                 raise TypeError("the serving door returned no result list")
         except Exception as exc:  # noqa: BLE001 - the type name is the record; the message may hold workspace text
             return query_record(qid, qsha, None, status="crashed", reason=type(exc).__name__)
+        finally:
+            release_workspace(copy)  # the cached handles on the copy close before the folder is removed
     recorder.add("final", envelope["results"])
     status, reason = "ok", None
     if not instant:

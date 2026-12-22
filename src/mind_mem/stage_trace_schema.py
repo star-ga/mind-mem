@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 from collections.abc import Callable
 from typing import Any
 
@@ -59,6 +60,9 @@ def read_document(path: str) -> Any:
 
 def _parse(path: str) -> Any:
     try:
+        mode = os.stat(path).st_mode  # the type before the open: a folder gives another error on each system
+        if not (stat.S_ISREG(mode) or stat.S_ISFIFO(mode) or stat.S_ISCHR(mode)):
+            raise FileProblem("is not a regular file")
         size = os.path.getsize(path)
         if size > MAX_FILE_BYTES:
             raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes ({size})")
