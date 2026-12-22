@@ -698,7 +698,17 @@ Walk a Markdown vault and print all parsed blocks as JSON.
 
 ### `mm vault write <vault_root> <relative_path>`
 
-Write a block to a vault file.
+Write a block to a vault file. A target in a directory that a workspace's store
+owns (also the category summaries, frames, guardrails and `mind/` folders), in a
+hidden folder under the workspace root, in a file that the workspace's
+configuration names, or directly in the root folder of a workspace, is refused
+with one `ERROR:` line and exit code 1, and nothing is written. A link at the root
+or at any depth in the store's own folders is followed, and each folder that a
+store link leads to is searched the same way, at each hop and wherever it lies,
+so a store folder or file that a link takes elsewhere is still refused. The workspaces are each folder above the target that holds
+`mind-mem.json`, and the workspace that `MIND_MEM_WORKSPACE` names or the current
+folder when it holds `mind-mem.json`; a store of another workspace that a link
+takes into the vault is not seen. A note goes in a folder of the vault.
 
 ---
 

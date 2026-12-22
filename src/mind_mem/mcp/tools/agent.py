@@ -287,6 +287,7 @@ def vault_sync(
             ),
             overwrite=bool(overwrite),
             kg_path=kg_path,
+            workspace=_workspace(),
         )
     except (FileNotFoundError, FileExistsError, ValueError) as exc:
         return json.dumps({"error": str(exc)})

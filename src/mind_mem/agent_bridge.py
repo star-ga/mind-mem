@@ -31,6 +31,7 @@ from typing import Any, Iterable, Mapping, Optional
 
 from .data_marking import DATA_PREAMBLE, mark, strip_markers
 from .observability import get_logger
+from .vault_target_guard import refuse_store_target, write_note
 
 _log = get_logger("agent_bridge")
 
@@ -473,10 +474,12 @@ class VaultBridge:
         *,
         overwrite: bool = False,
         kg_path: Optional[str] = None,
+        workspace: Optional[str] = None,
     ) -> str:
         """Write *block* into the vault, returning the absolute path.
 
-        Refuses to write if the path escapes the vault root or if the
+        Refuses to write if the path escapes the vault root, if the target is
+        store state of a workspace (``vault_target_guard``), or if the
         target exists and ``overwrite`` is False. The frontmatter
         always includes ``id``, ``type``, and ``title`` so a future
         round-trip parses cleanly.
@@ -490,6 +493,8 @@ class VaultBridge:
                 ``## Links`` section so Obsidian's graph view visualises
                 memory relationships.  When *None* or the file is absent,
                 writing proceeds without a links section.
+            workspace: The workspace the calling door serves, if any; its
+                store is refused even when it holds no ``mind-mem.json``.
         """
         root = os.path.realpath(self.vault_root)
         if not os.path.isdir(root):
@@ -500,30 +505,19 @@ class VaultBridge:
         target = os.path.realpath(os.path.join(root, block.relative_path))
         if not target.startswith(root + os.sep):
             raise ValueError(f"relative_path escapes vault root: {block.relative_path!r}")
+        refuse_store_target(target, block.relative_path, workspace=workspace)
         if os.path.exists(target) and not overwrite:
             raise FileExistsError(target)
 
         os.makedirs(os.path.dirname(target), exist_ok=True)
         fm = dict(block.frontmatter)
-        fm.update(
-            id=block.block_id,
-            type=block.block_type,
-            title=block.title,
-            updated=_now_iso(),
-        )
+        fm.update(id=block.block_id, type=block.block_type, title=block.title, updated=_now_iso())
         body = block.body.rstrip()
         links_section = _build_links_section(block.block_id, kg_path)
         if links_section:
             body = body + "\n\n" + links_section
         text = _serialise_frontmatter(fm) + (body + "\n")
-        # Atomic write: write to .tmp then rename.
-        tmp = target + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, target)
-        return target
+        return write_note(target, text)  # a random temporary file in the target folder, then a rename
 
 
 __all__ = [

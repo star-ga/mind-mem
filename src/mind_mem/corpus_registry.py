@@ -52,6 +52,7 @@ SNAPSHOT_EXCLUDE_DIRS: tuple[str, ...] = (
     "maintenance/append-only",
     "intelligence/applied",
 )
+SERVED_DIRS: tuple[str, ...] = ("categories", "frames", "guardrails", "mind")  # folders the product reads back into an agent
 
 # Directories used for cross-reference validation
 VALIDATE_DIRS: tuple[str, ...] = (
@@ -273,8 +274,6 @@ def discover_corpus_files(
     ``MarkdownBlockStore._discover_files()`` over the same workspace, and
     its mutation twin drops the walk half and watches that pin go red.
     """
-    import os  # noqa: PLC0415 — stdlib, and this module is otherwise import-free
-
     dirs = CORPUS_DIRS if corpus_dirs is None else corpus_dirs
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
@@ -499,8 +498,6 @@ def iter_ledger_paths(workspace: str) -> list[str]:
     relocates them and the reader that refuses them are looking at the same
     table, not at two lists that can drift apart.
     """
-    import os  # noqa: PLC0415 — stdlib, and this module is otherwise import-free
-
     found: list[str] = []
     seen: set[str] = set()
     roots = {p.split("/", 1)[0] for p in LEDGER_FILES + LEDGER_PATTERNS}

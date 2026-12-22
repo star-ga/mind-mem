@@ -29,6 +29,21 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/vault_target_guard.py::write_note::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "creates the short random temporary file of a vault note exclusively (mode x), never through a link, and writes it; vault_target_guard refuses every store target first"
+ },
+ "src/mind_mem/vault_target_guard.py::write_note::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes a vault note through a random temporary file in an external vault folder; vault_target_guard refuses every store target first"
+ },
+ "src/mind_mem/vault_target_guard.py::write_note::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes a vault note through a random temporary file in an external vault folder; vault_target_guard refuses every store target first"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,
