@@ -220,6 +220,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The benchmark workflow's benchmark step now fails when its run fails. It
+  ran `pytest ... 2>/dev/null || echo "No benchmark tests found"`, so a
+  failed run, a crash and a missing plugin printed that line and passed with
+  stderr thrown away, and its `-k "benchmark or perf"` matched no test that
+  takes the benchmark fixture. The step now runs every such test with its
+  stderr shown, and `scripts/benchmark_outcome.py` fails it on any non-zero
+  exit (no test collected included, since the suite holds benchmarks) and on
+  a report that holds no benchmark (`tests/test_benchmark_outcome.py`).
 - The image scan of the security workflow is no longer skipped when the
   diff that decides it fails. The step piped `git diff` into
   `grep ... || true`, so in the depth-2 checkout a base commit outside the

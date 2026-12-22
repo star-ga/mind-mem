@@ -33,12 +33,13 @@ jobs:
 
       - name: Run benchmark suite
         run: |
-          python -m pytest tests/ -k "benchmark or perf" \
-            --benchmark-only \
-            --benchmark-json=benchmark-results.json \
-            -x -q 2>/dev/null || echo "No benchmark tests found — running timing tests"
-          
-          # Fallback: run recall timing test
+          # Every test that takes the benchmark fixture; stderr is shown, and the
+          # exit code and the report decide the step (scripts/benchmark_outcome.py).
+          rc=0
+          python -m pytest tests/ --benchmark-only --benchmark-json=benchmark-results.json -q || rc=$?
+          python scripts/benchmark_outcome.py "$rc" benchmark-results.json
+
+          # Then the recall timing test
           python -c "
           import time, tempfile, os
           from mind_mem.init_workspace import init as init_workspace
