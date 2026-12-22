@@ -220,9 +220,15 @@ def write_note(target: str, text: str) -> str:
     ``O_NOFOLLOW`` where the system has it), so a link or a hard link planted
     at a guessable name next to the target is never opened. A new note gets
     the mode that the umask gives; an overwrite keeps the mode of the old
-    file. A failure removes the temporary file.
+    file, read before the temporary file is opened and set on it by its
+    descriptor, or by its path where the system has no ``os.fchmod`` (Windows
+    below Python 3.13). A failure removes the temporary file.
     """
     folder, name = os.path.split(target)
+    try:
+        mode: Optional[int] = os.stat(target).st_mode & 0o7777
+    except FileNotFoundError:
+        mode = None
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     while True:
         tmp = os.path.join(folder, f".{name}.{secrets.token_hex(8)}.tmp")
@@ -232,8 +238,10 @@ def write_note(target: str, text: str) -> str:
         except FileExistsError:
             continue
     try:
-        with contextlib.suppress(FileNotFoundError):
-            os.fchmod(fd, os.stat(target).st_mode & 0o7777)
+        if mode is not None and hasattr(os, "fchmod"):
+            os.fchmod(fd, mode)
+        elif mode is not None:
+            os.chmod(tmp, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
             fh.flush()
