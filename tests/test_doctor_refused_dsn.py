@@ -63,6 +63,11 @@ ACCEPTED = {
         f'database "{MARK}@db.invalid/d"',
         'database "***@db.invalid/d"',
     ),
+    "digits-slash-and-tab-in-password": (
+        f"postgres://u:5/\t{MARK}@db.invalid/d",
+        f'database "\t{MARK}@db.invalid/d"',
+        'database "***@db.invalid/d"',
+    ),
     "question-at-slash-in-password": (f"postgres://u:?@{MARK}/x@db.invalid/d", f'host "{MARK}"', 'host "***"'),
     "single-quote-in-repr": (f"postgres://u:'\"@\\{MARK}'@db.invalid/d", f'host "\\\\{MARK}\'@db.invalid": x', 'host "***@db.invalid": x'),
     "both-quotes-in-repr": (f"postgres://u:a@\"{MARK}'@db.invalid/d", f"host '\"{MARK}\\'@db.invalid': x", "host '***@db.invalid': x"),

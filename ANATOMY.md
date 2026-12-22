@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2016 | **Est. tokens:** ~5,687,993
-**Generated:** 2026-12-22 12:49 UTC
+**Files:** 2016 | **Est. tokens:** ~5,688,040
+**Generated:** 2026-12-22 13:55 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 956 | ~2,662,814 |
+| `tests/` | 956 | ~2,662,861 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1592,7 +1592,7 @@
 - `test_doctor_cache_edges.py` (~4109 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~893 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
 - `test_doctor_rebuild_cache.py` (~4422 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_refused_dsn.py` (~1969 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_refused_dsn.py` (~2014 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_sends_no_write.py` (~1812 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
 - `test_door_walk.py` (~2488 tok, huge) — The door walk follows every indirection a tool uses to reach a staging or approval function.
@@ -1914,7 +1914,7 @@
 - `test_opencode_install.py` (~2947 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_integrity.py` (~2113 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_window.py` (~1301 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_operator_text.py` (~3744 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_operator_text.py` (~3746 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_optional_requirements_lock.py` (~561 tok, large) — Checks for the reproducible optional dependency lock."""
 - `test_outcome_attribution_bounds.py` (~3468 tok, huge) — Abuse bounds for outcome attribution — one reporter, one vote.
 - `test_outcome_attribution.py` (~4175 tok, huge) — Regression gate for outcome attribution — did the memory actually help?

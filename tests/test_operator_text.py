@@ -150,11 +150,11 @@ def test_a_space_does_not_end_a_query_value_when_the_text_is_one_url(key: str) -
     ["password=", "password='", "password=\\'", "?password=", "&password='", "postgres://u:x/", "postgres://u:x@y/", "password "],
 )
 def test_a_long_text_of_repeated_keys_is_read_in_linear_time(unit: str) -> None:
-    """400 KB takes about 0.1 s. Work that grows with the square takes more than 50 s, so the bound needs no tight clock."""
-    text = unit * (400_000 // len(unit))
-    start = time.monotonic()
+    """200 KB takes about 0.05 s of CPU. Work that grows with the square takes more than 14 s. Waiting time does not count."""
+    text = unit * (200_000 // len(unit))
+    start = time.process_time()
     assert len(redact_dsn(text)) <= len(text) + 3 * text.count("postgres")
-    assert time.monotonic() - start < 15
+    assert time.process_time() - start < 5
 
 
 def _store(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, dsn: str, replicas: list[str] | None = None) -> tuple[str, Any]:
