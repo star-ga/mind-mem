@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2121 | **Est. tokens:** ~5,807,745
-**Generated:** 2026-12-22 14:22 UTC
+**Files:** 2124 | **Est. tokens:** ~5,810,639
+**Generated:** 2026-12-22 14:24 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1059 | ~2,771,431 |
+| `tests/` | 1062 | ~2,774,325 |
 | `tests/fixtures/` | 9 | ~19,800 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1951,6 +1951,7 @@
 - `test_mind_ffi.py` (~1147 tok, large) — Tests for MIND FFI module."""
 - `test_mind_kernels_v3_3.py` (~998 tok, large) — Kernel-loading tests for v3.3.0 features.
 - `test_mind_kernels_wiring.py` (~5671 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mined_files_and_dangling_references.py` (~763 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_mm_cli_audit_pinned_tilde.py` (~1077 tok, large) — ``mm audit-pinned`` must resolve a ``~`` config path before deriving the
 - `test_mm_cli_bind_arms_the_gate.py` (~4579 tok, huge) — ``mm bind`` — the missing command that arms GovernanceGate step 1.
 - `test_mm_cli_chain_recover.py` (~2196 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2021,6 +2022,7 @@
 - `test_pg_restore_file_path.py` (~1186 tok, large) — restore() must preserve each block's file_path (routing metadata).
 - `test_pipeline_hash.py` (~3381 tok, huge) — Tests for v3.9 hash-of-code pipeline invalidation."""
 - `test_plan_on_a_bare_thread.py` (~627 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_plan_reads_on_two_threads.py` (~865 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_postgres_active_admission.py` (~6732 tok, huge) — R2-06 — on Postgres, ``blocks.active`` must mean what admission means.
 - `test_postgres_block_store.py` (~8651 tok, huge) — v3.2.0 §1.4 PR-5 — PostgresBlockStore integration tests.
 - `test_postgres_partial_import.py` (~992 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2263,6 +2265,7 @@
 - `test_smart_chunker_wiring.py` (~4909 tok, huge) — ``smart_chunker`` wired into the BM25 chunk-scoring boost.
 - `test_snapshot_path_confinement.py` (~1455 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_snapshot_snap_id.py` (~5713 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_sources_of_mined_text_and_edges.py` (~1266 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_source_training_corpus.py` (~2617 tok, huge) — Controls for the source-only MCP contract preparation artifact."""
 - `test_spec_binding.py` (~3156 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_speculative_prefetch.py` (~3071 tok, huge) — # Copyright 2026 STARGA, Inc.

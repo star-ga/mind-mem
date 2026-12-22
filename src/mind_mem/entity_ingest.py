@@ -355,10 +355,8 @@ def main() -> None:
                     with open(fpath, "r", encoding="utf-8") as f:
                         texts.append((fname, f"memory/{fname}", f.read()))
 
-    # Extract and filter. Scanned text is sanitized first (invisible
-    # Unicode is a prompt-injection channel; gated by
-    # ingest.sanitize_codepoints, default ON) so hidden codepoints
-    # cannot ride into entity slugs / signal excerpts.
+    # Extract and filter. Scanned text is sanitized first (invisible Unicode is a prompt-injection channel; gated by
+    # ingest.sanitize_codepoints, default ON) so hidden codepoints cannot ride into entity slugs / signal excerpts.
     all_entities = []
     for source_name, rel_path, content in texts:
         mined = admitted_text(ws, rel_path, sanitize_text_for_ingest(content, ws, source=source_name))
@@ -368,6 +366,8 @@ def main() -> None:
             all_entities.extend(new_entities)
             for ent in new_entities:
                 print(f"  NEW {ent['entity_type']}: {ent['slug']} (via {ent['source_pattern']})")
+                if not ent["source_ids"]:  # text outside every block: no erase of a block can reach this signal
+                    _log.warning("entity_without_source_block", entity=ent["slug"], source=source_name)
 
     # Deduplicate across sources
     seen = set()

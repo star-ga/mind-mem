@@ -1111,10 +1111,10 @@ def _create_entity_block(workspace: str, proposal: EntityProposal) -> str | None
         **derived_from_field(proposal.source_ids),  # an erase of a source block reaches this stub
     }
 
-    # Admit BEFORE the bytes land, and let a refusal propagate. There is no
-    # "gate unreachable -> write anyway" fallback, for the same reason
-    # session_summarizer has none: a door that writes when it cannot reach
-    # the gate is a door with no gate.
+    if not proposal.source_ids:  # text outside every block: no erase of a block can reach this stub
+        _log.warning("entity_without_source_block", entity=entity_id, source=proposal.source_file)
+    # Admit BEFORE the bytes land, and let a refusal propagate. There is no "gate unreachable -> write anyway"
+    # fallback: a door that writes when it cannot reach the gate is a door with no gate.
     with get_gate(workspace).admit_block(
         action="WRITE",
         block_id=entity_id,

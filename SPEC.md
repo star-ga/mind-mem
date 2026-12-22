@@ -132,10 +132,9 @@ signals, not access control). Mind Mem is deliberately stronger:
 
 Mind Mem's differentiated layers (HITL governance, contradiction
 handling, BM25+vector+RRF retrieval, the evidence/Merkle chain) sit
-strictly **above** the format and are deliberately outside OKF's scope
-("notable absences"). All export surfaces emit only an allow-listed OKF
-field set (`_OKF_UNIT_FIELDS`), so the moat is lossy by construction and
-can never reach OKF output.
+strictly **above** the format and are deliberately outside OKF's scope ("notable absences"). All export
+surfaces emit only an allow-listed OKF field set (`_OKF_UNIT_FIELDS`), so the moat is lossy by construction
+and can never reach OKF output.
 
 ### Status Values
 
@@ -144,13 +143,9 @@ DecisionStatus ::= "active" | "superseded" | "revoked"
 TaskStatus     ::= "todo" | "doing" | "done" | "blocked" | "canceled"
 TaskOwner      ::= "user" | "bot"
 SignalStatus   ::= "pending" | "accepted" | "rejected"
-TombstoneStatus ::= "tombstoned"
+TombstoneStatus ::= "tombstoned"  (* valid on every block type; an erase writes it, see docs/GOVERNED_WRITES.md *)
 ProposalStatus ::= "staged" | "applied" | "rejected" | "deferred" | "expired" | "rolled_back"
 ```
-
-`TombstoneStatus` is valid on a block of every type. An erase writes it on each block derived from what it
-erases ([docs/GOVERNED_WRITES.md](docs/GOVERNED_WRITES.md)): no surface serves the block, and a validator
-accepts it. What a tombstoned block still names is not a reference that must resolve.
 
 ---
 
