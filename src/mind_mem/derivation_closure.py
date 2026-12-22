@@ -1,56 +1,28 @@
 # Copyright 2026 STARGA, Inc.
 """An erase reaches every block derived from what it erases.
 
-A governed delete removed the named block and nothing else, so a summary,
-a re-compression or any other block written from it kept serving the
-erased text. This module closes that gap at the gate's delete scope, the
-one seam all four delete doors share.
+A governed delete removed the named block and nothing else, so any block written
+from it kept serving the erased text. The gate's delete scope, the one seam all
+four delete doors share, closes that gap here. ``docs/GOVERNED_WRITES.md`` holds the contract.
 
-**Relation.** A derived block names its sources in its own
-:data:`DERIVED_FROM_FIELD` field, written by the producer inside the
-governed write of that block. The closure of a source set is the reverse
-of that field over the corpus, united with the reverse of typed
-``derived_from`` lineage edges (the row ``kind``, every kind ``lineage_kinds``
-kept, and the set-once ``derives`` flag). The walk is iterative, keeps a visited
-set (which ends every cycle) and has no depth cap: a truncated walk is a
-leak. One configured ceiling bounds the closure size; above it the whole
-delete is refused before anything is written, and the refusal names the
-count.
+**Relation.** A derived block names its sources in :data:`DERIVED_FROM_FIELD`, written by
+the producer inside the governed write of that block. The closure is the reverse of that
+field over every served corpus (:mod:`mind_mem.derivation_corpora`), united with typed
+``derived_from`` lineage edges. The walk is iterative, keeps a visited set and has no depth
+cap: a truncated walk is a leak. One configured ceiling bounds the closure size.
 
-**Class.** Gate-owned code gives each door a class, keyed on the code object
-of the door that entered the delete scope (:func:`entering_door`), never on a
-name or a metadata key. :data:`ERASE` (the default) propagates. :data:`RETIRE`
-does not, and only the doors in :data:`RETIRE_DOORS` (expiry garbage
-collection) have it. No caller argument sets the class.
+**Class.** Gate-owned code gives each door a class, keyed on the code object of the door that
+entered the delete scope (:func:`entering_door`): :data:`ERASE` (the default) propagates,
+:data:`RETIRE` (only the doors in :data:`RETIRE_DOORS`) does not. No caller argument sets it.
 
-**Corpora.** The walk reads every corpus a user surface serves: the root
-and each namespace (:mod:`mind_mem.derivation_corpora`). A corpus that cannot
-be read, or a held copy that cannot be tombstoned, refuses the whole delete
-before its authorisation row. An id that no corpus holds is reported apart.
+**State.** The tombstone is the derived block's own ``Status`` (:data:`TOMBSTONE_STATUS`), written
+through the store of the corpus that holds it. The shared admission predicate checks
+:func:`is_tombstoned` before the per-call allow-list and the release set, so neither lifts it.
 
-**State.** The tombstone is the derived block's own ``Status``
-(:data:`TOMBSTONE_STATUS`), written through the store of the corpus that
-holds it, under a RESTAMP batch scope, with no side table. :func:`is_tombstoned` is checked by the
-shared admission predicate before the per-call allow-list and before the
-release set, so neither can readmit a tombstoned block. Only a new
-derivation (a new id) or an admin governed status write lifts it.
-
-**Order.** The delete's authorisation row (source ids, frozen closure ids,
-the relation that reached each) is written first, then the tombstones,
-then the source delete. A tombstone that cannot be written stops the scope
-before the source delete. A crash withholds too much, never too little. When the
-door body is done, a block derived from the sources after the plan was frozen
-(a producer that raced the scope) is tombstoned too (:func:`late_derivations`).
-Tombstone writes made inside an apply's op span go through the store's
-write path, so the apply's undo journal captures them. No apply op removes a
-block today (the apply op set has no delete), so no apply reaches this scope.
-An undo withdraws the records that an apply created, and it does not reach
-their derived blocks yet.
-
-**Edge writers.** The MCP door ``add_block_edge`` is admin scope (``ADMIN_TOOLS``).
-The other writers are the operator CLI and the importer's wikilink pass (kind
-``cites`` only), so no USER-scope caller can change a closure. An admin edge
-from a block that cannot be tombstoned stops the erase, and the refusal names it.
+**Order.** The authorisation row, then the tombstones, then the source delete, then the late
+pass (:func:`late_derivations`) for a producer that raced the scope. A written tombstone is not
+rolled back: a crash or a refusal withholds too much, never too little, and the door says what
+it reached (:mod:`mind_mem.erase_door`).
 """
 
 from __future__ import annotations
@@ -66,13 +38,13 @@ from collections import deque
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import CodeType
 from typing import Any, Final
-from urllib.parse import quote
 
 from .admission import GovernanceBypassError
 from .observability import get_logger
+from .sqlite_uri import read_only_uri
 
 _log = get_logger("derivation_closure")
 
@@ -110,7 +82,16 @@ _DERIVING: ContextVar[tuple[str, ...]] = ContextVar("mind_mem_deriving_from", de
 
 
 class ClosureRefused(GovernanceBypassError):
-    """The delete was refused before any write: the closure is over the ceiling or cannot be read."""
+    """The erase was refused: its closure is over the ceiling, cannot be read or cannot be tombstoned.
+
+    The text holds the text of *cause* and goes to the local log. A reply shows :attr:`reason` (what refused) or
+    :attr:`public` (the same, and *then*): they name *cause* by its class, because its text can hold a path or a value.
+    """
+
+    def __init__(self, what: str, then: str = "", cause: BaseException | None = None) -> None:
+        super().__init__(f"{what}{then}" if cause is None else f"{what} ({cause}){then}")
+        self.reason = what if cause is None else f"{what} ({type(cause).__name__}, see the server log)"
+        self.public = f"{self.reason}{then}"
 
 
 @dataclass(frozen=True)
@@ -119,6 +100,7 @@ class ErasePlan:
 
     *reached* holds only ids a corpus holds (each one a tombstone the scope writes, or one already
     written), *copies* where each is held, and *absent* the ids the walk reached that no corpus holds.
+    *attempted* and *written* are the ledgers of the tombstone writes, shared by the plan and its *late* pass.
     """
 
     sources: frozenset[str]
@@ -126,6 +108,9 @@ class ErasePlan:
     reached: Mapping[str, str] = field(default_factory=dict)
     absent: Mapping[str, str] = field(default_factory=dict)
     copies: Mapping[str, tuple[Any, ...]] = field(default_factory=dict, compare=False, repr=False)
+    attempted: list[str] = field(default_factory=list, compare=False, repr=False)
+    written: list[str] = field(default_factory=list, compare=False, repr=False)
+    late: bool = field(default=False, compare=False, repr=False)
 
     def stamp(self, metadata: Mapping[str, object] | None) -> dict[str, object]:
         """The door's metadata plus the class, the frozen closure ids and the relation that reached each."""
@@ -187,10 +172,15 @@ def source_ids_of(block: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(part for part in parts if part))
 
 
+def as_sources(source_ids: Iterable[object]) -> tuple[str, ...]:
+    """*source_ids* as texts, first-seen order, no repeats. A source given as one text is one source, not its characters."""
+    return tuple(dict.fromkeys(str(item) for item in ((source_ids,) if isinstance(source_ids, str) else source_ids)))
+
+
 @contextmanager
 def deriving_from(source_ids: Iterable[str]) -> Iterator[tuple[str, ...]]:
     """Inside this scope a governed signal write names *source_ids* in its ``DerivedFrom`` field."""
-    sources = tuple(dict.fromkeys(str(item) for item in source_ids))
+    sources = as_sources(source_ids)
     token = _DERIVING.set(sources)
     try:
         yield sources
@@ -235,7 +225,7 @@ def _edge_index(workspace: str) -> dict[str, set[str]]:
         return {}
     index: dict[str, set[str]] = {}
     try:
-        conn = sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True, timeout=5)
+        conn = sqlite3.connect(read_only_uri(path), uri=True, timeout=5)
         try:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")} if "co_retrieval" in tables else set()
@@ -249,7 +239,7 @@ def _edge_index(workspace: str) -> dict[str, set[str]]:
         finally:
             conn.close()
     except sqlite3.Error as exc:
-        raise ClosureRefused(f"refusing the erase: the lineage edges cannot be read ({exc}), so its closure is unknown") from exc
+        raise ClosureRefused("refusing the erase: the lineage edges cannot be read", ", so its closure is unknown", exc) from exc
     return index
 
 
@@ -285,7 +275,8 @@ def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
     if len(plan.reached) > ceiling:
         raise ClosureRefused(
             f"refusing the erase of {len(sources)} block(s): {len(plan.reached)} derived blocks exceed the "
-            f"configured ceiling of {ceiling} ({CONFIG_SECTION}.{CEILING_KEY}); nothing was removed"
+            f"configured ceiling of {ceiling} ({CONFIG_SECTION}.{CEILING_KEY})",
+            "; nothing was removed",
         )
     return plan
 
@@ -307,7 +298,8 @@ def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] |
     held = {bid: rel for bid, rel in reached.items() if bid in copies}
     for block_id in sorted(held):
         if (reason := unwritable(block_id, copies[block_id])) is not None:
-            raise ClosureRefused(f"refusing the erase of {len(sources)} block(s): {reason}; nothing was removed")
+            then = "; nothing was removed" if known is None else ""  # the late pass runs after the source went
+            raise ClosureRefused(f"refusing the erase of {len(sources)} block(s): {reason}", then)
     absent = {bid: rel for bid, rel in reached.items() if bid not in copies}
     return ErasePlan(sources, ERASE, held, absent, {bid: tuple(copies[bid]) for bid in held})
 
@@ -321,7 +313,7 @@ def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
     """
     if plan.delete_class != ERASE:
         return plan
-    return _resolve(workspace, plan.sources, plan.reached)
+    return replace(_resolve(workspace, plan.sources, plan.reached), attempted=plan.attempted, written=plan.written, late=True)
 
 
 def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) -> tuple[str, ...]:
@@ -339,6 +331,7 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
 
     ids = sorted(plan.reached)
     written: list[str] = []
+    then = "" if plan.late else "; the source was not removed"
     with gate.admit_batch(
         action="WRITE",
         batch_id=f"tombstone:{','.join(sorted(plan.sources))[:200]}",
@@ -361,12 +354,14 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
                 try:
                     block, seen = read_for_write(copy.corpus.store, block_id)
                     if block is None:
-                        raise ClosureRefused(f"refusing the erase: {where} can no longer be read; the source was not removed")
+                        raise ClosureRefused(f"refusing the erase: {where} can no longer be read", then)
                     if not is_tombstoned(block.get("Status")):
+                        plan.attempted.append(block_id)
                         write_unchanged(copy.corpus.store, {**block, "Status": TOMBSTONE_STATUS}, seen)
                         written.append(block_id)
+                        plan.written.append(block_id)
                 except (OSError, ValueError, BlockStoreError) as exc:
-                    raise ClosureRefused(f"refusing the erase: {where} cannot be tombstoned ({exc}); the source was not removed") from exc
+                    raise ClosureRefused(f"refusing the erase: {where} cannot be tombstoned", then, exc) from exc
             if not copies:
                 raise ClosureRefused(f"refusing the erase: derived block {block_id} has no stored copy to tombstone")
         if live := still_live({block_id: plan.copies.get(block_id) or () for block_id in ids}):
@@ -386,6 +381,7 @@ __all__ = [
     "TOMBSTONE_STATUS",
     "ClosureRefused",
     "ErasePlan",
+    "as_sources",
     "closure_ceiling",
     "current_derivation",
     "derivation_closure",

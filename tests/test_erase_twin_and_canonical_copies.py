@@ -118,6 +118,6 @@ def test_a_write_that_missed_the_live_copy_stops_the_erase(corpus: Path, monkeyp
     assert _source(corpus) == "active"  # positive control: the source is there before the erase
     monkeypatch.setattr(derivation_corpora, "unwritable", lambda *_args: None)  # the plan's own copy check taken out
     body = json.loads(erase(corpus))
-    assert body.get("error") == REFUSED, body
+    assert live_id in body["erase_incomplete"]["still_live"], body
     assert f"{live_id} keep a live copy after the tombstone write" in body.get("detail", ""), body
     assert _source(corpus) == "active", "the source went although a derived copy stays live"

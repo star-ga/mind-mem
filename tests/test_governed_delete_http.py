@@ -53,7 +53,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from mind_mem import http_transport
+from mind_mem import erase_door, http_transport
 from mind_mem.admission import require_delete_admission
 from mind_mem.governance_gate import PHASE_ADMITTED, PHASE_REMOVED, evict_gate, get_gate
 from mind_mem.http_transport import (
@@ -464,8 +464,9 @@ def test_a_store_refusing_a_covered_block_aborts_the_clear(workspace: str, corpu
 
     status, body = _handle_clear(workspace, CLEAR_BODY)
 
-    assert status == 403
-    assert body["error"] == "clear refused by governance"
+    assert status == 409, "two blocks are gone, so this is a partial erase and not a refusal"
+    assert body["erase_incomplete"]["source_removed"] is False
+    assert len(body["removed"]) == 2 and target in body["sources_left"]
     # The blocks removed before the refusal are still recorded: a chain
     # that only records tidy deletions under-reports exactly the cases an
     # auditor cares about.
@@ -749,7 +750,8 @@ def test_the_delete_door_no_longer_reads_the_store_before_the_gate() -> None:
     """
     source = inspect.getsource(http_transport._handle_delete_memory)
     assert "get_by_id" not in source, "the existence pre-check is back"
-    assert "admit_delete" in source, "positive control: the scope this function opens is still here"
+    assert "erase_block(" in source, "positive control: the scope this function opens is still here"
+    assert "admit_delete(" in inspect.getsource(erase_door.erase_block), "positive control: the shared door opens the scope"
 
 
 # ===========================================================================

@@ -25,9 +25,9 @@ import json
 import os
 import re as _re_mod
 import sqlite3
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from mind_mem.admission import AdmissionReceipt, admit_read, admit_read_one
+from mind_mem.admission import admit_read, admit_read_one
 from mind_mem.block_parser import BlockCorruptedError, get_active, parse_file
 from mind_mem.corpus_registry import CORPUS_DIRS, discover_corpus_files
 from mind_mem.mind_ffi import get_mind_dir
@@ -49,6 +49,9 @@ from ._helpers import (
     get_logger,
     metrics,
 )
+
+if TYPE_CHECKING:
+    from mind_mem.erase_door import Erased
 
 
 def _kernel_backend_reporting_enabled() -> bool:
@@ -623,92 +626,21 @@ def _mcp_door_actor() -> str:
     return f"{MCP_STDIO_ACTOR_PREFIX}{name or MCP_UNRESOLVED_USER}"
 
 
-def _delete_from_store(ws: str, block_id: str, backend: str, receipt: AdmissionReceipt) -> str:
-    """Remove *block_id* through the configured block store.
+def _delete_reply(ws: str, block_id: str, filepath: str | None, done: Erased) -> dict[str, Any]:
+    """The reply of a delete scope that closed with no error, and its log line.
 
-    Runs inside the caller's open ``admit_delete`` scope. The store owns
-    both halves of the delete contract —
-    :func:`~mind_mem.admission.require_delete_admission` as its first
-    statement and
-    :meth:`~mind_mem.admission.AdmissionReceipt.record_removal` on
-    success — so this leg neither checks admission nor records the
-    removal itself; doing either here would be a second implementation of
-    the seam.
-
-    Audit bug #5: on a non-Markdown backend (e.g. Postgres) the block of
-    record lives in the store; the local corpus files are empty init
-    templates. Markdown line-splicing would then report "Source file not
-    found" while the block stayed in the store — a delete that reports
-    the ID as wrong and removes nothing.
+    The store owns both halves of the delete contract (admission check, removal record), so this only reads what it
+    reported. A Markdown reply keeps its 5.0.3 keys. A block that was not there is an error, unless this call withheld
+    the derived blocks that an earlier, partial erase left: then the erase is finished, and the reply names them.
     """
-    from mind_mem.block_cas import delete_unchanged, door_read
-
-    try:
-        store = get_block_store(ws)
-        outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
-        removed = bool(outcome.removed)
-        if outcome.refused:
-            raise ValueError(f"block {block_id!r} changed after it was read; nothing was removed, read it again")
-    except Exception as exc:
-        _log.warning("mcp_delete_memory_item_store_failed", block_id=block_id, error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Delete failed on the {backend} block store: {exc}",
-                "block_id": block_id,
-            }
-        )
-    if not removed:
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Block {block_id} not found in the block store.",
-                "block_id": block_id,
-            }
-        )
+    where = {"file": os.path.basename(filepath)} if filepath else {"backend": _backend_name(ws)}
+    if not done.removed and not done.tombstoned:
+        return {"error": f"Block {block_id} not found in {where.get('file') or 'the block store.'}", "block_id": block_id}
     metrics.inc("mcp_delete_memory_item")
-    _log.info("mcp_delete_memory_item", block_id=block_id, backend=backend, admission=receipt.entry_id)
-    return json.dumps(
-        {
-            "_schema_version": MCP_SCHEMA_VERSION,
-            "status": "deleted",
-            "block_id": block_id,
-            "backend": backend,
-            "admission": receipt.entry_id,
-        },
-        indent=2,
-    )
-
-
-def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: AdmissionReceipt) -> str:
-    """Remove *block_id* from the Markdown corpus of record, compare-and-set.
-
-    Runs inside the caller's open ``admit_delete`` scope. Up to 5.0.3 this leg spliced
-    the file itself under its lock, with no expectation: the strict door mode could not see it. It
-    now deletes through the store with :func:`~mind_mem.block_cas.delete_unchanged` and this door's
-    own read, so ``MarkdownBlockStore.delete_block`` checks the digest under the file lock, writes
-    the deletion journal, and reports the removal on *receipt* (``record_removal``). A record another
-    door changed after the read is refused and named. The reply keeps its 5.0.3 keys.
-    """
-    from mind_mem.block_cas import delete_unchanged, door_read
-
-    try:
-        store = get_block_store(ws)
-        outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
-    except Exception as exc:
-        _log.warning("mcp_delete_memory_item_corpus_failed", block_id=block_id, error=str(exc))
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": f"Delete failed: {exc}", "block_id": block_id})
-    if outcome.refused:
-        error = f"Block {block_id} changed after it was read; nothing was removed, read it again"
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id})
-    if not outcome.removed:
-        error = f"Block {block_id} not found in {os.path.basename(filepath)}"
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id})
-    metrics.inc("mcp_delete_memory_item")
-    _log.info("mcp_delete_memory_item", block_id=block_id, file=os.path.basename(filepath), admission=receipt.entry_id)
-    removed = receipt.removals.sole_content or ""  # the record's text, as the store's delete reported it
-    payload = {"status": "deleted", "block_id": block_id, "file": os.path.basename(filepath), "lines_removed": len(removed.split("\n"))}
-    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **payload, "admission": receipt.entry_id}, indent=2)
+    _log.info("mcp_delete_memory_item", block_id=block_id, admission=done.receipt.entry_id, **where)
+    text = done.receipt.removals.sole_content  # the record's text, as the store's delete reported it
+    lines = {"lines_removed": 0 if text is None else len(text.split("\n"))} if filepath else {}
+    return {"status": "deleted", "block_id": block_id, **where, **lines, "admission": done.receipt.entry_id, **done.finished()}
 
 
 @mcp_tool_observe
@@ -731,15 +663,16 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
 
     Both legs now run inside one
     :meth:`~mind_mem.governance_gate.GovernanceGate.admit_delete` scope —
-    a single call site, the same shape ``_handle_delete_memory`` uses —
-    so the authorisation record is written before anything is touched and
-    the removal record when something actually goes. The store leg
-    inherits ``record_removal`` from the store; the Markdown leg reports
-    its own removal, because it is the code that does the removing.
+    :func:`~mind_mem.erase_door.erase_block`, the call that
+    ``_handle_delete_memory`` makes too — so the authorisation record is
+    written before anything is touched and the removal record when
+    something actually goes. The store reports its own removal.
 
-    A refused scope is reported as a refusal, never as a deletion: the
-    block is still there, and telling a caller their content is gone when
-    it is not is the one answer a memory product must never give.
+    A refused scope is reported as a refusal, never as a deletion. An
+    erase that stopped after its first write answers with the key
+    ``erase_incomplete`` (source_removed, tombstoned, still_live), and the
+    same call again finishes it. No reply holds a server path or the text
+    of an error: that goes to the server log.
 
     Backend-aware: the Markdown / encrypted corpus is edited in place
     (line-splice + atomic replace, with a recovery journal); every other
@@ -793,7 +726,7 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
             return json.dumps(
                 {
                     "_schema_version": MCP_SCHEMA_VERSION,
-                    "error": f"Source file not found: {filepath}",
+                    "error": f"Source file not found: {os.path.relpath(filepath, ws).replace(os.sep, '/')}",
                     "block_id": block_id,
                 }
             )
@@ -801,10 +734,12 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
     # Imported here, as ``http_transport._handle_delete_memory`` does:
     # the governance layer is not a dependency of importing the MCP tool
     # module, only of running a delete.
-    from mind_mem.governance_gate import GovernanceBypassError, get_gate
+    from mind_mem.erase_door import REFUSED_ERROR, erase_block, failure_reply
 
     try:
-        with get_gate(ws).admit_delete(
+        done = erase_block(
+            ws,
+            get_block_store(ws),
             block_id,
             rationale=rationale.strip() or DEFAULT_DELETE_RATIONALE,
             # A concrete door identity, never "". Empty used to be passed
@@ -819,25 +754,15 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
             actor=_mcp_door_actor(),
             target_file=os.path.relpath(filepath, ws) if filepath else "",
             metadata={"door": "mcp.delete_memory_item", "backend": backend},
-        ) as receipt:
-            if markdown:
-                # ``filepath`` is not None on this branch — the routing
-                # checks above return before reaching here.
-                return _delete_from_corpus(ws, block_id, str(filepath), receipt)
-            return _delete_from_store(ws, block_id, backend, receipt)
-    except GovernanceBypassError as exc:
-        # The block is still there. Reporting a refused authorisation as
-        # a completed deletion is the fail-open direction, and the gate
-        # exists to make that impossible.
-        _log.error("mcp_delete_memory_item_refused", block_id=block_id, error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": "Delete refused by governance.",
-                "detail": str(exc),
-                "block_id": block_id,
-            }
         )
+    except Exception as exc:
+        # Never a completed deletion, and never the text of the error: it can name a path, a DSN or a stored value.
+        _log.error("mcp_delete_memory_item_failed", block_id=block_id, error=str(exc), cause=str(exc.__cause__ or ""))
+        body = failure_reply(exc, ws)[1]
+        if body["error"] == REFUSED_ERROR:
+            body["error"] = "Delete refused by governance."
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **body, "block_id": block_id})
+    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **_delete_reply(ws, block_id, filepath, done)}, indent=2)
 
 
 @mcp_tool_observe

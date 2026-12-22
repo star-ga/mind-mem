@@ -34,6 +34,13 @@ def _refused(reply: str) -> str:
     return str(body["detail"])
 
 
+def _stopped(reply: str) -> str:
+    """The reason of an erase that stopped after its first tombstone: the reply says the source is still there."""
+    body = json.loads(reply)
+    assert body["erase_incomplete"]["source_removed"] is False, reply
+    return str(body["detail"])
+
+
 def _untouched(root: Path, rows: int) -> None:
     assert status_in(root, ROOT_FILE, S) == "active", "the source was removed"
     assert len(_chain(str(root))) == rows, "a refused erase wrote a chain row"
@@ -77,7 +84,7 @@ def test_a_namespace_that_cannot_be_read_refuses_the_erase(corpus: Path, monkeyp
 
     monkeypatch.setattr(block_parser, "parse_file", broken)
     rows = len(_chain(str(corpus)))
-    assert "agents/bob cannot be read (disk error)" in _refused(erase(corpus))
+    assert "agents/bob cannot be read (OSError, see the server log)" in _refused(erase(corpus))
     monkeypatch.setattr(block_parser, "parse_file", real)
     _untouched(corpus, rows)
 
@@ -107,7 +114,7 @@ def test_a_copy_that_vanished_before_its_tombstone_stops_the_erase(corpus: Path,
 
     real = block_cas.read_for_write
     monkeypatch.setattr(block_cas, "read_for_write", lambda store, bid: (None, "") if bid == NS_EDGE else real(store, bid))
-    assert f"derived block {NS_EDGE} in shared can no longer be read" in _refused(erase(corpus))
+    assert f"derived block {NS_EDGE} in shared can no longer be read" in _stopped(erase(corpus))
     _kept(corpus)
 
 
@@ -122,8 +129,8 @@ def test_a_tombstone_that_cannot_be_written_stops_the_erase(corpus: Path, monkey
         return real(store, block, seen)
 
     monkeypatch.setattr(block_cas, "write_unchanged", failing)
-    detail = _refused(erase(corpus))
-    assert f"derived block {BOB_EDGE} in agents/bob cannot be tombstoned (read-only file system)" in detail, detail
+    detail = _stopped(erase(corpus))
+    assert f"derived block {BOB_EDGE} in agents/bob cannot be tombstoned (OSError, see the server log)" in detail, detail
     _kept(corpus)
 
 

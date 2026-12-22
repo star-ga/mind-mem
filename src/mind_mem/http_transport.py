@@ -1313,7 +1313,7 @@ def _handle_delete_memory(
     row behind it (:func:`~mind_mem.admission.require_delete_admission`).
     The delete is compare-and-set: its expectation is the request's
     ``If-Match`` (the ``etag`` of ``GET /memories``), else this door's own
-    read. A record that does not hold it answers 409 and names the id.
+    read. A record that does not hold it answers 409, names the id, and changes nothing.
 
     Args:
         actor: Identity to attribute the deletion to. The dispatcher
@@ -1325,8 +1325,8 @@ def _handle_delete_memory(
         rationale: Overrides :data:`DEFAULT_DELETE_RATIONALE`.
 
     Returns 403 when governance refuses the scope: the block is still
-    there, which is the fail-closed direction — a refused authorisation
-    must never be reported as a completed deletion.
+    there. An erase that stopped after its first write answers 409 with
+    ``erase_incomplete`` (:mod:`mind_mem.erase_door`).
     """
     if not _valid_block_id(block_id):
         return (400, {"error": "invalid block id"})
@@ -1336,67 +1336,31 @@ def _handle_delete_memory(
         _log.error("delete_memory_unnamed_actor", extra={"block_id": _safe_log(block_id)})
         return (500, {"error": "delete requires a named actor"})
 
-    from .block_cas import delete_unchanged, door_read
-    from .block_store import CorpusEncodingError
-    from .governance_gate import GovernanceBypassError, get_gate
+    from .erase_door import erase_block, failure_reply
     from .storage import get_block_store
 
     try:
-        store = get_block_store(workspace)
-    except Exception as exc:
-        _log.error(
-            "delete_memory_store_init_failed",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (500, {"error": "internal block store error"})
-
-    admission_id = ""
-    try:
-        gate = get_gate(workspace)
-        with gate.admit_delete(
+        done = erase_block(
+            workspace,
+            get_block_store(workspace),
             block_id,
+            expected=(_IF_MATCH.get() or "").strip().strip('"') or None,
             rationale=rationale or DEFAULT_DELETE_RATIONALE,
             actor=actor,
             metadata=_request_audit_metadata(),
-        ) as receipt:
-            admission_id = receipt.entry_id
-            seen = (_IF_MATCH.get() or "").strip().strip('"') or door_read(store, block_id)
-            outcome = delete_unchanged(store, {block_id: seen})  # removes only what the client or this door read
-        if outcome.refused:
-            return (409, {"error": "block changed after it was read; nothing was removed, read it again", "id": block_id})
-        removed = bool(outcome.removed)
+        )
     except (FileNotFoundError, KeyError):
         return (404, {"error": "block not found", "id": block_id})
-    except CorpusEncodingError as exc:
-        # Anticipated and answered by name: a decode error used to fall through to the generic 500 below
-        # (a Windows fixture wrote an em dash through the locale codepage, and `delete_block` scans the corpus).
-        _log.error(
-            "delete_memory_corpus_encoding",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id), "file": _safe_log(exc.path)},
-        )
-        return _corpus_encoding_response(exc, workspace, id=block_id)
-    except GovernanceBypassError as exc:
-        # The block is still there. Reporting this as anything but a
-        # refusal would tell a caller their content is gone when it is
-        # not, which is the one answer a memory product must never give.
-        _log.error(
-            "delete_memory_refused",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (403, {"error": "delete refused by governance", "id": block_id})
     except Exception as exc:
-        # ``exc_info`` on purpose: the one branch that answers 500 for a reason not anticipated; the stdlib
-        # formatter drops ``extra``. The traceback goes to the server log only; the body names nothing.
-        _log.error(
-            "delete_memory_failed",
-            exc_info=True,
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (500, {"error": "internal block store error"})
+        # The text and the traceback go to the server log only; the stdlib formatter drops ``extra``, so ``exc_info``.
+        status, body = failure_reply(exc, workspace)
+        fault = {"error": _safe_log(exc, max_len=2000), "block_id": _safe_log(block_id), "status": status}
+        _log.error("delete_memory_failed", exc_info=status == 500, extra=fault)
+        return (status, {**body, "id": block_id})
 
-    if not removed:
+    if not done.removed and not done.tombstoned:
         return (404, {"error": "block not found", "id": block_id})
-    return (200, {"ok": True, "id": block_id, "admission": admission_id})
+    return (200, {"ok": True, "id": block_id, "admission": done.receipt.entry_id, **done.finished()})
 
 
 def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_CALL_ACTOR) -> tuple[int, dict[str, Any]]:
@@ -1470,9 +1434,11 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             },
         )
 
+    from .admission import AdmissionReceipt
     from .block_cas import delete_unchanged, door_read
     from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
+    from .erase_door import REFUSED_ERROR, EraseRequest, batch_failure
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
 
@@ -1499,12 +1465,12 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         return (200, empty)
 
     batch_id = _clear_batch_id(block_ids)
-    deleted = 0
-    removed_ids: list[str] = []
-    admission_id = ""
     #: block id -> the CorpusEncodingError that stopped its removal.
-    undecodable: dict[str, Exception] = {}
+    undecodable: dict[str, CorpusEncodingError] = {}
     refused: list[str] = []
+    failed: list[str] = []
+    request = EraseRequest(store)  # each digest is read right before its removal, so none is expected here
+    receipt: AdmissionReceipt | None = None
     try:
         gate = get_gate(workspace)
         with gate.admit_delete_batch(
@@ -1513,26 +1479,18 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             rationale=rationale,
             actor=actor,
             metadata=_request_audit_metadata(),
+            request=request,
         ) as receipt:
-            admission_id = receipt.entry_id
             # deferred: O(n²) on one Markdown file (each delete rewrites it; 800 blocks 1.43 s); upgrade path in block_cas.delete_unchanged.
             for bid in block_ids:
                 try:  # compare-and-set: a record changed after this read is refused and named, never removed
-                    outcome = delete_unchanged(store, {bid: door_read(store, bid)})
-                    deleted += len(outcome.removed)
-                    removed_ids.extend(outcome.removed)
-                    refused.extend(outcome.refused)
-                except GovernanceBypassError:
+                    refused.extend(delete_unchanged(store, {bid: door_read(store, bid)}).refused)
+                except (GovernanceBypassError, WriteVerificationError):
                     # Never swallowed. A store refusing a block this
                     # scope was supposed to cover means the receipt and
-                    # the loop disagree about what was authorised, which
-                    # is exactly the failure the scope exists to catch.
+                    # the loop disagree about what was authorised, and a
+                    # delete the read-back does not show is not a purge.
                     raise
-                except WriteVerificationError as verify_exc:
-                    # Never skipped: a delete the store reported and the read-back does not show is not a purge.
-                    raise WriteVerificationError(
-                        f"{verify_exc}; removed by this clear before it stopped: {removed_ids or 'none'}"
-                    ) from verify_exc
                 except CorpusEncodingError as enc_exc:
                     # NOT a debug-level skip. The block may be sitting in
                     # the very file that could not be decoded, so counting
@@ -1547,22 +1505,21 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                     )
                     continue
                 except Exception as block_exc:
-                    # One bad block must not abort the wipe; recorded at debug for the operator.
-                    _log.debug(
+                    # One bad block must not abort the wipe; it is named in the reply.
+                    failed.append(bid)
+                    _log.warning(
                         "clear_block_skip",
                         extra={"block_id": _safe_log(bid), "error": _safe_log(block_exc)},
                     )
                     continue
-    except GovernanceBypassError as exc:
-        _log.error("clear_refused", extra={"error": _safe_log(exc)})
-        return (403, {"error": "clear refused by governance"})
-    except WriteVerificationError as exc:
-        _log.error("clear_verification_failed", extra={"error": _safe_log(exc), "removed": len(removed_ids)})
-        return (500, {"error": f"clear stopped: {exc}", "removed": removed_ids})
     except Exception as exc:
-        _log.error("clear_failed", extra={"error": str(exc)})
-        return (500, {"error": "internal block store error"})
+        _log.error("clear_failed", exc_info=True, extra={"error": _safe_log(exc, max_len=2000)})
+        status, body = batch_failure(exc, request, receipt, workspace)
+        if body["error"] == REFUSED_ERROR:
+            body["error"] = "clear refused by governance"
+        return (status, body)
 
+    deleted = len(receipt.removals)
     _log.warning(
         "workspace_cleared",
         extra={
@@ -1571,16 +1528,20 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             "rationale": _safe_log(rationale, max_len=120),
         },
     )
-    out: dict[str, Any] = {"ok": not (undecodable or refused), "deleted": deleted, "rationale": rationale, "admission": admission_id}
+    kept = bool(undecodable or refused or failed)
+    out: dict[str, Any] = {"ok": not kept, "deleted": deleted, "rationale": rationale, "admission": receipt.entry_id}
     if refused:
         out["refused"] = sorted(refused)  # changed after the clear read them: kept, named
+    if failed:
+        out["failed"] = sorted(failed)  # an error stopped the removal: kept, named; the server log holds the cause
     if unidentified:
         out["unreachable"] = unidentified
     if undecodable:
         out["undecodable"] = [
-            {"id": bid, "file": os.path.basename(getattr(exc, "path", "")), "detail": getattr(exc, "reason", str(exc))}
-            for bid, exc in sorted(undecodable.items())
+            {"id": bid, "file": os.path.basename(exc.path), "detail": exc.reason} for bid, exc in sorted(undecodable.items())
         ]
+    if kept and request.tombstoned():  # derived blocks are withheld while a source stays: a partial erase
+        return (409, {**batch_failure(None, request, receipt, workspace)[1], **out})
     return (200, out)
 
 

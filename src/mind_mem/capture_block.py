@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .block_provenance import PROVENANCE_FIELDS, clean_provenance_value
-from .derivation_closure import DERIVED_FROM_FIELD, current_derivation
+from .derivation_closure import DERIVED_FROM_FIELD, as_sources, current_derivation
 from .enums import INITIAL_STATUS, IngestTier
 
 
@@ -110,7 +110,7 @@ def _signal_block(sig: dict, sig_id: str, date_str: str) -> dict[str, Any]:
         if prov_clean:
             block[prov_field] = prov_clean
 
-    sources = tuple(dict.fromkeys((*current_derivation(), *(str(item) for item in sig.get("derived_from") or ()))))
+    sources = as_sources((*current_derivation(), *as_sources(sig.get("derived_from") or ())))
     if sources:  # a derivation producer is landing this signal: it names every source, in the governed write itself
         block[DERIVED_FROM_FIELD] = ", ".join(sources)
 

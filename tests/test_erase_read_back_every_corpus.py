@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from test_erase_namespaced_corpora import corpus  # noqa: F401
@@ -58,9 +59,9 @@ def _take_the_copy_check_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(derivation_corpora, "unwritable", lambda *_args: None)
 
 
-def _erase(root: Path, source: str) -> dict[str, str]:
+def _erase(root: Path, source: str) -> dict[str, Any]:
     assert _status(root, source) == "active", "positive control: the source is there before the erase"
-    body: dict[str, str] = json.loads(erase(root, source))
+    body: dict[str, Any] = json.loads(erase(root, source))
     return body
 
 
@@ -75,7 +76,7 @@ def test_the_read_back_reads_the_corpus_of_a_twin_next_to_written_corpora(
     touched = {copy.corpus.namespace or "root" for held in plan_delete(str(corpus), {S}).copies.values() for copy in held}
     assert len(touched) > 1 and held_in in touched, f"positive control: the erase touches more corpora than the twin's ({touched})"
     body = _erase(corpus, S)
-    assert body.get("error") == REFUSED and f"{TWIN} keep a live copy" in body.get("detail", ""), body
+    assert TWIN in body["erase_incomplete"]["still_live"] and f"{TWIN} keep a live copy" in body.get("detail", ""), body
     assert _status(corpus, S) == "active", f"the source went although the twin in {held_in} stays live"
 
 
@@ -105,5 +106,5 @@ def test_the_read_back_reads_a_namespace_twin_behind_a_root_copy(corpus: Path, m
     assert sorted(plan.reached) == [TWIN], "positive control: the twin is the only reached id"
     assert [copy.corpus.namespace for copy in plan.copies[TWIN]] == ["", "shared", "shared"], "positive control: root copy first"
     body = _erase(corpus, LONE)
-    assert body.get("error") == REFUSED and f"{TWIN} keep a live copy" in body.get("detail", ""), body
+    assert body["erase_incomplete"]["still_live"] == [TWIN] and f"{TWIN} keep a live copy" in body.get("detail", ""), body
     assert _status(corpus, LONE) == "active", "the source went although the shared twin stays live"

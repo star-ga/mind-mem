@@ -107,9 +107,11 @@ def _rows(store: Any) -> list[dict[str, Any]]:
         part._schema_ready = True  # this plan owns the instance: no other caller reads it
     try:
         return get_all_current(store, active_only=False)
-    except BlockStoreError:
+    except BaseException as exc:
         for part in fresh:
-            part._schema_ready = False
+            part._schema_ready = False  # whatever stopped this read, a later read of the instance runs its bootstrap
+        if not isinstance(exc, BlockStoreError):
+            raise
         return get_all_current(store, active_only=False)
 
 
@@ -133,7 +135,7 @@ def corpus_copies(cs: Iterable[Corpus]) -> tuple[list[dict[str, Any]], dict[str,
                     if block_id := str(block.get("_id") or ""):
                         copies.setdefault(block_id, []).append(Copy(corpus, path, block.get("Status")))
         except (OSError, UnicodeDecodeError, ValueError, BlockStoreError) as exc:
-            raise ClosureRefused(f"refusing the erase: {corpus.label} cannot be read ({exc}), so its closure is unknown") from exc
+            raise ClosureRefused(f"refusing the erase: {corpus.label} cannot be read", ", so its closure is unknown", exc) from exc
     return blocks, copies
 
 
