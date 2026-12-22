@@ -1280,7 +1280,7 @@ def _log_delete_fault(event: str, exc: Exception, workspace: str, *, level: int 
 
     The stdlib formatter drops ``extra``, so the cause is in the *trace* too: the frames of *exc* with the redacted texts.
     """
-    from .erase_door import logged_cause, logged_trace
+    from .erase_log import logged_cause, logged_trace
 
     cause = {key: _safe_log(text, max_len=2000) for key, text in logged_cause(exc, workspace).items()}
     _log.log(level, event, exc_info=logged_trace(exc, workspace) if trace else None, extra={**cause, **fields})

@@ -655,7 +655,8 @@ def _delete_failed(ws: str, block_id: str, filepath: str | None, exc: Exception,
 
     A refusal of the gate and an unexpected error have a fixed key and a ``message``. The local log holds the cause.
     """
-    from mind_mem.erase_door import INTERNAL_ERROR, REFUSED_ERROR, AbsentBlockError, failure_reply, logged_cause
+    from mind_mem.erase_door import INTERNAL_ERROR, REFUSED_ERROR, AbsentBlockError, failure_reply
+    from mind_mem.erase_log import logged_cause
 
     where = "markdown corpus" if filepath else f"{_backend_name(ws)} block store"
     event, body = "mcp_delete_memory_item_failed", failure_reply(exc, ws, request)[1]

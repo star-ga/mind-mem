@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import sqlite3
 
-__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "prune_co_retrieval", "record_kind"]
+__all__ = ["KINDS_TABLE", "edges_have_kinds", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind"]
 
 #: The table of every explicit ``(mem1_id, mem2_id, kind)`` lineage edge.
 KINDS_TABLE = "lineage_kinds"
@@ -45,9 +45,6 @@ _NEIGHBOURS = {
         "UNION ALL SELECT mem1_id FROM lineage_kinds WHERE mem2_id = ? AND kind = ?"
     ),
 }
-#: The retention prune of ``co_retrieval``: with a ``kind`` column only co-occurrence rows go (typed edges stay).
-_PRUNE = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')"
-_PRUNE_UNTYPED = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days') AND kind = 'cooccurrence'"
 
 
 def _has_table(conn: sqlite3.Connection) -> bool:
@@ -86,7 +83,6 @@ def kind_neighbours(conn: sqlite3.Connection, block_id: str, kind: str) -> list[
     return [(other, kind) for other in seen]
 
 
-def prune_co_retrieval(conn: sqlite3.Connection) -> None:
-    """Remove the ``co_retrieval`` rows past their retention; a typed edge stays. The caller holds the write and commits."""
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")}
-    conn.execute(_PRUNE_UNTYPED if "kind" in columns else _PRUNE)
+def edges_have_kinds(conn: sqlite3.Connection) -> bool:
+    """True when ``co_retrieval`` has its ``kind`` column: the retention prune then takes co-occurrence rows only."""
+    return any(row[1] == "kind" for row in conn.execute("PRAGMA table_info(co_retrieval)"))

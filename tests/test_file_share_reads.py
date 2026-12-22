@@ -28,6 +28,7 @@ from mind_mem import (
     block_store,
     block_store_encrypted,
     category_distiller,
+    derivation_closure,
     encryption,
     extraction_feedback,
     hash_chain_v2,
@@ -92,6 +93,12 @@ def _r_manifest_print(ws):
         return isinstance(json.loads(out.getvalue()), dict)
 
     return os.path.join(ws, "categories", "_manifest.json"), printed
+
+
+def _r_closure_ceiling(ws):
+    path = os.path.join(ws, "mind-mem.json")
+    _put(path, {"derivation_closure": {"max_closure": 7}})
+    return path, lambda: derivation_closure.closure_ceiling(ws) == 7
 
 
 def _r_chain_seal(ws):

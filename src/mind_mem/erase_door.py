@@ -16,7 +16,7 @@ that only a namespace holds is not found (:class:`AbsentBlockError`), and that c
 
 **Replies.** :func:`failure_reply` gives every door the same words. A reply holds block ids, namespace names, file
 names relative to the workspace and error class names. The text of an error goes to the local log only, through
-:func:`logged_cause` and :func:`logged_trace`: secrets replaced, paths relative to the workspace.
+:mod:`mind_mem.erase_log`.
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING, Any, Final
 from .admission import GovernanceBypassError
 from .derivation_closure import ERASE, ClosureRefused, ErasePlan, derivation_closure, is_tombstoned
 from .derivation_sources import workspace_path
+from .erase_log import logged_cause
 from .observability import get_logger
-from .path_redact import redacted_cause
 
 if TYPE_CHECKING:
     from .admission import AdmissionReceipt
@@ -138,31 +138,6 @@ def public_reason(exc: BaseException, workspace: str) -> str:
 def error_class(exc: BaseException) -> str:
     """*exc* as a reply may name it: its text can hold a server path, a DSN or a stored value, and stays in the log."""
     return f"{type(exc).__name__}, see the server log"
-
-
-def _chain(exc: BaseException) -> list[BaseException]:
-    """*exc*, then each error it was raised from or that was being handled, as Python's own traceback follows them."""
-    chain = [exc]
-    while (before := chain[-1].__cause__ or (None if chain[-1].__suppress_context__ else chain[-1].__context__)) is not None:
-        if any(before is seen for seen in chain):
-            break
-        chain.append(before)
-    return chain
-
-
-def logged_cause(exc: BaseException, workspace: str) -> dict[str, str]:
-    """The log fields of *exc*: its own text and, as ``cause``, the texts of the errors behind it."""
-    first, *rest = (redacted_cause(one, workspace) for one in _chain(exc))
-    return {"error": first, "cause": " <- ".join(rest)}
-
-
-def logged_trace(exc: BaseException, workspace: str) -> BaseException:
-    """*exc* and its chain for ``exc_info``: the same frames, with the redacted text in place of each error's own."""
-    twin: BaseException | None = None
-    for one in reversed(_chain(exc)):
-        shown = RuntimeError(redacted_cause(one, workspace)).with_traceback(one.__traceback__)
-        shown.__cause__, twin = twin, shown
-    return twin or exc
 
 
 def _file_name(path: str, workspace: str) -> str:
@@ -388,8 +363,6 @@ __all__ = [
     "erase_block",
     "error_class",
     "failure_reply",
-    "logged_cause",
-    "logged_trace",
     "public_reason",
     "removals_of",
 ]

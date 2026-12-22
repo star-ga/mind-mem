@@ -132,12 +132,13 @@ from .audit_context import current_agent
 from .derivation_closure import ErasePlan, late_derivations, plan_delete, tombstone_closure
 from .enums import INITIAL_STATUS, IngestTier, mints_servable
 from .erase_door import EraseRequest
+from .erase_log import logged_text
 from .evidence_objects import EvidenceAction, EvidenceChain, EvidenceObject
 from .file_share import read_text
 from .hash_chain_v2 import HashChainV2, HashEntry
 from .merkle_tree import MerkleTree
 from .observability import get_logger
-from .path_redact import config_value, redacted_cause
+from .path_redact import config_value
 from .spec_binding import SpecBindingManager, armed_on_record, record_arming
 
 __all__ = [
@@ -1499,8 +1500,8 @@ class GovernanceGate:
             try:
                 tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)
             except Exception as late:  # never mask the original failure
-                cause = redacted_cause(late, self._ws)
-                _log.error("governance_gate.late_tombstones_failed_after_error", block_id=subject_id, removed=removed, error=cause)
+                why = "governance_gate.late_tombstones_failed_after_error"
+                _log.error(why, block_id=subject_id, removed=removed, error=logged_text(late, self._ws))
             raise
         try:
             tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)  # a producer that raced the scope

@@ -120,9 +120,9 @@ def planted(root: str) -> OSError:
 
 def logged(error: BaseException, root: str) -> str:
     """*error* as a log line of a delete door may hold it: no secret, and no folder of the server."""
-    from mind_mem.path_redact import redacted_cause
+    from mind_mem.erase_log import logged_text
 
-    text = redacted_cause(error, root)
+    text = logged_text(error, root)
     assert type(error).__name__ in text and CANARY not in text and root not in text
     return text
 
