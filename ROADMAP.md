@@ -7762,3 +7762,9 @@ Acceptance: cross-SDK semantic and byte compatibility for supported formats, bou
 Status: Proposed; implementation and validation pending. Documentation only; no change to the current language, package surface, or release claims.
 
 Extend the existing deferred versioned memory consolidation study and LLM-backed operation tests. Temporary inference activations/cache revisions are not durable facts, source provenance or authorization. Only independently admitted, source-linked versioned records may enter durable memory; maintain explicit uncertainty, exact authorized retrieval fallback, retention/deletion propagation and tenant isolation. Test context disambiguation, contradictory observations/correction, stale summaries and derived-index resurrection after cancel/delete. Generic public fixtures only; no new model runtime dependencies or persistent raw neural state. Compare recall quality and total cost under existing benchmarks; no result or implementation claimed.
+
+## Execution continuity across interruptions (2026-12-21)
+
+Status: BACKLOG / NOT_RUN. Proposed P0 research only. Existing priorities and release gates remain unchanged.
+
+Extend existing snapshot, deletion and replay checks. Bind the resume cursor to tenant, execution ID, snapshot version and committed log position. Restore into isolation, apply current permissions and deletion markers, then rebuild derived indexes only from eligible records. Test cancellation, revocation and deletion while disconnected, reordered writes and duplicate delivery. Require zero resurrected records and compare recovered state with a clean replay at the same cutoff. Keep external action authorization outside memory.
