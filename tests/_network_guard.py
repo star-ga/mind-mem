@@ -86,12 +86,14 @@ def _wrap_connect_ex(real: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def _own_names() -> frozenset[str]:
-    names = {socket.gethostname().lower()}
-    try:
-        names.add(socket.getfqdn().lower())
-    except OSError:  # pragma: no cover - a host without a resolvable name
-        pass
-    return frozenset(names)
+    """This machine's host name, whole and short, and its ``.local`` form.
+
+    ``socket.getfqdn`` is not asked: it is a reverse lookup on the network, and
+    on a macOS runner it can hold the start of every run for a long time.
+    """
+    name = socket.gethostname().lower().rstrip(".")
+    short = name.split(".", 1)[0]
+    return frozenset({name, short, f"{short}.local"})
 
 
 def _wrap_lookup(real: Callable[..., Any], own: frozenset[str]) -> Callable[..., Any]:

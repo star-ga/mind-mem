@@ -40,6 +40,8 @@ def _run(tmp_path: Path, body: str) -> subprocess.CompletedProcess[str]:
     root = tmp_path / "root"
     root.mkdir()
     shutil.copy(ROOT / "conftest.py", root / "conftest.py")
+    (root / "tests").mkdir()
+    shutil.copy(ROOT / "tests" / "_network_guard.py", root / "tests" / "_network_guard.py")  # the plugin that conftest.py loads
     (root / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
     (root / "test_planted.py").write_text(body, encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(SRC)}

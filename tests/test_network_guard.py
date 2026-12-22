@@ -14,14 +14,16 @@ import sys
 from pathlib import Path
 
 import pytest
-from _network_guard import is_local
+from _network_guard import _own_names, is_local
 
 TESTS = Path(__file__).resolve().parent
 
 
 def _inner(tmp_path: Path, body: str) -> tuple[int, str]:
     (tmp_path / "test_inner.py").write_text("import errno, os, socket\nimport pytest\n\n" + body, encoding="utf-8")
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")  # not os.devnull: pytest then works on the /dev folder
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(TESTS), os.environ.get("PYTHONPATH", "")]), "HTTPS_PROXY": "http://127.0.0.1:9"}
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"  # the child needs the guard only, not each installed plugin
     done = subprocess.run(
         [
             sys.executable,
@@ -35,7 +37,7 @@ def _inner(tmp_path: Path, body: str) -> tuple[int, str]:
             "--rootdir",
             str(tmp_path),
             "-c",
-            os.devnull,
+            str(tmp_path / "pytest.ini"),
             str(tmp_path),
         ],
         cwd=tmp_path,
@@ -44,6 +46,7 @@ def _inner(tmp_path: Path, body: str) -> tuple[int, str]:
         text=True,
         encoding="utf-8",
         check=False,
+        timeout=100,
     )
     return done.returncode, done.stdout + done.stderr
 
@@ -97,10 +100,13 @@ def test_a_local_connection_and_a_setup_connection_are_judged(tmp_path: Path) ->
     assert "test_in_setup opened a connection to an address that is not local in setup" in out
 
 
-def test_a_teardown_connection_and_a_collection_connection_are_judged(tmp_path: Path) -> None:
+def test_a_teardown_connection_is_judged(tmp_path: Path) -> None:
     body = "@pytest.fixture\ndef leave():\n    yield\n    socket.create_connection(('192.0.2.1', 9), timeout=1)\n\n\n"
     code, out = _inner(tmp_path, body + "def test_in_teardown(leave):\n    pass\n")
     assert code == 1 and "test_in_teardown opened a connection to an address that is not local in teardown" in out
+
+
+def test_a_collection_connection_is_judged(tmp_path: Path) -> None:
     at_import = "try:\n    socket.create_connection(('192.0.2.1', 9), timeout=1)\nexcept OSError:\n    pass\n\n\n"
     code, out = _inner(tmp_path, at_import + "def test_nothing():\n    pass\n")
     assert code != 0 and "test_inner.py opened a connection to an address that is not local at collection" in out
@@ -116,6 +122,7 @@ def test_sendmsg_and_gethostbyname_ex_are_refused_too(tmp_path: Path) -> None:
     assert not hasattr(socket.socket, "sendmsg") or "test_sendmsg opened" in out
 
 
+@pytest.mark.timeout(300)  # the child imports the model library, which is slow on a small runner
 @pytest.mark.parametrize("required", [False, True])
 def test_the_embedding_probe_skips_without_its_model_unless_the_job_requires_it(tmp_path: Path, required: bool) -> None:
     root = TESTS.parent
@@ -159,3 +166,12 @@ def test_this_run_has_the_guard() -> None:
     import _network_guard
 
     _network_guard._tried.clear()  # this cell tried on purpose: the run itself must not fail it
+
+
+def test_the_guard_starts_without_a_reverse_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: object) -> str:
+        raise AssertionError("getfqdn is a lookup on the network")
+
+    monkeypatch.setattr(socket, "getfqdn", refuse)
+    monkeypatch.setattr(socket, "gethostname", lambda: "Runner-1.example.org")
+    assert _own_names() == {"runner-1.example.org", "runner-1", "runner-1.local"}
