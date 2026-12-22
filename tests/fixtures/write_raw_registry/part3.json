@@ -14,7 +14,7 @@
   "count": 1,
   "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
  },
- "src/mind_mem/mm_cli.py::config_set::os.replace": {
+ "src/mind_mem/mm_cli.py::config_set::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
@@ -24,7 +24,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/model_gate.py::_atomic_write_json::os.replace": {
+ "src/mind_mem/model_gate.py::_atomic_write_json::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -59,7 +59,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/online_trainer.py::_write_cursor::os.replace": {
+ "src/mind_mem/online_trainer.py::_write_cursor::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -94,7 +94,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/recall_vector.py::VectorBackend._index_sqlite_vec::os.replace": {
+ "src/mind_mem/recall_vector.py::VectorBackend._index_sqlite_vec::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -184,7 +184,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/self_update.py::_write_state::os.replace": {
+ "src/mind_mem/self_update.py::_write_state::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -249,7 +249,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/spec_binding.py::SpecBindingManager._persist::os.replace": {
+ "src/mind_mem/spec_binding.py::SpecBindingManager._persist::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -284,7 +284,7 @@
   "count": 1,
   "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
  },
- "src/mind_mem/undo_journal.py::mark_sealed::os.replace": {
+ "src/mind_mem/undo_journal.py::mark_sealed::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
@@ -319,7 +319,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/usage_meter.py::_write_ledger::os.replace": {
+ "src/mind_mem/usage_meter.py::_write_ledger::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -339,7 +339,7 @@
   "count": 1,
   "reason": "rewrites a WAL entry file under .mind-mem-wal"
  },
- "src/mind_mem/wal_legacy.py::_rewrite::os.replace": {
+ "src/mind_mem/wal_legacy.py::_rewrite::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "rewrites a WAL entry file under .mind-mem-wal"

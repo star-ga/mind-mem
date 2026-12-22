@@ -30,6 +30,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from mind_mem.error_codes import ErrorCode
+from mind_mem.path_redact import public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
 from mind_mem.recall import recall as recall_engine
 from mind_mem.recall_abstention import abstention_requested, assess, resolve_policy, validate_intended_use
@@ -43,6 +44,7 @@ from mind_mem.sqlite_index import query_index as fts_query
 from ..infra.config import QUERY_TIMEOUT_SECONDS, _get_limits, _load_config
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import (
     _context_budget_enabled,
@@ -201,6 +203,11 @@ def _anticipation_envelope(
     return json.dumps(envelope, indent=2, default=str)
 
 
+def _unproven_record(reason: str) -> dict[str, Any]:
+    """The dependency-free marker of a run that no ledger row proves."""
+    return {"served_seq": None, "served_row_hash": None, "served_proof": "unproven", "ledger_error": reason}
+
+
 def _record_anticipation_run(
     raw_json: str,
     ws: str,
@@ -279,12 +286,7 @@ def _record_anticipation_run(
         # Match the shared unproven wire shape without importing the module
         # whose failure may have brought us here. Replace, never merge, any
         # carried receipt so a failed fresh record cannot retain old credit.
-        envelope["serving_receipt"] = {
-            "served_seq": None,
-            "served_row_hash": None,
-            "served_proof": "unproven",
-            "ledger_error": f"anticipation receipt failed: {type(exc).__name__}: {exc}",
-        }
+        envelope["serving_receipt"] = _unproven_record(f"anticipation receipt failed: {public_cause(exc)}")
         return json.dumps(envelope, indent=2, default=str)
 
 
@@ -945,12 +947,7 @@ def _apply_attestation(
         # This marker is intentionally dependency-free: the ledger module is
         # the dependency most likely to be unavailable on this failure path.
         # Remove any carried proof before publishing the unproven result.
-        envelope["attestation"] = {
-            "served_seq": None,
-            "served_row_hash": None,
-            "served_proof": "unproven",
-            "ledger_error": f"attestation derivation failed: {type(exc).__name__}: {exc}",
-        }
+        envelope["attestation"] = _unproven_record(f"attestation derivation failed: {public_cause(exc)}")
         return json.dumps(envelope, indent=2, default=str)
 
 
@@ -1732,7 +1729,7 @@ def recall_with_axis(
             },
         )
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("recall_with_axis_refused", exc)})
 
     envelope = {
         "query": query,

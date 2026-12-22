@@ -14,7 +14,7 @@
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
  },
- "src/mind_mem/encryption.py::_write_key_material::os.replace": {
+ "src/mind_mem/encryption.py::_write_key_material::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "key material, salt and directory fsync of the key folder"
@@ -69,7 +69,7 @@
   "count": 2,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/extraction_feedback.py::ExtractionFeedback._quarantine::os.replace": {
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._quarantine::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -79,7 +79,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::os.replace": {
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -94,7 +94,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/federation_connect.py::_write_config::os.replace": {
+ "src/mind_mem/federation_connect.py::_write_config::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -159,7 +159,7 @@
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"
  },
- "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.advance::os.replace": {
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.advance::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"
@@ -234,7 +234,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/llm_noise_profile.py::LLMNoiseProfiler.save::os.replace": {
+ "src/mind_mem/llm_noise_profile.py::LLMNoiseProfiler.save::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -279,7 +279,7 @@
   "count": 1,
   "reason": "derived MEMORY index file"
  },
- "src/mind_mem/memory_index.py::_write_if_changed::os.replace": {
+ "src/mind_mem/memory_index.py::_write_if_changed::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "derived MEMORY index file"

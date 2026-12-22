@@ -22,6 +22,7 @@ import os
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import failed
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, _workspace_view_denied, get_logger, metrics
 
@@ -230,17 +231,8 @@ def verify_chain() -> str:
 
         report = verify_workspace(ws)
     except Exception as exc:
-        _log.warning("verify_chain_failed", error=str(exc))
-        return _without_host_paths(
-            json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "error": f"Chain verification failed: {exc}",
-                },
-                indent=2,
-            ),
-            ws,
-        )
+        error = failed("verify_chain_failed", "Chain verification failed", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error}, indent=2)
 
     # ``get`` defaults to False, not True: a ledger the verifier did not
     # produce a row for must not be counted as verified. The row is
@@ -332,14 +324,8 @@ def list_evidence(
         records = records[-limit:] if len(records) > limit else records
 
     except Exception as exc:
-        _log.warning("list_evidence_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Evidence listing failed: {exc}",
-            },
-            indent=2,
-        )
+        error = failed("list_evidence_failed", "Evidence listing failed", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error}, indent=2)
 
     metrics.inc("mcp_list_evidence")
     _log.info("mcp_list_evidence", block_id=block_id, action=action, count=len(records))
@@ -428,8 +414,7 @@ def anchor_root(chain: str = "local", tx_hash: str = "", block_height: int = 0) 
             tx_hash=tx_hash.strip() or None,
         )
     except Exception as exc:
-        _log.warning("anchor_root_failed", error=str(exc))
-        return json.dumps({"ok": False, "error": f"anchor failed: {exc}"})
+        return json.dumps({"ok": False, "error": failed("anchor_root_failed", "anchor failed", exc)})
 
     metrics.inc("mcp_anchor_root")
     _log.info("mcp_anchor_root", root=tree.root_hash, chain=chain, status=entry.status)
@@ -476,8 +461,7 @@ def anchor_history(limit: int = 20) -> str:
         problems = history.problems()
         latest = history.latest()
     except Exception as exc:
-        _log.warning("anchor_history_failed", error=str(exc))
-        return json.dumps({"ok": False, "error": f"anchor history unreadable: {exc}"})
+        return json.dumps({"ok": False, "error": failed("anchor_history_failed", "anchor history unreadable", exc)})
 
     metrics.inc("mcp_anchor_history")
     return json.dumps(

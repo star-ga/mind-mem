@@ -24,6 +24,7 @@ import os
 from ...audit_context import current_agent
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _workspace
 
 #: Actor recorded on a decrypt audit record.
@@ -119,9 +120,9 @@ def _safe_vault_path(ws: str, candidate: str) -> str:
     rejected (the link itself remains a TOCTOU primitive).
     """
     if not isinstance(candidate, str) or not candidate:
-        raise ValueError("path rejected: empty or non-string candidate")
+        raise ValueError("empty or non-string candidate")
     if "\x00" in candidate:
-        raise ValueError("path rejected: NUL byte in candidate")
+        raise ValueError("NUL byte in candidate")
 
     ws_abs = os.path.realpath(ws)
     # We do NOT realpath the candidate first — realpath silently
@@ -147,7 +148,7 @@ def _safe_vault_path(ws: str, candidate: str) -> str:
             # FileNotFoundError path can produce its specific error.
             break
         if os.path.islink(cursor):
-            raise ValueError(f"path rejected: symlink in path component {cursor!r} (audit S-10 — symlinks defeat TOCTOU guard)")
+            raise ValueError(f"symlink in a component of {candidate!r} (audit S-10 — symlinks defeat TOCTOU guard)")
 
     # Only now is it safe to resolve. abs_candidate has no symlink
     # components, so realpath collapses only "." / ".." which is fine.
@@ -159,7 +160,7 @@ def _safe_vault_path(ws: str, candidate: str) -> str:
     if common != ws_abs:
         raise ValueError(f"path escapes workspace: {candidate}")
     if not os.path.isfile(resolved):
-        raise FileNotFoundError(resolved)
+        raise FileNotFoundError(f"no such file: {candidate}")
     return resolved
 
 
@@ -190,14 +191,14 @@ def encrypt_file(file_path: str) -> str:
     ws = _workspace()
     try:
         safe_path = _safe_vault_path(ws, file_path)
-    except Exception as exc:
+    except (FileNotFoundError, ValueError) as exc:  # the text names the caller's own spelling of the path only
         return json.dumps({"error": f"path rejected: {exc}"})
     try:
         from mind_mem.encryption import EncryptionManager
 
         EncryptionManager(ws, passphrase).encrypt_file(safe_path)
     except Exception as exc:
-        return json.dumps({"error": f"encrypt failed: {exc}"})
+        return json.dumps({"error": f"encrypt failed: {caller_text('encrypt_file_failed', exc)}"})
     return json.dumps(
         {
             "_schema_version": MCP_SCHEMA_VERSION,
@@ -232,14 +233,14 @@ def decrypt_file(file_path: str) -> str:
     ws = _workspace()
     try:
         safe_path = _safe_vault_path(ws, file_path)
-    except Exception as exc:
+    except (FileNotFoundError, ValueError) as exc:  # the text names the caller's own spelling of the path only
         return json.dumps({"error": f"path rejected: {exc}"})
     try:
         from mind_mem.encryption import EncryptionManager
 
         plaintext = EncryptionManager(ws, passphrase).decrypt_file(safe_path)
     except Exception as exc:
-        return json.dumps({"error": f"decrypt failed: {exc}"})
+        return json.dumps({"error": f"decrypt failed: {caller_text('decrypt_file_failed', exc)}"})
     # Append forensic audit record (N-08, roadmap v4.0.15). Mode is
     # ``read`` because ``decrypt_file`` returns plaintext without
     # mutating the on-disk ciphertext.

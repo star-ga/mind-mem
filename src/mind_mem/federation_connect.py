@@ -42,6 +42,8 @@ import tempfile
 from typing import Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
+from .file_share import replace_file
+
 __all__ = [
     "POSTGRES_SCHEMES",
     "REDIS_SCHEMES",
@@ -257,7 +259,7 @@ def _write_config(path: str, config: dict[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(config, fh, indent=2, sort_keys=True)
             fh.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
     except BaseException:
         try:
             os.unlink(tmp_path)

@@ -140,7 +140,7 @@ def _write_key_material(path: str, data: bytes) -> None:
             os.fsync(fd)
         finally:
             os.close(fd)
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
     except BaseException:
         try:
             os.unlink(tmp_path)
@@ -449,7 +449,7 @@ class EncryptionManager:
         salt_path = os.path.join(self._keys_dir, "salt")
         with FileLock(salt_path):
             if os.path.isfile(salt_path):
-                with open(salt_path, "rb") as f:
+                with open_bytes(salt_path) as f:
                     salt = f.read()
                 if len(salt) == _SALT_SIZE:
                     return salt
@@ -510,7 +510,7 @@ class EncryptionManager:
         """
         path = os.path.join(self._keys_dir, "salt.previous")
         try:
-            with open(path, "rb") as fh:
+            with open_bytes(path) as fh:
                 salt = fh.read()
         except OSError:
             return None

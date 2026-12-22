@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
+from .file_share import read_text, replace_file
 from .observability import get_logger
 
 _log = get_logger("spec_binding")
@@ -139,8 +140,7 @@ def _normalize_config(config_path: str) -> str:
     """
     if not os.path.exists(config_path):
         raise FileNotFoundError(f"Config not found: {config_path}")
-    with open(config_path, encoding="utf-8") as f:
-        raw = f.read()
+    raw = read_text(config_path)
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -382,7 +382,7 @@ class SpecBindingManager:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp_path, self._binding_path)
+        replace_file(tmp_path, self._binding_path)
 
     def _load(self) -> Optional[SpecBinding]:
         """Load binding from disk.
@@ -396,8 +396,7 @@ class SpecBindingManager:
         if not os.path.exists(self._binding_path):
             return None
         try:
-            with open(self._binding_path, encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(read_text(self._binding_path))
             binding = SpecBinding.from_dict(data)
             self._cached = binding
             self._cached_stamp = self._binding_stamp()

@@ -34,12 +34,14 @@ from mind_mem.mind_ffi import get_mind_dir
 from mind_mem.mind_ffi import is_available as mind_kernel_available
 from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
+from mind_mem.path_redact import public_cause
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
 
 from ..infra.config import _load_config, _load_extra_categories
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
+from ..infra.replies import failed, governance_refusal
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import (
     _read_scope_or_denied,
@@ -100,7 +102,7 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
             else:
                 out["hnsw_kind_index"] = {"backend": "brute_force", "status": "not_built"}
         except Exception as exc:  # noqa: BLE001 - a stats section never breaks the tool
-            out["hnsw_kind_index"] = {"error": str(exc)}
+            out["hnsw_kind_index"] = {"error": failed("hnsw_kind_index_status_failed", "status not readable", exc)}
     if is_enabled_quiet("pq"):
         try:
             from mind_mem.v4.pq import load_codebook
@@ -118,7 +120,7 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
                 "bytes_per_vector": cb.cfg.subvectors if cb is not None else None,
             }
         except Exception as exc:  # noqa: BLE001
-            out["pq"] = {"error": str(exc)}
+            out["pq"] = {"error": failed("pq_status_failed", "status not readable", exc)}
     return out or None
 
 
@@ -630,7 +632,7 @@ DELETE_FAILED = "delete_failed"
 def _delete_failed(block_id: str, where: str, exc: Exception) -> str:
     """The fixed reply of a delete leg that raised; the local log names the error type, never the error text."""
     _log.warning("mcp_delete_memory_item_failed", block_id=block_id, where=where, error_type=type(exc).__name__)
-    message = f"Delete failed on the {where}; the server log names the error type"
+    message = f"Delete failed on the {where}; read the block again before a retry. The server log names the error type"
     return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": DELETE_FAILED, "message": message, "block_id": block_id})
 
 
@@ -827,15 +829,9 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
         # The block is still there. Reporting a refused authorisation as
         # a completed deletion is the fail-open direction, and the gate
         # exists to make that impossible.
-        _log.error("mcp_delete_memory_item_refused", block_id=block_id, error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": "Delete refused by governance.",
-                "detail": str(exc),
-                "block_id": block_id,
-            }
-        )
+        return governance_refusal("mcp_delete_memory_item_refused", "delete", exc, block_id=block_id)
+    except Exception as exc:  # no refusal: a damaged binding file, an unwritable ledger
+        return _delete_failed(block_id, "governance record", exc)
 
 
 @mcp_tool_observe
@@ -1449,7 +1445,7 @@ def memory_health() -> str:
         health["embedded_blocks"] = "unknown"
         health["embedding_coverage_pct"] = "unknown"
         health["embedding_index_state"] = "probe_unavailable"
-        health["embedding_index_error"] = f"{type(exc).__name__}: {exc}"
+        health["embedding_index_error"] = public_cause(exc)
         _log.debug("health_embedding_probe_skipped", error=str(exc))
 
     signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
@@ -1510,7 +1506,7 @@ def memory_health() -> str:
         if total_compactable > 0:
             recommendations.append(f"{total_compactable} item(s) ready for compaction. Run compact tool.")
     except (ImportError, OSError, ValueError) as exc:
-        health["compaction"] = {"error": str(exc)}
+        health["compaction"] = {"error": failed("health_compaction_failed", "compaction state not readable", exc)}
 
     # Model Reliability Score (flag-gated, default OFF — see
     # _mrs_health_section). Deliberately last: it is the only section
@@ -1567,29 +1563,25 @@ def compact(dry_run: bool = True, archive_days: int = 90, signal_days: int = 60,
         block_actions = archive_completed_blocks(ws, days=archive_days, dry_run=dry_run)
         actions["archived_blocks"] = block_actions
     except (OSError, ValueError) as exc:
-        actions["archived_blocks_error"] = [str(exc)]
-        _log.warning("compact_archive_failed", error=str(exc))
+        actions["archived_blocks_error"] = [failed("compact_archive_failed", "archive of completed blocks failed", exc)]
 
     try:
         snap_actions = cleanup_snapshots(ws, days=snapshot_days, dry_run=dry_run)
         actions["cleaned_snapshots"] = snap_actions
     except (OSError, ValueError) as exc:
-        actions["cleaned_snapshots_error"] = [str(exc)]
-        _log.warning("compact_snapshots_failed", error=str(exc))
+        actions["cleaned_snapshots_error"] = [failed("compact_snapshots_failed", "snapshot cleanup failed", exc)]
 
     try:
         signal_actions = compact_signals(ws, days=signal_days, dry_run=dry_run)
         actions["compacted_signals"] = signal_actions
     except (OSError, ValueError) as exc:
-        actions["compacted_signals_error"] = [str(exc)]
-        _log.warning("compact_signals_failed", error=str(exc))
+        actions["compacted_signals_error"] = [failed("compact_signals_failed", "signal compaction failed", exc)]
 
     try:
         log_actions = cleanup_daily_logs(ws, days=180, dry_run=dry_run)
         actions["archived_logs"] = log_actions
     except (OSError, ValueError) as exc:
-        actions["archived_logs_error"] = [str(exc)]
-        _log.warning("compact_logs_failed", error=str(exc))
+        actions["archived_logs_error"] = [failed("compact_logs_failed", "log cleanup failed", exc)]
 
     total_actions = sum(len(v) for v in actions.values() if isinstance(v, list))
 
@@ -1696,14 +1688,8 @@ def stale_blocks(limit: int = 20, clear_block_id: str = "") -> str:
             return _sqlite_busy_error()
         raise
     except (OSError, ValueError) as exc:
-        _log.warning("stale_blocks_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Stale block lookup failed: {exc}",
-            },
-            indent=2,
-        )
+        error = failed("stale_blocks_failed", "Stale block lookup failed", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error}, indent=2)
 
 
 def register(mcp) -> None:

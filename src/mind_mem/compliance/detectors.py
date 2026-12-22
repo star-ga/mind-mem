@@ -367,7 +367,7 @@ def load_external_detector(spec: str) -> Detector:
         try:
             module = importlib.import_module(module_name)
         except Exception as exc:
-            raise DetectorSpecError(f"could not load external detector {spec!r}: {exc}") from exc
+            raise DetectorSpecError(f"could not load external detector {spec!r} ({type(exc).__name__})") from exc
         candidate: object = module
         try:
             for part in object_name.split("."):

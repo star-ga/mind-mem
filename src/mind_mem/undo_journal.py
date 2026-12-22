@@ -44,6 +44,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any
 
+from .file_share import read_text, replace_file
 from .observability import get_logger
 from .write_ids import ensure_wal_dir
 
@@ -279,8 +280,7 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
     if os.path.islink(path) or not os.path.isfile(path):
         return None, f"the snapshot has no {SEALED}, so it does not record what an apply wrote"
     try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         return None, f"{SEALED} is unreadable: {exc}"
     if not isinstance(data, dict) or data.get("version") != SEALED_VERSION or not isinstance(data.get("records"), list):
@@ -294,13 +294,12 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
 def mark_sealed(snap_dir: str, status: str) -> None:
     """Record a later status (``rolled_back``) in the sealed journal of *snap_dir*."""
     path = os.path.join(snap_dir, SEALED)
-    with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
+    data = json.loads(read_text(path))
     data["status"] = status
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(data, handle, sort_keys=True, default=str)
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 def reopen(ws: str, journal: Journal, door: str) -> str:

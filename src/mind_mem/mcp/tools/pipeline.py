@@ -24,6 +24,7 @@ import json
 from typing import Any
 
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, get_logger
 
@@ -123,7 +124,7 @@ def reindex_dirty(
             dry_run=bool(dry_run),
         )
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("reindex_dirty_refused", exc)})
     if scoped_dry_run:
         visible = scope.keep(result.get("ids", []))
         result = {**result, "ids": visible[:limit] if limit > 0 else visible}

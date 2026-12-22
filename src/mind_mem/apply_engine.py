@@ -712,7 +712,7 @@ def _live_config_kept(ws, *, fill_missing=False):
                 tmp = path + ".restore_tmp"
                 with open(tmp, "wb") as handle:
                     handle.write(data)
-                os.replace(tmp, path)
+                replace_file(tmp, path)
             elif keep_absent and os.path.lexists(path):
                 os.remove(path)
 

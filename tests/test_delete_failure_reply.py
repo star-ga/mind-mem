@@ -8,6 +8,11 @@ reply goes to the caller. Both legs now answer ``{"error": "delete_failed",
 "message": <fixed text>}``; the local log names the error type, never its text.
 Each test raises an exception whose text holds a path and a secret-shaped
 value, and checks the reply and the log record for both.
+
+A refusal of the governance gate has its own fixed key and message: the gate's
+text names the workspace, so it goes to the local log only. An error at
+admission that is no refusal gives the ``delete_failed`` reply. Both are shown
+on a workspace that ``init`` made, with no fault injected into the code.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from typing import Iterator
 import pytest
 from test_governed_delete_mcp_tool import SEED_ID, _call, _GovernedStore, _make_ws, _present, _seed
 
+from mind_mem import init_workspace
 from mind_mem.governance_gate import evict_gate
 from mind_mem.mcp.tools import memory_ops
 
@@ -117,3 +123,45 @@ def test_a_missing_corpus_file_is_named_without_the_server_path(tmp_path: Path, 
         assert str(tmp_path) not in json.dumps(reply)
     finally:
         evict_gate(ws)
+
+
+@pytest.fixture()
+def armed_ws(tmp_path: Path) -> Iterator[str]:
+    """A workspace that ``init`` made, so its config is bound, with one block of record."""
+    ws = str(tmp_path / "private-tenant" / "ws")
+    init_workspace.init(ws)
+    _seed(ws, SEED_ID, "the block the refused delete must leave")
+    try:
+        yield ws
+    finally:
+        evict_gate(ws)
+
+
+def test_a_governance_refusal_shows_no_server_path(armed_ws: str, records: _Records) -> None:
+    binding = Path(armed_ws, ".spec_binding.json")
+    kept = binding.read_bytes()
+    binding.unlink()
+    reply = _call(armed_ws, SEED_ID, rationale="probe rationale")
+    assert reply["error"] == "governance_refused" and reply["block_id"] == SEED_ID, reply
+    assert "mm bind" in reply["message"], "the reply does not tell the operator what to do"
+    text = json.dumps(reply)
+    assert armed_ws not in text and "private-tenant" not in text and ".spec_binding.json" not in text, reply
+    assert _present(armed_ws, SEED_ID), "a refused delete removed the block"
+    logged = " ".join(records.rows)
+    assert "mcp_delete_memory_item_refused" in logged and armed_ws in logged, "the local log lost the cause"
+
+    binding.write_bytes(kept)
+    evict_gate(armed_ws)
+    assert _call(armed_ws, SEED_ID, rationale="probe rationale")["status"] == "deleted", "the control delete failed"
+    assert not _present(armed_ws, SEED_ID)
+
+
+def test_an_admission_error_that_is_no_refusal_answers_with_the_fixed_reply(armed_ws: str, records: _Records) -> None:
+    """A binding file that does not parse raises an error that names its path; it is no ``GovernanceBypassError``."""
+    Path(armed_ws, ".spec_binding.json").write_text("{not json", encoding="utf-8")
+    reply = _call(armed_ws, SEED_ID, rationale="probe rationale")
+    assert reply["error"] == memory_ops.DELETE_FAILED and reply["block_id"] == SEED_ID, reply
+    text = json.dumps(reply)
+    assert armed_ws not in text and "private-tenant" not in text, reply
+    assert _present(armed_ws, SEED_ID), "a failed delete removed the block"
+    assert "SpecBindingCorruptedError" in " ".join(records.rows)

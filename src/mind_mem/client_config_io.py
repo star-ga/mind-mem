@@ -27,6 +27,8 @@ import tempfile
 import time
 from typing import Any
 
+from mind_mem.file_share import replace_file
+
 BACKUP_INFIX = ".bak-mind-mem-"
 
 
@@ -97,7 +99,7 @@ def atomic_write_text(path: str, text: str) -> None:
             fh.write(text)
         if os.path.isfile(path):
             shutil.copymode(path, tmp)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)

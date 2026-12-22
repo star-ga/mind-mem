@@ -37,6 +37,7 @@ from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, get_logger, metrics
 from ._helpers import traced as _traced
@@ -409,12 +410,8 @@ def propose_update(
         # stable response rather than exposing plugin exception text or input.
         metrics.inc("compliance_detector_errors")
         _log.warning("compliance_detector_failed", block_type=block_type)
-        return json.dumps(
-            {
-                "error": "compliance_detector_failed",
-                "reason": "Configured detector could not complete valid screening; proposal refused.",
-            }
-        )
+        reason = "Configured detector could not complete valid screening; proposal refused."
+        return json.dumps({"error": "compliance_detector_failed", "reason": reason})
     except RedactionRefused as exc:
         metrics.inc("compliance_redaction_refusals")
         _log.warning("compliance_redaction_refused", block_type=block_type, detail=str(exc))
@@ -1242,9 +1239,10 @@ def propose_slot_update(
     except RedactionRefused as exc:
         return json.dumps({"error": "redaction_refused", "reason": str(exc), "namespace": namespace, "slot": slot}, indent=2)
     except ClosedSlotError as exc:
-        return json.dumps({"error": str(exc), "namespace": namespace, "slot": slot}, indent=2)
+        return json.dumps({"error": caller_text("slot_update_refused", exc), "namespace": namespace, "slot": slot}, indent=2)
     except ValueError as exc:  # declared_actor: a bound caller declared another actor
-        return json.dumps({"error": str(exc), "field": "actor_id", "namespace": namespace, "slot": slot}, indent=2)
+        error = caller_text("slot_update_refused", exc)
+        return json.dumps({"error": error, "field": "actor_id", "namespace": namespace, "slot": slot}, indent=2)
     metrics.inc("mcp_slot_proposals")
     return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **result}, indent=2)
 

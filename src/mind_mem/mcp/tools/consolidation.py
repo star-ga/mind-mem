@@ -23,6 +23,7 @@ from typing import Any
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import failed
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _workspace_view_denied, get_logger, metrics
 
@@ -786,13 +787,8 @@ def dream_cycle(
             stale_days=stale_days,
         )
     except Exception as exc:
-        _log.warning("dream_cycle_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Dream cycle failed: {exc}",
-            }
-        )
+        error = failed("dream_cycle_failed", "Dream cycle failed", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
     result: dict[str, Any] = {
         "_schema_version": MCP_SCHEMA_VERSION,

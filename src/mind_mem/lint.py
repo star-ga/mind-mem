@@ -396,7 +396,7 @@ def lint(workspace: str, *, rules: Sequence[str] | None = None) -> tuple[Finding
         try:
             blocks = parse_file(path)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
-            raise LintError(f"failed to parse {rel_path}: {exc}") from exc
+            raise LintError(f"failed to parse {rel_path} ({type(exc).__name__})") from exc
         if RULE_STALE_DATE in selected:
             findings.extend(_scan_stale_date(blocks, rel_path))
         if RULE_MISSING_METADATA in selected:

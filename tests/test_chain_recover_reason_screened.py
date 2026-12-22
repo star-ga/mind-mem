@@ -222,6 +222,18 @@ def test_a_store_outside_a_memory_folder_takes_the_policy_beside_or_above_it(pol
     assert not (other / ".mind-mem-audit").exists(), "an audit entry in a folder that holds no policy"
 
 
+def test_a_store_under_memory_audits_in_its_workspace_with_no_policy_file_there(ws, tmp_path, monkeypatch) -> None:
+    """``memory/`` names the workspace even with no ``mind-mem.json`` above it: the ambient policy decides, the entry goes to it."""
+    ambient = tmp_path / "ambient" / "mind-mem.json"
+    set_policy(str(ambient.parent), "redact")
+    monkeypatch.setenv("MIND_MEM_CONFIG", str(ambient))
+    assert not os.path.exists(os.path.join(ws, "mind-mem.json")), "the case needs a workspace with no config"
+    recover_chain(_store(ws), actor="operator", reason=REASON, confirm=True)
+    _no_value_in(_anchor_reason(ws))
+    assert len(entries(ws, TARGET)) == 1
+    assert not os.path.exists(os.path.join(ws, "memory", ".mind-mem-audit")), "the audit entry went into memory/"
+
+
 def test_a_relative_store_path_takes_the_policy_of_its_workspace(ws, monkeypatch) -> None:
     set_policy(ws, "redact")
     monkeypatch.chdir(os.path.join(ws, "memory"))

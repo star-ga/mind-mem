@@ -51,6 +51,7 @@ from typing import Any, cast
 from .block_parser import parse_file
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
+from .file_share import read_text, replace_file
 from .observability import get_logger, metrics, timed
 from .recall import (
     RecallBackend,
@@ -1095,7 +1096,7 @@ class VectorBackend(RecallBackend):
         tmp_path = meta_path + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(meta, f)
-        os.replace(tmp_path, meta_path)
+        replace_file(tmp_path, meta_path)
 
     def _search_sqlite_vec(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
         """ANN search via sqlite-vec vec0 table.
@@ -1133,8 +1134,7 @@ class VectorBackend(RecallBackend):
         meta: dict = {}
         if os.path.isfile(meta_path):
             try:
-                with open(meta_path, encoding="utf-8") as f:
-                    meta = json.load(f)
+                meta = json.loads(read_text(meta_path))
             except (OSError, json.JSONDecodeError):
                 pass
 

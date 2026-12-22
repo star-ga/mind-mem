@@ -110,6 +110,7 @@ from typing import Any, Optional
 
 from .file_share import open_text, replace_file
 from .mind_filelock import FileLock
+from .path_redact import public_cause
 from .preimage import preimage
 
 # ``RUN_TAG`` and ``run_id`` are re-exported, not defined here. This module
@@ -833,9 +834,8 @@ def attach_served_run(
     only place the choice exists, and a future author will look for it here.
 
     A run whose row could not be written is served, and its record is marked
-    ``served_proof: unproven`` with the failure verbatim in ``ledger_error``.
-    It does **not** fail the recall. Three reasons, in the order that decided
-    it:
+    ``served_proof: unproven`` with the failure in ``ledger_error``.
+    It does **not** fail the recall. Three reasons, in the order that decided it:
 
     1. *The ledger is downstream of the answer.* It is appended after
        ``recall()`` has returned, from values the run already published.
@@ -896,8 +896,8 @@ def attach_served_run(
         if row is None:
             error = LEDGER_DISABLED
     except Exception as exc:  # noqa: BLE001 — every failure becomes a reported field
-        error = f"{type(exc).__name__}: {exc}"
-        _ledger_log().warning("served_ledger_append_failed", error=error)
+        error = public_cause(exc)  # published: no host path
+        _ledger_log().warning("served_ledger_append_failed", error=f"{type(exc).__name__}: {exc}")
     return {**record, **_ledger_fields(row, error)}
 
 

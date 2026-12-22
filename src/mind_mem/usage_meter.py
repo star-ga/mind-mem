@@ -66,6 +66,7 @@ from .cognitive_forget import estimate_tokens
 # Re-exported, not defined here: the recall scoring path catches this and
 # must not load this ledger to do so. See error_codes.DailyTokenCapExceeded.
 from .error_codes import DailyTokenCapExceeded
+from .file_share import read_text, replace_file
 from .observability import get_logger
 
 _log = get_logger("usage_meter")
@@ -261,8 +262,7 @@ def load_ledger(workspace: str) -> tuple[dict[str, DayUsage], Optional[str]]:
     if not os.path.isfile(path):
         return {}, None
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         _log.warning("usage_ledger_unreadable", error=type(exc).__name__)
         return {}, type(exc).__name__
@@ -283,7 +283,7 @@ def _write_ledger(workspace: str, days: Mapping[str, DayUsage]) -> str:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2, sort_keys=True)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

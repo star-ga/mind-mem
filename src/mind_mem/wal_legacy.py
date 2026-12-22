@@ -25,6 +25,7 @@ import json
 import os
 from typing import Any
 
+from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -58,7 +59,7 @@ def _rewrite(entry_path: str, entry: dict[str, Any]) -> None:
     tmp = entry_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(entry, handle, indent=2)
-    os.replace(tmp, entry_path)
+    replace_file(tmp, entry_path)
 
 
 def replay_legacy_entry(wal: Any, entry_id: str, entry_path: str, entry: dict[str, Any], target: str) -> bool:

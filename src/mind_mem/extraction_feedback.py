@@ -21,6 +21,7 @@ import tempfile
 import time
 from typing import Any
 
+from .file_share import read_text, replace_file
 from .observability import get_logger
 
 _log = get_logger("extraction_feedback")
@@ -58,11 +59,7 @@ class ExtractionFeedback:
         if not os.path.isfile(self.path):
             return
         try:
-            # encoding= is explicit: on Windows the locale codepage is the
-            # default, and one non-cp1252 byte would raise straight out of
-            # __init__.
-            with open(self.path, encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(read_text(self.path))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             self._quarantine(f"{type(exc).__name__}: {exc}")
             return
@@ -85,7 +82,7 @@ class ExtractionFeedback:
         """
         backup = f"{self.path}.corrupt"
         try:
-            os.replace(self.path, backup)
+            replace_file(self.path, backup)
         except OSError as exc:
             _log.warning(
                 "extraction_feedback_quarantine_failed",
@@ -122,7 +119,7 @@ class ExtractionFeedback:
                 json.dump(data, f, indent=2)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp, self.path)
+            replace_file(tmp, self.path)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(tmp)

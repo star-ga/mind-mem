@@ -59,6 +59,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .file_share import read_text, replace_file
+
 # Reasons returned in ``GateDecision.reason``. Strings (not enums) so
 # they round-trip through JSON cleanly.
 REASON_TRUSTED_FRESH = "trusted_fresh"
@@ -110,7 +112,7 @@ def _load_registry() -> dict[str, dict[str, Any]]:
     if not p.is_file():
         return {}
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(read_text(p))
     except (json.JSONDecodeError, OSError):
         return {}
     if not isinstance(data, dict):
@@ -126,16 +128,14 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
     Extracted from ``_save_registry`` so the promotion ledger added in
     5.0.1 gets the same crash-safety the gate registry has always had,
     rather than a second, weaker writer. Serialisation is unchanged
-    (``indent=2, sort_keys=True`` + trailing newline), so the registry
-    file is byte-for-byte what it was before the extraction.
+    (``indent=2, sort_keys=True`` + trailing newline): the same bytes.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".gate.", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, sort_keys=True)
-            f.write("\n")
-        os.replace(tmp, path)
+            f.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        replace_file(tmp, path)
     except Exception:
         # Clean up the temp file on any error so we don't leak it.
         try:
@@ -532,7 +532,7 @@ def load_promotion_ledger(ledger_path: str | Path | None = None) -> dict[str, An
     if not p.is_file():
         return _empty_ledger()
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(read_text(p))
     except (json.JSONDecodeError, OSError, UnicodeDecodeError):
         return _empty_ledger()
     if not isinstance(data, dict):

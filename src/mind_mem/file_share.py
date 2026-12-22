@@ -57,6 +57,12 @@ def open_text(path: str | os.PathLike[str], *, errors: str = "strict") -> TextIO
     return _until_free(lambda: open(path, encoding="utf-8", errors=errors), OPEN_WAIT_SECONDS)
 
 
+def read_text(path: str | os.PathLike[str], *, errors: str = "strict") -> str:
+    """The whole text of *path*, through :func:`open_text`."""
+    with open_text(path, errors=errors) as handle:
+        return handle.read()
+
+
 def open_bytes(path: str | os.PathLike[str]) -> BinaryIO:
     """``open(path, "rb")``, waiting for a replace of *path* where it can refuse the open."""
     return _until_free(lambda: open(path, "rb"), OPEN_WAIT_SECONDS)

@@ -8,7 +8,9 @@ its lock still failed with ``PermissionError: [WinError 5]``, and a refused
 read was reported as something else (an absent chain seal, the default
 governance mode). :mod:`mind_mem.file_share` waits, with a bound, on both
 sides. The refusals are injected here, so the Windows path runs on every host;
-the last test holds a real handle in another process.
+the last test holds a real handle in another process. The state files outside
+the corpus, and the list of every shared file, are in
+``test_file_share_state_files.py``.
 """
 
 from __future__ import annotations
@@ -22,7 +24,6 @@ from pathlib import Path
 from typing import Callable
 
 import pytest
-from write_class.door_scan import raw_scan
 
 from mind_mem import (
     apply_engine,
@@ -38,7 +39,6 @@ from mind_mem import (
     write_ids,
 )
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PASSPHRASE = "a passphrase of this test"
 BLOCK = "[D-20261221-001]\nStatement: kept\nStatus: active\n\n---\n"
 
@@ -359,27 +359,6 @@ def test_the_flag_names_windows_only() -> None:
 
 
 #: Files that a process may read while another one replaces them: the site calls ``replace_file``, never ``os.replace``.
-SHARED = {
-    "apply_engine.py::_save_intel_state",
-    "block_store.py::_atomic_write",
-    "encryption.py::EncryptionManager.rotate_key",
-    "encryption.py::_replace_corpus_file",
-    "evidence_recovery.py::recover_chain",
-    "hash_chain_v2.py::write_head",
-    "intel_scan.py::save_intel_state",
-    "proposal_sink.py::write_proposal_status",
-    "served_ledger.py::_write_head",
-    "write_ids.py::stamp",
-}
-
-
-def test_the_replace_sites_of_shared_files_use_the_shared_door() -> None:
-    found = raw_scan(ROOT)
-    prefix = "src/mind_mem/"
-    assert {k[len(prefix) :].rsplit("::", 1)[0] for k in found if k.endswith("::replace_file")} == SHARED
-    assert not [s for s in SHARED if f"{prefix}{s}::os.replace" in found]
-
-
 HOLDER = "import sys, time\nwith open(sys.argv[1], encoding='utf-8') as h:\n    print('held', flush=True)\n    time.sleep(0.5)\n"
 
 

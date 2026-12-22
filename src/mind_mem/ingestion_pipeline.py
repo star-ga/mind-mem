@@ -70,6 +70,7 @@ from socketserver import ThreadingMixIn
 from typing import Any, Callable, Final, Iterable, Mapping, Optional
 
 from .codepoint_sanitize import sanitize_structure
+from .file_share import read_text, replace_file
 from .ingest_landing import collect_duplicates, land_once
 
 _log = logging.getLogger("mind_mem.ingestion_pipeline")
@@ -232,8 +233,7 @@ class WriteAheadLog:
     def applied_count(self) -> int:
         """Records the drain consumer has finished with. Absent → 0."""
         try:
-            with open(self.checkpoint_path, "r", encoding="utf-8") as fh:
-                return max(0, int(fh.read().strip() or 0))
+            return max(0, int(read_text(self.checkpoint_path).strip() or 0))
         except (OSError, ValueError):
             # No checkpoint, an unreadable one, or a corrupt one all mean
             # the same thing to a fail-safe consumer: assume nothing was
@@ -253,7 +253,7 @@ class WriteAheadLog:
                 fh.write(str(new_offset))
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp, self.checkpoint_path)
+            replace_file(tmp, self.checkpoint_path)
             return new_offset
 
     def truncate(self) -> None:

@@ -3128,14 +3128,14 @@ def config_set(config_path: str, key: str, value: Any) -> dict[str, Any]:
 
     previous = _get_in(config, path)
     updated = _set_in(config, path, value)
+    from mind_mem.file_share import replace_file
 
     tmp_path = abs_path + ".tmp"
     with open(tmp_path, "w", encoding="utf-8") as handle:
-        json.dump(updated, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+        handle.write(json.dumps(updated, indent=2, sort_keys=True) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(tmp_path, abs_path)
+    replace_file(tmp_path, abs_path)
 
     spec_hash: Optional[str] = None
     rebound = False
