@@ -40,6 +40,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .file_share import read_text, replace_file
+
 __all__ = [
     "INDEX_FILENAME",
     "LOG_FILENAME",
@@ -257,15 +259,14 @@ def _write_if_changed(path: str, content: str) -> bool:
     run from cron / daemon loops without triggering file-watchers).
     """
     try:
-        with open(path, encoding="utf-8") as fh:
-            if fh.read() == content:
-                return False
+        if read_text(path) == content:
+            return False
     except (OSError, UnicodeDecodeError):
         pass  # missing or unreadable — (re)write below
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(content)
-    os.replace(tmp, path)  # atomic on POSIX + Windows
+    replace_file(tmp, path)  # atomic on POSIX + Windows
     return True
 
 

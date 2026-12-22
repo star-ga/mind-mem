@@ -131,9 +131,11 @@ from .admission import (
 from .audit_context import current_agent
 from .enums import INITIAL_STATUS, IngestTier, mints_servable
 from .evidence_objects import EvidenceAction, EvidenceChain, EvidenceObject
+from .file_share import read_text
 from .hash_chain_v2 import HashChainV2, HashEntry
 from .merkle_tree import MerkleTree
 from .observability import get_logger
+from .path_redact import config_value
 from .spec_binding import SpecBindingManager, armed_on_record, record_arming
 
 __all__ = [
@@ -282,8 +284,7 @@ def read_governance_mode(config_path: str) -> str | None:
     so a caller may probe the mode on a path that must stay inert.
     """
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(config_path))
     except (OSError, ValueError):
         return None
     if not isinstance(config, dict):
@@ -718,11 +719,9 @@ class GovernanceGate:
                 metadata=meta,
             )
 
-            # Step 3 — append to hash chain. If this fails after evidence
-            # was persisted, log the inconsistency loudly so operators can
-            # reconcile the two stores. A true two-phase commit is not
-            # possible across JSONL + SQLite; best-effort atomicity via the
-            # lock + ordered write is the strongest guarantee here.
+            # Step 3 — append to hash chain. If this fails after evidence was persisted, log the inconsistency loudly
+            # so operators can reconcile the two stores. A true two-phase commit is not possible across JSONL +
+            # SQLite; best-effort atomicity via the lock + ordered write is the strongest guarantee here.
             try:
                 entry = self._chain.append(block_id, action, content)
             except Exception:
@@ -829,15 +828,14 @@ class GovernanceGate:
             reason=reason,
             governance_mode=mode,
         )
-        # Record BEFORE responding, so the loudest response is not also the
-        # one that leaves the least evidence: an enforce-mode refusal used
-        # to raise and write nothing at all, leaving the tamper it caught
-        # in a log line and nowhere in the ledger.
+        # Record BEFORE responding, so the loudest response is not also the one that leaves the least evidence: an
+        # enforce-mode refusal used to raise and write nothing at all, leaving the tamper it caught in a log line and
+        # nowhere in the ledger.
         self._record_drift(reason, mode)
         if mode not in DETECT_ONLY_MODES:
             raise GovernanceBypassError(
                 f"GovernanceGate blocked write to '{block_id}': spec-hash drifted. {reason} "
-                f"governance_mode={mode!r}. Review the config change and re-attest it with "
+                f"governance_mode={config_value(mode)!r}. Review the config change and re-attest it with "
                 f"`mm bind --rebind` for this workspace; a workspace whose config is edited "
                 f"after `init` armed it stays blocked until someone says the edit was intended."
             )

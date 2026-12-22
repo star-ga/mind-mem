@@ -33,6 +33,7 @@ from typing import Any
 
 from . import undo_journal
 from .observability import get_logger
+from .path_redact import public_cause
 from .record_undo import ALL_OR_NONE, BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
 from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal
 
@@ -272,7 +273,7 @@ def _commit_point(header: dict[str, Any], ws: str) -> tuple[str, str]:
     try:
         block = get_by_id(read(source), pid)
     except (OSError, ValueError) as exc:
-        return UNKNOWN, f"the proposal source {source} cannot be read ({exc})"
+        return UNKNOWN, f"the proposal source {source} cannot be read ({public_cause(exc)})"
     if block is None:
         return UNKNOWN, f"proposal {pid} is not in {source}, so the commit point cannot be read"
     return (APPLIED, "") if str(block.get("Status", "")).strip() == "applied" else (NOT_APPLIED, "")
@@ -301,8 +302,8 @@ def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str |
     except Exception as exc:  # one journal that cannot be undone is named and kept; it never blocks the others
         _log.error("undo_journal_failed", journal=os.path.basename(path), reason=f"{exc.__class__.__name__}: {exc}")
         if journal.status != UNDO_PENDING:
-            undo_journal.set_status(path, UNDO_PENDING, reason=str(exc))
-        return f"the undo failed ({exc.__class__.__name__}: {exc})"
+            undo_journal.set_status(path, UNDO_PENDING, reason=public_cause(exc))
+        return f"the undo failed ({public_cause(exc)})"
     notes.append(_finish(ws, path, journal, result))  # names each record the undo kept
     return None
 

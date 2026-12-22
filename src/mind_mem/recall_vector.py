@@ -49,7 +49,9 @@ from typing import Any, cast
 
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
+from .file_share import read_text, replace_file
 from .observability import get_logger, metrics, timed
+from .path_redact import config_value
 from .recall import (
     RecallBackend,
     date_score,
@@ -906,21 +908,21 @@ class VectorBackend(RecallBackend):
             if "/" not in self.model_name and "is not a valid model identifier" in str(exc):
                 raise EmbeddingProvidersExhausted(
                     f"every embedding provider declined and the last resort cannot "
-                    f"apply: model {self.model_name!r}, a provider tag or bare "
+                    f"apply: model {config_value(self.model_name)!r}, a provider tag or bare "
                     f"shorthand, was rejected as a model identifier. The last "
                     f"resort is deliberately cache-only and will not download. The "
                     f"likely cause is the configured provider (ollama) being "
                     f"unavailable — check it before looking at HuggingFace. "
-                    f"Underlying error: {exc}"
+                    f"Underlying error: {type(exc).__name__}"
                 ) from exc
             if _looks_like_cache_miss(exc):
                 raise EmbeddingProvidersExhausted(
                     f"every embedding provider declined, and the last resort could not "
-                    f"run offline: model {self.model_name!r} is not in the local "
+                    f"run offline: model {config_value(self.model_name)!r} is not in the local "
                     f"sentence-transformers cache. The last resort is deliberately "
                     f"cache-only, so it will not download. Check the configured "
                     f"provider (ollama) first, or pre-fetch the model. "
-                    f"Underlying error: {exc}"
+                    f"Underlying error: {type(exc).__name__}"
                 ) from exc
             raise
         finally:
@@ -1094,7 +1096,7 @@ class VectorBackend(RecallBackend):
         tmp_path = meta_path + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(meta, f)
-        os.replace(tmp_path, meta_path)
+        replace_file(tmp_path, meta_path)
 
     def _search_sqlite_vec(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
         """ANN search via sqlite-vec vec0 table.
@@ -1132,8 +1134,7 @@ class VectorBackend(RecallBackend):
         meta: dict = {}
         if os.path.isfile(meta_path):
             try:
-                with open(meta_path, encoding="utf-8") as f:
-                    meta = json.load(f)
+                meta = json.loads(read_text(meta_path))
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -1720,8 +1721,8 @@ class VectorBackend(RecallBackend):
 
         client = QdrantClient(url=url)
 
-        # Generate query embedding
-        query_emb = self.embed([query])[0]
+        # The query goes through the same provider route that index() embedded the blocks with
+        query_emb = self._embed_for_provider([query])[0]
 
         # Build filter
         query_filter = None
@@ -1872,9 +1873,7 @@ def search_batch(
         config = {}
         if os.path.isfile(config_path):
             try:
-                with open(config_path, encoding="utf-8") as f:
-                    full = json.load(f)
-                    config = full.get("recall", {})
+                config = json.loads(read_text(config_path)).get("recall", {})
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -2042,9 +2041,7 @@ def rebuild_index(workspace: str) -> int:
     config: dict = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                full = json.load(f)
-                config = full.get("recall", {})
+            config = json.loads(read_text(config_path)).get("recall", {})
         except (OSError, json.JSONDecodeError):
             pass
 
@@ -2217,9 +2214,7 @@ def main():
         config = {}
         if os.path.isfile(config_path):
             try:
-                with open(config_path, encoding="utf-8") as f:
-                    full_config = json.load(f)
-                    config = full_config.get("recall", {})
+                config = json.loads(read_text(config_path)).get("recall", {})
             except (OSError, json.JSONDecodeError) as e:
                 print(f"recall_vector: config load error: {e}", file=sys.stderr)
                 sys.exit(1)

@@ -43,6 +43,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import Sequence
 
+from ..path_redact import config_value
 from ..v4.feature_flags import flag_config_for_workspace, is_enabled_for_workspace
 from .detectors import Detector, DetectorSpecError, Finding, load_external_detector, resolve_detectors, scan_text
 
@@ -152,7 +153,7 @@ def resolve_mode(workspace: str) -> str:
         return MODE_OFF
     raw = flag_config_for_workspace(workspace, REDACTION_FLAG).get("mode", MODE_REDACT)
     if raw not in _SETTABLE_MODES:
-        raise RedactionConfigError(f"v4.redaction.mode is {raw!r}; expected one of {list(_SETTABLE_MODES)}")
+        raise RedactionConfigError(f"v4.redaction.mode is {config_value(raw)!r}; expected one of {list(_SETTABLE_MODES)}")
     return str(raw)
 
 
@@ -173,7 +174,7 @@ def redaction_chain_for_workspace(workspace: str) -> tuple[Detector, ...]:
         try:
             builtins = resolve_detectors([str(x) for x in raw])
         except KeyError as exc:
-            raise RedactionConfigError(str(exc)) from None
+            raise RedactionConfigError(f"v4.redaction.detectors: {exc.args[0]}") from None
 
     raw_plugins = config.get("plugins")
     if raw_plugins is None:
@@ -185,7 +186,7 @@ def redaction_chain_for_workspace(workspace: str) -> tuple[Detector, ...]:
     try:
         plugins = tuple(load_external_detector(spec) for spec in sorted(raw_plugins))
     except DetectorSpecError as exc:
-        raise RedactionConfigError(str(exc)) from None
+        raise RedactionConfigError(f"v4.redaction.plugins: {exc}") from None
     names = [detector.name for detector in builtins]
     for plugin in plugins:
         if plugin.name in names:
@@ -203,7 +204,7 @@ def redact(text: str, *, mode: str, detectors: Sequence[Detector] | None = None)
     if mode == MODE_OFF:
         return RedactionResult(mode=MODE_OFF, text=text, original_sha256="", redacted_sha256="", findings=(), detectors=())
     if mode not in _SETTABLE_MODES:
-        raise RedactionConfigError(f"unknown redaction mode {mode!r}; expected one of {[MODE_OFF, *_SETTABLE_MODES]}")
+        raise RedactionConfigError(f"unknown redaction mode {config_value(mode)!r}; expected one of {[MODE_OFF, *_SETTABLE_MODES]}")
 
     chain = resolve_detectors(None) if detectors is None else tuple(detectors)
     findings = tuple(scan_text(text, chain))

@@ -24,6 +24,7 @@ import json
 from typing import Any
 
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text, failed
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import get_logger
 
@@ -108,9 +109,9 @@ def chat_with_memory(
         _log.warning("chat_with_memory_ungrounded", reason=str(exc))
         return json.dumps({"error": "ungrounded answer rejected", "report": exc.report.to_dict()})
     except (ValueError, TypeError) as exc:
-        return json.dumps({"error": str(exc)})
-    except GeneratorError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("chat_with_memory_refused", exc)})
+    except GeneratorError as exc:  # the text names the service URL and the transport error
+        return json.dumps({"error": failed("chat_generation_failed", "the generation service gave no answer", exc)})
 
     return json.dumps(result.to_dict(), indent=2, default=str)
 

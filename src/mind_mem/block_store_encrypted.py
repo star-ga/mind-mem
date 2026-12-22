@@ -47,6 +47,7 @@ from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .corpus_registry import CORPUS_DIRS
+from .file_share import open_bytes
 from .observability import get_logger
 from .storage.refusal import StoreRefused, cause_of_start
 
@@ -357,32 +358,29 @@ class EncryptedBlockStore(InnerCreateMixin):
     def _corpus_is_sealed(self) -> bool:
         """True when any block file the inner store manages is ciphertext.
 
-        The question a create-path write has to answer: is this workspace
-        migrated? A file that cannot be opened does not get a vote — it
-        cannot tell us it is sealed, and the read path is where being
-        unable to read it becomes an error rather than a guess.
+        The question a create-path write has to answer: is this workspace migrated? A file that went away has no
+        vote. A file whose open stays refused raises: "not sealed" would write the new file in plaintext.
         """
         from .encryption import _MAGIC, has_magic
 
         for fpath in self.list_blocks():
             try:
-                with open(fpath, "rb") as fh:
+                with open_bytes(fpath) as fh:
                     if has_magic(fh.read(len(_MAGIC))):
                         return True
-            except OSError:
+            except FileNotFoundError:
                 continue
         return False
 
     def _parse_maybe_encrypted(self, fpath: str) -> list[dict[str, Any]]:
         """Parse *fpath*, transparently decrypting on the fly.
 
-        Uses a tempfile only when we detect ciphertext so the happy
-        path (plaintext file) matches the inner store's performance.
+        Uses a tempfile only for ciphertext, so a plaintext file costs what it costs the inner store.
         """
         from .encryption import _MAGIC, has_magic
 
         try:
-            with open(fpath, "rb") as fh:
+            with open_bytes(fpath) as fh:
                 head = fh.read(len(_MAGIC))
         except FileNotFoundError:
             # Raced with a delete between list_blocks and here — the file
@@ -487,7 +485,7 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
                     continue
                 fpath = os.path.join(root, fname)
                 try:
-                    with open(fpath, "rb") as fh:
+                    with open_bytes(fpath) as fh:
                         head = fh.read(len(_MAGIC))
                     # Either record format counts as already-encrypted; a bare
                     # ``_MAGIC`` compare would re-encrypt KMS envelope records.

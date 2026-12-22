@@ -47,6 +47,7 @@ from typing import Any
 
 from ._fault_points import fire
 from .observability import get_logger
+from .path_redact import public_cause
 from .record_gaps import digest as gap_digest
 from .record_gaps import gaps, is_gap
 from .record_gaps import name as gap_name
@@ -175,7 +176,7 @@ def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
                 held.enter_context(_write_gate(target, UNDO_LOCK_WAIT))
         except (LockTimeout, OSError) as exc:
             held.close()
-            raise UndoWindowBusy(f"the undo could not take its locks ({exc}); nothing was written") from exc
+            raise UndoWindowBusy(f"the undo could not take its locks ({public_cause(exc)}); nothing was written") from exc
         held.enter_context(held_paths(paths))
         held.enter_context(unsealed(ws, paths))
         yield

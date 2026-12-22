@@ -91,6 +91,8 @@ def _raw_callee(call: ast.Call) -> str | None:
     fn = call.func
     if isinstance(fn, ast.Name) and fn.id == "open":
         return "open" if _open_writes(call) else None
+    if (fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", "")) == "replace_file":
+        return "replace_file"  # mind_mem.file_share: os.replace that waits for the readers of its target
     if not isinstance(fn, ast.Attribute):
         return None
     base = fn.value.id if isinstance(fn.value, ast.Name) else ""

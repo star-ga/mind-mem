@@ -32,6 +32,7 @@ from mind_mem.path_redact import workspace_label
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _workspace_view_denied, get_logger
 
@@ -102,7 +103,7 @@ def lint(rule: str = "") -> str:
     try:
         findings = _lint(ws, rules=selected)
     except LintError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("lint_failed", exc)})
 
     return json.dumps(
         {
@@ -155,7 +156,7 @@ def lint_autofix(finding_id: str) -> str:
     try:
         proposal_id = _autofix(ws, finding_id.strip())
     except LintAutofixError as exc:
-        return json.dumps({"finding_id": finding_id, "error": str(exc), "error_kind": type(exc).__name__})
+        return json.dumps({"finding_id": finding_id, "error": caller_text("lint_autofix_refused", exc), "error_kind": type(exc).__name__})
 
     _log.info("mcp_lint_autofix", finding_id=finding_id, proposal_id=proposal_id)
     return json.dumps(

@@ -28,6 +28,7 @@ import os
 
 from mind_mem.observability import get_logger
 
+from ...file_share import read_text
 from .workspace import _workspace
 
 _log = get_logger("mcp_server")
@@ -69,8 +70,7 @@ def _load_config(ws: str) -> dict:
     if not os.path.isfile(config_path):
         return {}
     try:
-        with open(config_path, encoding="utf-8") as f:
-            return dict(json.load(f))
+        return dict(json.loads(read_text(config_path)))
     except json.JSONDecodeError as exc:
         _log.warning(
             "config_json_decode_error",

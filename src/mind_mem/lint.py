@@ -44,6 +44,7 @@ import re
 from dataclasses import dataclass
 from typing import Final, Mapping, Sequence
 
+from .file_share import read_text
 from .storage.corpus_files import start_reader
 from .v4.feature_flags import FeatureDisabledError
 from .validate_py import REQUIRED_FIELDS_BY_PREFIX
@@ -318,7 +319,7 @@ def _ambient_flag_enabled() -> bool:
         path = _config_path()
         if not path.is_file():
             return False
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text(path))
         block = data.get("v4") if isinstance(data, dict) else None
         sub = block.get("lint") if isinstance(block, dict) else None
         return isinstance(sub, dict) and sub.get("enabled") is True
@@ -340,8 +341,7 @@ def flag_enabled(workspace: str) -> bool:
     """
     config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(config_path))
     except (OSError, ValueError):
         return _ambient_flag_enabled()
     block = data.get("v4") if isinstance(data, dict) else None
@@ -396,7 +396,7 @@ def lint(workspace: str, *, rules: Sequence[str] | None = None) -> tuple[Finding
         try:
             blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
-            raise LintError(f"failed to parse {rel_path}: {exc}") from exc
+            raise LintError(f"failed to parse {rel_path} ({type(exc).__name__})") from exc
         if RULE_STALE_DATE in selected:
             findings.extend(_scan_stale_date(blocks, rel_path))
         if RULE_MISSING_METADATA in selected:

@@ -32,6 +32,7 @@ from mind_mem.trajectory import TRAJECTORY_DIR
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import failed
 from ..infra.workspace import _workspace
 from ._helpers import _readable_sources, get_logger, metrics
 
@@ -128,8 +129,8 @@ def similar_trajectories(
         else:
             matches = []
     except OSError as exc:
-        _log.warning("similar_trajectories_failed", error=str(exc))
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": f"Failed to read trajectories: {exc}"})
+        error = failed("similar_trajectories_failed", "Failed to read trajectories", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
     metrics.inc("mcp_similar_trajectories")
     return json.dumps(

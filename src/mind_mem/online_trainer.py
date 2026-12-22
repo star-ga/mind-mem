@@ -53,6 +53,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
+from .file_share import read_text, replace_file
 from .model_gate import (
     EVENT_REVERTED,
     MIN_IMPROVEMENT_DEFAULT,
@@ -254,8 +255,7 @@ def read_cursor(workspace: str) -> dict[str, Any]:
     if not os.path.isfile(path):
         return default
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(read_text(path))
     except (OSError, ValueError, UnicodeDecodeError):
         return default
     if not isinstance(data, dict):
@@ -283,7 +283,7 @@ def _write_cursor(workspace: str, cursor: Mapping[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(dict(cursor), fh, indent=2, sort_keys=True)
             fh.write("\n")
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)

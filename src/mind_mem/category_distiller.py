@@ -29,6 +29,7 @@ import sys
 from datetime import datetime
 
 # Same-directory imports. No fallback reader: an empty one would report the corpus as empty.
+from .file_share import read_text, replace_file
 from .storage.corpus_files import start_reader
 
 try:
@@ -547,7 +548,7 @@ class CategoryDistiller:
         tmp_manifest = manifest_path + ".tmp"
         with open(tmp_manifest, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
-        os.replace(tmp_manifest, manifest_path)
+        replace_file(tmp_manifest, manifest_path)
         written.append(manifest_path)
 
         _log.info(
@@ -609,7 +610,7 @@ class CategoryDistiller:
         tmp_path = path + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
 
         return path
 
@@ -646,8 +647,7 @@ class CategoryDistiller:
         for cat in top_cats:
             path = os.path.join(cat_dir, f"{cat}.md")
             if os.path.isfile(path):
-                with open(path, "r", encoding="utf-8") as f:
-                    content = f.read()
+                content = read_text(path)
                 if len(content) > 2000:
                     content = content[:2000] + "\n\n*[truncated]*"
                 parts.append(content)
@@ -725,8 +725,7 @@ def main() -> None:
         if args.json:
             manifest_path = os.path.join(workspace, "categories", "_manifest.json")
             if os.path.isfile(manifest_path):
-                with open(manifest_path, "r", encoding="utf-8") as f:
-                    print(f.read())
+                print(read_text(manifest_path))
         else:
             print(f"Distilled {len(written)} files:")
             for path in written:

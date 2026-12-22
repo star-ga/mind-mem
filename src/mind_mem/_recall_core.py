@@ -67,6 +67,7 @@ from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
 from .error_codes import DailyTokenCapExceeded
+from .file_share import read_watched
 from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
@@ -251,9 +252,10 @@ def _get_config(workspace: str) -> dict[str, Any]:
         return {}
     if mtime != _config_mtime.get(workspace):
         try:
-            with open(cfg_path, encoding="utf-8") as f:
-                _config_cache[workspace] = json.load(f)
-        except (OSError, json.JSONDecodeError):
+            _config_cache[workspace] = json.loads(read_watched(cfg_path))
+        except OSError:  # a refused open is no answer: the next call reads again
+            return _config_cache.get(workspace, {})
+        except json.JSONDecodeError:
             _config_cache[workspace] = {}
         _config_mtime[workspace] = mtime
     return _config_cache[workspace]
@@ -264,9 +266,7 @@ def _get_config(workspace: str) -> dict[str, Any]:
 #
 # Both the scan leg (below) and the FTS leg (``sqlite_index.query_index``) used
 # to resolve the calibration weight ONE BLOCK AT A TIME, inside the scoring
-# loop, while the batch query that answers the whole list in one statement had
-# been sitting in ``CalibrationManager`` unused. Measured on a 5,000-block
-# workspace: 58.3 ms of per-candidate lookups against 1.9 ms batched.
+# loop. Measured on a 5,000-block workspace: 58.3 ms, against 1.9 ms batched.
 # ---------------------------------------------------------------------------
 
 #: Ids per ``IN (...)`` batch. SQLite's compiled ``SQLITE_MAX_VARIABLE_NUMBER``

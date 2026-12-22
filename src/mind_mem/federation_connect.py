@@ -42,6 +42,7 @@ import tempfile
 from typing import Any, Final
 from urllib.parse import urlsplit
 
+from .file_share import read_text, replace_file
 from .operator_text import redact_one_dsn
 from .storage.corpus_files import cli_door
 
@@ -219,8 +220,7 @@ def _read_config(path: str) -> dict[str, Any]:
     if not os.path.isfile(path):
         return {}
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         raise ConnectError(f"{path} exists but cannot be read as JSON ({exc}); refusing to overwrite it") from exc
     if not isinstance(data, dict):
@@ -256,7 +256,7 @@ def _write_config(path: str, config: dict[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(config, fh, indent=2, sort_keys=True)
             fh.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
     except BaseException:
         try:
             os.unlink(tmp_path)

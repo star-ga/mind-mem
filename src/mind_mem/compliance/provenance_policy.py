@@ -41,6 +41,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
+from ..path_redact import config_value
 from ..v4.feature_flags import flag_config_for_workspace, is_enabled_for_workspace
 
 __all__ = [
@@ -131,7 +132,7 @@ def resolve_policy(workspace: str) -> str:
         return POLICY_OFF
     raw = flag_config_for_workspace(workspace, PROVENANCE_FLAG).get("policy", POLICY_RECOMMENDED)
     if raw not in _SETTABLE_POLICIES:
-        raise ProvenanceConfigError(f"v4.provenance.policy is {raw!r}; expected one of {list(_SETTABLE_POLICIES)}")
+        raise ProvenanceConfigError(f"v4.provenance.policy is {config_value(raw)!r}; expected one of {list(_SETTABLE_POLICIES)}")
     return str(raw)
 
 
@@ -149,7 +150,9 @@ def resolve_required_fields(workspace: str) -> tuple[str, ...]:
         raise ProvenanceConfigError("v4.provenance.fields must be a list of field names")
     unknown = sorted({x for x in raw if x not in PROVENANCE_FIELDS})
     if unknown:
-        raise ProvenanceConfigError(f"v4.provenance.fields names unknown field(s) {unknown}; known: {list(PROVENANCE_FIELDS)}")
+        raise ProvenanceConfigError(
+            f"v4.provenance.fields names unknown field(s) {[config_value(x) for x in unknown]}; known: {list(PROVENANCE_FIELDS)}"
+        )
     chosen = {str(x) for x in raw}
     return tuple(f for f in PROVENANCE_FIELDS if f in chosen)
 
@@ -172,7 +175,7 @@ def evaluate_provenance(
     once by the caller.
     """
     if policy not in (POLICY_OFF, *_SETTABLE_POLICIES):
-        raise ProvenanceConfigError(f"unknown provenance policy {policy!r}")
+        raise ProvenanceConfigError(f"unknown provenance policy {config_value(policy)!r}")
     wanted: Iterable[str] = PROVENANCE_FIELDS if required is None else required
     ordered = tuple(f for f in PROVENANCE_FIELDS if f in set(wanted))
     present = tuple(f for f in ordered if _has_value(fields, f))

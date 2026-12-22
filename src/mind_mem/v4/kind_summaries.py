@@ -55,6 +55,7 @@ from pathlib import Path
 
 from ..codepoint_sanitize import sanitize_codepoints
 from ..compliance.prewrite import PreWritePolicy, screen
+from ..path_redact import workspace_label
 from .feature_flags import (
     FeatureDisabledError,
     flag_config,
@@ -500,11 +501,10 @@ def _screen_stored_summary(record: KindSummary, workspace: str | Path) -> KindSu
 
 
 def _require_summary_enabled(workspace: str | Path) -> None:
-    """Require the summary flag from the explicit workspace configuration."""
     require_implemented(FLAG)
     if is_enabled_for_workspace(str(workspace), FLAG):
         return
-    raise FeatureDisabledError(f"mind-mem v4 surface '{FLAG}' is disabled for workspace {workspace}")
+    raise FeatureDisabledError(f"mind-mem v4 surface '{FLAG}' is disabled for workspace {workspace_label(str(workspace))}")
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:

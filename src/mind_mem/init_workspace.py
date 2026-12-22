@@ -28,6 +28,7 @@ import sys
 from typing import Any
 
 from . import __version__ as _pkg_version
+from .file_share import read_text
 from .observability import get_logger
 from .spec_binding import SpecBindingManager, record_arming
 
@@ -339,8 +340,7 @@ def load_config(ws: str) -> dict:
     config_path = os.path.join(os.path.abspath(ws), "mind-mem.json")
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                cfg = json.load(f)
+            cfg = json.loads(read_text(config_path))
             return _validate_config(cfg)
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
             _log.warning(f"config_load_failed: {config_path}", path=config_path, error=str(exc))

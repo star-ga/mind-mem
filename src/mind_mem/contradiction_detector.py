@@ -27,6 +27,7 @@ import re
 
 from .block_parser import parse_blocks
 from .fact_slots import changed_fact
+from .file_share import read_text
 from .granularity_align import _marked_superseded
 from .observability import get_logger, metrics
 from .storage.corpus_files import pass_refusal, start_reader
@@ -697,8 +698,7 @@ def _get_config_threshold(workspace: str) -> float:
     """Read contradiction threshold from mind-mem.json config."""
     config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as f:
-            config = json.load(f)
+        config = json.loads(read_text(config_path))
         threshold = float(config.get("contradiction", {}).get("threshold", DEFAULT_SIMILARITY_THRESHOLD))
         if not (0.0 <= threshold <= 1.0):
             return DEFAULT_SIMILARITY_THRESHOLD

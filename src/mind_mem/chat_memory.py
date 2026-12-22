@@ -75,6 +75,7 @@ from .chat_citations import (
 )
 from .chat_generators import ChatRequest, EvidenceItem, Generator, extractive_generator
 from .observability import get_logger
+from .path_redact import public_cause
 from .semantic_capability import (
     SEMANTIC_VERIFICATION_NOT_ESTABLISHED,
     semantic_entailment_verification_available,
@@ -278,7 +279,7 @@ def _ranked_attestation(
         if parsed.result_count != len(ids) or parsed.results_digest != served_set_digest(ids):
             raise ValueError("ranked attestation does not bind the returned evidence ids")
     except (TypeError, ValueError, KeyError, AttributeError) as exc:
-        return _unproven_attestation(f"ranked attestation refused: {exc}"), "unproven"
+        return _unproven_attestation(f"ranked attestation refused: {public_cause(exc)}"), "unproven"
     return dict(candidate), "ranked_recall_evidence"
 
 
@@ -500,7 +501,7 @@ def _graph_context_for_chat(
         admitted_blocks = _admitted_graph_blocks(workspace, agent_id)
         admitted_ids = set(admitted_blocks)
     except (OSError, ValueError, TypeError) as exc:
-        return None, _graph_evidence_payload(None, error=f"graph provenance unavailable: {exc}")
+        return None, _graph_evidence_payload(None, error=f"graph provenance unavailable: {public_cause(exc)}")
     try:
         graph = KnowledgeGraph.open_read_only(db_path)
         try:
@@ -513,11 +514,10 @@ def _graph_context_for_chat(
         finally:
             graph.close()
     except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
-        return None, _graph_evidence_payload(None, error=f"knowledge graph unavailable: {exc}")
+        return None, _graph_evidence_payload(None, error=f"knowledge graph unavailable: {public_cause(exc)}")
     if not context.triples:
-        # An empty projected graph is a refusal, not a citable diagnostic
-        # context. In particular, a private, quarantined, or deleted source
-        # must not be distinguishable through graph gaps or counts.
+        # An empty projected graph is a refusal, not a citable diagnostic context. In particular, a private,
+        # quarantined, or deleted source must not be distinguishable through graph gaps or counts.
         return None, _graph_evidence_payload(None, error="graph provenance unavailable; answer withheld")
     # Provenance is an admission boundary, not merely a diagnostic gap. The
     # graph reader computes corroboration over every matching claim, including

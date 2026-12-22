@@ -32,6 +32,7 @@ import subprocess  # nosec B404 — subprocess is used with a fixed argument lis
 import sys
 import time
 
+from .file_share import read_text
 from .module_spawn import module_command
 from .observability import get_logger, metrics
 from .storage.corpus_files import cli_door
@@ -129,8 +130,7 @@ def load_config(workspace: str) -> dict:
     """
     config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as f:
-            return dict(json.load(f))
+        return dict(json.loads(read_text(config_path)))
     except (FileNotFoundError, json.JSONDecodeError, OSError) as exc:
         _log.warning("config_load_failed", path=config_path, error=str(exc))
         return {}
@@ -154,8 +154,7 @@ def config_read_error(workspace: str) -> str | None:
     if not os.path.isfile(config_path):
         return None
     try:
-        with open(config_path, encoding="utf-8") as f:
-            parsed = json.load(f)
+        parsed = json.loads(read_text(config_path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return f"{type(exc).__name__}: {exc}"
     if not isinstance(parsed, dict):
