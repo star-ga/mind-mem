@@ -3,7 +3,8 @@
 """Decide whether the image scan of the security workflow runs: print ``changed=true`` or ``changed=false``.
 
 Only a diff that ran and succeeded, and that names no image file, skips the
-scan. A scheduled run, a push with no earlier commit to compare (a new branch,
+scan; renames are off, so a file moved away from an image path is named too.
+A scheduled run, a push with no earlier commit to compare (a new branch,
 whose ``before`` is all zeros or empty), a range with no end, and a diff that
 fails (for example because the base commit is not in a shallow clone) each
 run it. The event values come in through the environment, never through the
@@ -41,7 +42,7 @@ def decide(env: Mapping[str, str], git: Git = _git) -> tuple[bool, str]:
         base, head = env.get("BEFORE_SHA", ""), "HEAD"  # all zeros on a new branch: the diff fails and the scan runs
     if not base or not head:
         return True, "the range to compare has no start or no end (a first push or an event without one)"
-    diff = git(["diff", "--name-only", "--end-of-options", base, head, "--"])
+    diff = git(["diff", "--name-only", "--no-renames", "--end-of-options", base, head, "--"])
     if diff.returncode != 0:
         first = (diff.stderr.strip().splitlines() or ["no message"])[0]
         return True, f"the diff of {base}..{head} failed ({first}), so its result cannot skip the scan"

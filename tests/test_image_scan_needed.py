@@ -120,6 +120,17 @@ def test_a_pull_request_without_a_base_runs_the_scan(origin: Path, tmp_path: Pat
     assert _run(_shallow(origin, tmp_path), EVENT_NAME="pull_request", BASE_SHA="", HEAD_SHA=head)[0] == "changed=true"
 
 
+def test_a_dockerfile_renamed_away_runs_the_scan(origin: Path, tmp_path: Path) -> None:
+    _commit(origin, "Dockerfile", "FROM scratch\nRUN true\n" * 20)
+    before = _git(origin, "rev-parse", "HEAD")
+    (origin / "build").mkdir()
+    _git(origin, "mv", "Dockerfile", "build/image.txt")
+    _git(origin, "commit", "-q", "-m", "move")
+    head = _git(origin, "rev-parse", "HEAD")
+    clone = _shallow(origin, tmp_path)
+    assert _run(clone, EVENT_NAME="pull_request", BASE_SHA=before, HEAD_SHA=head)[0] == "changed=true"
+
+
 def test_a_scheduled_run_scans(origin: Path, tmp_path: Path) -> None:
     assert _run(_shallow(origin, tmp_path), EVENT_NAME="schedule")[0] == "changed=true"
 
