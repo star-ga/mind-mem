@@ -63,8 +63,7 @@ _HAS_EMBEDDER = importlib.util.find_spec("sentence_transformers") is not None
 def _dense_leg_usable_offline() -> bool:
     """Whether a dense leg can actually run HERE, without touching the network.
 
-    Deliberately a SECOND fact, not a redefinition of ``_HAS_EMBEDDER``: that
-    one answers "are the deps importable", which is what
+    Deliberately a SECOND fact, not a redefinition of ``_HAS_EMBEDDER``: that one answers "are the deps importable", which is what
     ``probe.extra["deps_importable"]`` is asserted against below. Collapsing
     the two is what made this file hang.
 
@@ -73,17 +72,18 @@ def _dense_leg_usable_offline() -> bool:
     then refused the connection, fastembed was absent, and the chain fell
     through to a HuggingFace download that hung until pytest-timeout killed
     the whole run. Linux passes only because the same download happens to
-    finish in time -- so both platforms were reaching the network from a unit
-    test, and one of them was merely luckier.
+    finish in time -- so both platforms were reaching the network from a unit test, and one of them was merely luckier.
 
-    An importable package is not a usable capability. This asks the question
-    the tests actually depend on, and asks it offline.
+    An importable package is not a usable capability. This asks the question the tests actually depend on, and asks it offline.
     """
     if not _HAS_EMBEDDER:
         return False
     try:
+        from huggingface_hub import try_to_load_from_cache
         from sentence_transformers import SentenceTransformer
 
+        if not isinstance(try_to_load_from_cache("sentence-transformers/all-MiniLM-L6-v2", "modules.json"), str):
+            return False  # not in the cache: answered from the disk, where a load would still look the name up
         SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True, device="cpu")
         return True
     except Exception:

@@ -220,6 +220,16 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The tests marked `stress` run in a workflow of their own
+  (`.github/workflows/stress.yml`) on every pull request and push to main,
+  with a PostgreSQL service so that the 400 database seeds of
+  `tests/test_write_class_property.py` run, and with the pinned test model.
+  `test_niah` stays in the benchmark workflow. The job fails when fewer than
+  880 tests pass, so a set of tests that stops running fails it in place of
+  skipping (`scripts/require_passed_floor.py`,
+  `tests/test_require_passed_floor.py`). The model probe of
+  `tests/test_bench_hybrid_dispatch.py` answers from the local cache, so its
+  collection no longer looks the model name up on the network.
 - Six stress tests of a governed apply passed no longer: their test proposals
   had no `ProposedBy` stamp, so apply refused each proposal before it ran an
   operation, and the rollback paths that the tests check were never reached.

@@ -1,0 +1,84 @@
+name: Stress tests
+
+# The tests marked `stress` are left out of the CI test job (they ran the
+# shared runners out of memory there). With no job of their own they failed
+# again with no notice, so they run here, on one runner, with the PostgreSQL
+# service that 400 of them need. test_niah stays in benchmark.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stress-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stress:
+    name: "stress tests"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: mmtest
+          POSTGRES_PASSWORD: mmtest
+          POSTGRES_DB: mmtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mmtest -d mmtest"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The same ephemeral per-job database as the "postgres backend" job in
+      # ci.yml, attested the same way.
+      MIND_MEM_TEST_PG_DSN: "postgresql://mmtest:mmtest@127.0.0.1:5432/mmtest"
+      MIND_MEM_TEST_DSN: "postgresql://mmtest:mmtest@127.0.0.1:5432/mmtest"
+      MIND_MEM_TEST_ISOLATED_ID: "127.0.0.1:5432/mmtest"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Free runner disk before the install
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
+      - run: pip install -e ".[test,postgres]"
+      - uses: ./.github/actions/test-model
+      - name: Enable pgvector and provision the schema
+        run: |
+          python - <<'PROVISION'
+          import os
+          import psycopg
+          from mind_mem.block_store_postgres import PostgresBlockStore
+
+          dsn = os.environ["MIND_MEM_TEST_PG_DSN"]
+          with psycopg.connect(dsn, autocommit=True) as conn:
+              conn.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+
+          store = PostgresBlockStore(dsn, schema="mind_mem")
+          store._ensure_schema()
+          status = store.ping(timeout=10.0)
+          print("ping:", status)
+          assert status["ok"] is True, status
+          PROVISION
+      - name: Stress tests
+        run: python3 -m pytest tests/ -m stress --ignore=tests/test_niah.py -q -rs --timeout=600 --junitxml=stress-results.xml
+      - name: Require the passed-test floor
+        # 484 pass without PostgreSQL (measured) and the 400 seeds of
+        # test_write_class_property need it; 880 leaves a small margin. A run
+        # where the database tests skip passes about 484 and fails here.
+        if: always()
+        run: python3 scripts/require_passed_floor.py stress-results.xml 880

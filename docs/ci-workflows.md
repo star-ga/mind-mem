@@ -26,6 +26,7 @@ or dropped fails this page instead of silently outdating it.
 | Release | `release.yml` | tag push (`v*`); manual | Preflight, build, sign, SBOM, publish, verify-published |
 | Supply-Chain Security | `security.yml` | push to `main`, PR, weekly (Mon 06:00 UTC) | SBOM, dependency and supply-chain scanning |
 | Stale Issues | `stale.yml` | daily (06:00 UTC); manual | Auto-closes stale issues/PRs |
+| Stress tests | `stress.yml` | push to `main`, PR to `main` | The tests marked `stress` (all but `test_niah`) with a PostgreSQL service; fails when fewer than its floor of tests pass |
 | Web Console | `web.yml` | PR to `main`; push to `main` touching `web/**` or the workflow | `npm ci`, ESLint (`--max-warnings=0`), `tsc --noEmit` and `next build` for the `web/` console on Node 24 |
 
 ## CI Matrix
