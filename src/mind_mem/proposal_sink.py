@@ -45,7 +45,7 @@ _STATUS_FIELD = "Status"
 _FIELD_LINE = re.compile(r"^[A-Z][A-Za-z]+:")
 _KEY = re.compile(r"[A-Z][A-Za-z]+")
 _STATUS = re.compile(r"[a-z][a-z_]*")
-_HEADER = re.compile(r"^\[[A-Z]+-[^\]]+\]")
+_HEADER = re.compile(r"^\[[A-Z]+-[^\]]+\]\s*$")  # the parser's header rule (block_parser.BLOCK_HEADER_RE)
 
 
 def _reader_view(text: str) -> list[dict[str, Any]]:
