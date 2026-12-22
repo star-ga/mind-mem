@@ -126,6 +126,54 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- Recall stage trace. `mm trace-run --queries FILE --out FILE` runs a query
+  set through hybrid recall, each query on its own copy of the workspace (the
+  copy holds what each link points to, so a linked ledger or other state is
+  written in the copy and never in the source; a link that points nowhere, a
+  link loop, or a pipe or device behind a link makes the query unverified), and
+  writes one record per stage of its ordered output (`normalise`,
+  `retrieve.bm25`, `retrieve.vector`, `admit.bm25`, `admit.vector`, `fuse`,
+  `rerank`, `final`): a count, an order hash and a score hash over the exact
+  binary64 bits. `mm trace-diff A B` prints the first stage that differs and
+  its first differing item, and exits 0 (equal), 1 (a difference) or 2
+  (unverified: a crash, a fan-out, a degraded leg, a query that never reached
+  the vector leg, a remote vector store, a query with no vector of its own whose
+  embedding model is known only by name or is a service, text that is not
+  UTF-8 (a lone surrogate, keys included), differing inputs or library versions, a file edited after its
+  run (two hashes, each over a line manifest and never over JSON bytes: the
+  stage manifest, and every other field with the host fields; a field that
+  neither covers is refused), a file larger than 256 MiB by its size or by
+  the bytes read (at most one byte past the cap is read, in chunks of at most
+  1 MiB, so a pipe or a device is capped too and no memory is reserved for
+  the cap; a file past the cap by its size is refused before it is opened) or nested deeper than 32 levels, where brackets inside
+  text do not count (refused before it is parsed, by a scan that makes no copy
+  of the file, costs no memory per character and reads each character once, so a
+  string that never closes is refused where it is found), a file that cannot be read
+  or decoded, with its cause (a path that holds a NUL byte too), a read or a comparison that runs out of memory
+  (what was read is dropped first, and the exit is 2, never 1), a file that does not parse
+  (an integer past the parser's digit limit included), a file that does not
+  match the one schema of every field and type at every position, checked
+  before any field is used (the four library versions python, numpy, sqlite
+  and libc are required; a count that is not a whole number or that its
+  stored list does not bear out, and a truncated flag that is not true or
+  false, are refused),
+  zero compared ranked items (the normalise tokens
+  are not items), one path given twice, or an arch that `--expect-arch`
+  does not name). A vector index or sqlite-vec database that the configuration
+  places outside the workspace (`recall.index_path`, `recall.sqlite_vec_db`),
+  and a local model folder there (`recall.model`), is fingerprinted by its
+  content into `config_sha256`, so an edited external index shows as
+  differing inputs; a workspace with none keeps the old value. The scan log
+  probe holds the B + 1 values of the corpus size (it held B(B + 3)/2), and
+  `mm trace-run` refuses, writing nothing and exiting 2, a trace larger than
+  trace-diff reads. With no trace running, each stage hook reads
+  one context variable and returns its argument. The `Stage Trace` workflow
+  runs a synthetic fixture on x86-64 and ARM64 and diffs both CPUs against
+  each other and against the golden traces in `tests/fixtures/stage_trace/`, on
+  a push to main and on a pull request (`tests/test_stage_trace_controls.py`,
+  `tests/test_stage_trace_format.py`, `tests/test_stage_trace_hooks.py`,
+  `tests/test_stage_trace_guards.py`, `tests/test_stage_trace_counts_and_document.py`, `tests/test_stage_trace_file_shape.py`,
+  `tests/test_stage_trace_file_schema.py`, `tests/test_stage_trace_inputs.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
@@ -220,6 +268,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `mm trace-run` no longer fails on Windows when it removes a workspace copy.
+  A recall left files open on the copy, and an open file cannot be removed
+  there. The staleness check of the index now closes its connection on every
+  path. Each recall closes the block metadata store that it opens when it
+  returns or raises, not when the collector runs. Before each copy is removed,
+  the trace run closes the cached index and calibration connections of that
+  copy. Two tests read the open files on Linux with the collector off: after a
+  trace run, none is below a removed copy, and 20 hybrid recalls open no more
+  files, on the index and the scan path. A folder given in place of a trace
+  file is refused before it is opened, with one text on every system: "is not
+  a regular file". A pipe and a device are read as before.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

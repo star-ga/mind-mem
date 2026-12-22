@@ -33,6 +33,8 @@ Conventions that hold for every command:
 | [`mm wal-status`](#mm-wal-status) | Show pending entries |
 | [`mm wal-resolve`](#mm-wal-resolve) | Settle one refused WAL entry |
 | [`mm apply-undo`](#mm-apply-undo) | Retry the pending undo of a failed apply |
+| [`mm trace-run`](#mm-trace-run) | Recall stage trace: run a query set through hybrid recall and write its trace. |
+| [`mm trace-diff`](#mm-trace-diff) | Recall stage trace: print the first differing stage of two traces (exit 0, 1 or 2). |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
@@ -345,6 +347,45 @@ Example:
 
 ```bash
 mm apply-undo . <snapshot-id>
+```
+
+## mm trace-run
+
+Recall stage trace: run a query set through hybrid recall and write its trace.
+
+```text
+mm trace-run --queries QUERIES --out OUT
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--queries` | (required) JSON {"scoring_instant", "limit", "queries": [{"qid", "text", "vector"?}]}. |
+| `--out` | (required) Trace file to write. |
+
+Example:
+
+```bash
+mm trace-run --queries queries.json --out trace.json
+```
+
+## mm trace-diff
+
+Recall stage trace: print the first differing stage of two traces (exit 0, 1 or 2).
+
+```text
+mm trace-diff <a> <b> [--expect-arch EXPECT_ARCH]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<a>` | First trace file. |
+| `<b>` | Second trace file. |
+| `--expect-arch` | Required arch of A and B, as A,B (for example x86_64,aarch64). |
+
+Example:
+
+```bash
+mm trace-diff trace-x86.json trace-arm.json --expect-arch x86_64,aarch64
 ```
 
 ## mm status

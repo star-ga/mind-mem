@@ -62,6 +62,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     ("bench/repo_task_cli.py", "_parse_args", "sys.executable"): "argparse default of --python for sandboxed pytest runs of another tree",
     ("bench/repo_task_validation.py", "run_pytest", "-m"): "pytest of a foreign tree in its sandbox (cwd=tree by design)",
     ("bench/repo_task_validation.py", "_hypothesis_flags", "-c"): "probe of the foreign tree's interpreter in its sandbox, by design",
+    ("stage_trace_schema.py", "<module>", "python argv"): "VERSION_KEYS names the libraries a trace file records; the tuple is no argv",
 }
 
 _OS_SPAWN_PREFIXES = ("os.exec", "os.spawn", "os.posix_spawn")

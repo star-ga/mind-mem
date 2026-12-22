@@ -25,6 +25,7 @@ or dropped fails this page instead of silently outdating it.
 | Red Team Audit | `red-team.yml` | tag push (`v*`) | Adversarial `petri-audit` sweep before a tag is promoted |
 | Release | `release.yml` | tag push (`v*`); manual | Preflight, build, sign, SBOM, publish, verify-published |
 | Supply-Chain Security | `security.yml` | push to `main`, PR, weekly (Mon 06:00 UTC) | SBOM, dependency and supply-chain scanning |
+| Stage Trace | `stage-trace.yml` | push to main / PR touching the recall stage trace, the hybrid pipeline sources, the fixture builder or the golden traces; manual | Traces the synthetic fixture query set on x86-64 and ARM64, twice per CPU with different hash seeds, and diffs the CPUs against each other and against the committed golden traces |
 | Stale Issues | `stale.yml` | daily (06:00 UTC); manual | Auto-closes stale issues/PRs |
 | Web Console | `web.yml` | PR to `main`; push to `main` touching `web/**` or the workflow | `npm ci`, ESLint (`--max-warnings=0`), `tsc --noEmit` and `next build` for the `web/` console on Node 24 |
 

@@ -101,6 +101,8 @@ EXAMPLES: dict[str, str] = {
     "inspect": "mm inspect D-20261005-001 --format json",
     "explain": 'mm explain "database decision" --limit 5',
     "trace": "mm trace --last 20",
+    "trace-run": "mm trace-run --queries queries.json --out trace.json",
+    "trace-diff": "mm trace-diff trace-x86.json trace-arm.json --expect-arch x86_64,aarch64",
     "export": "mm export --policy redacted --format jsonl --out bundle.jsonl",
     "receipt export": "mm receipt export --out receipt.json",
     "receipt verify": "mm receipt verify --input receipt.json",

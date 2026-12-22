@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING, Any, Mapping, cast
 
+from . import stage_trace
 from ._recall_constants import (
     _STOPWORDS,
     _VALID_RECALL_KEYS,
@@ -71,6 +72,7 @@ from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
+from .recall_call_stores import closes_call_stores, open_block_meta
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
 from .recall_supersede import edges_from_blocks, order_by_supersession, reapply_supersession, resolve_heads
 from .retrieval_graph import (
@@ -1361,6 +1363,7 @@ def _apply_post_filters(
 
 
 @_traced("recall")
+@closes_call_stores
 def recall(
     workspace: str,
     query: str,
@@ -1745,25 +1748,9 @@ def recall(
     if _cog_proactive.get("auto_graph_boost", False):
         graph_boost = True
 
-    # --- A-MEM block metadata manager (optional) ---
-    #
-    # The reader-side ``if os.path.isdir(meta_dir)`` that used to guard this
-    # is gone. ``.mind-mem/`` was in no DIRS list until 5.0.2, so on EVERY
-    # workspace ``mind-mem-init`` has ever produced the directory was absent,
-    # the guard pre-empted BlockMetadataManager's own create-on-first-use, and
-    # ``meta_mgr`` was permanently None: the importance boost was a constant
-    # 1.0 and ``record_access`` / ``evolve_keywords`` never fired. Adding the
-    # directory to DIRS fixes NEW workspaces only; creating it here is what
-    # reaches the existing ones.
-    meta_mgr = None
-    if _HAS_BLOCK_META:
-        try:
-            meta_db = os.path.join(workspace, ".mind-mem", "block_meta.db")
-            meta_dir = os.path.dirname(meta_db)
-            os.makedirs(meta_dir, mode=0o700, exist_ok=True)
-            meta_mgr = BlockMetadataManager(meta_db)
-        except Exception as e:
-            _log.warning("block_metadata_init_failed", error=str(e))
+    # --- A-MEM block metadata manager (optional; why the directory is made: open_block_meta) ---
+    # The store closes when this call returns or raises (closes_call_stores), not when the collector runs.
+    meta_mgr = open_block_meta(workspace, BlockMetadataManager, _log) if _HAS_BLOCK_META else None
 
     # --- Calibration feedback loop (optional) ---
     cal_mgr = None
@@ -2227,7 +2214,7 @@ def recall(
     avg_wdl = total_wdl / N if N > 0 else 1.0
 
     # Pre-compute query bigrams for phrase matching
-    query_bigrams = get_bigrams(query_tokens)
+    query_bigrams = get_bigrams(stage_trace.seen("normalise", query_tokens, "scan"))
 
     # Pre-compute IDF per query token (constant across all docs)
     _idf_cache = {}
@@ -3198,14 +3185,7 @@ def prefetch_context(
     # 1. Parallel recall for each signal (#477 — avoid N+1 serial calls)
     def _recall_signal(sig: str) -> list[dict]:
         try:
-            return recall(
-                workspace,
-                sig,
-                limit=limit,
-                rerank=True,
-                scoring_instant=instant,
-                agent_id=agent_id,
-            )
+            return recall(workspace, sig, limit=limit, rerank=True, scoring_instant=instant, agent_id=agent_id)
         except RecursionError:
             raise  # structural cycle — never swallow silently
         except Exception as e:

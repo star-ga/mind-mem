@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from . import stage_trace
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
@@ -1499,10 +1500,7 @@ def _build_index_from_store(workspace: str, conn: sqlite3.Connection, start: dat
     # store's own notion of "active", which is not the egress allow-list, so
     # the gate runs here rather than being assumed upstream.
     releases = _release_set(workspace)
-    admitted_ids = _admit_ids(
-        [(b.get("_id", ""), b.get("Status")) for b in blocks if b.get("_id")],
-        releases=releases,
-    )
+    admitted_ids = _admit_ids([(b.get("_id", ""), b.get("Status")) for b in blocks if b.get("_id")], releases=releases)
 
     indexed = 0
     for block in blocks:
@@ -2296,7 +2294,7 @@ def _query_index_impl(
     for _t in list(query_tokens) + _raw_terms:
         if _FTS5_SAFE.match(_t) and _t not in _match_terms:
             _match_terms.append(_t)
-    fts_query = " OR ".join(f'"{t.replace(chr(34), "")}"' for t in _match_terms)
+    fts_query = " OR ".join(f'"{t.replace(chr(34), "")}"' for t in stage_trace.seen("normalise", _match_terms, "fts5"))
     if not fts_query:
         return []
 
@@ -3035,9 +3033,8 @@ def is_stale(workspace: str, *, verify_hash: bool = False) -> bool:
     if not os.path.isfile(db):
         return True
     try:
-        conn = _connect(workspace, readonly=True)
-        changed = _get_changed_files(conn, workspace, verify_hash=verify_hash)
-        conn.close()
+        with contextlib.closing(_connect(workspace, readonly=True)) as conn:  # closed on the error path too
+            changed = _get_changed_files(conn, workspace, verify_hash=verify_hash)
         return len(changed) > 0
     except (OSError, sqlite3.OperationalError):
         return True
