@@ -179,6 +179,7 @@ def test_the_read_only_doctor_reads_the_store_one_time(
     rc, report, _out = doctor(monkeypatch, capsys)
     assert (report["in_sync"], report["store_withheld_count"], report["postgres_active_blocks"], rc) == (True, 1, 1, 0), report
     assert calls == [{"active_only": False}], calls
+    assert "install_hint" not in report  # the driver hint is for a missing driver only
 
 
 @pytest.mark.parametrize("carried", [0, 1], ids=["no-row", "one-row"])
