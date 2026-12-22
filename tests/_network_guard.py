@@ -24,13 +24,14 @@ import ipaddress
 import os
 import socket
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 
 LOCAL_NAMES = frozenset({"", "localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"})
 PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 OFFLINE_VARIABLES = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+REQUIRE_MODEL_VARIABLE = "MIND_MEM_REQUIRE_TEST_MODEL"  # set by the CI jobs that fetch the model
 
 _tried: list[str] = []
 _saved: dict[str, Any] = {}
@@ -134,16 +135,30 @@ def _wrap_sendto(real: Callable[..., Any]) -> Callable[..., Any]:
     return sendto
 
 
+def _wrap_sendmsg(real: Callable[..., Any]) -> Callable[..., Any]:
+    def sendmsg(self: socket.socket, buffers: Any, *rest: Any) -> Any:
+        _refuse(self, rest[2] if len(rest) > 2 else None)
+        return real(self, buffers, *rest)
+
+    return sendmsg
+
+
+SOCKET_METHODS = {"connect": _wrap_connect, "connect_ex": _wrap_connect_ex, "sendto": _wrap_sendto, "sendmsg": _wrap_sendmsg}
+LOOKUPS = ("getaddrinfo", "gethostbyname", "gethostbyname_ex")
+
+
 def install() -> None:
     """Refuse non-local connections and take the proxy variables out; :func:`uninstall` puts both back."""
     if _saved:
         return
-    for name, wrap in (("connect", _wrap_connect), ("connect_ex", _wrap_connect_ex), ("sendto", _wrap_sendto)):
-        real = getattr(socket.socket, name)
+    for name, wrap in SOCKET_METHODS.items():
+        real = getattr(socket.socket, name, None)
+        if real is None:  # pragma: no cover - sendmsg is missing on Windows
+            continue
         _saved[name] = real
         setattr(socket.socket, name, wrap(real))
     own = _own_names()
-    for name in ("getaddrinfo", "gethostbyname"):
+    for name in LOOKUPS:
         _saved[name] = getattr(socket, name)
         setattr(socket, name, _wrap_lookup(_saved[name], own))
     _saved["environ"] = {k: os.environ.pop(k) for k in PROXY_VARIABLES if k in os.environ}
@@ -152,10 +167,10 @@ def install() -> None:
 
 
 def uninstall() -> None:
-    for name in ("connect", "connect_ex", "sendto"):
+    for name in SOCKET_METHODS:
         if name in _saved:
             setattr(socket.socket, name, _saved.pop(name))
-    for name in ("getaddrinfo", "gethostbyname"):
+    for name in LOOKUPS:
         if name in _saved:
             setattr(socket, name, _saved.pop(name))
     os.environ.update(_saved.pop("environ", {}))
@@ -192,3 +207,27 @@ def pytest_runtest_setup(item: pytest.Item) -> Iterator[None]:
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
     return (yield from _checked(item, "the test"))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item) -> Iterator[None]:
+    return (yield from _checked(item, "teardown"))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector: pytest.Collector) -> Iterator[Any]:
+    """A file whose import or collection connects fails its collection, named by its path."""
+    _tried.clear()
+    report = yield
+    if _tried:
+        tried, _tried[:] = sorted(set(_tried)), []
+        report.outcome = "failed"
+        report.longrepr = f"{collector.path} opened a connection to an address that is not local at collection: {', '.join(tried)}"
+    return report
+
+
+def model_missing(reason: str) -> NoReturn:
+    """Skip a test whose real model is not in the cache; fail it where the job requires the model."""
+    if os.environ.get(REQUIRE_MODEL_VARIABLE):
+        pytest.fail(f"{reason} ({REQUIRE_MODEL_VARIABLE} is set, so the model is required)", pytrace=False)
+    pytest.skip(reason, allow_module_level=True)
