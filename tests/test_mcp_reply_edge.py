@@ -15,16 +15,20 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Iterator
 
 import pytest
+from fastmcp.exceptions import FastMCPError
+from pydantic import ValidationError
 
 from mind_mem import init_workspace
 from mind_mem.governance_gate import evict_gate
-from mind_mem.mcp.infra import rate_limit, reply_edge, server_roots
+from mind_mem.mcp.infra import raised_errors, rate_limit, reply_edge, server_roots
 from mind_mem.mcp.infra.replies import LOG_TAIL, log_tail
 from mind_mem.mcp.infra.server_roots import SERVER_LABEL, WORKSPACE_LABEL, ServerRoots
 
@@ -58,7 +62,7 @@ STATES: dict[str, Callable[[str], None]] = {
     "missing_snapshot": lambda ws: Path(ws, "intelligence", "applied", "20260101-000000").mkdir(parents=True),
 }
 
-#: A value per argument name; any other argument gets one by its type.
+#: A value per argument name; any other gets one by its type.
 ARGUMENTS = {
     "proposal_id": "P-20261221-001",
     "receipt_ts": "20260101-000000",
@@ -94,7 +98,7 @@ def _replies(ws: str) -> Iterator[tuple[str, str]]:
     async def _text(call: Any) -> list[str]:
         try:
             result = await call
-        except Exception as exc:  # noqa: BLE001 - the library sends the text of any error to the caller
+        except (FastMCPError, ValidationError) as exc:  # a refusal; any other error is a fault of the server
             return [f"Error: {exc}"]
         parts = getattr(result, "contents", None) or result.content
         shown = [getattr(part, "text", None) or getattr(part, "content", "") for part in parts]
@@ -190,6 +194,26 @@ def test_the_sweep_sees_a_path_when_the_edge_is_off(ws: str, monkeypatch: pytest
     assert {"tool rollback_proposal", "tool approve_apply", "tool arch_check_rules", "tool arch_session_end"} <= set(leaks), sorted(leaks)
 
 
+@pytest.mark.parametrize("tool", ["verify_chain", "memory_verify", "mind_mem_verify"])
+def test_the_findings_of_a_verify_tool_name_no_folder_to_an_admin(ws: str, tool: str) -> None:
+    from mind_mem.mcp.server import mcp
+
+    _damaged_binding(ws)
+    messages = json.loads(asyncio.run(mcp.call_tool(tool, {})).content[0].text)["messages"]
+    assert any(f"{WORKSPACE_LABEL}" in found and ".spec_binding.json" in found for found in messages), messages
+    assert not any("private-tenant" in found for found in messages), messages
+
+
+def test_the_parsed_output_of_a_failed_arch_tool_names_no_folder(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.mcp.server import mcp
+
+    printed = json.dumps({"broken": f"{ws}/src/a.py"})
+    monkeypatch.setattr("mind_mem.mcp.tools.arch_mind.subprocess.run", lambda *_a, **_k: subprocess.CompletedProcess([], 1, printed, ""))
+    reply = asyncio.run(mcp.call_tool("arch_history", {"repo": "elsewhere"}))
+    assert reply.structured_content["json"] == {"broken": f"{WORKSPACE_LABEL}/src/a.py"}, reply
+    assert "private-tenant" not in reply.content[0].text
+
+
 def test_a_path_in_a_memory_is_data_and_comes_back_unchanged(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.mcp.server import mcp
 
@@ -214,13 +238,25 @@ def test_a_path_in_a_memory_is_data_and_comes_back_unchanged(ws: str, monkeypatc
     }
 
 
-# --- what the rewrite reads ----------------------------------------------------
-
 WS = "/srv/tenant/ws"
 
 
+@pytest.fixture(autouse=True)
+def _fresh_folders() -> Iterator[None]:
+    """The folders of the server are kept per process; a test that changes how they are found leaves none behind."""
+    server_roots._own_folders.cache_clear()
+    yield
+    server_roots._own_folders.cache_clear()
+
+
 @pytest.fixture()
-def roots() -> ServerRoots:
+def as_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Take a POSIX path as it is on every host: Windows would put its drive before it."""
+    monkeypatch.setattr(server_roots, "_spellings", lambda path: [path])
+
+
+@pytest.fixture()
+def roots(as_given: None) -> ServerRoots:
     return ServerRoots(WS)
 
 
@@ -267,6 +303,19 @@ def test_a_reply_with_no_root_is_not_parsed(ws: str, monkeypatch: pytest.MonkeyP
     assert len(parsed) == 1, "control: a reply with a root is parsed once"
 
 
+def test_a_resource_reply_is_read_like_a_tool_reply(ws: str) -> None:
+    from fastmcp.resources import ResourceResult
+
+    body = json.dumps({"error": f"no {ws}/x", "signals": [f"{ws}/x"]})
+
+    async def _answer(_context: Any) -> ResourceResult:
+        return ResourceResult(body)
+
+    context = SimpleNamespace(message=SimpleNamespace(uri="mind-mem://signals"))
+    shown = asyncio.run(raised_errors.RaisedErrorText().on_read_resource(context, _answer)).contents[0].content
+    assert json.loads(shown) == {"error": f"no {WORKSPACE_LABEL}/x", "signals": [f"{ws}/x"]}
+
+
 # --- the spellings of a root ----------------------------------------------------
 
 
@@ -288,7 +337,7 @@ def test_each_spelling_of_a_root_is_hidden(roots: ServerRoots, text: str, hidden
 
 
 @pytest.mark.parametrize(
-    "text", ["/srv/tenant/ws-other/a", "/srv/tenant/ws.bak", "/data/srv/tenant/ws/a", "https://host/srv/tenant/ws", "srv/tenant/ws"]
+    "text", ["/srv/tenant/ws-other/a", "/srv/tenant/ws.bak", "/data/srv/tenant/ws/a", "https://srv/tenant/ws", "srv/tenant/ws"]
 )
 def test_another_path_is_no_root(roots: ServerRoots, text: str) -> None:
     assert roots.hide(text) == text
@@ -302,7 +351,7 @@ def test_a_windows_root_is_known_with_each_separator(monkeypatch: pytest.MonkeyP
     assert roots.hide("at C:\\Users\\x\\ws2") == "at C:\\Users\\x\\ws2"
 
 
-def test_a_name_with_a_space_and_an_accent_is_known_in_a_nested_json_and_a_uri() -> None:
+def test_a_name_with_a_space_and_an_accent_is_known_in_a_nested_json_and_a_uri(as_given: None) -> None:
     roots = ServerRoots("/srv/té nant/ws")
     for text in ("/srv/té nant/ws/a", "/srv/t\\u00e9 nant/ws/a", "/srv/t\\\\u00e9 nant/ws/a", "/srv/t%C3%A9%20nant/ws/a"):
         assert roots.hide(text) == "<workspace>/a", text
@@ -310,9 +359,8 @@ def test_a_name_with_a_space_and_an_accent_is_known_in_a_nested_json_and_a_uri()
 
 def test_the_folders_of_the_server_are_hidden_and_the_longest_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("ARCH_MIND_BIN", str(tmp_path / "tool" / "arch-mind"))
+    for name, value in (("HOME", home), ("USERPROFILE", home), ("ARCH_MIND_BIN", tmp_path / "tool" / "arch-mind")):
+        monkeypatch.setenv(name, str(value))
     roots = ServerRoots(str(home / "ws"))
     assert roots.hide(f"{home / 'ws' / 'a'} {home / 'b'}").replace("\\", "/") == "<workspace>/a <server>/b"
     package = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(server_roots.__file__))))
@@ -330,12 +378,9 @@ def test_the_resolved_and_the_given_form_are_both_known(tmp_path: Path) -> None:
     assert roots.hide(f"{tmp_path / 'link'} {tmp_path / 'real'}") == "<workspace> <workspace>"
 
 
-# --- the caller's own spelling ---------------------------------------------------
-
-
 def test_a_path_of_the_caller_comes_back_in_its_spelling(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path))
     ws, vault = str(tmp_path / "ws"), os.path.join(str(tmp_path), "vault")
     text = f"no note in {vault}/n.md, see {ws}/log"
     assert ServerRoots(ws, {"root": "~/vault"}).hide(text) == "no note in ~/vault/n.md, see <workspace>/log"

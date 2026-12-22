@@ -45,7 +45,7 @@ def _tool_reply(result: Any, roots: ServerRoots) -> Any:
 
     A tool that returns text also carries it as ``{"result": text}``; a tool that returns a dict carries the dict.
     """
-    is_error = bool(result.is_error)
+    is_error = bool(getattr(result, "is_error", False))  # the oldest supported library has no such field
     before = [getattr(block, "text", None) for block in result.content]
     after = [hide_in_text(text, roots, failed=is_error) if isinstance(text, str) else None for text in before]
     data = result.structured_content

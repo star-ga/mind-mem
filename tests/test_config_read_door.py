@@ -137,7 +137,7 @@ def test_a_config_read_waits_for_the_replace(reader: str, tmp_path: Path, clock,
         monkeypatch.setenv("MIND_MEM_CONFIG", _path(str(folder)))
         with monkeypatch.context() as patch:
             refused = _refuse_open(patch, _path(str(folder)), times)
-            answers.append(repr(READERS[reader](str(folder))).replace(str(folder), "<ws>"))
+            answers.append(repr(READERS[reader](str(folder))).replace(json.dumps(str(folder))[1:-1], "<ws>"))
         assert len(refused) == times
     assert clock.sleeps == 3
     assert answers[0] == answers[1]

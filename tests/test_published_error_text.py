@@ -13,6 +13,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -21,6 +22,7 @@ from test_delete_failure_reply import FAILURE_TEXT, SECRET, SERVER_PATH
 from test_mcp_failure_replies import SOURCE, _no_path, ws  # noqa: F401 - a fixture
 
 from mind_mem.mcp.infra import raised_errors, replies
+from mind_mem.mcp.infra.server_roots import ServerRoots
 from mind_mem.path_redact import holds_host_path, public_cause, redacted_cause
 from mind_mem.v4 import feature_flags
 
@@ -46,6 +48,21 @@ def test_a_secret_shaped_value_is_withheld_with_no_path_near_it() -> None:
     error = ValueError(f"cannot use {SECRET}")
     for text in (_raised_through_the_edge(error), replies.caller_text("probe", error), public_cause(error)):
         assert SECRET not in text and "ValueError" in text, text
+
+
+def test_a_file_uri_of_the_workspace_in_a_raised_text_is_rewritten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp_path / "private-tenant" / "ws"
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(folder))
+    text = _raised_through_the_edge(ValueError(f"bad link {folder.as_uri()}/a.md in the note"))
+    assert "private-tenant" not in text, text
+    if os.name != "nt":  # there the drive in the URI reads as a host path, and the whole text is withheld
+        assert "<workspace>/a.md in the note" in text, text
+
+
+def test_a_reply_of_the_oldest_supported_library_is_read(tmp_path: Path) -> None:
+    """Its result object has no ``is_error``."""
+    reply = SimpleNamespace(content=[SimpleNamespace(text='{"ok": true}')], structured_content=None)
+    assert raised_errors._tool_reply(reply, ServerRoots(str(tmp_path))) is reply
 
 
 def _raised_through_the_edge(cause: Exception) -> str:
