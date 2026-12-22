@@ -164,7 +164,7 @@ jobs:
           # platform in this matrix, so every row resolves to a released
           # interpreter without it.
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[test]"
+      - run: pip install -e ".[test]" && python3 -c "from sentence_transformers import SentenceTransformer as S; S('all-MiniLM-L6-v2')"
       - name: Unit tests with coverage (ubuntu-3.12 only)
         # v4.0.9: coverage instrumentation across 5000+ tests is the
         # single biggest contributor to runner memory pressure. The
