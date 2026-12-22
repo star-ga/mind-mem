@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
-from test_vault_write_store_target import DOORS, NOTE_SHA, STAMP, _tree, _ws
+from test_vault_write_store_target import DOORS, STAMP, _tree, _ws, note_sha
 
 from mind_mem import agent_bridge, vault_target_guard
 from mind_mem.init_workspace import init
@@ -35,13 +35,17 @@ def _served(tmp_path: Path, kind: str) -> Path:
     return ws
 
 
-def _link(source: Path, goal: Path, *, move: bool = True) -> Path:
-    """Make *source* a link to *goal*, moving what was at *source* there first."""
+def _link(source: Path, goal: Path, *, move: bool = True, directory: bool | None = None) -> Path:
+    """Make *source* a link to *goal*, moving what was at *source* there first.
+
+    Windows makes a file link or a folder link, so a goal that is made after
+    the link names its kind with *directory*; otherwise the goal's kind now decides.
+    """
     goal.parent.mkdir(parents=True, exist_ok=True)
     source.parent.mkdir(parents=True, exist_ok=True)
     if move and source.exists():
         shutil.move(str(source), str(goal))
-    os.symlink(goal, source)
+    os.symlink(goal, source, target_is_directory=goal.is_dir() if directory is None else directory)
     return goal
 
 
@@ -91,7 +95,7 @@ def _red_cell(tmp_path: Path, ws: Path, cell: str) -> tuple[Path, str, bool, str
         _link(ws / rel, data / Path(rel).name)
         return data, Path(rel).name, True, rel.split("/")[0]
     if cell == "depth-6":
-        _link(ws / "decisions" / "a" / "b" / "c" / "d" / "e" / "deep", data / "deep", move=False)
+        _link(ws / "decisions" / "a" / "b" / "c" / "d" / "e" / "deep", data / "deep", move=False, directory=True)
         (data / "deep").mkdir()
         return data, "deep/NOTE.md", False, "decisions"
     raise AssertionError(cell)
@@ -158,7 +162,7 @@ def _written(door: str, monkeypatch: pytest.MonkeyPatch, served: Path, vault: Pa
     before = _tree(served)
     rc, out = DOORS[door](monkeypatch, served, vault, rel, overwrite)
     assert rc == 0, out
-    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == NOTE_SHA
+    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == note_sha()
     assert _tree(served) == before
 
 
@@ -197,7 +201,7 @@ def test_a_hard_link_of_a_store_file_is_written_and_the_store_file_keeps_its_byt
     rc, out = DOORS[door](monkeypatch, ws, vault, "D.md", True)
     assert rc == 0, out
     assert store.read_bytes() == store_bytes
-    assert hashlib.sha256((vault / "D.md").read_bytes()).hexdigest() == NOTE_SHA
+    assert hashlib.sha256((vault / "D.md").read_bytes()).hexdigest() == note_sha()
 
 
 @pytest.mark.parametrize("door", sorted(DOORS))

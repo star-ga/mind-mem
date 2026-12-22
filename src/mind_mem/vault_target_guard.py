@@ -216,33 +216,35 @@ def _linked_store_cause(target: str, workspaces: list[str]) -> Optional[str]:
 def write_note(target: str, text: str) -> str:
     """Write *text* to *target* through a new temporary file in the same folder, then rename it.
 
-    The temporary name is random and made with ``O_CREAT | O_EXCL`` (and
-    ``O_NOFOLLOW`` where the system has it), so a link or a hard link planted
-    at a guessable name next to the target is never opened. A new note gets
-    the mode that the umask gives; an overwrite keeps the mode of the old
-    file, read before the temporary file is opened and set on it by its
-    descriptor, or by its path where the system has no ``os.fchmod`` (Windows
-    below Python 3.13). A failure removes the temporary file.
+    The temporary name is short, random and hidden (``.mm-<16 hex>.tmp``),
+    so it holds no part of the note's name and a note name the file system
+    takes is never made too long by it. It is made exclusively (the builtin
+    ``open`` in mode ``"x"``), so a link or a hard link planted at the name is
+    never opened. A new note gets the mode that the umask gives; an overwrite
+    keeps the mode of the old file, read before the temporary file is opened
+    and set on it by its descriptor, or by its path where the system has no
+    ``os.fchmod`` (Windows below Python 3.13). The text is written in text
+    mode, as the writer of vault notes always has. A failure removes the
+    temporary file.
     """
-    folder, name = os.path.split(target)
+    folder = os.path.dirname(target)
     try:
         mode: Optional[int] = os.stat(target).st_mode & 0o7777
     except FileNotFoundError:
         mode = None
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     while True:
-        tmp = os.path.join(folder, f".{name}.{secrets.token_hex(8)}.tmp")
+        tmp = os.path.join(folder, f".mm-{secrets.token_hex(8)}.tmp")
         try:
-            fd = os.open(tmp, flags, 0o666)
+            fh = open(tmp, "x", encoding="utf-8")
             break
         except FileExistsError:
             continue
     try:
-        if mode is not None and hasattr(os, "fchmod"):
-            os.fchmod(fd, mode)
-        elif mode is not None:
-            os.chmod(tmp, mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with fh:
+            if mode is not None and hasattr(os, "fchmod"):
+                os.fchmod(fh.fileno(), mode)
+            elif mode is not None:
+                os.chmod(tmp, mode)
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())

@@ -96,7 +96,7 @@ def test_a_file_planted_at_the_temporary_name_is_never_opened(tmp_path: Path, mo
     store_sha = _sha(store)
     vault = tmp_path / "vault"
     vault.mkdir()
-    planted = vault / f".note.md.{'a' * 16}.tmp"
+    planted = vault / f".mm-{'a' * 16}.tmp"
     os.link(store, planted)
     names = iter(["a" * 16, "b" * 16])
     monkeypatch.setattr(vault_target_guard.secrets, "token_hex", lambda _n: next(names))
@@ -140,5 +140,7 @@ def test_the_temporary_file_of_a_note_has_a_hidden_name(tmp_path: Path, monkeypa
     monkeypatch.setattr(vault_target_guard.os, "replace", replace)
     vault_target_guard.write_note(str(tmp_path / "n.md"), "a note\n")
     monkeypatch.undo()
-    assert len(seen) == 1 and len(seen[0]) == 1 and seen[0][0].startswith(".n.md.") and seen[0][0].endswith(".tmp"), seen
+    assert len(seen) == 1 and len(seen[0]) == 1, seen
+    name = seen[0][0]  # hidden, random, short, and holding no part of the note's name
+    assert name.startswith(".mm-") and name.endswith(".tmp") and len(name) == 24 and "n.md" not in name, seen
     assert sorted(os.listdir(tmp_path)) == ["n.md"]

@@ -8,6 +8,7 @@ platform, and an overwrite keeps the old mode.
 
 from __future__ import annotations
 
+import builtins
 import os
 import stat
 from pathlib import Path
@@ -41,20 +42,20 @@ def test_the_old_mode_is_read_before_the_temporary_file_is_opened(tmp_path: Path
     target = tmp_path / "kept.md"
     target.write_text("old\n", encoding="utf-8")
     events: list[str] = []
-    real_stat, real_open = os.stat, os.open
+    real_stat = os.stat
 
     def spy_stat(path: object, *args: object, **kwargs: object) -> os.stat_result:
         if str(path) == str(target):
             events.append("stat target")
         return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
 
-    def spy_open(path: str, flags: int, mode: int = 0o777, **kwargs: object) -> int:
-        if str(path).endswith(".tmp"):
+    def spy_open(file: str, *args: object, **kwargs: object) -> object:
+        if str(file).endswith(".tmp"):
             events.append("open temporary")
-        return real_open(path, flags, mode, **kwargs)  # type: ignore[arg-type]
+        return builtins.open(file, *args, **kwargs)  # type: ignore[call-overload]
 
     monkeypatch.setattr(vault_target_guard.os, "stat", spy_stat)
-    monkeypatch.setattr(vault_target_guard.os, "open", spy_open)
+    monkeypatch.setattr(vault_target_guard, "open", spy_open, raising=False)  # the module's own name for the builtin
     vault_target_guard.write_note(str(target), "a note")
     monkeypatch.undo()
     assert events == ["stat target", "open temporary"], events

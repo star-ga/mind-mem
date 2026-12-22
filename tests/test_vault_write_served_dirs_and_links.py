@@ -20,7 +20,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from test_vault_write_store_target import DOORS, NOTE_SHA, STAMP, _tree, _ws
+from test_vault_write_store_target import DOORS, STAMP, _tree, _ws, note_sha
 
 from mind_mem import agent_bridge, vault_target_guard
 
@@ -141,7 +141,7 @@ def test_a_vault_folder_under_the_root_is_written_as_before(tmp_path: Path, monk
     vault.mkdir()
     rc, out = DOORS[door](monkeypatch, ws, vault, rel.split("/", 1)[1], False)
     assert rc == 0, out
-    assert hashlib.sha256((ws / rel).read_bytes()).hexdigest() == NOTE_SHA
+    assert hashlib.sha256((ws / rel).read_bytes()).hexdigest() == note_sha()
 
 
 @pytest.mark.parametrize("door", sorted(DOORS))
@@ -152,7 +152,7 @@ def test_a_plain_root_folder_linked_out_is_written_as_before(tmp_path: Path, mon
     before = _tree(ws)
     rc, out = DOORS[door](monkeypatch, ws, goal, "x.md", False)
     assert rc == 0, out
-    assert hashlib.sha256((goal / "x.md").read_bytes()).hexdigest() == NOTE_SHA
+    assert hashlib.sha256((goal / "x.md").read_bytes()).hexdigest() == note_sha()
     assert _tree(ws) == before
 
 

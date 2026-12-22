@@ -241,8 +241,9 @@ All notable changes to MIND-Mem are documented in this file.
   the file system root makes every target refused; a link to a file is judged
   and not entered; a store folder or goal that cannot be listed, for any reason
   but that it is gone, refuses. The note is written through a temporary file
-  with a random name in the target folder, so a link planted next to the target
-  is never opened; a new note gets the mode of the umask and an overwrite keeps
+  with a short random hidden name in the target folder, made exclusively, so a
+  link planted next to the target, or at that name, is never opened and every
+  note name that the file system takes is written; a new note gets the mode of the umask and an overwrite keeps
   the old mode, also where the system has no `os.fchmod` (Windows below Python
   3.13), where every vault write failed before. A workspace above the target is each folder that holds
   `mind-mem.json`. The CLI serves a workspace only when `MIND_MEM_WORKSPACE`
@@ -264,7 +265,8 @@ All notable changes to MIND-Mem are documented in this file.
   `tests/test_vault_write_unserved_workspace_limit.py`,
   `tests/test_vault_write_store_link_hops.py`,
   `tests/test_vault_write_store_link_edges.py`,
-  `tests/test_vault_write_without_fchmod.py`).
+  `tests/test_vault_write_without_fchmod.py`,
+  `tests/test_vault_write_note_name_length.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

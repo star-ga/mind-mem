@@ -20,7 +20,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import pytest
-from test_vault_write_store_target import DOORS, NOTE_SHA, STAMP, STORE_ID, _tree, _ws
+from test_vault_write_store_target import DOORS, STAMP, STORE_ID, _tree, _ws, note_sha
 
 from mind_mem import agent_bridge, vault_target_guard
 
@@ -44,7 +44,7 @@ def test_the_cli_standing_in_a_vault_writes_as_before(tmp_path: Path, monkeypatc
     (vault / "decisions").mkdir(parents=True)
     rc, out = _cli_in(monkeypatch, vault, Path("."), rel)
     assert rc == 0, out
-    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == NOTE_SHA
+    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == note_sha()
 
 
 def test_the_cli_standing_in_a_configured_workspace_serves_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -111,19 +111,24 @@ def _umask() -> int:
 
 
 def test_a_new_note_gets_the_umask_mode_and_an_overwrite_keeps_its_mode(tmp_path: Path) -> None:
+    posix = os.name == "posix"  # Windows has no umask bits and keeps only the read-only bit
     for mask in (0o022, 0o002):
         old = os.umask(mask)
         try:
             target = tmp_path / f"new-{mask:o}.md"
             vault_target_guard.write_note(str(target), "a note")
-            assert stat.S_IMODE(target.stat().st_mode) == 0o666 & ~mask
+            assert target.read_text(encoding="utf-8") == "a note"
+            if posix:
+                assert stat.S_IMODE(target.stat().st_mode) == 0o666 & ~mask
         finally:
             os.umask(old)
     kept = tmp_path / "kept.md"
     kept.write_text("old\n", encoding="utf-8")
     kept.chmod(0o640)
     vault_target_guard.write_note(str(kept), "a note")
-    assert stat.S_IMODE(kept.stat().st_mode) == 0o640 and kept.read_text(encoding="utf-8") == "a note"
+    assert kept.read_text(encoding="utf-8") == "a note"
+    if posix:
+        assert stat.S_IMODE(kept.stat().st_mode) == 0o640
 
 
 def test_the_temporary_file_is_made_in_the_target_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -141,7 +141,9 @@ def test_the_walk_makes_one_stat_per_link_it_may_enter_and_none_without_links(
     seen = _stats(monkeypatch)
     vault_target_guard._linked_store_cause(os.path.realpath(tmp_path / "vault" / "x.md"), [real])
     monkeypatch.undo()
-    assert len(seen) == (1 if layout == "one store link" else 0), seen
+    expected = 1 if layout == "one store link" else 0
+    # Windows from 3.12 answers os.path.isdir without os.stat, so there it is at most the count.
+    assert len(seen) == expected if os.name == "posix" else len(seen) <= expected, seen
 
 
 @pytest.mark.parametrize("shape", ["two workspaces, one goal", "two root store links, one goal"])

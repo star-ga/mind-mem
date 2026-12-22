@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_vault_write_store_target import DOORS, NOTE_SHA, STAMP, _tree
+from test_vault_write_store_target import DOORS, STAMP, _tree, note_sha
 
 from mind_mem import agent_bridge, apply_engine, init_workspace, vault_target_guard
 from mind_mem.apply_engine import apply_proposal, compute_fingerprint
@@ -218,7 +218,7 @@ def test_a_note_outside_the_root_folder_is_written_as_before(
         vault, rel = ws, where
     rc, out = DOORS[door](monkeypatch, ws, vault, rel, False)
     assert rc == 0, out
-    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == NOTE_SHA
+    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == note_sha()
 
 
 def test_a_set_with_one_name_taken_out_lets_writes_through(lived_in: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,8 +1,8 @@
 """A vault write follows no planted link, and a store folder linked out is still the store.
 
 The note is written through a temporary file with a random name in the target
-folder, so a link or a hard link planted at ``<note>.tmp`` is never opened and
-the store file it points at is unchanged. A store folder of the served
+folder, so a link or a hard link planted at ``<note>.tmp`` or at the random
+name itself is never opened and the store file it points at is unchanged. A store folder of the served
 workspace that is a link to a folder elsewhere is still that workspace's
 store: a vault whose root holds that folder cannot write into it. The served
 workspace is resolved, so a served path that is itself a link is seen, and it
@@ -33,14 +33,20 @@ def test_a_link_planted_at_the_temporary_name_is_never_opened(
     before = store_file.read_bytes()
     vault = tmp_path / "vault"
     vault.mkdir()
-    trap = vault / "note.md.tmp"
-    (os.symlink if planted == "symlink" else os.link)(store_file, trap)
+    from mind_mem import vault_target_guard
+
+    trap, forced = vault / "note.md.tmp", vault / f".mm-{'a' * 16}.tmp"
+    for path in (trap, forced):
+        (os.symlink if planted == "symlink" else os.link)(store_file, path)
+    names = iter(["a" * 16, "b" * 16])  # the first random name is the planted one
+    monkeypatch.setattr(vault_target_guard.secrets, "token_hex", lambda _n: next(names))
     rc, out = DOORS[door](monkeypatch, ws, vault, "note.md", False)
     assert rc == 0, out
     assert store_file.read_bytes() == before
     assert (vault / "note.md").read_text(encoding="utf-8").startswith("---")
-    assert trap.is_symlink() if planted == "symlink" else os.path.samefile(trap, store_file)
-    assert sorted(p.name for p in vault.iterdir()) == ["note.md", "note.md.tmp"]  # no temporary file is left behind
+    for path in (trap, forced):
+        assert path.is_symlink() if planted == "symlink" else os.path.samefile(path, store_file)
+    assert sorted(p.name for p in vault.iterdir()) == sorted([forced.name, "note.md", "note.md.tmp"])  # no temporary file is left
 
 
 def test_a_failed_write_leaves_no_temporary_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

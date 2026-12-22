@@ -149,8 +149,20 @@ def test_a_store_target_is_refused_and_nothing_changes(tmp_path: Path, monkeypat
     assert _tree(served) == before
 
 
-# sha256 of the note bytes on main, with the timestamp fixed.
+# sha256 of the note bytes on main, with the timestamp fixed, where a line ends in LF.
 NOTE_SHA = "ed790c276e8ee5bcfe135559e28838aa8776bb8b658c1e0420136a21f525d393"
+NOTE_TEXT = "---\nid: D-20261219-001\ntitle: D-20261219-001\ntype: note\nupdated: 2026-12-19T00:00:00Z\n---\na note\n"
+
+
+def note_sha() -> str:
+    """The sha256 of the note as this platform writes it: text mode ends a line in ``os.linesep``, as the writer on main does."""
+    if os.linesep == "\n":
+        return NOTE_SHA
+    return hashlib.sha256(NOTE_TEXT.replace("\n", os.linesep).encode("utf-8")).hexdigest()
+
+
+def test_the_note_text_is_the_pinned_note() -> None:
+    assert hashlib.sha256(NOTE_TEXT.encode("utf-8")).hexdigest() == note_sha()
 
 
 @pytest.mark.parametrize("where", ["outside-mirroring-the-layout", "vault-folder-under-the-workspace"])
@@ -170,7 +182,7 @@ def test_a_vault_outside_the_store_is_written_as_before(tmp_path: Path, monkeypa
     before = _tree(ws)
     rc, out = DOORS[door](monkeypatch, ws, vault, rel, False)
     assert rc == 0, out
-    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == NOTE_SHA
+    assert hashlib.sha256((vault / rel).read_bytes()).hexdigest() == note_sha()
     after = _tree(ws)
     if where == "vault-folder-under-the-workspace":
         after[1].pop("vault/NOTE.md")
