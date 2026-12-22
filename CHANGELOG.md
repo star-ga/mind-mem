@@ -581,7 +581,12 @@ All notable changes to MIND-Mem are documented in this file.
   compared before the first tombstone, so a refused delete changes nothing. An erase that
   stops after its first write is told, not undone: the MCP and HTTP doors answer with
   `erase_incomplete` (HTTP 409), which holds `source_removed`, `tombstoned` and
-  `still_live`, and the same call again finishes the erase. `POST /clear` also names what it
+  `still_live`, and `error` says how to finish the erase. A second call that the same cause
+  stops gives the same state, not a plain server error. A delete removes the block of the
+  workspace store only: `other_copies` names each namespace that still holds a live block of
+  the id, an id that only a namespace holds is not found (404) and changes nothing, and a
+  reply says `verified: false` when the corpora were not read. A missing file is no longer
+  told as a missing block while the block is stored. `POST /clear` also names what it
   removed, what is left and each block that an error kept, and it answers `ok: false` for
   such a block. No reply of a delete door holds a server path or the text of an error. The
   removal record and the late tombstone pass no longer depend on each other, and a delete
@@ -591,9 +596,11 @@ All notable changes to MIND-Mem are documented in this file.
   Entity ingest names each scanned file from the workspace root, so with the content
   lifecycle policy on it mines admitted blocks again, and it parses each text one time. An
   erase reads its edges in a workspace whose path is not valid UTF-8, and a source given to a
-  producer as one text is one source.
-  Test evidence: 10,868 single edits of the changed lines: 8,993 are caught by a named test,
-  1,875 showed no difference on the inputs we ran.
+  producer as one text is one source. A mined entity whose text is outside every block names
+  no source, so no erase reaches it, and it is logged.
+  Known limit: a `derived_from` edge recorded before the `lineage_kinds` table existed, on a
+  pair that already held another typed kind, was never stored, so an erase does not reach
+  that derived block. Remedy: record the edge again, before the erase.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

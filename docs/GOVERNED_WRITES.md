@@ -175,15 +175,42 @@ derived block is the safe side. An erase that stops after its first write answer
 }
 ```
 
-`source_removed` is true when the source is no longer in the store. `tombstoned` and
+`source_removed` is true when the workspace store no longer holds the source. `tombstoned` and
 `still_live` name every derived block of the source, as a new read of each corpus finds them.
 `verified` is false when a corpus could not be read again: the lists then hold what the writes
-reported. The same call again, with the same `If-Match`, finishes the erase. When the source was
-already gone, that call answers with `source_removed`, the ids it `tombstoned` and an empty
-`still_live`. "Nothing was removed" is said only when no block was written. `POST /clear` adds
-`removed` and `sources_left`, and names a block that an error kept in `failed`. A second clear
-does not find a removed source again, so its reply says to delete each id of `removed` when a
-derived block is still live.
+reported. The same call again, with the same `If-Match`, finishes the erase, unless `error` names
+other steps (see below). When the source was already gone, that call answers with
+`source_removed`, the ids it `tombstoned` and an empty `still_live`. A call that a lasting cause
+stops again, with no new write, gives the same key and the same state in place of a plain server
+error. A refusal (403) keeps its own reply. "Nothing was removed" is said only when no block was
+written. `POST /clear` adds `removed` and `sources_left`, and names a block that an error kept in
+`failed`. A second clear does not find a removed source again, so its reply says to delete each id
+of `removed` when a derived block is still live.
+
+**A delete removes the block of the workspace store only.** A namespace (`shared/`,
+`agents/<id>/`, a declared custom one) can hold another block under the same id, and no delete
+door removes that one. The reply names it:
+
+```json
+{"ok": true, "id": "D-20260101-001", "admission": "...", "other_copies": {"D-20260101-001": ["agents/bob", "shared"]}}
+```
+
+`other_copies` maps an id of the call (and, in a partial erase, an id of `still_live`) to the
+namespaces that still serve a live block of that id. A tombstoned copy does not count. The key is
+left out when there is none. A delete that fails before it read the corpora, or cannot read them,
+says `"verified": false` and makes no statement about copies.
+
+| The source is held by | Reply of a single-block delete |
+| --- | --- |
+| the root corpus | erased, derived blocks withheld |
+| the root corpus and a namespace | the same, with `other_copies` |
+| a namespace only | not found (404) with `other_copies`; no row, no tombstone, no removal |
+| no corpus, a derived block is live | the erase is finished: `source_removed` is true |
+| no corpus, no derived block is live | not found (404) |
+
+When a partial erase removed the root block and a namespace holds that id, the same call finds no
+block to start from. Then `error` says to delete each id of `still_live`. A block of `still_live`
+that `other_copies` names is in a file of that namespace: the operator removes it there by hand.
 
 **A reply names no server path and no error text.** It holds block ids, namespace names, file
 names from the workspace root and the class of an error. The text of the error goes to the
@@ -198,9 +225,12 @@ row per `(src, dst)` pair and its `kind` is set once, so a `derived_from` call o
 already held `supports`, `cites` or `contradicts` kept the first kind. A set-once `derives`
 column now records each `derived_from` call, and the first kind stays. The closure reads the
 row `kind`, every kind the `lineage_kinds` table kept for the pair, and `derives = 1`, so a
-`derived_from` call made before the `derives` column is still read from `lineage_kinds`. A
-`derived_from` call made before `lineage_kinds` existed, on a pair that held another typed
-kind, is in neither table; its admission row in the chain holds the triple.
+`derived_from` call made before the `derives` column is still read from `lineage_kinds`.
+
+**Limit: an old edge whose kind was never stored.** A `derived_from` call made before
+`lineage_kinds` existed, on a pair that held another typed kind, is in neither table, so an erase
+of the source does not reach that derived block. Its admission row in the chain holds the triple.
+Remedy: record the edge again (`add_block_edge` with kind `derived_from`), before the erase.
 
 **The erase reads what the primary holds.** With read replicas configured, the plan and the
 late pass read the corpus from the primary, so a derived block a replica has not received
@@ -226,7 +256,9 @@ Every producer that writes a block from corpus text names its sources in `Derive
 the governed write of that block: recompaction proposals, relation signals, contradiction and
 drift findings, dream-cycle entity stubs and entity-ingest signals. A producer that mines raw
 Markdown reads admitted blocks only (`mind_mem.derivation_sources`), so the text of a
-tombstoned block is never derived again under a new id.
+tombstoned block is never derived again under a new id. Mined text can also be prose outside every
+block. A stub or signal made from it names no source, no erase of a block reaches it, and the
+producer logs `entity_without_source_block` with the entity and the file.
 
 **Edge writers.** The MCP door `add_block_edge` is admin scope (`ADMIN_TOOLS`); a USER-scope
 call is denied and writes nothing. The other writers are the operator CLI and the importer's

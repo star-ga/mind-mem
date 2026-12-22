@@ -344,7 +344,7 @@ def test_a_store_that_cannot_enumerate_fails_the_clear(workspace: str, monkeypat
     status, body = _handle_clear(workspace, CLEAR_BODY)
 
     assert status == 500
-    assert body == {"error": "internal block store error"}
+    assert body == {"error": "internal block store error", "verified": False}
     assert _records(workspace) == [], "a failed enumeration must not mint an authorisation"
 
 

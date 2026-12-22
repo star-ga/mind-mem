@@ -100,11 +100,13 @@ this table and that tuple disagree.
 A `{tail}` path is a prefix match: the remainder is passed to the handler
 (a block id for `/memories/`, `/federation/vclock/`).
 
-`DELETE /memories/{id}` answers 200 (erased), 404 (no such block, and no derived block left to
-withhold), 403 (refused before the first write, with the reason in `detail`) or 409. A 409 without
-`erase_incomplete` means that the record does not hold the `If-Match` digest: nothing was changed.
+`DELETE /memories/{id}` answers 200 (erased), 404 (the workspace store holds no such block, and this
+call changed nothing), 403 (refused before the first write, with the reason in `detail`) or 409. A 409
+without `erase_incomplete` means that the record does not hold the `If-Match` digest: nothing was changed.
 A 409 with `erase_incomplete` (also from `POST /clear`) is a partial erase: its fields say what was
-done, and `error` says how to finish it. See [GOVERNED_WRITES.md](GOVERNED_WRITES.md).
+done, and `error` says how to finish it. A delete never removes a block of a namespace: `other_copies`
+names each namespace that still holds a live block of the id, and `"verified": false` says that the
+corpora were not read. See [GOVERNED_WRITES.md](GOVERNED_WRITES.md).
 
 ---
 

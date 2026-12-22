@@ -25,7 +25,7 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 def _copies(*texts: str) -> tuple[Any, ...]:
-    return tuple(SimpleNamespace(status=text) for text in texts)
+    return tuple(SimpleNamespace(status=text, corpus=SimpleNamespace(namespace="")) for text in texts)
 
 
 def test_the_ledger_state_of_a_plan() -> None:

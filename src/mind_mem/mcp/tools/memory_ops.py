@@ -626,6 +626,13 @@ def _mcp_door_actor() -> str:
     return f"{MCP_STDIO_ACTOR_PREFIX}{name or MCP_UNRESOLVED_USER}"
 
 
+def _not_found_text(ws: str, block_id: str, filepath: str | None) -> str:
+    """The words for a block that the workspace store does not hold."""
+    if filepath and not os.path.isfile(filepath):
+        return f"Source file not found: {os.path.relpath(filepath, ws).replace(os.sep, '/')}"
+    return f"Block {block_id} not found in {os.path.basename(filepath) if filepath else 'the block store.'}"
+
+
 def _delete_reply(ws: str, block_id: str, filepath: str | None, done: Erased) -> dict[str, Any]:
     """The reply of a delete scope that closed with no error, and its log line.
 
@@ -635,7 +642,7 @@ def _delete_reply(ws: str, block_id: str, filepath: str | None, done: Erased) ->
     """
     where = {"file": os.path.basename(filepath)} if filepath else {"backend": _backend_name(ws)}
     if not done.removed and not done.tombstoned:
-        return {"error": f"Block {block_id} not found in {where.get('file') or 'the block store.'}", "block_id": block_id}
+        return {"error": _not_found_text(ws, block_id, filepath), "block_id": block_id, **done.others}
     metrics.inc("mcp_delete_memory_item")
     _log.info("mcp_delete_memory_item", block_id=block_id, admission=done.receipt.entry_id, **where)
     text = done.receipt.removals.sole_content  # the record's text, as the store's delete reported it
@@ -670,9 +677,9 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
 
     A refused scope is reported as a refusal, never as a deletion. An
     erase that stopped after its first write answers with the key
-    ``erase_incomplete`` (source_removed, tombstoned, still_live), and the
-    same call again finishes it. No reply holds a server path or the text
-    of an error: that goes to the server log.
+    ``erase_incomplete`` (source_removed, tombstoned, still_live), and
+    ``error`` says how to finish it. ``other_copies`` names the namespaces
+    that still hold a block of the id. No reply holds a server path or error text.
 
     Backend-aware: the Markdown / encrypted corpus is edited in place
     (line-splice + atomic replace, with a recovery journal); every other
@@ -706,10 +713,8 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
     markdown = _is_markdown_backend(ws)
     backend = _backend_name(ws)
 
-    # Routing, not existence: both refusals below are decided by the
-    # block id's prefix and by whether the corpus file exists, neither of
-    # which says whether the block is there. They stay outside the scope
-    # so an id this door cannot route mints no authorisation record.
+    # Routing, not existence: the refusal below is decided by the block
+    # id's prefix, so an id this door cannot route mints no record.
     filepath: str | None = None
     if markdown:
         filepath = _find_block_file(ws, block_id)
@@ -722,25 +727,17 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
                 }
             )
 
-        if not os.path.isfile(filepath):
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "error": f"Source file not found: {os.path.relpath(filepath, ws).replace(os.sep, '/')}",
-                    "block_id": block_id,
-                }
-            )
-
     # Imported here, as ``http_transport._handle_delete_memory`` does:
     # the governance layer is not a dependency of importing the MCP tool
     # module, only of running a delete.
-    from mind_mem.erase_door import REFUSED_ERROR, erase_block, failure_reply
+    from mind_mem.erase_door import REFUSED_ERROR, AbsentBlockError, EraseRequest, erase_block, failure_reply
 
+    request: EraseRequest | None = None
     try:
+        request = EraseRequest(get_block_store(ws), {block_id: None})
         done = erase_block(
             ws,
-            get_block_store(ws),
-            block_id,
+            request,
             rationale=rationale.strip() or DEFAULT_DELETE_RATIONALE,
             # A concrete door identity, never "". Empty used to be passed
             # here on the reasoning that a stdio call has no authenticated
@@ -758,9 +755,11 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
     except Exception as exc:
         # Never a completed deletion, and never the text of the error: it can name a path, a DSN or a stored value.
         _log.error("mcp_delete_memory_item_failed", block_id=block_id, error=str(exc), cause=str(exc.__cause__ or ""))
-        body = failure_reply(exc, ws)[1]
+        body = failure_reply(exc, ws, request)[1]
         if body["error"] == REFUSED_ERROR:
             body["error"] = "Delete refused by governance."
+        if isinstance(exc, AbsentBlockError):
+            body["error"] = _not_found_text(ws, block_id, filepath)
         return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **body, "block_id": block_id})
     return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **_delete_reply(ws, block_id, filepath, done)}, indent=2)
 

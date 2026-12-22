@@ -1308,9 +1308,9 @@ def _handle_delete_memory(
     none — and ``None`` is what the gate already spreads as ``metadata or
     {}``, so an unattributed delete writes the entry it always wrote.
 
-    There is **no existence pre-check**: inside a covering scope the store
-    returns ``False`` for an absent id, the same 404 with an authorisation
-    row behind it (:func:`~mind_mem.admission.require_delete_admission`).
+    There is **no existence pre-check** at this door: an id that no corpus holds
+    answers 404 with an authorisation row behind it, and an id that only a
+    namespace holds is refused by the gate before that row, with the same 404.
     The delete is compare-and-set: its expectation is the request's
     ``If-Match`` (the ``etag`` of ``GET /memories``), else this door's own
     read. A record that does not hold it answers 409, names the id, and changes nothing.
@@ -1336,30 +1336,28 @@ def _handle_delete_memory(
         _log.error("delete_memory_unnamed_actor", extra={"block_id": _safe_log(block_id)})
         return (500, {"error": "delete requires a named actor"})
 
-    from .erase_door import erase_block, failure_reply
+    from .erase_door import EraseRequest, erase_block, failure_reply
     from .storage import get_block_store
 
+    request: EraseRequest | None = None
     try:
+        request = EraseRequest(get_block_store(workspace), {block_id: (_IF_MATCH.get() or "").strip().strip('"') or None})
         done = erase_block(
             workspace,
-            get_block_store(workspace),
-            block_id,
-            expected=(_IF_MATCH.get() or "").strip().strip('"') or None,
+            request,
             rationale=rationale or DEFAULT_DELETE_RATIONALE,
             actor=actor,
             metadata=_request_audit_metadata(),
         )
-    except (FileNotFoundError, KeyError):
-        return (404, {"error": "block not found", "id": block_id})
     except Exception as exc:
         # The text and the traceback go to the server log only; the stdlib formatter drops ``extra``, so ``exc_info``.
-        status, body = failure_reply(exc, workspace)
+        status, body = failure_reply(exc, workspace, request)
         fault = {"error": _safe_log(exc, max_len=2000), "block_id": _safe_log(block_id), "status": status}
         _log.error("delete_memory_failed", exc_info=status == 500, extra=fault)
         return (status, {**body, "id": block_id})
 
     if not done.removed and not done.tombstoned:
-        return (404, {"error": "block not found", "id": block_id})
+        return (404, {"error": "block not found", "id": block_id, **done.others})
     return (200, {"ok": True, "id": block_id, "admission": done.receipt.entry_id, **done.finished()})
 
 
@@ -1438,7 +1436,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     from .block_cas import delete_unchanged, door_read
     from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
-    from .erase_door import REFUSED_ERROR, EraseRequest, batch_failure
+    from .erase_door import REFUSED_ERROR, EraseRequest, batch_failure, batch_kept
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
 
@@ -1447,7 +1445,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         block_ids, unidentified = _corpus_block_ids(store)
     except Exception as exc:
         _log.error("clear_failed", extra={"error": str(exc)})
-        return (500, {"error": "internal block store error"})
+        return (500, {"error": "internal block store error", "verified": False})
 
     if unidentified:
         _log.warning(
@@ -1469,7 +1467,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     undecodable: dict[str, CorpusEncodingError] = {}
     refused: list[str] = []
     failed: list[str] = []
-    request = EraseRequest(store)  # each digest is read right before its removal, so none is expected here
+    request = EraseRequest(store, dict.fromkeys(block_ids))  # each digest is read right before its removal, so none is expected here
     receipt: AdmissionReceipt | None = None
     try:
         gate = get_gate(workspace)
@@ -1540,9 +1538,9 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         out["undecodable"] = [
             {"id": bid, "file": os.path.basename(exc.path), "detail": exc.reason} for bid, exc in sorted(undecodable.items())
         ]
-    if kept and request.tombstoned():  # derived blocks are withheld while a source stays: a partial erase
-        return (409, {**batch_failure(None, request, receipt, workspace)[1], **out})
-    return (200, out)
+    if kept and (partial := batch_kept(request, receipt, workspace)) is not None:  # a derived block is withheld while a source stays
+        return (409, {**partial, **out})
+    return (200, {**out, **request.others()})
 
 
 # ---------------------------------------------------------------------------

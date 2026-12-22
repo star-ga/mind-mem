@@ -234,7 +234,9 @@ Delete a memory block by ID, and withhold every block derived from it.
 ```
 
 A reply with `erase_incomplete` is a partial erase: `source_removed`, `tombstoned` and `still_live`
-say what was done, and the same call again finishes it ([GOVERNED_WRITES.md](GOVERNED_WRITES.md)).
+say what was done, and `error` says how to finish it. `other_copies` names each namespace that still
+holds a block of that id: a delete removes the block of the workspace store only
+([GOVERNED_WRITES.md](GOVERNED_WRITES.md)).
 
 ## export_memory
 

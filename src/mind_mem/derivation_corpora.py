@@ -159,6 +159,18 @@ def unwritable(block_id: str, held: Iterable[Copy]) -> str | None:
     return None
 
 
+def in_root(copies: Mapping[str, Iterable[Copy]], ids: Iterable[str]) -> tuple[str, ...]:
+    """The sorted ids of *ids* that the root corpus holds, whatever their status: the blocks a delete door removes."""
+    return tuple(bid for bid in sorted(ids) if any(not copy.corpus.namespace for copy in copies.get(bid, ())))
+
+
+def other_copies(copies: Mapping[str, Iterable[Copy]], ids: Iterable[str]) -> dict[str, list[str]]:
+    """``id -> the sorted namespaces that hold a live copy``, for each id of *ids* that has one. No delete door removes these."""
+    live = {copy_id: [copy for copy in copies.get(copy_id, ()) if not is_tombstoned(copy.status)] for copy_id in sorted(ids)}
+    names = {bid: sorted({copy.corpus.namespace for copy in held if copy.corpus.namespace}) for bid, held in live.items()}
+    return {bid: spaces for bid, spaces in names.items() if spaces}
+
+
 def still_live(copies: Mapping[str, Iterable[Copy]]) -> list[str]:
     """The ids of *copies* that a new read of the corpora holding them finds with a copy that is not a tombstone.
 
@@ -170,4 +182,4 @@ def still_live(copies: Mapping[str, Iterable[Copy]]) -> list[str]:
     return sorted(bid for bid in copies if any(not is_tombstoned(copy.status) for copy in now.get(bid, ())))
 
 
-__all__ = ["Copy", "Corpus", "corpora", "corpus_copies", "still_live", "unwritable"]
+__all__ = ["Copy", "Corpus", "corpora", "corpus_copies", "in_root", "other_copies", "still_live", "unwritable"]

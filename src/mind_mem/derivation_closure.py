@@ -15,14 +15,12 @@ cap: a truncated walk is a leak. One configured ceiling bounds the closure size.
 entered the delete scope (:func:`entering_door`): :data:`ERASE` (the default) propagates,
 :data:`RETIRE` (only the doors in :data:`RETIRE_DOORS`) does not. No caller argument sets it.
 
-**State.** The tombstone is the derived block's own ``Status`` (:data:`TOMBSTONE_STATUS`), written
-through the store of the corpus that holds it. The shared admission predicate checks
-:func:`is_tombstoned` before the per-call allow-list and the release set, so neither lifts it.
+**State.** The tombstone is the derived block's own ``Status`` (:data:`TOMBSTONE_STATUS`), written through the store of the
+corpus that holds it. The admission predicate checks :func:`is_tombstoned` before the per-call allow-list and the release set.
 
-**Order.** The authorisation row, then the tombstones, then the source delete, then the late
-pass (:func:`late_derivations`) for a producer that raced the scope. A written tombstone is not
-rolled back: a crash or a refusal withholds too much, never too little, and the door says what
-it reached (:mod:`mind_mem.erase_door`).
+**Order.** The authorisation row, then the tombstones, then the source delete, then the late pass
+(:func:`late_derivations`) for a producer that raced the scope. A written tombstone is not rolled back: a
+crash or a refusal withholds too much, never too little, and the door says what it reached (:mod:`mind_mem.erase_door`).
 """
 
 from __future__ import annotations
@@ -101,6 +99,7 @@ class ErasePlan:
     *reached* holds only ids a corpus holds (each one a tombstone the scope writes, or one already
     written), *copies* where each is held, and *absent* the ids the walk reached that no corpus holds.
     *attempted* and *written* are the ledgers of the tombstone writes, shared by the plan and its *late* pass.
+    *elsewhere* names the namespaces that hold a live block under a source's id. *gone*: the root holds no source.
     """
 
     sources: frozenset[str]
@@ -110,7 +109,9 @@ class ErasePlan:
     copies: Mapping[str, tuple[Any, ...]] = field(default_factory=dict, compare=False, repr=False)
     attempted: list[str] = field(default_factory=list, compare=False, repr=False)
     written: list[str] = field(default_factory=list, compare=False, repr=False)
+    elsewhere: dict[str, list[str]] = field(default_factory=dict, compare=False, repr=False)
     late: bool = field(default=False, compare=False, repr=False)
+    gone: bool = field(default=False, compare=False, repr=False)
 
     def stamp(self, metadata: Mapping[str, object] | None) -> dict[str, object]:
         """The door's metadata plus the class, the frozen closure ids and the relation that reached each."""
@@ -233,7 +234,7 @@ def _edge_index(workspace: str) -> dict[str, set[str]]:
                 return {}
             pairs = kind_pairs(conn, EDGE_KIND)  # a derived_from call on a pair that held another kind first is kept there
             if "derives" in columns:
-                pairs += conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE derives = 1").fetchall()
+                pairs = [*pairs, *conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE derives = 1")]
             for derived, source in pairs:
                 index.setdefault(str(source), set()).add(str(derived))
         finally:
@@ -284,10 +285,10 @@ def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
 def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] | None = None) -> ErasePlan:
     """The closure of *sources* over every served corpus, each id resolved to the copies that hold it.
 
-    An id of *known* comes back only while one of its copies, in any corpus, is not a tombstone (a copy made
-    after the plan). Raises :class:`ClosureRefused` when a corpus cannot be read or a held copy cannot be tombstoned.
+    An id of *known* comes back only while a copy of it is not a tombstone (a copy made after the plan).
+    Raises :class:`ClosureRefused` when a corpus cannot be read or a held copy cannot be tombstoned.
     """
-    from .derivation_corpora import corpora, corpus_copies, unwritable
+    from .derivation_corpora import corpora, corpus_copies, in_root, other_copies, unwritable
 
     # shortcut: two full corpus reads per erase scope (plan, late pass) and one of the written corpora; upgrade when over budget.
     blocks, copies = corpus_copies(corpora(workspace))
@@ -301,19 +302,22 @@ def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] |
             then = "; nothing was removed" if known is None else ""  # the late pass runs after the source went
             raise ClosureRefused(f"refusing the erase of {len(sources)} block(s): {reason}", then)
     absent = {bid: rel for bid, rel in reached.items() if bid not in copies}
-    return ErasePlan(sources, ERASE, held, absent, {bid: tuple(copies[bid]) for bid in held})
+    held_copies, elsewhere = {bid: tuple(copies[bid]) for bid in held}, other_copies(copies, sources)
+    return ErasePlan(sources, ERASE, held, absent, held_copies, elsewhere=elsewhere, gone=not in_root(copies, sources))
 
 
 def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
     """The blocks derived from *plan*'s sources after it was frozen (a producer raced the delete scope).
 
-    Read when the door body is done, so a derived block written between the plan and the source
-    removal is still tombstoned, and so is a new copy of a planned id in any corpus. No ceiling:
-    the source is gone by then, and withholding too much is the safe failure. A retire plan has none.
+    Read when the door body is done, so a derived block written between the plan and the source removal is still
+    tombstoned, and so is a new copy of a planned id in any corpus. No ceiling: withholding too much is the safe failure.
     """
     if plan.delete_class != ERASE:
         return plan
-    return replace(_resolve(workspace, plan.sources, plan.reached), attempted=plan.attempted, written=plan.written, late=True)
+    late = replace(_resolve(workspace, plan.sources, plan.reached), attempted=plan.attempted, written=plan.written, late=True)
+    plan.elsewhere.clear()  # the reply of the door names the namespace copies of this last read
+    plan.elsewhere.update(late.elsewhere)
+    return late
 
 
 def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) -> tuple[str, ...]:
@@ -331,7 +335,7 @@ def tombstone_closure(gate: Any, plan: ErasePlan, actor: str, target_file: str) 
 
     ids = sorted(plan.reached)
     written: list[str] = []
-    then = "" if plan.late else "; the source was not removed"
+    then = "" if plan.late or plan.gone else "; the source was not removed"
     with gate.admit_batch(
         action="WRITE",
         batch_id=f"tombstone:{','.join(sorted(plan.sources))[:200]}",
