@@ -703,34 +703,29 @@ def revert_weights(
     ``flag`` store it as written, ``redact`` stores ``[REDACTED:<detector>]``, and ``reject``, a malformed policy or a
     failing detector refuse with the ledger as it was and the refusal key as ``reason``.
     """
-    from .compliance.reason_screen import screen_reason
+    from .compliance.reason_screen import LateRefusal, screen_reason
 
-    screened = screen_reason(str(_promotion_ledger_path(ledger_path).parent), reason, target="model_revert.reason")
-    if screened.refusal is not None:
-        return PromotionDecision(ok=False, reason=screened.refusal.key, model_id=model_id, detail=screened.refusal.message)
-    stamp = now or _now_iso()
-    ledger = load_promotion_ledger(ledger_path)
-    slot = _slot(ledger, model_id)
-    rb = WeightRef.from_dict(slot.get("rollback"))
+    with LateRefusal() as late:
+        screened = screen_reason(str(_promotion_ledger_path(ledger_path).parent), reason, target="model_revert.reason", late=late)
+        if screened.refusal is not None:
+            return PromotionDecision(ok=False, reason=screened.refusal.key, model_id=model_id, detail=screened.refusal.message)
+        stamp = now or _now_iso()
+        ledger = load_promotion_ledger(ledger_path)
+        slot = _slot(ledger, model_id)
+        rb = WeightRef.from_dict(slot.get("rollback"))
 
-    if rb is None:
-        decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=screened.text)
-        _append_event(ledger, {"event": EVENT_REVERT_REFUSED, "at": stamp, **decision.as_dict()})
+        if rb is None:
+            decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=screened.text)
+            _append_event(ledger, {"event": EVENT_REVERT_REFUSED, "at": stamp, **decision.as_dict()})
+            _save_promotion_ledger(ledger, ledger_path)
+            return decision
+
+        slot["active"] = rb.as_dict()
+        slot["rollback"] = None
+        decision = PromotionDecision(ok=True, reason=REASON_REVERTED, model_id=model_id, baseline_mrr=rb.base_mrr, detail=screened.text)
+        _append_event(ledger, {"event": EVENT_REVERTED, "at": stamp, **decision.as_dict()})
         _save_promotion_ledger(ledger, ledger_path)
         return decision
-
-    slot["active"] = rb.as_dict()
-    slot["rollback"] = None
-    decision = PromotionDecision(
-        ok=True,
-        reason=REASON_REVERTED,
-        model_id=model_id,
-        baseline_mrr=rb.base_mrr,
-        detail=screened.text,
-    )
-    _append_event(ledger, {"event": EVENT_REVERTED, "at": stamp, **decision.as_dict()})
-    _save_promotion_ledger(ledger, ledger_path)
-    return decision
 
 
 def promotion_events(

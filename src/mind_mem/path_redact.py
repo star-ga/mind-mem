@@ -6,14 +6,15 @@ operator's home directory sits on the host. Every tool that has to name a
 location uses this module rather than editing a string by hand:
 
 * :func:`workspace_label` -- the workspace as a short, non-absolute label;
-* :func:`holds_host_path` / :func:`public_cause` -- withhold an error's text
-  when it can hold such a path;
+* :func:`holds_host_path` / :func:`withholds` / :func:`public_cause` --
+  withhold an error's text when it can hold such a path or a secret-shaped value;
+* :func:`redacted_cause` -- an error's text for the local log, with no secret-shaped value;
 * :func:`redact_host_paths` -- rewrite any text so that the resolved forms of
   paths the caller supplied come back in the caller's OWN spelling, the
   workspace becomes workspace-relative, and ``$HOME`` becomes ``~``.
 
 Pure functions: no I/O beyond reading ``$HOME`` and no logging, so a flag-off
-probe may call them freely.
+probe may call them freely. The secret detectors load with the first error text.
 """
 
 from __future__ import annotations
@@ -21,8 +22,20 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING
 
-__all__ = ["holds_host_path", "public_cause", "redact_host_paths", "supplied_pairs", "workspace_label"]
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from .compliance.detectors import Detector
+
+__all__ = [
+    "holds_host_path",
+    "public_cause",
+    "redact_host_paths",
+    "redacted_cause",
+    "supplied_pairs",
+    "withholds",
+    "workspace_label",
+]
 
 # A path is only "that path" when the next character cannot extend a path
 # component, so ``/a/ws`` does not match inside ``/a/ws-other``.
@@ -38,10 +51,31 @@ def holds_host_path(text: str) -> bool:
     return _HOST_PATH.search(text) is not None
 
 
+def _secret_detectors() -> tuple[Detector, ...]:
+    from .compliance.detectors import CATEGORY_SECRET, registered_detectors
+
+    return tuple(found for found in registered_detectors() if found.category == CATEGORY_SECRET)
+
+
+def withholds(text: str) -> bool:
+    """True when *text* may not reach a caller: it holds an absolute host path or a secret-shaped value."""
+    from .compliance.detectors import scan_text
+
+    return holds_host_path(text) or bool(scan_text(text, _secret_detectors()))
+
+
 def public_cause(exc: BaseException) -> str:
-    """``Type: text`` of *exc* for a published record; the type alone when the text holds a host path."""
+    """``Type: text`` of *exc* for a published record; the type alone when :func:`withholds` the text."""
     name, text = type(exc).__name__, str(exc)
-    return name if not text or holds_host_path(text) else f"{name}: {text}"
+    return name if not text or withholds(text) else f"{name}: {text}"
+
+
+def redacted_cause(exc: BaseException, workspace: str) -> str:
+    """``Type: text`` of *exc* for the local log: paths relative to *workspace*, each secret-shaped value replaced."""
+    from .compliance.redaction import MODE_REDACT, redact
+
+    text = redact_host_paths(f"{type(exc).__name__}: {exc}", workspace=workspace)
+    return redact(text, mode=MODE_REDACT, detectors=_secret_detectors()).text
 
 
 def workspace_label(workspace: str) -> str:

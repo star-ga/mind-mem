@@ -44,6 +44,7 @@ import shutil
 import sys
 from typing import Literal
 
+from .file_share import read_text
 from .observability import get_logger
 
 Category = Literal["tracked", "append-only"]
@@ -179,8 +180,7 @@ def flag_enabled(ws: str) -> bool:
     """
     config_path = os.path.join(ws, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(config_path))
     except (OSError, ValueError):
         data = None
     if isinstance(data, dict):

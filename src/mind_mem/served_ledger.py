@@ -108,7 +108,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional
 
-from .file_share import open_text, replace_file
+from .file_share import read_text, replace_file
 from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .preimage import preimage
@@ -506,8 +506,7 @@ def ledger_enabled(workspace: str | Path) -> bool:
     """
     path = os.path.join(str(workspace), "mind-mem.json")
     try:
-        with open(path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return False
     if not isinstance(config, dict):
@@ -944,17 +943,15 @@ def _write_head(workspace: str | Path, head: str) -> None:
 def _read_head(workspace: str | Path) -> Optional[str]:
     """The recorded head, or ``None`` when the sidecar is **absent**.
 
-    Absent and empty are different facts and must stay distinguishable.
-    Collapsing both to ``""`` is what let a deleted sidecar read as "no head
-    to check against": the caller's truthiness test then skipped the head
-    comparison entirely, so removing the seal removed the check with it. A
+    Absent and empty are different facts and must stay distinguishable: as one
+    ``""``, a deleted sidecar read as "no head to check against", and removing
+    the seal removed the check with it. A
     present-but-blank file is not a missing seal, it is an overwritten one,
-    and it fails the comparison like any other wrong value.
+    and it fails the comparison like any other wrong value. A file whose open is refused raises.
     """
     try:
-        with open_text(_head_path(workspace)) as handle:
-            return handle.read().strip()
-    except OSError:
+        return read_text(_head_path(workspace)).strip()
+    except (FileNotFoundError, NotADirectoryError):
         return None
 
 
@@ -1059,7 +1056,10 @@ def verify_served_chain(workspace: str | Path) -> ChainVerdict:
         if reason:
             return ChainVerdict(ok=False, rows_checked=index, bad_seq=index, reason=reason, head="")
 
-    stored_head = _read_head(workspace)
+    try:
+        stored_head = _read_head(workspace)
+    except OSError as exc:
+        return ChainVerdict(False, len(rows), None, f"the head sidecar is unreadable ({type(exc).__name__})", "")
     breaks = _link_breaks(rows)
     if breaks:
         culprit = _locate_break(rows, breaks, stored_head)

@@ -53,14 +53,26 @@ class ExtractionFeedback:
         self.path = path or default_feedback_path(workspace)
         self.records: list[dict[str, Any]] = []
         self._stats: dict[str, dict[str, Any]] = {}
+        #: The file is there and its open was refused: the history on disk is not in memory yet.
+        self._unread = False
         self._load()
 
     def _load(self) -> None:
         if not os.path.isfile(self.path):
             return
         try:
-            data = json.loads(read_text(self.path))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            text = read_text(self.path)
+        except OSError as exc:  # a refused open says nothing about the content: the file stays where it is
+            self._unread = True
+            _log.warning("extraction_feedback_open_refused", path=self.path, error=f"{type(exc).__name__}: {exc}")
+            return
+        except UnicodeDecodeError as exc:
+            self._quarantine(f"{type(exc).__name__}: {exc}")
+            return
+        self._unread = False
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
             self._quarantine(f"{type(exc).__name__}: {exc}")
             return
         if not isinstance(data, dict):
@@ -100,7 +112,20 @@ class ExtractionFeedback:
         self.records = []
         self._stats = {}
 
+    def _joined(self) -> bool:
+        """Put the history of a file that was refused at the start before the records of this process; False when it still is."""
+        records, stats = self.records, self._stats
+        self.records, self._stats = [], {}
+        self._load()
+        self.records = [*self.records, *records]
+        for key, new in stats.items():
+            old = self._stats.get(key, {})
+            self._stats[key] = {name: old.get(name, 0) + value for name, value in new.items()}
+        return not self._unread
+
     def _save(self) -> None:
+        if self._unread and not self._joined():
+            return  # writing now would replace a history nobody read; the records wait for the next save
         directory = os.path.dirname(self.path) or "."
         os.makedirs(directory, exist_ok=True)
         data = {

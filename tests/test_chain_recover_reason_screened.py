@@ -28,7 +28,7 @@ from test_mm_cli_chain_recover import _restart_at_genesis, _seed
 
 from mind_mem import file_share
 from mind_mem.compliance import redaction
-from mind_mem.compliance.reason_screen import DETECTOR_FAILED, REFUSAL_KEYS
+from mind_mem.compliance.reason_screen import DETECTOR_FAILED, REFUSAL_KEYS, store_policy_folder
 from mind_mem.evidence_objects import EvidenceChain
 from mind_mem.evidence_recovery import recover_chain
 from mind_mem.mm_cli import main
@@ -232,6 +232,25 @@ def test_a_store_under_memory_audits_in_its_workspace_with_no_policy_file_there(
     _no_value_in(_anchor_reason(ws))
     assert len(entries(ws, TARGET)) == 1
     assert not os.path.exists(os.path.join(ws, "memory", ".mind-mem-audit")), "the audit entry went into memory/"
+
+
+def test_a_store_named_through_a_link_takes_the_policy_of_its_resolved_folder(tmp_path) -> None:
+    """The records are in the resolved folder, so its policy and its ledger count, not those beside the link."""
+    real, link = tmp_path / "real" / "exports", tmp_path / "linked"
+    _seed(str(real / "evidence_chain.jsonl"), 3)
+    _restart_at_genesis(str(real / "evidence_chain.jsonl"))
+    set_policy(str(real), "redact")
+    set_policy(str(link), "off")
+    try:
+        (link / "exports").symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("this account may not make a symlink")
+    store = str(link / "exports" / "evidence_chain.jsonl")
+    assert store_policy_folder(store) == os.path.realpath(real)
+    recover_chain(store, actor="operator", reason=REASON, confirm=True)
+    _no_value_in((real / "evidence_chain.jsonl").read_text(encoding="utf-8"))
+    assert len(entries(str(real), TARGET)) == 1
+    assert not (link / ".mind-mem-audit").exists()
 
 
 def test_a_relative_store_path_takes_the_policy_of_its_workspace(ws, monkeypatch) -> None:

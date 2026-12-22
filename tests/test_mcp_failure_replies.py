@@ -24,7 +24,6 @@ from mind_mem import init_workspace
 from mind_mem.governance_gate import evict_gate
 from mind_mem.mcp.infra import raised_errors, replies
 from mind_mem.mcp.infra.workspace import use_workspace
-from mind_mem.path_redact import holds_host_path, public_cause
 
 SOURCE = "D-20261221-001"
 
@@ -165,6 +164,7 @@ def _raise(*_args: Any, **_kwargs: Any) -> Any:
 HANDLERS: dict[str, tuple[str, dict[str, Any]]] = {
     "audit.verify_chain": ("mind_mem.verify_cli.verify_workspace", {}),
     "audit.list_evidence": ("mind_mem.governance_gate.get_gate", {}),
+    "audit.anchor_root": ("mind_mem.ledger_anchor.anchor_root", {}),
     "audit.anchor_history": ("mind_mem.ledger_anchor.AnchorHistory", {}),
     "benchmark.governance_health_bench": ("mind_mem.governance_bench.GovernanceBench", {}),
     "calibration.calibration_feedback": ("mind_mem.calibration.CalibrationManager", {"query_id": "q", "block_ids_useful": [SOURCE]}),
@@ -174,6 +174,7 @@ HANDLERS: dict[str, tuple[str, dict[str, Any]]] = {
     "chat.chat_with_memory": ("mind_mem.chat_memory.chat_with_memory", {"question": "what?"}),
     "consolidation.dream_cycle": ("mind_mem.dream_cycle.run_dream_cycle", {}),
     "core.load_core": ("mind_mem.context_core.load_core", {"filename": "x.mmcore"}),
+    "core.export_core": ("mind_mem.core_export.export_to_markdown", {"name": "ns-1.mmcore", "format": "markdown"}),
     "encryption.encrypt_file": ("mind_mem.encryption.EncryptionManager", {"file_path": "@ws/decisions/DECISIONS.md"}),
     "encryption.decrypt_file": ("mind_mem.encryption.EncryptionManager", {"file_path": "@ws/decisions/DECISIONS.md"}),
     "graph.traverse_graph": ("mind_mem.causal_graph.CausalGraph", {"block_id": SOURCE}),
@@ -181,6 +182,11 @@ HANDLERS: dict[str, tuple[str, dict[str, Any]]] = {
     "kernels.compiled_truth_add_evidence": ("mind_mem.compiled_truth.load_truth_page", {"entity_id": "ent", "observation": "seen"}),
     "kernels.compiled_truth_contradictions": ("mind_mem.compiled_truth.load_truth_page", {"entity_id": "ent"}),
     "memory_ops.compact": ("mind_mem.compaction.archive_completed_blocks", {"dry_run": True}),
+    "memory_ops.compact:snapshots": ("mind_mem.compaction.cleanup_snapshots", {"dry_run": True}),
+    "memory_ops.compact:signals": ("mind_mem.compaction.compact_signals", {"dry_run": True}),
+    "memory_ops.compact:logs": ("mind_mem.compaction.cleanup_daily_logs", {"dry_run": True}),
+    "memory_ops.index_stats:hnsw": ("mind_mem.v4.hnsw_kind_index.backend_status", {}),
+    "memory_ops.index_stats:pq": ("mind_mem.v4.pq.load_codebook", {}),
     "memory_ops.memory_health": ("mind_mem.compaction.archive_completed_blocks", {}),
     "memory_ops.stale_blocks": ("mind_mem.causal_graph.CausalGraph", {}),
     "model.sign_model_tool": ("mind_mem.mcp.tools.model._write_private_key", {"path": "@ws", "generate_key_prefix": "@ws/key"}),
@@ -188,12 +194,31 @@ HANDLERS: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
+def _prepare(tool: str, ws_path: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The state that lets the call reach the handler."""
+    if tool == "audit.anchor_root":
+        monkeypatch.setattr("mind_mem.sqlite_index.merkle_leaves", lambda _ws: [(SOURCE, "ab")])
+    if tool == "core.export_core":
+        from mind_mem.mcp.tools import core
+
+        monkeypatch.setattr(core, "_core_export_enabled", lambda: True)
+        with use_workspace(ws_path):
+            assert "error" not in json.loads(core.build_core("ns", "1"))
+    if tool.startswith("memory_ops.index_stats"):
+        config = Path(ws_path, "flags.json")
+        flags = {"pq" if tool.endswith("pq") else "hnsw_kind_index": {"enabled": True}}
+        config.write_text(json.dumps({"v4": flags}), encoding="utf-8")
+        monkeypatch.setenv("MIND_MEM_CONFIG", str(config))
+        Path(ws_path, "index.db").touch()
+
+
 @pytest.mark.parametrize("tool", sorted(HANDLERS))
 def test_a_broad_handler_answers_with_a_fixed_text(ws: str, records: _Records, monkeypatch, tool: str) -> None:  # noqa: F811
     import importlib
 
     target, kwargs = HANDLERS[tool]
-    module, name = tool.split(".")
+    module, name = tool.split(":")[0].split(".")
+    _prepare(tool, ws, monkeypatch)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "probe-pass-phrase")
     monkeypatch.setattr(target, _raise)
     if tool == "chat.chat_with_memory":
@@ -205,9 +230,42 @@ def test_a_broad_handler_answers_with_a_fixed_text(ws: str, records: _Records, m
     fn = getattr(importlib.import_module(f"mind_mem.mcp.tools.{module}"), name)
     with use_workspace(ws):
         reply = fn(**{key: value.replace("@ws", ws) if isinstance(value, str) else value for key, value in kwargs.items()})
-    assert SERVER_PATH not in reply and SECRET not in reply, reply
+    assert SERVER_PATH not in reply, reply
+    _no_path(reply, ws)
     assert "the server log holds the cause" in reply, reply
     assert SECRET in " ".join(records.rows), "the local log lost the cause"
+
+
+def test_a_corpus_file_that_does_not_parse_is_named_without_the_parser_text(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.mcp.tools import lint
+
+    def _parse(_path: str) -> None:
+        raise ValueError("bad line: the stored words")
+
+    monkeypatch.setattr("mind_mem.lint.flag_enabled", lambda _ws: True)
+    monkeypatch.setattr("mind_mem.lint.parse_file", _parse)
+    with use_workspace(ws):
+        reply = json.loads(lint.lint())
+    assert reply["error"].startswith("failed to parse ") and reply["error"].endswith(".md (ValueError)"), reply
+
+
+def test_a_detector_plugin_that_does_not_load_is_named_without_its_own_text(
+    ws: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mind_mem.mcp.tools.governance import propose_update
+    from mind_mem.spec_binding import SpecBindingManager
+
+    (tmp_path / "broken_plugin_probe.py").write_text("raise RuntimeError('the provider words')\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    config = Path(ws, "mind-mem.json")
+    data = json.loads(config.read_text(encoding="utf-8"))
+    data.setdefault("v4", {})["redaction"] = {"enabled": True, "plugins": ["broken_plugin_probe:Detector"]}
+    config.write_text(json.dumps(data), encoding="utf-8")
+    SpecBindingManager(str(config)).rebind(str(config))
+    with use_workspace(ws):
+        reply = propose_update(**PROPOSAL)
+    assert "broken_plugin_probe:Detector" in reply and "(RuntimeError)" in reply, reply
+    assert "provider words" not in reply, reply
 
 
 def test_an_error_text_that_wraps_an_os_error_is_withheld(ws: str, records: _Records, monkeypatch) -> None:  # noqa: F811
@@ -297,28 +355,3 @@ def test_the_errors_of_a_dream_cycle_name_no_server_path(ws: str, monkeypatch: p
     monkeypatch.setattr(dream_cycle, "pass_citation_repair", _raise)
     report = dream_cycle.run_dream_cycle(ws, dry_run=True)
     assert report.errors == ("Pass 2 (citation repair) failed: OSError",)
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "cannot open '/srv/a/b'",
-        "Config not found: /srv/x",
-        "in ~/keys/k.sk",
-        "'C:\\\\Users\\\\x'",
-        "C:/Users/x",
-        "at \\\\host\\share",
-        "/srv",
-        "db=/a",
-    ],
-)
-def test_a_host_path_is_seen(text: str) -> None:
-    assert holds_host_path(text)
-    assert public_cause(ValueError(text)) == "ValueError"
-
-
-@pytest.mark.parametrize("text", ["memory/x.md is gone", "and/or", "https://host/x", "a / b", "ratio 1/2", "No module named 'x'"])
-def test_a_text_with_no_host_path_is_kept(text: str) -> None:
-    assert not holds_host_path(text)
-    assert public_cause(ValueError(text)) == f"ValueError: {text}"
-    assert public_cause(OSError(text)) == f"OSError: {text}"

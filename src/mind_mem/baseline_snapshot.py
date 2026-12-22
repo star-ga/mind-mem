@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .file_share import read_text
+
 __all__ = [
     "freeze_baseline",
     "detect_drift",
@@ -79,9 +81,7 @@ def _config_fingerprint(workspace: str) -> dict[str, Any]:
     cfg: dict = {}
     if config_path.exists():
         try:
-            with open(config_path, encoding="utf-8") as fh:
-                raw = json.load(fh)
-            recall = raw.get("recall", {})
+            recall = json.loads(read_text(config_path)).get("recall", {})
             cfg = {
                 "bm25_weight": recall.get("bm25_weight", 1.0),
                 "vector_weight": recall.get("vector_weight", 1.0),

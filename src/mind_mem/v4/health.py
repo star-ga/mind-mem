@@ -47,6 +47,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ..file_share import read_text
 from .feature_flags import is_enabled
 
 __all__ = [
@@ -84,7 +85,7 @@ def _probe_feature_flags(_workspace: Path) -> ModuleStatus:
             # not a fault — the loader's fallback is correct here.
             return "ok"
         try:
-            raw = path.read_text(encoding="utf-8")
+            raw = read_text(path)
         except OSError as e:
             return f"error: config unreadable at {path}: {e!r}"
         try:

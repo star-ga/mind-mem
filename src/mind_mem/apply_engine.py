@@ -43,10 +43,10 @@ from .block_store import (
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
 )
-from .compliance.reason_screen import ReasonRefusal, screen_reason
+from .compliance.reason_screen import LateRefusal, ReasonRefusal, screen_reason
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
-from .file_share import open_text, replace_file
+from .file_share import open_text, read_text, replace_file
 from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .module_spawn import module_command
@@ -1645,8 +1645,7 @@ def check_backlog_limit(ws):
     # Read limit from mind-mem.json (source of truth for config), not intel-state.json
     config_path = os.path.join(ws, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as f:
-            config = json.load(f)
+        config = json.loads(read_text(config_path))
     except (OSError, json.JSONDecodeError, ValueError):
         config = {}
     limit = config.get("proposal_budget", {}).get("backlog_limit", 30)
@@ -1902,8 +1901,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
             block_on_detect = True
             try:
                 config_path = os.path.join(ws, "mind-mem.json")
-                with open(config_path, encoding="utf-8") as f:
-                    cfg = json.load(f)
+                cfg = json.loads(read_text(config_path))
                 block_on_detect = cfg.get("contradiction", {}).get("block_on_detect", True)
             except Exception as exc:
                 _log.debug("contradiction_config_read_failed", error=str(exc))  # default to blocking
@@ -2296,17 +2294,19 @@ def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
     # Decide whether this snapshot may be rolled back at all — BEFORE the restore. Only a snapshot whose receipt proves
     # an applied, not yet rolled-back proposal is a rollback target. Each check closes a path that used to rewind every
     # write made after the snapshot: a receipt-less snapshot dir (left by an apply that failed its preconditions), a
-    # deleted receipt on an already rolled-back snapshot, and a symlinked receipt (whose state check was skipped while
-    # the restore still ran, so the caller heard "refused" after the rewind).
+    # deleted receipt on an already rolled-back snapshot, and a symlinked receipt.
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
+    late = LateRefusal()
     if refusal is None:  # the v4.redaction policy screens the reason after the read-only checks, before any state change
-        reason, refusal, _counts = screen_reason(ws, reason, target="rollback.reason")
+        reason, refusal, _counts = screen_reason(ws, reason, target="rollback.reason", late=late)
     if refusal is None:  # all or nothing, record by record from the apply's journal, under the undo window's locks
         rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
         print(f"Restoring from snapshot: {snap_dir}")
         metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
-        refusal = rollback_applied(ws, snap_dir, metadata)
+        with late:
+            refusal = rollback_applied(ws, snap_dir, metadata)
     if refusal is not None:
+        late.refused()
         msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
         print(msg)
         print(msg, file=sys.stderr)

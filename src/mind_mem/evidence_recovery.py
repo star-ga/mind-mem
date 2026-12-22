@@ -58,7 +58,7 @@ import stat
 from datetime import datetime, timezone
 from typing import Mapping
 
-from .compliance.reason_screen import screen_reason, store_policy_folder
+from .compliance.reason_screen import LateRefusal, screen_reason, store_policy_folder
 from .evidence_objects import (
     _GENESIS_HASH,
     EVIDENCE_SCHEMA_VERSION,
@@ -697,7 +697,7 @@ def recover_chain(
             "so it is never implicit — pass confirm=True (mm chain recover --confirm) once the damage census has been read"
         )
 
-    with FileLock(store_path, timeout=_RECOVERY_LOCK_TIMEOUT_SECONDS):
+    with FileLock(store_path, timeout=_RECOVERY_LOCK_TIMEOUT_SECONDS), LateRefusal() as late:
         if not os.path.isfile(store_path):
             raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: there is no stored chain at that path")
 
@@ -738,7 +738,7 @@ def recover_chain(
 
         # The v4.redaction policy screens the reason after the read-only checks, before the first state change.
         policy_root = workspace or store_policy_folder(store_path)
-        screened = screen_reason(policy_root, reason, target="chain_recover.reason")
+        screened = screen_reason(policy_root, reason, target="chain_recover.reason", late=late)
         if screened.refusal is not None:
             raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: {screened.refusal}; nothing was written")
         _copy_file(store_path, archive_path)
@@ -780,9 +780,8 @@ def recover_chain(
             confidence=1.0,
         )
 
-        # Write the new segment beside the store and rename it into place, so
-        # the store is never observed half-replaced: a reader sees either the
-        # damaged history or the anchored new one.
+        # Write the new segment beside the store and rename it into place: a
+        # reader sees either the damaged history or the anchored new one.
         line = json.dumps(anchor.to_dict(), separators=(",", ":")) + "\n"
         try:
             with open(pending, "x", encoding="utf-8") as handle:
@@ -831,6 +830,7 @@ def recover_chain(
             )
 
         replace_file(pending, store_path)
+        late.stored()
         _fsync_directory(store_path)
 
     _log.warning(

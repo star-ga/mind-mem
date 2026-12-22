@@ -40,6 +40,8 @@ import time
 import unicodedata
 from typing import Any, NamedTuple
 
+from .file_share import read_text
+
 _log = logging.getLogger("mind_mem.llm_extractor")
 
 #: Ledger tag for calls made through this module. Mirrors
@@ -163,9 +165,7 @@ def load_config(workspace: str = ".") -> dict[str, Any]:
     config_path = os.path.join(workspace, "mind-mem.json")
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                cfg = json.load(f)
-            extraction = cfg.get("extraction", {})
+            extraction = json.loads(read_text(config_path)).get("extraction", {})
             if isinstance(extraction, dict):
                 for key in _DEFAULT_CONFIG:
                     if key in extraction:

@@ -21,6 +21,7 @@ import json
 import os
 from typing import Any
 
+from ...file_share import read_text
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
 from ..infra.replies import failed
@@ -356,8 +357,7 @@ def _granularity_settings(ws: str) -> dict[str, Any]:
     truthy shape — still cannot switch the surface on.
     """
     try:
-        with open(os.path.join(ws, "mind-mem.json"), encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(os.path.join(ws, "mind-mem.json")))
     except (OSError, ValueError):
         data = None
     if isinstance(data, dict):

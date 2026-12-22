@@ -54,8 +54,8 @@ All notable changes to MIND-Mem are documented in this file.
 - `delete_memory_item` (MCP) answers a delete that raised with a fixed refusal,
   `{"error": "delete_failed", "message": ...}`, on both legs (Markdown corpus
   and block store). It returned the exception text (`Delete failed: <text>`),
-  which can name a server path or a stored value; the local log now names the
-  error type only. A store record changed after the read keeps its own reply,
+  which can name a server path or a stored value; the local log now holds the
+  cause, with each secret-shaped value replaced. A store record changed after the read keeps its own reply,
   and a missing corpus file is named by its file name, not its server path
   (`tests/test_delete_failure_reply.py`). A failing detector plugin through
   `mm chain recover --reason` and through `WeightRegistry.revert` /
@@ -73,13 +73,29 @@ All notable changes to MIND-Mem are documented in this file.
   compaction, health and staleness tools, `dream_cycle`, `chat_with_memory`,
   `traverse_graph`, `sign_model_tool` and others) name what failed and the error
   type; the local log holds the cause. `encrypt_file`, `decrypt_file` and the
-  vector state of `memory_health` keep an error text that holds no host path. An
-  error that leaves a tool or a resource passes one middleware: an OS error, a
-  refusal of the gate and any text with a host path get a fixed text, and a
-  refused argument is still named. The `ledger_error` of a recall and the
-  `errors` of a dream cycle hold no host path
+  vector state of `memory_health` keep an error text that holds no host path and
+  no secret-shaped value. The `ledger_error` of `recall`, `prefetch`,
+  `recall_with_axis` and `chat_with_memory` and the `errors` of a dream cycle
+  follow the same rule, and a feature that is off for a broken config names that
+  file, not its folder. One middleware at the edge of the server covers every
+  tool and resource. An error that leaves a tool: an OS error, a refusal of the
+  gate and any text with a host path or a secret-shaped value get a fixed text,
+  and a refused argument is still named. A returned reply: in its diagnostic
+  values (`error`, `message`, `log`, `stderr` and the other keys of
+  `reply_edge.DIAGNOSTIC_KEYS`) the workspace reads `<workspace>`, and the
+  package, interpreter, home and temp folders of the server read `<server>`; a
+  path that the caller passed comes back in the caller's spelling. This covers the
+  printed log of `approve_apply` and `rollback_proposal` and the `stderr` of the
+  arch tools. Recall results, block text and exports are not changed
   (`tests/test_delete_failure_reply.py`, `tests/test_mcp_failure_replies.py`,
+  `tests/test_mcp_reply_edge.py`, which calls every registered tool and resource
+  in five workspace states, `tests/test_published_error_text.py`,
   `tests/test_mcp_exception_text_registry.py`).
+- A reason that passed the redaction screen and was then not stored leaves a
+  second audit entry that says so. The entry of a `flag` or `redact` pass is
+  written before the state change; when the recovery, the rollback, the rejection
+  or the model revert failed after it, that entry read as a done act
+  (`tests/test_late_refusal_recorded.py`).
 - On Windows a write of the store no longer fails because another process reads
   the file, and a read no longer fails because another process replaces it.
   Windows refuses `os.replace` while any handle is open on the target
@@ -92,7 +108,8 @@ All notable changes to MIND-Mem are documented in this file.
   open), at each write and read of the corpus files, the write-id map, the
   proposal status, the two chain seals, `intel-state.json` and the evidence
   store that a recovery replaces; a refusal that
-  does not end is raised as before. Measured on Windows with three readers in a
+  does not end is raised, and a chain seal that cannot be read fails its check
+  instead of counting as absent. Measured on Windows with three readers in a
   loop: 1693 of 1977 writes were refused before, none after. POSIX behaves as
   before (`tests/test_file_share.py`).
 - The same wait now covers the state files outside the corpus that are replaced
@@ -102,8 +119,11 @@ All notable changes to MIND-Mem are documented in this file.
   sealed apply journal, the ingest checkpoint, the encryption salt, the harvest
   cursor, the noise profile, the update state, vault notes and client configs. On
   Windows a refused read of the usage ledger or of the model registry counted as
-  an empty file, and the next write replaced the history
-  (`tests/test_file_share_state_files.py`, which also lists each other replace
+  an empty file, and the next write replaced the history. A feedback file whose
+  open stays refused is no longer moved away as corrupt or overwritten: its
+  history is joined at the next save. Every reader of `mind-mem.json` uses this
+  wait (`tests/test_config_read_door.py`, `tests/test_file_share_reads.py`,
+  `tests/test_file_share_state_files.py`, which also lists each other replace
   with its reason).
 - On Windows the lock of a process that exited is broken even while another
   process (a parent, a monitor, a security agent) still holds a handle to it.

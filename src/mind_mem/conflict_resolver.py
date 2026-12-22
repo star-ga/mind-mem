@@ -34,6 +34,7 @@ from datetime import datetime
 from .admissibility import admit_corpus
 from .block_parser import get_by_id, parse_file
 from .consensus_vote import Vote, reach_consensus, resolve_consensus_config
+from .file_share import read_text
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 
@@ -73,8 +74,7 @@ def _load_workspace_config(ws: str) -> dict:
     :func:`consensus_vote.resolve_consensus_config`, the tested incumbent.
     """
     try:
-        with open(os.path.join(ws, "mind-mem.json"), "r", encoding="utf-8") as fh:
-            cfg = json.load(fh)
+        cfg = json.loads(read_text(os.path.join(ws, "mind-mem.json")))
     except (OSError, ValueError, UnicodeDecodeError):
         return {}
     return cfg if isinstance(cfg, dict) else {}

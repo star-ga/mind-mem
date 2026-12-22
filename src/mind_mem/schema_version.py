@@ -20,6 +20,7 @@ from collections.abc import Callable
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
+from .file_share import read_text  # noqa: E402
 from .observability import get_logger  # noqa: E402
 
 _log = get_logger("schema_version")
@@ -52,8 +53,7 @@ def get_workspace_version(workspace: str) -> str:
     if not os.path.isfile(config_path):
         return "1.0.0"
     try:
-        with open(config_path, "r", encoding="utf-8") as f:
-            config = json.load(f)
+        config = json.loads(read_text(config_path))
         return str(config.get("schema_version", config.get("version", "1.0.0")))
     except (json.JSONDecodeError, OSError):
         return "1.0.0"
@@ -164,8 +164,7 @@ def _migrate_v1_to_v2(workspace: str) -> None:
     config: dict = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, "r", encoding="utf-8") as f:
-                config = json.load(f)
+            config = json.loads(read_text(config_path))
         except (json.JSONDecodeError, OSError):
             config = {}
 
@@ -204,8 +203,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
     config_path = os.path.join(workspace, "mind-mem.json")
     if os.path.isfile(config_path):
         try:
-            with open(config_path, "r", encoding="utf-8") as f:
-                config = json.load(f)
+            config = json.loads(read_text(config_path))
             changed = False
             if "self_correcting_mode" in config and "governance_mode" not in config:
                 config["governance_mode"] = config.pop("self_correcting_mode")

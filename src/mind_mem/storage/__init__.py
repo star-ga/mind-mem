@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from ..block_store import BlockStore, MarkdownBlockStore
+from ..file_share import read_text
 from ..observability import get_logger
 
 __all__ = ["get_block_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
@@ -68,8 +69,7 @@ def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, 
     if not os.path.isfile(config_path):
         return {}
     try:
-        with open(config_path, encoding="utf-8") as fh:
-            raw: Any = json.load(fh)
+        raw: Any = json.loads(read_text(config_path))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         if not quiet:
             _log.warning(

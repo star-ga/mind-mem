@@ -5,9 +5,9 @@
 leg) and ``"Delete failed on the <backend> block store: {exc}"`` (the store
 leg). An exception's text can name a server path or a stored value, and the
 reply goes to the caller. Both legs now answer ``{"error": "delete_failed",
-"message": <fixed text>}``; the local log names the error type, never its text.
-Each test raises an exception whose text holds a path and a secret-shaped
-value, and checks the reply and the log record for both.
+"message": <fixed text>}``; the local log holds the cause, so that an operator
+can act on it, with each secret-shaped value replaced. Each test raises an
+exception whose text holds a path and such a value: the reply holds neither.
 
 A refusal of the governance gate has its own fixed key and message: the gate's
 text names the workspace, so it goes to the local log only. An error at
@@ -68,8 +68,8 @@ def _assert_fixed_refusal(reply: dict, records: _Records, where: str) -> None:
     text = json.dumps(reply)
     assert SERVER_PATH not in text and SECRET not in text and "private-tenant" not in text
     logged = " ".join(records.rows)
-    assert "mcp_delete_memory_item_failed" in logged and "RuntimeError" in logged, logged
-    assert SERVER_PATH not in logged and SECRET not in logged and "private-tenant" not in logged
+    assert "mcp_delete_memory_item_failed" in logged and "RuntimeError: cannot open" in logged, logged
+    assert SECRET not in logged and "[REDACTED:github_token]" in logged, logged
 
 
 def test_the_markdown_leg_answers_with_the_fixed_refusal(tmp_path: Path, records: _Records, monkeypatch) -> None:
@@ -164,4 +164,4 @@ def test_an_admission_error_that_is_no_refusal_answers_with_the_fixed_reply(arme
     text = json.dumps(reply)
     assert armed_ws not in text and "private-tenant" not in text, reply
     assert _present(armed_ws, SEED_ID), "a failed delete removed the block"
-    assert "SpecBindingCorruptedError" in " ".join(records.rows)
+    assert "SpecBindingCorruptedError: " in " ".join(records.rows)

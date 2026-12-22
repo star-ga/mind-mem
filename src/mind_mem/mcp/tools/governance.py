@@ -37,7 +37,7 @@ from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
-from ..infra.replies import caller_text
+from ..infra.replies import caller_text, log_tail
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, get_logger, metrics
 from ._helpers import traced as _traced
@@ -1338,7 +1338,7 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
         "dry_run": dry_run,
         "success": success,
         "message": message,
-        "log": log_output[-2000:] if len(log_output) > 2000 else log_output,
+        "log": log_tail(log_output),
         "next_step": (
             "Resolve contradictions or set contradiction.block_on_detect=false in mind-mem.json."
             if blocked_by_contradictions
@@ -1394,7 +1394,7 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
         )
 
     from mind_mem.apply_engine import _mark_proposal_status, _sanitize_reason_for_markdown, find_proposal
-    from mind_mem.compliance.reason_screen import screen_reason
+    from mind_mem.compliance.reason_screen import LateRefusal, screen_reason
 
     proposal, source_file = find_proposal(ws, proposal_id)
     if not proposal or not source_file:
@@ -1410,21 +1410,22 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             }
         )
 
-    stored, refusal, findings = screen_reason(ws, reason, target="reject.reason")
+    late = LateRefusal()
+    stored, refusal, findings = screen_reason(ws, reason, target="reject.reason", late=late)
     if refusal is not None:  # names detectors and a count, never the value
         reply = {"error": refusal.key, "reason": refusal.message, "proposal_id": proposal_id, "status": "unchanged"}
         return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **reply})
     if not _mark_proposal_status(source_file, proposal_id, "rejected", reason=stored):
+        late.refused()
         return json.dumps(
             {
                 "_schema_version": MCP_SCHEMA_VERSION,
                 "error": (
-                    "rejection failed: the proposal file refused the new status + rationale (a reason "
-                    "with a carriage return, lock contention or I/O error). Check stderr for details "
-                    "and retry. No state change was committed."
+                    "rejection failed: the proposal file refused the new status + rationale (a carriage return in the "
+                    "reason, lock contention or I/O error). Check stderr and retry. No state change was committed."
                 ),
                 "proposal_id": proposal_id,
-                "source_file": source_file,
+                "source_file": os.path.relpath(source_file, ws),
                 "status": "unchanged",
             },
             indent=2,
@@ -1463,9 +1464,8 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
 
     import re
 
-    # \Z, not $: `$` matches before a trailing newline. apply_engine uses \Z for
-    # this same value, and on the gRPC route (fn(**request.args), no Pydantic
-    # model, no length pin) THIS is the first gate the value meets.
+    # \Z, not $: `$` matches before a trailing newline. apply_engine uses \Z too,
+    # and on the gRPC route (no Pydantic model) THIS is the first gate of the value.
     if not re.match(r"^\d{8}-\d{6}(?:-\d{1,2})?\Z", receipt_ts):
         return json.dumps({"error": f"Invalid receipt timestamp format: {receipt_ts}. Expected YYYYMMDD-HHMMSS."})
 
@@ -1519,7 +1519,7 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
             "receipt_ts": receipt_ts,
             "success": success,
             **({"error": refused} if refused else {}),
-            "log": log_output[-2000:] if len(log_output) > 2000 else log_output,
+            "log": log_tail(log_output),
         },
         indent=2,
     )

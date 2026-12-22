@@ -488,7 +488,7 @@ def _ambient_flag_enabled() -> bool:
         path = _config_path()
         if not path.is_file():
             return False
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text(path))
         block = data.get("v4") if isinstance(data, dict) else None
         sub = block.get(INGEST_SERVE_FLAG) if isinstance(block, dict) else None
         return isinstance(sub, dict) and sub.get("enabled") is True
@@ -504,8 +504,7 @@ def flag_enabled(workspace: str) -> bool:
     """
     config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        with open(config_path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(config_path))
     except (OSError, ValueError):
         return _ambient_flag_enabled()
     block = data.get("v4") if isinstance(data, dict) else None

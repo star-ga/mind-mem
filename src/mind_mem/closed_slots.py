@@ -19,6 +19,7 @@ from typing import Any, Final, Mapping
 from .apply_engine import compute_fingerprint, validate_proposal
 from .block_parser import parse_blocks, parse_file
 from .block_store import _render_block
+from .file_share import read_text
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
 from .slot_proposal import render_slot_proposal
@@ -299,8 +300,7 @@ def load_slot_declarations(workspace: str) -> dict[str, SlotDeclaration]:
     if not os.path.isfile(path):
         return {}
     try:
-        with open(path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SlotConfigError(f"cannot read workspace config: {exc}") from exc
     if not isinstance(config, dict):

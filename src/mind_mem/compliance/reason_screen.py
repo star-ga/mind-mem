@@ -20,15 +20,33 @@ too, with the reply keys of ``propose_update``. The proposal-status sink
 (``_mark_proposal_status``) stays free of policy: crash recovery writes
 program text through it (fixed words, snapshot ids, record ids), and a refusal
 there would leave a journal pending with no end.
+
+The ledger entry comes before the state change. A door that refuses after the
+screen says so through :class:`LateRefusal`, which appends a second entry: the
+text of the first one was not stored.
 """
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from types import TracebackType
 from typing import NamedTuple
 
-__all__ = ["CONFIG_INVALID", "DETECTOR_FAILED", "REFUSAL_KEYS", "REFUSED", "ReasonRefusal", "ScreenedReason", "screen_reason"]
+from ..observability import get_logger
+
+__all__ = [
+    "CONFIG_INVALID",
+    "DETECTOR_FAILED",
+    "REFUSAL_KEYS",
+    "REFUSED",
+    "LateRefusal",
+    "ReasonRefusal",
+    "ScreenedReason",
+    "screen_reason",
+]
+
+_log = get_logger("compliance.reason_screen")
 
 #: The reply keys of a refusal, the same keys ``propose_update`` returns.
 REFUSED = "redaction_refused"
@@ -56,6 +74,41 @@ class ScreenedReason(NamedTuple):
     counts: dict[str, int]
 
 
+class LateRefusal:
+    """The passes of one door whose text is not on disk yet; :meth:`refused` records that it never got there.
+
+    As a context manager it also counts an exception that leaves the block as the refusal. The door calls
+    :meth:`stored` once the text is on disk.
+    """
+
+    def __init__(self) -> None:
+        self._open: list[tuple[str, str, int]] = []
+
+    def screened(self, ws: str, target: str, seq: int) -> None:
+        self._open.append((ws, target, seq))
+
+    def stored(self) -> None:
+        self._open.clear()
+
+    def refused(self) -> None:
+        from .audit import record_not_stored
+
+        passes = list(self._open)
+        self._open.clear()
+        for ws, target, seq in passes:
+            try:
+                record_not_stored(ws, target, seq)
+            except (OSError, ValueError, RuntimeError) as exc:  # the refusal of the door must still reach its caller
+                _log.error("late_refusal_not_recorded", target=target, seq=seq, error=f"{type(exc).__name__}: {exc}")
+
+    def __enter__(self) -> LateRefusal:
+        return self
+
+    def __exit__(self, kind: type[BaseException] | None, exc: BaseException | None, trace: TracebackType | None) -> None:
+        if kind is not None:
+            self.refused()
+
+
 def _refused(key: str, message: str, counts: dict[str, int] | None = None) -> ScreenedReason:
     return ScreenedReason("", ReasonRefusal(key, message), dict(counts or {}))
 
@@ -71,11 +124,12 @@ def store_policy_folder(store_path: str) -> str:
     return above if os.path.basename(folder) == "memory" or os.path.isfile(os.path.join(above, "mind-mem.json")) else folder
 
 
-def screen_reason(ws: str, reason: str, *, target: str) -> ScreenedReason:
+def screen_reason(ws: str, reason: str, *, target: str, late: LateRefusal | None = None) -> ScreenedReason:
     """*reason* as the workspace's ``v4.redaction`` policy lets it reach disk under the ledger *target*.
 
     The caller runs it before its first state change, so a refusal changes nothing but the
     ledger entry of a pass that ran. ``off`` returns the reason as written and touches nothing else.
+    A door that can still refuse after the screen passes *late*.
     """
     from .audit import record_redaction
     from .detectors import DetectorSpecError
@@ -95,5 +149,7 @@ def screen_reason(ws: str, reason: str, *, target: str) -> ScreenedReason:
         return _refused(CONFIG_INVALID, f"the redaction policy is malformed: {exc}")
     except DetectorSpecError:  # no plugin text and no input text in the reply
         return _refused(DETECTOR_FAILED, f"{target}: a configured detector could not complete valid screening")
-    record_redaction(ws, result, target=target)
+    entry = record_redaction(ws, result, target=target)
+    if late is not None and entry is not None:
+        late.screened(ws, target, entry.seq)
     return ScreenedReason(result.text, None, result.counts)

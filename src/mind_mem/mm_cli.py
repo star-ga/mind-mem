@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
+from mind_mem.file_share import read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 
 # ---------------------------------------------------------------------------
@@ -1647,8 +1648,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
             cfg: dict[str, Any] = {}
             cfg_path = os.path.join(ws, "mind-mem.json")
             if os.path.isfile(cfg_path):
-                with open(cfg_path, encoding="utf-8") as fh:
-                    cfg = json.load(fh).get("recall", {})
+                cfg = json.loads(read_text(cfg_path)).get("recall", {})
             # HybridBackend.search is (query, workspace, ...) -- these were
             # swapped, and the call sits inside a bare `except Exception`
             # that falls back to plain recall, so the hybrid leg failed
@@ -3096,8 +3096,7 @@ def config_set(config_path: str, key: str, value: Any) -> dict[str, Any]:
     if not os.path.isfile(abs_path):
         raise ConfigSetError(f"no config to set at {abs_path}")
     try:
-        with open(abs_path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(abs_path))
     except ValueError as exc:
         raise ConfigSetError(f"config at {abs_path} is not valid JSON: {exc}") from exc
     except OSError as exc:
@@ -6095,8 +6094,7 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
         cfg_path = os.path.join(_workspace(), "mind-mem.json")
         config: dict[str, Any] = {}
         if os.path.isfile(cfg_path):
-            with open(cfg_path, encoding="utf-8") as fh:
-                config = json.load(fh)
+            config = json.loads(read_text(cfg_path))
         self_update.maybe_auto_check(config, getattr(args, "cmd", None))
     except Exception as exc:
         logging.getLogger("mind_mem.mm_cli").debug("auto-update hook skipped: %s", exc)

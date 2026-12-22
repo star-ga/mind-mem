@@ -307,8 +307,7 @@ def load_daily_cap(workspace: str) -> Optional[int]:
     if not os.path.isfile(cfg_path):
         return None
     try:
-        with open(cfg_path, encoding="utf-8") as fh:
-            cfg = json.load(fh)
+        cfg = json.loads(read_text(cfg_path))
     except (OSError, ValueError) as exc:
         _log.warning("usage_config_unreadable", error=type(exc).__name__)
         return None

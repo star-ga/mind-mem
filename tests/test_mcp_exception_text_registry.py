@@ -42,7 +42,7 @@ GRAPH = "graph messages name the caller's arguments and graph ids; no OS error i
 
 #: ``file::function`` -> (uses, reason).
 KEPT: dict[str, tuple[int, str]] = {
-    "infra/raised_errors.py::_guarded": (2, "read by _public_text, and chained as the cause of the fixed error"),
+    "infra/raised_errors.py::_guarded": (4, "read by _public_text, its text compared and rewritten, and chained as the cause"),
     "tools/agent.py::agent_inject": (1, ARGUMENT),
     "tools/agent.py::vault_scan": (1, "rewritten to the caller's own spelling of the vault root"),
     "tools/agent.py::vault_sync": (1, "rewritten to the caller's own spelling of the vault root"),
@@ -63,8 +63,11 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/graph.py::approve_edge": (1, GRAPH),
     "tools/graph.py::reject_edge": (2, GRAPH),
     "tools/graph.py::propose_entity_merge": (1, GRAPH),
-    "tools/graph.py::entity_add_observation": (2, GRAPH),
-    "tools/graph.py::entity_observations": (2, "names the feature flag"),
+    "tools/graph.py::entity_add_observation": (2, f"{GRAPH}; a feature that is off names the flag and the file name of the config"),
+    "tools/graph.py::entity_observations": (
+        2,
+        "a feature that is off: names the flag, and a config that does not parse by its file name only",
+    ),
     "tools/graph.py::graph_query": (2, GRAPH),
     "tools/guardrails.py::check_guardrails": (1, ARGUMENT),
     "tools/guardrails.py::recall_with_guardrails": (1, ARGUMENT),

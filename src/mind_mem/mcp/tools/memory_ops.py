@@ -34,7 +34,7 @@ from mind_mem.mind_ffi import get_mind_dir
 from mind_mem.mind_ffi import is_available as mind_kernel_available
 from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
-from mind_mem.path_redact import public_cause
+from mind_mem.path_redact import public_cause, redacted_cause
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
 
@@ -630,9 +630,9 @@ DELETE_FAILED = "delete_failed"
 
 
 def _delete_failed(block_id: str, where: str, exc: Exception) -> str:
-    """The fixed reply of a delete leg that raised; the local log names the error type, never the error text."""
-    _log.warning("mcp_delete_memory_item_failed", block_id=block_id, where=where, error_type=type(exc).__name__)
-    message = f"Delete failed on the {where}; read the block again before a retry. The server log names the error type"
+    """The fixed reply of a delete leg that raised; the local log holds the cause, with no secret-shaped value."""
+    _log.warning("mcp_delete_memory_item_failed", block_id=block_id, where=where, error=redacted_cause(exc, _workspace()))
+    message = f"Delete failed on the {where}; read the block again before a retry. The server log holds the cause"
     return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": DELETE_FAILED, "message": message, "block_id": block_id})
 
 

@@ -41,6 +41,8 @@ import os
 import re
 from typing import Any, Mapping
 
+from .file_share import read_text
+
 __all__ = [
     "is_sanitize_enabled",
     "sanitize_codepoints",
@@ -171,8 +173,7 @@ def sanitize_enabled_for_workspace(workspace: str) -> bool:
     config_path = os.path.join(os.path.abspath(workspace), "mind-mem.json")
     config: dict[str, Any] | None = None
     try:
-        with open(config_path, encoding="utf-8") as fh:
-            loaded = json.load(fh)
+        loaded = json.loads(read_text(config_path))
         if isinstance(loaded, dict):
             config = loaded
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):

@@ -40,6 +40,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from .file_share import read_text
 from .v4.backpressure import any_overloaded as _bp_any_overloaded
 
 __all__ = [
@@ -105,8 +106,7 @@ def load_daemon_config(workspace: str) -> tuple[bool, list[TaskConfig]]:
     raw: dict[str, Any] = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as fh:
-                raw = json.load(fh) or {}
+            raw = json.loads(read_text(config_path)) or {}
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             raw = {}
 

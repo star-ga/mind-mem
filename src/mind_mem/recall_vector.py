@@ -1872,9 +1872,7 @@ def search_batch(
         config = {}
         if os.path.isfile(config_path):
             try:
-                with open(config_path, encoding="utf-8") as f:
-                    full = json.load(f)
-                    config = full.get("recall", {})
+                config = json.loads(read_text(config_path)).get("recall", {})
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -2042,9 +2040,7 @@ def rebuild_index(workspace: str) -> int:
     config: dict = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                full = json.load(f)
-                config = full.get("recall", {})
+            config = json.loads(read_text(config_path)).get("recall", {})
         except (OSError, json.JSONDecodeError):
             pass
 
@@ -2219,9 +2215,7 @@ def main():
     config = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                full_config = json.load(f)
-                config = full_config.get("recall", {})
+            config = json.loads(read_text(config_path)).get("recall", {})
         except (OSError, json.JSONDecodeError) as e:
             print(f"recall_vector: config load error: {e}", file=sys.stderr)
             sys.exit(1)

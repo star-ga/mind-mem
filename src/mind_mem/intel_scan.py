@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from .block_create import verify_text_block
 from .block_parser import parse_file
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
-from .file_share import open_text, replace_file
+from .file_share import open_text, read_text, replace_file
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
@@ -1152,8 +1152,7 @@ def _load_config(ws):
     """Load mind-mem.json config."""
     path = os.path.join(ws, "mind-mem.json")
     if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
+        return json.loads(read_text(path))
     return {}
 
 

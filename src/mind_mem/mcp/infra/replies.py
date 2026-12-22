@@ -10,7 +10,8 @@ cause; the reply names what failed, the error type and where to look.
 * :func:`governance_refusal` -- the fixed reply for a refusal of the governance
   gate, with the command that repairs the usual cause.
 * :func:`caller_text` -- the text of an error that was written for the caller,
-  unless an OS error or a host path got into it.
+  unless an OS error, a host path or a secret-shaped value got into it.
+* :func:`log_tail` -- the end of a captured log, cut between two lines.
 """
 
 from __future__ import annotations
@@ -18,11 +19,11 @@ from __future__ import annotations
 import json
 
 from mind_mem.observability import get_logger
-from mind_mem.path_redact import holds_host_path
+from mind_mem.path_redact import withholds
 
 from .constants import MCP_SCHEMA_VERSION
 
-__all__ = ["GOVERNANCE_REFUSED", "caller_text", "failed", "governance_advice", "governance_refusal"]
+__all__ = ["GOVERNANCE_REFUSED", "caller_text", "failed", "governance_advice", "governance_refusal", "log_tail"]
 
 _log = get_logger("mcp_server")
 
@@ -51,7 +52,19 @@ def governance_refusal(event: str, act: str, exc: BaseException, **ids: str) -> 
 
 
 def caller_text(event: str, exc: BaseException) -> str:
-    """The text of *exc*, or the fixed text of :func:`failed` when *exc* is an OS error or its text holds a host path."""
-    if isinstance(exc, OSError) or holds_host_path(str(exc)):
+    """The text of *exc*, or the fixed text of :func:`failed` when *exc* is an OS error or :func:`withholds` its text."""
+    if isinstance(exc, OSError) or withholds(str(exc)):
         return failed(event, "the call failed", exc)
     return str(exc)
+
+
+#: The longest captured log of a reply.
+LOG_TAIL = 2000
+
+
+def log_tail(text: str) -> str:
+    """The last :data:`LOG_TAIL` characters of *text*, from the start of a line: a path cut in two is no path any more."""
+    tail = text[-LOG_TAIL:]
+    if len(text) <= LOG_TAIL or text[-LOG_TAIL - 1] == "\n":
+        return tail
+    return tail.partition("\n")[2]

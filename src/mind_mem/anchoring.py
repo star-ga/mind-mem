@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Sequence
 
 from .corpus_registry import discover_corpus_files
+from .file_share import read_text
 
 __all__ = [
     "AnchorReport",
@@ -295,8 +296,7 @@ def configured_backend(workspace: str) -> str:
     import json  # noqa: PLC0415 — stdlib, kept off this module's import closure
 
     try:
-        with open(os.path.join(workspace, "mind-mem.json"), encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(os.path.join(workspace, "mind-mem.json")))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return MARKDOWN_BACKEND
     section = config.get("block_store") if isinstance(config, dict) else None

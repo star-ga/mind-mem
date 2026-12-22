@@ -131,6 +131,7 @@ from .admission import (
 from .audit_context import current_agent
 from .enums import INITIAL_STATUS, IngestTier, mints_servable
 from .evidence_objects import EvidenceAction, EvidenceChain, EvidenceObject
+from .file_share import read_text
 from .hash_chain_v2 import HashChainV2, HashEntry
 from .merkle_tree import MerkleTree
 from .observability import get_logger
@@ -282,8 +283,7 @@ def read_governance_mode(config_path: str) -> str | None:
     so a caller may probe the mode on a path that must stay inert.
     """
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(config_path))
     except (OSError, ValueError):
         return None
     if not isinstance(config, dict):

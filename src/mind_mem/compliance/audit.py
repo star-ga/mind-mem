@@ -51,7 +51,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..audit_chain import AuditEntry
     from .redaction import RedactionResult
 
-__all__ = ["REDACTION_OPERATION", "record_redaction"]
+__all__ = ["REDACTION_OPERATION", "record_not_stored", "record_redaction"]
 
 #: The ledger operation a redaction is filed under. Reusing an existing
 #: verb rather than minting one keeps every ≤5.0.1 verifier able to read
@@ -102,3 +102,18 @@ def record_redaction(
         findings=len(result.findings),
     )
     return entry
+
+
+def record_not_stored(workspace: str, target: str, seq: int) -> "AuditEntry":
+    """Append that the text of ledger entry *seq* reached no file: the door of *target* refused after the pass.
+
+    The pass is recorded before the state change it guards, so its entry alone reads as a done act.
+    """
+    from ..audit_chain import AuditChain
+
+    return AuditChain(workspace).append(
+        REDACTION_OPERATION,
+        target,
+        reason=f"not stored: the operation was refused after the screen of entry {seq}",
+        payload={"schema": "mind-mem/redaction/1", "outcome": "not_stored", "refers_to": seq},
+    )

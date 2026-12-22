@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, Optional
 
-from .file_share import open_text, replace_file
+from .file_share import read_text, replace_file
 from .preimage import preimage
 from .sqlite_wal import enable_wal
 
@@ -62,18 +62,12 @@ GENESIS_HASH: str = "0" * 128
 #:
 #: and after ``DELETE FROM hash_chain`` outright, ``[ok] hash_chain: 0
 #: entries verified``. :meth:`HashChainV2.verify_chain` walks links
-#: between the rows that are *present*, so removing a contiguous tail
-#: leaves a chain that is internally perfect and shorter than it was.
-#: The last row has no successor to bind it and the database has nothing
-#: outside itself to be compared against, which is why truncation was
-#: undetectable rather than merely unreported.
+#: between the rows that are *present*, so a chain with its tail removed
+#: is internally perfect, and nothing outside the database said otherwise.
 #:
-#: :mod:`~mind_mem.served_ledger` already had this seal
-#: (``.mind-mem-ledger/served.head``) and the reasoning is copied
-#: wholesale: the sidecar is written after the row, read back
-#: unconditionally, and an ABSENT seal is a distinct fact from a blank
-#: one — collapsing them is what makes deleting the seal the way to
-#: unseal the tail.
+#: :mod:`~mind_mem.served_ledger` already had this seal: the sidecar is
+#: written after the row, read back unconditionally, and an ABSENT seal is
+#: a distinct fact from a blank one, else deleting it unseals the tail.
 HEAD_SUFFIX: str = ".head"
 
 
@@ -82,10 +76,8 @@ def head_path(db_path: str) -> str:
 
     Derived from the one path :class:`HashChainV2` is given rather than
     from a workspace, so a chain opened anywhere seals beside itself.
-    For the workspace ledger this is ``memory/hash_chain_v2.head``, which
-    is declared in :data:`~mind_mem.corpus_registry.LEDGER_FILES` — a
-    seal a snapshot could capture and a restore could put back is a seal
-    that rewinds with the thing it is sealing.
+    The workspace seal ``memory/hash_chain_v2.head`` is declared in
+    :data:`~mind_mem.corpus_registry.LEDGER_FILES`, so no snapshot rewinds it.
     """
     return os.path.splitext(db_path)[0] + HEAD_SUFFIX
 
@@ -173,12 +165,11 @@ def read_head(db_path: str) -> Optional[str]:
     Collapsing both to ``""`` is what lets a deleted sidecar read as "no
     seal to check against", and a truthiness test on the result then
     skips the comparison entirely — removing the seal would remove the
-    check with it.
+    check with it. A seal that is there and cannot be read is a third fact: its ``OSError`` is raised.
     """
     try:
-        with open_text(head_path(db_path)) as handle:
-            return handle.read().strip()
-    except OSError:
+        return read_text(head_path(db_path)).strip()
+    except (FileNotFoundError, NotADirectoryError):
         return None
 
 
@@ -792,6 +783,15 @@ class HeadVerdict:
 
 
 def verify_head(db_path: str) -> HeadVerdict:
+    """Compare the chain's tail against its head sidecar (:func:`_compare_head`); a seal that cannot be read is no pass."""
+    try:
+        return _compare_head(db_path)
+    except OSError as exc:
+        reason = f"{os.path.basename(head_path(db_path))} is unreadable ({type(exc).__name__}): the tail was not checked"
+        return HeadVerdict(ok=False, sealed=False, length=0, head=GENESIS_HASH, recorded=None, reason=reason)
+
+
+def _compare_head(db_path: str) -> HeadVerdict:
     """Compare the chain's tail against its head sidecar. Read-only.
 
     The comparison is **unconditional**, and both halves of that matter,

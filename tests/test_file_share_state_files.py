@@ -1,7 +1,8 @@
 # Copyright 2026 STARGA, Inc.
 """The state files outside the corpus: a replace waits for a reader that holds no lock, a read waits for the replace.
 
-``test_file_share.py`` states the rule for the corpus files. This file holds
+``test_file_share.py`` states the rule for the corpus files, and
+``test_file_share_reads.py`` holds more reads and a refusal that does not end. This file holds
 the other files that one process replaces while another reads them without a
 lock, and :data:`SHARED` and :data:`PLAIN`: together every replace in
 ``src/mind_mem``, each with its side of the rule. Two of these reads lost data
@@ -31,7 +32,6 @@ from mind_mem import (
     memory_index,
     model_gate,
     online_trainer,
-    recall_vector,
     self_update,
     spec_binding,
     undo_journal,
@@ -330,12 +330,6 @@ def test_every_replace_is_listed_on_one_side_of_the_rule() -> None:
     found = [key[len(prefix) :].rsplit("::", 1) for key in raw_scan(ROOT)]
     assert {site for site, call in found if call == "replace_file"} == SHARED
     assert {site for site, call in found if call == "os.replace"} == set(PLAIN)
-
-
-def test_the_vector_metadata_goes_through_the_shared_door() -> None:
-    """Its writer needs the vector extension, so the call is read from the source, not run."""
-    source = Path(str(recall_vector.__file__)).read_text(encoding="utf-8")
-    assert "replace_file(tmp_path, meta_path)" in source and "read_text(meta_path)" in source
 
 
 def test_read_text_closes_the_file(tmp_path) -> None:
