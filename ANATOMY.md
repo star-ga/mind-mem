@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2041 | **Est. tokens:** ~5,740,895
-**Generated:** 2026-12-22 04:11 UTC
+**Files:** 2042 | **Est. tokens:** ~5,743,393
+**Generated:** 2026-12-22 12:56 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 311 | ~1,224,631 |
+| `src/mind_mem/` | 311 | ~1,224,904 |
 | `src/mind_mem/api/` | 5 | ~29,419 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 982 | ~2,714,324 |
+| `tests/` | 983 | ~2,716,549 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -811,7 +811,7 @@
 - `apply_created.py` (~634 tok, large) — # Copyright 2026 STARGA, Inc.
 - `apply_create.py` (~891 tok, large) — # Copyright 2026 STARGA, Inc.
 - `apply_restore_record.py` (~394 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `apply_state.py` (~656 tok, large) — # Copyright 2026 STARGA, Inc.
+- `apply_state.py` (~725 tok, large) — # Copyright 2026 STARGA, Inc.
 - `apply_undo.py` (~4395 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `apply_writes.py` (~1682 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `approval_identity.py` (~3944 tok, huge) — Separation of duties: the approver is not the proposer.
@@ -913,7 +913,7 @@
 - `cron_runner.py` (~3747 tok, huge) — mind-mem Cron Runner — single entry point for all periodic jobs. Zero external deps.
 - `cross_encoder_reranker.py` (~1613 tok, huge) — mind-mem Optional Cross-Encoder Reranker.
 - `cross_ledger.py` (~7869 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `daemon.py` (~3623 tok, huge) — Background daemon — `mm daemon` (v3.9.0 candidate).
+- `daemon.py` (~3700 tok, huge) — Background daemon — `mm daemon` (v3.9.0 candidate).
 - `data_marking.py` (~1133 tok, large) — # Copyright 2026 STARGA, Inc.
 - `dead_ends.py` (~3969 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `dedup.py` (~4593 tok, huge) — mind-mem 4-layer deduplication filter for search results.
@@ -968,7 +968,7 @@
 ### `src/mind_mem/`
 
 - `inbox_archive.py` (~529 tok, large) — # Copyright 2026 STARGA, Inc.
-- `inbox.py` (~8735 tok, huge) — Inbox folder ingestion — `mm inbox-watch` (v3.9.0 candidate).
+- `inbox.py` (~8862 tok, huge) — Inbox folder ingestion — `mm inbox-watch` (v3.9.0 candidate).
 - `inbox_write.py` (~859 tok, large) — # Copyright 2026 STARGA, Inc.
 - `ingestion_pipeline.py` (~8071 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `ingest_landing.py` (~431 tok, medium) — # Copyright 2026 STARGA, Inc.
@@ -1307,8 +1307,8 @@
 - `_create_only_callers.py` (~213 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `_f6_counts.py` (~2576 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_entries.py` (~4041 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_counts.py` (~2618 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_entries.py` (~4278 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~811 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1620,8 +1620,8 @@
 - `test_encrypted_start_broad_handlers.py` (~703 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_cwd_roots.py` (~1125 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_cli_placements.py` (~2019 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_entry_sweep.py` (~3784 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_cli_placements.py` (~2472 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_entry_sweep.py` (~3792 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_hybrid_guards.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1634,9 +1634,10 @@
 - `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_sites.py` (~1980 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rest_body.py` (~819 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_rollback_lock.py` (~721 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rows_direct.py` (~2897 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_shell_engine.py` (~1173 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_subcommand_registry.py` (~782 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_shell_engine.py` (~1692 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_subcommand_registry.py` (~1027 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_unknown_backend.py` (~935 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_wrong_key.py` (~1430 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""
