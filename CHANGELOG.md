@@ -220,6 +220,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The recall cache now holds for a store run as root. SQLite, run as root,
+  gives every WAL file it opens the owner of its database, even when the
+  owner is already right. That moves the WAL's ctime on each open and changes
+  nothing else, and the corpus stamp held that ctime, so every recall moved
+  the stamp and none was served from the cache. A `-wal` file now enters the
+  stamp by its size, mtime and inode. Every other input keeps its ctime, so an
+  edit that restores the mtime is still seen. The tests repeat the touch with
+  a same-owner chown, so they check the same property for every user.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

@@ -173,9 +173,8 @@ def corpus_stamp(workspace: str, config: dict | None = None) -> str | None:
     ``compact``, ``lint_autofix``, lineage / edge writes (``recall.db``), KG
     writes, and any out-of-band edit. This stamp covers them by construction —
     every file in ``.mind-mem-index`` (bar the exclusions above), the
-    knowledge-graph database and every corpus file
-    (:func:`~mind_mem.corpus_registry.discover_corpus_files`), each as
-    ``(name, size, mtime_ns, ctime_ns, inode)`` or ``absent``. The vector leg's
+    knowledge-graph database and every corpus file (:func:`~mind_mem.corpus_registry.discover_corpus_files`),
+    each as ``(name, size, mtime_ns, ctime_ns, inode)`` or ``absent``; a ``-wal`` file leaves out its ctime. The vector leg's
     inputs are covered too: every file in the local vector-index directory
     (``.mind-mem-vectors`` and, when *config* names one, ``recall.index_path``),
     a configured ``recall.sqlite_vec_db`` and the v4 PQ side store — a
@@ -206,7 +205,8 @@ def corpus_stamp(workspace: str, config: dict | None = None) -> str | None:
             return False
         if st.st_mtime_ns > now_ns - _RACY_WINDOW_NS:
             return False
-        parts.append(f"{label}\x00{st.st_size}\x00{st.st_mtime_ns}\x00{st.st_ctime_ns}\x00{st.st_ino}")
+        ctime = "" if label.endswith("-wal") else st.st_ctime_ns  # SQLite as root chowns a WAL on each open
+        parts.append(f"{label}\x00{st.st_size}\x00{st.st_mtime_ns}\x00{ctime}\x00{st.st_ino}")
         return True
 
     def _listing(label_dir: str, path_dir: str) -> list[tuple[str, str]] | None:
