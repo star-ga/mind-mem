@@ -225,13 +225,12 @@ All notable changes to MIND-Mem are documented in this file.
   branch's first push were never read. `scripts/author_identity_range.py` now
   names every commit of the head that `origin/main` does not have, and fails
   the job when `origin/main` cannot be read (`tests/test_author_identity_range.py`).
-- The pull request review runs the leak checker of the base branch whenever
-  it can read it. The step ran `git show "$BASE:<checker>" 2>/dev/null || cp
+- The pull request review runs the leak checker of the base branch, and only
+  that one. The step ran `git show "$BASE:<checker>" 2>/dev/null || cp
   <checker>`, so any failed read, a base commit outside the clone among them,
-  ran the pull request's own checker. `scripts/pick_pr_review_checker.py`
-  now uses the pull request's checker only when the base commit is present
-  and holds none, and fails the job on every other failure of the read
-  (`tests/test_pick_pr_review_checker.py`).
+  ran the pull request's own checker. It now reads the base's checker with
+  stderr shown, runs no file of the checkout before it, and fails the job
+  when the read fails (`tests/test_pr_review_checker_from_base.py`).
 - The docs workflow's checks can fail. The trailing white space check piped
   `grep` into `head`, whose status passed it whatever it found;
   `scripts/check_markdown_whitespace.py` now fails on a trailing space or tab

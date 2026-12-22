@@ -39,9 +39,8 @@ jobs:
           # The model review runs through the review command on the review token; there is no metered-API path.
           # Without the token the review is reported as unavailable and the leak check alone decides the job.
           if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then npm install -g --silent @anthropic-ai/claude-code@2.1.311; fi
-          # The checker runs from the base branch once it exists there, so a PR cannot weaken its own check.
-          # This pull request's checker runs only while the base commit holds none; any other failure fails the job.
-          python3 scripts/pick_pr_review_checker.py "$BASE" /tmp/pr_review.py
+          # The checker is the base's, and only the base's: no file of this checkout runs before it, and a failed read fails the job.
+          git show "$BASE:.github/scripts/pr_review.py" > /tmp/pr_review.py
           # An older base-branch checker imports the API client at load time, before its leak check runs.
           # Install the client only for that checker, so its leak check still runs; it gets no API credentials.
           if grep -q '^import anthropic' /tmp/pr_review.py; then python3 -m pip install --quiet --upgrade anthropic; fi
