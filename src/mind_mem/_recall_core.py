@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING, Any, Mapping, cast
 
+from . import embed_route
 from ._recall_constants import (
     _STOPWORDS,
     _VALID_RECALL_KEYS,
@@ -182,8 +183,7 @@ def _indexed_hit_is_readable(
 
     # PostgreSQL file_path values are logical store identities. A local
     # Markdown tree may be absent or contain an unrelated symlink at the same
-    # name; consulting it would turn a valid DB row into a false denial (or
-    # make local bytes part of the DB ACL decision).
+    # name; consulting it would turn a valid DB row into a false denial (or make local bytes part of the DB ACL decision).
     if not check_realpath:
         return True
 
@@ -217,8 +217,7 @@ def _filter_indexed_hits_for_agent(
 
 
 # ---------------------------------------------------------------------------
-# Config cache — mtime-based invalidation avoids re-reading mind-mem.json
-# on every recall() call (#473).
+# Config cache — mtime-based invalidation avoids re-reading mind-mem.json on every recall() call (#473).
 # ---------------------------------------------------------------------------
 _config_cache: dict[str, dict[str, Any]] = {}
 _config_mtime: dict[str, float] = {}
@@ -367,8 +366,7 @@ def knee_cutoff(
     best_cut = max(min_results, best_cut)
 
     # Also filter by absolute minimum score.  An explicit namespace floor
-    # (numeric or ``none``) owns this threshold; applying the global minimum
-    # after it would silently override the declaration.
+    # (numeric or ``none``) owns this threshold; applying the global minimum after it would silently override the declaration.
     filtered = [r for r in results[:best_cut] if r.get("score", 0) >= min_score or r.get("_namespace_floor_override") is True]
     return filtered if filtered else results[:min_results]
 
@@ -466,8 +464,7 @@ class PostgresRecallBackend(RecallBackend):
 
     # PostgreSQL may serve BM25 or server-side hybrid depending on the actual
     # returned provenance.  Keep this intentionally unbound here; the result
-    # carrier is stamped at the dispatch seam only when a concrete leg can be
-    # established.
+    # carrier is stamped at the dispatch seam only when a concrete leg can be established.
     execution_backend: str | None = None
 
     def __init__(self, workspace: str, config: dict[str, Any] | None = None) -> None:
@@ -3375,6 +3372,9 @@ def main():
                     backend = "scan"
                 else:
                     backend = None  # already have results
+                    if (marker := embed_route.mismatch(results)) is not None:  # the vector leg did not rank: say why, then scan
+                        print(f"recall: {embed_route.explain(marker)}\nAnswering with the keyword scan.", file=sys.stderr)
+                        backend = "scan"
             else:
                 backend = "scan"
 

@@ -151,8 +151,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
     execution_backend = result.execution_backend or "unknown"
     if result.degraded is not None:
         # This kernel adapter cannot express a degraded backend in the
-        # existing attestation leg contract.  Refuse proof rather than
-        # certifying the fallback as a clean backend run.
+        # existing attestation leg contract.  Refuse proof rather than certifying the fallback as a clean backend run.
         execution_backend = "degraded_kernel_result"
     if result.kernel is not KernelKind.DEFAULT:
         execution_backend = "unsupported_kernel"
@@ -167,8 +166,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
         index_anchor=snap_anchor,
         generation=_derive_generation(snap_config),
         # The core result stamps this from the backend dispatch seam.  An
-        # absent/unknown marker must become an explicit unproven result rather
-        # than silently inheriting the old BM25 claim.
+        # absent/unknown marker must become an explicit unproven result rather than silently inheriting the old BM25 claim.
         execution_backend=execution_backend,
     )
     payload = {
@@ -765,8 +763,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     t0 = time.monotonic()
     # Copying an already-governed corpus between backends. The blocks were
     # admitted when they were first written; this records the bulk move itself
-    # in the chain so a backend migration is not an unexplained appearance of
-    # every block in a new store.
+    # in the chain so a backend migration is not an unexplained appearance of every block in a new store.
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .migrate_copy import copy_blocks
@@ -806,10 +803,13 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
                 except Exception as exc:
                     embed_errors.append({"id": bid, "error": str(exc)[:200]})
             duration += round(time.monotonic() - embed_t0, 2)
+            if embedded:  # the query side compares its own route with this one
+                from .embed_route import pg_write
+
+                pg_write(dst, {"provider": "ollama", "model": args.embed_model, "dimension": dst._embedding_dim})
 
     # Verify via the existing pool — keeps connection counts honest and
-    # avoids a second psycopg.connect that would bypass the pool's
-    # health-check + replay logic.
+    # avoids a second psycopg.connect that would bypass the pool's health-check + replay logic.
     from psycopg import sql as _pgsql
 
     with dst._get_pool().connection() as conn:

@@ -27,8 +27,15 @@ from typing import Any, TypeVar
 KEY = "embed_route"
 #: The ``reason`` of the degraded marker when the routes differ.
 ROUTE_MISMATCH = "embedding_route_mismatch"
-#: How an operator rebuilds the vector index under the current route.
-REBUILD = "python3 -m mind_mem.recall_vector --index (or the reindex tool with include_vectors)"
+#: What a mismatch most often means, said before the rebuild.
+CAUSE = (
+    "the provider that embedded the index did not answer this query, and the chain fell back to another one; it may be down for a moment"
+)
+#: How an operator rebuilds the vector index under the current route, and when that is right.
+REBUILD = (
+    "rebuild only when the change of provider is meant, because a rebuild now moves the whole index to the fallback model: "
+    "python3 -m mind_mem.recall_vector --index, or the reindex tool with include_vectors"
+)
 NOT_RECORDED = "route_not_recorded"
 
 _answer = threading.local()
@@ -88,6 +95,7 @@ def judge(backend: Any, recorded: Any, query_route: Route | None) -> dict[str, o
         "reason": ROUTE_MISMATCH,
         "index_route": _name(recorded),
         "query_route": _name(query_route),
+        "cause": CAUSE,
         "rebuild": REBUILD,
     }
 
@@ -101,10 +109,35 @@ def degraded_results(marker: dict[str, object]) -> Any:
     return empty
 
 
+def mismatch(found: Any) -> dict[str, Any] | None:
+    """The route mismatch marker that a search result carries, or ``None``."""
+    marker = getattr(found, "degraded", None)
+    return marker if isinstance(marker, dict) and marker.get("reason") == ROUTE_MISMATCH else None
+
+
+def explain(marker: dict[str, Any]) -> str:
+    """The marker as lines for a person at a command line."""
+    return (
+        f"vector search did not rank: the index was embedded by {marker['index_route']}, "
+        f"the query by {marker['query_route']}.\n{marker['cause']}.\nTo {marker['rebuild']}."
+    )
+
+
+def stale_cache(backend: Any, conn: Any, route: Route | None) -> bool:
+    """Whether a sqlite-vec table's cached rows may come by another route than *route*.
+
+    True when the recorded route differs, and also when there is no record (a
+    table of an older version): its cached rows came by a route nobody wrote
+    down, so they are embedded again rather than recorded as *route*.
+    """
+    recorded = read_meta(backend, conn)
+    return not _complete(recorded) or judge(backend, recorded, route) is not None
+
+
 def leg_rows(found: Any) -> list[dict]:
     """The vector leg's rows for fusion; a route mismatch is raised as the leg's failure, with both routes."""
-    marker = getattr(found, "degraded", None)
-    if isinstance(marker, dict) and marker.get("reason") == ROUTE_MISMATCH:
+    marker = mismatch(found)
+    if marker is not None:
         from .hybrid_recall import VectorLegError
 
         raise VectorLegError(ROUTE_MISMATCH, {k: str(v) for k, v in marker.items() if k not in ("leg", "reason")})
@@ -174,3 +207,32 @@ def sqlite_vec_record(backend: Any, workspace: str) -> Route | None:
         return read_meta(backend, conn)
     finally:
         conn.close()
+
+
+def _pg_table(store: Any) -> str:
+    return f'"{store._schema}".embed_route'  # the store validated its schema name as a plain identifier
+
+
+def pg_record(store: Any) -> Route | None:
+    """The route recorded with a PostgreSQL store's embeddings, or ``None`` (no table yet, or no row)."""
+    try:
+        with store._get_pool().connection() as conn:
+            row = conn.execute(f"SELECT route FROM {_pg_table(store)} WHERE one").fetchone()  # nosec B608 - schema validated
+        found = json.loads(row[0]) if row else None
+    except Exception:  # noqa: BLE001 - an older database without the table
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def pg_write(store: Any, route: Route | None) -> None:
+    """Record *route* with a PostgreSQL store's embeddings (one row, replaced)."""
+    if route is None:
+        return
+    table = _pg_table(store)
+    with store._get_pool().connection() as conn:
+        with conn.transaction():
+            conn.execute(f"CREATE TABLE IF NOT EXISTS {table} (one boolean PRIMARY KEY DEFAULT true CHECK (one), route text NOT NULL)")
+            conn.execute(
+                f"INSERT INTO {table} (one, route) VALUES (true, %s) ON CONFLICT (one) DO UPDATE SET route = EXCLUDED.route",  # nosec B608
+                (json.dumps(route, sort_keys=True),),
+            )

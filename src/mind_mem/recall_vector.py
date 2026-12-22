@@ -1030,7 +1030,7 @@ class VectorBackend(RecallBackend):
             # Embed only the cache misses
             if to_embed_texts:
                 new_embeddings, route = embed_route.embed_with_route(self, to_embed_texts)
-                if cache_hits and embed_route.judge(self, embed_route.read_meta(self, conn), route):  # cached rows came by another route
+                if cache_hits and embed_route.stale_cache(self, conn, route):  # cached rows may come by another route
                     to_embed_indices, to_embed_texts = list(range(len(texts))), list(texts)
                     new_embeddings, route = embed_route.embed_with_route(self, to_embed_texts)
                 embed_route.write_meta(self, conn, route)
@@ -1235,8 +1235,7 @@ class VectorBackend(RecallBackend):
             # Load all blocks from corpus files.
             #
             # I-14: the same discovery the Markdown store reads — the table
-            # PLUS the ``CORPUS_DIRS`` markdown walk. Indexing the table
-            # alone left an unnamed corpus-directory file readable by
+            # PLUS the ``CORPUS_DIRS`` markdown walk. Indexing the table alone left an unnamed corpus-directory file readable by
             # ``get_by_id`` and absent from every vector hit.
             all_blocks = []
             for label, rel_path in discover_corpus_files(workspace):
@@ -1263,8 +1262,7 @@ class VectorBackend(RecallBackend):
 
             _log.info("blocks_loaded", count=len(all_blocks))
 
-            # Extract searchable text from each block
-            # Metadata-augmented embeddings: prepend [Category] [Speaker] [Date]
+            # Extract searchable text from each block. Metadata-augmented embeddings: prepend [Category] [Speaker] [Date]
             # to each text so the embedding captures context that raw text loses
             # (e.g. "it cost $50" → "[purchase] [Emma] [2023-05] it cost $50")
             texts = []
@@ -1282,8 +1280,7 @@ class VectorBackend(RecallBackend):
                     "line": block.get("_line", 0),
                     "status": block.get("Status", ""),
                     "date": block.get("Date", ""),
-                    # A remote hit must be checked against the current
-                    # source row before it can cross the recall boundary.
+                    # A remote hit must be checked against the current source row before it can cross the recall boundary.
                     "source_digest": source_content_digest(block),
                 }
                 texts.append(self._augment_for_embedding(block, text))
@@ -1311,15 +1308,12 @@ class VectorBackend(RecallBackend):
 
             _log.info("generating_embeddings", count=len(texts))
 
-            # Generate embeddings through the SAME provider chain every other
-            # embedding site uses.
+            # Generate embeddings through the SAME provider chain every other embedding site uses.
             #
-            # This branch used to call ``self.embed`` directly, which is the
-            # raw sentence-transformers path, so it skipped
+            # This branch used to call ``self.embed`` directly, which is the raw sentence-transformers path, so it skipped
             # ``_embed_for_provider`` — the ollama -> llama_cpp -> fastembed ->
             # sentence-transformers chain that ``search``, ``rebuild_index``
-            # and the sqlite-vec builder all go through. The chain has five
-            # callers and this was not one of them.
+            # and the sqlite-vec builder all go through. The chain has five callers and this was not one of them.
             #
             # The visible failure: a workspace configured for ollama with
             # ``model = "mxbai-embed-large"`` builds an EMPTY index. That name
@@ -1553,7 +1547,7 @@ class VectorBackend(RecallBackend):
         on the caller's side) when the embedder is unavailable or no block is
         embedded yet — it never raises.
         """
-        emb = self._embed_for_provider([query])
+        emb, query_route = embed_route.embed_with_route(self, [query])
         if not emb or not emb[0]:
             _log.warning("pg_vector_search_embed_unavailable_bm25_only", query=query)
             return []
@@ -1567,6 +1561,9 @@ class VectorBackend(RecallBackend):
         if not hasattr(store, "vector_search"):
             _log.warning("pg_vector_search_unsupported_store", store=type(store).__name__)
             return []
+        marker = embed_route.judge(self, embed_route.pg_record(store), query_route)
+        if marker is not None:
+            return cast("list[dict]", embed_route.degraded_results(marker))
         blocks = store.vector_search(list(emb[0]), limit=limit)
         return [_pg_block_to_hit(block, block.get("_score", 0.0)) for block in blocks]
 
@@ -2253,6 +2250,9 @@ def main():
     except Exception as e:
         print(f"recall_vector: search failed: {e}", file=sys.stderr)
         sys.exit(1)
+    if (marker := embed_route.mismatch(results)) is not None:
+        print(f"recall_vector: {embed_route.explain(marker)}", file=sys.stderr)
+        sys.exit(3)
 
     if args.json:
         print(json.dumps(results, indent=2))

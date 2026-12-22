@@ -228,12 +228,19 @@ All notable changes to MIND-Mem are documented in this file.
   records which provider, model and dimension made its vectors, and the
   reindex tool records it too. When a search can only embed the question with
   another provider, for instance while ollama is down, the vector leg does not
-  rank: it reports itself as degraded, names both, and says how to rebuild the
-  index, while the keyword leg still answers. An index built before this
+  rank: it reports itself as degraded and names both. It says first that the
+  provider of the index did not answer, because that is often for a moment,
+  and that a rebuild is right only when the change of provider is meant. The
+  keyword leg still answers: in a hybrid search, in a vector recall, and in
+  `python3 -m mind_mem._recall_core`, which prints the reason and answers with
+  the keyword scan. `python3 -m mind_mem.recall_vector --query` prints the
+  reason and exits with status 3 in place of an empty list. A PostgreSQL store
+  records the route when `mm migrate-store --with-embeddings` embeds its
+  blocks, and its search judges it the same way. An index built before this
   release has no record; it still serves, and the backend's diagnostics say
-  that its provider is not recorded. A sqlite-vec rebuild under a new provider
-  embeds every block again instead of mixing cached vectors of the old one
-  (`tests/test_query_embed_route.py`).
+  that its provider is not recorded. A sqlite-vec rebuild under a new provider,
+  or over a table with no record, embeds every block again instead of mixing
+  cached vectors of another route (`tests/test_query_embed_route.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
