@@ -220,6 +220,11 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The commit identity check of CI reads every commit of a new branch. With a
+  zero or empty base it checked only the tip, so the earlier commits of a new
+  branch's first push were never read. `scripts/author_identity_range.py` now
+  names every commit of the head that `origin/main` does not have, and fails
+  the job when `origin/main` cannot be read (`tests/test_author_identity_range.py`).
 - The pull request review runs the leak checker of the base branch whenever
   it can read it. The step ran `git show "$BASE:<checker>" 2>/dev/null || cp
   <checker>`, so any failed read, a base commit outside the clone among them,
