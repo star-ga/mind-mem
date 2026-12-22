@@ -150,7 +150,9 @@ def test_the_hint_pasted_in_a_folder_with_a_mind_mem_package_runs_the_installed_
     hint = index_build_command(ws)
 
     def paste(command: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(command, shell=True, cwd=planted.parent, env=child_env(), capture_output=True, text=True, timeout=120)
+        return subprocess.run(
+            command, shell=True, cwd=planted.parent, env=child_env(), capture_output=True, text=True, encoding="utf-8", timeout=120
+        )
 
     assert "the planted package ran" in paste(hint.replace(" -P ", " ")).stderr  # control: with no -P it runs
     done = paste(hint)
