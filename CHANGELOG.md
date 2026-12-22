@@ -82,10 +82,6 @@ All notable changes to MIND-Mem are documented in this file.
   The stale check read "the pid opens" as "the owner runs", so after a crashed
   apply every later apply, rollback and `mm wal-replay` of the workspace ended
   in a lock timeout (`tests/test_filelock_exited_owner.py`).
-- The block parser reads each `key: value` line in time linear in its length.
-  Seven line patterns (`\s+(.+)$` after the key) tried every split of a run of
-  spaces when the rest of the text did not match. The values read are the same
-  (`tests/test_block_parser_spacing.py`).
 - `rollback_proposal` takes the refusal key of the reason screen from a returned
   value (`apply_engine.rollback_outcome` returns the outcome and the key), never
   from the words the engine prints (`tests/test_rollback_refusal_returned.py`).
@@ -101,6 +97,9 @@ All notable changes to MIND-Mem are documented in this file.
   base version (`11.0.19-v3shape.1`); it declared 11.0.3, inside the ranges of
   GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4. semver moves to 6.3.2 and 7.8.6
   (GHSA-rfgr-cjwv-66j6). `npm audit` reports 0; lint, typecheck and build pass.
+- The block parser reads a `Key: value` line with patterns that try one split
+  between the white space and the value, not every split. The parsed values are
+  the same (`tests/test_block_parser_value_space.py`).
 - A child interpreter that mind-mem starts to run a module (the auto-update
   refresh worker, both pip upgrade commands, the validator and the
   intelligence scan of a governed apply, each scheduled job) now runs as
