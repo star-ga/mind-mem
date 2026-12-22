@@ -1,12 +1,13 @@
 # Copyright 2026 STARGA, Inc.
 """A store workspace for the ``mm doctor`` tests, with no database behind it.
 
-The doctor reads a PostgreSQL workspace through two doors: the block store
-(``get_block_store``, which ``iter_active_blocks`` and the index build use)
-and a direct ``psycopg`` connection (the ``WHERE active`` id count). Both are
-stood in here from one list of rows. Each row is a block dict; ``_pg_active``
-is the value of the store's ``active`` column for that row (default ``True``,
-a column the store has not derived from the status yet).
+The doctor reads a PostgreSQL workspace through the block store
+(``get_block_store``, which ``iter_active_blocks``, the parity and the index
+build use). A ``psycopg`` stand-in answers a direct connection from the same
+rows, so no code path reaches a driver. Each row is a block dict;
+``_pg_active`` is the value of the store's ``active`` column for that row
+(default ``True``, a column the store has not derived from the status yet).
+``get_all`` gives it as ``_active``, as the PostgreSQL store does.
 
 The DSN names a host under ``.invalid``, which never resolves, so a call that
 reaches a real driver by mistake fails instead of reaching a server.
@@ -46,7 +47,7 @@ class PostgresBlockStore:
     def get_all(self, *, active_only: bool = False) -> list[dict[str, Any]]:
         if self.fail is not None:
             raise self.fail
-        rows = [{k: v for k, v in r.items() if k != "_pg_active"} for r in self.rows]
+        rows = [{**{k: v for k, v in r.items() if k != "_pg_active"}, "_active": r.get("_pg_active", True)} for r in self.rows]
         return [r for r, src in zip(rows, self.rows) if src.get("_pg_active", True)] if active_only else rows
 
     def column_active(self) -> list[dict[str, Any]]:

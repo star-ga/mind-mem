@@ -28,7 +28,6 @@ has always used. It costs nothing unless the cross-encoder actually runs.
 from __future__ import annotations
 
 import os
-import shlex
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as _FutureTimeout
 from contextlib import AbstractContextManager, nullcontext
@@ -41,6 +40,7 @@ from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_s
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
+from .operator_text import shell_quote
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
@@ -2132,7 +2132,7 @@ class HybridBackend:
             reason=marker["reason"],
             recall_db=marker.get("recall_db", ""),
             fts_rows=marker.get("fts_rows", "0"),
-            advice=f"BM25 index empty, store has blocks: run `python3 -m mind_mem.sqlite_index build --full -w {shlex.quote(workspace)}`",
+            advice=f"BM25 index empty, store has blocks: run `python3 -m mind_mem.sqlite_index build --full -w {shell_quote(workspace)}`",
         )
         return _as_results(results, _merge_leg_markers(raw_marker, {"leg": marker["leg"], "reason": marker["reason"]}))
 

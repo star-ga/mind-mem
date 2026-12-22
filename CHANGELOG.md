@@ -511,9 +511,20 @@ All notable changes to MIND-Mem are documented in this file.
   `#` or `%` in the workspace path no longer makes the doctor read another file. A store
   whose every row is withheld is healthy after a good rebuild: the empty full-text check
   counts the admitted rows (new report field `store_admitted_count`), not the `active`
-  column. A replicated or sharded store gets the parity and the old-row count too, the
-  parity reads the store once, and the store errors in the report (`block_store_error`,
-  `block_store_health.error`) have any connection string and `password=` value removed.
+  column. A replicated or sharded store gets the parity and the old-row count too. The
+  read-only doctor reads the store once: `postgres_active_blocks` now comes from the parity
+  read (no second `psycopg` connection, and no `postgres_count_error` field; a read error is
+  in `parity_error`). The store errors in the report (`block_store_error`,
+  `block_store_health.error`, `parity_error`, the rebuild error) and the `mm migrate-store`
+  receipt now go through one redactor (`mind_mem.operator_text.redact_dsn`), which masks
+  each password the way libpq reads it: a `password` or `sslpassword` value in any case, with
+  spaces around `=`, quoted with backslash escapes (`'a\'b c'`) or unquoted with backslash
+  escapes (`a\ b`), and in a `postgres://` URL the user-info password and each query value
+  whose key decodes to one of these names. A configured DSN is still replaced whole by
+  `<dsn>`, and a password of it that the driver quotes alone in an error is masked. Before,
+  the receipt kept a quoted or escaped value after its first space, and the doctor kept the
+  part of a value after a backslash-escaped space. The repair hints quote the path for the
+  running platform (`subprocess.list2cmdline` on Windows, POSIX quoting elsewhere).
 - A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
   recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
   hash, so the whole recall failed, not only that block; the context packer had the same

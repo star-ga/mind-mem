@@ -20,12 +20,14 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
+import sys
 from typing import Any
 
 import pytest
 from _doctor_store import db_path, doctor, row, store_ws
 from test_doctor_rebuild_cache import _plant_old_writer_row
 
+from mind_mem.doctor_cache import rows_without_index_meta
 from mind_mem.sqlite_index import _init_schema, query_index
 
 A_ID = "D-20260101-001"  # admitted
@@ -158,20 +160,52 @@ def test_a_replicated_store_gets_the_parity_and_the_old_row_count(
     assert B_ID not in _served(ws, "owls")
 
 
-def test_the_parity_reads_the_store_one_time(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note"), row(B_ID, "owls payload", "quarantined")])
+def test_the_read_only_doctor_reads_the_store_one_time(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The parity and the count of rows the store marks active come from one read: no second connection."""
+    rows = [row(A_ID, "zebras note"), row(B_ID, "owls payload", "quarantined", _pg_active=False)]
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, rows)
     doctor(monkeypatch, capsys, "--rebuild-cache")
-    calls: list[dict[str, Any]] = []
-    get_all = store.get_all
+    calls: list[Any] = []
+    get_all, connect = store.get_all, sys.modules["psycopg"].connect
 
     def counted(**kw: Any) -> list[dict[str, Any]]:
         calls.append(kw)
         return get_all(**kw)
 
     monkeypatch.setattr(store, "get_all", counted)
+    monkeypatch.setattr(sys.modules["psycopg"], "connect", lambda *a, **kw: calls.append("psycopg.connect") or connect(*a, **kw))
     rc, report, _out = doctor(monkeypatch, capsys)
-    assert (report["in_sync"], report["store_withheld_count"], rc) == (True, 1, 0), report
+    assert (report["in_sync"], report["store_withheld_count"], report["postgres_active_blocks"], rc) == (True, 1, 1, 0), report
     assert calls == [{"active_only": False}], calls
+
+
+@pytest.mark.parametrize("carried", [0, 1], ids=["no-row", "one-row"])
+def test_no_active_count_when_a_row_lacks_the_column(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], carried: int
+) -> None:
+    """A store whose rows do not all carry the ``active`` column gets no count: a part count would be wrong."""
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note"), row(B_ID, "owls payload")])
+    get_all = store.get_all
+    monkeypatch.setattr(
+        store, "get_all", lambda **kw: [{k: v for k, v in r.items() if k != "_active" or i < carried} for i, r in enumerate(get_all(**kw))]
+    )
+    doctor(monkeypatch, capsys, "--rebuild-cache")
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (rc, report["in_sync"], "postgres_active_blocks" in report) == (0, True, False), report
+
+
+def test_the_old_row_count_reads_a_relative_cache_path(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A path relative to the working folder is read as the same file (a file URI needs an absolute path)."""
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    doctor(monkeypatch, capsys, "--rebuild-cache")
+    _plant_old_writer_row(ws, STALE_ID, "lynx note")
+    monkeypatch.chdir(ws)
+    relative = os.path.join(".mind-mem-index", "recall.db")
+    assert (rows_without_index_meta(relative), rows_without_index_meta(db_path(ws))) == (1, 1)
 
 
 def _fail_store_construction(monkeypatch: pytest.MonkeyPatch, _store: Any) -> None:
@@ -214,7 +248,7 @@ DOWN = {"backend": "postgres", "ok": False, "error": "connection to <dsn> failed
         (_fail_store_import, "block_store_error", "No module named 'psycopg' (<dsn>)"),
         (_fail_ping_text, "block_store_health", DOWN),
         (_fail_ping_raise, "block_store_health", DOWN),
-        (_fail_with_a_password_fragment, "parity_error", "RuntimeError: bad option " + " and ".join(["password=<redacted>"] * 3)),
+        (_fail_with_a_password_fragment, "parity_error", "RuntimeError: bad option password=*** and PASSWORD=*** and password = ***"),
     ],
     ids=["store-construction", "store-import", "ping-error", "ping-raises", "password-fragment"],
 )

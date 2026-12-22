@@ -87,10 +87,10 @@ def test_doctor_emits_install_hint_when_psycopg_missing(
     assert "mind-mem[postgres]" in hint
     assert "pip install" in hint
     # And we kept the underlying error for diagnostics. psycopg can fail
-    # at two sites: get_block_store construction or the connect path
-    # inside the count branch — either is acceptable, but at least one
-    # must carry the ImportError text.
-    err_text = report.get("block_store_error", "") + report.get("postgres_count_error", "")
+    # at two sites: get_block_store construction or the first store read
+    # (the parity read) — either is acceptable, but at least one must
+    # carry the ImportError text.
+    err_text = report.get("block_store_error", "") + report.get("parity_error", "")
     assert "psycopg" in err_text, f"no psycopg error in report: {report!r}"
 
 

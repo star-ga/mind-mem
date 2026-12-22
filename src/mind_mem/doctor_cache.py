@@ -8,7 +8,9 @@ one repair live here:
 * :func:`store_parity` compares the ids the index builder writes (the blocks
   :func:`~mind_mem.storage.iter_active_blocks` admits) with the root rows of
   the cache. Fact rows are children of a root row and are not compared. The
-  store rows that admission withholds are counted, never named.
+  store rows that admission withholds are counted, never named. It reads the
+  store one time, and the count of rows the store marks active comes from
+  that read too.
 * :func:`rows_without_index_meta` counts root rows with no ``index_meta`` row.
   The index builder writes one for each root row it writes, so such a row
   comes from another writer (an earlier ``--rebuild-cache`` copied store rows
@@ -25,15 +27,13 @@ This module writes no index table itself.
 from __future__ import annotations
 
 import os
-import re
-import shlex
 import sqlite3
 from pathlib import Path
 from typing import Any
 
+from .operator_text import redact_dsn, shell_quote
+
 REBUILD_ADVICE = "run `mm doctor --rebuild-cache` to rebuild the recall cache from the block store"
-_URL_DSN = re.compile(r"\bpostgres(?:ql)?://\S+", re.IGNORECASE)
-_PASSWORD_KV = re.compile(r"\bpassword\s*=\s*(?:'(?:[^'\\]|\\.)*'|\S+)", re.IGNORECASE)
 
 
 def is_store_workspace(workspace: str) -> bool:
@@ -51,23 +51,7 @@ def index_build_command(workspace: str) -> str:
     """
     if is_store_workspace(workspace):
         return "mm doctor --rebuild-cache"
-    return f"python3 -m mind_mem.sqlite_index build --full --workspace {shlex.quote(workspace)}"
-
-
-def _configured_dsns(workspace: str) -> list[str]:
-    from .storage import _block_store_section, _load_workspace_config
-
-    section, _err = _block_store_section(_load_workspace_config(workspace, quiet=True))
-    replicas = section.get("replicas")
-    values = [section.get("dsn"), *(replicas if isinstance(replicas, list) else [])]
-    return [v for v in values if isinstance(v, str) and v.strip()]
-
-
-def redact(text: str, workspace: str) -> str:
-    """*text* with each configured DSN, each ``postgres://`` URL and each ``password=`` value replaced."""
-    for dsn in _configured_dsns(workspace):
-        text = text.replace(dsn, "<dsn>")
-    return _PASSWORD_KV.sub("password=<redacted>", _URL_DSN.sub("<dsn>", text))
+    return f"python3 -m mind_mem.sqlite_index build --full --workspace {shell_quote(workspace)}"
 
 
 def _read_cache(db_path: str, query: str, *, needs: tuple[str, ...]) -> list[tuple[Any, ...]] | None:
@@ -119,13 +103,15 @@ def store_parity(workspace: str, db_path: str) -> dict[str, Any]:
         cached = _root_ids(db_path)
         report["cache_rows_without_index_meta"] = rows_without_index_meta(db_path)
     except Exception as exc:  # the store or the cache cannot be read: say so, not in sync
-        report["parity_error"] = f"{type(exc).__name__}: {redact(str(exc), workspace)}"
+        report["parity_error"] = f"{type(exc).__name__}: {redact_dsn(str(exc), workspace)}"
         report["in_sync"] = False
         return report
     report["pg_only_count"] = len(expected - cached)
     report["sqlite_only_count"] = len(cached - expected)
     report["store_withheld_count"] = len(every - expected)
     report["store_admitted_count"] = len(expected)
+    if all("_active" in b for b in rows):  # the store's own ``active`` column, from the same read
+        report["postgres_active_blocks"] = sum(1 for b in rows if b["_active"])
     report["in_sync"] = not (expected ^ cached)
     if not report["in_sync"] or report["cache_rows_without_index_meta"]:
         report["parity_advice"] = REBUILD_ADVICE
@@ -141,7 +127,7 @@ def rebuild(workspace: str, db_path: str) -> tuple[bool, dict[str, Any]]:
         summary = build_index(workspace, incremental=False)
         after = _root_ids(db_path)
     except Exception as exc:  # loud: the caller exits non-zero with this entry
-        return False, {"error_class": type(exc).__name__, "error": redact(str(exc), workspace)}
+        return False, {"error_class": type(exc).__name__, "error": redact_dsn(str(exc), workspace)}
     return True, {
         "written": summary.get("blocks_indexed", 0),
         "errors": 0,

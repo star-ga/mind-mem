@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
+from mind_mem.operator_text import redact_dsn
 
 # ---------------------------------------------------------------------------
 # Workspace resolution (mirrors mcp_server._workspace)
@@ -609,38 +610,6 @@ def _extract_embed_text(block: dict) -> str:
     return " | ".join(fallback)
 
 
-def _redact_dsn(dsn: str) -> str:
-    """Redact password fields from a Postgres DSN before logging it.
-
-    Handles BOTH formats psycopg accepts:
-      * URL form:        postgresql://user:secret@host:5432/db
-      * Keyword form:    host=localhost password=secret dbname=db
-
-    The URL parser misses the keyword form entirely (urlparse returns
-    no scheme + no .password), so v3.8.13's receipt JSON leaked the
-    password verbatim for any operator using the keyword DSN style.
-    Both formats now route through the same redaction.
-    """
-    import re
-
-    if not dsn:
-        return dsn
-    # URL form first.
-    try:
-        from urllib.parse import urlparse, urlunparse
-
-        u = urlparse(dsn)
-        if u.scheme and u.password:
-            new_netloc = f"{u.username or ''}:***@{u.hostname or ''}"
-            if u.port:
-                new_netloc += f":{u.port}"
-            return urlunparse(u._replace(netloc=new_netloc))
-    except Exception:  # nosec B110 — intentional: on any parse error fall through to the regex redaction below; must NOT log the exception (it can carry the DSN whose password is being redacted)
-        pass
-    # Keyword form (postgresql://… without password OR plain key=value).
-    return re.sub(r"(?i)\bpassword\s*=\s*\S+", "password=***", dsn)
-
-
 def _embed_via_ollama(texts: list[str], model: str = "mxbai-embed-large") -> list[list[float]]:
     """Minimal Ollama embedder for migrate-store --with-embeddings.
 
@@ -734,7 +703,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         return 2
 
     ws = _workspace()
-    redacted_dsn = _redact_dsn(args.dsn)
+    redacted_dsn = redact_dsn(args.dsn)
 
     src = MarkdownBlockStore(ws)
     blocks = src.get_all()
@@ -3204,7 +3173,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import os as _os
     import sqlite3 as _sqlite3
 
-    from .doctor_cache import index_build_command, is_store_workspace, rebuild, redact, store_parity
+    from .doctor_cache import index_build_command, is_store_workspace, rebuild, store_parity
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": []}
@@ -3232,13 +3201,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         # gated behind the ``[postgres]`` extra to keep the default
         # install lean). Emit a clear one-line hint so users don't have
         # to interpret a bare ImportError trace.
-        report["block_store_error"] = redact(str(exc), ws)
+        report["block_store_error"] = redact_dsn(str(exc), ws)
         if "psycopg" in str(exc):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
         store_class = ""
         bs = None
     except Exception as exc:
-        report["block_store_error"] = redact(str(exc), ws)
+        report["block_store_error"] = redact_dsn(str(exc), ws)
         store_class = ""
         bs = None
 
@@ -3250,36 +3219,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         try:
             health = bs.ping(timeout=5.0)
             error = health.get("error")
-            report["block_store_health"] = {**health, "error": redact(error, ws)} if isinstance(error, str) else health
+            report["block_store_health"] = {**health, "error": redact_dsn(error, ws)} if isinstance(error, str) else health
         except Exception as exc:  # defensive — ping() is documented non-raising
-            report["block_store_health"] = {"backend": "postgres", "ok": False, "error": redact(str(exc), ws)}
-
-    pg_ids: set[str] = set()
-    if store_class == "PostgresBlockStore" and bs is not None:
-        try:
-            import psycopg
-            from psycopg import sql as _sql
-
-            # ``BlockStore`` doesn't declare these attrs on the abstract
-            # base; the runtime class-name check above narrows the type
-            # but mypy doesn't follow the string check, so reach for the
-            # attrs explicitly here.
-            pg_schema: str = getattr(bs, "_schema", "public")
-            pg_dsn: str = getattr(bs, "_dsn", "")
-            blocks_id = _sql.Identifier(pg_schema, "blocks")
-            with psycopg.connect(pg_dsn) as conn, conn.cursor() as cur:
-                cur.execute(_sql.SQL("SELECT id FROM {tbl} WHERE active").format(tbl=blocks_id))
-                pg_ids = {r[0] for r in cur.fetchall()}
-            report["postgres_active_blocks"] = len(pg_ids)
-        except ModuleNotFoundError as exc:
-            # psycopg gates behind the [postgres] extra; emit the same
-            # actionable hint we use upstream so the user doesn't get
-            # a bare ImportError trace (audit v4.0.13).
-            report["postgres_count_error"] = str(exc)
-            if "psycopg" in str(exc):
-                report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
-        except Exception as exc:
-            report["postgres_count_error"] = redact(str(exc), ws)
+            report["block_store_health"] = {"backend": "postgres", "ok": False, "error": redact_dsn(str(exc), ws)}
 
     sq_ids: set[str] = set()
     if sq_exists:
@@ -3294,14 +3236,16 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     # Parity is a Postgres-vs-cache question. On the markdown/SQLite
     # default there is no second store to disagree with, and diffing
-    # against an empty ``pg_ids`` reported every indexed block as
+    # against an empty store set reported every indexed block as
     # sqlite-only -- so ``in_sync`` went false (and, via the ``healthy``
     # verdict below, the whole doctor call) the moment the default
     # backend had any content at all.
     # The expected set is what the index builder writes (the admitted store rows); the cache set is the root
-    # rows. See ``doctor_cache.store_parity``. Every store class (primary, replicated, sharded) is checked.
+    # rows. See ``doctor_cache.store_parity``: one store read gives the parity and ``postgres_active_blocks``.
     if is_store_workspace(ws):
         report.update(store_parity(ws, sq_path))
+        if "psycopg" in report.get("parity_error", ""):  # the store was made, and its first read needs the driver
+            report.setdefault("install_hint", 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool')
     else:
         report["parity"] = "not applicable — single-store backend"
         report["in_sync"] = True
@@ -3324,7 +3268,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             fts_rows = None  # table/schema missing == structurally empty
     report["sqlite_fts_rows"] = fts_rows
     # On a store workspace the builder writes the admitted rows only: a store whose every row is withheld has an empty FTS.
-    store_active = report.get("store_admitted_count", len(pg_ids) if pg_ids else len(sq_ids))
+    store_active = report.get("store_admitted_count", len(sq_ids))
     fts_empty = (not sq_exists) or (fts_rows in (None, 0))
     if fts_empty and store_active > 0:
         report["fts_index_empty"] = True

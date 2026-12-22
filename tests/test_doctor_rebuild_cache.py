@@ -132,7 +132,9 @@ def test_a_failed_rebuild_reports_no_connection_string(
     assert rc == 1, report
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert action["error_class"] == "RuntimeError", action
-    assert action["error"] == "connection to <dsn> failed", action  # the text stays, the DSN goes
+    configured = named in (dsn, *(replicas or ()))
+    want = "<dsn>" if configured else named.replace(":PASSWORDMARKER@", ":***@")  # another URL keeps its user and host
+    assert action["error"] == f"connection to {want} failed", action  # the text stays, the secret goes
     assert "PASSWORDMARKER" not in out
     assert A_ID in _served(ws, "zebras")
     assert second_writer_is_free(ws)

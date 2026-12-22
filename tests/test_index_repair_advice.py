@@ -12,13 +12,15 @@ import os
 import re
 import shlex
 import sqlite3
+import types
 from typing import Any
 
 import pytest
 from _status_forms import new_workspace
 
-from mind_mem import hybrid_recall, sqlite_index
+from mind_mem import hybrid_recall, operator_text, sqlite_index
 from mind_mem._recall_workspace import WorkspaceHealth, empty_workspace_warning
+from mind_mem.doctor_cache import index_build_command
 from mind_mem.sqlite_index import _db_path, build_index
 
 CORPUS = "[D-20260101-001]\nStatus: active\nStatement: zebras note\n\n[D-20260101-002]\nStatus: active\nStatement: otters note\n\n"
@@ -105,3 +107,25 @@ def test_the_empty_workspace_hint_commands_work_with_a_space_in_the_path(tmp_pat
     assert shlex.split(re.findall(r"`([^`]+)`", hint)[0]) == ["mind-mem-init", ws], hint
     _run_named_command(hint, monkeypatch)
     assert _fts_rows(ws) >= 2
+
+
+@pytest.mark.parametrize(("platform", "quoted"), [("posix", "'{ws}'"), ("nt", '"{ws}"')])
+def test_each_hint_quotes_the_path_for_the_running_platform(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, platform: str, quoted: str
+) -> None:
+    """POSIX quoting, or the ``cmd.exe`` quoting of ``subprocess.list2cmdline`` on Windows, at each hint."""
+    ws = _emptied_markdown_index(tmp_path / "w s")
+    monkeypatch.setattr(operator_text, "os", types.SimpleNamespace(name=platform))
+    want = quoted.format(ws=ws)
+    hint = empty_workspace_warning(WorkspaceHealth(ws, "markdown", configured=True, blocks=0))
+    assert re.findall(r"`([^`]+)`", hint) == [f"mind-mem-init {want}", f"python3 -m mind_mem.sqlite_index build --full -w {want}"], hint
+    assert index_build_command(ws) == f"python3 -m mind_mem.sqlite_index build --full --workspace {want}"
+    logged: list[dict[str, Any]] = []
+
+    class _Log:
+        def __getattr__(self, _name: str) -> Any:
+            return lambda event, **kw: logged.append(kw)
+
+    monkeypatch.setattr(hybrid_recall, "_log", _Log())
+    hybrid_recall.HybridBackend(config={"vector_enabled": False}).search("zebras", ws, limit=5)
+    assert any(e.get("advice", "").endswith(f"build --full -w {want}`") for e in logged), logged
