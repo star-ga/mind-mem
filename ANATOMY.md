@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2099 | **Est. tokens:** ~5,860,865
-**Generated:** 2026-12-22 22:43 UTC
+**Files:** 2099 | **Est. tokens:** ~5,861,328
+**Generated:** 2026-12-22 23:18 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 315 | ~1,235,474 |
+| `src/mind_mem/` | 315 | ~1,235,708 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1029 | ~2,813,270 |
+| `tests/` | 1029 | ~2,813,499 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1086,7 +1086,7 @@
 - `online_trainer.py` (~6123 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `ontology.py` (~3933 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `opencode_config.py` (~1873 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `operator_text.py` (~4144 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `operator_text.py` (~4378 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `outcome_actors.py` (~1321 tok, large) — Outcome signals that count distinct reporters for corroboration.
 - `outcome_attribution.py` (~4497 tok, huge) — Outcome attribution — did the recalled memory actually *help*?
 - `outcome_store.py` (~4761 tok, huge) — Outcome-attribution persistence over the calibration store.
@@ -1983,7 +1983,7 @@
 - `test_ollama_host_resolver.py` (~2781 tok, huge) — Tests for the shared ollama base-URL resolver (v4.3.1).
 - `test_one_corpus_definition.py` (~9383 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_one_credential_one_principal.py` (~3760 tok, huge) — One credential is one approval identity on every transport.
-- `test_one_dsn_doors.py` (~1847 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_one_dsn_doors.py` (~2076 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_online_trainer_wiring.py` (~8382 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology_predicate_constraints.py` (~2315 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology.py` (~2306 tok, huge) — # Copyright 2026 STARGA, Inc.
