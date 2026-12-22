@@ -21,7 +21,9 @@ plain twin every entry reaches store work, or is on a measured list.
 
 from __future__ import annotations
 
+import ntpath
 import os
+import posixpath
 from collections import Counter
 
 import pytest
@@ -44,7 +46,7 @@ from _f6_entries import (
     subcommands,
 )
 from _f6_lists import ANSWERS_WITHOUT_STORE, NO_ENTRY_PATH, NO_STORE_WORK, READER_ROWS
-from _f6_order import pin_problems
+from _f6_order import pin_problems, src_name
 from _f6_sites import TOKEN, build
 from _f6_sweep import (
     SELECTION,
@@ -246,6 +248,12 @@ def test_the_union_of_the_plain_twin_runs_runs_each_reader_row(templates, tmp_pa
 def _rows_of(seen: dict) -> set[str]:
     """The rows a run reached: each frame that started the seam, and the reader frame of each corpus open."""
     return {*seen.get("readers", []), *(f for _p, f in seen["opens"]), *(e[2] for e in seen.get("events", []) if e[0] == "start")}
+
+
+@pytest.mark.parametrize(("paths", "src"), [(posixpath, "/r/src/mind_mem"), (ntpath, "C:\\r\\src\\mind_mem")])
+def test_a_frame_name_has_the_spelling_of_the_rows_on_every_system(paths, src) -> None:
+    assert src_name(paths.join(src, "mcp", "tools", "governance.py"), src, paths) == "mcp/tools/governance.py"
+    assert src_name(paths.join(src + "_other", "governance.py"), src, paths) == ""
 
 
 def test_the_lists_name_only_registered_entries_and_the_registries_are_full() -> None:

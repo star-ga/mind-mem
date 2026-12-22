@@ -36,6 +36,11 @@ STARTERS: dict[str, str] = {
 }
 
 
+def src_name(path: str, src: str, paths=os.path) -> str:
+    """*path* as a row spells it: relative to *src*, with ``/`` on every system (*paths*: its path rules); empty outside *src*."""
+    return paths.relpath(path, src).replace(paths.sep, "/") if path.startswith(src + paths.sep) else ""
+
+
 def pin_problems(seen: dict[str, Any]) -> list[str]:
     """Each open of the run that breaks the frame rule or the order rule, by reader frame (empty: the pin holds)."""
     problems: list[str] = []
@@ -51,8 +56,7 @@ def pin_problems(seen: dict[str, Any]) -> list[str]:
             problems.append(f"frame: {frame} is not a store, the seam or a row")
             continue
         starter = STARTERS.get(frame, frame)
-        here = os.path.normcase(where)  # Windows: the case of a path differs between two spellings of one folder
-        held = [f for root, f in starts if here == os.path.normcase(root) or here.startswith(os.path.normcase(root) + os.sep)]
+        held = [f for root, f in starts if where == root or where.startswith(root + os.sep)]
         if not (held if starter == "store" else starter in held):
             problems.append(f"order: {frame} opened {os.path.basename(where)} before its starter {starter} started the root")
     return sorted(set(problems))

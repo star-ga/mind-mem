@@ -23,6 +23,7 @@ import sys
 from typing import Any
 
 from _f6_entries import GRPC_CALLS, HTTP_ARG, RESOURCE_ARG, REST_BODY, mcp_resources, mcp_tools
+from _f6_order import src_name
 from _f6_sites import watched
 from test_encrypted_start_refuses_doors import ADMIN, CAUSES, CODES, GOOD, SHORT, TARGET, _as_admin
 
@@ -43,9 +44,9 @@ def _first_src_frame(skip: int = 2, past: tuple[str, ...] = ()) -> str:
     """``file:function`` of the innermost frame under ``src/mind_mem`` (outside the files *past*)."""
     frame = sys._getframe(skip)
     while frame is not None:
-        path = os.path.realpath(frame.f_code.co_filename)
-        if path.startswith(SRC + os.sep) and os.path.relpath(path, SRC) not in past:
-            return f"{os.path.relpath(path, SRC)}:{frame.f_code.co_name}"
+        name = src_name(os.path.realpath(frame.f_code.co_filename), SRC)
+        if name and name not in past:
+            return f"{name}:{frame.f_code.co_name}"
         frame = frame.f_back
     return "<outside src>"
 
@@ -236,8 +237,10 @@ def call_grpc(entry: str, ws: str, staged: str) -> str:
             return f"EXC {type(exc).__name__}: {exc}"
 
 
-_CHILD = """
-import importlib, json, os, runpy, sys
+_CHILD = (
+    "import importlib, json, os, runpy, sys\n"
+    + inspect.getsource(src_name)
+    + """
 src = os.environ.pop("F6_SRC")
 watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
 index = os.environ.pop("F6_INDEX")
@@ -247,9 +250,9 @@ PASS = ("block_parser.py", "encryption.py", "block_create.py")
 def frame(past=()):
     f = sys._getframe(2)
     while f is not None:
-        p = os.path.realpath(f.f_code.co_filename)
-        if p.startswith(src + os.sep) and os.path.relpath(p, src) not in past:
-            return os.path.relpath(p, src) + ":" + f.f_code.co_name
+        name = src_name(os.path.realpath(f.f_code.co_filename), src)
+        if name and name not in past:
+            return name + ":" + f.f_code.co_name
         f = f.f_back
     return "<outside src>"
 def hook(event, args):
@@ -294,6 +297,7 @@ else:
     module, func = target.split(":")
     sys.exit(getattr(importlib.import_module(module), func)())
 """
+)
 
 
 def call_child(
