@@ -197,8 +197,9 @@ def test_a_hand_edited_row_serves_no_edited_value(tmp_path: Path, opened: list[s
 def test_control_with_the_check_removed_the_edited_value_is_served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, form: str) -> None:
     from mind_mem import recall_vector
 
-    monkeypatch.setattr(recall_vector, "bind_rows", lambda workspace, rows, leg, sources=None: list(rows))
-    monkeypatch.setattr(recall_vector, "bind_first", lambda workspace, rows, limit, leg: list(rows))
+    monkeypatch.setattr(recall_vector, "bind_rows", lambda workspace, rows, leg, sources=None, **_kw: list(rows))
+    monkeypatch.setattr(vector_row_source, "bind_rows", lambda workspace, rows, leg, sources=None, **_kw: list(rows))
+    monkeypatch.setattr(recall_vector, "bind_first", lambda workspace, rows, limit, leg, **_kw: list(rows))
     ws = _two_blocks(tmp_path, form)
     _edit_row(ws, form, EDITS["excerpt"])
     assert "zebrafinch" in json.dumps(_search(ws, OLD))
@@ -250,8 +251,9 @@ def test_off_path_a_fresh_index_serves_the_same_bytes(tmp_path: Path, monkeypatc
     def old(workspace, rows, *_args, **_kw):  # type: ignore[no-untyped-def]
         return [{k: v for k, v in r.items() if k != "_source_digest"} for r in rows]
 
-    monkeypatch.setattr(recall_vector, "bind_rows", lambda workspace, rows, leg, sources=None: old(workspace, rows))
-    monkeypatch.setattr(recall_vector, "bind_first", lambda workspace, rows, limit, leg: old(workspace, rows)[:limit])
+    monkeypatch.setattr(recall_vector, "bind_rows", lambda workspace, rows, leg, sources=None, **_kw: old(workspace, rows))
+    monkeypatch.setattr(vector_row_source, "bind_rows", lambda workspace, rows, leg, sources=None, **_kw: old(workspace, rows))
+    monkeypatch.setattr(recall_vector, "bind_first", lambda workspace, rows, limit, leg, **_kw: old(workspace, rows)[:limit])
     assert [json.dumps(_search(ws, OLD), sort_keys=True), json.dumps(list(recall(ws, OLD, limit=5)), sort_keys=True)] == checked
 
 

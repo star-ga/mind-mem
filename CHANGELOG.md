@@ -52,8 +52,11 @@ All notable changes to MIND-Mem are documented in this file.
   block whose id is a fact-card id of another block, in another file or the
   same one, is left out and counted the same way, and so is a card whose id a
   root block already holds; once the id is free the next build indexes that
-  file whole, cards included. A block whose own `index_meta` row is gone is no
-  duplicate of itself. A stored count that is not a whole number at or above 0
+  file whole, cards included. The build inserts the blocks of a file in id
+  order, so which of two blocks with one id is left out does not depend on the
+  hash seed, and a build with no edit retries no file while a block of the same
+  file holds the id. A block whose own `index_meta` row is gone is no
+  duplicate of itself, nor are its fact cards. A stored count that is not a whole number at or above 0
   stops the index serving, and `index_status` reports it as -1. The FTS
   schema version is 5, so an existing index is rebuilt in full once
   (`tests/test_index_root_id_guard.py`, `tests/test_index_row_source_check.py`,
@@ -67,9 +70,11 @@ All notable changes to MIND-Mem are documented in this file.
   The scan leg that stands in for the index logs no retrieval, as the index
   logs none, and the retrieval graph's readers make no table (a missing table
   is an empty graph), so a recall against a stale index writes nothing to
-  `.mind-mem-index/recall.db` and the recall cache can hold its answer. A plain
-  scan recall still logs its retrieval
-  (`tests/test_index_scan_leg_leaves_index_file.py`).
+  `.mind-mem-index/recall.db`, with the cross-encoder on too (it records no hard
+  negatives there), and the recall cache can hold its answer. A plain
+  scan recall still logs its retrieval. One indexed query reads `mind-mem.json`
+  once (`tests/test_index_scan_leg_leaves_index_file.py`,
+  `tests/test_index_card_order_and_reads.py`).
 - A hit that the index reaches by id and not by a match takes the same check as
   a matched row: a parent injected because one of its fact cards matched, the
   live head of a chain that a retired hit names (also when another leg asks for
@@ -92,22 +97,26 @@ All notable changes to MIND-Mem are documented in this file.
   (`search`, `search_batch`, core recall, hybrid, MCP recall and the two
   command lines). The leg reads the named file and serves a row only when the
   current block of that id gives the digest the row holds; every served field
-  (excerpt, type, line, status, date) comes from that block. A row with
+  (excerpt, type, file, line, status, date, and the speaker and dialogue id
+  where a row carries them) comes from that block, and with `active_only` the
+  status that counts is the current block's. A row with
   another digest, no digest, or a file claim to another root file or outside
   the workspace is withheld, counted (`vector_rows_withheld_source_mismatch`
   in `index_status`) and logged as `vector_row_withheld` with file, id and leg,
   never the text. Before, a local row served its build-time excerpt after an
   edit. A withheld row leaves its slot to the next one (sqlite-vec widens its
-  fetch). An index in which no row holds a digest (one built before rows held
+  fetch up to the 4,096 rows that one `vec0` query takes, then ranks the rows
+  past them, the active ones with `active_only`, by the same distance). An index in which no row holds a digest (one built before rows held
   one, or a legacy list file) serves nothing from the leg until the next
   vector build: the leg sets `last_index_diagnostic` to `no_source_digest`,
-  logs one warning with the remedy and marks the reply `degraded` with that
+  logs a warning with the remedy on each query and marks the reply `degraded` with that
   reason; the legacy list file's marker reason changes from `status_absent`
   to `no_source_digest`. When a provider gives rows and none binds, the engine
-  serves nothing, as before, and does not scan in their place. After an edit
+  serves nothing and does not scan in their place. After an edit
   the edited block is out of the vector leg until a vector build; hybrid finds
   it by its words. Each vector query reads the files its rows name once more
-  (`tests/test_vector_rows_bound.py`, `tests/test_vector_rows_serve_current_text.py`).
+  (`tests/test_vector_rows_bound.py`, `tests/test_vector_rows_bound_doors.py`,
+  `tests/test_vector_rows_serve_current_text.py`).
 
 ### Added
 

@@ -41,6 +41,9 @@ DUPLICATE_KEY = "duplicate_ids"
 #: The diagnostic of a vector index in which no row holds a digest (built before rows held one).
 NO_DIGEST = "no_source_digest"
 
+#: The largest ``k`` that a sqlite-vec ``vec0`` nearest-neighbour query takes.
+VEC0_MAX_K = 4096
+
 _withheld_lock = threading.Lock()
 _withheld: dict[str, int] = {}
 _call_withheld: ContextVar[list[int] | None] = ContextVar("mind_mem_vector_call_withheld", default=None)
@@ -158,13 +161,17 @@ def withheld_count(workspace: str) -> int:
         return _withheld.get(os.path.realpath(workspace), 0)
 
 
-def bind_rows(workspace: str, rows: list[dict[str, Any]], leg: str, sources: dict[Any, Any] | None = None) -> list[dict[str, Any]]:
+def bind_rows(
+    workspace: str, rows: list[dict[str, Any]], leg: str, sources: dict[Any, Any] | None = None, *, active_only: bool = False
+) -> list[dict[str, Any]]:
     """Each row of *rows* bound to the current block of the file it names, in order; the rest withheld.
 
     A row holds its id, its file and its digest (``_source_digest``). A remote
     row (``_remote_vector``) keeps its source keys for the admission that the
-    caller runs; a local row leaves with the keys it had and no digest.
-    *sources* shares the file reads of one query among several calls.
+    caller runs; a local row leaves with the keys it had and no digest. Every
+    served field is built from the current block. With *active_only*, a row
+    whose current block is not active is left out. *sources* shares the file
+    reads of one query among several calls.
     """
     from .content_lifecycle import content_identity, live_content_blocks
     from .recall import get_block_type, get_excerpt
@@ -200,11 +207,19 @@ def bind_rows(workspace: str, rows: list[dict[str, Any]], leg: str, sources: dic
             out.pop("_source_digest", None)
             if "Date" in out:
                 out["Date"] = current.get("Date", current.get("date", ""))
+            for field, names in (("speaker", ("Speaker", "speaker")), ("DiaID", ("DiaID",))):
+                value = next((current[n] for n in names if current.get(n)), None) if field in out else None
+                if value is not None:
+                    out[field] = value
+                else:
+                    out.pop(field, None)
+        if active_only and out["status"] != "active":
+            continue  # the current block is not active: an edited row status never lets it through
         bound.append(out)
     return bound
 
 
-def bind_first(workspace: str, rows: list[dict[str, Any]], limit: int, leg: str) -> list[dict[str, Any]]:
+def bind_first(workspace: str, rows: list[dict[str, Any]], limit: int, leg: str, *, active_only: bool = False) -> list[dict[str, Any]]:
     """The first *limit* rows of the ranked *rows* that bind; a withheld row leaves its slot to the next one."""
     kept: list[dict[str, Any]] = []
     sources: dict[Any, Any] = {}
@@ -212,8 +227,60 @@ def bind_first(workspace: str, rows: list[dict[str, Any]], limit: int, leg: str)
     while len(kept) < limit and start < len(rows):
         take = rows[start : start + limit - len(kept)]
         start += len(take)
-        kept += bind_rows(workspace, take, leg, sources)
+        kept += bind_rows(workspace, take, leg, sources, active_only=active_only)
     return kept
+
+
+def _vec_rows(found: list[tuple[str, float]], meta: dict[str, Any], seen: set[str], active_only: bool) -> list[dict[str, Any]]:
+    """The rows of the sqlite-vec hits *found* not seen yet, from their metadata."""
+    fresh = []
+    for block_id, distance in found:
+        block = meta.get(block_id, {})
+        if block_id in seen or (active_only and block.get("status", "") != "active"):
+            continue
+        seen.add(block_id)
+        row = {"_id": block_id, "type": block.get("type", "unknown"), "score": round(1.0 - distance / 2.0, 4)}
+        row.update(excerpt=block.get("excerpt", ""), file=block.get("file", "?"), line=block.get("line", 0))
+        fresh.append({**row, "status": block.get("status", ""), "_source_digest": block.get("source_digest")})
+    return fresh
+
+
+def nearest_bound(
+    workspace: str, conn: Any, query: bytes, meta: dict[str, Any], limit: int, k: int, active_only: bool
+) -> list[dict[str, Any]]:
+    """The first *limit* sqlite-vec hits that bind, nearest first.
+
+    ``k`` widens until *limit* rows bind or the table has no more, up to
+    :data:`VEC0_MAX_K`. Past that, the rows not seen yet (the active ones, with
+    *active_only*) are ranked by the same distance with no ``k``.
+    """
+    results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    sources: dict[Any, Any] = {}
+    k = min(k, VEC0_MAX_K)
+    while True:
+        sql = "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance"
+        found = conn.execute(sql, (query, k)).fetchall()
+        results += bind_rows(workspace, _vec_rows(found, meta, seen, active_only), "sqlite_vec", sources, active_only=active_only)
+        if len(results) >= limit or len(found) < k:
+            return results[:limit]
+        if k == VEC0_MAX_K:
+            break
+        k = min(k * 2, VEC0_MAX_K)
+    rest = [bid for bid, v in meta.items() if bid not in seen and (not active_only or (v or {}).get("status") == "active")]
+    ranked: list[tuple[str, float]] = []
+    for at in range(0, len(rest), 500):
+        part = rest[at : at + 500]
+        sql = f"SELECT block_id, vec_distance_l2(embedding, ?) FROM vec_blocks WHERE block_id IN ({','.join('?' * len(part))})"  # nosec B608
+        ranked += conn.execute(sql, (query, *part)).fetchall()
+    ranked.sort(key=lambda hit: hit[1])
+    for at in range(0, len(ranked), limit):
+        if len(results) >= limit:
+            break
+        results += bind_rows(
+            workspace, _vec_rows(ranked[at : at + limit], meta, seen, active_only), "sqlite_vec", sources, active_only=active_only
+        )
+    return results[:limit]
 
 
 def no_digest_reply(backend: Any, workspace: str, leg: str) -> list[dict[str, Any]]:
@@ -233,9 +300,11 @@ def no_digest_reply(backend: Any, workspace: str, leg: str) -> list[dict[str, An
 __all__ = [
     "DUPLICATE_KEY",
     "NO_DIGEST",
+    "VEC0_MAX_K",
     "all_withheld",
     "bind_first",
     "bind_rows",
+    "nearest_bound",
     "no_digest_reply",
     "stored_duplicates",
     "unique_blocks",

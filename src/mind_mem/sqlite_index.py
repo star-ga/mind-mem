@@ -985,7 +985,7 @@ def _index_file(
         _delete_blocks(conn, list(modified_ids), rel_path)
 
     # Insert new + modified blocks
-    for bid in new_ids | modified_ids:
+    for bid in sorted(new_ids | modified_ids):  # a stable order, whatever the hash seed
         if index_serving.claimed_elsewhere(conn, bid, rel_path):
             continue
         block, content_hash = current_blocks[bid]
@@ -2144,7 +2144,7 @@ def _query_index_impl(
         rerank=rerank, rerank_debug=rerank_debug, scoring_instant=scoring_instant, since=since, until=until, agent_id=agent_id
     )
     _scan_args["limit"] = limit if return_k is None else max(limit, return_k)
-    _markdown = _is_markdown_backend(workspace)
+    _markdown = index_serving.markdown_in_query(workspace)  # the configuration is read once for the whole query
     db_path = _db_path(workspace)
     if not os.path.isfile(db_path):
         _log.info("index_missing_fallback", db=db_path)

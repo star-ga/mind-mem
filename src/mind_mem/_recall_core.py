@@ -2781,7 +2781,8 @@ def recall(
                 _log.info("cross_encoder_rerank", candidates=len(ce_input), blend_weight=ce_config.get("blend_weight", 0.6))
                 # #429: Record hard negatives — blocks BM25 liked but CE rejected
                 try:
-                    record_hard_negatives(workspace, query, deduped)
+                    if not scan_forced():  # a scan that stands in for a stale index writes nothing to it
+                        record_hard_negatives(workspace, query, deduped)
                 except Exception as hn_exc:
                     _log.debug("hard_negative_recording_failed", error=str(hn_exc))
         except ImportError:

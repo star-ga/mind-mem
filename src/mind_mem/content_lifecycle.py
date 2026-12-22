@@ -205,11 +205,10 @@ def live_content_blocks(
         # filesystem helper is correct for Markdown, but consulting it for a
         # Postgres row can either miss the live row or borrow a stale/shadow
         # Markdown copy. Re-read the same backend and bind by full identity.
-        from .request_context import context_config_for
-        from .storage import _MARKDOWN_BACKENDS, _backend_name
+        from .index_serving import backend_in_query
+        from .storage import _MARKDOWN_BACKENDS
 
-        bound = context_config_for(workspace)
-        backend = _backend_name(workspace, dict(bound) if bound is not None else None)  # one read of the configuration
+        backend = backend_in_query(workspace)  # one read of the configuration per indexed query
         if backend not in _MARKDOWN_BACKENDS:
             return live_content_blocks(workspace)
         return _identity_blocks(blocks, workspace, backend)

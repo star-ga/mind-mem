@@ -51,6 +51,31 @@ def _forced_scan() -> Iterator[None]:
         _scan_forced.reset(token)
 
 
+def backend_in_query(workspace: str) -> str:
+    """The block store backend of *workspace*: the bound configuration's, else the file's, read once per indexed query."""
+    import os
+
+    from .index_row_source import _query_sources
+    from .request_context import context_config_for
+    from .storage import _backend_name
+
+    shared, key = _query_sources.get(), ("backend", os.path.realpath(workspace))
+    if shared is not None and shared.get(key) is not None:
+        return str(shared[key]["name"])  # type: ignore[index]
+    bound = context_config_for(workspace)
+    name = _backend_name(workspace, dict(bound) if bound is not None else None)
+    if shared is not None:
+        shared[key] = {"name": name}
+    return name
+
+
+def markdown_in_query(workspace: str) -> bool:
+    """True when the blocks of record of *workspace* live on the Markdown corpus (:func:`backend_in_query`)."""
+    from .storage import _MARKDOWN_BACKENDS
+
+    return backend_in_query(workspace) in _MARKDOWN_BACKENDS
+
+
 def serve_reason(workspace: str, markdown: bool | None = None) -> str | None:
     """Why the index must not serve a query of *workspace* now, or None when it may.
 
@@ -138,10 +163,10 @@ def free_cards(conn: sqlite3.Connection, cards: Iterable[tuple[str, Any, Any]], 
 
 
 def files_to_retry(conn: sqlite3.Connection) -> list[str]:
-    """Root files with a skipped block or card whose id no other block holds now."""
+    """Root files with a skipped block or card whose id no block holds now: one held by a block of the same file is not retried."""
     rows = conn.execute(
         """SELECT DISTINCT s.file_path FROM root_id_skips s
-           WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE b.id = s.block_id AND (b.parent_id != '' OR b.file != s.file_path))
+           WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE b.id = s.block_id)
            ORDER BY s.file_path"""
     ).fetchall()
     return [r[0] for r in rows]
@@ -175,4 +200,4 @@ def status_counts(conn: sqlite3.Connection, workspace: str) -> dict[str, int]:
     return counts
 
 
-__all__ = ["DUPLICATE_KEY", "scan_forced", "scan_leg", "serve_reason", "status_counts"]
+__all__ = ["DUPLICATE_KEY", "backend_in_query", "markdown_in_query", "scan_forced", "scan_leg", "serve_reason", "status_counts"]

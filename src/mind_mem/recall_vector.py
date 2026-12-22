@@ -65,6 +65,7 @@ from .vector_row_source import (
     all_withheld,
     bind_first,
     bind_rows,
+    nearest_bound,
     no_digest_reply,
     unique_blocks,
     vector_row,
@@ -1168,30 +1169,9 @@ class VectorBackend(RecallBackend):
                 fetch_limit = limit
             if meta and not any(isinstance(v, dict) and v.get("source_digest") for v in meta.values()):
                 return no_digest_reply(self, workspace, "sqlite_vec")
-            results: list[dict] = []
-            seen: set[str] = set()
-            sources: dict = {}
-            while True:  # widen k until *limit* rows bind or the table gives no more
-                rows = conn.execute(
-                    "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance",
-                    (query_bytes, fetch_limit),
-                ).fetchall()
-                fresh = []
-                for block_id, distance in rows:
-                    block = meta.get(block_id, {})
-                    if block_id in seen or (active_only and block.get("status", "") != "active"):
-                        continue
-                    seen.add(block_id)
-                    row = {"_id": block_id, "type": block.get("type", "unknown"), "score": round(1.0 - distance / 2.0, 4)}
-                    row.update(excerpt=block.get("excerpt", ""), file=block.get("file", "?"), line=block.get("line", 0))
-                    fresh.append({**row, "status": block.get("status", ""), "_source_digest": block.get("source_digest")})
-                results += bind_rows(workspace, fresh, "sqlite_vec", sources)  # cosine distance 0..2 to a similarity
-                if len(results) >= limit or len(rows) < fetch_limit:
-                    break
-                fetch_limit *= 2
+            return nearest_bound(workspace, conn, query_bytes, meta, limit, fetch_limit, active_only)  # bound, k capped
         finally:
             conn.close()
-        return results[:limit]
 
     def _get_index_path(self, workspace: str) -> str:
         """Get full path to local index file."""
@@ -1518,7 +1498,7 @@ class VectorBackend(RecallBackend):
                 results = self._search_local(workspace, query, limit, active_only, scoring_instant=scoring_instant)
             elif self.provider in ("qdrant", "pinecone"):  # a remote row is bound to its file below the door
                 remote = self._search_qdrant if self.provider == "qdrant" else self._search_pinecone
-                results = bind_rows(workspace, remote(workspace, query, limit, active_only), self.provider)
+                results = bind_rows(workspace, remote(workspace, query, limit, active_only), self.provider, active_only=active_only)
             elif self.provider == "postgres":
                 results = self._search_postgres(workspace, query, limit, active_only)
             else:
@@ -1679,7 +1659,7 @@ class VectorBackend(RecallBackend):
 
         # Sort by score descending; each row is bound to the file it names before the cut.
         results.sort(key=lambda r: r["score"], reverse=True)
-        results = bind_first(workspace, results, limit, "local")
+        results = bind_first(workspace, results, limit, "local", active_only=active_only)
         if dropped_absent and self.last_index_diagnostic == "legacy_list_shape":
             from .hybrid_recall import RecallResults
 

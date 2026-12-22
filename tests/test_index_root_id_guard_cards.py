@@ -141,13 +141,15 @@ def test_a_stored_count_that_is_not_a_count_stops_the_index_serving(tmp_path: Pa
 def test_one_indexed_query_reads_the_backend_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = _workspace(tmp_path, {DEC: _block("D-20261201-001", "kestrelvault plan")})
     sqlite_index.build_index(ws, incremental=False)
+    from mind_mem import storage
+
     calls: list[str] = []
-    real = sqlite_index._is_markdown_backend
+    real = storage._backend_name
 
-    def counted(workspace: str) -> bool:
+    def counted(workspace: str, config: dict | None = None) -> str:
         calls.append(workspace)
-        return real(workspace)
+        return real(workspace, config)
 
-    monkeypatch.setattr(sqlite_index, "_is_markdown_backend", counted)
+    monkeypatch.setattr(storage, "_backend_name", counted)
     assert sqlite_index.query_index(ws, "kestrelvault", limit=5)
     assert len(calls) == 1
