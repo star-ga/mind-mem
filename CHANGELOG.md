@@ -138,7 +138,10 @@ All notable changes to MIND-Mem are documented in this file.
   leads to is searched the same way, at each hop and wherever it lies (a set of
   real paths ends the walk), so a store
   folder, a store file, a hidden folder or a root file that a link takes
-  elsewhere is still refused, "(reached through a link)". The note is written through a temporary file
+  elsewhere is still refused, "(reached through a link)". A link whose goal is
+  the file system root makes every target refused; a link to a file is judged
+  and not entered; a store folder or goal that cannot be listed, for any reason
+  but that it is gone, refuses. The note is written through a temporary file
   with a random name in the target folder, so a link planted next to the target
   is never opened; a new note gets the mode of the umask and an overwrite keeps
   the old mode. A workspace above the target is each folder that holds
@@ -159,7 +162,8 @@ All notable changes to MIND-Mem are documented in this file.
   `tests/test_vault_write_served_dirs_and_links.py`,
   `tests/test_vault_write_cli_workspace_and_note_file.py`,
   `tests/test_vault_write_unserved_workspace_limit.py`,
-  `tests/test_vault_write_store_link_hops.py`).
+  `tests/test_vault_write_store_link_hops.py`,
+  `tests/test_vault_write_store_link_edges.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

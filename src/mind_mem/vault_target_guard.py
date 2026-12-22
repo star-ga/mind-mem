@@ -87,7 +87,7 @@ def _workspaces_above(target: str, served: Optional[str]) -> list[str]:
         folder = parent
     if served:
         served_real = os.path.realpath(served)
-        if served_real not in found and target.startswith(served_real + os.sep):
+        if served_real not in found and _below(target, served_real):
             found.append(served_real)
     return found
 
@@ -137,6 +137,11 @@ def _configured_cause(workspace: str, target: str) -> Optional[str]:
     return None
 
 
+def _below(path: str, folder: str) -> bool:
+    """Whether *path* is strictly below *folder*; the file system root ends in its separator already."""
+    return path.startswith(folder if folder.endswith(os.sep) else folder + os.sep)
+
+
 def _is_store_folder(name: str) -> bool:
     folded = name.casefold()
     return folded in STORE_ROOTS or folded.startswith(STATE_PREFIX)
@@ -144,7 +149,7 @@ def _is_store_folder(name: str) -> bool:
 
 def _goal_cause(root: str, entry_rel: str, goal: str, target: str) -> Optional[str]:
     """The cause when *target* is at or below *goal*, judged as ``<entry_rel>/<rest>`` under *root*."""
-    if target != goal and not target.startswith(goal + os.sep):
+    if target != goal and not _below(target, goal):
         return None
     rest = os.path.relpath(target, goal)
     cause = store_state_cause(root, entry_rel if rest == "." else f"{entry_rel}/{rest}")
