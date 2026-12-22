@@ -100,3 +100,28 @@ def test_mm_vault_scan_on_an_unknown_backend_refuses_and_reads_nothing(tmp_path,
         mm_cli.main(["vault", "scan", ws])
     assert stop.value.code == 1 and "cause: start_failed" in capsys.readouterr().err
     assert opens == []
+
+
+@pytest.mark.parametrize("section", [{"backend": "Encrypted"}, "encrypted"], ids=["backend", "section"])
+def test_each_http_route_names_the_field(tmp_path, monkeypatch, section) -> None:
+    from mind_mem import http_transport
+    from mind_mem.storage import get_block_store
+
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
+    ws = _workspace(tmp_path, "markdown")
+    config = os.path.join(ws, "mind-mem.json")
+    with open(config, "w", encoding="utf-8") as handle:
+        json.dump({"block_store": section}, handle)
+    field = "block_store.backend" if isinstance(section, dict) else "block_store"
+    answers = [
+        http_transport._handle_list_memories(ws, {}),
+        http_transport._handle_delete_memory(ws, "D-20260101-001"),
+        http_transport._handle_clear(
+            ws, {"confirm": "yes-i-really-want-to-clear", "rationale": "a test of the refusal of a wrong section"}
+        ),
+    ]
+    for status, body in answers:
+        assert (status, body.get("code"), body.get("field")) == (500, "encrypted_store_refused", field), body
+        assert "Encrypted" not in json.dumps(body)
+    with pytest.raises(ValueError):  # the type that callers of the factory catch
+        get_block_store(ws)

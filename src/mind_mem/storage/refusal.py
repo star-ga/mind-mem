@@ -26,7 +26,7 @@ REFUSAL_CODE = "encrypted_store_refused"
 #: The configuration fields that a refusal can name.
 FIELDS: tuple[str, ...] = ("block_store", "block_store.backend")
 
-__all__ = ["CAUSES", "REFUSAL_CODE", "StoreRefused", "cause_of_start", "refusal_body"]
+__all__ = ["CAUSES", "REFUSAL_CODE", "StoreConfigRefused", "StoreRefused", "cause_of_start", "refusal_body"]
 
 
 class StoreRefused(BlockStoreError):
@@ -47,6 +47,15 @@ class StoreRefused(BlockStoreError):
         field = body["field"] if body.get("field") in FIELDS else ""
         workspace = str(body.get("workspace", ""))
         return cls("the tool refused: the encrypted store cannot start", cause=cause, workspace=workspace, field=field)
+
+
+class StoreConfigRefused(StoreRefused, ValueError):
+    """A refusal for a ``block_store`` section that names no store; also the ``ValueError`` that callers catch."""
+
+
+def config_refused(workspace: str, field: str, message: str) -> StoreConfigRefused:
+    """The refusal of a config whose *field* is wrong; *message* goes to the log and to a CLI."""
+    return StoreConfigRefused(message, cause="start_failed", workspace=workspace, field=field)
 
 
 def cause_of_start(exc: BaseException) -> str:

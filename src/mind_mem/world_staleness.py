@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Iterable, Mapping, Sequence
 
 from .observability import get_logger
-from .path_redact import public_cause, root_label
+from .path_redact import VALUE_NOT_SHOWN, public_cause, root_label
 from .v4.feature_flags import FeatureDisabledError
 from .world_anchors import (
     KIND_GIT_REF,
@@ -222,7 +222,7 @@ class WorldStalenessReport:
         invalid = self.invalid_anchors()
         return {
             "roots": [root_label(r) for r in self.roots],
-            "missing_roots": [root_label(r) for r in self.missing_roots],
+            "missing_roots": [VALUE_NOT_SHOWN] * len(self.missing_roots),  # no folder: any text of the config
             "blocks_scanned": self.blocks_scanned,
             "blocks_with_anchors": len(self.anchored_blocks),
             "anchors_checked": self.anchors_checked,

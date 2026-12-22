@@ -24,6 +24,7 @@ from ..block_store import BlockStore, MarkdownBlockStore
 from ..file_share import open_bytes, read_text
 from ..observability import get_logger
 from ..path_redact import config_value
+from .refusal import config_refused
 
 __all__ = ["get_block_store", "corpus_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
 
@@ -122,7 +123,7 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         BlockStoreError: The ``encrypted`` backend is requested and
                     ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is not set, or the
                     encrypted store cannot start (the cause is named).
-        ValueError: The ``block_store.backend`` value is not recognised,
+        ValueError: The ``block_store.backend`` value is not recognised (a refusal too),
                     or the ``postgres`` backend is selected but ``dsn`` is absent.
         ImportError: The ``postgres`` backend is requested but
                      ``psycopg[binary]`` is not installed.
@@ -131,7 +132,7 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         config = _config_of(workspace)
     bs_cfg, cfg_error = _block_store_section(config)
     if cfg_error:
-        raise ValueError(f"Malformed block_store configuration: {cfg_error}")
+        raise config_refused(workspace, "block_store", f"Malformed block_store configuration: {cfg_error}")
     backend: str = bs_cfg.get("backend", "markdown")
 
     if backend in _MARKDOWN_BACKENDS:
@@ -168,7 +169,7 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         return cast(BlockStore, PostgresBlockStore(dsn=dsn, schema=schema, workspace=workspace))
 
     known = ", ".join(repr(b) for b in _SUPPORTED_BACKENDS)
-    raise ValueError(f"Unknown block_store.backend={config_value(backend)!r}. Supported values: {known}")
+    raise config_refused(workspace, "block_store.backend", f"Unknown block_store.backend={config_value(backend)!r}. Supported: {known}")
 
 
 def _config_of(workspace: str) -> dict[str, Any]:

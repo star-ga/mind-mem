@@ -111,7 +111,8 @@ All notable changes to MIND-Mem are documented in this file.
   refusal, `recall.model` in the codebook of `index_stats`, and the folders of
   `v4.world_staleness.roots` in `scan`. A refusal of the store now names the
   field in `field`, and where a reply shows a value of the config it reads
-  `<value not shown>`. A root of the staleness check is named by its folder.
+  `<value not shown>`. A root of the staleness
+  check is named by its folder, and a root that is not there is only counted.
   `pipeline_status` follows the rule for `inputs.backend` and `inputs.model`, so
   a model name with a `:`, a `.` or a `/` is not shown there
   (`tests/test_config_value_replies.py`, which sets each field that

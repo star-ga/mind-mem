@@ -77,9 +77,12 @@ def is_refusal(exc: BaseException) -> bool:
 
     A failed encrypted start and a sealed file that does not decrypt are refusals.
     ``CorpusEncodingError`` is a ``BlockStoreError`` and a ``ValueError``: one
-    unreadable file, which a walk skips as before.
+    unreadable file, which a walk skips as before. A ``StoreRefused`` is always a refusal, a wrong
+    ``block_store`` section included, which is a ``ValueError`` too.
     """
-    return isinstance(exc, BlockStoreError) and not isinstance(exc, ValueError)
+    from .refusal import StoreRefused
+
+    return isinstance(exc, StoreRefused) or (isinstance(exc, BlockStoreError) and not isinstance(exc, ValueError))
 
 
 def pass_refusal(exc: BaseException) -> None:
