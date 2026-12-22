@@ -34,7 +34,7 @@ ANSWERS_WITHOUT_STORE: dict[str, str] = {
     "sub:bench.ab_cli run": "a benchmark over a code repository that the operator names, not a workspace",
     "sub:bench.ab_cli selfcheck": "a benchmark over a code repository that the operator names, not a workspace",
     "sub:bench.ab_cli report": "a benchmark over a code repository that the operator names, not a workspace",
-    "sub:mm detect": "lists the agent clients installed on the machine; takes no workspace",
+    "sub:mm detect": "lists the agent clients on the machine and where an install writes in the workspace; reads no corpus file",
     "sub:mm audit-model": _NO_WS,
     "sub:mm sign-model": _NO_WS,
     "sub:mm verify-model": _NO_WS,

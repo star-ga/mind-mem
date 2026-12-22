@@ -81,10 +81,8 @@ _log = logging.getLogger("mind_mem.inbox")
 # Routing table — declarative; lazy-imports keep heavy deps optional.
 # ---------------------------------------------------------------------------
 
-# (extension → handler-name). Handlers live below. A handler that
-# refuses must name what is actually missing; it must not name a
-# `mind-mem[...]` extra, because none of them has one — see the module
-# docstring.
+# (extension → handler-name). Handlers live below. A handler that refuses must name what is actually missing; it
+# must not name a `mind-mem[...]` extra, because none of them has one — see the module docstring.
 ROUTING_TABLE: dict[str, str] = {
     # Text
     ".txt": "text",
@@ -119,23 +117,16 @@ _INGEST_TEXT_BYTES = 4 * 1024 * 1024  # 4 MiB cap for inbox text files
 # The multimodal sidecar door — v4.multi_modal, default OFF
 # ---------------------------------------------------------------------------
 #
-# Still no embedder and still no transcriber: nothing here reads pixels or
-# samples, and no extra installs anything that does. What the door accepts
-# is a SIDECAR the operator wrote — ``photo.png`` next to
-# ``photo.png.txt``. The media file is hashed, never interpreted; the
-# sidecar's text is the block's content. That is the honest shape of
-# "multimodal ingest" without a model: the description is SUPPLIED rather
-# than derived, and the block says so.
+# Still no embedder and still no transcriber: nothing here reads pixels or samples, and no extra installs anything
+# that does. What the door accepts is a SIDECAR the operator wrote — ``photo.png`` next to ``photo.png.txt``. The
+# media file is hashed, never interpreted; the sidecar's text is the block's content. That is the honest shape of
+# "multimodal ingest" without a model: the description is SUPPLIED rather than derived, and the block says so.
 #
-# The sidecar name is the FULL media filename plus a suffix, never the
-# stem. ``photo.txt`` is a legitimate text drop in its own right, and
-# quietly consuming it as somebody's caption would swallow a file the
-# operator meant to ingest as a document.
+# The sidecar name is the FULL media filename plus a suffix, never the stem. ``photo.txt`` is a legitimate text drop
+# in its own right, and quietly consuming it as somebody's caption would swallow a file meant as a document.
 #
-# Untrusted like every other drop: the sidecar goes through the same
-# codepoint sanitizer and lands under the same EXTERNAL_INGEST tier, so
-# the block arrives quarantined and recall cannot see it until a
-# governance proposal releases it.
+# Untrusted like every other drop: the sidecar goes through the same codepoint sanitizer and lands under the same
+# EXTERNAL_INGEST tier, so the block arrives quarantined and recall cannot see it until a proposal releases it.
 _SIDECAR_SUFFIXES: tuple[str, ...] = (".txt", ".md")
 _MEDIA_HANDLERS: frozenset[str] = frozenset({"image", "audio"})
 #: A caption or a transcript, not a corpus.
@@ -337,10 +328,8 @@ def _read_sidecar(workspace: str, media_path: str) -> Sidecar:
     with open(path, encoding="utf-8", errors="replace") as fh:
         raw = fh.read()
 
-    # Security: identical treatment to the text door. A sidecar is
-    # operator-written but it is still file content arriving through a
-    # drop folder, so invisible-Unicode (zero-width, tag chars, bidi
-    # controls) is stripped before the text can become a block.
+    # Security: identical treatment to the text door. A sidecar is operator-written but it is still file content
+    # arriving through a drop folder, so invisible-Unicode (zero-width, tag chars, bidi controls) is stripped.
     raw = sanitize_text_for_ingest(raw, workspace, source=path)
     return _parse_sidecar(path, raw)
 
@@ -377,9 +366,8 @@ def ingest_text_file(workspace: str, file_path: str) -> str:
     with open(file_path, encoding="utf-8", errors="replace") as fh:
         content = fh.read()
 
-    # Security: strip invisible-Unicode (zero-width, tag chars, bidi
-    # controls) before the text becomes a block — prompt-injection
-    # channel. Config-gated, default ON (ingest.sanitize_codepoints).
+    # Security: strip invisible-Unicode (zero-width, tag chars, bidi controls) before the text becomes a block —
+    # prompt-injection channel. Config-gated, default ON (ingest.sanitize_codepoints).
     content = sanitize_text_for_ingest(content, workspace, source=file_path)
 
     base = os.path.splitext(os.path.basename(file_path))[0]
@@ -634,15 +622,22 @@ def _drop_consumed_sidecars(workspace: str, paths: list[str]) -> list[str]:
     return [p for p in paths if p not in consumed]
 
 
-def process_file(workspace: str, file_path: str, *, processed_dir: str, failed_dir: str) -> IngestResult:
-    """Classify, ingest, and stage *file_path*. An error of the file is the result; a store that refuses raises, and no file moves."""
+def _to_failed(file_path: str, failed_dir: str, error: str) -> None:
+    try:
+        _move_to_staging(file_path, failed_dir, error_text=error)
+    except OSError as move_err:
+        _log.error("inbox_move_failed", extra={"path": file_path, "error": str(move_err)})
+
+
+def process_file(workspace: str, file_path: str, *, processed_dir: str, failed_dir: str, defer: list | None = None) -> IngestResult:
+    """Classify, ingest, and stage *file_path*. An error of the file is the result; a store that refuses raises, and no file moves.
+
+    With *defer*, a drop that goes to ``_failed`` is not moved: its (path, error) is added to *defer* for the caller.
+    """
     handler_name = classify_file(file_path)
     if handler_name is None:
         msg = f"unsupported extension: {os.path.splitext(file_path)[1]}"
-        try:
-            _move_to_staging(file_path, failed_dir, error_text=msg)
-        except OSError as move_err:
-            _log.error("inbox_move_failed", extra={"path": file_path, "error": str(move_err)})
+        defer.append((file_path, msg)) if defer is not None else _to_failed(file_path, failed_dir, msg)
         return IngestResult(path=file_path, handler="unknown", ok=False, error=msg)
 
     handler = _HANDLERS[handler_name]
@@ -656,10 +651,7 @@ def process_file(workspace: str, file_path: str, *, processed_dir: str, failed_d
         raise
     except Exception as exc:
         _log.warning("inbox_handler_failed", extra={"path": file_path, "handler": handler_name, "error": str(exc)})
-        try:
-            _move_to_staging(file_path, failed_dir, error_text=str(exc))
-        except OSError as move_err:
-            _log.error("inbox_move_failed", extra={"path": file_path, "error": str(move_err)})
+        defer.append((file_path, str(exc))) if defer is not None else _to_failed(file_path, failed_dir, str(exc))
         return IngestResult(path=file_path, handler=handler_name, ok=False, error=str(exc))
 
 
@@ -810,20 +802,28 @@ class InboxWatcher:
     # ----- one-shot mode ----------------------------------------------
 
     def process_once(self) -> list[IngestResult]:
-        """Process every file currently in the inbox and return results. A store that cannot start raises before a file moves."""
+        """Process every file currently in the inbox and return results. A store that cannot start raises before a file moves.
+
+        The whole pass is decided before a drop goes to ``_failed``: a store that starts and then refuses a sealed
+        file stops the pass, and every drop it has not ingested stays where it is. An ingested drop is moved at once,
+        because its block is written (its id carries the time: taking it again would write a second block).
+        """
         start_reader(self.workspace)
         results: list[IngestResult] = []
+        failed: list[tuple[str, str]] = []
         files = self._list_pending_files()
         # Report-only: one-shot mode drains everything the operator asked
         # for. The depth still reaches the controller so a scheduled loop
         # in the same process sees the backlog this run created.
         self._backlog_limit(len(files), bounded=False)
         for f in files:
-            result = process_file(self.workspace, f, processed_dir=self.processed_dir, failed_dir=self.failed_dir)
+            result = process_file(self.workspace, f, processed_dir=self.processed_dir, failed_dir=self.failed_dir, defer=failed)
             results.append(result)
             if self.on_result is not None:
                 try:
                     self.on_result(result)
                 except Exception as cb_err:
                     _log.warning("inbox_callback_failed", extra={"error": str(cb_err)})
+        for path, error in failed:  # no refusal stopped the pass: now the failed drops move
+            _to_failed(path, self.failed_dir, error)
         return results

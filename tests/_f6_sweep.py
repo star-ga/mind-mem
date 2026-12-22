@@ -232,7 +232,7 @@ def call_grpc(entry: str, ws: str, staged: str) -> str:
                 return json.dumps(fn().__dict__)
             kind = grpc_server.RecallRequest if handler == "handle_recall" else grpc_server.GovernanceRequest
             got = fn(kind(**fill(request, ws, staged)))
-            return str(getattr(got, "error", None) or got.payload)
+            return str(got.payload or getattr(got, "error", None))  # a recall refusal sets both: the body is judged
         except Exception as exc:  # noqa: BLE001 - recorded, then judged
             return f"EXC {type(exc).__name__}: {exc}"
 

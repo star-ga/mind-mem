@@ -333,6 +333,25 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `mm inbox-watch --once` decides the whole pass before a drop goes to `_failed`. Before, a
+  store that started and then refused a sealed file stopped the pass after an older drop of an
+  unknown type, or a drop that failed, had already moved to `_failed`. Now the pass moves those
+  drops only once it ends with no refusal; a refusal leaves every drop it did not ingest in place.
+  A drop ingested before the refusal still moves to `_processed` at once, because its block is
+  written.
+- `mm daemon --once` exits 1 when a job reports `failed`, `error` or `timeout`, and names the
+  jobs. Before, a job that reported its failure without raising counted as a clean run and the
+  command exited 0. The long-running form is unchanged.
+- The gRPC `RecallResponse` has an `error` field: the `error` text of a refusal or an error body,
+  unset for a result. The payload is unchanged, so an older client that does not read the field
+  gets the same answer as before.
+- `mm detect` is listed as an answer without the store with a true reason: it names the paths an
+  install would write in the workspace and reads no corpus file. The list said that it takes no
+  workspace, but it prints the workspace path.
+- New tests hold four doors that a planted fault passed: a sealed file that does not open leaves
+  its drop in place in `process_file`; `mm ingest-serve --replay-only` and the real form of
+  `mm install` refuse at their door before the replay or the install runs; a one-shot inbox pass
+  with a media file and its sidecar refuses before it lists the folder.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

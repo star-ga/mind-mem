@@ -157,6 +157,9 @@ def _run_via_cron_runner(job_name: str, workspace: str, _extras: dict[str, Any])
     return run_job(job_name, workspace)
 
 
+#: The statuses of :func:`mind_mem.cron_runner.run_job` that report a failed job.
+_FAILED_STATUSES = frozenset({"failed", "error", "timeout"})
+
 _TASK_RUNNERS: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] = {
     "dream_cycle": _run_dream_cycle,
     "intel_scan": lambda ws, extras: _run_via_cron_runner("intel_scan", ws, extras),
@@ -298,7 +301,8 @@ def run_daemon(workspace: str, *, dry_run: bool = False, once: bool = False) -> 
 
     Exit codes: ``0`` every enabled task ran (or the daemon is disabled in
     config, which is a deliberate state, not a fault); ``1`` nothing ran —
-    no task is enabled — or, under ``once``, at least one task failed. A
+    no task is enabled — or, under ``once``, at least one task failed: it
+    raised, or its job reported ``failed``, ``error`` or ``timeout``. A
     failure under ``once`` must not exit 0: cron and CI read that as a
     clean maintenance run.
     """
@@ -340,6 +344,8 @@ def run_daemon(workspace: str, *, dry_run: bool = False, once: bool = False) -> 
             try:
                 summary = runner(workspace, task.extras)
                 print(f"  [once] {task.name}: {summary}")
+                if isinstance(summary, dict) and summary.get("status") in _FAILED_STATUSES:
+                    failed.append(task.name)  # a job that reports its failure failed, though it raised nothing
             except StoreRefused:  # the refusal of the store is the answer of the command, not one failed task
                 raise
             except Exception as exc:

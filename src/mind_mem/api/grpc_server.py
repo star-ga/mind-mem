@@ -1,38 +1,30 @@
 """gRPC wire protocol for mind-mem (v4.0 prep).
 
-REST (FastAPI) is fine for interactive clients, but service-to-service
-callers in a cluster want lower-latency typed RPCs. This module is a
-minimal gRPC stub that exposes the same recall / governance surface
-as the REST layer.
+REST (FastAPI) is fine for interactive clients, but service-to-service callers in a cluster want
+lower-latency typed RPCs. This module is a minimal gRPC stub that exposes the same recall /
+governance surface as the REST layer.
 
 Design notes:
-* Protocol shape is defined inline as typed dataclasses and *they are
-  the schema of record*. This repo ships no ``.proto`` file and no
-  generated code; an operator who wants real protobufs mirrors these
-  dataclasses by hand and drops the protoc output in as
-  ``mind_mem.api.grpc_generated`` (see :func:`serve`).
-* No grpcio dependency at import time. The handler functions are
-  plain Python and take dicts; a thin gRPC servicer adapts them in
-  :func:`serve` when grpcio is available.
-* **No authentication and no tenant routing.** Unlike the REST layer,
-  this transport runs no API-key check and never enters
-  ``mcp.infra.workspace.use_workspace`` — every call resolves the
-  process-wide workspace. ``tenant_id`` is consequently *rejected*
-  rather than accepted and silently served from the wrong corpus (see
-  :func:`handle_recall` and :func:`handle_governance`), and
-  :func:`serve` binds loopback only — and now *enforces* it:
-  a non-loopback ``MIND_MEM_GRPC_HOST`` is refused unless the operator
-  sets ``MIND_MEM_GRPC_ALLOW_INSECURE_BIND=true``, mirroring the REST
+* Protocol shape is defined inline as typed dataclasses and *they are the schema of record*. This
+  repo ships no ``.proto`` file and no generated code; an operator who wants real protobufs mirrors
+  these dataclasses by hand and drops the protoc output in as ``mind_mem.api.grpc_generated`` (see
+  :func:`serve`). A field added to a response has a default, so an older client can ignore it.
+* No grpcio dependency at import time. The handler functions are plain Python and take dicts; a
+  thin gRPC servicer adapts them in :func:`serve` when grpcio is available.
+* **No authentication and no tenant routing.** Unlike the REST layer, this transport runs no
+  API-key check and never enters ``mcp.infra.workspace.use_workspace`` — every call resolves the
+  process-wide workspace. ``tenant_id`` is consequently *rejected* rather than accepted and silently
+  served from the wrong corpus (see :func:`handle_recall` and :func:`handle_governance`), and
+  :func:`serve` binds loopback only — and *enforces* it: a non-loopback ``MIND_MEM_GRPC_HOST`` is
+  refused unless the operator sets ``MIND_MEM_GRPC_ALLOW_INSECURE_BIND=true``, mirroring the REST
   layer's fail-closed bind check.
 
-There is no ``mm`` subcommand for this surface. An operator starts it
-in their own process::
+There is no ``mm`` subcommand for this surface. An operator starts it in their own process::
 
     python -c "from mind_mem.api.grpc_server import serve; serve(50051)"
 
-or, under their own supervision (systemd, a k8s Deployment), imports
-the handler functions and binds them in their own server loop.
-Requires ``grpcio``, which mind-mem does not depend on.
+or, under their own supervision (systemd, a k8s Deployment), imports the handler functions and binds
+them in their own server loop. Requires ``grpcio``, which mind-mem does not depend on.
 """
 
 from __future__ import annotations
@@ -47,11 +39,9 @@ from mind_mem.observability import get_logger
 
 _log = get_logger("grpc_server")
 
-#: Why a populated ``tenant_id`` is refused instead of ignored. This transport
-#: has no per-tenant routing: it never enters ``use_workspace``, so every call
-#: resolves the one process-wide workspace. Accepting the field and dropping it
-#: would answer a scoped request from an unscoped corpus — and answer it with
-#: ``ok``. Fail closed until real routing exists.
+#: Why a populated ``tenant_id`` is refused instead of ignored. This transport has no per-tenant routing: it
+#: never enters ``use_workspace``, so every call resolves the one process-wide workspace. Accepting the field
+#: and dropping it would answer a scoped request from an unscoped corpus — with ``ok``. Fail closed.
 TENANT_UNSUPPORTED = (
     "tenant_id is not supported by the gRPC transport: it performs no "
     "per-tenant routing and would serve the request from the process-wide "
@@ -73,20 +63,15 @@ def audit_context_from_metadata(metadata: Optional[Sequence[Tuple[str, Any]]]) -
     """Build a request-scoped audit context from gRPC invocation metadata.
 
     gRPC metadata keys are lowercase ASCII, which is already the shape
-    :func:`mind_mem.audit_context.context_from_headers` looks up, so
-    the same three names carry across both transports and one correlation
-    id survives a REST-to-gRPC hop.
+    :func:`mind_mem.audit_context.context_from_headers` looks up, so the same three names carry
+    across both transports and one correlation id survives a REST-to-gRPC hop.
 
-    Binary metadata (a ``-bin`` key, whose value is ``bytes``) is ignored
-    rather than coerced: these three headers are text, and a ``bytes``
-    value here means the caller sent something this transport does not
-    define.
+    Binary metadata (a ``-bin`` key, whose value is ``bytes``) is ignored rather than coerced: these
+    three headers are text, and a ``bytes`` value means the caller sent something not defined here.
 
-    Note what is deliberately absent: nothing here fills
-    ``agent_authenticated``. This transport performs no authentication at
-    all (see the module docstring), so every identity it sees is a claim,
-    and recording a claim as an authenticated identity is how attribution
-    becomes forgery.
+    Note what is deliberately absent: nothing here fills ``agent_authenticated``. This transport
+    performs no authentication at all (see the module docstring), so every identity it sees is a
+    claim, and recording a claim as an authenticated identity is how attribution becomes forgery.
     """
     pairs: dict[str, str] = {}
     for key, value in metadata or ():
@@ -99,10 +84,8 @@ def audit_context_from_metadata(metadata: Optional[Sequence[Tuple[str, Any]]]) -
 def bind_call_context(context: Any) -> Iterator[Optional["_audit_ctx.AuditContext"]]:
     """Bind the audit context for one RPC, from its ``ServicerContext``.
 
-    A servicer context that cannot produce metadata (a plain object in a
-    test harness, a generated stub that passes ``None``) yields ``None``
-    and binds nothing — the handler then behaves exactly as it did before
-    this existed.
+    A servicer context that cannot produce metadata (a plain object in a test harness, a generated
+    stub that passes ``None``) yields ``None`` and binds nothing.
     """
     getter = getattr(context, "invocation_metadata", None)
     if getter is None:
@@ -140,8 +123,11 @@ class RecallRequest:
 
 @dataclass
 class RecallResponse:
-    payload: str  # JSON-encoded recall result (blocks or bundle)
+    payload: str  # JSON-encoded recall result (blocks or bundle), or the refusal or error body
     took_ms: float = 0.0
+    #: The refusal or error, when the payload is one: its ``error`` text. Unset for a result, so an
+    #: older client that does not read the field still gets the same payload.
+    error: str | None = None
 
 
 @dataclass
@@ -191,9 +177,10 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
     from tests + reused by REST / MCP / gRPC transports.
 
     Raises:
-        ValueError: If ``request.tenant_id`` is set. :class:`RecallResponse`
-            has no error channel, so a request this transport cannot scope
-            fails loudly rather than returning another tenant's corpus.
+        ValueError: If ``request.tenant_id`` is set. A request this transport
+            cannot scope fails as a call, so no client reads another tenant's
+            corpus as a result. A refusal or an error of the recall itself is
+            the payload, and :attr:`RecallResponse.error` carries its text.
     """
     import time
 
@@ -212,7 +199,19 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
         scoring_instant=request.scoring_instant or None,
     )
     took_ms = (time.perf_counter() - t0) * 1000.0
-    return RecallResponse(payload=payload, took_ms=round(took_ms, 3))
+    return RecallResponse(payload=payload, took_ms=round(took_ms, 3), error=_error_of(payload))
+
+
+def _error_of(payload: str) -> str | None:
+    """The ``error`` text of a refusal or error body, else None (a result carries no ``error`` text)."""
+    import json
+
+    try:
+        body = json.loads(payload)
+    except (TypeError, ValueError):
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    return error if isinstance(error, str) and error else None
 
 
 def handle_governance(request: GovernanceRequest) -> GovernanceResponse:
