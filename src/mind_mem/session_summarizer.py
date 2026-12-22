@@ -289,33 +289,33 @@ def format_summary_block(
     summary: dict,
     transcript_hash: str,
 ) -> str:
-    """Format a SESS block for summaries/daily/*.md."""
+    """Format a SESS block for summaries/daily/*.md. Each value from the transcript goes through the store's value escape."""
+    from .block_store import _neutralise_value as esc  # a message line never adds a field, a block or an end of block
+
     lines = [
         f"[{sess_id}]",
         f"Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
-        # Declared, not implied. `is_servable` fails closed on a block with
-        # no Status at all, so the field is belt AND braces -- but a block
-        # that states its own withheld status is auditable by reading it,
-        # which a block relying on an absent field is not.
+        # Declared, not implied: `is_servable` fails closed on a block with no Status at all,
+        # and a block that states its own withheld status is auditable by reading it.
         f"Status: {SUMMARY_STATUS.value}",
-        f"Source: {encodable_text(transcript_path)}",
+        f"Source: {esc(encodable_text(transcript_path))}",
         f"TranscriptHash: {transcript_hash}",
         f"Messages: {summary['message_count']}",
-        f"Roles: {', '.join(f'{k}={v}' for k, v in summary['roles'].items())}",
+        f"Roles: {esc(', '.join(f'{k}={v}' for k, v in summary['roles'].items()))}",
     ]
 
     if summary["topics"]:
         top_topics = [f"{t} ({c})" for t, c in summary["topics"][:10]]
-        lines.append(f"Topics: {', '.join(top_topics)}")
+        lines.append(f"Topics: {esc(', '.join(top_topics))}")
 
     if summary["files"]:
-        top_files = [f for f, _ in summary["files"][:10]]
-        lines.append(f"Files: {', '.join(top_files)}")
+        lines.append(f"Files: {esc(', '.join(f for f, _ in summary['files'][:10]))}")
 
     if summary["decisions"]:
         lines.append("Decisions:")
         for d in summary["decisions"][:5]:
-            lines.append(f"  - [{d['confidence']}] {d['type']}: {d['excerpt'][:80]}")
+            item = f"[{d['confidence']}] {d['type']}: {d['excerpt'][:80]}"
+            lines.append(f"  - {esc(item, list_item=True)}")
 
     lines.append("")
     return "\n".join(lines)

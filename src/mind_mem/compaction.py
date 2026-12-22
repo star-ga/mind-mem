@@ -307,12 +307,11 @@ def _archive_one_file(
 
 
 def _extract_block_text(content: str, block_id: str) -> str | None:
-    """Extract raw text of a block from file content."""
-    pattern = re.compile(rf"^\[{re.escape(block_id)}\].*?(?=^\[[A-Z]+-|^---|\Z)", re.MULTILINE | re.DOTALL)
-    match = pattern.search(content)
-    if match:
-        return match.group(0).strip()
-    return None
+    """Raw text of a block from file content, by the parser's header and separator rules (whole lines)."""
+    pattern = re.compile(
+        rf"^\[{re.escape(block_id)}\][ \t]*$.*?(?=^\[[A-Z]+-[^\]\n]+\][ \t]*$|^-{{3,}}[ \t]*$|\Z)", re.MULTILINE | re.DOTALL
+    )
+    return match.group(0).strip() if (match := pattern.search(content)) else None
 
 
 def cleanup_snapshots(ws: str, days: int = 30, dry_run: bool = False) -> list[str]:

@@ -48,7 +48,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 # reports and which cannot be upgraded independently of pip. Nothing at runtime
 # installs packages (the entrypoint is `python3 -m mind_mem.mcp_server`), so pip
 # is removed, exactly as the root Dockerfile does after its install.
-RUN python3 -m pip uninstall -y pip
+RUN python3 -P -m pip uninstall -y pip
 
 # Non-root user
 RUN useradd --create-home --shell /bin/bash --uid 1000 mindmem
@@ -75,12 +75,12 @@ USER mindmem
 EXPOSE 8765 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python3 -c "import mind_mem; print('ok')" || exit 1
+    CMD python3 -P -c "import mind_mem; print('ok')" || exit 1
 
 # Entrypoint respects MIND_MEM_TRANSPORT env var
 ENTRYPOINT ["sh", "-c", \
     "if [ \"$MIND_MEM_TRANSPORT\" = \"http\" ]; then \
-        exec python3 -m mind_mem.mcp_server --transport http --port 8765; \
+        exec python3 -P -m mind_mem.mcp_server --transport http --port 8765; \
      else \
-        exec python3 -m mind_mem.mcp_server --transport stdio; \
+        exec python3 -P -m mind_mem.mcp_server --transport stdio; \
      fi"]
