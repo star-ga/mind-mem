@@ -117,6 +117,7 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         (f"x password='postgres://u:p@h/ {MARK}' y", "x password=*** y"),
         (f"password=x\\ password='a {MARK}' y", "password=*** y"),
         (f"?password='{MARK} ?password={MARK} b' y", "?password=*** y"),
+        (f"?pass%77ord=password=&{MARK} y", "?pass%77ord=*** y"),
         ("x postgres://u:p@h/d?password=&a=b y", "x postgres://u:***@h/d?password=*** y"),
     ],
     ids=[
@@ -126,6 +127,7 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         "url-inside-a-value",
         "quoted-key-in-a-value",
         "key-in-a-quoted-query-value",
+        "values-that-touch",
         "empty-query-value",
     ],
 )
