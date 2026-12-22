@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 
+import _header_reads
 import pytest
 from _f6_sites import build
 from _f6_sweep import call_child
@@ -58,7 +59,7 @@ def test_the_scan_refuses_each_cause_and_writes_nothing(pairs, tmp_path, monkeyp
     ws = str(tmp_path / "ws")
     shutil.copytree(pairs(mode)["ws"], ws, symlinks=True)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
-    named = CAUSES[cause](ws, monkeypatch)
+    named = _header_reads.begin(cause, ws, CAUSES[cause](ws, monkeypatch))
     before = _tree(ws)
     rc, opens, err = _scan(ws, tmp_path)
     assert rc != 0

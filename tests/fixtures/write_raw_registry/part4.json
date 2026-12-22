@@ -33,5 +33,10 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+ },
+ "src/mind_mem/sealed_presence.py::_read_header::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens read-only (O_RDONLY, no link followed) to read a 6-byte ciphertext header; writes nothing"
  }
 }

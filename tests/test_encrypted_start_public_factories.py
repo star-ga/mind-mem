@@ -21,6 +21,7 @@ import shutil
 from collections.abc import Callable
 from typing import Any
 
+import _header_reads
 import pytest
 from _f6_sites import TOKEN, watched
 from test_encrypted_start_refuses_doors import CASES, CAUSES, CODES, GOOD, _counting_opens
@@ -138,13 +139,12 @@ def test_each_public_name_of_the_three_modules_is_a_factory_here_or_has_its_reas
     assert names == set(FACTORIES) | set(NOT_FACTORIES), sorted(names ^ (set(FACTORIES) | set(NOT_FACTORIES)))
 
 
-@pytest.mark.parametrize("state", ["sealed", "unsealed"])
-@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize(("case", "state"), _header_reads.refusal_cases(CASES))
 @pytest.mark.parametrize("name", sorted(FACTORIES))
 def test_each_factory_refuses_each_cause_and_touches_no_file(templates, tmp_path, monkeypatch, name, case, state) -> None:
     mode, cause = case.split(":")
     ws = _copy(templates(mode, state), tmp_path, monkeypatch)
-    CAUSES[cause](ws, monkeypatch)
+    _header_reads.begin(cause, ws, CAUSES[cause](ws, monkeypatch))
     before = _files(ws)
     with _counting_opens(watched(ws)) as opens:
         exc = _refusal_of(FACTORIES[name], ws)
@@ -158,7 +158,7 @@ def test_each_factory_refuses_each_cause_and_touches_no_file(templates, tmp_path
 def test_the_store_class_never_constructs_on_a_cause(templates, tmp_path, monkeypatch, cause) -> None:
     """The class takes its passphrase as an argument: each cause raises, so no store exists to read with."""
     ws = _copy(templates("backend", "sealed"), tmp_path, monkeypatch)
-    CAUSES[cause](ws, monkeypatch)
+    _header_reads.begin(cause, ws, CAUSES[cause](ws, monkeypatch))
     with pytest.raises((ValueError, OSError, BlockStoreError)):
         block_store_encrypted.EncryptedBlockStore(ws, passphrase=block_store_encrypted._passphrase() or "")
 

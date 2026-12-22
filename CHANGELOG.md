@@ -6,6 +6,22 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A missing salt file over a sealed workspace now refuses the start. Before, the
+  encrypted store made a new salt when the file was absent: that gave another
+  key, every sealed block became unreadable, and each read reported tampering.
+  Now, before a salt is made, the start looks for sealed content (a rotation
+  salt or the wrapped data key of the KMS form in the key folder, an undo
+  window's mark, or any file in the workspace that starts with a ciphertext
+  header, in either record format). It reads 6 bytes of each file's header and
+  stops at the first sealed one. When it finds one, or meets a file or folder it
+  cannot read, it refuses with the cause `salt_missing`, names the salt file and
+  what it found, says to restore it from a backup, and changes nothing. A key
+  folder that is gone entirely gets the same refusal before anything is made.
+  With nothing sealed, a salt is made as before; when the salt file is present
+  nothing is walked. The mode of a key folder that exists is no longer changed
+  (a new one is made 0700), and a folder that cannot be written gives its own
+  error. Every door answers the new cause as it answers the others.
+
 - A failed start of the encrypted store now refuses and never opens the plain
   store. Before, `block_store_encrypted.get_block_store` caught every start
   error and returned a plain `MarkdownBlockStore`, and `apply_engine._store_for`
