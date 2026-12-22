@@ -30,8 +30,8 @@ VERSION_KEYS = ("python", "numpy", "sqlite", "libc")
 MAX_FILE_BYTES = 256 * 1024 * 1024
 _CHUNK = 1024 * 1024
 MAX_DEPTH = 32
-_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
-_BRACKET = re.compile(r"[\[\]{}]")
+_MARK = re.compile(r'["\[\]{}]')
+_PLAIN = re.compile(r'[^"\\]*')
 
 
 class FileProblem(Exception):
@@ -71,19 +71,48 @@ def _parse(path: str) -> Any:
         if total > MAX_FILE_BYTES:
             raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes (more were read)")
         text = b"".join(chunks).decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # ValueError: bad bytes, or a path that holds a NUL byte
         raise FileProblem(f"is not a readable trace file ({type(exc).__name__})") from exc
-    depth = deepest = 0
-    for mark in _BRACKET.finditer(_STRING.sub('""', text)):
-        depth += 1 if mark.group() in "[{" else -1
-        if depth > deepest:
-            deepest = depth
-            if deepest > MAX_DEPTH:
-                raise FileProblem(f"has nesting deeper than {MAX_DEPTH}")
+    if _depth(text) > MAX_DEPTH:
+        raise FileProblem(f"has nesting deeper than {MAX_DEPTH}")
     try:
         return json.loads(text)
     except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise FileProblem(f"is not a readable trace file ({type(exc).__name__})") from exc
+
+
+def _string_end(text: str, start: int) -> int:
+    """The index just past the string that opens at *start*, or -1 when it never closes; no copy of the text is made."""
+    pos = start + 1
+    while True:
+        plain = _PLAIN.match(text, pos)  # never None: the pattern matches the empty string
+        pos = plain.end() if plain is not None else pos
+        if pos >= len(text):
+            return -1
+        if text[pos] == '"':
+            return pos + 1
+        pos += 2  # an escape: the backslash and the character after it
+
+
+def _depth(text: str) -> int:
+    """How deep the brackets of *text* nest, brackets inside strings not counted, stopping once past the cap.
+
+    The scan holds no copy of the text and costs no memory per character: one
+    step per bracket, quote or escape.
+    """
+    depth = deepest = pos = 0
+    while (mark := _MARK.search(text, pos)) is not None:
+        pos = mark.end()
+        if mark.group() == '"':
+            end = _string_end(text, mark.start())
+            pos = end if end >= 0 else pos  # a string that never closes is no string: the brackets after it count
+            continue
+        depth += 1 if mark.group() in "[{" else -1
+        if depth > deepest:
+            deepest = depth
+            if deepest > MAX_DEPTH:
+                break
+    return deepest
 
 
 TEXT: Rule = ("text", lambda v: isinstance(v, str))

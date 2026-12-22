@@ -151,6 +151,8 @@ def compare(path_a: str, path_b: str, *, expect_arch: tuple[str, str] | None = N
 
 def _compare(path_a: str, path_b: str, expect_arch: tuple[str, str] | None) -> tuple[int, list[str]]:
     try:
+        if "\0" in path_a or "\0" in path_b:
+            raise Unverified("a path holds a NUL byte")
         if os.path.realpath(path_a) == os.path.realpath(path_b):
             raise Unverified("the two arguments are one path")
         a, b = _load(path_a, "A"), _load(path_b, "B")

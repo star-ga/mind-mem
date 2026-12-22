@@ -6,7 +6,10 @@ address space, and a stream that never ends is refused after the cap. A file
 whose stat size is past the cap is refused before it is opened. A trace that
 a writer sends through a pipe in parts is read whole, a file longer than one
 chunk is read whole even where a character spans two chunks, and a read that
-runs out of memory is unverified (exit 2), never a difference.
+runs out of memory is unverified (exit 2), never a difference, with what was
+read dropped first. The nesting scan makes no copy of the text, so a long
+string costs no memory per character, and a path that holds a NUL byte is
+unverified like any other unreadable path.
 """
 
 from __future__ import annotations
@@ -160,7 +163,9 @@ def test_running_out_of_memory_while_reading_is_unverified_never_a_difference(pa
     )
     lines = done.stdout.strip().splitlines()
     assert done.returncode == 2, done.stdout + done.stderr
-    assert len(lines) == 1 and lines[0].startswith("unverified: B "), lines
+    out_of_memory = "unverified: B is too large for the memory of this process (MemoryError)"
+    past_the_cap = f"unverified: B is larger than {stage_trace_schema.MAX_FILE_BYTES} bytes (more were read)"
+    assert lines == [out_of_memory] if mib == 100 else lines in ([out_of_memory], [past_the_cap]), lines  # 300 MiB may hold the cap
 
 
 def test_running_out_of_memory_while_comparing_is_unverified(pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,3 +177,79 @@ def test_running_out_of_memory_while_comparing_is_unverified(pair: tuple[Path, P
     monkeypatch.setattr(stage_trace_diff, "_check_pair", no_memory)
     code, lines = stage_trace_diff.compare(str(pair[0]), str(pair[1]))
     assert code == 2 and lines == ["unverified: the pair is too large for the memory of this process (MemoryError)"]
+
+
+def _child(code: str, mib: int, *args: str) -> subprocess.CompletedProcess[str]:
+    def limit() -> None:
+        resource.setrlimit(resource.RLIMIT_AS, (mib * 1024 * 1024, mib * 1024 * 1024))
+
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    return subprocess.run(
+        [sys.executable, "-c", code, *args],
+        preexec_fn=limit,  # noqa: PLW1509 - the child sets its own limit before it runs
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=200,
+    )
+
+
+_DROPPED = """
+from mind_mem import stage_trace_schema
+try:
+    stage_trace_schema.read_document("/dev/zero")
+except stage_trace_schema.FileProblem as exc:
+    held = exc
+    room = bytearray(60 * 1024 * 1024)  # what was read is gone while the reason is held
+    print(type(held.__context__).__name__, type(held.__cause__).__name__, len(room))
+"""
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/zero") or not sys.platform.startswith("linux"), reason="a Linux endless device")
+def test_what_was_read_is_dropped_before_the_reason_is_built() -> None:
+    done = _child(_DROPPED, 200)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.split() == ["NoneType", "NoneType", str(60 * 1024 * 1024)]
+
+
+_LONG = """
+import json, sys
+from mind_mem import stage_trace_schema
+doc = stage_trace_schema.read_document(sys.argv[1])
+print(len(doc["k"]))
+"""
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the address-space limit is a Linux feature")
+def test_a_long_string_is_scanned_with_no_memory_per_character(tmp_path: Path) -> None:
+    path = tmp_path / "long.json"
+    path.write_text(json.dumps({"k": "a[b{c" * 1_600_000}), encoding="utf-8")  # 8,000,000 characters in one string
+    done = _child(_LONG, 200, str(path))
+    assert done.returncode == 0 and done.stdout.strip() == "8000000", done.stdout + done.stderr
+
+
+def _old_depth(text: str) -> int:
+    import re
+
+    depth = deepest = 0
+    for mark in re.finditer(r"[\[\]{}]", re.sub(r'"(?:[^"\\]|\\.)*"', '""', text)):
+        depth += 1 if mark.group() in "[{" else -1
+        deepest = max(deepest, depth)
+    return deepest
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['{"a": [1, {"b": "[[["}]}', '["x\\"]", [[]]]', '["\\\\", [[[]]]]', '"open [[[', '[["a\\"b"], ["[", "]"]]', "[[[[]]]]", '"" [[ "]" ]]'],
+)
+def test_the_nesting_scan_counts_as_the_string_pattern_did(text: str) -> None:
+    assert stage_trace_schema._depth(text) == _old_depth(text)
+
+
+def test_a_path_that_holds_a_nul_byte_is_unverified(pair: tuple[Path, Path]) -> None:
+    from mind_mem import stage_trace_diff
+
+    with pytest.raises(stage_trace_schema.FileProblem, match="ValueError"):
+        stage_trace_schema.read_document("x\0y")
+    assert stage_trace_diff.compare("x\0y", str(pair[1])) == (2, ["unverified: a path holds a NUL byte"])
