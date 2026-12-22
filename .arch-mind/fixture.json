@@ -4,27 +4,27 @@
     "intra_package_edges": 132,
     "longest_path": 5,
     "max_mcp_tool_overlap": 2,
-    "module_count": 515,
-    "pure_modules": 363,
-    "redundancy_body_tokens": 507237,
+    "module_count": 521,
+    "pure_modules": 368,
+    "redundancy_body_tokens": 515493,
     "redundancy_duplicate_functions": 59,
     "redundancy_duplicate_groups": 24,
-    "redundancy_excess": 33,
-    "redundancy_functions_analysed": 3802,
+    "redundancy_excess": 32,
+    "redundancy_functions_analysed": 3862,
     "redundancy_redundant_tokens": 1696,
-    "sum_abs_symbol_diffs": 2102948,
-    "sum_decision_points": 29468,
+    "sum_abs_symbol_diffs": 2149388,
+    "sum_decision_points": 29943,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4196,
+    "sum_symbols": 4262,
     "total_edges": 132,
     "total_mcp_tools": 41
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 507237,
-    "functions_analysed": 3802,
+    "body_tokens_total": 515493,
+    "functions_analysed": 3862,
     "groups": [
       {
         "copies": 5,
@@ -396,7 +396,7 @@
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 302,
+            "line": 303,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
@@ -409,7 +409,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 1136,
+            "line": 1137,
             "name": "_hit_score",
             "path": "src/mind_mem/_recall_core.py"
           },
@@ -518,7 +518,7 @@
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9967,
+    "redundancy_score": 9968,
     "redundant_tokens": 1696
   },
   "_repo_root": ".",
@@ -549,7 +549,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1509,
+      "python": 1529,
       "rust": 0,
       "typescript": 17
     },
