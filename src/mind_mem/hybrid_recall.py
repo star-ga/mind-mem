@@ -45,6 +45,7 @@ from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .sqlite_ro import read_only_uri
 
 _log = get_logger("hybrid_recall")
 
@@ -199,8 +200,7 @@ def rrf_fuse(
     if not ranked_lists:
         return []
 
-    # Audit R-3: count non-empty source lists; if only one survived,
-    # emit a metric so dashboards can flag degenerate fusion.
+    # Audit R-3: count non-empty source lists; if only one survived, emit a metric so dashboards can flag degenerate fusion.
     non_empty = sum(1 for r in ranked_lists if r)
     if non_empty <= 1 and len(ranked_lists) > 1:
         try:
@@ -368,7 +368,7 @@ def _fts_row_count(db_path: str) -> int | None:
         return None
     conn = None
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = sqlite3.connect(read_only_uri(db_path), uri=True)
         row = conn.execute("SELECT count(*) FROM blocks_fts").fetchone()
         return int(row[0]) if row else 0
     except sqlite3.Error:

@@ -262,7 +262,7 @@ def test_every_connection_is_opened_read_only() -> None:
     assert connects, "positive control: the module must actually open a connection"
     for call in connects:
         rendered = ast.unparse(call)
-        assert "mode=ro" in rendered, f"connection at line {call.lineno} is not read-only: {rendered}"
+        assert "mode=ro" in rendered or ("read_only_uri(" in rendered and "uri=True" in rendered), f"line {call.lineno}: {rendered}"
 
 
 # ---------------------------------------------------------------------------

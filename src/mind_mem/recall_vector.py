@@ -60,6 +60,7 @@ from .recall import (
     get_excerpt,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .sqlite_ro import read_only_uri
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 _log = get_logger("recall_vector")
@@ -74,8 +75,7 @@ _DEFAULT_EMBED_TIMEOUT_SECONDS = 8.0
 # each provider with the generic v4 CircuitBreaker so a repeatedly-failing
 # provider is short-circuited instead of hammered on every recall. These
 # values reproduce the previous ad-hoc breaker (trip after 3 failures, hold
-# open ~60s) and add a rolling 60s window so isolated, well-spaced failures
-# no longer accumulate into a trip.
+# open ~60s) and add a rolling 60s window so isolated, well-spaced failures no longer accumulate into a trip.
 _EMBED_CB_THRESHOLD = 3
 _EMBED_CB_RECOVERY_S = 60.0
 _EMBED_CB_WINDOW_S = 60.0
@@ -955,7 +955,7 @@ class VectorBackend(RecallBackend):
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
 
         if readonly:
-            conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+            conn = _sqlite3.connect(read_only_uri(db_path), uri=True)
         else:
             conn = _sqlite3.connect(db_path)
 

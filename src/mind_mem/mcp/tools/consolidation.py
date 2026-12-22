@@ -21,6 +21,7 @@ import json
 import os
 from typing import Any
 
+from ...sqlite_ro import read_only_uri
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace
@@ -87,7 +88,7 @@ def _load_access_telemetry(ws: str) -> dict[str, dict[str, Any]]:
     if not os.path.isfile(path):
         return telemetry
     try:
-        conn = _sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30.0)
+        conn = _sqlite3.connect(read_only_uri(path), uri=True, timeout=30.0)
         conn.row_factory = _sqlite3.Row
         try:
             rows = conn.execute("SELECT id, access_count, last_accessed, connections FROM block_meta").fetchall()
@@ -175,8 +176,7 @@ def plan_consolidation(
     db_path = _index_db_path(ws)
     # One moment for the whole plan: the importance of a block decays with
     # time since last access, and the staleness checks compare against the
-    # same clock. Two reads of the clock would price two blocks in the same
-    # plan against two different "now"s.
+    # same clock. Two reads of the clock would price two blocks in the same plan against two different "now"s.
     now = _dt.datetime.now(_dt.timezone.utc)
     telemetry = _load_access_telemetry(ws)
     blocks: list[BlockCognition] = []
@@ -184,7 +184,7 @@ def plan_consolidation(
     if canonical_blocks is not None:
         source_rows = [canonical_blocks[block_id] for block_id in sorted(canonical_blocks)]
     elif os.path.isfile(db_path):
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+        conn = _sqlite3.connect(read_only_uri(db_path), uri=True, timeout=30.0)
         conn.row_factory = _sqlite3.Row
         try:
             # ``date`` is the block's creation date. It used to be dropped and
@@ -288,7 +288,7 @@ def _load_block_meta(db_path: str) -> dict[str, dict[str, Any]]:
     if not os.path.isfile(db_path):
         return meta
     try:
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+        conn = _sqlite3.connect(read_only_uri(db_path), uri=True, timeout=30.0)
         conn.row_factory = _sqlite3.Row
         try:
             rows = conn.execute("SELECT id, status, json_blob FROM blocks").fetchall()
@@ -464,7 +464,7 @@ def _load_granularity_blocks(
     if not os.path.isfile(db_path):
         return blocks
     try:
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+        conn = _sqlite3.connect(read_only_uri(db_path), uri=True, timeout=30.0)
         conn.row_factory = _sqlite3.Row
         try:
             rows = conn.execute(
@@ -522,7 +522,7 @@ def _load_superseded_ids(
     if not os.path.isfile(db_path):
         return set()
     try:
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+        conn = _sqlite3.connect(read_only_uri(db_path), uri=True, timeout=30.0)
         conn.row_factory = _sqlite3.Row
         try:
             rows = conn.execute(
@@ -646,7 +646,7 @@ def propagate_staleness(seed_block_ids: str, max_hops: int = 3) -> str:
     adjacency: dict[str, list[str]] = {}
     db_path = _index_db_path(ws)
     if os.path.isfile(db_path):
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+        conn = _sqlite3.connect(read_only_uri(db_path), uri=True, timeout=30.0)
         conn.row_factory = _sqlite3.Row
         try:
             rows = conn.execute("SELECT src, dst FROM xref_edges").fetchall()
@@ -708,7 +708,7 @@ def project_profile(name: str = "", top_k: int = 10) -> str:
                 }
             )
     elif os.path.isfile(db_path):
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+        conn = _sqlite3.connect(read_only_uri(db_path), uri=True, timeout=30.0)
         conn.row_factory = _sqlite3.Row
         try:
             rows = conn.execute("SELECT id, type, file, date, status, json_blob FROM blocks LIMIT 50000").fetchall()

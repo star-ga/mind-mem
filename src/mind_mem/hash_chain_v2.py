@@ -43,6 +43,7 @@ from datetime import datetime, timezone
 from typing import Iterator, Optional
 
 from .preimage import preimage
+from .sqlite_ro import read_only_uri
 from .sqlite_wal import enable_wal
 
 # Genesis sentinel — 128 zeros (SHA3-512 produces 128 hex chars)
@@ -355,12 +356,11 @@ class HashChainV2:
         # isolation_level="DEFERRED" keeps explicit transaction control (autocommit via None
         # defeats BEGIN EXCLUSIVE / IMMEDIATE); timeout=30s waits out transient locks.
         if self._readonly:
-            # URI form with mode=ro opens the DB read-only without
-            # creating it and without acquiring a write lock. We do
+            # URI form with mode=ro opens the DB read-only without creating it and without acquiring a write lock. We do
             # NOT use immutable=1 because that flag tells SQLite to
             # skip the -wal file, which would hide recent committed
             # writes from the verifier on WAL-mode databases.
-            uri = f"file:{self._db_path}?mode=ro"
+            uri = read_only_uri(self._db_path)
             conn = sqlite3.connect(uri, uri=True, timeout=30.0)
         else:
             conn = sqlite3.connect(self._db_path, timeout=30.0, isolation_level="DEFERRED")

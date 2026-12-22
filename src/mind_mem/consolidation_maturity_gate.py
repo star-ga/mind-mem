@@ -47,6 +47,7 @@ from typing import Any, Iterable, Mapping, Protocol, runtime_checkable
 from .block_maturity import maturity_score
 from .lineage_kinds import kind_pairs
 from .observability import get_logger
+from .sqlite_ro import read_only_uri
 
 __all__ = [
     "HOLD_CONTRADICTED",
@@ -238,7 +239,7 @@ def collect_contradicted_block_ids(workspace: str) -> frozenset[str]:
         import sqlite3
 
         try:
-            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=10.0)
+            conn = sqlite3.connect(read_only_uri(db_path), uri=True, timeout=10.0)
             try:
                 rows = kind_pairs(conn, "contradicts")  # every explicit kind of a pair
             finally:

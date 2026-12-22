@@ -40,6 +40,7 @@ from mind_mem import causal_confidence as _causal
 from mind_mem.approval_identity import bound_identity, graph_approval_refusal
 from mind_mem.entity_merge_claim import readable_entity_sources as _readable_entity_sources
 
+from ...sqlite_ro import read_only_uri
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace
@@ -94,8 +95,7 @@ def graph_add_edge(
         return json.dumps({"error": "SAME_AS edges require propose_entity_merge and admin approval"})
 
     # Outside the scope, exactly as ``delete_memory_item`` keeps its
-    # routing refusals outside one: an edge this door cannot even name
-    # must mint no authorisation record.
+    # routing refusals outside one: an edge this door cannot even name must mint no authorisation record.
     try:
         eid = edge_id(subject, pred, object, source_block_id)
     except ValueError as exc:
@@ -646,7 +646,7 @@ def _has_observations_column(kg_path: str) -> bool:
     Opened read-only, so asking cannot create a table or a column.
     """
     try:
-        con = sqlite3.connect(f"file:{kg_path}?mode=ro", uri=True)
+        con = sqlite3.connect(read_only_uri(kg_path), uri=True)
     except sqlite3.Error:
         return False
     try:

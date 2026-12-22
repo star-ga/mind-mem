@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
+from mind_mem.sqlite_ro import read_only_uri
 
 # ---------------------------------------------------------------------------
 # Workspace resolution (mirrors mcp_server._workspace)
@@ -151,8 +152,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
     execution_backend = result.execution_backend or "unknown"
     if result.degraded is not None:
         # This kernel adapter cannot express a degraded backend in the
-        # existing attestation leg contract.  Refuse proof rather than
-        # certifying the fallback as a clean backend run.
+        # existing attestation leg contract.  Refuse proof rather than certifying the fallback as a clean backend run.
         execution_backend = "degraded_kernel_result"
     if result.kernel is not KernelKind.DEFAULT:
         execution_backend = "unsupported_kernel"
@@ -3310,7 +3310,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     fts_rows: int | None = None
     if sq_exists:
         try:
-            sqf = _sqlite3.connect(f"file:{sq_path}?mode=ro", uri=True)
+            sqf = _sqlite3.connect(read_only_uri(sq_path), uri=True)
             frow = sqf.execute("SELECT count(*) FROM blocks_fts").fetchone()
             fts_rows = int(frow[0]) if frow else 0
             sqf.close()

@@ -220,6 +220,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A read-only open of a SQLite database now opens the database at its own
+  path when the path holds a `?`, `#` or `%`. Each such open built the URI
+  `file:<path>?mode=ro` from the raw path, and SQLite reads `?` as the start
+  of the query, `#` as the start of a fragment and `%` as an escape. So in a
+  workspace whose folder name held one of them, the index status, the
+  read-only chain verifier, the vector and graph reads, the accountability
+  views and the consolidation tools opened another file, named by the part of
+  the path before it, without `mode=ro`, and created it when it was missing.
+  One helper, `mind_mem.sqlite_ro.read_only_uri`, now builds every such URI
+  with the path percent-encoded, and `tests/test_sqlite_ro_uri.py` fails on a
+  `file:` URI built anywhere else in the package.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

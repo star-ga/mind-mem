@@ -63,6 +63,7 @@ from .block_maturity import (
     maturity_score,
 )
 from .observability import get_logger
+from .sqlite_ro import read_only_uri
 
 __all__ = [
     "BlockDelta",
@@ -118,7 +119,7 @@ def _db_path(workspace: str) -> str:
 
 
 def _open_readonly(path: str) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10.0)
+    return sqlite3.connect(read_only_uri(path), uri=True, timeout=10.0)
 
 
 def _block_metadata(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:

@@ -32,7 +32,8 @@ import sqlite3
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Optional
-from urllib.parse import quote
+
+from .sqlite_ro import read_only_uri
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .knowledge_graph import Edge
@@ -86,7 +87,7 @@ def block_derivation_pairs(workspace: Optional[str], allowed: Optional[frozenset
     if not os.path.isfile(path):
         return []
     try:
-        conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True, timeout=5)
+        conn = sqlite3.connect(read_only_uri(path), uri=True, timeout=5)
         try:
             rows = kind_pairs(conn, DERIVED_FROM)  # every explicit kind of a pair, not only the row's first
         finally:

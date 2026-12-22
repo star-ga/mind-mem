@@ -53,7 +53,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Iterable, Mapping, Optional
-from urllib.parse import quote
 
 from .admission import require_admission
 from .approval_identity import GRAPH_PROPOSER_KEY, require_approval, stamp_graph_proposer
@@ -62,6 +61,7 @@ from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
 from .preimage import checked_join
+from .sqlite_ro import read_only_uri
 
 # ---------------------------------------------------------------------------
 # Predicate registry
@@ -867,7 +867,7 @@ class KnowledgeGraph:
         path = os.path.realpath(db_path)
         if not os.path.isfile(path):
             raise FileNotFoundError(path)
-        uri = f"file:{quote(path, safe='/')}?mode=ro"
+        uri = read_only_uri(path)
         conn = sqlite3.connect(uri, uri=True, timeout=5.0, check_same_thread=False)
         try:
             tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()}

@@ -40,6 +40,7 @@ import struct
 from dataclasses import dataclass
 
 from .observability import get_logger
+from .sqlite_ro import read_only_uri
 
 _log = get_logger("vector_inertness")
 
@@ -144,7 +145,7 @@ def sample_cached_vectors(workspace: str, *, limit: int = MAX_SAMPLE) -> list[li
         return []
     conn = None
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = sqlite3.connect(read_only_uri(path), uri=True)
         total = conn.execute("SELECT COUNT(*) FROM embedding_cache").fetchone()[0]
         if not total:
             return []

@@ -116,6 +116,7 @@ from .recall_digests import query_hash
 from .retention_class import PROTECTED, RETENTION_CLASSES, protected_reason, retention_class
 from .retrieval_graph import graph_db_path
 from .served_ledger import ledger_enabled, read_served_runs, run_id
+from .sqlite_ro import read_only_uri
 
 _log = get_logger("accountability_views")
 
@@ -191,13 +192,12 @@ def _read_only_connect(path: str) -> sqlite3.Connection | None:
     What ``mode=ro`` does not prevent, and is not claimed to: opening a
     WAL database materialises its ``-wal`` / ``-shm`` sidecars. That is
     the engine's reader bookkeeping over a database that already exists;
-    no row moves, and a workspace with no database still gets none,
-    because the ``isfile`` guard above returns first.
+    no row moves, and a workspace with no database still gets none, because the ``isfile`` guard above returns first.
     """
     if not os.path.isfile(path):
         return None
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        conn = sqlite3.connect(read_only_uri(path), uri=True, timeout=5)
     except sqlite3.Error as exc:  # pragma: no cover — defensive
         _log.debug("accountability_db_open_failed", path=path, error=str(exc))
         return None

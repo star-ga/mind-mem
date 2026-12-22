@@ -66,6 +66,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .sqlite_ro import read_only_uri
 from .status_cell import status_cell
 
 _log = get_logger("sqlite_index")
@@ -147,8 +148,7 @@ def _bm25_weights() -> str:
     return ", ".join(str(w) for w in (_BLOCK_ID_WEIGHT, *(w for _, w in FTS5_COLUMNS)))
 
 
-# Only allow alphanumeric tokens (plus _ - .) through to FTS5 queries
-# to prevent wildcard injection (e.g. "*" matching entire corpus)
+# Only allow alphanumeric tokens (plus _ - .) through to FTS5 queries to prevent wildcard injection (e.g. "*" matching entire corpus)
 _FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
 
 
@@ -240,7 +240,7 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
     path = _db_path(workspace)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if readonly:
-        uri = f"file:{path}?mode=ro"
+        uri = read_only_uri(path)
         conn = sqlite3.connect(uri, uri=True)
     else:
         conn = sqlite3.connect(path)
