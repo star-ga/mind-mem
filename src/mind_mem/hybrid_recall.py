@@ -199,8 +199,7 @@ def rrf_fuse(
     if not ranked_lists:
         return []
 
-    # Audit R-3: count non-empty source lists; if only one survived,
-    # emit a metric so dashboards can flag degenerate fusion.
+    # Audit R-3: count non-empty source lists; if only one survived, emit a metric so dashboards can flag degenerate fusion.
     non_empty = sum(1 for r in ranked_lists if r)
     if non_empty <= 1 and len(ranked_lists) > 1:
         try:
@@ -218,8 +217,7 @@ def rrf_fuse(
     # Captured HERE, inside the per-list loop, because the fused item below
     # is a copy of exactly ONE leg's dict -- the other leg's raw value is
     # destroyed by that choice and is unrecoverable afterwards. Recording it
-    # per (id, arm) as the lists are walked is the only point at which both
-    # legs' values are still in scope.
+    # per (id, arm) as the lists are walked is the only point at which both legs' values are still in scope.
     leg_raw: dict[str, dict[str, float]] = {}
     # Every leg's dict per id, in arrival order. The fused item copies ONE of them (R-1); fields that
     # only the other legs carry (the lexical leg's ``speaker`` / ``DiaID`` / ``tags``, the dense
@@ -242,10 +240,8 @@ def rrf_fuse(
             if existing is None:
                 block_data[bid] = item
                 continue
-            # Audit R-1: prefer the dict whose Date metadata is more
-            # recent. Date comes from frontmatter and is typically
-            # ISO-8601. We compare as strings (ISO ordering is correct
-            # lexicographically) and fall back to first-seen on ties
+            # Audit R-1: prefer the dict whose Date metadata is more recent. Date comes from frontmatter and is typically
+            # ISO-8601. We compare as strings (ISO ordering is correct lexicographically) and fall back to first-seen on ties
             # or when either side is missing.
             new_date = item.get("Date") or item.get("date")
             old_date = existing.get("Date") or existing.get("date")
@@ -259,8 +255,7 @@ def rrf_fuse(
     # (RRF sums are coarse w/(k+rank)), and without the block_id secondary key
     # ties fall back to dict-insertion = BM25-vs-vector arrival order =
     # non-reproducible recall. Matches the (score, _id) discipline used
-    # throughout _recall_core / _recall_reranking, so the fused order is a pure
-    # function of the input ranked-list multiset.
+    # throughout _recall_core / _recall_reranking, so the fused order is a pure function of the input ranked-list multiset.
     sorted_ids = sorted(scores, key=lambda x: (scores[x], x), reverse=True)
     fused = []
     for bid in sorted_ids:
@@ -333,9 +328,10 @@ class VectorLegError(RuntimeError):
     short machine-readable tag surfaced in the ``degraded`` marker.
     """
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, detail: dict[str, str] | None = None) -> None:
         super().__init__(f"vector leg unavailable: {reason}")
         self.reason = reason
+        self.detail = dict(detail or {})  # more fields for the marker, e.g. the two embedding routes
 
 
 class BM25LegError(RuntimeError):
@@ -1201,7 +1197,7 @@ class HybridBackend:
                         fallback="bm25_only",
                     )
                     vec_results = []
-                    vector_degraded = {"leg": "vector", "reason": exc.reason}
+                    vector_degraded = {**exc.detail, "leg": "vector", "reason": exc.reason}
             finally:
                 # wait=False so a hung vector leg cannot re-block the response
                 # here (the whole point of the deadline above).
@@ -2266,11 +2262,11 @@ class HybridBackend:
     ) -> list[dict]:
         """Vector search via recall_vector.search_batch (for RRF) or .search."""
         try:
-            from . import recall_vector
+            from . import embed_route, recall_vector
 
             # Prefer search_batch (returns all results for RRF)
             if hasattr(recall_vector, "search_batch"):
-                return list(
+                return embed_route.leg_rows(
                     recall_vector.search_batch(
                         workspace,
                         query,
@@ -2283,7 +2279,11 @@ class HybridBackend:
 
             # Fallback: VectorBackend.search
             backend = recall_vector.VectorBackend(self._config)
-            return list(backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant))
+            return embed_route.leg_rows(
+                backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
+            )
+        except VectorLegError:
+            raise
         except ImportError as exc:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc

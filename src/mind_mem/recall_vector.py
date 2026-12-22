@@ -48,6 +48,7 @@ from datetime import date
 from typing import Any, cast
 
 # Import helpers from recall.py
+from . import embed_route
 from .block_parser import parse_file
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
@@ -74,8 +75,7 @@ _DEFAULT_EMBED_TIMEOUT_SECONDS = 8.0
 # each provider with the generic v4 CircuitBreaker so a repeatedly-failing
 # provider is short-circuited instead of hammered on every recall. These
 # values reproduce the previous ad-hoc breaker (trip after 3 failures, hold
-# open ~60s) and add a rolling 60s window so isolated, well-spaced failures
-# no longer accumulate into a trip.
+# open ~60s) and add a rolling 60s window so isolated, well-spaced failures no longer accumulate into a trip.
 _EMBED_CB_THRESHOLD = 3
 _EMBED_CB_RECOVERY_S = 60.0
 _EMBED_CB_WINDOW_S = 60.0
@@ -541,10 +541,8 @@ class VectorBackend(RecallBackend):
         """Lazy-load embedding model on first access."""
         if not self._model_loaded:
             try:
-                # Temporarily remove scripts/ from sys.path so that
-                # sentence_transformers can find the real `filelock` package
-                # (mind_filelock.py shadows it). We remove by realpath
-                # to catch both relative and absolute path variants.
+                # Temporarily remove scripts/ from sys.path so that sentence_transformers can find the real `filelock` package
+                # (mind_filelock.py shadows it). We remove by realpath to catch both relative and absolute path variants.
                 _scripts_real = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
                 _saved = list(sys.path)
                 sys.path[:] = [p for p in sys.path if os.path.realpath(p) != _scripts_real]
@@ -557,10 +555,8 @@ class VectorBackend(RecallBackend):
                 st_kwargs: dict[str, Any] = {"cache_folder": cache_dir, "device": device}
                 if self._st_cache_only:
                     # Older sentence-transformers may not accept this. Refusing
-                    # the last resort is correct there: we cannot promise
-                    # cache-only, and an unbounded download is what we are
-                    # preventing. Only rejection of this constructor keyword
-                    # is a version incompatibility; encoder errors are not.
+                    # the last resort is correct there: we cannot promise cache-only, and an unbounded download is what we are
+                    # preventing. Only rejection of this constructor keyword is a version incompatibility; encoder errors are not.
                     st_kwargs["local_files_only"] = True
                 try:
                     self._model = SentenceTransformer(self.model_name, **st_kwargs)
@@ -757,8 +753,7 @@ class VectorBackend(RecallBackend):
 
         from .ollama_host import ollama_base_url
 
-        # Base URL: recall.ollama_url config key > OLLAMA_HOST env >
-        # http://localhost:11434 (see ollama_host.ollama_base_url).
+        # Base URL: recall.ollama_url config key > OLLAMA_HOST env > http://localhost:11434 (see ollama_host.ollama_base_url).
         url = ollama_base_url(self.config) + "/api/embed"
         model = self.config.get("ollama_embed_model", self.model_name)
         MAX_CHARS = 1500  # ~375 tokens, safe for 512-ctx embedding models
@@ -822,7 +817,7 @@ class VectorBackend(RecallBackend):
         def _try(provider: str, fn) -> list[list[float]] | None:
             breaker = self._provider_breaker(provider)
             try:
-                return cast("list[list[float]] | None", breaker.guarded_call(fn, texts))
+                return embed_route.answered(self, provider, cast("list[list[float]] | None", breaker.guarded_call(fn, texts)))
             except CircuitOpenError as exc:
                 # Breaker OPEN: skip this provider without hitting it, but
                 # say so — a short-circuited leg is a degradation, mark it.
@@ -853,8 +848,7 @@ class VectorBackend(RecallBackend):
         # workspace whose PROVIDER is llama_cpp but whose `onnx_backend` is
         # unset never reached llama_cpp here at all -- which is exactly why
         # `index()` grew a direct `embed_llama_cpp` call that bypassed this
-        # function, and with it the circuit breaker, the fall-through logging
-        # and the rest of the chain.
+        # function, and with it the circuit breaker, the fall-through logging and the rest of the chain.
         #
         # Accepting both signals makes the bypass unnecessary, so it is gone
         # and llama_cpp indexing is guarded like every other provider.
@@ -873,12 +867,10 @@ class VectorBackend(RecallBackend):
         # The real cause of reaching this line is always the same — every
         # configured provider declined, usually ollama being briefly
         # unavailable under load. Measured 2026-09-07: across a 470-question
-        # hybrid benchmark, 36 runs (7.7%) built an EMPTY index this way while
-        # ollama was healthy before and after.
+        # hybrid benchmark, 36 runs (7.7%) built an EMPTY index this way while ollama was healthy before and after.
         #
         # This used to try an ordinary load and then inspect the OSError,
-        # rewriting it when the model name held no "/". That guard could not
-        # work, for two independent reasons, both measured:
+        # rewriting it when the model name held no "/". That guard could not work, for two independent reasons, both measured:
         #
         #  * it sat in an ``except`` handler, DOWNSTREAM of the network call it
         #    existed to avoid. On Windows CI (job 102579093360) the load did
@@ -891,18 +883,16 @@ class VectorBackend(RecallBackend):
         # So the fallback is now satisfiable only from what is already on disk.
         # A last resort may use a model the operator already has; it may not
         # go and fetch one. If nothing is cached this fails fast and names the
-        # cause, instead of stalling a recall on a multi-hundred-megabyte
-        # download nobody asked for.
+        # cause, instead of stalling a recall on a multi-hundred-megabyte download nobody asked for.
         # The rewrite below stays NARROW. A real HuggingFace problem — a gated
         # repo, a corrupt cache entry — must keep its own message: masking every
         # last-resort failure behind one about ollama hides the cases an
         # operator most needs to see. The download prevention is done by
-        # local_files_only above, NOT by this filter; that separation is the
-        # whole correction.
+        # local_files_only above, NOT by this filter; that separation is the whole correction.
         previous = self._st_cache_only
         self._st_cache_only = True
         try:
-            return self.embed(texts)
+            return embed_route.answered(self, "sentence_transformers", self.embed(texts))
         except OSError as exc:
             if "/" not in self.model_name and "is not a valid model identifier" in str(exc):
                 raise EmbeddingProvidersExhausted(
@@ -961,8 +951,7 @@ class VectorBackend(RecallBackend):
 
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
-        # Loadable extensions are not enabled on every Python build — most
-        # notably the python.org macOS installer ships without
+        # Loadable extensions are not enabled on every Python build — most notably the python.org macOS installer ships without
         # `--enable-loadable-sqlite-extensions`. Degrade gracefully when
         # `enable_load_extension` is unavailable; callers already fall
         # through to BM25-only recall when the vector backend can't init.
@@ -1040,7 +1029,11 @@ class VectorBackend(RecallBackend):
 
             # Embed only the cache misses
             if to_embed_texts:
-                new_embeddings = self._embed_for_provider(to_embed_texts)
+                new_embeddings, route = embed_route.embed_with_route(self, to_embed_texts)
+                if cache_hits and embed_route.judge(self, embed_route.read_meta(self, conn), route):  # cached rows came by another route
+                    to_embed_indices, to_embed_texts = list(range(len(texts))), list(texts)
+                    new_embeddings, route = embed_route.embed_with_route(self, to_embed_texts)
+                embed_route.write_meta(self, conn, route)
                 if not new_embeddings:
                     _log.error("sqlite_vec_no_embeddings")
                     return
@@ -1124,9 +1117,12 @@ class VectorBackend(RecallBackend):
         except Exception as exc:
             _log.debug("vec_metadata_check_skipped", error=str(exc))  # non-fatal; don't block search
 
-        # Embed query
-        query_emb = self._embed_for_provider([query])[0]
-        query_bytes = sqlite_vec.serialize_float32(query_emb)
+        # Embed the query by the route that embedded the table; a different route does not rank.
+        query_vectors, query_route = embed_route.embed_with_route(self, [query])
+        marker = embed_route.judge(self, embed_route.sqlite_vec_record(self, workspace), query_route)
+        if marker is not None:
+            return cast("list[dict]", embed_route.degraded_results(marker))
+        query_bytes = sqlite_vec.serialize_float32(query_vectors[0])
 
         # Load block metadata
         meta_path = os.path.join(workspace, ".mind-mem-index", "vec_meta.json")
@@ -1140,13 +1136,10 @@ class VectorBackend(RecallBackend):
 
         conn = self._connect_sqlite_vec(workspace, readonly=True)
         try:
-            # Audit R-8: adaptive overfetch. The previous fixed ×3
-            # under-fetched when the active-block ratio in meta was
+            # Audit R-8: adaptive overfetch. The previous fixed ×3 under-fetched when the active-block ratio in meta was
             # low — callers asking for limit=10 with a corpus that's
-            # 80% inactive got only 6 active hits back, silently
-            # truncating recall. We now look up the active ratio from
-            # meta and overfetch by ceil(limit / max(ratio, 0.1)),
-            # clamped to a sane upper bound to avoid an O(N) scan.
+            # 80% inactive got only 6 active hits back, silently truncating recall. We now look up the active ratio from
+            # meta and overfetch by ceil(limit / max(ratio, 0.1)), clamped to a sane upper bound to avoid an O(N) scan.
             if active_only:
                 total = len(meta) or 1
                 active = sum(1 for v in meta.values() if v.get("status") == "active") or 0
@@ -1345,7 +1338,7 @@ class VectorBackend(RecallBackend):
             # routing through it means llama_cpp indexing finally gets the
             # circuit breaker, the logged fall-through and the rest of the
             # chain that every other embedding site has always had.
-            embeddings = self._embed_for_provider(texts)
+            embeddings, self._index_route = embed_route.embed_with_route(self, texts)
 
             if not embeddings:
                 _log.error("embedding_generation_failed")
@@ -1375,7 +1368,8 @@ class VectorBackend(RecallBackend):
             blocks: List of block metadata dicts
             embeddings: List of embedding vectors
         """
-        self._save_local_index(workspace, canonical_local_index(self.model_name, self.dimension, blocks, embeddings))
+        payload = canonical_local_index(self.model_name, self.dimension, blocks, embeddings)
+        self._save_local_index(workspace, embed_route.stamp(payload, getattr(self, "_index_route", None)))
 
     def _index_qdrant(self, workspace: str, blocks: list[dict], embeddings: list[list[float]]):
         """Build Qdrant vector index.
@@ -1419,6 +1413,7 @@ class VectorBackend(RecallBackend):
         ]
 
         client.upsert(collection_name=collection, points=points)
+        embed_route.record_remote(workspace, self, "qdrant", getattr(self, "_index_route", None))
         _log.info("qdrant_indexed", collection=collection, points=len(points))
 
     def _index_pinecone_integrated(self, workspace: str, blocks: list[dict], texts: list[str]):
@@ -1622,11 +1617,12 @@ class VectorBackend(RecallBackend):
             _log.error("index_mismatch", blocks=len(blocks), embeddings=len(embeddings))
             return []
 
-        # Generate query embedding
-        if self.provider == "llama_cpp":
-            query_emb = self.embed_llama_cpp([query])[0]
-        else:
-            query_emb = self.embed([query])[0]
+        # Embed the query by the route that embedded the blocks; a different route does not rank.
+        query_vectors, query_route = embed_route.embed_with_route(self, [query])
+        marker = embed_route.judge(self, index.get(embed_route.KEY), query_route)
+        if marker is not None:
+            return cast("list[dict]", embed_route.degraded_results(marker))
+        query_emb = query_vectors[0]
 
         # Compute similarity scores
         results = []
@@ -1720,8 +1716,12 @@ class VectorBackend(RecallBackend):
 
         client = QdrantClient(url=url)
 
-        # Generate query embedding
-        query_emb = self.embed([query])[0]
+        # Embed the query by the route that embedded the collection; a different route does not rank.
+        query_vectors, query_route = embed_route.embed_with_route(self, [query])
+        marker = embed_route.judge(self, embed_route.remote_record(workspace, self, "qdrant"), query_route)
+        if marker is not None:
+            return cast("list[dict]", embed_route.degraded_results(marker))
+        query_emb = query_vectors[0]
 
         # Build filter
         query_filter = None
@@ -2105,7 +2105,7 @@ def rebuild_index(workspace: str) -> int:
     # honored. The old `backend.model.encode(...)` bypass quietly
     # used sentence-transformers regardless of the operator's
     # ``embedder`` config and ignored circuit-broken providers.
-    raw_embeddings = backend._embed_for_provider(texts)
+    raw_embeddings, route = embed_route.embed_with_route(backend, texts)
 
     # Write to local index THROUGH THE SINGLE WRITER.
     #
@@ -2155,7 +2155,7 @@ def rebuild_index(workspace: str) -> int:
     save_local_index(
         workspace,
         getattr(backend, "index_path", ".mind-mem-vectors"),
-        canonical_local_index(getattr(backend, "model_name", None), dimension, block_meta, embeddings),
+        embed_route.stamp(canonical_local_index(getattr(backend, "model_name", None), dimension, block_meta, embeddings), route),
     )
 
     # v4.pq (default OFF): compress the same vectors into 1 byte per

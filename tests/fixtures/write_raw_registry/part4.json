@@ -33,5 +33,20 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+ },
+ "src/mind_mem/embed_route.py::record_remote::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the embedding route record of a remote vector collection, removed when the route is unknown (not a corpus record file)"
+ },
+ "src/mind_mem/embed_route.py::record_remote::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the embedding route record of a remote vector collection, written to a temp file (not a corpus record file)"
+ },
+ "src/mind_mem/embed_route.py::record_remote::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the embedding route record of a remote vector collection, temp file then replace (not a corpus record file)"
  }
 }

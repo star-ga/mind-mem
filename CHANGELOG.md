@@ -220,6 +220,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- Vector search on the local store (and its llama.cpp, sqlite-vec and qdrant
+  forms) now embeds your question with the same embedding provider that
+  indexed your blocks. Before, the local store embedded the question with its
+  own default model even when the index was built by another provider of the
+  chain, so the vector scores compared two different models. Each index now
+  records which provider, model and dimension made its vectors, and the
+  reindex tool records it too. When a search can only embed the question with
+  another provider, for instance while ollama is down, the vector leg does not
+  rank: it reports itself as degraded, names both, and says how to rebuild the
+  index, while the keyword leg still answers. An index built before this
+  release has no record; it still serves, and the backend's diagnostics say
+  that its provider is not recorded. A sqlite-vec rebuild under a new provider
+  embeds every block again instead of mixing cached vectors of the old one
+  (`tests/test_query_embed_route.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
