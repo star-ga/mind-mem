@@ -24,6 +24,7 @@ import os
 import sys
 
 from ._fault_points import fire
+from .file_share import read_text
 from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger
 
@@ -81,6 +82,22 @@ def _proposal_marked(ws: str, receipt_path: str, reason: str) -> bool:
     if proposal:
         ae._record_belief_update(ws, proposal.get("TargetBlock", ""), 0.0, "rollback")
     return True
+
+
+def reason_kept(ws: str, snap_dir: str, reason: str) -> bool:
+    """True when the receipt of *snap_dir* or a proposal file holds the first line of *reason*."""
+    from .apply_engine import _sanitize_reason_for_markdown
+
+    first = _sanitize_reason_for_markdown(reason.strip()).split("\n", 1)[0]
+    proposed = os.path.join(ws, "intelligence", "proposed")
+    places = [os.path.join(snap_dir, "APPLY_RECEIPT.md"), *(os.path.join(proposed, name) for name in sorted(os.listdir(proposed)))]
+    for place in places:
+        try:
+            if first in read_text(place):
+                return True
+        except OSError:  # gone or refused: it proves nothing
+            continue
+    return False
 
 
 def finish(ws: str, snap_dir: str, reason: str) -> bool:

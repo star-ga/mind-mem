@@ -254,7 +254,9 @@ def _get_config(workspace: str) -> dict[str, Any]:
     if mtime != _config_mtime.get(workspace):
         try:
             _config_cache[workspace] = json.loads(read_text(cfg_path))
-        except (OSError, json.JSONDecodeError):
+        except OSError:  # a refused open is no answer: the next call reads again
+            return _config_cache.get(workspace, {})
+        except json.JSONDecodeError:
             _config_cache[workspace] = {}
         _config_mtime[workspace] = mtime
     return _config_cache[workspace]
@@ -265,9 +267,7 @@ def _get_config(workspace: str) -> dict[str, Any]:
 #
 # Both the scan leg (below) and the FTS leg (``sqlite_index.query_index``) used
 # to resolve the calibration weight ONE BLOCK AT A TIME, inside the scoring
-# loop, while the batch query that answers the whole list in one statement had
-# been sitting in ``CalibrationManager`` unused. Measured on a 5,000-block
-# workspace: 58.3 ms of per-candidate lookups against 1.9 ms batched.
+# loop. Measured on a 5,000-block workspace: 58.3 ms, against 1.9 ms batched.
 # ---------------------------------------------------------------------------
 
 #: Ids per ``IN (...)`` batch. SQLite's compiled ``SQLITE_MAX_VARIABLE_NUMBER``

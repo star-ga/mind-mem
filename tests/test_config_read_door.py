@@ -148,6 +148,15 @@ def test_a_config_read_waits_for_the_replace(reader: str, tmp_path: Path, clock,
     assert answers[0] == answers[1]
 
 
+def test_a_config_read_that_stays_refused_is_asked_again(tmp_path: Path, clock, monkeypatch) -> None:  # noqa: F811
+    """The ranked recall keeps its config until the file changes; a refusal must not be kept as "no config"."""
+    Path(_path(str(tmp_path))).write_text(json.dumps(CONFIG), encoding="utf-8")
+    with monkeypatch.context() as patch:
+        _refuse_open(patch, _path(str(tmp_path)), 10**6)
+        assert _recall_core._get_config(str(tmp_path)) == {}
+    assert _recall_core._get_config(str(tmp_path)) == CONFIG
+
+
 # --- the scan --------------------------------------------------------------------
 
 #: Functions that open a config with a plain ``open`` on purpose, with the reason.

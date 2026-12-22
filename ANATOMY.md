@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2033 | **Est. tokens:** ~5,715,024
-**Generated:** 2026-12-22 13:41 UTC
+**Files:** 2033 | **Est. tokens:** ~5,715,593
+**Generated:** 2026-12-22 14:27 UTC
 
 ## Token Budget Guide
 
@@ -80,10 +80,10 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,005 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 312 | ~1,224,104 |
+| `src/mind_mem/` | 312 | ~1,224,288 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
-| `src/mind_mem/compliance/` | 8 | ~17,200 |
+| `src/mind_mem/compliance/` | 8 | ~17,201 |
 | `src/mind_mem/importers/` | 10 | ~34,486 |
 | `src/mind_mem/mcp/` | 3 | ~8,282 |
 | `src/mind_mem/mcp/infra/` | 13 | ~26,824 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,745 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 970 | ~2,686,006 |
+| `tests/` | 970 | ~2,686,390 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -888,7 +888,7 @@
 - `compiled_truth.py` (~8420 tok, huge) — mind-mem Compiled Truth — synthesized entity pages with append-only evidence.
 ### `src/mind_mem/compliance/`
 
-- `audit.py` (~1155 tok, large) — # Copyright 2026 STARGA, Inc.
+- `audit.py` (~1156 tok, large) — # Copyright 2026 STARGA, Inc.
 - `detectors.py` (~4252 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `export.py` (~3347 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~1055 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1145,7 +1145,7 @@
 - `review_queue.py` (~2612 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_render.py` (~1836 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_session.py` (~1739 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `rollback_finish.py` (~1450 tok, large) — # Copyright 2026 STARGA, Inc.
+- `rollback_finish.py` (~1634 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_rows.py` (~3007 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
 - `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
@@ -1548,7 +1548,7 @@
 - `test_concurrency_stress.py` (~4169 tok, huge) — Concurrency and performance stress tests for recall engine.
 - `test_concurrent_integration.py` (~10951 tok, huge) — Integration tests for concurrent access and partial failure in mind-mem.
 - `test_config_keys_have_readers.py` (~5175 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_config_read_door.py` (~2402 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_config_read_door.py` (~2535 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_configured_backend_degraded_public.py` (~1585 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_conflict_resolver_hash_mapping.py` (~320 tok, medium) — Audit trail must print the WINNER's hash next to Winner, not block_a's.
 - `test_conflict_resolver_id_counter.py` (~744 tok, large) — Proposal ids must never be re-minted over ids already in the file.
@@ -1783,7 +1783,7 @@
 - `test_kg_fusion.py` (~2013 tok, huge) — Typed-knowledge-graph fusion into recall (opt-in, default OFF).
 - `test_knowledge_graph.py` (~3753 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_knowledge_graph_workspace_path.py` (~541 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_late_refusal_recorded.py` (~1684 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_late_refusal_recorded.py` (~1912 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ledger_hierarchy.py` (~8001 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ledger_path_identity.py` (~3177 tok, huge) — Regression controls for ledger refusal across path aliases."""
 - `test_legacy_restore_symlink_confinement.py` (~1152 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1961,7 +1961,7 @@
 - `test_public_mcp_acl.py` (~2718 tok, huge) — Public MCP recall binds verified transport principals before retrieval."""
 - `test_public_release_bundle.py` (~1478 tok, large) — Offline validation of the committed reproducible benchmark kit.
 - `test_public_text_gates.py` (~4009 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_published_error_text.py` (~1931 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_published_error_text.py` (~1954 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_q1616_preimage.py` (~1496 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_quality_gate.py` (~1971 tok, huge) — Tests for the v3.11.0 deterministic block quality gate.
 - `test_quality_gate_recent_window.py` (~2480 tok, huge) — quality_gate rule 6 (``near_duplicate``) must actually execute in the product.

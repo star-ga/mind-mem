@@ -114,6 +114,7 @@ def test_a_feature_that_is_off_for_a_broken_config_names_the_file_and_not_its_fo
     from mind_mem.mcp.tools import graph
 
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)  # it would name another config
     assert "error" not in json.loads(graph.graph_add_edge("alpha", "related_to", "beta", SOURCE))
     Path(ws, "mind-mem.json").write_text('{"v4": {},}', encoding="utf-8")
     monkeypatch.setenv("MIND_MEM_SCOPE", scope)

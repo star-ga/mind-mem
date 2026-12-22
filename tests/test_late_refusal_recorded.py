@@ -18,7 +18,7 @@ import pytest
 from _reason_screen_fixtures import CLEAN, GITHUB_CANARY, REASON, applied, files_holding, ledger_entries, rollback, set_policy, stage
 from test_undo_operator_steps import ws  # noqa: F401  (a fixture)
 
-from mind_mem import apply_engine, evidence_recovery, model_gate
+from mind_mem import apply_engine, evidence_recovery, model_gate, rollback_finish
 from mind_mem.compliance import audit, reason_screen
 
 MARKDOWN = pytest.mark.parametrize("ws", ["markdown"], indirect=True)
@@ -28,7 +28,7 @@ MODES = pytest.mark.parametrize("mode", ["flag", "redact"])
 def _told_apart(ws_path: str, target: str) -> None:
     first, second = ledger_entries(ws_path, target)
     assert "not stored" not in first["reason"]
-    assert second["reason"] == f"not stored: the operation was refused after the screen of entry {first['seq']}"
+    assert second["reason"] == f"not stored: the operation did not keep the text of entry {first['seq']}"
     assert files_holding(ws_path, GITHUB_CANARY) == []
 
 
@@ -101,6 +101,29 @@ def test_a_rollback_that_refuses_after_the_screen_records_its_refusal(ws, monkey
     monkeypatch.setattr(apply_engine, "check_preconditions", lambda _ws: (True, ["ok"]))
     assert rollback(ws, snap, CLEAN)[0], "the control rollback failed"
     assert len(ledger_entries(ws, "rollback.reason")) == 3
+
+
+@MARKDOWN
+@pytest.mark.parametrize("receipt", ["gone", "kept"])
+def test_a_rollback_that_cannot_finish_says_whether_its_reason_was_kept(ws, monkeypatch, receipt) -> None:
+    _pid, snap = applied(ws, monkeypatch)
+    set_policy(ws, "redact")
+    undo = apply_engine.rollback_applied
+
+    def then_gone(ws_path: str, snap_dir: str, metadata: dict) -> object:
+        refusal = undo(ws_path, snap_dir, metadata)
+        Path(snap_dir, "APPLY_RECEIPT.md").unlink()
+        return refusal
+
+    if receipt == "gone":
+        monkeypatch.setattr(apply_engine, "rollback_applied", then_gone)
+    else:
+        monkeypatch.setattr(rollback_finish, "_proposal_marked", lambda *_args: False)
+    assert not rollback(ws, snap, REASON)[0]
+    if receipt == "gone":
+        _told_apart(ws, "rollback.reason")
+    else:
+        assert len(ledger_entries(ws, "rollback.reason")) == 1, "the receipt holds the text"
 
 
 @MARKDOWN

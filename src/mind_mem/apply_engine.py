@@ -58,6 +58,7 @@ from .proposal_status import _mark_proposal_status, _proposal_status_line, _sani
 from .read_own_write import get_all_current
 from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
+from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -2291,10 +2292,7 @@ def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
         print(f"ERROR: Snapshot directory not found: {snap_dir}")
         return False, None
 
-    # Decide whether this snapshot may be rolled back at all — BEFORE the restore. Only a snapshot whose receipt proves
-    # an applied, not yet rolled-back proposal is a rollback target. Each check closes a path that used to rewind every
-    # write made after the snapshot: a receipt-less snapshot dir (left by an apply that failed its preconditions), a
-    # deleted receipt on an already rolled-back snapshot, and a symlinked receipt.
+    # Decide BEFORE the restore: only a snapshot whose receipt proves an applied, not yet rolled-back proposal is a target.
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
     late = LateRefusal()
     if refusal is None:  # the v4.redaction policy screens the reason after the read-only checks, before any state change
@@ -2332,6 +2330,8 @@ def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
 
     # Receipt, proposal status, then the journal: until the journal closes, a crash is named and the replay completes it.
     if not finish_rollback(ws, snap_dir, reason):
+        if not reason_kept(ws, snap_dir, reason):
+            late.refused()
         return False, None
 
     if not postcheck_ok:

@@ -105,7 +105,7 @@ def record_redaction(
 
 
 def record_not_stored(workspace: str, target: str, seq: int) -> "AuditEntry":
-    """Append that the text of ledger entry *seq* reached no file: the door of *target* refused after the pass.
+    """Append that the text of ledger entry *seq* reached no file: the door of *target* refused or failed after the pass.
 
     The pass is recorded before the state change it guards, so its entry alone reads as a done act.
     """
@@ -114,6 +114,6 @@ def record_not_stored(workspace: str, target: str, seq: int) -> "AuditEntry":
     return AuditChain(workspace).append(
         REDACTION_OPERATION,
         target,
-        reason=f"not stored: the operation was refused after the screen of entry {seq}",
+        reason=f"not stored: the operation did not keep the text of entry {seq}",
         payload={"schema": "mind-mem/redaction/1", "outcome": "not_stored", "refers_to": seq},
     )
