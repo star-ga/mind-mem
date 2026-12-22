@@ -100,7 +100,7 @@ def parse_json(data: bytes, name: str) -> dict[str, Any]:
         found = json.loads(data.decode("utf-8"), object_pairs_hook=_no_duplicates)
     except FormatError:
         raise
-    except (UnicodeDecodeError, ValueError) as exc:
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise FormatError(f"{name} is not UTF-8 JSON: {type(exc).__name__}") from None
     if not isinstance(found, dict):
         raise FormatError(f"{name} is not a JSON object")

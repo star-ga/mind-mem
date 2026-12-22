@@ -21,7 +21,13 @@ All notable changes to MIND-Mem are documented in this file.
   the reply and the command line say so. The private key file
   (`<prefix>.key.json`) is created 0600 and never over an existing file; a file
   system that leaves it readable by others gets no key, and a key file that
-  others can read is refused.
+  others can read is refused. Every entry under a signed folder must be a
+  regular file, a link to one, or a folder: a link to a folder, a dangling
+  link, a link loop, a pipe or a socket is `unsupported_entry` with its path,
+  at signing and at verifying, and so is a name with a control character (a
+  line break could forge a manifest line) or one that is not UTF-8. An entry
+  that cannot be read is `unreadable_entry`. A deeply nested signature file is
+  `bad_format`, not a `RecursionError`.
 
 - A failed start of the encrypted store now refuses and never opens the plain
   store. Before, `block_store_encrypted.get_block_store` caught every start

@@ -264,7 +264,8 @@ def verify_model_tool(path: str, pubkey_path: str = "") -> str:
     Returns:
         JSON object with ``ok`` (True only when both signatures are valid),
         ``manifest_sha256``, ``error_kind`` (``missing_file`` / ``bad_format``
-        / ``unsigned`` / ``retired_algorithm`` / ``manifest_mismatch`` /
+        / ``unsigned`` / ``retired_algorithm`` / ``unsupported_entry`` /
+        ``unreadable_entry`` / ``manifest_mismatch`` /
         ``bad_signature`` / ``null``), ``error_detail``, ``signatures`` (the
         result of each algorithm), ``key_source`` and ``warning``.
     """

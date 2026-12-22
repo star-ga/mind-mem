@@ -88,7 +88,8 @@ class VerifyResult:
     verify. ``signatures`` names the result of each algorithm: ``valid``,
     ``invalid`` or ``not_checked`` (when an earlier step failed).
     ``error_kind`` is one of ``missing_file``, ``bad_format``, ``unsigned``,
-    ``retired_algorithm``, ``manifest_mismatch``, ``bad_signature``.
+    ``retired_algorithm``, ``unsupported_entry``, ``unreadable_entry``,
+    ``manifest_mismatch``, ``bad_signature``.
     """
 
     passed: bool
@@ -107,20 +108,74 @@ class VerifyResult:
 _SKIP_NAMES = frozenset({MANIFEST_FILENAME, SIGNATURE_FILENAME, PUBKEY_FILENAME})
 
 
+class ManifestEntryError(ValueError):
+    """An entry the manifest cannot hold: ``kind`` is ``unsupported_entry`` or ``unreadable_entry``."""
+
+    def __init__(self, kind: str, rel: str, why: str) -> None:
+        super().__init__(f"{kind}: {rel!r} {why}")
+        self.kind = kind
+
+
+def _checked_name(rel: str) -> str:
+    try:
+        rel.encode("utf-8")  # a name that was not UTF-8 holds lone surrogates here
+    except UnicodeEncodeError:
+        raise ManifestEntryError("unsupported_entry", rel, "is not a UTF-8 name") from None
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in rel):
+        raise ManifestEntryError("unsupported_entry", rel, "has a control character in its name")
+    return rel
+
+
+def _hash_file(path: str, rel: str) -> str:
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            while chunk := handle.read(1 << 20):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ManifestEntryError("unreadable_entry", rel, f"cannot be read: {exc.strerror}") from None
+    return digest.hexdigest()
+
+
+def _walk(root: str, by_path: dict[str, str]) -> None:
+    pending = [(root, "")]  # a list, not recursion: a deep tree is no RecursionError
+    while pending:
+        folder, prefix = pending.pop()
+        try:
+            with os.scandir(folder) as it:
+                entries = list(it)
+        except OSError as exc:
+            raise ManifestEntryError("unreadable_entry", prefix.rstrip("/") or ".", f"cannot be listed: {exc.strerror}") from None
+        for entry in entries:
+            # Skip the sidecars only at the ROOT: a basename match anywhere would let an
+            # unsigned file pass as e.g. subdir/MODEL_MANIFEST.txt.
+            if not prefix and entry.name in _SKIP_NAMES:
+                continue
+            rel = _checked_name(prefix + entry.name)
+            if entry.is_symlink():
+                # A link to a regular file stays (model caches use them); its content is hashed.
+                if not os.path.isfile(entry.path):
+                    raise ManifestEntryError("unsupported_entry", rel, "is a link to something other than a regular file")
+                by_path[rel] = _hash_file(entry.path, rel)
+            elif entry.is_dir(follow_symlinks=False):
+                pending.append((entry.path, rel + "/"))
+            elif entry.is_file(follow_symlinks=False):
+                by_path[rel] = _hash_file(entry.path, rel)
+            else:
+                raise ManifestEntryError("unsupported_entry", rel, "is not a regular file or a folder")
+
+
 def compute_manifest_text(root: Path) -> tuple[str, dict[str, str]]:
-    """A deterministic, ``sha256sum -c`` compatible manifest of every file under *root*, sorted by path."""
+    """A deterministic, ``sha256sum -c`` compatible manifest of every file under *root*, sorted by path.
+
+    Every entry is a regular file, a link to one, or a folder, and every name
+    is UTF-8 with no control character; anything else raises
+    :class:`ManifestEntryError`.
+    """
     if not root.is_dir():
         raise NotADirectoryError(f"checkpoint root not a directory: {root}")
     by_path: dict[str, str] = {}
-    # Skip the sidecars only at the ROOT: a basename match anywhere would let an
-    # unsigned file pass as e.g. subdir/MODEL_MANIFEST.txt.
-    files = sorted(p for p in root.rglob("*") if p.is_file() and not (p.parent == root and p.name in _SKIP_NAMES))
-    for p in files:
-        digest = hashlib.sha256()
-        with p.open("rb") as handle:
-            while chunk := handle.read(1 << 20):
-                digest.update(chunk)
-        by_path[p.relative_to(root).as_posix()] = digest.hexdigest()
+    _walk(str(root), by_path)
     return "".join(f"{digest}  {path}\n" for path, digest in sorted(by_path.items())), by_path
 
 
@@ -236,7 +291,10 @@ def verify_model(checkpoint_path: Path | str, *, public_key: bytes | None = None
     except (FormatError, UnicodeDecodeError) as exc:
         return _fail("bad_format", str(exc) if isinstance(exc, FormatError) else f"{MANIFEST_FILENAME} is not UTF-8", **context)
     stored_sha = hashlib.sha256(stored.encode("utf-8")).hexdigest()
-    recomputed, _ = compute_manifest_text(root)
+    try:
+        recomputed, _ = compute_manifest_text(root)
+    except ManifestEntryError as exc:
+        return _fail(exc.kind, str(exc), manifest_sha256=stored_sha, **context)
     if recomputed != stored or stored_sha != manifest_sha_signed:
         detail = (
             "recomputed manifest differs from stored MODEL_MANIFEST.txt" if recomputed != stored else "the signature names another manifest"
