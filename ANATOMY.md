@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2099 | **Est. tokens:** ~5,768,986
-**Generated:** 2026-12-22 00:19 UTC
+**Files:** 2100 | **Est. tokens:** ~5,769,537
+**Generated:** 2026-12-22 00:46 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 314 | ~1,230,082 |
+| `src/mind_mem/` | 314 | ~1,230,092 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1039 | ~2,739,863 |
+| `tests/` | 1040 | ~2,740,404 |
 | `tests/fixtures/` | 9 | ~19,877 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -918,7 +918,7 @@
 - `dead_ends.py` (~3969 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `dedup.py` (~4593 tok, huge) — mind-mem 4-layer deduplication filter for search results.
 - `deleted_journal_pg.py` (~952 tok, large) — # Copyright 2026 STARGA, Inc.
-- `derivation_closure.py` (~4862 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `derivation_closure.py` (~4872 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `derivation_corpora.py` (~2050 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `derivation_sources.py` (~936 tok, large) — # Copyright 2026 STARGA, Inc.
 - `dream_cycle.py` (~15267 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
@@ -1643,6 +1643,7 @@
 - `test_erase_edge_custody.py` (~2151 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_direction.py` (~798 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_door_scope.py` (~1024 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_edges_under_uri_characters.py` (~541 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_table_columns.py` (~515 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_fail_closed.py` (~2098 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_inactive_rows.py` (~989 tok, large) — # Copyright 2026 STARGA, Inc.

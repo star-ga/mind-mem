@@ -69,6 +69,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from types import CodeType
 from typing import Any, Final
+from urllib.parse import quote
 
 from .admission import GovernanceBypassError
 from .observability import get_logger
@@ -234,7 +235,7 @@ def _edge_index(workspace: str) -> dict[str, set[str]]:
         return {}
     index: dict[str, set[str]] = {}
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        conn = sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True, timeout=5)
         try:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")} if "co_retrieval" in tables else set()

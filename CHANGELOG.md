@@ -524,9 +524,10 @@ All notable changes to MIND-Mem are documented in this file.
   (`supports`, `cites`, `contradicts`): a set-once `derives` column records the call and
   the first kind stays. The closure also reads every kind the `lineage_kinds` table
   kept, so a `derived_from` call made before the `derives` column existed is reached
-  too. The intel scan reads its sources through the shared admission
-  filter, so it no longer mines a block with an unadmitted or unrecognised status or a
-  revoked credential.
+  too. The edge read escapes the workspace path in its database URI, so the edges of a
+  workspace whose path holds `#`, `?` or `%` are read too. The intel scan reads its
+  sources through the shared admission filter, so it no longer mines a block with an
+  unadmitted or unrecognised status or a revoked credential.
   With `block_store.replicas` configured, the erase plan and its late pass read the
   corpus from the primary, so a derived block a replica has not received yet is still
   tombstoned. The late pass tombstones a new copy of a planned id that a writer made in
