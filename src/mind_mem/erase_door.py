@@ -38,6 +38,11 @@ STALE_ERROR: Final = "block changed after it was read; nothing was removed, read
 REFUSED_ERROR: Final = "delete refused by governance"
 _DROPPED: Final = "the store reported a delete, and the block is still in the store: nothing was removed"
 _AGAIN: Final = "erase incomplete: the same call again finishes the erase (repair the cause that detail names first, if it stays)"
+#: A clear finds no removed id again, so a derived block it left live needs a delete of the source it came from.
+_AGAIN_BATCH: Final = (
+    "erase incomplete: the same call again removes the ids of sources_left, "
+    "and a delete of each id of removed withholds the blocks of still_live (repair the cause that detail names first, if it stays)"
+)
 _UNRECORDED: Final = "the blocks are erased, but a step after the erase failed; the server log names it"
 
 
@@ -81,11 +86,25 @@ class EraseIncomplete(RuntimeError):
         return {"error": _UNRECORDED if done else _AGAIN, "detail": self.detail, INCOMPLETE_KEY: self.state.fields()}
 
 
-def public_reason(exc: BaseException) -> str:
-    """Why *exc* stopped an erase, as a reply may say it: the refusal's own words, else the class of the error."""
+def public_reason(exc: BaseException, workspace: str) -> str:
+    """Why *exc* stopped an erase, as a reply may say it: a refusal's own words, a file to repair, else the error's class."""
+    from .block_store import CorpusEncodingError
+
     if isinstance(exc, ClosureRefused):
         return exc.reason.partition(": ")[2] or exc.reason
+    if isinstance(exc, CorpusEncodingError):  # an operator with one legacy file must learn which file it is
+        return f"{_file_name(exc.path, workspace)}: {exc.reason}"
+    return error_class(exc)
+
+
+def error_class(exc: BaseException) -> str:
+    """*exc* as a reply may name it: its text can hold a server path, a DSN or a stored value, and stays in the log."""
     return f"{type(exc).__name__}, see the server log"
+
+
+def _file_name(path: str, workspace: str) -> str:
+    """*path* from the workspace root, or its base name when it lies outside: never the server's own folders."""
+    return workspace_path(workspace, path) or os.path.basename(path)
 
 
 @dataclass
@@ -97,12 +116,17 @@ class EraseRequest:
     plan: ErasePlan | None = None
 
     def admit(self, plan: ErasePlan) -> None:
-        """Refuse a record that changed since the caller read it, before any row or tombstone; then keep *plan*."""
-        from .block_cas import ensure_unchanged
+        """Refuse a record that changed since the caller read it, before any row or tombstone; then keep *plan*.
+
+        A record that is not there cannot be lost: the call goes on, so the same ``If-Match`` finishes a partial erase.
+        """
+        from .block_cas import StaleBlockError, read_for_write
 
         for block_id, seen in self.expected.items():
             if seen is not None:  # None: a store with no read (a test double)
-                ensure_unchanged(self.store, block_id, seen)
+                block, now = read_for_write(self.store, block_id)
+                if block is not None and now != seen:
+                    raise StaleBlockError(block_id)
         self.plan = plan
 
     def tombstoned(self) -> tuple[str, ...]:
@@ -184,7 +208,7 @@ def erase_block(workspace: str, store: Any, block_id: str, *, expected: str | No
                 raise StaleBlockError(block_id)
     except Exception as exc:
         if (state := request.state(workspace, removals_of(receipt))) is not None:
-            raise EraseIncomplete(state, public_reason(exc)) from exc
+            raise EraseIncomplete(state, public_reason(exc, workspace)) from exc
         raise
     return Erased(receipt, bool(outcome.removed), request.tombstoned())
 
@@ -199,11 +223,11 @@ def failure_reply(exc: BaseException, workspace: str) -> tuple[int, dict[str, An
         return 409, exc.reply()
     if isinstance(exc, StaleBlockError):
         return 409, {"error": STALE_ERROR}
-    if isinstance(exc, CorpusEncodingError):  # an operator with one legacy file must learn which file it is
+    if isinstance(exc, CorpusEncodingError):
         body = {"error": "corpus file is not valid UTF-8", "code": "corpus_encoding", "detail": exc.reason}
-        return 500, {**body, "file": workspace_path(workspace, exc.path) or os.path.basename(exc.path)}
+        return 500, {**body, "file": _file_name(exc.path, workspace)}
     if isinstance(exc, GovernanceBypassError):  # refused before the first write: the block is still there
-        return 403, {"error": REFUSED_ERROR, "detail": exc.public if isinstance(exc, ClosureRefused) else public_reason(exc)}
+        return 403, {"error": REFUSED_ERROR, "detail": exc.public if isinstance(exc, ClosureRefused) else public_reason(exc, workspace)}
     return 500, {"error": _DROPPED if isinstance(exc, WriteVerificationError) else "internal block store error"}
 
 
@@ -219,8 +243,10 @@ def batch_failure(
     if state is None:
         status, body = failure_reply(exc or RuntimeError(), workspace)
         return status, {**body, "removed": []}
-    detail = "a source was kept, see the lists of this reply" if exc is None else public_reason(exc)
+    detail = "a source was kept, see the lists of this reply" if exc is None else public_reason(exc, workspace)
     body = EraseIncomplete(state, detail).reply()
+    if state.still_live and removed:
+        body["error"] = _AGAIN_BATCH
     return 409, {**body, "removed": sorted(removed), "sources_left": list(state.sources_left)}
 
 
@@ -234,6 +260,7 @@ __all__ = [
     "Erased",
     "batch_failure",
     "erase_block",
+    "error_class",
     "failure_reply",
     "public_reason",
     "removals_of",

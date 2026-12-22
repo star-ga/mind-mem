@@ -148,6 +148,7 @@ def test_a_missing_source_file_is_named_from_the_workspace(ws: str) -> None:
 
 def test_the_reasons_of_the_refusal_types(ws: str) -> None:
     """The full text goes to the log; the reason and the public text name the cause by its class."""
+    from mind_mem.block_store import CorpusEncodingError
     from mind_mem.derivation_closure import ClosureRefused
     from mind_mem.erase_door import public_reason
 
@@ -156,7 +157,26 @@ def test_the_reasons_of_the_refusal_types(ws: str) -> None:
     assert str(refused) == f"refusing the erase: derived block {DER} cannot be tombstoned ({cause}); the source was not removed"
     named = f"derived block {DER} cannot be tombstoned (PermissionError, see the server log)"
     assert (refused.reason, refused.public) == (f"refusing the erase: {named}", f"refusing the erase: {named}; the source was not removed")
-    assert public_reason(refused) == named and public_reason(cause) == "PermissionError, see the server log"
+    assert public_reason(refused, ws) == named and public_reason(cause, ws) == "PermissionError, see the server log"
+    legacy = CorpusEncodingError(str(Path(ws, "decisions", "LEGACY.md")), "byte 0x97 at position 3")
+    assert public_reason(legacy, ws) == "decisions/LEGACY.md: byte 0x97 at position 3"
     plain = ClosureRefused("a reason with no colon", "; nothing was removed")
     assert str(plain) == plain.public == "a reason with no colon; nothing was removed"
-    assert public_reason(plain) == "a reason with no colon"
+    assert public_reason(plain, ws) == "a reason with no colon"
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["error", "refusal"])
+def test_the_expiry_sweep_names_its_failure_by_class(ws: str, monkeypatch: pytest.MonkeyPatch, refused: bool) -> None:
+    from mind_mem import compaction
+    from mind_mem.governance_gate import GovernanceBypassError
+    from mind_mem.mcp.tools.memory_ops import compact
+
+    def fails(*_args: Any, **_kwargs: Any) -> list[str]:
+        raise GovernanceBypassError(f"refused in {ws}") if refused else planted(ws)
+
+    for step in ("archive_completed_blocks", "cleanup_snapshots", "compact_signals", "cleanup_daily_logs"):
+        monkeypatch.setattr(compaction, step, fails if step == "compact_signals" or not refused else lambda *_a, **_k: [])
+    body = json.loads(compact(dry_run=False))
+    assert_no_leak(ws, body)
+    name = "GovernanceBypassError" if refused else "PermissionError"
+    assert body["actions"]["compacted_signals_error"] == [f"{name}, see the server log"], body

@@ -577,6 +577,21 @@ All notable changes to MIND-Mem are documented in this file.
   FTS door, the graph boost or the admitted counts. The index admission filter admits
   no empty id, so a hand-made index row with an empty id is not served as a graph
   neighbour.
+  The digest that a single-block delete expects (`If-Match`, else the door's own read) is
+  compared before the first tombstone, so a refused delete changes nothing. An erase that
+  stops after its first write is told, not undone: the MCP and HTTP doors answer with
+  `erase_incomplete` (HTTP 409), which holds `source_removed`, `tombstoned` and
+  `still_live`, and the same call again finishes the erase. `POST /clear` also names what it
+  removed, what is left and each block that an error kept, and it answers `ok: false` for
+  such a block. No reply of a delete door holds a server path or the text of an error. The
+  removal record and the late tombstone pass no longer depend on each other, and a delete
+  with no rationale is refused before any corpus is read.
+  A tombstone is a valid status in every corpus, and the ids that a tombstoned block still
+  names need not resolve, so the validators pass and a governed apply runs after an erase.
+  Entity ingest names each scanned file from the workspace root, so with the content
+  lifecycle policy on it mines admitted blocks again, and it parses each text one time. An
+  erase reads its edges in a workspace whose path is not valid UTF-8, and a source given to a
+  producer as one text is one source.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

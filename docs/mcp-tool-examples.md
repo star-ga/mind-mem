@@ -221,17 +221,20 @@ Track block history (edits, supersedes).
 
 ## delete_memory_item
 
-Delete a memory block by ID.
+Delete a memory block by ID, and withhold every block derived from it.
 
 ```json
 {
   "tool": "delete_memory_item",
   "arguments": {
-    "block_id": "TASK-OLD-001",
-    "reason": "Task completed and archived"
+    "block_id": "T-20260101-003",
+    "rationale": "Task completed and archived"
   }
 }
 ```
+
+A reply with `erase_incomplete` is a partial erase: `source_removed`, `tombstoned` and `still_live`
+say what was done, and the same call again finishes it ([GOVERNED_WRITES.md](GOVERNED_WRITES.md)).
 
 ## export_memory
 

@@ -145,6 +145,54 @@ span goes into its undo journal like any other store write. An undo withdraws th
 that an apply created, and it does not reach their derived blocks yet: no rollback reaches
 a derived block.
 
+**A withheld block is not a removed block.** An erase removes its source and withholds each
+derived block. The text of a tombstoned block stays in its corpus file, in the index and in
+earlier snapshots and backups, and no recall, export or read surface serves it. A delete of the
+derived block by its own id removes its text from the corpus too. The store keeps the removed
+source in its local recovery journal, `memory/deleted_blocks.jsonl`.
+
+**The expected record is compared before the first write.** A single-block delete carries the
+digest that its caller expects (`If-Match`), else the digest of the door's own read. The gate
+compares it before the authorisation row and before the first tombstone, so a mismatch changes
+nothing: no row, no tombstone, no removal. The compare under the lock of the removal stays. A
+clear reads each digest right before each removal. A call with no rationale, or to a retired
+gate, is refused before any corpus is read.
+
+**A partial erase is told, not undone.** A written tombstone is not rolled back: a withheld
+derived block is the safe side. An erase that stops after its first write answers with the key
+`erase_incomplete`, on the MCP door and on the HTTP door (status 409):
+
+```json
+{
+  "error": "erase incomplete: the same call again finishes the erase (...)",
+  "detail": "derived block T-20260101-003 in the workspace root cannot be tombstoned (PermissionError, see the server log)",
+  "erase_incomplete": {
+    "source_removed": false,
+    "tombstoned": ["D-20260101-002"],
+    "still_live": ["T-20260101-003"],
+    "verified": true
+  }
+}
+```
+
+`source_removed` is true when the source is no longer in the store. `tombstoned` and
+`still_live` name every derived block of the source, as a new read of each corpus finds them.
+`verified` is false when a corpus could not be read again: the lists then hold what the writes
+reported. The same call again, with the same `If-Match`, finishes the erase. When the source was
+already gone, that call answers with `source_removed`, the ids it `tombstoned` and an empty
+`still_live`. "Nothing was removed" is said only when no block was written. `POST /clear` adds
+`removed` and `sources_left`, and names a block that an error kept in `failed`. A second clear
+does not find a removed source again, so its reply says to delete each id of `removed` when a
+derived block is still live.
+
+**A reply names no server path and no error text.** It holds block ids, namespace names, file
+names from the workspace root and the class of an error. The text of the error goes to the
+server log.
+
+**A tombstone is a valid status in every corpus.** The validators accept it, so a governed apply
+runs after an erase. What a tombstoned block still names (its erased source) is not a reference
+that must resolve; the same name in a served block is.
+
 **An edge reaches the closure whatever kind its pair held first.** The edge table keeps one
 row per `(src, dst)` pair and its `kind` is set once, so a `derived_from` call on a pair that
 already held `supports`, `cites` or `contradicts` kept the first kind. A set-once `derives`
@@ -197,9 +245,12 @@ an id with no canonical file) stops the erase of its source, and the refusal nam
 | a copy that vanished or cannot be written at tombstone time (names the block) | repair the named copy, so that it can be read and written |
 | a copy under a ciphertext namespace root (names the block) | no remedy exists yet; the erase of that source stays refused |
 
-**Cost.** An erase reads every served corpus two times: once for the plan and once for the
-late pass. A batch reads them two times for all its ids, and a retire delete reads none. No
-time is given here: a time is stated only with the command and the corpus size that gave it.
+**Cost.** An erase reads the served corpora two times (the plan and the late pass), and three
+times when it reaches a derived block: the third read checks the tombstone writes, in the
+corpora that hold them. A late pass that finds a new derived block adds one such read, and the
+reply of a partial erase adds one read. A batch pays these reads one time for all its ids, and a
+retire delete reads none. No time is given here: a time is stated only with the command and the
+corpus size that gave it.
 
 ## Restores
 

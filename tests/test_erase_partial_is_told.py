@@ -215,6 +215,50 @@ def test_a_clear_that_keeps_a_source_names_the_derived_blocks_it_withheld(ws: st
     assert (body["failed"], body["removed"], body["sources_left"], body["deleted"]) == ([SRC], [DER, TSK], [SRC], 2), body
 
 
+def test_a_clear_that_left_a_derived_block_live_says_how_to_reach_it(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A second clear finds no source to start from, so the reply names the delete that reaches the block."""
+    write(ws, "tasks/TASKS.md", "")
+    write(ws, "shared/decisions/DECISIONS.md", blk("D-20260101-070"))
+    real, shared = block_cas.delete_unchanged, Path(ws, "shared", "decisions", "DECISIONS.md")
+
+    def racing(store: Any, seen: Any) -> Any:
+        shared.write_text(derived(LATE), encoding="utf-8")
+        return real(store, seen)
+
+    monkeypatch.setattr(block_cas, "delete_unchanged", racing)
+    refuse_write(monkeypatch, ws, LATE, times=1)
+    code, body = http_transport._handle_clear(ws, dict(CLEAR), actor="alice")
+    assert code == 409 and body[KEY] == _state(True, [], [LATE]), body
+    assert "a delete of each id of removed withholds the blocks of still_live" in body["error"]
+    assert "the same call again finishes the erase" not in body["error"]
+    assert body["removed"] == [SRC, DER] and body["sources_left"] == []
+    monkeypatch.setattr(block_cas, "delete_unchanged", real)
+    replies = [DOORS["rest"](ws, block_id)[0] for block_id in body["removed"]]
+    assert replies == [200, 404] and "Status: tombstoned" in shared.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("door", sorted(DOORS))
+def test_a_corpus_file_that_stops_the_removal_is_named(ws: str, monkeypatch: pytest.MonkeyPatch, door: str) -> None:
+    """The cause stays until the operator repairs the file, so the detail names it from the workspace root."""
+    from mind_mem.block_store import CorpusEncodingError
+
+    def delete_block(self: MarkdownBlockStore, block_id: str) -> bool:
+        raise CorpusEncodingError(str(Path(ws, "decisions", "LEGACY.md")), "byte 0x97 at position 30 is not valid UTF-8")
+
+    monkeypatch.setattr(MarkdownBlockStore, "delete_block", delete_block)
+    code, body = DOORS[door](ws)
+    assert _incomplete(code, body) == _state(False, [DER, TSK], [])
+    assert body["detail"] == "decisions/LEGACY.md: byte 0x97 at position 30 is not valid UTF-8"
+
+
+def test_a_tombstoned_block_can_be_deleted_by_its_own_id(ws: str) -> None:
+    """An erase withholds a derived block and keeps its text; a delete of that id removes the text too."""
+    assert DOORS["rest"](ws)[0] == 200
+    assert f"s {DER}" in Path(ws, "decisions", "DECISIONS.md").read_text(encoding="utf-8")
+    assert DOORS["rest"](ws, DER)[0] == 200
+    assert f"s {DER}" not in Path(ws, "decisions", "DECISIONS.md").read_text(encoding="utf-8")
+
+
 def test_a_clear_names_each_block_an_error_kept(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """With no derived block outside the batch the reply keeps its form, and it no longer answers ``ok`` over a kept block."""
     real = MarkdownBlockStore.delete_block

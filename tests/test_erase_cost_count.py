@@ -1,11 +1,12 @@
 # Copyright 2026 STARGA, Inc.
 """What one erase reads, counted (not timed).
 
-An erase reads every served corpus two times: once for the plan and once for
+An erase reads the served corpora two times: once for the plan and once for
 the late pass. When the plan reaches a derived block, one more read of the
 corpora that hold a planned id checks the tombstone writes before the source
-goes. A batch pays these reads one time for all its ids. A retire delete reads
-no corpus and no edge table.
+goes. So does a late pass that finds a new derived block, and the reply of a
+partial erase adds one read. A batch pays these reads one time for all its ids.
+A retire delete reads no corpus and no edge table.
 """
 
 from __future__ import annotations
@@ -54,6 +55,34 @@ def test_a_batch_of_three_ids_reads_the_corpora_three_times(ws: str, reads: dict
     _append(ws, "decisions/DECISIONS.md", _blk(LONE, "a third source"))
     _gate_delete(ws, (S, T, LONE))
     assert reads["corpus_copies"] == 3, reads
+
+
+def test_a_late_derived_block_adds_the_read_that_checks_its_tombstone(ws: str, reads: dict[str, int]) -> None:  # noqa: F811
+    from mind_mem.governance_gate import get_gate
+
+    with get_gate(ws).admit_delete(S, rationale="count the reads of a late pass that writes"):
+        _append(ws, "decisions/DECISIONS.md", _blk(LONE, "raced the scope", f"\nDerivedFrom: {S}"))
+    assert reads["corpus_copies"] == 4, reads
+
+
+def test_the_reply_of_a_partial_erase_adds_one_read(ws: str, reads: dict[str, int], monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    from mind_mem import http_transport
+    from mind_mem.block_store import MarkdownBlockStore
+
+    def fails(self: MarkdownBlockStore, block_id: str) -> bool:
+        raise OSError("the removal failed")
+
+    monkeypatch.setattr(MarkdownBlockStore, "delete_block", fails)
+    assert "erase_incomplete" in http_transport._handle_delete_memory(ws, S, actor="alice")[1]
+    assert reads["corpus_copies"] == 4, reads
+
+
+def test_the_document_gives_the_counts_of_this_file() -> None:
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parent.parent / "docs" / "GOVERNED_WRITES.md").read_text(encoding="utf-8")
+    cost = " ".join(text[text.index("**Cost.**") :].split("\n\n")[0].split())
+    assert "reads the served corpora two times" in cost and "three times when it reaches a derived block" in cost, cost
 
 
 def test_a_retire_delete_reads_no_corpus_and_no_edge_table(ws: str, reads: dict[str, int]) -> None:  # noqa: F811

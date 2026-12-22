@@ -27,7 +27,7 @@ import re as _re_mod
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from mind_mem.admission import admit_read, admit_read_one
+from mind_mem.admission import GovernanceBypassError, admit_read, admit_read_one
 from mind_mem.block_parser import BlockCorruptedError, get_active, parse_file
 from mind_mem.corpus_registry import CORPUS_DIRS, discover_corpus_files
 from mind_mem.mind_ffi import get_mind_dir
@@ -1487,6 +1487,7 @@ def compact(dry_run: bool = True, archive_days: int = 90, signal_days: int = 60,
         cleanup_snapshots,
         compact_signals,
     )
+    from mind_mem.erase_door import error_class
 
     actions: dict[str, list[str]] = {}
 
@@ -1494,28 +1495,28 @@ def compact(dry_run: bool = True, archive_days: int = 90, signal_days: int = 60,
         block_actions = archive_completed_blocks(ws, days=archive_days, dry_run=dry_run)
         actions["archived_blocks"] = block_actions
     except (OSError, ValueError) as exc:
-        actions["archived_blocks_error"] = [str(exc)]
+        actions["archived_blocks_error"] = [error_class(exc)]
         _log.warning("compact_archive_failed", error=str(exc))
 
     try:
         snap_actions = cleanup_snapshots(ws, days=snapshot_days, dry_run=dry_run)
         actions["cleaned_snapshots"] = snap_actions
     except (OSError, ValueError) as exc:
-        actions["cleaned_snapshots_error"] = [str(exc)]
+        actions["cleaned_snapshots_error"] = [error_class(exc)]
         _log.warning("compact_snapshots_failed", error=str(exc))
 
     try:
         signal_actions = compact_signals(ws, days=signal_days, dry_run=dry_run)
         actions["compacted_signals"] = signal_actions
-    except (OSError, ValueError) as exc:
-        actions["compacted_signals_error"] = [str(exc)]
+    except (OSError, ValueError, GovernanceBypassError) as exc:  # the sweep is a delete door: a refusal is told, not raised
+        actions["compacted_signals_error"] = [error_class(exc)]
         _log.warning("compact_signals_failed", error=str(exc))
 
     try:
         log_actions = cleanup_daily_logs(ws, days=180, dry_run=dry_run)
         actions["archived_logs"] = log_actions
     except (OSError, ValueError) as exc:
-        actions["archived_logs_error"] = [str(exc)]
+        actions["archived_logs_error"] = [error_class(exc)]
         _log.warning("compact_logs_failed", error=str(exc))
 
     total_actions = sum(len(v) for v in actions.values() if isinstance(v, list))

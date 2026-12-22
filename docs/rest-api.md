@@ -100,6 +100,12 @@ this table and that tuple disagree.
 A `{tail}` path is a prefix match: the remainder is passed to the handler
 (a block id for `/memories/`, `/federation/vclock/`).
 
+`DELETE /memories/{id}` answers 200 (erased), 404 (no such block, and no derived block left to
+withhold), 403 (refused before the first write, with the reason in `detail`) or 409. A 409 without
+`erase_incomplete` means that the record does not hold the `If-Match` digest: nothing was changed.
+A 409 with `erase_incomplete` (also from `POST /clear`) is a partial erase: its fields say what was
+done, and `error` says how to finish it. See [GOVERNED_WRITES.md](GOVERNED_WRITES.md).
+
 ---
 
 ## Endpoints

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, DOORS, SRC, TSK, chain_rows, corpus_bytes, make, mcp, rest, statuses
+from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, chain_rows, corpus_bytes, derived, make, mcp, refuse_write, rest, statuses
 
 from mind_mem import block_cas, http_transport
 from mind_mem.block_cas import StaleBlockError
@@ -63,13 +63,27 @@ def test_a_record_that_changed_since_the_door_read_it_changes_nothing(ws: str, m
     assert corpus_bytes(ws) == before
 
 
-def test_an_etag_for_a_block_that_is_not_there_is_refused(ws: str) -> None:
-    token = http_transport._IF_MATCH.set('"0123456789abcdef0123456789abcdef"')
-    try:
-        code, _body = rest(ws, "D-20260101-999")
-    finally:
-        http_transport._IF_MATCH.reset(token)
-    assert code == 409
+def test_the_same_call_with_its_etag_finishes_an_erase_whose_source_is_gone(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record that ``If-Match`` protects is gone after a partial erase, so the retry has nothing to compare."""
+    from mind_mem.storage import get_block_store
+
+    etag = block_cas.door_read(get_block_store(ws), SRC)
+    real = block_cas.delete_unchanged
+
+    def racing(store: Any, seen: Any) -> Any:
+        out = real(store, seen)
+        path = Path(ws, "decisions", "DECISIONS.md")
+        path.write_text(path.read_text(encoding="utf-8") + derived(LATE), encoding="utf-8")
+        refuse_write(monkeypatch, ws, LATE, times=1)
+        return out
+
+    monkeypatch.setattr(block_cas, "delete_unchanged", racing)
+    code, body = _if_match(ws, f'"{etag}"')
+    assert code == 409 and body["erase_incomplete"]["still_live"] == [LATE], body
+    monkeypatch.setattr(block_cas, "delete_unchanged", real)
+    code, body = _if_match(ws, f'"{etag}"')
+    assert code == 200 and body["tombstoned"] == [LATE], body
+    assert _if_match(ws, f'"{etag}"')[0] == 404, "nothing is left, and an absent block is still not found"
 
 
 def test_the_gate_compares_every_id_of_a_batch_before_the_first_row(ws: str) -> None:
