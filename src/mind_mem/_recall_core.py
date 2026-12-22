@@ -62,7 +62,7 @@ from ._recall_temporal import apply_temporal_filter, resolve_time_reference
 from ._recall_tokenization import tokenize
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_maturity import apply_min_maturity_filter as _apply_min_maturity_filter
-from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active, parse_file
+from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
@@ -83,6 +83,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .storage.corpus_files import start_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -167,8 +168,7 @@ def _indexed_hit_is_readable(
         if not isinstance(value, str) or not value.strip():
             return False
         # Backends use both slash spellings. Compare the canonical separator
-        # form, while refusing explicit empty/dot/traversal components rather
-        # than normalising a potentially ambiguous source claim.
+        # form, while refusing explicit empty/dot/traversal components rather than normalising a potentially ambiguous source claim.
         source = value.replace("\\", "/")
         if "\x00" in source or any(part in {"", ".", ".."} for part in source.split("/")):
             return False
@@ -183,8 +183,7 @@ def _indexed_hit_is_readable(
 
     # PostgreSQL file_path values are logical store identities. A local
     # Markdown tree may be absent or contain an unrelated symlink at the same
-    # name; consulting it would turn a valid DB row into a false denial (or
-    # make local bytes part of the DB ACL decision).
+    # name; consulting it would turn a valid DB row into a false denial (or make local bytes part of the DB ACL decision).
     if not check_realpath:
         return True
 
@@ -1467,6 +1466,7 @@ def recall(
             fixed number of ranked hits.  ``None`` (default) skips the
             whole path — output is unchanged, byte for byte.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read or index open
     _validate_recall_agent_id(agent_id)
 
     # THE clock boundary. Resolved once, before any ranking work, and threaded
@@ -1931,7 +1931,7 @@ def recall(
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             _log.debug("corpus_parse_failed", file=rel_path, error=str(e))
             continue
@@ -1973,7 +1973,7 @@ def recall(
             if not os.path.isfile(candidate_real):
                 continue
             try:
-                blocks = parse_file(candidate_real)
+                blocks = read(candidate_real)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -2016,7 +2016,7 @@ def recall(
             if not ns_manager.can_read(ns_path):
                 continue
             try:
-                blocks = parse_file(safe_path)
+                blocks = read(safe_path)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -3331,138 +3331,138 @@ def main():
     from ._recall_workspace import resolve_workspace
 
     workspace = resolve_workspace(args.workspace)
+    from .storage.corpus_files import cli_door
 
-    # The CLI is a door: what it prints is served to whoever ran it, so it owes
-    # the same proof every other door owes. Two things follow.
-    #
-    # The scope is claimed for the whole retrieval below because the sqlite
-    # branch can fall back into the serving entry from underneath (a missing
-    # FTS database sends ``query_index`` there), and a fallback leg is not a
-    # serve — recording it would put a candidate set nobody was handed into the
-    # ledger the outcome join reads.
-    #
-    # The record is then derived ONCE, after the branch, over whichever
-    # backend actually answered. Deriving it inside a branch would leave the
-    # other two backends serving unrecorded, which is precisely the shape of
-    # the defect this closes. Imported here rather than at module scope: the
-    # serving entry re-exports this module, and the write-side ledger it
-    # reaches must stay out of the scoring path's import closure
-    # (``tests/test_recall_attestation_v2.py`` fails the build on that edge).
-    from .recall import attest_and_record, capture_policy_snapshot, serving_scope
-    from .request_context import RequestContext, bind_request_context
+    with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        # The CLI is a door: what it prints is served to whoever ran it, so it owes the same proof every other door owes.
+        # The scope is claimed for the whole retrieval below because the sqlite
+        # branch can fall back into the serving entry from underneath (a missing
+        # FTS database sends ``query_index`` there), and a fallback leg is not a
+        # serve — recording it would put a candidate set nobody was handed into the
+        # ledger the outcome join reads.
+        #
+        # The record is then derived ONCE, after the branch, over whichever
+        # backend actually answered. Deriving it inside a branch would leave the
+        # other two backends serving unrecorded, which is precisely the shape of
+        # the defect this closes. Imported here rather than at module scope: the
+        # serving entry re-exports this module, and the write-side ledger it
+        # reaches must stay out of the scoring path's import closure
+        # (``tests/test_recall_attestation_v2.py`` fails the build on that edge).
+        from .recall import attest_and_record, capture_policy_snapshot, serving_scope
+        from .request_context import RequestContext, bind_request_context
 
-    _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
-    _request_context = RequestContext(
-        workspace=workspace,
-        config=_snap_config if isinstance(_snap_config, dict) else {},
-        config_hash=_snap_hash,
-        index_anchor=_snap_anchor,
-    )
+        _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
+        _request_context = RequestContext(
+            workspace=workspace,
+            config=_snap_config if isinstance(_snap_config, dict) else {},
+            config_hash=_snap_hash,
+            index_anchor=_snap_anchor,
+        )
 
-    with bind_request_context(_request_context), serving_scope():
-        # Resolve backend: CLI flag > config > default scan
-        backend = args.backend
-        if backend == "auto":
-            cfg_backend = _load_backend(workspace)
-            if cfg_backend == "sqlite":
-                backend = "sqlite"
-            elif cfg_backend is not None and isinstance(cfg_backend, RecallBackend):
-                # Vector or other custom backend
-                try:
-                    results = cfg_backend.search(workspace, args.query, args.limit, args.active_only)
-                except (OSError, ValueError, TypeError) as e:
-                    print(f"recall: backend error ({e}), falling back to scan", file=sys.stderr)
-                    backend = "scan"
+        with bind_request_context(_request_context), serving_scope():
+            # Resolve backend: CLI flag > config > default scan
+            backend = args.backend
+            if backend == "auto":
+                cfg_backend = _load_backend(workspace)
+                if cfg_backend == "sqlite":
+                    backend = "sqlite"
+                elif cfg_backend is not None and isinstance(cfg_backend, RecallBackend):
+                    # Vector or other custom backend
+                    try:
+                        results = cfg_backend.search(workspace, args.query, args.limit, args.active_only)
+                    except (OSError, ValueError, TypeError) as e:
+                        print(f"recall: backend error ({e}), falling back to scan", file=sys.stderr)
+                        backend = "scan"
+                    else:
+                        backend = None  # already have results
                 else:
-                    backend = None  # already have results
-            else:
-                backend = "scan"
+                    backend = "scan"
 
-        if backend == "sqlite":
-            from .sqlite_index import query_index
+            if backend == "sqlite":
+                from .sqlite_index import query_index
 
-            results = query_index(
-                workspace,
-                args.query,
-                limit=args.limit,
-                active_only=args.active_only,
-                graph_boost=args.graph,
-                retrieve_wide_k=args.retrieve_wide_k,
-                rerank=not args.no_rerank,
-                rerank_debug=args.rerank_debug,
-            )
-        elif backend == "scan":
-            results = recall(
-                workspace,
-                args.query,
-                args.limit,
-                args.active_only,
-                args.graph,
-                retrieve_wide_k=args.retrieve_wide_k,
-                rerank=not args.no_rerank,
-                rerank_debug=args.rerank_debug,
-            )
-
-    # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
-    from .mcp.infra.constants import MCP_SCHEMA_VERSION
-    from .prefetch import anticipation_generation_identity
-
-    _snap_generation = anticipation_generation_identity(_snap_config, str(MCP_SCHEMA_VERSION)) if _snap_config is not None else None
-    attest_and_record(
-        workspace,
-        args.query,
-        results,
-        # ``scan`` and ``sqlite`` are the lexical engines — neither runs a dense
-        # leg — so reporting the config's vector flags for them would mark a leg
-        # degraded that this run never requested. A configured custom backend
-        # (the vector one) is the case where those flags ARE the run's own.
-        backend="bm25" if backend in ("scan", "sqlite") else "auto",
-        config=_snap_config,
-        config_hash=_snap_hash,
-        index_anchor=_snap_anchor,
-        # Derived from the captured config, like every other door that holds a snapshot. This site
-        # used to pass the NOT_BOUND literal while ALSO passing config_hash above, which is the
-        # incoherence an independent control caught on the axis door: a recorded row carrying a
-        # bound hash beside an unbound generation. NOT_BOUND stays correct only for a door that
-        # captures nothing. ``None`` means "not derivable for this config" and the recorder turns it
-        # into an explicit unproven reference rather than a silent v1 downgrade.
-        generation=_snap_generation,
-    )
-
-    if args.json:
-        print(json.dumps(results, indent=2))
-    else:
-        if not results:
-            # Distinguish "0 because wrong/empty/missing store" from a genuine
-            # "0 of N matched" by probing the RESOLVED workspace's block count.
-            # A populated store with a real miss keeps the quiet stdout line;
-            # an empty/unconfigured store warns LOUDLY to stderr (path + fix).
-            from ._recall_workspace import empty_workspace_warning, probe_block_count
-
-            health = probe_block_count(workspace)
-            if health.probe_error is not None:
-                print(
-                    f"recall: note — could not verify workspace block count ({health.probe_error})",
-                    file=sys.stderr,
+                results = query_index(
+                    workspace,
+                    args.query,
+                    limit=args.limit,
+                    active_only=args.active_only,
+                    graph_boost=args.graph,
+                    retrieve_wide_k=args.retrieve_wide_k,
+                    rerank=not args.no_rerank,
+                    rerank_debug=args.rerank_debug,
                 )
-            elif health.is_empty_or_unbuilt:
-                print(empty_workspace_warning(health), file=sys.stderr)
-            print("No results found.")
+            elif backend == "scan":
+                results = recall(
+                    workspace,
+                    args.query,
+                    args.limit,
+                    args.active_only,
+                    args.graph,
+                    retrieve_wide_k=args.retrieve_wide_k,
+                    rerank=not args.no_rerank,
+                    rerank_debug=args.rerank_debug,
+                )
+
+        # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
+        from .mcp.infra.constants import MCP_SCHEMA_VERSION
+        from .prefetch import anticipation_generation_identity
+
+        _snap_generation = anticipation_generation_identity(_snap_config, str(MCP_SCHEMA_VERSION)) if _snap_config is not None else None
+        attest_and_record(
+            workspace,
+            args.query,
+            results,
+            # ``scan`` and ``sqlite`` are the lexical engines — neither runs a dense
+            # leg — so reporting the config's vector flags for them would mark a leg
+            # degraded that this run never requested. A configured custom backend
+            # (the vector one) is the case where those flags ARE the run's own.
+            backend="bm25" if backend in ("scan", "sqlite") else "auto",
+            config=_snap_config,
+            config_hash=_snap_hash,
+            index_anchor=_snap_anchor,
+            # Derived from the captured config, like every other door that holds a snapshot. This site
+            # used to pass the NOT_BOUND literal while ALSO passing config_hash above, which is the
+            # incoherence an independent control caught on the axis door: a recorded row carrying a
+            # bound hash beside an unbound generation. NOT_BOUND stays correct only for a door that
+            # captures nothing. ``None`` means "not derivable for this config" and the recorder turns it
+            # into an explicit unproven reference rather than a silent v1 downgrade.
+            generation=_snap_generation,
+        )
+
+        if args.json:
+            print(json.dumps(results, indent=2))
         else:
-            for r in results:
-                graph_tag = " [graph]" if r.get("via_graph") else ""
-                rerank_tag = ""
-                if args.rerank_debug and "_rerank_features" in r:
-                    feats = r["_rerank_features"]
-                    rerank_tag = (
-                        f" [rerank: ent={feats['entity_overlap']:.2f}"
-                        f" time={feats['time_overlap']:.2f}"
-                        f" bi={feats['bigram_bonus']:.2f}"
-                        f" rec={feats['recency_bonus']:.2f}"
-                        f" spk={feats['speaker_bonus']:.2f}]"
+            if not results:
+                # Distinguish "0 because wrong/empty/missing store" from a genuine
+                # "0 of N matched" by probing the RESOLVED workspace's block count.
+                # A populated store with a real miss keeps the quiet stdout line;
+                # an empty/unconfigured store warns LOUDLY to stderr (path + fix).
+                from ._recall_workspace import empty_workspace_warning, probe_block_count
+
+                health = probe_block_count(workspace)
+                if health.probe_error is not None:
+                    print(
+                        f"recall: note — could not verify workspace block count ({health.probe_error})",
+                        file=sys.stderr,
                     )
-                print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}{rerank_tag}")
-                print(f"        {r['file']}:{r['line']}")
+                elif health.is_empty_or_unbuilt:
+                    print(empty_workspace_warning(health), file=sys.stderr)
+                print("No results found.")
+            else:
+                for r in results:
+                    graph_tag = " [graph]" if r.get("via_graph") else ""
+                    rerank_tag = ""
+                    if args.rerank_debug and "_rerank_features" in r:
+                        feats = r["_rerank_features"]
+                        rerank_tag = (
+                            f" [rerank: ent={feats['entity_overlap']:.2f}"
+                            f" time={feats['time_overlap']:.2f}"
+                            f" bi={feats['bigram_bonus']:.2f}"
+                            f" rec={feats['recency_bonus']:.2f}"
+                            f" spk={feats['speaker_bonus']:.2f}]"
+                        )
+                    print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}{rerank_tag}")
+                    print(f"        {r['file']}:{r['line']}")
 
 
 if __name__ == "__main__":

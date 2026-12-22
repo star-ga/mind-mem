@@ -21,6 +21,7 @@ import contextvars
 import json
 import os
 from collections.abc import Iterator
+from typing import Any
 
 from mind_mem.observability import get_logger
 
@@ -102,9 +103,83 @@ def _check_workspace(ws: str) -> str | None:
         decisions_dir = os.path.join(ws, "decisions")
         if not os.path.isdir(decisions_dir):
             return json.dumps({"error": ("Workspace is missing the 'decisions/' directory. Run: mind-mem-init <path>")})
-        return None
+        return None  # the encrypted start is the door of every tool (see _door_refusal), before the tool body
 
     return _check_store_backend(ws, backend)
+
+
+#: Tools that answer without the store on a failed start: the key tools, which check their own passphrase.
+NO_STORE_TOOLS: frozenset[str] = frozenset({"encrypt_file", "decrypt_file"})
+
+
+#: The parameter names of a tool argument that names a folder (a repository, a model or a vault): a root of the door.
+ROOT_PARAMS: frozenset[str] = frozenset({"repo", "path", "vault_root"})
+
+#: Tools with a folder argument whose body also serves the server's workspace (``vault_sync``: its graph for the links).
+SERVER_WORKSPACE_TOOLS: frozenset[str] = frozenset({"vault_sync"})
+
+
+def root_arguments(signature: Any, args: tuple, kwargs: dict) -> list[str]:
+    """The values of the tool's folder arguments (see :data:`ROOT_PARAMS`), bound by the tool's signature."""
+    try:
+        named = signature.bind_partial(*args, **kwargs).arguments if signature is not None else kwargs
+    except TypeError:
+        named = kwargs  # the call does not bind: the body raises before any read
+    # each name of ROOT_PARAMS, read by name: no other argument of the call (a field of a REST body) reaches a path
+    values = (
+        named["repo"] if "repo" in named else None,
+        named["path"] if "path" in named else None,
+        named["vault_root"] if "vault_root" in named else None,
+    )
+    return [v for v in values if isinstance(v, str) and v.strip()]
+
+
+def _door_refusal(tool_name: str, roots: list[str] | tuple[str, ...] = ()) -> str | None:
+    """The door start of every MCP tool, before its body: the refusal body on a failed start, else None.
+
+    The roots are the workspace that holds each folder argument (*roots*). The server's workspace is a root
+    only when the call names no folder, or when the tool's body serves it too (:data:`SERVER_WORKSPACE_TOOLS`).
+    """
+    if tool_name in NO_STORE_TOOLS:
+        return None
+    from ...storage.corpus_files import is_workspace, store_root
+
+    named = [p.strip() for p in roots if p.strip()]
+    ws = _workspace()
+    served = [os.path.realpath(ws)] if (not named or tool_name in SERVER_WORKSPACE_TOOLS) and is_workspace(ws) else []
+    served += [r for r in (store_root(p) for p in named) if r is not None and r not in served]
+    for root in served:
+        if (refused := _check_encrypted_start(root)) is not None:
+            return refused  # a malformed section or an unknown backend refuses too
+    return None
+
+
+def _check_encrypted_start(ws: str) -> str | None:
+    """Start the store when encryption is selected (the passphrase, or the ``encrypted`` backend).
+
+    A failed start is the tool's answer, before the tool opens a corpus file:
+    the refusal body names the cause as a code and the workspace's base name,
+    never the passphrase, the path or the error text (the log keeps those). The
+    backend comes from the one check of the seam (one config read), so a malformed
+    ``block_store`` section or an unknown backend refuses here. With a well-formed
+    plain config and no passphrase this reads the config and one variable and returns.
+    """
+    from ...block_store import BlockStoreError
+    from ...storage.corpus_files import encryption_selected, is_refusal, start_backend
+    from ...storage.refusal import refusal_body
+
+    try:
+        backend = start_backend(ws)
+        if backend == "postgres" or not encryption_selected(backend):
+            return None
+        from ...storage import corpus_store
+
+        corpus_store(ws)
+    except BlockStoreError as exc:
+        if not is_refusal(exc):
+            raise
+        return json.dumps(refusal_body(exc))
+    return None
 
 
 # Backends whose blocks of record live on the local Markdown corpus, so a

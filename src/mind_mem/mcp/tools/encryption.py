@@ -102,9 +102,10 @@ def _append_decrypt_audit(ws: str, path: str, *, mode: str) -> None:
 
 
 def _encryption_passphrase() -> str | None:
-    """Fetch the at-rest encryption passphrase from env. None = disabled."""
-    raw = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    return raw or None
+    """The at-rest passphrase, through the one read every store reader uses. None = disabled."""
+    from mind_mem.block_store_encrypted import _passphrase
+
+    return _passphrase()
 
 
 def _safe_vault_path(ws: str, candidate: str) -> str:

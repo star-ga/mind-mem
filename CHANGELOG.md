@@ -145,6 +145,119 @@ All notable changes to MIND-Mem are documented in this file.
   base version (`11.0.19-v3shape.1`); it declared 11.0.3, inside the ranges of
   GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4. semver moves to 6.3.2 and 7.8.6
   (GHSA-rfgr-cjwv-66j6). `npm audit` reports 0; lint, typecheck and build pass.
+- A failed start of the encrypted store now refuses and never opens the plain
+  store. Before, `block_store_encrypted.get_block_store` caught every start
+  error and returned a plain `MarkdownBlockStore`, and `apply_engine._store_for`
+  turned every factory error into a plain store with no log. On a sealed
+  workspace that store read ciphertext as text and wrote plaintext. Now each
+  start failure (a passphrase under 8 characters, a damaged salt file, a key
+  directory that cannot be written, the `encrypted` backend with no passphrase)
+  raises `BlockStoreError` that names the cause (with its exception type) and
+  the workspace; the passphrase is kept out of the message and the log.
+  `MIND_MEM_ENCRYPTION_PASSPHRASE` set on its own now selects the encrypted
+  store in `storage.get_block_store` too, as the `encrypted` backend does: on a
+  workspace that was never sealed, that store reads and writes plaintext as
+  before, and it creates the key folder. With no passphrase and no `encrypted`
+  backend the plain store opens as before. The corpus reader starts the store
+  before it reads any corpus file, also when no ciphertext is on disk yet; the
+  `encrypted` backend with no passphrase gave `ValueError` there, or read the
+  plaintext corpus, before. The apply engine, the `approve_apply` tool and the
+  `get_block` tool and route start the store before any check reads a corpus
+  file, so a refused start reads and writes no corpus file. Every reader takes
+  the passphrase through one function, with the same strip of spaces at its ends.
+- The corpus readers that built the plain `MarkdownBlockStore` themselves (signal
+  compaction, relation-signal approval, `mm migrate-store`, `mm inspect`, the
+  graph, knowledge-graph and entity legs of hybrid recall, always-injected
+  namespaces, and the review excerpt and preview) now take their store from
+  `storage.corpus_store`, the branch of `storage.get_block_store`. On a failed
+  encrypted start each one refuses before it opens a corpus file; before, they
+  read ciphertext as text, and compaction wrote `SIGNALS.md` back in plaintext.
+  A namespace folder and the review sandbox use the keys of the workspace root
+  and make no key folder of their own. The broad handlers on these paths pass
+  the refusal on, and do not turn it into an empty result or a note. On the
+  `postgres` backend these readers read the local files as before.
+- The entries that read the corpus start the store first: the MCP workspace
+  check (so every tool that calls it), `governance_health_bench`,
+  `reject_proposal`, `compiled_truth_add_evidence`, `verify_chain`, the serving
+  `recall`, the dream cycle, `mind-mem-scan`, `mind-mem-compact`,
+  `mind-mem-validate`, `mind-mem-resolve`, the recall, category, contradiction
+  and entity-ingest command lines. On a failed start each one gives the
+  refusal with its cause and writes no report, derived file or state file.
+- Every reader of a corpus file in the package now takes its reader from a
+  started store: `storage.corpus_files.start_reader` for a walk whose blocks go
+  to a derived file or a report, or the decrypting reader of the store. So a
+  failed encrypted start refuses before any corpus file is opened on every
+  entry: each MCP tool (also `propose_update`, `staged_change` and
+  `propose_slot_update` with a rationale or a declared closed slot, which read
+  `SIGNALS.md` and the staged proposals first before), each REST and HTTP route,
+  every `mm` verb that serves a workspace (`mm anchor` read the corpus before),
+  and `python -m mind_mem.sqlite_index` (`build` copied a plaintext corpus into
+  the index before). An index or vector builder refuses before it makes or
+  changes its file. A walk into a derived file still gets no block from a
+  sealed file, so no text of a sealed file reaches a derived file in the clear.
+  `category_distiller` lost its fallback reader, which reported an empty corpus.
+  `apply_engine.rewind_snapshot` starts the store before it reads the
+  snapshot's `MANIFEST.json` or a copy in the snapshot.
+- A network door (any REST route too) answers a refusal with status 500 and exactly the body
+  `{"error": "encrypted store cannot start", "code": "encrypted_store_refused",
+  "cause": "<cause>", "workspace": "<base name>"}`, never the path, the error
+  text or the passphrase. The cause is one of `passphrase_missing`,
+  `passphrase_too_short`, `salt_damaged`, `key_dir_unwritable`, `start_failed`
+  and `decrypt_failed`. The MCP tools give the same body, and `GET /status` of
+  the HTTP transport answers `ok: false` with it. A command line prints
+  `ERROR:`, the full message, the cause and the workspace on stderr and exits 1.
+- A command line starts the store of each folder it serves: each folder
+  argument (`--workspace`, a workspace or vault path), or `MIND_MEM_WORKSPACE`
+  or the current folder only when the command names no folder. So an `mm` verb
+  that names a workspace writes no key folder into the current folder, and a
+  damaged salt there does not refuse it. A folder inside a workspace
+  (`mm vault scan <workspace>/decisions`) starts that workspace, also when the
+  workspace has no `mind-mem.json` (a folder with a corpus folder is a
+  workspace). A refusal prints nothing on stdout before it. Before, the door
+  started only the variable or the current folder, so `mm vault scan <workspace>`
+  run from another folder read and printed the corpus on a failed start. A
+  refusal at any depth of a command is the one `ERROR:` line and exit status 1,
+  never a traceback (`mind-mem-chat` gave a traceback before).
+  `mind-mem-baseline`, `python -m mind_mem.compiled_truth` and
+  `python -m mind_mem.apply_engine` now refuse a failed start too.
+- `mm inbox-watch`, `mm daemon` and `mm ingest-serve` start the store first, in
+  the one-shot form (`--once`, `--replay-only`) and as a running process. `mm install`
+  and `mm install-all`, which can write a client file such as `AGENTS.md` into
+  the workspace, do so too. A failed start is the one `ERROR:` line and exit
+  status 1, and every pending drop stays in the inbox. Before,
+  `mm inbox-watch --once` moved each drop into `_failed/`, and `mm daemon --once`
+  printed the failure of its task on stdout. A store that refuses later, while
+  the inbox is watched, leaves the drops in place, and the next pass tries them again.
+- `apply_engine.rollback` called directly starts the store before it takes the
+  apply lock, so a failed start raises its cause. Before, in a workspace folder
+  that cannot be written, it answered that an apply holds the lock.
+- An MCP tool starts the store of each folder argument (`repo`, `path`,
+  `vault_root`), read by its name: no other argument of a call, such as a field
+  of a REST body, reaches a path check. It starts the server's workspace only when the call names no
+  folder or the tool also reads that workspace (`vault_sync`), so a damaged
+  salt there does not refuse a call on a good folder. The MCP resources give
+  the refusal body; before, a
+  resource answered with the workspace path and the error text. A
+  `block_store.backend` name that the factory does not know (`"Encrypted"`, a
+  misspelling), and a `block_store` section that is not an object
+  (`"block_store": "encrypted"`), now refuse with the cause `start_failed` in
+  every corpus reader, at every network door and at every command line, with
+  or without a passphrase; before, those readers read the corpus in plain.
+  `postgres` keeps the plain store of the local files.
+- `block_store_encrypted.get_block_store` now starts by the same path as
+  `storage.corpus_store`: it reads the backend of the workspace config, so the
+  `encrypted` backend with no passphrase refuses with the cause
+  `passphrase_missing`; before, it returned the plain `MarkdownBlockStore`.
+- With encryption selected, a call derives the key one time or more (600,000
+  rounds of PBKDF2-HMAC-SHA256 each). On the test workspace of the suite
+  (`tests/_f6_sites.py`) the measured ceilings are 5 for an MCP `recall`, 5
+  for one governed apply (`approve_apply`), 3 for one index build
+  (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`; a workspace
+  with other folders or namespaces can count another number. With no
+  passphrase and no `encrypted` backend no call derives a key.
+- A key folder (`.mind-mem-keys/`) that a test run wrote into the repo root
+  left the tree, and `.gitignore` now covers it. The test session fails when a
+  run leaves a key folder in the repo root.
 - The block parser reads a `Key: value` line with patterns that try one split
   between the white space and the value, not every split. The parsed values are
   the same (`tests/test_block_parser_value_space.py`).

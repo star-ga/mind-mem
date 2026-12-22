@@ -29,6 +29,7 @@ from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .path_redact import public_cause
 from .recompaction import RecompactionConfig
+from .storage import corpus_store
 
 _log = get_logger("dream_cycle")
 
@@ -73,8 +74,7 @@ def _is_markdown_backend(workspace: str) -> bool:
     source of truth for the same backend classification.
     """
     # Lazy import: avoids an import cycle (storage -> block_store -> ...) at
-    # module-import time and matches the lazy ``from .storage import``
-    # convention used elsewhere in the package.
+    # module-import time and matches the lazy ``from .storage import`` convention used elsewhere in the package.
     from .storage import _MARKDOWN_BACKENDS, _backend_name
 
     return _backend_name(workspace) in _MARKDOWN_BACKENDS
@@ -176,8 +176,7 @@ class DreamCycleReport:
     stale_blocks: tuple[StaleBlock, ...] = ()
     consolidation_candidates: tuple[ConsolidationCandidate, ...] = ()
     # Proposal-only H1 sleep pass.  The payloads carry source digests and are
-    # deliberately excluded from ``total_findings``: a proposed rewrite is a
-    # review action, not a detected defect.
+    # deliberately excluded from ``total_findings``: a proposed rewrite is a review action, not a detected defect.
     recompaction_proposals: tuple[dict[str, Any], ...] = ()
     repair_actions: tuple = ()  # tuple[RepairAction, ...]
     errors: tuple[str, ...] = ()
@@ -377,6 +376,7 @@ def _load_tracked_slugs(workspace: str) -> set[str]:
     derived from the active block IDs via
     :func:`mind_mem.storage.iter_active_blocks`.
     """
+    corpus_store(workspace)  # the store starts first: a failed encrypted start refuses before any read
     tracked: set[str] = set()
 
     if not _is_markdown_backend(workspace):
@@ -530,6 +530,7 @@ def _collect_defined_ids(workspace: str) -> set[str]:
     non-Markdown backend (e.g. Postgres) the defined IDs are the active block
     IDs in the store, read via :func:`mind_mem.storage.iter_active_blocks`.
     """
+    corpus_store(workspace)  # the store starts first: a failed encrypted start refuses before any read
     if not _is_markdown_backend(workspace):
         from .storage import iter_active_blocks
 
@@ -564,8 +565,7 @@ def _pass_citation_repair_store(workspace: str, defined_ids: set[str]) -> list[B
         for line_num, line in enumerate(text.split("\n"), start=1):
             for m in _BLOCK_ID_RE.finditer(line):
                 cited_id = m.group(1)
-                # A block referencing its own ID is a definition, not a
-                # dangling citation.
+                # A block referencing its own ID is a definition, not a dangling citation.
                 if cited_id == bid or cited_id in defined_ids:
                     continue
                 broken.append(
@@ -586,8 +586,7 @@ def pass_citation_repair(workspace: str) -> list[BrokenCitation]:
     """Find broken internal references (IDs citing nonexistent blocks)."""
     defined_ids = _collect_defined_ids(workspace)
 
-    # Backend-aware (audit bug 11): on a non-Markdown store the corpus files
-    # are empty templates, so scan the store's active blocks instead.
+    # Backend-aware (audit bug 11): on a non-Markdown store the corpus files are empty templates, so scan the store's active blocks instead.
     if not _is_markdown_backend(workspace):
         return _pass_citation_repair_store(workspace, defined_ids)
 
@@ -707,11 +706,12 @@ def pass_stale_detection(
     """Find blocks not updated in >stale_days (file mtime + embedded date)."""
     from .content_lifecycle import workspace_policy
 
+    corpus_store(workspace)  # the store starts first: a failed encrypted start refuses before any read
+
     content_policy = workspace_policy(workspace)
     if content_policy is not None:
         return _pass_content_stale_detection(workspace, content_policy, stale_days, as_of=as_of)
-    # Backend-aware (audit bug 11): a non-Markdown store has no file mtime, so
-    # age blocks by their last-modified/embedded date instead.
+    # Backend-aware (audit bug 11): a non-Markdown store has no file mtime, so age blocks by their last-modified/embedded date instead.
     if not _is_markdown_backend(workspace):
         return _pass_stale_detection_store(workspace, stale_days)
 
@@ -989,8 +989,7 @@ def _format_report_markdown(report: DreamCycleReport) -> str:
         lines.append("No consolidation candidates found.")
     lines.append("")
 
-    # Optional H1 sleep proposals. They are intentionally described as
-    # proposals rather than findings or verified summaries.
+    # Optional H1 sleep proposals. They are intentionally described as proposals rather than findings or verified summaries.
     if report.recompaction_proposals:
         lines += ["## H1: Recompaction Proposals", ""]
         for proposal in report.recompaction_proposals:
@@ -1080,8 +1079,7 @@ def _assert_entity_prefixes_route() -> None:
         raise RuntimeError(f"entity types {missing_group} have no _ENTITY_PREFIX_MAP row; the dream cycle could not write their blocks")
     unroutable = sorted(p for p in _ENTITY_PREFIX_MAP.values() if p not in BLOCK_PREFIX_MAP)
     if unroutable:  # pragma: no cover - import-time invariant
-        # NOT an ``assert``: ``python -O`` strips those, and an invariant
-        # that disappears under an optimisation flag is not an invariant.
+        # NOT an ``assert``: ``python -O`` strips those, and an invariant that disappears under an optimisation flag is not an invariant.
         raise RuntimeError(
             f"entity prefixes {unroutable} are not in corpus_registry.CORPUS_TABLE; write_block would refuse every block they name"
         )
@@ -1395,15 +1393,13 @@ def run_dream_cycle(
 ) -> DreamCycleReport:
     """Run all 5 enrichment passes. Errors in one pass do not block others.
 
-    *instant* is the report's wall-clock stamp, the seam this module shares
-    with :mod:`mind_mem.scoring_instant`: one instant resolved at the
-    boundary and threaded through, never read again inside. Omit it and
-    exactly one clock read happens, here, before any pass runs. Supply it
-    and the summary is a pure function of (workspace, instant) — which is
-    what lets two runs be compared byte for byte instead of only outside
-    the two lines that carry the stamp.
+    *instant* is the report's wall-clock stamp (see :mod:`mind_mem.scoring_instant`):
+    omitted, exactly one clock read happens here, before any pass; supplied, the
+    summary is a pure function of (workspace, instant), comparable byte for byte.
+    The store starts first, so a failed encrypted start raises ``BlockStoreError``.
     """
     ws = os.path.abspath(workspace)
+    corpus_store(ws)  # before any pass: a failed encrypted start refuses with no corpus file opened
     timestamp = (instant if instant is not None else _read_report_instant()).strftime("%Y-%m-%dT%H:%M:%S")
     errors: list[str] = []
 
@@ -1606,58 +1602,61 @@ def main() -> None:
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
-    print(f"mind-mem dream cycle: {ws}")
-    if args.dry_run:
-        print("  (dry-run mode)")
-    print()
+    from .storage.corpus_files import cli_door
 
-    if args.single_pass:
-        dispatch: dict[str, Callable[[], list[Any]]] = {
-            "entity_discovery": lambda: pass_entity_discovery(ws, lookback_days=args.lookback_days),
-            "citation_repair": lambda: pass_citation_repair(ws),
-            "stale_detection": lambda: pass_stale_detection(ws, stale_days=args.stale_days),
-            "consolidation": lambda: pass_consolidation(
-                ws,
-                lookback_days=args.consolidation_lookback,
-                min_occurrences=args.min_occurrences,
-            ),
-        }
-        results = dispatch[args.single_pass]()
-        print(f"{args.single_pass}: {len(results)} result(s)")
-        for r in results:
-            print(f"  {r}")
-        return
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        print(f"mind-mem dream cycle: {ws}")
+        if args.dry_run:
+            print("  (dry-run mode)")
+        print()
 
-    report = run_dream_cycle(
-        ws,
-        dry_run=args.dry_run,
-        auto_repair=args.auto_repair,
-        lookback_days=args.lookback_days,
-        stale_days=args.stale_days,
-        consolidation_lookback=args.consolidation_lookback,
-        min_occurrences=args.min_occurrences,
-        recompact_ids=args.recompact,
-        recompact_stage=args.recompact_stage,
-    )
-    labels = [
-        ("Entity Discovery", len(report.entity_proposals)),
-        ("Citation Repair", len(report.broken_citations)),
-        ("Stale Detection", len(report.stale_blocks)),
-        ("Consolidation", len(report.consolidation_candidates)),
-    ]
-    for label, count in labels:
-        print(f"  {label}: {count}")
-    if report.repair_actions:
-        print(f"  Auto-Repairs: {len(report.repair_actions)}")
-        for action in report.repair_actions:
-            print(f"    [{action.action_type}] {action.target}: {action.detail}")
-    if report.recompaction_proposals:
-        print(f"  Recompaction proposals: {len(report.recompaction_proposals)} (review required; never auto-applied)")
-    print(f"  Summary: {'written' if not args.dry_run else 'dry-run'}")
-    print(f"\nTotal findings: {report.total_findings}")
-    if report.errors:
-        for err in report.errors:
-            print(f"  ERROR: {err}")
+        if args.single_pass:
+            dispatch: dict[str, Callable[[], list[Any]]] = {
+                "entity_discovery": lambda: pass_entity_discovery(ws, lookback_days=args.lookback_days),
+                "citation_repair": lambda: pass_citation_repair(ws),
+                "stale_detection": lambda: pass_stale_detection(ws, stale_days=args.stale_days),
+                "consolidation": lambda: pass_consolidation(
+                    ws,
+                    lookback_days=args.consolidation_lookback,
+                    min_occurrences=args.min_occurrences,
+                ),
+            }
+            results = dispatch[args.single_pass]()
+            print(f"{args.single_pass}: {len(results)} result(s)")
+            for r in results:
+                print(f"  {r}")
+            return
+
+        report = run_dream_cycle(
+            ws,
+            dry_run=args.dry_run,
+            auto_repair=args.auto_repair,
+            lookback_days=args.lookback_days,
+            stale_days=args.stale_days,
+            consolidation_lookback=args.consolidation_lookback,
+            min_occurrences=args.min_occurrences,
+            recompact_ids=args.recompact,
+            recompact_stage=args.recompact_stage,
+        )
+        labels = [
+            ("Entity Discovery", len(report.entity_proposals)),
+            ("Citation Repair", len(report.broken_citations)),
+            ("Stale Detection", len(report.stale_blocks)),
+            ("Consolidation", len(report.consolidation_candidates)),
+        ]
+        for label, count in labels:
+            print(f"  {label}: {count}")
+        if report.repair_actions:
+            print(f"  Auto-Repairs: {len(report.repair_actions)}")
+            for action in report.repair_actions:
+                print(f"    [{action.action_type}] {action.target}: {action.detail}")
+        if report.recompaction_proposals:
+            print(f"  Recompaction proposals: {len(report.recompaction_proposals)} (review required; never auto-applied)")
+        print(f"  Summary: {'written' if not args.dry_run else 'dry-run'}")
+        print(f"\nTotal findings: {report.total_findings}")
+        if report.errors:
+            for err in report.errors:
+                print(f"  ERROR: {err}")
 
 
 if __name__ == "__main__":

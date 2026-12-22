@@ -25,10 +25,11 @@ import json
 import os
 import re as _re_mod
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from mind_mem.admission import AdmissionReceipt, admit_read, admit_read_one
-from mind_mem.block_parser import BlockCorruptedError, get_active, parse_file
+from mind_mem.block_parser import BlockCorruptedError, get_active
 from mind_mem.corpus_registry import CORPUS_DIRS, discover_corpus_files
 from mind_mem.mind_ffi import get_mind_dir
 from mind_mem.mind_ffi import is_available as mind_kernel_available
@@ -37,6 +38,7 @@ from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
 from mind_mem.path_redact import public_cause, redacted_cause
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
+from mind_mem.storage.corpus_files import pass_refusal, start_reader
 
 from ..infra.config import _load_config, _load_extra_categories
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -93,10 +95,8 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
         try:
             from mind_mem.v4.hnsw_kind_index import backend_status
 
-            # ``backend_status`` opens (and therefore CREATES) index.db to
-            # probe for the sqlite-vec extension. A stats call must not be the
-            # thing that brings a store into existence, so an unbuilt
-            # workspace is reported as unbuilt instead of being built.
+            # ``backend_status`` opens (and therefore CREATES) index.db to probe for the sqlite-vec extension. A stats call must not be the
+            # thing that brings a store into existence, so an unbuilt workspace is reported as unbuilt instead of being built.
             if os.path.isfile(os.path.join(ws, "index.db")):
                 out["hnsw_kind_index"] = backend_status(ws)
             else:
@@ -107,16 +107,14 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
         try:
             from mind_mem.v4.pq import load_codebook
 
-            # The codebook is stored under the embedding model's name, because
-            # a model swap invalidates every code; ``VectorBackend``'s own
+            # The codebook is stored under the embedding model's name, because a model swap invalidates every code; ``VectorBackend``'s own
             # default is the fallback so the two names cannot drift.
             name = str((_load_config(ws).get("recall") or {}).get("model") or "all-MiniLM-L6-v2")
             cb = load_codebook(ws, name)
             out["pq"] = {
                 "codebook": name,
                 "trained": cb is not None,
-                # Bytes per encoded vector == subvector count: one 8-bit
-                # centroid index per subvector position.
+                # Bytes per encoded vector == subvector count: one 8-bit centroid index per subvector position.
                 "bytes_per_vector": cb.cfg.subvectors if cb is not None else None,
             }
         except Exception as exc:  # noqa: BLE001
@@ -155,11 +153,9 @@ _BLOCK_PREFIX_MAP = {
     "D": ("decisions", "DECISIONS.md"),
     "T": ("tasks", "TASKS.md"),
     "C": ("intelligence", "CONTRADICTIONS.md"),
-    # 5.0.2 (GAP-1): drift findings became writable through the store. Keep
-    # in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # 5.0.2 (GAP-1): drift findings became writable through the store. Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "DREF": ("intelligence", "DRIFT.md"),
-    # 5.0.2 (GAP-2): captured signals became writable through the store. Keep
-    # in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # 5.0.2 (GAP-2): captured signals became writable through the store. Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "SIG": ("intelligence", "SIGNALS.md"),
     "INC": ("entities", "incidents.md"),
     "PRJ": ("entities", "projects.md"),
@@ -167,14 +163,11 @@ _BLOCK_PREFIX_MAP = {
     "TOOL": ("entities", "tools.md"),
     # v3.9: inbox folder ingestion (text + PDF) writes here.
     "INBOX": ("memory", "INBOX.md"),
-    # v4.0.19: agent-to-agent messaging (`mm send` / `mm inbox`). Keep in
-    # lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # v4.0.19: agent-to-agent messaging (`mm send` / `mm inbox`). Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "MSG": ("memory", "MESSAGES.md"),
-    # Migration importers (roadmap Group G) (`mm import --from ...`). Keep in
-    # lockstep with ``block_store._BLOCK_PREFIX_MAP``.
+    # Migration importers (roadmap Group G) (`mm import --from ...`). Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "IMP": ("memory", "IMPORTED.md"),
-    # 5.0.1: `mm ingest-serve` webhook door. Keep in lockstep with
-    # ``block_store._BLOCK_PREFIX_MAP``.
+    # 5.0.1: `mm ingest-serve` webhook door. Keep in lockstep with ``block_store._BLOCK_PREFIX_MAP``.
     "INGEST": ("memory", "INGEST.md"),
 }
 
@@ -335,6 +328,7 @@ def index_stats() -> str:
     denied = _workspace_view_denied(ws)
     if denied is not None:
         return denied
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     stats: dict[str, Any] = {"_schema_version": MCP_SCHEMA_VERSION}
 
     db = fts_db_path(ws)
@@ -367,7 +361,7 @@ def index_stats() -> str:
                     for fn in os.listdir(d):
                         if fn.endswith(".md"):
                             try:
-                                blocks = parse_file(os.path.join(d, fn))
+                                blocks = read(os.path.join(d, fn))
                                 count += len(blocks)
                             except (OSError, ValueError) as e:
                                 _log.debug("index_stats_parse_failed", file=fn, error=str(e))
@@ -697,6 +691,7 @@ def _delete_from_corpus(ws: str, block_id: str, filepath: str, receipt: Admissio
         store = get_block_store(ws)
         outcome = delete_unchanged(store, {block_id: door_read(store, block_id)})  # removes only what it read
     except Exception as exc:
+        pass_refusal(exc)  # the refusal body of the door, never the message with its path
         return _delete_failed(block_id, "markdown corpus", exc)
     if outcome.refused:
         error = f"Block {block_id} changed after it was read; nothing was removed, read it again"
@@ -1185,6 +1180,7 @@ def _resolve_block_for_read(ws: str, block_id: str, *, namespace: str | None = N
     preferred = _find_block_file(ws, block_id)
     found: dict | None = None
     found_preferred = False
+    read = _direct_reader(ws)  # one start for the walk below
     for subdir in CORPUS_DIRS:
         dir_path = os.path.join(ws, subdir)
         if not os.path.isdir(dir_path):
@@ -1194,7 +1190,7 @@ def _resolve_block_for_read(ws: str, block_id: str, *, namespace: str | None = N
                 continue
             fpath = os.path.join(dir_path, fn)
             try:
-                blocks = _read_direct_source(ws, fpath)
+                blocks = _read_direct_source(ws, fpath, read)
             except (OSError, ValueError, BlockCorruptedError) as exc:
                 _log.debug("get_block_parse_failed", file=fpath, error=str(exc))
                 continue
@@ -1212,20 +1208,22 @@ def _resolve_block_for_read(ws: str, block_id: str, *, namespace: str | None = N
     return None, "corpus"
 
 
-def _read_direct_source(ws: str, path: str) -> list[dict[str, Any]]:
-    """Read a confined source through the configured plaintext/cipher reader."""
-    from mind_mem.content_lifecycle import _safe_source_path
+def _direct_reader(ws: str) -> Callable[[str], list[dict[str, Any]]]:
+    """The plaintext/cipher reader of one walk over confined sources: one store start for the walk, not one per file."""
     from mind_mem.request_context import context_config_for
     from mind_mem.storage import _corpus_parse_fn
 
-    relative = os.path.relpath(path, ws).replace(os.sep, "/")
-    safe = _safe_source_path(ws, relative)
-    if safe is None:
-        return []
     bound = context_config_for(ws)
-    config = dict(bound) if bound is not None else None
-    read = _corpus_parse_fn(ws, _backend_name(ws, config), sources=[relative])
-    return read(safe)
+    return _corpus_parse_fn(ws, _backend_name(ws, dict(bound) if bound is not None else None))
+
+
+def _read_direct_source(ws: str, path: str, read: Callable[[str], list[dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
+    """Read a confined source through the configured plaintext/cipher reader (*read*, else a reader of its own)."""
+    from mind_mem.content_lifecycle import _safe_source_path
+
+    read = read or _direct_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
+    safe = _safe_source_path(ws, os.path.relpath(path, ws).replace(os.sep, "/"))
+    return [] if safe is None else read(safe)
 
 
 def _resolve_block_in_namespace(ws: str, block_id: str, namespace: str) -> tuple[dict | None, str]:
@@ -1265,6 +1263,7 @@ def _resolve_block_in_namespace(ws: str, block_id: str, namespace: str) -> tuple
         # Resolve only files registered by corpus_registry.  An unrestricted
         # recursive ``.md`` walk would make arbitrary namespace files part of
         # the public corpus and would bypass the store's source boundary.
+        read = _direct_reader(ws)  # one start for the walk below
         for _label, local_rel in discover_corpus_files(root):
             path = os.path.join(root, *local_rel.split("/"))
             if not os.path.isfile(path) or os.path.islink(path):
@@ -1278,7 +1277,7 @@ def _resolve_block_in_namespace(ws: str, block_id: str, namespace: str) -> tuple
             if not manager.can_read(rel):
                 continue
             try:
-                blocks = _read_direct_source(ws, path)
+                blocks = _read_direct_source(ws, path, read)
             except (OSError, UnicodeDecodeError, ValueError, BlockCorruptedError):
                 continue
             for block in blocks:
@@ -1305,6 +1304,7 @@ def memory_health() -> str:
     if denied is not None:
         return denied
 
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     health: dict[str, Any] = {"_schema_version": MCP_SCHEMA_VERSION}
     recommendations: list[str] = []
 
@@ -1323,7 +1323,7 @@ def memory_health() -> str:
                 if not fn.endswith(".md") or fn.endswith("_ARCHIVE.md"):
                     continue
                 try:
-                    blocks = parse_file(os.path.join(dir_path, fn))
+                    blocks = read(os.path.join(dir_path, fn))
                     sub_total += len(blocks)
                     sub_active += len(get_active(blocks))
                 except (OSError, ValueError):
@@ -1386,7 +1386,7 @@ def memory_health() -> str:
     drift_count = 0
     if os.path.isfile(drift_path):
         try:
-            drift_count = len(parse_file(drift_path))
+            drift_count = len(read(drift_path))
         except (OSError, ValueError):
             pass
     health["drift_items"] = drift_count
@@ -1452,7 +1452,7 @@ def memory_health() -> str:
     pending_signals = 0
     if os.path.isfile(signals_path):
         try:
-            sigs = parse_file(signals_path)
+            sigs = read(signals_path)
             pending_signals = len([s for s in sigs if s.get("Status", "pending") == "pending"])
         except (OSError, ValueError):
             pass
@@ -1464,7 +1464,7 @@ def memory_health() -> str:
     contra_count = 0
     if os.path.isfile(contra_path):
         try:
-            contra_count = len(parse_file(contra_path))
+            contra_count = len(read(contra_path))
         except (OSError, ValueError):
             pass
     health["unresolved_contradictions"] = contra_count

@@ -39,6 +39,7 @@ from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door, start_reader
 from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
 _log = get_logger("session_summarizer")
@@ -64,8 +65,7 @@ _SUMMARY_STATUS_OR_NONE = INITIAL_STATUS[SUMMARY_TIER]
 if _SUMMARY_STATUS_OR_NONE is None:  # pragma: no cover - import-time invariant
     # NOT an ``assert``: ``python -O`` strips those, and an invariant that
     # disappears under an optimisation flag is not an invariant. This one
-    # decides whether session summaries are withheld or published, so it has
-    # to hold in every interpreter mode.
+    # decides whether session summaries are withheld or published, so it has to hold in every interpreter mode.
     raise RuntimeError(
         f"session summaries are written under tier {SUMMARY_TIER!r}, which mints "
         "no initial status; an unstated status is SERVABLE, so this would "
@@ -357,6 +357,7 @@ def write_summary(
 
     if transcript_hash is not None and not re.fullmatch(r"[0-9a-f]{16}", transcript_hash):
         raise ValueError(f"transcript_hash is not a 16-hex digest: {transcript_hash!r}")
+    start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     t_hash = file_hash(transcript_path) if transcript_hash is None else transcript_hash  # dedup key and TranscriptHash
     if t_hash in (day_text := _read_text(summary_file)):
         _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
@@ -399,7 +400,7 @@ def write_summary(
                     f.write(f"# Session Summaries — {today}\n\n---\n\n")
                 f.write(block)
                 f.write("\n---\n\n")
-            verify_text_block(summary_file, block)  # read-after-write, still under the lock
+            verify_text_block(summary_file, block, read=start_reader(workspace))  # read-after-write, still under the lock
 
     linking_signal = [
         {
@@ -446,37 +447,36 @@ def main() -> None:
     parser.add_argument("--scan-recent", action="store_true", help="Scan recent transcripts from ~/.claude/projects/")
     parser.add_argument("--days", type=int, default=3, help="Days to look back (default: 3)")
     parser.add_argument("--dry-run", action="store_true", help="Show summaries without writing")
-    args = parser.parse_args()
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        ws = os.path.abspath(args.workspace)
 
-    ws = os.path.abspath(args.workspace)
-
-    if args.transcript:
-        transcripts = [args.transcript]
-    elif args.scan_recent:
-        transcripts = find_recent_transcripts(days=args.days)
-        if not transcripts:
-            print(f"No transcripts found in last {args.days} day(s)")
-            return
-        print(f"Found {len(transcripts)} recent transcript(s)")
-    else:
-        parser.print_help()
-        return
-
-    written = 0
-    skipped = 0
-
-    for t_path in transcripts:
-        messages, t_hash = read_transcript(t_path)
-        if not messages:
-            continue
-        sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run, transcript_hash=t_hash)
-        if sess_id:
-            written += 1
-            print(f"  {sess_id} <- {encodable_text(os.path.basename(t_path))} ({len(messages)} msgs)")
+        if args.transcript:
+            transcripts = [args.transcript]
+        elif args.scan_recent:
+            transcripts = find_recent_transcripts(days=args.days)
+            if not transcripts:
+                print(f"No transcripts found in last {args.days} day(s)")
+                return
+            print(f"Found {len(transcripts)} recent transcript(s)")
         else:
-            skipped += 1
+            parser.print_help()
+            return
 
-    print(f"\nSummaries: {written} written, {skipped} skipped (dedup/too short)")
+        written = 0
+        skipped = 0
+
+        for t_path in transcripts:
+            messages, t_hash = read_transcript(t_path)
+            if not messages:
+                continue
+            sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run, transcript_hash=t_hash)
+            if sess_id:
+                written += 1
+                print(f"  {sess_id} <- {encodable_text(os.path.basename(t_path))} ({len(messages)} msgs)")
+            else:
+                skipped += 1
+
+        print(f"\nSummaries: {written} written, {skipped} skipped (dedup/too short)")
 
 
 if __name__ == "__main__":

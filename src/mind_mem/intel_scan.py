@@ -22,19 +22,17 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 # Import block parser from same directory
-from .block_create import verify_text_block
-from .block_parser import parse_file
+from .block_create import BlockStoreError, verify_text_block
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .file_share import open_text, read_text, replace_file
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
+from .storage.corpus_files import start_reader
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
-# ═══════════════════════════════════════════════
-# Configuration
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Configuration ═══════════════════════════════════════════════
 
 VALID_DOMAINS = {
     "integrity",
@@ -104,22 +102,15 @@ class IntelReport:
 #: Where intel_scan's DERIVED artefacts live: a report ABOUT the corpus,
 #: never a file the corpus is read out of.
 #:
-#: ``IMPACT.md`` and ``BRIEFINGS.md`` used to be written into
-#: ``intelligence/``, which is a :data:`corpus_registry.CORPUS_DIRS`
-#: directory — and ``MarkdownBlockStore._discover_files`` lists **every**
-#: ``.md`` in one, whatever it is called. So these two regenerated reports
-#: sat inside the store's read set: measured on a fresh workspace,
-#: ``write_impact`` emits ``[I-YYYYMMDD-###]`` headers that the store
-#: parses, ``get_by_id('I-20260902-001')`` RESOLVES and the block is in
-#: ``get_all`` — with the evidence chain at +0 and the hash chain at +0.
-#: An ungoverned mint one ``Status:`` field away from being servable, and
-#: ``export_memory`` / ``GET /memories`` / the delete doors saw it.
+#: ``IMPACT.md`` and ``BRIEFINGS.md`` used to be written into ``intelligence/``,
+#: a :data:`corpus_registry.CORPUS_DIRS` directory, where the store lists
+#: **every** ``.md``: ``write_impact`` headers such as ``[I-20260902-001]``
+#: resolved through ``get_by_id`` and ``get_all`` with no chain record, an
+#: ungoverned mint that ``export_memory`` / ``GET /memories`` / the delete doors saw.
 #:
-#: Moving them out is the fix by construction rather than by convention:
-#: the walk cannot reach ``maintenance/`` at all, so no future report
-#: written here can re-enter the corpus by accident, and
-#: ``tests/test_governed_write_paths.py`` can assert
-#: ``PENDING_CORPUS_DIR_WRITERS`` empty instead of pinning these two.
+#: Moving them out is the fix by construction: the walk cannot reach
+#: ``maintenance/``, so no report written here re-enters the corpus, and
+#: ``tests/test_governed_write_paths.py`` asserts ``PENDING_CORPUS_DIR_WRITERS`` empty.
 #: ``maintenance/`` is also outside :data:`corpus_registry.BACKUP_DIRS`
 #: and :data:`corpus_registry.SNAPSHOT_DIRS`, which is right for an
 #: artefact every scan regenerates from the corpus.
@@ -157,6 +148,7 @@ def read_derived(ws, filename):
     a scan has written it the legacy file stops being consulted and can be
     deleted by hand without changing any result.
     """
+    start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for path in (derived_path(ws, filename), legacy_derived_path(ws, filename)):
         try:
             with open(path, "r", encoding="utf-8") as handle:
@@ -182,7 +174,11 @@ def _impact_read_path(ws):
 
 
 def load_all(ws):
-    """Load all parseable files."""
+    """Load all parseable files through the workspace store, which starts first: a failed encrypted start raises BlockStoreError."""
+    from .storage import corpus_store
+    from .storage.corpus_files import reader_of
+
+    read = reader_of(corpus_store(ws))
     data = {}
     files = {
         "decisions": f"{ws}/decisions/DECISIONS.md",
@@ -200,8 +196,8 @@ def load_all(ws):
     for key, path in files.items():
         if os.path.exists(path):
             try:
-                data[key] = parse_file(path)
-            except (OSError, UnicodeDecodeError, ValueError) as e:
+                data[key] = read(path)
+            except (OSError, UnicodeDecodeError, ValueError) as e:  # not a store refusal, which is not a ValueError
                 data[key] = []
                 print(f"WARNING: Failed to parse {path}: {e}", file=sys.stderr)
         else:
@@ -1186,7 +1182,7 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
 def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     report.section("7. PROPOSAL GENERATION")
-
+    read_back = start_reader(ws)  # one start for the read-after-writes below
     config = _load_config(ws)
     budget = config.get("proposal_budget", {})
     per_run = budget.get("per_run", 3)
@@ -1365,7 +1361,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
             if new_blocks:
                 for block in new_blocks:  # one sink write per P- id, then its read-after-write, under the lock
-                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block))
+                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block), read=read_back)
                 new_blocks_total += len(new_blocks)
 
         # Update daily counter
@@ -1406,8 +1402,10 @@ def main():
     mode = intel_state.get("governance_mode", "detect_only")
     report.lines.append(f"Mode: {mode}")
 
-    # Load all data
-    data = load_all(ws)
+    try:  # the store starts before the first corpus read: a failed encrypted start exits non-zero and writes nothing
+        data = load_all(ws)
+    except BlockStoreError as exc:
+        sys.exit(f"ERROR: {exc} (cause: {getattr(exc, 'cause', 'start_failed')}; workspace: {ws})")
 
     if args.snapshot_only:
         generate_snapshot(data, ws, report)

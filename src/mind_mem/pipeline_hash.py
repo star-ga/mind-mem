@@ -43,6 +43,7 @@ from . import __version__ as _pkg_version
 from .enums import IngestTier
 from .file_share import read_text
 from .preimage import checked_join
+from .storage.corpus_files import pass_refusal
 
 __all__ = [
     "current_pipeline_hash",
@@ -296,6 +297,7 @@ def reextract_dirty_blocks(
     try:
         store = get_block_store(workspace)
     except Exception as exc:
+        pass_refusal(exc)  # a refused start is the answer, never an empty run
         _log.warning("dirty_reextract_store_failed", extra={"error": str(exc)})
         return {"processed": 0, "skipped": len(dirty_ids), "dry_run": False, "ids": [], "refused": []}
 
@@ -369,6 +371,7 @@ def pipeline_dirty_blocks(workspace: str) -> list[str]:
         store = get_block_store(workspace)
         blocks = store.get_all()
     except Exception as exc:
+        pass_refusal(exc)  # a refused start or a sealed file that does not open is the answer, never an empty list
         _log.warning("pipeline_dirty_lookup_failed", extra={"error": str(exc)})
         return []
 

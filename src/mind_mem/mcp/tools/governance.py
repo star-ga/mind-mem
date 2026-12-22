@@ -22,7 +22,7 @@ import sqlite3
 from typing import Any
 
 from mind_mem.approval_identity import approval_refusal, bound_identity, declared_actor
-from mind_mem.block_parser import get_active, parse_blocks, parse_file
+from mind_mem.block_parser import get_active, parse_blocks
 from mind_mem.contradiction_summary import contradiction_scan_summary, incomplete_contradiction_summary
 from mind_mem.event_fanout import (
     EVENT_CONTRADICTION_DETECTED,
@@ -31,6 +31,7 @@ from mind_mem.event_fanout import (
     emit_event,
 )
 from mind_mem.storage import iter_active_blocks
+from mind_mem.storage.corpus_files import start_reader
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
 from mind_mem.v4.feature_flags import FeatureDisabledError as _V4FeatureDisabledError
 from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
@@ -44,8 +45,7 @@ from ._helpers import traced as _traced
 
 _log = get_logger("mcp_server")
 
-# Backends whose blocks of record live on the local Markdown corpus
-# (decisions/DECISIONS.md, intelligence/CONTRADICTIONS.md, …). For these
+# Backends whose blocks of record live on the local Markdown corpus (decisions/DECISIONS.md, intelligence/CONTRADICTIONS.md, …). For these
 # ``scan`` keeps the exact legacy file-based behaviour so the default,
 # zero-config SQLite path stays byte-for-byte unchanged. Every other
 # backend (e.g. ``postgres``) keeps its blocks in the store, so ``scan``
@@ -120,6 +120,7 @@ def _recent_statements(ws: str, *, now: _dt.datetime | None = None) -> list[tupl
     rule, not a passed one.
     """
     path = os.path.join(ws, "intelligence", "SIGNALS.md")
+    start_reader(ws)  # outside the handlers below, which give an empty window: a failed encrypted start refuses
     try:
         size = os.path.getsize(path)
         with open(path, "rb") as fh:
@@ -1050,6 +1051,7 @@ def scan() -> str:
     ws_err = _check_workspace(ws)
     if ws_err:
         return ws_err
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     denied = _root_corpus_denied(ws, _SCAN_ROOT_FILES)
     if denied is not None:
         return denied
@@ -1065,7 +1067,7 @@ def scan() -> str:
         # includes archived blocks (which iter_active_blocks excludes).
         decisions_path = os.path.join(ws, "decisions", "DECISIONS.md")
         if os.path.isfile(decisions_path):
-            blocks = parse_file(decisions_path)
+            blocks = read(decisions_path)
             active = get_active(blocks)
             checks["decisions"] = {
                 "total": len(blocks),
@@ -1089,7 +1091,7 @@ def scan() -> str:
         contra_path = os.path.join(ws, "intelligence", "CONTRADICTIONS.md")
         raw_count = 0
         if os.path.isfile(contra_path):
-            raw_count = len(parse_file(contra_path))
+            raw_count = len(read(contra_path))
         try:
             from mind_mem.conflict_resolver import resolve_contradictions
 
@@ -1116,14 +1118,14 @@ def scan() -> str:
 
     drift_path = os.path.join(ws, "intelligence", "DRIFT.md")
     if os.path.isfile(drift_path):
-        drifts = parse_file(drift_path)
+        drifts = read(drift_path)
         checks["drift_items"] = len(drifts)
     else:
         checks["drift_items"] = 0
 
     signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
     if os.path.isfile(signals_path):
-        signals = parse_file(signals_path)
+        signals = read(signals_path)
         checks["pending_signals"] = len(signals)
     else:
         checks["pending_signals"] = 0
@@ -1261,10 +1263,11 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     import io
 
     from mind_mem.apply_create import verified_records
-    from mind_mem.apply_engine import apply_proposal, find_proposal
+    from mind_mem.apply_engine import _store_for, apply_proposal, find_proposal
     from mind_mem.compliance.provenance_policy import ProvenanceRequired
     from mind_mem.contradiction_detector import check_proposal_contradictions
 
+    _store_for(ws)  # a store that cannot start raises here, before the contradiction check reads the corpus
     contra_report = proposal = None
     try:
         proposal, _source = find_proposal(ws, proposal_id)
@@ -1274,10 +1277,9 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))
 
-    # Governance event: a detection, so it fires on dry runs too — a subscriber
-    # watching for conflicts wants to hear about them before the apply, not
-    # only when one gets through. Counts only; the conflicting STATEMENTS stay
-    # in the response envelope, which is inside the ACL.
+    # Governance event: a detection, so it fires on dry runs too — a subscriber watching for
+    # conflicts wants to hear about them before the apply, not only when one gets through.
+    # Counts only; the conflicting STATEMENTS stay in the response envelope, inside the ACL.
     if contra_report and contra_report.get("has_contradictions"):
         emit_event(
             ws,
@@ -1377,10 +1379,8 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
     aside); ``reason_findings`` gives the detector counts.
     """
     ws = _workspace()
-
     if not proposal_id or not proposal_id.strip():
         return json.dumps({"error": "proposal_id is required"})
-
     if len(reason.strip()) < 8:
         return json.dumps(
             {

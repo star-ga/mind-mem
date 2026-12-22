@@ -2606,7 +2606,7 @@ multi-tenancy thread is also tracked as issue [#505].
 - [x] **Approval workflows for sensitive proposals** — multi-reviewer chain (OPA/Rego-style) ships behind opt-in dep.
 - [x] **Memory reputation / trust scores** — provenance class surfaced on recall hits as `actor_trust` (`provenance_class.py`, the validity gate's fifth component), with an opt-in low-provenance demotion re-rank.
 
-### D. Network & multi-agent connectivity (partial — 5 items open, big-ticket items deferred)
+### D. Network & multi-agent connectivity (partial — 6 items open, big-ticket items deferred)
 
 The primary frame: agents on different machines, owned by different
 parties, share governed memory through mind-mem. Single-host scale
@@ -2629,6 +2629,7 @@ default story is two laptops talking to each other.
 - [x] **TLS 1.3 minimum + cert pinning** — an explicit `TLSv1_3` floor plus optional pinned-pubkey enforcement ship. **SHIPPED — verified at HEAD 2026-09-07.** `src/mind_mem/v4/tls_floor.py` (410 lines): `TLS_FLOOR = ssl.TLSVersion.TLSv1_3` (:68), `_apply_floor` assigns *and reads back*, raising `TlsFloorUnavailable` if the floor did not take; `client_context`/`server_context`, `spki_sha256`, `normalise_pins`, `verify_pinned_peer`, `pinned_https_handler`. Both halves of this line ship.
 
 **Open capability gaps verified against source:**
+- [ ] **A failed encrypted-store start refuses and never opens the plain store** — when `MIND_MEM_ENCRYPTION_PASSPHRASE` is set or the `encrypted` backend is selected, and `EncryptedBlockStore` cannot start, each store factory raises `BlockStoreError` that names the cause, and no caller turns that error into a plain store; no plain read and no plain write of a corpus file happen. With no passphrase and no `encrypted` backend, the plain store opens as today. **Acceptance:** for each cause (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written, the `encrypted` backend with no passphrase), an injected start failure gives the refusal on every entry (MCP, REST, CLI, the apply engine and the rollback path) and reads and writes no corpus file; with no passphrase and no `encrypted` backend, the plain store opens and its tests pass unchanged. **Status:** Proposed (2026-12-16).
 - [ ] **Discovery / WebFinger** — no `/.well-known/mind-mem` endpoint is shipped; capability and public-key discovery remain open.
 - [ ] **Workspace subscriptions / webhooks** — local change-stream callbacks and the opt-in ingest webhook exist, but `subscribe(workspace, filter, callback_url)` is not shipped.
 - [ ] **Per-tenant routing** — `namespaces.py` provides agent/path ACL namespaces; per-tenant KMS, audit-chain, and rate-limit routing as one request path remains open.

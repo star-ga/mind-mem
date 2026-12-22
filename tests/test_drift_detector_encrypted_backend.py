@@ -93,7 +93,7 @@ def test_sealed_corpus_without_passphrase_refuses_instead_of_scanning_clean(tmp_
     assert _is_ciphertext(decisions)
 
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
-    with pytest.raises(ValueError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
+    with pytest.raises(BlockStoreError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
         DriftDetector(str(ws), similarity_threshold=0.2).scan()
 
 
@@ -110,21 +110,20 @@ def test_wrong_passphrase_refuses_instead_of_scanning_clean(tmp_path: Path, monk
         DriftDetector(str(ws), similarity_threshold=0.2).scan()
 
 
-def test_plaintext_corpus_reads_straight_off_disk_and_mints_no_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A not-yet-migrated corpus keeps the plain reader — and pays no KDF cost.
+def test_encrypted_backend_with_no_passphrase_refuses_a_plaintext_corpus_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ``encrypted`` backend with no passphrase is a failed start: it refuses before any read.
 
-    Guards the other direction of the fix: routing every corpus-resident
-    workspace through the decrypting reader would derive a PBKDF2 key and
-    mint ``.mind-mem-keys/salt`` on a read of a plaintext file, and would
-    fail outright when no passphrase is set.
+    Up to 5.0.3 a not-yet-sealed corpus kept the plain reader here. The store
+    now starts before the walk, whatever the files hold, so the refusal does
+    not depend on whether ciphertext is on disk yet; no key is minted.
     """
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
     ws = tmp_path / "ws"
     decisions = _workspace(ws)
     assert not _is_ciphertext(decisions)
 
-    signals = DriftDetector(str(ws), similarity_threshold=0.2).scan()
-    assert _pair(signals) == {"D-20260301-001", "D-20260302-001"}
+    with pytest.raises(BlockStoreError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
+        DriftDetector(str(ws), similarity_threshold=0.2).scan()
     assert not os.path.exists(ws / ".mind-mem-keys")
 
 

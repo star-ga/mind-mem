@@ -68,14 +68,14 @@ from typing import Any, Final
 
 # The read-only rail is imported, never re-spelled: one opener that refuses to
 # create a database, used by every accountability surface. A second copy is a
-# second thing to get wrong, and this module is the one most likely to be
-# extended by someone in a hurry.
+# second thing to get wrong, and this module is the one most likely to be extended by someone in a hurry.
 from .accountability_views import _read_only_connect, _rows, accountability_report
 from .admissibility import admit_corpus
 from .memory_tiers import MemoryTier
 from .observability import get_logger
 from .retention_class import RETENTION_CLASSES, retention_class
 from .served_ledger import ledger_enabled, ledger_path, read_served_runs, verify_served_chain
+from .storage.corpus_files import cli_door, pass_refusal
 
 _log = get_logger("accountability_dashboard")
 
@@ -172,6 +172,7 @@ def _admitted_blocks(workspace: str) -> list[dict]:
     try:
         blocks = get_block_store(workspace).get_all()
     except Exception as exc:  # pragma: no cover — a missing corpus is an empty one
+        pass_refusal(exc)  # a refused start or a sealed file that does not open is the answer, never an empty corpus
         _log.debug("dashboard_corpus_read_failed", error=str(exc))
         blocks = []
     return admit_corpus(blocks, workspace=workspace)
@@ -232,8 +233,7 @@ def tier_census(workspace: str) -> TierCensus:
     if not table:
         # Distinguished from "empty" deliberately. ``_rows`` answers ``[]`` for a
         # missing table as well as an empty one, and reporting both as "nothing
-        # has been registered" would state a fact about the ladder that was
-        # really a fact about the schema.
+        # has been registered" would state a fact about the ladder that was really a fact about the schema.
         return _unavailable_census(
             store,
             "the tier store exists but has no block_tiers table: it was created by something other "
@@ -592,13 +592,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--workspace", default=".", help="Workspace root (default: the current directory).")
     parser.add_argument("--json", action="store_true", help="Emit the report as JSON instead of text.")
     parser.add_argument("--indent", type=int, default=2, help="JSON indent (0 for one line).")
-    args = parser.parse_args(argv)
-    report = dashboard(args.workspace)
-    if args.json:
-        print(json.dumps(report, indent=args.indent or None, sort_keys=True))
-    else:
-        print(render(report))
-    return 0 if (report.get("ledger") or {}).get("ok") else 1
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        report = dashboard(args.workspace)
+        if args.json:
+            print(json.dumps(report, indent=args.indent or None, sort_keys=True))
+        else:
+            print(render(report))
+        return 0 if (report.get("ledger") or {}).get("ok") else 1
 
 
 if __name__ == "__main__":  # pragma: no cover — exercised as a subprocess in tests

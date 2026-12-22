@@ -17,13 +17,14 @@ from datetime import datetime, timezone
 from typing import Any, Final, Mapping
 
 from .apply_engine import compute_fingerprint, validate_proposal
-from .block_parser import parse_blocks, parse_file
+from .block_parser import parse_blocks
 from .block_store import _render_block
 from .file_share import read_text
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
 from .slot_proposal import render_slot_proposal
 from .storage import get_block_store
+from .storage.corpus_files import start_reader
 
 SLOT_CONFIG_KEY: Final = "closed_slots"
 PROPOSAL_FILE: Final = "intelligence/proposed/EDITS_PROPOSED.md"
@@ -120,13 +121,11 @@ def _screen_slot_write(
     except (ProvenanceConfigError, RedactionConfigError) as exc:
         raise SlotConfigError(f"compliance_config_invalid: {exc}") from exc
     except ProvenanceRequired:
-        # Preserve the ordinary proposal door's typed refusal so the MCP
-        # facade can return its stable ``provenance_required`` envelope.
+        # Preserve the ordinary proposal door's typed refusal so the MCP facade can return its stable ``provenance_required`` envelope.
         raise
 
     # A redaction policy may rewrite the statement, but the slot digest must
-    # describe exactly what is stored.  Carry the screened text forward and
-    # retain the same field names as the ordinary proposal door.
+    # describe exactly what is stored.  Carry the screened text forward and retain the same field names as the ordinary proposal door.
     result_value = results["statement"].text
     result_rationale = results["rationale"].text
     for field, result in results.items():
@@ -370,8 +369,9 @@ def find_active_slot_occupant(workspace: str, namespace: str, slot: str) -> dict
 
 
 def _proposal_blocks(workspace: str) -> list[dict[str, Any]]:
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(workspace, PROPOSAL_FILE)
-    return parse_file(path) if os.path.isfile(path) else []
+    return read(path) if os.path.isfile(path) else []
 
 
 def _pending_slot_proposal(workspace: str, namespace: str, slot: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
