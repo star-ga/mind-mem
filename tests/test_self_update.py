@@ -116,7 +116,7 @@ def _case_upgrade(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytes
 
     assert rc == 0
     assert len(recorder.calls) == 2
-    base = [self_update.sys.executable, "-m", "pip", "install", "--upgrade", self_update.PACKAGE]
+    base = [self_update.sys.executable, "-P", "-m", "pip", "install", "--upgrade", self_update.PACKAGE]
     assert recorder.calls[0] == base
     assert recorder.calls[1] == [*base, "--break-system-packages"]
 

@@ -48,6 +48,7 @@ from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
 from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
+from .module_spawn import module_command
 from .namespaces import NamespaceManager
 from .observability import get_logger
 from .preimage import id_set_digest as _id_digest
@@ -377,14 +378,8 @@ def validate_proposal(proposal):
 def check_preconditions(ws):
     """Run validate.sh and intel_scan.py. Returns (ok, report)."""
     report = []
-    # Use scripts from our own installation directory, not from the workspace
-    _script_dir = os.path.dirname(os.path.abspath(__file__))
-    _pkg_root = os.path.dirname(os.path.dirname(_script_dir))
-
-    env = os.environ.copy()
-    existing_pythonpath = env.get("PYTHONPATH", "")
-    if _pkg_root:
-        env["PYTHONPATH"] = _pkg_root if not existing_pythonpath else _pkg_root + os.pathsep + existing_pythonpath
+    # Our own installed modules, never a mind_mem/ in the workspace or the cwd (-P; PYTHONPATH led by our package parent).
+    validate = module_command("mind_mem.validate_py", ws)
 
     # P2: the validator, called DIRECTLY -- no bash in the path.
     #
@@ -396,20 +391,20 @@ def check_preconditions(ws):
     # was refused. The shim is only a backward-compat forwarder to
     # `python -m mind_mem.validate_py`; going through a shell to reach our own
     # module bought nothing and cost a whole class of platform fragility.
-    # intel_scan below already calls sys.executable directly -- this now matches.
+    # intel_scan below runs the same way (module_spawn.module_command) -- this now matches.
     try:
         # encoding is explicit: `text=True` alone decodes with the locale
         # preferred encoding, which is cp1252 on Windows, so any non-ASCII the
         # validator prints comes back as mojibake or raises.
         # nosec B603 — fixed argument list, sys.executable, shell=False
         result = subprocess.run(  # nosec B603
-            [sys.executable, "-m", "mind_mem.validate_py", ws],
+            validate.argv,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=60,
-            env=env,
+            env=validate.env,
         )
         # Find the TOTAL line (contains "issues")
         total_line = ""
@@ -460,12 +455,13 @@ def check_preconditions(ws):
         report.append("intel_scan: SKIP (module not importable)")
         return True, report
     try:
+        scan = module_command("mind_mem.intel_scan", ws)
         result = subprocess.run(  # nosec B603 — fixed argument list using sys.executable; no user input in args; shell=False (default)
-            [sys.executable, "-m", "mind_mem.intel_scan", ws],
+            scan.argv,
             capture_output=True,
             text=True,
             timeout=60,
-            env=env,
+            env=scan.env,
             encoding="utf-8",
             errors="replace",
         )
@@ -995,7 +991,7 @@ def _op_insert_after_block(filepath, op):
             lines = f.readlines()
 
         # Find end of target block (next block header or EOF)
-        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         found = False
         insert_at = None
 
@@ -1162,7 +1158,7 @@ def _op_replace_range(filepath, op):
         with open(filepath, "r", encoding="utf-8") as f:
             lines = f.readlines()
 
-        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
         start_line = None
         end_line = None
@@ -1347,7 +1343,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         # so an existing SupersededBy is updated in place rather than
         # duplicated.
         successor_id = _first_block_id(new_block)
-        target_pattern = re.compile(rf"^\[{re.escape(target)}\]")
+        target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
         status_line = None
         superseded_by_line = None

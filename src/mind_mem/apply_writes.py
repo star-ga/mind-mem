@@ -19,17 +19,15 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 from collections.abc import Iterable
 from typing import Any
 
 from ._fault_points import fire
+from .block_parser import BLOCK_HEADER_RE
 from .record_diff import write_parts
 from .record_gaps import boundary_lines, is_gap
 from .record_gaps import digest as gap_digest
 
-_HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
-_NEXT = re.compile(r"^\[[A-Z]+-")
 #: Ids named in a reply; the RESTORE record holds them all.
 _MAX_NAMED = 20
 
@@ -47,12 +45,12 @@ def record_segments(text: str) -> dict[str, str]:
     bid, start = None, 0
     for i in [*indices, len(lines)]:
         line = lines[i] if i < len(lines) else "[END-OF-TEXT]"
-        ends = line.startswith("[") and bool(_NEXT.match(line.strip())) and line.strip().endswith("]")
+        ends = line.startswith("[") and bool(BLOCK_HEADER_RE.match(line))  # the parser's header rule, raw line
         separator = bid is not None and line.startswith("---") and (i == 0 or lines[i - 1].strip() == "")
         if bid is not None and (ends or separator):
             out.setdefault(bid, "\n".join(lines[start : i + 1 if separator else i]))
             bid = None
-        match = _HEADER.match(line.strip()) if line.startswith("[") else None
+        match = BLOCK_HEADER_RE.match(line) if line.startswith("[") else None
         if match and i < len(lines):
             bid, start = match.group(1), i
     return out

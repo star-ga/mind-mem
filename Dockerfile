@@ -40,7 +40,7 @@ COPY skills/ skills/
 # vendored copies, and the scan needs no suppressions at all.
 RUN pip install --no-cache-dir --upgrade "pip>=25.2" "setuptools>=83.0.0" \
  && pip install --no-cache-dir -e . \
- && python3 -m pip uninstall -y pip
+ && python3 -P -m pip uninstall -y pip
 
 EXPOSE 8000
 
