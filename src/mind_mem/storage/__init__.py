@@ -21,14 +21,14 @@ from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from ..block_store import BlockStore, MarkdownBlockStore
+from ..corpus_open import open_corpus_bytes
 from ..observability import get_logger
 
 __all__ = ["get_block_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
 
 _SUPPORTED_BACKENDS = ("markdown", "encrypted", "postgres")
 
-# Backends whose blocks of record live on the local Markdown corpus
-# (decisions/DECISIONS.md, …). For these we enumerate via the
+# Backends whose blocks of record live on the local Markdown corpus (decisions/DECISIONS.md, …). For these we enumerate via the
 # ``CORPUS_FILES`` registry; for every other backend (e.g. ``postgres``)
 # the blocks live in the store and must be read through
 # ``get_block_store(ws).get_all(active_only=True)``.
@@ -264,7 +264,7 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
         if path is None:
             continue
         try:
-            with open(path, "rb") as fh:
+            with open_corpus_bytes(path) as fh:
                 if has_magic(fh.read(len(_MAGIC))):
                     return True
         except OSError:

@@ -25,6 +25,7 @@ import json
 import os
 from typing import Any
 
+from .corpus_open import open_corpus
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -32,10 +33,10 @@ _log = get_logger("wal_legacy")
 
 
 def _read_text(path: str) -> str | None:
-    """The text of *path* (``None`` when absent); raises on an undecodable file."""
+    """The text of *path*, the live corpus file or its copy (``None`` when absent); raises on an undecodable file."""
     if not os.path.isfile(path):
         return None
-    with open(path, encoding="utf-8") as handle:
+    with open_corpus(path) as handle:
         return handle.read()
 
 

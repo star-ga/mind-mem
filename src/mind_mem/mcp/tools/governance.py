@@ -35,6 +35,7 @@ from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
 from mind_mem.v4.feature_flags import FeatureDisabledError as _V4FeatureDisabledError
 from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
 
+from ...corpus_open import open_corpus_bytes
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace
@@ -50,8 +51,7 @@ _log = get_logger("mcp_server")
 # backend (e.g. ``postgres``) keeps its blocks in the store, so ``scan``
 # must enumerate via :func:`mind_mem.storage.iter_active_blocks` instead
 # of ``parse_file`` over on-disk Markdown that is the empty init template
-# on those backends (audit bugs #3 / #10). Kept in sync with
-# ``mind_mem.storage._MARKDOWN_BACKENDS``.
+# on those backends (audit bugs #3 / #10). Kept in sync with ``mind_mem.storage._MARKDOWN_BACKENDS``.
 _MARKDOWN_BACKENDS: frozenset[str] = frozenset({"markdown", "encrypted"})
 
 
@@ -121,7 +121,7 @@ def _recent_statements(ws: str, *, now: _dt.datetime | None = None) -> list[tupl
     path = os.path.join(ws, "intelligence", "SIGNALS.md")
     try:
         size = os.path.getsize(path)
-        with open(path, "rb") as fh:
+        with open_corpus_bytes(path) as fh:
             truncated = size > _RECENT_TAIL_BYTES
             if truncated:
                 fh.seek(size - _RECENT_TAIL_BYTES)

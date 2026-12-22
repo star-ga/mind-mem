@@ -219,20 +219,10 @@
   "count": 1,
   "reason": "snapshot manifest inside the snapshot folder"
  },
- "src/mind_mem/block_store.py::_carry_ledgers_into::shutil.copy2": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "copies ledger files into a snapshot folder"
- },
  "src/mind_mem/block_store.py::_record_deletion::open": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "deletion journal memory/deleted_blocks.jsonl (append)"
- },
- "src/mind_mem/block_store.py::_safe_copy::shutil.copy2": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "copies a corpus file INTO a snapshot folder (the source is only read)"
  },
  "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore._parse_maybe_encrypted::os.fdopen": {
   "class": "NON_CORPUS",
@@ -350,11 +340,6 @@
   "reason": "operator encrypt, decrypt or key rotation of whole files"
  },
  "src/mind_mem/encryption.py::EncryptionManager.rotate_key::os.remove": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
- },
- "src/mind_mem/encryption.py::EncryptionManager.rotate_key::os.replace": {
   "class": "OPERATOR_REWIND",
   "count": 1,
   "reason": "operator encrypt, decrypt or key rotation of whole files"

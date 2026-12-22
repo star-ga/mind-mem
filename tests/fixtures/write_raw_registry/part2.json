@@ -4,11 +4,6 @@
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
  },
- "src/mind_mem/encryption.py::_replace_corpus_file::os.replace": {
-  "class": "CORPUS_PRIMITIVE",
-  "count": 1,
-  "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
- },
  "src/mind_mem/encryption.py::_replace_corpus_file::os.unlink": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,

@@ -46,6 +46,7 @@ from .admission import require_admission, require_delete_admission, require_rest
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, BlockStoreError, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
+from .corpus_open import open_corpus_bytes
 from .corpus_registry import CORPUS_DIRS
 from .observability import get_logger
 
@@ -104,8 +105,7 @@ class EncryptedBlockStore(InnerCreateMixin):
         self._passphrase = passphrase
         self._inner = inner or MarkdownBlockStore(workspace)
 
-        # Lazy-import EncryptionManager so unit-test workloads that
-        # never decrypt anything skip the hashlib startup cost.
+        # Lazy-import EncryptionManager so unit-test workloads that never decrypt anything skip the hashlib startup cost.
         from .encryption import EncryptionManager
 
         self._em = EncryptionManager(workspace, passphrase)
@@ -365,7 +365,7 @@ class EncryptedBlockStore(InnerCreateMixin):
 
         for fpath in self.list_blocks():
             try:
-                with open(fpath, "rb") as fh:
+                with open_corpus_bytes(fpath) as fh:
                     if has_magic(fh.read(len(_MAGIC))):
                         return True
             except OSError:
@@ -381,7 +381,7 @@ class EncryptedBlockStore(InnerCreateMixin):
         from .encryption import _MAGIC, has_magic
 
         try:
-            with open(fpath, "rb") as fh:
+            with open_corpus_bytes(fpath) as fh:
                 head = fh.read(len(_MAGIC))
         except FileNotFoundError:
             # Raced with a delete between list_blocks and here — the file
@@ -488,7 +488,7 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
                     continue
                 fpath = os.path.join(root, fname)
                 try:
-                    with open(fpath, "rb") as fh:
+                    with open_corpus_bytes(fpath) as fh:
                         head = fh.read(len(_MAGIC))
                     # Either record format counts as already-encrypted; a bare
                     # ``_MAGIC`` compare would re-encrypt KMS envelope records.

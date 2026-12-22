@@ -144,11 +144,6 @@
   "count": 3,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/review_preview.py::_seed::shutil.copy2": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
  "src/mind_mem/rollback_finish.py::_receipt_written::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -365,11 +360,6 @@
   "reason": "moves a settled WAL entry and its copy into .mind-mem-wal/resolved"
  },
  "src/mind_mem/write_ahead_log.py::WAL.begin::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "per-op WAL entry and its copy under .mind-mem-wal (the corpus file is only read)"
- },
- "src/mind_mem/write_ahead_log.py::WAL.begin::shutil.copy2": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "per-op WAL entry and its copy under .mind-mem-wal (the corpus file is only read)"

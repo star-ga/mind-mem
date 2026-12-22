@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 from datetime import datetime
 
+from .corpus_open import copy_corpus
 from .observability import get_logger
 from .write_ids import ensure_wal_dir
 
@@ -68,7 +68,7 @@ class WAL:
         # Save backup of target file if it exists
         if os.path.isfile(target_path):
             backup_path = os.path.join(self.wal_dir, f"{entry_id}.backup")
-            shutil.copy2(target_path, backup_path)
+            copy_corpus(target_path, backup_path)
             entry["backup"] = f"{entry_id}.backup"
 
         with open(entry_path, "w", encoding="utf-8") as f:

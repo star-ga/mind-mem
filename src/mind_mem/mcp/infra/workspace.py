@@ -24,6 +24,8 @@ from collections.abc import Iterator
 
 from mind_mem.observability import get_logger
 
+from ...corpus_open import open_corpus
+
 _log = get_logger("mcp_server")
 
 _workspace_override: contextvars.ContextVar[str | None] = contextvars.ContextVar("mind_mem_workspace_override", default=None)
@@ -231,5 +233,5 @@ def _read_file(rel_path: str) -> str:
         return "Error: path escapes workspace"
     if not os.path.isfile(path):
         return f"File not found: {rel_path}"
-    with open(path, "r", encoding="utf-8") as f:
+    with open_corpus(path) as f:
         return f.read()

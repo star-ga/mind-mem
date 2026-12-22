@@ -46,12 +46,12 @@ from datetime import datetime, timedelta
 from .block_cas import record_digest
 from .block_parser import parse_blocks, parse_file
 from .block_store import _atomic_write
+from .corpus_open import open_corpus
 from .enums import IngestTier, TaskStatus
 
 # Aliased: this module already defines its own ARCHIVE_VERB ("MIGRATE") for
 # the governance scope at line 75, and an unaliased import is silently
-# shadowed by it -- which sent "MIGRATE" to the lifecycle recorder and got
-# every archive receipt dropped as an unknown verb.
+# shadowed by it -- which sent "MIGRATE" to the lifecycle recorder and got every archive receipt dropped as an unknown verb.
 from .lifecycle_evidence import ARCHIVE_VERB as LIFECYCLE_ARCHIVE_VERB
 from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
@@ -251,7 +251,7 @@ def _archive_one_file(
 
     with FileLock(path):
         # Re-read to avoid TOCTOU
-        with open(path, "r", encoding="utf-8") as f:
+        with open_corpus(path) as f:
             content = f.read()
 
         # Archive only a block still as the sweep read it (compare-and-set under this lock); a changed one is kept, named.
@@ -272,7 +272,7 @@ def _archive_one_file(
 
         os.makedirs(os.path.dirname(archive_path), exist_ok=True)
         with FileLock(archive_path):  # both corpus files through the store's write: write ids stamped, apply journal fed
-            prior = open(archive_path, encoding="utf-8").read() if os.path.isfile(archive_path) else ""
+            prior = open_corpus(archive_path).read() if os.path.isfile(archive_path) else ""
             _atomic_write(archive_path, prior + "".join(f"\n{text}\n---\n" for text in archive_lines))
 
         # Remove archived blocks from source

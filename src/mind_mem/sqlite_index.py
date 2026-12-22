@@ -43,6 +43,7 @@ from .admissibility import is_admissible_status, workspace_release_ids
 from .block_parser import canonical_day, parse_file
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .connection_manager import ConnectionManager
+from .corpus_open import open_corpus_bytes
 from .corpus_registry import corpus_label_for, discover_corpus_files
 from .enums import TaskStatus
 from .extractor import extract_facts
@@ -73,8 +74,7 @@ _log = get_logger("sqlite_index")
 # DB location relative to workspace
 DB_REL_PATH = ".mind-mem-index/recall.db"
 
-# FTS5 columns and their weights (order matters for bm25() function)
-# bm25() returns negative values; lower = better match
+# FTS5 columns and their weights (order matters for bm25() function) bm25() returns negative values; lower = better match
 FTS5_COLUMNS = [
     ("statement", 3.0),
     ("title", 2.5),
@@ -653,7 +653,7 @@ def _file_hash(path: str) -> str:
     """
     h = hashlib.sha256()
     try:
-        with open(path, "rb") as f:
+        with open_corpus_bytes(path) as f:
             for chunk in iter(lambda: f.read(_FILE_HASH_CHUNK), b""):
                 h.update(chunk)
     except OSError:

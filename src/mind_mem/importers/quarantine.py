@@ -60,6 +60,7 @@ from typing import Any, Final, Iterable, Mapping, Sequence
 
 from ..admissibility import DECISIONS_FILE as _DECISIONS_FILE
 from ..admissibility import RELEASE_FIELD as _RELEASE_FIELD
+from ..corpus_open import open_corpus
 from ..enums import INITIAL_STATUS, IngestTier, Status
 from ..provenance_class import EXTERNAL_INGEST
 
@@ -497,8 +498,7 @@ def propose_import_release(
     already = admitted_import_ids(ws)
     # Preserve caller order, drop duplicates, keep only ids that are in
     # quarantine AND not already admitted by a live release decision —
-    # so re-releasing an admitted batch is a refusal, not a second
-    # redundant decision block.
+    # so re-releasing an admitted batch is a refusal, not a second redundant decision block.
     wanted: list[str] = []
     for candidate in requested:
         if candidate in in_quarantine and candidate not in already and candidate not in wanted:
@@ -524,7 +524,7 @@ def propose_import_release(
     decisions_text = ""
     decisions_path = os.path.join(ws, DECISIONS_FILE)
     if os.path.isfile(decisions_path):
-        with open(decisions_path, "r", encoding="utf-8") as handle:
+        with open_corpus(decisions_path) as handle:
             decisions_text = handle.read()
 
     from ..mind_filelock import FileLock

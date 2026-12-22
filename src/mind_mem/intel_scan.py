@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 # Import block parser from same directory
 from .block_create import verify_text_block
 from .block_parser import parse_file
+from .corpus_open import open_corpus
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
@@ -158,7 +159,7 @@ def read_derived(ws, filename):
     """
     for path in (derived_path(ws, filename), legacy_derived_path(ws, filename)):
         try:
-            with open(path, "r", encoding="utf-8") as handle:
+            with open_corpus(path) as handle:
                 return handle.read()
         except OSError:
             continue
@@ -263,8 +264,7 @@ def detect_contradictions(decisions, report):
     report.info_msg(f"Scanning {len(sigs)} signatures across {len(active)} active decisions.")
 
     # Group signatures by axis key to avoid O(N²) full comparison.
-    # Only signatures sharing an axis key can conflict, so we compare
-    # within each bucket: O(Σ n_k²) instead of O(N²).
+    # Only signatures sharing an axis key can conflict, so we compare within each bucket: O(Σ n_k²) instead of O(N²).
     from collections import defaultdict
 
     axis_groups = defaultdict(list)
@@ -926,7 +926,7 @@ def _recorded_findings(ws, prefix, path):
 
     store = get_block_store(ws)
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with open_corpus(path) as handle:
             text = handle.read()
     except FileNotFoundError:
         text = ""

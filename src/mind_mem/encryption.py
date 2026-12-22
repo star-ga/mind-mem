@@ -53,6 +53,7 @@ import tempfile
 from typing import TYPE_CHECKING
 
 from .apply_restore_record import file_lock
+from .corpus_open import open_corpus_bytes, replace_corpus
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 
@@ -74,8 +75,7 @@ _MAC_SIZE = 32  # HMAC-SHA256
 # still bounding worst-case work. Override only with eyes open.
 _MAX_PAYLOAD_BYTES = 256 * 1024 * 1024
 
-# Envelope overhead on a ciphertext (MAGIC + NONCE + MAC), used to bound the
-# on-disk ciphertext size against the plaintext cap.
+# Envelope overhead on a ciphertext (MAGIC + NONCE + MAC), used to bound the on-disk ciphertext size against the plaintext cap.
 _ENVELOPE_SIZE = 6 + _NONCE_SIZE + _MAC_SIZE  # _MAGIC is 6 bytes
 
 
@@ -155,7 +155,7 @@ def _replace_corpus_file(path: str, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
-        os.replace(tmp_path, path)
+        replace_corpus(tmp_path, path)
     except BaseException:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
@@ -585,7 +585,7 @@ class EncryptionManager:
         resolved = os.path.realpath(file_path)
         with file_lock(resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES)
-            with open(resolved, "rb") as f:
+            with open_corpus_bytes(resolved) as f:
                 plaintext = f.read()
 
             # Nothing to do for empty files. Encrypting an empty
@@ -608,7 +608,7 @@ class EncryptionManager:
     def decrypt_file(self, file_path: str) -> bytes:
         """Return the plaintext of the file *file_path* without modifying it."""
         _reject_oversized_file(file_path, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
-        with open(file_path, "rb") as f:
+        with open_corpus_bytes(file_path) as f:
             data = f.read()
 
         if not has_magic(data):
@@ -621,7 +621,7 @@ class EncryptionManager:
         resolved = os.path.realpath(file_path)
         with file_lock(resolved):
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
-            with open(resolved, "rb") as f:
+            with open_corpus_bytes(resolved) as f:
                 data = f.read()
 
             if not has_magic(data):
@@ -635,7 +635,7 @@ class EncryptionManager:
     def is_encrypted(self, file_path: str) -> bool:
         """Whether the file *file_path* starts with the mind-mem encryption header."""
         try:
-            with open(file_path, "rb") as f:
+            with open_corpus_bytes(file_path) as f:
                 header = f.read(len(_MAGIC))
             return has_magic(header)
         except OSError:
@@ -730,7 +730,7 @@ class EncryptionManager:
             # atomic on POSIX and Windows.
             for final_path, tmp_path in staged:
                 with FileLock(final_path):
-                    os.replace(tmp_path, final_path)
+                    replace_corpus(tmp_path, final_path)
 
             # Phase 4 — persist the new salt once every file has been
             # swapped. A crash before this step and the old salt is

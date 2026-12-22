@@ -23,6 +23,7 @@ from datetime import datetime
 
 from .capture import append_signals
 from .codepoint_sanitize import sanitize_text_for_ingest
+from .corpus_open import open_corpus
 from .observability import get_logger, metrics
 
 _log = get_logger("entity_ingest")
@@ -142,7 +143,7 @@ def load_existing_entities(workspace: str) -> dict[str, set[str]]:
         if not fname.endswith(".md"):
             continue
         fpath = os.path.join(entities_dir, fname)
-        with open(fpath, "r", encoding="utf-8") as f:
+        with open_corpus(fpath) as f:
             content = f.read()
 
         # Extract all entity IDs: [PRJ-xxx], [TOOL-xxx], [PER-xxx]

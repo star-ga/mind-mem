@@ -16,6 +16,7 @@ first error is raised at once, with no wait.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import time
 from typing import IO, Callable, TypeVar
@@ -53,6 +54,16 @@ def _through_sharing(call: Callable[[], _T]) -> _T:
 def open_corpus(path: str, errors: str = "strict") -> IO[str]:
     """``open(path, "r", encoding="utf-8", errors=errors)`` that waits through a sharing violation on Windows. Reads only."""
     return _through_sharing(lambda: open(path, "r", encoding="utf-8", errors=errors))
+
+
+def open_corpus_bytes(path: str) -> IO[bytes]:
+    """``open(path, "rb")`` that waits through a sharing violation on Windows: a digest or a sealed file. Reads only."""
+    return _through_sharing(lambda: open(path, "rb"))
+
+
+def copy_corpus(src: str, dst: str) -> None:
+    """``shutil.copy2(src, dst)`` of a corpus file *src* that waits through a sharing violation on Windows."""
+    _through_sharing(lambda: shutil.copy2(src, dst))
 
 
 def replace_corpus(src: str, dst: str) -> None:

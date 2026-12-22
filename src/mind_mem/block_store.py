@@ -34,7 +34,7 @@ from .block_line_probe import LINE_BREAK_RE, escape_line
 from .block_lookup import _locate_block_in_text, get_by_id_in_file
 from .block_parser import get_active, parse_file
 from .block_provenance import extract_provenance
-from .corpus_open import open_corpus, replace_corpus
+from .corpus_open import copy_corpus, open_corpus, open_corpus_bytes, replace_corpus
 from .corpus_registry import (
     BLOCK_PREFIX_MAP,
     CORPUS_RELPATHS,
@@ -209,7 +209,7 @@ def _safe_copy(src: str, dst: str) -> None:
     file and its hardlinked snapshot copy.
     """
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.copy2(src, dst)
+    copy_corpus(src, dst)  # a live corpus file: another process's replace is waited through on Windows
 
 
 def _safe_snapshot_copy(snap_dir: str, src: str, relative: str) -> bool:
@@ -416,7 +416,7 @@ def _carry_ledgers_into(ws: str, live_dir: str, staged_dir: str) -> None:
         seen.add(identity)
         staged_path = os.path.join(staged_dir, os.path.relpath(live_path, live_dir))
         os.makedirs(os.path.dirname(staged_path), exist_ok=True)
-        shutil.copy2(live_path, staged_path)
+        copy_corpus(live_path, staged_path)
 
 
 from .snapshot_orphans import _cleanup_orphans_from_manifest  # noqa: E402,F401  (moved; re-exported)
@@ -1447,7 +1447,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             elif snap_exists and ws_exists:
                 with open(snap_file, "rb") as fh:
                     snap_hash = hashlib.sha256(fh.read()).hexdigest()
-                with open(ws_file, "rb") as fh:
+                with open_corpus_bytes(ws_file) as fh:
                     ws_hash = hashlib.sha256(fh.read()).hexdigest()
                 if snap_hash != ws_hash:
                     diffs.append(rel_posix)

@@ -220,7 +220,7 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
-- A store read on Windows no longer fails with "permission denied" when
+- A store read on Windows now waits through a "permission denied" when
   another process replaces the same corpus file. A writer commits a corpus
   file with a replace under the file's lock, and a reader at a store door
   holds no such lock, by design. On Windows an open during a replace, and a
@@ -229,7 +229,20 @@ All notable changes to MIND-Mem are documented in this file.
   now wait through that refusal, and so does the store's replace, for at most
   two seconds, judged by the lock module's own test for contention. After the
   bound the error is raised as it is, so a real denial still names itself. On
-  POSIX the first error is raised at once.
+  POSIX the first error is raised at once. Every other open, copy and replace
+  of a live corpus file goes through the same helper, `mind_mem.corpus_open`:
+  the apply engine's reads, snapshot copies and restores, the intelligence
+  scan, the legacy WAL replay that `mm wal-resolve` settles, the WAL copy, the
+  encrypted store and key rotation, compaction, the dream cycle and the other
+  doors. `tests/test_corpus_open_registry.py` fails on a new direct open,
+  copy, replace, rename or move of a file in the source tree, until it is
+  routed or listed with the reason it is not a live corpus file. The tests
+  inject the refusal: an apply whose replace is refused twice lands, an apply
+  whose replace stays refused past the bound is rolled back with every corpus
+  file byte-equal to before, and an apply whose every corpus read is refused
+  once lands. These tests show the wait and the rollback; a run on Windows
+  has still to show that the real refusal takes this form and ends within the
+  bound.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

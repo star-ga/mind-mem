@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+from .corpus_open import open_corpus
 from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .recompaction import RecompactionConfig
@@ -72,8 +73,7 @@ def _is_markdown_backend(workspace: str) -> bool:
     source of truth for the same backend classification.
     """
     # Lazy import: avoids an import cycle (storage -> block_store -> ...) at
-    # module-import time and matches the lazy ``from .storage import``
-    # convention used elsewhere in the package.
+    # module-import time and matches the lazy ``from .storage import`` convention used elsewhere in the package.
     from .storage import _MARKDOWN_BACKENDS, _backend_name
 
     return _backend_name(workspace) in _MARKDOWN_BACKENDS
@@ -396,7 +396,7 @@ def _load_tracked_slugs(workspace: str) -> set[str]:
             continue
         fpath = os.path.join(entities_dir, fname)
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
+            with open_corpus(fpath) as f:
                 content = f.read()
         except OSError:
             continue
@@ -537,7 +537,7 @@ def _collect_defined_ids(workspace: str) -> set[str]:
     defined: set[str] = set()
     for fpath in _scan_workspace_md_files(workspace):
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
+            with open_corpus(fpath) as f:
                 content = f.read()
         except OSError:
             continue
@@ -594,7 +594,7 @@ def pass_citation_repair(workspace: str) -> list[BrokenCitation]:
 
     for fpath in _scan_workspace_md_files(workspace):
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
+            with open_corpus(fpath) as f:
                 content = f.read()
         except OSError:
             continue
@@ -732,7 +732,7 @@ def pass_stale_detection(
         file_is_old = file_mtime < cutoff_ts
 
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
+            with open_corpus(fpath) as f:
                 content = f.read()
         except OSError:
             continue

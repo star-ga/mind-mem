@@ -28,6 +28,7 @@ import tempfile
 from dataclasses import dataclass, replace
 from typing import Any, Sequence
 
+from .corpus_open import copy_corpus, open_corpus
 from .review_queue import ReviewItem
 
 __all__ = ["PreviewResult", "preview_diff"]
@@ -329,7 +330,7 @@ def _seed(root: str, sandbox: str, targets: Sequence[str]) -> None:
     for rel in targets:
         destination = os.path.join(sandbox, rel)
         os.makedirs(os.path.dirname(destination), exist_ok=True)
-        shutil.copy2(os.path.join(root, rel), destination)
+        copy_corpus(os.path.join(root, rel), destination)
 
 
 def _replay(sandbox: str, item: ReviewItem) -> str:
@@ -393,5 +394,5 @@ def _render(root: str, sandbox: str, targets: Sequence[str], *, max_lines: int) 
 def _lines(path: str) -> list[str]:
     if not os.path.isfile(path):
         return []
-    with open(path, encoding="utf-8", errors="replace") as handle:
+    with open_corpus(path, errors="replace") as handle:
         return handle.read().splitlines()

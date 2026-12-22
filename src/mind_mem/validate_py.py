@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 
 # Allow importing block_parser from same directory
 from .block_parser import parse_file
+from .corpus_open import open_corpus
 from .corpus_registry import VALIDATE_DIRS
 from .enums import TaskStatus
 
@@ -210,8 +211,7 @@ class Validator:
             # by a bad write would report a full row of PASSes ("All 0
             # Decisions IDs match ...", "present in all 0 blocks"). Say
             # what is actually known -- nothing -- and assert nothing.
-            # A zero-block file is the normal state of a freshly
-            # initialised workspace, so this is a warning rather than a
+            # A zero-block file is the normal state of a freshly initialised workspace, so this is a warning rather than a
             # failure; it is never a pass.
             self.warn(f"{label}: {rel_path} declares 0 blocks - per-block checks skipped (nothing to assert)")
             return []
@@ -387,7 +387,7 @@ class Validator:
                         continue
                     fpath = os.path.join(root, fname)
                     try:
-                        with open(fpath, "r", encoding="utf-8") as f:
+                        with open_corpus(fpath) as f:
                             for line in f:
                                 # Skip template/comment lines
                                 if line.lstrip().startswith(">"):

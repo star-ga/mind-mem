@@ -24,6 +24,7 @@ from typing import Any
 
 from ._fault_points import fire
 from .block_parser import BLOCK_HEADER_RE
+from .corpus_open import open_corpus
 from .record_diff import write_parts
 from .record_gaps import boundary_lines, is_gap
 from .record_gaps import digest as gap_digest
@@ -83,7 +84,7 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
 
     real = os.path.realpath(path)
     try:
-        with open(real, encoding="utf-8") as handle:
+        with open_corpus(real) as handle:
             before_text, existed = handle.read(), True
     except FileNotFoundError:
         before_text, existed = "", False

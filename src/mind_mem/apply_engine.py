@@ -43,6 +43,7 @@ from .block_store import (
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
 )
+from .corpus_open import open_corpus
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
 from .maintenance_migrate import migrate_for_apply
@@ -180,8 +181,7 @@ PROPOSED_FILES = [
     "intelligence/proposed/EDITS_PROPOSED.md",
 ]
 
-# SNAPSHOT_FILES imported from block_store (moved in v3.2.0 §1.4 PR-3)
-# SNAPSHOT_DIRS imported from corpus_registry
+# SNAPSHOT_FILES imported from block_store (moved in v3.2.0 §1.4 PR-3) SNAPSHOT_DIRS imported from corpus_registry
 
 
 def _list_workspace_files(ws):
@@ -986,7 +986,7 @@ def _op_insert_after_block(filepath, op):
         return False, "insert_after_block: missing target or patch"
 
     with FileLock(filepath):
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open_corpus(filepath) as f:
             lines = f.readlines()
 
         # Find end of target block (next block header or EOF)
@@ -1154,7 +1154,7 @@ def _op_replace_range(filepath, op):
         return False, "replace_range: missing target, range.start, or range.end"
 
     with FileLock(filepath):
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open_corpus(filepath) as f:
             lines = f.readlines()
 
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
@@ -1334,7 +1334,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
 
     # An apply file op: read and write under the file lock, through the store's write (journaled, write ids stamped).
     with FileLock(filepath):
-        with open(filepath, "r", encoding="utf-8") as fh:
+        with open_corpus(filepath) as fh:
             lines = fh.readlines()
 
         # Mark the old block's Status field as superseded and point it at its
@@ -1743,10 +1743,10 @@ def generate_diff_text(ws, snap_dir, files_touched):
         old_lines = []
         new_lines = []
         if os.path.isfile(old_path):
-            with open(old_path, "r", encoding="utf-8", errors="replace") as f:
+            with open_corpus(old_path, errors="replace") as f:
                 old_lines = f.readlines()
         if os.path.isfile(new_path):
-            with open(new_path, "r", encoding="utf-8", errors="replace") as f:
+            with open_corpus(new_path, errors="replace") as f:
                 new_lines = f.readlines()
 
         diff = difflib.unified_diff(old_lines, new_lines, fromfile=f"a/{rel_path}", tofile=f"b/{rel_path}", lineterm="")

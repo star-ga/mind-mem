@@ -20,6 +20,8 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from typing import Any
 
+from .corpus_open import open_corpus_bytes
+
 #: Seconds a rollback waits for the workspace apply lock.
 ROLLBACK_LOCK_WAIT = 30.0
 _KEPT_LIVE = ("mind-mem.json", ".spec_binding.json")  # a restore keeps these live (apply_engine._live_config_kept)
@@ -28,7 +30,7 @@ _KEPT_LIVE = ("mind-mem.json", ".spec_binding.json")  # a restore keeps these li
 def _sha(path: str) -> str:
     if not os.path.isfile(path):
         return ""
-    with open(path, "rb") as handle:
+    with open_corpus_bytes(path) as handle:
         return hashlib.sha256(handle.read()).hexdigest()
 
 
