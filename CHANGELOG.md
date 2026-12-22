@@ -236,7 +236,9 @@ All notable changes to MIND-Mem are documented in this file.
   the keyword scan. `python3 -m mind_mem.recall_vector --query` prints the
   reason and exits with status 3 in place of an empty list. A PostgreSQL store
   records the route when `mm migrate-store --with-embeddings` embeds its
-  blocks, and its search judges it the same way. An index built before this
+  blocks, and its search judges it the same way; a second migrate with another
+  model is refused, and embeds nothing, while rows of the first model stay. An
+  ollama model name without a tag is the same model as its `:latest` tag. An index built before this
   release has no record; it still serves, and the backend's diagnostics say
   that its provider is not recorded. A sqlite-vec rebuild under a new provider,
   or over a table with no record, embeds every block again instead of mixing

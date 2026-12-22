@@ -785,8 +785,12 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     embedded = 0
     embed_errors: list[dict[str, str]] = []
     if args.with_embeddings:
+        from .embed_route import pg_record_migrate, pg_refusal
+
         if not dst._has_vector:
             embed_errors.append({"id": "*", "error": "pgvector not available on target — skipped"})
+        elif (refusal := pg_refusal(dst, args.embed_model, [str(b.get("_id")) for b in with_id])) is not None:
+            embed_errors.append({"id": "*", "error": refusal})
         else:
             embed_t0 = time.monotonic()
             for b in with_id:
@@ -804,9 +808,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
                     embed_errors.append({"id": bid, "error": str(exc)[:200]})
             duration += round(time.monotonic() - embed_t0, 2)
             if embedded:  # the query side compares its own route with this one
-                from .embed_route import pg_write
-
-                pg_write(dst, {"provider": "ollama", "model": args.embed_model, "dimension": dst._embedding_dim})
+                pg_record_migrate(dst, args.embed_model, [str(b.get("_id")) for b in with_id])
 
     # Verify via the existing pool — keeps connection counts honest and
     # avoids a second psycopg.connect that would bypass the pool's health-check + replay logic.
@@ -947,8 +949,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     dest = os.path.realpath(os.path.expanduser(args.dest))
     # Refuse writes to canonical system paths. We allow $HOME-symlinked-to-/data
     # (common on workstations with a separate SSD for ~/.cache); narrowed
-    # /var/* to known system subdirs so macOS $TMPDIR (/var/folders/...) is
-    # still usable as a legitimate dest.
+    # /var/* to known system subdirs so macOS $TMPDIR (/var/folders/...) is still usable as a legitimate dest.
     _SYSTEM_PREFIXES = (
         "/etc/",
         "/usr/",
@@ -1018,8 +1019,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
         output["reason"] = "dest already present with matching size"
     else:
         # Stream into a sibling tmp file then atomic-rename → no partial-write
-        # that masquerades as the real GGUF; no symlink-target race; no
-        # half-baked file picked up on the next run.
+        # that masquerades as the real GGUF; no symlink-target race; no half-baked file picked up on the next run.
         tmp = dest + ".part"
         try:
             req = urllib.request.Request(gguf_url)

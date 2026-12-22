@@ -70,6 +70,18 @@ def _name(route: Route) -> str:
     return f"{route.get('provider')}/{route.get('model')} ({route.get('dimension')} dimensions)"
 
 
+def _model_key(route: Route) -> str:
+    """The model name to compare: for ollama a name with no tag is the same model as ``name:latest``."""
+    model = str(route["model"])
+    if str(route["provider"]) == "ollama" and ":" not in model.rsplit("/", 1)[-1]:
+        return model + ":latest"
+    return model
+
+
+def _same(a: Route, b: Route) -> bool:
+    return str(a["provider"]) == str(b["provider"]) and _model_key(a) == _model_key(b) and str(a["dimension"]) == str(b["dimension"])
+
+
 def _complete(route: Any) -> bool:
     return isinstance(route, dict) and all(route.get(k) not in (None, "") for k in ("provider", "model", "dimension"))
 
@@ -87,8 +99,7 @@ def judge(backend: Any, recorded: Any, query_route: Route | None) -> dict[str, o
         return None
     if query_route is None or not _complete(query_route):
         return None
-    same = all(str(recorded[k]) == str(query_route[k]) for k in ("provider", "model", "dimension"))
-    if same:
+    if _same(recorded, query_route):
         return None
     return {
         "leg": "vector",
@@ -236,3 +247,38 @@ def pg_write(store: Any, route: Route | None) -> None:
                 f"INSERT INTO {table} (one, route) VALUES (true, %s) ON CONFLICT (one) DO UPDATE SET route = EXCLUDED.route",  # nosec B608
                 (json.dumps(route, sort_keys=True),),
             )
+
+
+def pg_migrate_route(store: Any, model: str) -> Route:
+    """The route of ``mm migrate-store --with-embeddings``: ollama with ``--embed-model``."""
+    return {"provider": "ollama", "model": model, "dimension": store._embedding_dim}
+
+
+def _pg_embedded_elsewhere(store: Any, ids: list[str]) -> int:
+    sql = f'SELECT count(*) FROM "{store._schema}".blocks WHERE embedding IS NOT NULL AND NOT (id = ANY(%s))'  # nosec B608
+    with store._get_pool().connection() as conn:
+        row = conn.execute(sql, (list(ids),)).fetchone()
+    return int(row[0]) if row else 0
+
+
+def pg_refusal(store: Any, model: str, ids: list[str]) -> str | None:
+    """Why a migrate must not embed with *model*, or ``None``.
+
+    Refused when the store records another route and keeps embedded rows that
+    this migrate does not embed again: they would stay vectors of the other
+    model beside the new ones, under one record.
+    """
+    recorded, route = pg_record(store), pg_migrate_route(store, model)
+    if recorded is None or not _complete(recorded) or _same(recorded, route) or not _pg_embedded_elsewhere(store, ids):
+        return None
+    return (
+        f"the store's embeddings were made by {_name(recorded)}; embedding with {_name(route)} would leave them beside "
+        f"vectors of another model. Nothing was embedded: migrate with --embed-model {recorded['model']}, or embed every block again."
+    )
+
+
+def pg_record_migrate(store: Any, model: str, ids: list[str]) -> None:
+    """Record the migrate's route, unless rows embedded by an unrecorded route stay beside it."""
+    if pg_record(store) is None and _pg_embedded_elsewhere(store, ids):
+        return  # an older store: its other rows came by a route nobody wrote down, so keep "not recorded"
+    pg_write(store, pg_migrate_route(store, model))
