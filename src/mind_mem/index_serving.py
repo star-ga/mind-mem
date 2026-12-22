@@ -200,4 +200,77 @@ def status_counts(conn: sqlite3.Connection, workspace: str) -> dict[str, int]:
     return counts
 
 
-__all__ = ["DUPLICATE_KEY", "backend_in_query", "markdown_in_query", "scan_forced", "scan_leg", "serve_reason", "status_counts"]
+def released_withheld_rows(
+    conn: sqlite3.Connection,
+    workspace: str,
+    fts_query: str,
+    weights: str,
+    limit: int,
+    *,
+    date_sql: str = "",
+    date_params: tuple[str, ...] = (),
+) -> list:
+    """Hits for blocks a governance RELEASE has admitted since the last index pass.
+
+    A release names ids in ``decisions/DECISIONS.md``; it does not touch
+    the file holding the released block, and it must take effect with no
+    reindex — the index anchor is attested and a release must not churn
+    it. Those blocks live in ``blocks_fts_withheld``, so this is where
+    they come back from.
+
+    They are matched in their own table, which is the point: a withheld
+    document must not be a document of the admitted corpus, whatever the
+    release set later says, or the corpus statistics would leak it in the
+    window before the release. The consequence is that a just-released
+    block is scored against the withheld pool until the next index pass
+    moves it across — a transient scoring difference for the released
+    block alone, never a perturbation of the admitted blocks' scores.
+
+    Costs nothing when nothing is withheld: one indexed probe of an empty
+    table, and the release set (a ``stat``, cached) is resolved only if
+    that probe finds something. An index built before this table existed
+    raises ``OperationalError``, which is caught here rather than
+    escaping into the caller's full-scan fallback — such an index still
+    carries withheld blocks in ``blocks_fts``, where the release path
+    worked without any help from this function.
+    """
+    from .index_row_source import fetch_current
+    from .sqlite_index import _release_set
+
+    try:
+        if conn.execute("SELECT 1 FROM blocks_fts_withheld LIMIT 1").fetchone() is None:
+            return []
+        released = _release_set(workspace)
+        if not released:
+            return []
+        ids = sorted(released)
+        placeholders = ",".join("?" for _ in ids)
+        return fetch_current(
+            conn,
+            workspace,
+            "blocks_fts_withheld",
+            f"""SELECT b.*, f.rank as fts_rank, f.rowid as fts_rowid,
+                       -bm25(blocks_fts_withheld, {weights}) as bm25_score
+                FROM blocks_fts_withheld f
+                JOIN blocks b ON b.id = f.block_id
+                WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}){date_sql}
+                ORDER BY bm25_score DESC
+                LIMIT ?""",  # nosec B608 — `weights` is floats from the static FTS5_COLUMNS; `placeholders` is `? * N` with every id bound; `date_sql` is a fixed fragment whose bounds are bound parameters
+            [fts_query, *ids, *date_params],
+            limit,
+        )
+    except sqlite3.OperationalError as exc:
+        _log.debug("withheld_release_probe_skipped", error=str(exc))
+        return []
+
+
+__all__ = [
+    "DUPLICATE_KEY",
+    "backend_in_query",
+    "markdown_in_query",
+    "released_withheld_rows",
+    "scan_forced",
+    "scan_leg",
+    "serve_reason",
+    "status_counts",
+]

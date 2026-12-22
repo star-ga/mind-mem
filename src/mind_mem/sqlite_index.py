@@ -47,8 +47,8 @@ from .connection_manager import ConnectionManager
 from .corpus_registry import corpus_label_for, discover_corpus_files
 from .enums import TaskStatus
 from .index_row_source import (
+    _as_text,
     _extract_fts_fields,
-    _released_withheld_rows,
     _with_live_supplement,
     current_block_rows,
     fact_cards,
@@ -75,6 +75,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .status_cell import status_cell
 
 _log = get_logger("sqlite_index")
 
@@ -1057,11 +1058,11 @@ def _insert_block(
             get_block_type(bid),
             rel_path,
             block.get("_line", 0),
-            block.get("Status", ""),
+            status_cell(block.get("Status", "")),
             canonical_day(block.get("Date", "")),
             speaker,
             tags_str,
-            block.get("DiaID", ""),
+            _as_text(block.get("DiaID", "")),
             "",  # parent_id — empty for top-level blocks
             json.dumps(block, default=str),
         ),
@@ -1107,11 +1108,11 @@ def _insert_block(
                 card.get("type", "FACT"),
                 rel_path,
                 block.get("_line", 0),
-                block.get("Status", "active"),
+                status_cell(block.get("Status", "active")),
                 canonical_day(fact_block["Date"]),
                 card.get("speaker", ""),
                 fact_block["Tags"],
-                block.get("DiaID", ""),
+                _as_text(block.get("DiaID", "")),
                 bid,
                 json.dumps(fact_block, default=str),
             ),
@@ -1349,11 +1350,11 @@ def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: st
                 rel_path,
                 namespace,
                 block.get("_line", 0),
-                block.get("Status", ""),
+                status_cell(block.get("Status", "")),
                 canonical_day(block.get("Date", "")),
                 _parse_speaker_from_tags(tags_str),
                 tags_str,
-                block.get("DiaID", ""),
+                _as_text(block.get("DiaID", "")),
                 json.dumps(block, default=str),
             ),
         )
@@ -1701,9 +1702,9 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             summary["total_blocks"] = admitted_count + withheld_count
             summary["blocks_admitted"] = admitted_count
             summary["blocks_withheld"] = withheld_count
-        finally:
-            # Don't close the manager — it's shared and cached
-            pass
+        except BaseException:
+            conn.rollback()  # under the write lock: no half-built file stays open (or is committed by the next writer)
+            raise
 
     _log.info("build_complete", **summary)
     metrics.inc("index_builds")
@@ -2351,7 +2352,7 @@ def _query_index_impl(
             rows = (
                 list(rows)
                 + list(fact_rows)
-                + _released_withheld_rows(
+                + index_serving.released_withheld_rows(
                     conn,
                     workspace,
                     fts_query,

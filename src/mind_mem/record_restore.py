@@ -11,20 +11,19 @@ undo journal and never copies a file.
 from __future__ import annotations
 
 import os
-import re
 
+from .block_parser import BLOCK_HEADER_RE
 from .observability import get_logger
 
 _log = get_logger("record_restore")
-_HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 
 
 def record_ids(text: str) -> list[str]:
     """The ids of the records in *text*, in file order (a repeated id once)."""
     seen: dict[str, None] = {}
     for line in text.split("\n"):
-        match = _HEADER.match(line.strip())
-        if match and line.startswith("["):
+        match = BLOCK_HEADER_RE.match(line)  # the parser's header rule on the raw line
+        if match:
             seen.setdefault(match.group(1), None)
     return list(seen)
 
