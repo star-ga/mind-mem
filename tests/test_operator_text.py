@@ -6,13 +6,15 @@ URL parser reads. Each case holds the marker ``MARKZ`` where the password is,
 and asserts the exact text that comes out: the marker is gone and the rest of
 the text stays. The same text goes through the two doors that print a
 connection string: the ``mm doctor`` report and the ``mm migrate-store``
-receipt. Both give the text of :func:`redact_dsn`.
+receipt. Both give the text of :func:`redact_dsn`. The cases that ask libpq
+itself are in ``test_doctor_refused_dsn.py``.
 """
 
 from __future__ import annotations
 
 import json
 import pathlib
+import time
 import types
 from typing import Any
 
@@ -20,7 +22,7 @@ import pytest
 from _doctor_store import doctor, row, store_ws
 
 from mind_mem import mm_cli, operator_text
-from mind_mem.operator_text import redact_dsn, shell_quote
+from mind_mem.operator_text import command_hint, index_build_hint, redact_dsn, shell_quote
 
 A_ID = "D-20260101-001"
 MARK = "MARKZ"
@@ -32,6 +34,9 @@ FORMS = [
     ("keyword-spaces-around-eq", f"host=h password = {MARK} dbname=d", "host=h password = *** dbname=d"),
     ("keyword-empty-then-space", f"password= {MARK} host=h", "password= *** host=h"),
     ("keyword-sslpassword", f"host=h sslpassword={MARK} dbname=d", "host=h sslpassword=*** dbname=d"),
+    ("keyword-oauth-client-secret", f"host=h oauth_client_secret={MARK} dbname=d", "host=h oauth_client_secret=*** dbname=d"),
+    ("keyword-scram-client-key", f"host=h scram_client_key={MARK}= dbname=d", "host=h scram_client_key=*** dbname=d"),
+    ("keyword-scram-server-key", f"host=h scram_server_key={MARK}= dbname=d", "host=h scram_server_key=*** dbname=d"),
     ("quoted-with-space", f"host=h password='a {MARK}' dbname=d", "host=h password=*** dbname=d"),
     ("quoted-escaped-quote", f"host=h password='a\\'b {MARK}' dbname=d", "host=h password=*** dbname=d"),
     ("quoted-escaped-backslash", f"host=h password='a\\\\{MARK}' dbname=d", "host=h password=*** dbname=d"),
@@ -47,6 +52,10 @@ FORMS = [
     ("url-userinfo-space", f"postgres://u:a b{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-slash", f"postgres://u:pa/{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-slash-at", f"postgres://u:p/a@{MARK}@h/d", "postgres://u:***@h/d"),
+    ("url-userinfo-slash-first", f"postgres://u:/{MARK}@h/d", "postgres://u:***@h/d"),
+    ("url-userinfo-digits-slash", f"postgres://u:12/{MARK}@h/d", "postgres://u:***@h/d"),
+    ("url-userinfo-at-slash-at", f"postgres://u:@{MARK}/@h/d", "postgres://u:***@h/d"),
+    ("url-userinfo-slash-question", f"postgres://u:a/b?{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-at-in-query", f"postgres://u:{MARK}@h/d?application_name=a@b", "postgres://u:***@h/d?application_name=a@b"),
     ("url-userinfo-key", f"postgres://u:{MARK}-password=x@h", "postgres://u:***"),
     ("url-query", f"postgres://u@h/d?sslmode=off&password={MARK}", "postgres://u@h/d?sslmode=off&password=***"),
@@ -55,6 +64,10 @@ FORMS = [
     ("url-question-in-user", f"postgres://u?x@h/d?pass%77ord={MARK}", "postgres://u?x@h/d?pass%77ord=***"),
     ("url-query-key-spaces", f"postgres://u@h/d?a=b& pass%77ord ={MARK}", "postgres://u@h/d?a=b& pass%77ord =***"),
     ("url-query-sslpassword", f"postgres://u@h/d?ssl%70assword={MARK}", "postgres://u@h/d?ssl%70assword=***"),
+    ("url-query-oauth-client-secret", f"postgres://u@h/d?oauth%5Fclient_secret={MARK}", "postgres://u@h/d?oauth%5Fclient_secret=***"),
+    ("redis-userinfo", f"redis://:{MARK}@h:6379/0", "redis://:***@h:6379/0"),
+    ("redis-tls-query", f"rediss://h:6379/0?pass%77ord={MARK}&db=1", "rediss://h:6379/0?pass%77ord=***&db=1"),
+    ("redis-socket-userinfo", f"unix://u:{MARK}@/run/r.sock?db=0", "unix://u:***@/run/r.sock?db=0"),
     ("url-query-tab", f"postgres://u@h/d?pass%77ord=a\tb{MARK}&sslmode=off", "postgres://u@h/d?pass%77ord=***&sslmode=off"),
     ("url-query-newline", f"postgres://u@h/d?password=a\n{MARK}", "postgres://u@h/d?password=***"),
     ("url-query-value-space", f"postgres://u@h/d?pass%77ord= {MARK}&sslmode=off", "postgres://u@h/d?pass%77ord= ***&sslmode=off"),
@@ -73,6 +86,8 @@ NO_PASSWORD = [
     "postgres://h failed:a/b@c",
     "host=h user=u dbname=d",
     "db_password=x passwordless=y",
+    "postgres://u:@h/d",
+    "postgres://u@h/d?password=",
 ]
 IDS = [f[0] for f in FORMS]
 
@@ -100,9 +115,19 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         (f"postgres://h:1 password='a x@y {MARK}' end", "postgres://h:*** end"),
         (f"postgres://u:{MARK}@h/d and postgres://v:{MARK}@g/d", "postgres://u:***@h/d and postgres://v:***@g/d"),
         (f"x password='postgres://u:p@h/ {MARK}' y", "x password=*** y"),
+        (f"password=x\\ password='a {MARK}' y", "password=*** y"),
+        (f"?password='{MARK} ?password={MARK} b' y", "?password=*** y"),
         ("x postgres://u:p@h/d?password=&a=b y", "x postgres://u:***@h/d?password=*** y"),
     ],
-    ids=["value-longer-than-the-url", "value-longer-than-the-user-info", "two-urls", "url-inside-a-value", "empty-query-value"],
+    ids=[
+        "value-longer-than-the-url",
+        "value-longer-than-the-user-info",
+        "two-urls",
+        "url-inside-a-value",
+        "quoted-key-in-a-value",
+        "key-in-a-quoted-query-value",
+        "empty-query-value",
+    ],
 )
 def test_overlapping_values_leave_no_fragment(text: str, expected: str) -> None:
     """Two rules can see one value with two ends: the union of the two spans goes, once."""
@@ -114,6 +139,18 @@ def test_a_space_does_not_end_a_query_value_when_the_text_is_one_url(key: str) -
     assert redact_dsn(f"postgres://u@h/d?{key}=a b{MARK}") == f"postgres://u@h/d?{key}=***"
     assert redact_dsn(f"postgres://u@h/d?pass%77ord=a b{MARK}&sslmode=off") == "postgres://u@h/d?pass%77ord=***&sslmode=off"
     assert redact_dsn(f"see postgres://u@h/d?{key}={MARK} end") == f"see postgres://u@h/d?{key}=*** end"  # control: other text stays
+
+
+@pytest.mark.parametrize(
+    "unit",
+    ["password=", "password='", "password=\\'", "?password=", "&password='", "postgres://u:x/", "postgres://u:x@y/", "password "],
+)
+def test_a_long_text_of_repeated_keys_is_read_in_linear_time(unit: str) -> None:
+    """2 MB takes about a second. Work that grows with the square takes many minutes, so the bound needs no tight clock."""
+    text = unit * (2_000_000 // len(unit))
+    start = time.monotonic()
+    assert len(redact_dsn(text)) <= len(text) + 3 * text.count("postgres")
+    assert time.monotonic() - start < 60
 
 
 def _store(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, dsn: str, replicas: list[str] | None = None) -> tuple[str, Any]:
@@ -143,6 +180,18 @@ def test_a_configured_password_that_the_driver_quotes_is_masked(tmp_path: Any, m
     text = f'unexpected spaces found in "{secret}", use percent-encoded spaces'
     assert redact_dsn(text, ws) == 'unexpected spaces found in "***", use percent-encoded spaces'
     assert redact_dsn(text) == text  # control: with no workspace the value is not known
+
+
+def test_a_configured_password_is_masked_in_quotes_only(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A short password is also a part of plain words: those stay."""
+    ws, _store_ = _store(tmp_path, monkeypatch, "host=db.invalid password=a")
+    assert redact_dsn('a bad day for "a"', ws) == 'a bad day for "***"'
+
+
+@pytest.mark.parametrize("dsn", ["postgres://u:@db.invalid/d", "host=db.invalid password=''"], ids=["url", "keyword"])
+def test_an_empty_configured_password_masks_nothing(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, dsn: str) -> None:
+    ws, _store_ = _store(tmp_path, monkeypatch, dsn)
+    assert redact_dsn('option "" is empty', ws) == 'option "" is empty'
 
 
 def _doctor_text(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], store: Any, text: str) -> tuple[str, str]:
@@ -184,3 +233,24 @@ def test_shell_quote_uses_the_quoting_of_the_running_platform(monkeypatch: pytes
     assert (shell_quote(PATH), shell_quote("/srv/ws")) == ("'/srv/w s/it'\"'\"'s'", "/srv/ws")
     _on(monkeypatch, "nt")
     assert (shell_quote(WIN_PATH), shell_quote("C:\\ws")) == ('"C:\\Users\\n\\w s"', "C:\\ws")
+
+
+@pytest.mark.parametrize("char", list("&|<>^()%,;="))
+def test_cmd_exe_gets_a_path_with_one_of_its_characters_in_double_quotes(monkeypatch: pytest.MonkeyPatch, char: str) -> None:
+    _on(monkeypatch, "nt")
+    path = f"C:\\a{char}b\\ws"
+    assert shell_quote(path) == f'"{path}"'
+    assert shell_quote(path + "\\") == f'"{path}\\\\"'  # a backslash before the closing quote is doubled
+    assert shell_quote("--full") == "--full"  # control: no quotes with none of them
+
+
+def test_a_path_with_a_percent_sign_is_typed_by_hand_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``cmd.exe`` expands ``%TEMP%`` in double quotes too, so the line holds no such path to paste."""
+    path = "C:\\%TEMP%\\w s"
+    _on(monkeypatch, "nt")
+    line, _, note = command_hint("tool", "C:\\R&D", path).partition(" (")
+    assert line == 'tool "C:\\R&D" <path>'
+    assert "type <path> by hand" in note and note.endswith(f": {path})")
+    assert index_build_hint(path).partition(" (")[0].endswith("-P -m mind_mem.sqlite_index build --full --workspace <path>")
+    _on(monkeypatch, "posix")
+    assert command_hint("tool", path) == f"tool '{path}'"

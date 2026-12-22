@@ -3155,14 +3155,15 @@ def _cmd_config_set(args: argparse.Namespace) -> int:
 def _cmd_doctor(args: argparse.Namespace) -> int:
     """Diagnose + repair common workspace drifts.
 
-    `mm doctor` (no flag) → read-only check; reports drift but does
-    not modify state. Add a flag to actually repair.
+    `mm doctor` (no flag) → reports drift and repairs none of it: only
+    SELECT statements go to Postgres (no schema step), and no row of the
+    cache changes. Add a flag to actually repair.
 
     --rebuild-cache: on a block-store (Postgres) workspace, rebuild the
-    SQLite recall cache from the store with the index builder (the build
-    reindex runs: admission, fact rows, index metadata). A full rebuild:
-    a cache row with no admitted store row goes. A failed rebuild exits
-    non-zero and keeps the cache it had. No action on a Markdown
+    SQLite recall cache from the store with the index builder reindex runs.
+    A full rebuild: a cache row with no admitted store row goes. A rebuild
+    that fails, or that is not started because the store ping is not ok,
+    exits non-zero and keeps the cache it had. No action on a Markdown
     workspace. Does not write to Postgres.
 
     --migrate-recall-log: add the v2-schema columns (`intent_type`,
@@ -3173,28 +3174,17 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import os as _os
     import sqlite3 as _sqlite3
 
-    from .doctor_cache import index_build_command, is_store_workspace, rebuild, store_parity
+    from .doctor_cache import index_build_command, is_store_workspace, rebuild, store_health, store_parity
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": []}
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
-    # --rebuild-cache on a block-store workspace runs first, so the report gives the state after it. The index
-    # builder, the one writer of the index tables, rebuilds the cache (#524/#525: it creates a missing recall.db).
-    rebuild_failed = False
-    if args.rebuild_cache and is_store_workspace(ws):
-        ok, action = rebuild(ws, sq_path)
-        rebuild_failed = not ok
-        report["actions"].append({"rebuild_cache": action})
-    sq_exists = _os.path.exists(sq_path)
-    report["sqlite_recall_db"] = {"path": sq_path, "exists": sq_exists}
-
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:
         from mind_mem.storage import get_block_store
 
         bs = get_block_store(ws)
-        store_class = type(bs).__name__
-        report["block_store_class"] = store_class
+        report["block_store_class"] = type(bs).__name__
     except ModuleNotFoundError as exc:
         # Most common cause: backend=postgres configured in mind-mem.json
         # but the optional psycopg dependency is not installed (it is
@@ -3204,24 +3194,31 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         report["block_store_error"] = redact_dsn(str(exc), ws)
         if "psycopg" in str(exc):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
-        store_class = ""
         bs = None
     except Exception as exc:
         report["block_store_error"] = redact_dsn(str(exc), ws)
-        store_class = ""
         bs = None
 
     # Backend health: actively probe Postgres so a configured-but-down
     # backend surfaces loudly here instead of failing quietly per-call
     # (regression guard for the 2026-06-05 silent-auth-failure incident,
     # where a broken DSN was masked by the SQLite recall cache for days).
-    if store_class == "PostgresBlockStore" and bs is not None and hasattr(bs, "ping"):
-        try:
-            health = bs.ping(timeout=5.0)
-            error = health.get("error")
-            report["block_store_health"] = {**health, "error": redact_dsn(error, ws)} if isinstance(error, str) else health
-        except Exception as exc:  # defensive — ping() is documented non-raising
-            report["block_store_health"] = {"backend": "postgres", "ok": False, "error": redact_dsn(str(exc), ws)}
+    # Nothing else is sent to a store whose ping is not ok.
+    health = store_health(bs, ws) if bs is not None and is_store_workspace(ws) else None
+    if health is not None:
+        report["block_store_health"] = health
+        if "psycopg" in str(health.get("error")):  # the store was made, and its first call needs the driver
+            report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
+
+    # --rebuild-cache runs before the checks, so the report gives the state after it. The index builder, the one
+    # writer of the index tables, rebuilds the cache (#524/#525: it creates a missing recall.db).
+    rebuild_failed = False
+    if args.rebuild_cache and is_store_workspace(ws):
+        ok, action = rebuild(ws, sq_path, health)
+        rebuild_failed = not ok
+        report["actions"].append({"rebuild_cache": action})
+    sq_exists = _os.path.exists(sq_path)
+    report["sqlite_recall_db"] = {"path": sq_path, "exists": sq_exists}
 
     sq_ids: set[str] = set()
     if sq_exists:
@@ -3243,9 +3240,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # The expected set is what the index builder writes (the admitted store rows); the cache set is the root
     # rows. See ``doctor_cache.store_parity``: one store read gives the parity and ``postgres_active_blocks``.
     if is_store_workspace(ws):
-        report.update(store_parity(ws, sq_path))
-        if "psycopg" in report.get("parity_error", ""):  # the store was made, and its first read needs the driver
-            report.setdefault("install_hint", 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool')
+        report.update(store_parity(ws, sq_path, health))
     else:
         report["parity"] = "not applicable — single-store backend"
         report["in_sync"] = True

@@ -268,6 +268,39 @@ def test_no_store_error_in_the_report_holds_a_connection_string(
         assert report[field] == expected, report  # the text stays, the secret goes
 
 
+@pytest.mark.parametrize("error", ["server is down", None], ids=["text", "no-text"])
+def test_a_store_that_is_down_gets_no_driver_hint(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], error: str | None
+) -> None:
+    """The hint to install the driver is for a missing driver. Another store error does not name it."""
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    monkeypatch.setattr(store, "ping", lambda timeout=5.0: {"backend": "postgres", "ok": False, "error": error})
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (rc, report["block_store_health"]["error"], "install_hint" in report) == (1, error, False), report
+    missing = 'The PostgreSQL backend requires psycopg. Install it with: pip install "mind-mem[postgres]"'
+    monkeypatch.setattr(store, "ping", lambda timeout=5.0: {"backend": "postgres", "ok": False, "error": missing})
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (rc, "mind-mem[postgres]" in report["install_hint"]) == (1, True), report  # control: the driver is missing
+
+
+def test_a_failed_parity_read_gets_no_driver_hint(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    store.fail = RuntimeError("server is down")
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (rc, report["parity_error"], "install_hint" in report) == (1, "RuntimeError: server is down", False), report
+
+
+def test_a_store_with_no_ping_is_read_with_no_guard(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    monkeypatch.delattr("_doctor_store.PostgresBlockStore.ping")
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    assert (rc, report["in_sync"], "block_store_health" in report) == (0, True, False), report
+
+
 def test_the_sqlite_error_fields_hold_no_connection_string(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

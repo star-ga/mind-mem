@@ -6598,8 +6598,8 @@ cover AWS keys, `gh[pousr]_` tokens, Slack, Google API keys, `sk-`/`pypi-` prefi
 private-key blocks and credit cards. They do not cover JWTs, `Authorization: Bearer` values,
 credentialed URLs or `github_pat_` tokens. The hook privacy filter (`_SECRET_PATTERNS` in
 `src/mind_mem/hook_installer.py`) misses the same shapes and applies its substitutions once,
-with no re-scan. The DSN redactors (`operator_text.redact_dsn`, `federation_connect.redact_url`)
-cover two display paths only, not the write path.
+with no re-scan. The DSN redactor (`operator_text.redact_dsn`) covers the text shown to an operator
+and the log of the connection pool only, not the write path.
 
 ### What to build
 

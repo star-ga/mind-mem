@@ -1,0 +1,136 @@
+# Copyright 2026 STARGA, Inc.
+"""No secret of a configured DSN is printed: not in the report, not on stderr.
+
+libpq is the real one. Each refused DSN stops at the parser and each accepted
+one names a host under ``.invalid``, so no server is reached and no DSN of a
+server is read. The PostgreSQL job of the CI selects this file by the name
+MIND_MEM_TEST_PG_DSN, because only that job installs the driver.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import subprocess
+import sys
+from typing import Any
+
+import pytest
+
+psycopg = pytest.importorskip("psycopg")
+pytest.importorskip("psycopg_pool")
+
+from _pg_recorder import configure  # noqa: E402
+from _status_forms import new_workspace  # noqa: E402
+
+from mind_mem import block_store_postgres  # noqa: E402
+from mind_mem.module_spawn import child_env  # noqa: E402
+from mind_mem.operator_text import redact_dsn  # noqa: E402
+
+MARK = "MARKZ"
+REFUSED = {
+    "user-info-percent": f"postgres://u:{MARK}%zz@db.invalid:1/d",
+    "query-percent": f"postgres://u@db.invalid:1/d?password={MARK}%zz",
+    "query-leading-space-percent": f"postgres://u@db.invalid:1/d?password= {MARK}%zz",
+    "query-leading-space-inner-space": f"postgres://u@db.invalid:1/d?password= a {MARK}",
+    "query-inner-space": f"postgres://u@db.invalid:1/d?password=a {MARK}",
+    "query-trailing-space-percent": f"postgres://u@db.invalid:1/d?password={MARK}%zz &sslmode=disable",
+    "keyword-unquoted-space": f"host=db.invalid port=1 password=a {MARK} dbname=d",
+    "query-raw-ampersand": f"postgres://u@db.invalid:1/d?password=a&{MARK}",
+    "query-raw-ampersand-encoded": f"postgres://u@db.invalid:1/d?password=a&{MARK[:-1]}%5a=b",
+    "keyword-quote-in-the-rest": f'host=db.invalid port=1 password=a x"{MARK} dbname=d',
+}
+# (DSN that libpq accepts, the driver error it gives, what is shown)
+ACCEPTED = {
+    "host": (f"postgres://u:{MARK}@db.invalid:1/d", "failed to resolve host 'db.invalid': x", "failed to resolve host 'db.invalid': x"),
+    "libpq-host": (
+        f"host=db.invalid password={MARK}",
+        'could not translate host name "db.invalid" to address: x',
+        'could not translate host name "db.invalid" to address: x',
+    ),
+    "user-and-database": (
+        f"postgres://u:{MARK}@db.invalid:1/d",
+        'user "u" at port "1" of database "d"',
+        'user "u" at port "1" of database "d"',
+    ),
+    "password-alone": (f"postgres://u:{MARK}@db.invalid/d", f'bad value "{MARK}"', 'bad value "***"'),
+    "at-sign-in-password": (f"postgres://u:pa@{MARK}@db.invalid:1/d", f"host '{MARK}@db.invalid': x", "host '***@db.invalid': x"),
+    "colon-and-slash-in-password": (f"postgres://u:pa:{MARK}/x@db.invalid/d", f'invalid port "pa:{MARK}"', 'invalid port "***"'),
+    "encoded-at-sign": (f"postgres://u:pa@{MARK}%20b@db.invalid/d", f"host '{MARK} b@db.invalid': x", "host '***@db.invalid': x"),
+    "backslash-in-repr": (f"postgres://u:pa@{MARK}\\b@db.invalid/d", f"host '{MARK}\\\\b@db.invalid': x", "host '***@db.invalid': x"),
+    "tab-and-slash-in-password": (
+        f"postgres://u:a\t/{MARK}@db.invalid/d",
+        f'database "{MARK}@db.invalid/d"',
+        'database "***@db.invalid/d"',
+    ),
+    "question-at-slash-in-password": (f"postgres://u:?@{MARK}/x@db.invalid/d", f'host "{MARK}"', 'host "***"'),
+    "single-quote-in-repr": (f"postgres://u:'\"@\\{MARK}'@db.invalid/d", f'host "\\\\{MARK}\'@db.invalid": x', 'host "***@db.invalid": x'),
+    "both-quotes-in-repr": (f"postgres://u:a@\"{MARK}'@db.invalid/d", f"host '\"{MARK}\\'@db.invalid': x", "host '***@db.invalid': x"),
+    "user-in-password": (f"postgres://doc:doc{MARK}@db.invalid/d", 'user "doc"', 'user "doc"'),
+}
+
+
+def _refused(dsn: str) -> str:
+    """The text of libpq for a DSN it refuses."""
+    with pytest.raises(psycopg.ProgrammingError) as caught:
+        psycopg.conninfo.conninfo_to_dict(dsn)
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("dsn", REFUSED.values(), ids=REFUSED)
+def test_the_error_of_a_refused_dsn_shows_no_piece_of_it(dsn: str) -> None:
+    text = _refused(dsn)
+    assert MARK in text  # control: libpq quotes the marker
+    shown = redact_dsn(text, dsns=[dsn])
+    assert MARK not in shown and '"***"' in shown, shown
+
+
+@pytest.mark.parametrize("dsn", REFUSED.values(), ids=REFUSED)
+def test_the_doctor_prints_no_secret_of_a_refused_dsn(tmp_path: Any, dsn: str) -> None:
+    """The CLI in its own process, both calls, both streams."""
+    ws = new_workspace(tmp_path / "ws", {}, backend="sqlite")
+    configure(ws, dsn)
+    for flags in ([], ["--rebuild-cache"]):
+        done = subprocess.run(
+            [sys.executable, "-P", "-m", "mind_mem.mm_cli", "doctor", *flags],
+            env={**child_env(), "MIND_MEM_WORKSPACE": ws, "MIND_MEM_PG_POOL_TIMEOUT": "0.5"},
+            cwd=ws,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=100,
+        )
+        report = json.loads(done.stdout)
+        assert (done.returncode, report["block_store_health"]["ok"]) == (1, False), done.stdout
+        assert "***" in report["block_store_health"]["error"], report  # control: the error text is there
+        assert report["parity"].startswith("skipped: "), report
+        assert (MARK in done.stdout, MARK in done.stderr) == (False, False), done.stdout + done.stderr
+        assert "pool" not in done.stderr, done.stderr  # no pool is opened
+
+
+@pytest.mark.parametrize(("dsn", "text", "shown"), ACCEPTED.values(), ids=ACCEPTED)
+def test_the_error_of_an_accepted_dsn_keeps_the_names_and_loses_the_secret(dsn: str, text: str, shown: str) -> None:
+    psycopg.conninfo.conninfo_to_dict(dsn)  # control: libpq accepts it
+    assert redact_dsn(text, dsns=[dsn]) == shown
+
+
+def test_the_pool_log_shows_no_secret(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    """Any other command opens the pool, whose own threads log the driver error."""
+    monkeypatch.setenv("MIND_MEM_PG_POOL_TIMEOUT", "1")
+    monkeypatch.setattr(block_store_postgres, "_pool_registry", {})
+    store = block_store_postgres.PostgresBlockStore(REFUSED["query-raw-ampersand"])
+    try:
+        with caplog.at_level(logging.WARNING, logger="psycopg.pool"), pytest.raises(block_store_postgres.BlockStoreError):
+            store.get_all()
+    finally:
+        store._get_pool().close()
+    lines = [r.getMessage() for r in caplog.records if r.name == "psycopg.pool"]
+    assert any("missing key/value separator" in line and '"***"' in line for line in lines), lines
+    assert MARK not in caplog.text
+
+
+def test_with_no_driver_to_ask_more_is_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    dsn = f"host=db.invalid password={MARK}"
+    assert redact_dsn('name "db.invalid"', dsns=[dsn]) == 'name "db.invalid"'  # control: libpq accepts the DSN
+    monkeypatch.setitem(sys.modules, "psycopg.conninfo", None)
+    assert redact_dsn('name "db.invalid"', dsns=[dsn]) == 'name "***"'

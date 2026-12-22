@@ -590,10 +590,15 @@ All notable changes to MIND-Mem are documented in this file.
   with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
   class and text with any connection string removed, and keeps the cache it had. The
   rebuild also works when `recall.db` holds only the tables of another writer
-  (calibration, the retrieval log, the graph tables), and its report gives the parity of
-  after the rebuild. The read-only `mm doctor` compares the cache with the blocks admission admits (not the
-  `active` column), reports the count of withheld store rows, and counts cache rows that
-  have no `index_meta` row: those come from the old copy and can hold a withheld block.
+  (calibration, the retrieval log, the graph tables). The checks run after the rebuild, so
+  the report of `--rebuild-cache` describes the rebuilt cache. The read-only `mm doctor`
+  compares the cache with the blocks admission admits (not the `active` column), reports the
+  count of withheld store rows, and counts cache rows that have no `index_meta` row: those
+  come from the old copy and can hold a withheld block. With and without the flag,
+  `mm doctor` sends only `SELECT` statements to Postgres: its reads do not run the schema
+  step of the store. When the store ping is not ok, for example because the DSN names a
+  database with no `blocks` table, nothing else is sent: the parity is reported as skipped,
+  and `--rebuild-cache` does not start, exits non-zero and keeps the cache it had.
   **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
   upgrade.** No other module writes the recall index tables
   (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
@@ -606,20 +611,30 @@ All notable changes to MIND-Mem are documented in this file.
   `#` or `%` in the workspace path no longer makes the doctor read another file. A store
   whose every row is withheld is healthy after a good rebuild: the empty full-text check
   counts the admitted rows (new report field `store_admitted_count`), not the `active`
-  column. A replicated or sharded store gets the parity and the old-row count too. The
+  column. A replicated store gets the health check, the parity and the old-row count too. The
   read-only doctor reads the store once: `postgres_active_blocks` now comes from the parity
   read (no second `psycopg` connection, and no `postgres_count_error` field; a read error is
   in `parity_error`). The store errors in the report (`block_store_error`,
-  `block_store_health.error`, `parity_error`, the rebuild error) and the `mm migrate-store`
-  receipt now go through one redactor (`mind_mem.operator_text.redact_dsn`), which masks
-  each password the way libpq reads it: a `password` or `sslpassword` value in any case, with
-  spaces around `=`, quoted with backslash escapes (`'a\'b c'`) or unquoted with backslash
-  escapes (`a\ b`), and in a `postgres://` URL the user-info password and each query value
-  whose key decodes to one of these names. A configured DSN is still replaced whole by
-  `<dsn>`, and a password of it that the driver quotes alone in an error is masked. Before,
-  the receipt kept a quoted or escaped value after its first space, and the doctor kept the
-  part of a value after a backslash-escaped space. The repair hints quote the path for the
-  running platform (`subprocess.list2cmdline` on Windows, POSIX quoting elsewhere).
+  `block_store_health.error`, `parity_error`, the rebuild error), the `mm migrate-store`
+  receipt, the `mind-mem-connect` summary and the `psycopg.pool` log now go through one
+  redactor (`mind_mem.operator_text.redact_dsn`). It masks each secret the way libpq reads
+  it: a `password`, `sslpassword`, `oauth_client_secret`, `scram_client_key` or
+  `scram_server_key` value in any case, with spaces around `=`, quoted with backslash
+  escapes (`'a\'b c'`) or unquoted with backslash escapes (`a\ b`), and in a `postgres://`
+  or Redis URL the user-info password and each query value whose key decodes to one of these
+  names. A configured DSN is still replaced whole by `<dsn>`. A driver error can also quote a
+  piece of that DSN alone. When libpq refuses the DSN, each such piece is masked, because it
+  can hold a part of the password. When libpq accepts the DSN, only the password is masked,
+  also where a raw `@` or `/` makes the driver read a part of it as a host, port or database
+  name; the other names stay readable. The time of the redactor grows with the length of the
+  text, not with its square. Before, the receipt kept a quoted or escaped value after its
+  first space, the doctor kept the part of a value after a backslash-escaped space,
+  `mind-mem-connect` kept a password in a URL query string or a keyword DSN, its error for a
+  URL that does not parse could quote the password, and the pool log printed the driver error
+  as it was. The repair hints quote the path for the running platform: POSIX quoting, or
+  double quotes for `cmd.exe` when the path holds a space or a character that `cmd.exe` acts
+  on (`& | < > ^ ( )`). `cmd.exe` expands `%name%` in double quotes too, so for a path with a
+  `%` the hint on Windows says to type the path by hand.
 - A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
   recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
   hash, so the whole recall failed, not only that block; the context packer had the same

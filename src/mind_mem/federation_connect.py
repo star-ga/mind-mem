@@ -40,7 +40,9 @@ import json
 import os
 import tempfile
 from typing import Any, Final
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
+
+from .operator_text import redact_dsn
 
 __all__ = [
     "POSTGRES_SCHEMES",
@@ -80,11 +82,13 @@ class ConnectError(ValueError):
 
 
 def redact_url(url: str) -> str:
-    """Return *url* with any password replaced by ``***``.
+    """Return *url* with each secret in it replaced by ``***``.
 
-    Used on every printed and logged form of a DSN. Falls back to the scheme
-    alone when the URL cannot be parsed, because an unparseable string is
-    precisely the one whose shape cannot be reasoned about.
+    Used on every printed and logged form of a DSN. The masking is
+    :func:`~mind_mem.operator_text.redact_dsn`, the one redactor: the password
+    of the user info, a secret in the query string, and a keyword DSN that an
+    existing config holds. A URL that cannot be parsed is withheld whole,
+    because its shape cannot be reasoned about.
     """
     if not url:
         return ""
@@ -94,21 +98,15 @@ def redact_url(url: str) -> str:
         return "<unparseable url>"
     if not parts.hostname and not parts.path:
         return "<unparseable url>"
-    if parts.password is None:
-        return url
-    user = parts.username or ""
-    host = parts.hostname or ""
-    port = f":{parts.port}" if parts.port else ""
-    netloc = f"{user}:***@{host}{port}" if user else f"***@{host}{port}"
-    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+    return redact_dsn(url)
 
 
 def _validated_scheme(url: str, allowed: frozenset[str], label: str) -> str:
     """Refuse *url* unless its scheme is in *allowed*. Returns the scheme."""
     try:
         scheme = urlsplit(url).scheme.lower()
-    except ValueError as exc:
-        raise ConnectError(f"{label} is not a parseable URL ({exc})") from exc
+    except ValueError as exc:  # its text can quote the user info, so it is not shown
+        raise ConnectError(f"{label} is not a parseable URL") from exc
     if not scheme:
         raise ConnectError(f"{label} has no scheme; expected one of: {', '.join(sorted(allowed))}")
     if scheme not in allowed:

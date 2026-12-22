@@ -1,105 +1,303 @@
 # Copyright 2026 STARGA, Inc.
-"""Text the CLI shows an operator: connection secrets removed, paths quoted for the running shell.
+"""Text the CLI shows an operator: connection secrets removed, commands quoted for the running shell.
 
-:func:`redact_dsn` is the one redactor of store connection strings. Each
-report or receipt that can hold one (the ``mm doctor`` report, the
-``mm migrate-store`` receipt) passes its text through it. It masks each
-password value the way libpq reads it (``password`` and ``sslpassword``):
+:func:`redact_dsn` is the one redactor of connection strings. Each report,
+receipt or log record that can hold one passes its text through it: the
+``mm doctor`` report, the ``mm migrate-store`` receipt, the
+``mind-mem-connect`` summary, and the log of the PostgreSQL connection pool
+(:func:`redact_pool_log`). It masks the value of each secret option
+(``SECRET_KEYS``) the way libpq reads it:
 
 * a keyword value, in any case, with spaces around ``=``: quoted with
   backslash escapes (``'a\\'b c'``), or unquoted with backslash escapes
   (``a\\ b``). A space is an ASCII space, as in libpq;
-* in a ``postgres://`` or ``postgresql://`` URL, the password of the user info
-  and each query value whose percent-decoded key is a password key.
+* in a ``postgres://``, ``postgresql://`` or Redis URL, the password of the
+  user info and each query value whose percent-decoded key is a secret key.
 
 Each rule reads the original text and gives the spans to mask, and the union
 of the spans is masked. So no rule can cut a value that another rule would
 have masked whole. Where the end of a value is not certain (a URL password
-that holds a space, a slash or an ``@``) the longer span is masked.
+that holds a space, a slash or an ``@``) the longer span is masked. Each rule
+reads a run of characters one time, so the work grows with the length of the
+text, not with its square.
 
-:func:`shell_quote` quotes an argument of a repair command for the shell of
-the running platform: POSIX quoting, or the quoting of
-``subprocess.list2cmdline`` on Windows. :func:`index_build_hint` is the
-command line that rebuilds a recall index.
+A driver can also quote a piece of a configured DSN alone, with no key beside
+it: see :func:`redact_dsn`.
+
+:func:`shell_quote` quotes one argument for the shell of the running platform,
+and :func:`command_hint` is a whole command line an operator can paste.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shlex
 import subprocess  # nosec B404 — only list2cmdline (quoting of one string); no process is started
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from typing import Final
 from urllib.parse import unquote
 
 from .module_spawn import module_command
 
 MASK = "***"
 KNOWN_DSN = "<dsn>"
-_PASSWORD_KEYS = frozenset({"password", "sslpassword"})
+#: The connection options that hold a secret: the ones libpq hides, and the two SCRAM keys, each of which stands for a password.
+SECRET_KEYS: Final = frozenset({"password", "sslpassword", "oauth_client_secret", "scram_client_key", "scram_server_key"})
 _FLAGS = re.IGNORECASE | re.ASCII | re.DOTALL
+_KEY = re.compile(rf"\b(?:{'|'.join(sorted(SECRET_KEYS))})\s*=\s*", _FLAGS)
 # libpq: a quoted value ends at an unescaped quote, an unquoted one at an unescaped space. An unclosed quote runs to the end.
-_QUOTED = r"'(?:[^'\\]|\\.)*'?"
-# The value is in a lookahead, so a key inside another key's value is found too.
-_KEY_VALUE = re.compile(rf"\b(?:ssl)?password\s*=\s*(?=({_QUOTED}|(?:[^\s\\]|\\.)+))", _FLAGS)
-_SCHEME = r"\bpostgres(?:ql)?://"
+_QUOTED = re.compile(r"'(?:[^'\\]|\\.)*'?", _FLAGS)
+_UNQUOTED = re.compile(r"(?:[^\s\\]|\\.)*", _FLAGS)
+_SCHEME = r"\b(?:postgres(?:ql)?|rediss?|unix)://"
 _USER_INFO = re.compile(rf"{_SCHEME}[^:@/]*:(?=([^/]*)@)", _FLAGS)
-# A raw slash in the password: the part before the slash has no ``@`` and does not end in a port.
-_USER_INFO_SLASH = re.compile(rf"{_SCHEME}(?![^/\s]*(?:@|:\d*/))[^:@/\s]*:(?=(\S*)@)", _FLAGS)
+_USER = re.compile(rf"{_SCHEME}[^:@/\s]*:", _FLAGS)
+_NO_SPACE = re.compile(r"\S*", _FLAGS)
+_NO_QUERY = re.compile(r"[^?\s]*", _FLAGS)
+_ALL = re.compile(r".*", _FLAGS)  # the text is one DSN: a tab or a newline is a character of the password too
+_ALL_NO_QUERY = re.compile(r"[^?]*", _FLAGS)
 # libpq drops the spaces around a query value and refuses one inside it, but not a tab or a newline.
-_QUERY_VALUE = re.compile(rf"[?&]([^=&?]*)= *(?=((?:{_QUOTED})?[^& ]*))", _FLAGS)
-_WHOLE_URL_QUERY_VALUE = re.compile(r"[?&]([^=&?]*)= *(?=([^&]*))", _FLAGS)  # the text is one URL: a space does not end a value
+_QUERY_KEY = re.compile(r"[?&]([^=&?]*)= *", _FLAGS)
+_QUERY_VALUE = re.compile(r"[^& ]*", _FLAGS)
+_WHOLE_URL_QUERY_VALUE = re.compile(r"[^&]*", _FLAGS)  # the text is one URL: a space does not end a value
 _STARTS_WITH_URL = re.compile(_SCHEME, _FLAGS)
+_QUOTE_MARK = re.compile(r"[\"']")
+_CMD_SPECIAL = re.compile(r"[&|<>^()%,;=]")
+
+Span = tuple[int, int]
 
 
-def _configured_dsns(workspace: str) -> list[str]:
-    """The DSNs of the block-store section of *workspace* (primary and replicas), longest first."""
-    from .storage import _block_store_section, _load_workspace_config
+class _Run:
+    """The end of the run of *pattern* that holds a position.
 
-    section, _err = _block_store_section(_load_workspace_config(workspace, quiet=True))
-    replicas = section.get("replicas")
-    values = [section.get("dsn"), *(replicas if isinstance(replicas, list) else [])]
-    return sorted((v for v in values if isinstance(v, str) and v.strip()), key=len, reverse=True)
+    Positions come in rising order, and each position inside a run has the
+    end of that run, so a run is read one time however many keys it holds.
+    """
+
+    def __init__(self, pattern: re.Pattern[str], text: str) -> None:
+        self._pattern = pattern
+        self._text = text
+        self._end = -1
+        self._last_at = -1
+
+    def end(self, start: int) -> int:
+        if start > self._end:
+            self._end = _end(self._pattern, self._text, start)
+            self._last_at = self._text.rfind("@", start, self._end)
+        return self._end
+
+    def last_at(self, start: int) -> int:
+        """The last ``@`` of the run (before *start*, or -1, when there is none in the rest of it)."""
+        self.end(start)
+        return self._last_at
 
 
-def _password_spans(text: str) -> Iterator[tuple[int, int]]:
-    """The (start, end) of each password value in *text*; spans can overlap."""
-    for rule in (_KEY_VALUE, _USER_INFO, _USER_INFO_SLASH):
-        for match in rule.finditer(text):
-            yield match.span(1)
-    query = _WHOLE_URL_QUERY_VALUE if _STARTS_WITH_URL.match(text) else _QUERY_VALUE
-    for match in query.finditer(text):
-        if unquote(match.group(1)).strip().lower() in _PASSWORD_KEYS:
-            yield match.span(2)
+def _end(pattern: re.Pattern[str], text: str, start: int) -> int:
+    match = pattern.match(text, start)
+    return match.end() if match else start
 
 
-def _redacted(text: str) -> str:
+def _keyword_spans(text: str) -> Iterator[Span]:
+    unquoted = _Run(_UNQUOTED, text)
+    for match in _KEY.finditer(text):
+        start = match.end()
+        yield start, _end(_QUOTED, text, start) if text.startswith("'", start) else unquoted.end(start)
+
+
+def _user_info_spans(text: str, one_dsn: bool) -> Iterator[Span]:
+    for match in _USER_INFO.finditer(text):
+        yield match.span(1)
+    # A raw slash in the password. The text before the slash can also be a whole ``password@host`` or ``host:port``:
+    # then an ``@`` of the query is not the end of a password, but one of the path is.
+    anywhere = _Run(_ALL if one_dsn else _NO_SPACE, text)
+    before_query = _Run(_ALL_NO_QUERY if one_dsn else _NO_QUERY, text)
+    for match in _USER.finditer(text):
+        start = match.end()
+        slash = text.find("/", start)
+        head = text[start:slash]
+        whole = "?" not in head and ("@" in head or not head.rpartition(":")[2].strip("0123456789"))
+        at = (before_query if whole else anywhere).last_at(start)
+        if at > slash >= 0:
+            yield start, at
+
+
+def _query_spans(text: str) -> Iterator[Span]:
+    whole = _STARTS_WITH_URL.match(text) is not None
+    value = _Run(_WHOLE_URL_QUERY_VALUE if whole else _QUERY_VALUE, text)
+    for match in _QUERY_KEY.finditer(text):
+        if unquote(match.group(1)).strip().lower() in SECRET_KEYS:
+            start = match.end()
+            yield start, value.end(start if whole else _end(_QUOTED, text, start))
+
+
+def _secret_spans(text: str, *, one_dsn: bool = False) -> list[Span]:
+    """The (start, end) of each secret value in *text*, no empty one; spans can overlap. With *one_dsn* the text is a DSN alone."""
+    found = (*_keyword_spans(text), *_user_info_spans(text, one_dsn), *_query_spans(text))
+    return [(start, stop) for start, stop in found if stop > start]
+
+
+def _masked(text: str, spans: Iterable[Span]) -> str:
     parts: list[str] = []
     end = 0
-    for start, stop in sorted(_password_spans(text)):
+    for start, stop in sorted(spans):
         if start > end:  # else it touches or overlaps the span before it
             parts += (text[end:start], MASK)
         end = max(end, stop)
     return "".join(parts) + text[end:]
 
 
-def redact_dsn(text: str, workspace: str | None = None) -> str:
-    """*text* with each connection-string password masked.
+def _configured_dsns(workspace: str) -> list[str]:
+    """The DSNs of the block-store section of *workspace* (primary and replicas)."""
+    from .storage import _block_store_section, _load_workspace_config
 
-    With *workspace*, each DSN configured for its block store is first
-    replaced whole by ``<dsn>``, and a password of such a DSN that stands
-    alone in double quotes (libpq quotes a value it refuses) is masked.
+    section, _err = _block_store_section(_load_workspace_config(workspace, quiet=True))
+    replicas = section.get("replicas")
+    values = [section.get("dsn"), *(replicas if isinstance(replicas, list) else [])]
+    return [v for v in values if isinstance(v, str)]
+
+
+def _driver_accepts(dsn: str) -> bool:
+    """True when libpq can parse *dsn* (parse only, no connection). With no driver to ask, False: more is masked."""
+    try:
+        from psycopg.conninfo import conninfo_to_dict
+
+        conninfo_to_dict(dsn)
+    except Exception:  # refused (ProgrammingError), or psycopg or libpq is absent (ImportError)
+        return False
+    return True
+
+
+def _forms(dsn: str) -> list[str]:
+    """*dsn* as a driver error can write a piece of it.
+
+    libpq names a URL key decoded. psycopg writes a host with ``repr``, which
+    escapes a single quote only when the host holds a double quote too.
     """
-    for dsn in _configured_dsns(workspace) if workspace else ():
+    plain = [dsn, unquote(dsn)]
+    escaped = [repr(form + "'\"")[1:-4] for form in plain]
+    return [*plain, *escaped, *(form.replace("\\'", "'") for form in escaped)]
+
+
+def _pieces(text: str, forms: list[str]) -> Iterator[tuple[int, str]]:
+    """The (start, piece) of each text between two equal quote marks that is a part of one of *forms*."""
+    marks = [m.start() for m in _QUOTE_MARK.finditer(text)]
+    longest = max(map(len, forms))
+    for index, opening in enumerate(marks):
+        start = opening + 1
+        for closing in marks[index + 1 :]:
+            if closing - start > longest or not any(text[start:closing] in form for form in forms):
+                break  # a longer piece from this mark is no part either
+            if closing > start and text[closing] == text[opening]:
+                yield start, text[start:closing]
+
+
+def _spans_of_piece(piece: str, form: str) -> list[Span]:
+    """The secret part of *piece*, as spans in it: empty when *form* also holds the piece outside its secrets."""
+    secrets = _secret_spans(form, one_dsn=True)
+    if any(form[start:stop] == piece for start, stop in secrets):
+        return [(0, len(piece))]
+    found: list[Span] = []
+    at = form.find(piece)
+    while at >= 0:
+        cut = [(max(at, start) - at, min(at + len(piece), stop) - at) for start, stop in secrets if start < at + len(piece) and stop > at]
+        if not cut:
+            return []
+        found += cut
+        at = form.find(piece, at + 1)
+    return found
+
+
+def _quoted_spans(text: str, dsn: str) -> Iterator[Span]:
+    """The parts of *text* that quote a secret of *dsn* with no key beside it."""
+    if not _QUOTE_MARK.search(text):
+        return
+    forms = _forms(dsn)
+    accepted = _driver_accepts(dsn)
+    for start, piece in _pieces(text, forms):
+        if accepted:
+            form = next(f for f in forms if piece in f)
+            for first, last in _spans_of_piece(piece, form):
+                yield start + first, start + last
+        else:
+            yield start, start + len(piece)
+
+
+def redact_dsn(text: str, workspace: str | None = None, *, dsns: Iterable[str] = ()) -> str:
+    """*text* with each connection-string secret masked.
+
+    The DSNs in *dsns*, and with *workspace* the ones configured for its block
+    store, are known. Each one is first replaced whole by ``<dsn>``. Then a
+    piece of it that stands in quotes with no key beside it is masked:
+
+    * libpq refuses the DSN: each such piece. Where libpq stopped is not where
+      the secret ends, so any piece can hold a part of it.
+    * libpq accepts the DSN: a secret value, or the part of the piece that is
+      inside one (a raw ``@`` in a password gives a host name that starts with
+      the rest of the password). A host, port, user or database name stays.
+    """
+    configured = _configured_dsns(workspace) if workspace else []
+    known = sorted({dsn for dsn in (*dsns, *configured) if dsn.strip()}, key=len, reverse=True)
+    for dsn in known:
         text = text.replace(dsn, KNOWN_DSN)
-        for start, stop in _password_spans(dsn):
-            text = text.replace(f'"{dsn[start:stop]}"', f'"{MASK}"')
-    return _redacted(text)
+    return _masked(text, [*_secret_spans(text), *(span for dsn in known for span in _quoted_spans(text, dsn))])
+
+
+class _PoolLogRedactor(logging.Filter):
+    """Masks the secrets of the known DSNs in each record; it drops no record."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.dsns: frozenset[str] = frozenset()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = redact_dsn(record.getMessage(), dsns=self.dsns)
+        record.args = None
+        return True
+
+
+_pool_log_redactor = _PoolLogRedactor()
+
+
+def redact_pool_log(dsn: str) -> None:
+    """Mask the secrets of *dsn* in the log of ``psycopg_pool``, which prints the text of a driver error as it is.
+
+    Call it before a pool is opened. The pool logs from its own threads, also
+    after the caller has gone on, so the filter stays for the process.
+    """
+    _pool_log_redactor.dsns |= {dsn}
+    logging.getLogger("psycopg.pool").addFilter(_pool_log_redactor)  # adding it again changes nothing
 
 
 def shell_quote(arg: str) -> str:
-    """*arg* quoted for the shell of the running platform (``cmd.exe`` on Windows, POSIX otherwise)."""
-    return subprocess.list2cmdline([arg]) if os.name == "nt" else shlex.quote(arg)
+    """*arg* quoted for the shell of the running platform (``cmd.exe`` on Windows, POSIX otherwise).
+
+    For ``cmd.exe`` an argument with a space or a character it acts on goes in
+    double quotes, where ``& | < > ^ ( )`` are plain. One character is not made
+    safe: ``cmd.exe`` reads ``%name%`` as a variable inside double quotes too.
+    :func:`command_hint` handles such a path.
+    """
+    if os.name != "nt":
+        return shlex.quote(arg)
+    quoted = subprocess.list2cmdline([arg])
+    if quoted.startswith('"') or not _CMD_SPECIAL.search(arg):
+        return quoted
+    tail = arg[len(arg.rstrip("\\")) :]  # the backslashes before the closing quote are doubled, as list2cmdline does
+    return f'"{quoted}{tail}"'
+
+
+def command_hint(*argv: str) -> str:
+    """The command line of *argv*, to paste in the shell of the running platform.
+
+    On Windows an argument with a ``%`` cannot be pasted safely (see
+    :func:`shell_quote`). The line then holds ``<path>`` in its place and says
+    to type the path by hand.
+    """
+    by_hand = [arg for arg in argv if "%" in arg] if os.name == "nt" else []
+    line = " ".join("<path>" if arg in by_hand else shell_quote(arg) for arg in argv)
+    if not by_hand:
+        return line
+    return f"{line} (type <path> by hand, cmd.exe reads %name% in a pasted line as a variable: {', '.join(by_hand)})"
 
 
 def index_build_hint(workspace: str) -> str:
@@ -109,5 +307,4 @@ def index_build_hint(workspace: str) -> str:
     on PATH can be one with no mind-mem), and ``-P``, so a ``mind_mem/`` in
     the folder where it is pasted is not imported.
     """
-    argv = module_command("mind_mem.sqlite_index", "build", "--full", "--workspace", workspace).argv
-    return " ".join(shell_quote(arg) for arg in argv)
+    return command_hint(*module_command("mind_mem.sqlite_index", "build", "--full", "--workspace", workspace).argv)

@@ -2,15 +2,18 @@
 """The recall-cache part of ``mm doctor`` on a block-store workspace.
 
 On a workspace whose blocks of record live in a block store (PostgreSQL),
-the SQLite recall index is a cache derived from the store. Three checks and
+the SQLite recall index is a cache derived from the store. Four checks and
 one repair live here:
 
+* :func:`store_health` asks the store with ``ping``. When the store does not
+  answer, or has no blocks table, no other statement is sent: the parity is
+  skipped and the rebuild is not started.
 * :func:`store_parity` compares the ids the index builder writes (the blocks
   :func:`~mind_mem.storage.iter_active_blocks` admits) with the root rows of
   the cache. Fact rows are children of a root row and are not compared. The
   store rows that admission withholds are counted, never named. It reads the
-  store one time, and the count of rows the store marks active comes from
-  that read too.
+  store one time with one ``SELECT`` (no schema step), and the count of rows
+  the store marks active comes from that read too.
 * :func:`rows_without_index_meta` counts root rows with no ``index_meta`` row.
   The index builder writes one for each root row it writes, so such a row
   comes from another writer (an earlier ``--rebuild-cache`` copied store rows
@@ -20,8 +23,9 @@ one repair live here:
   as at each reindex of a store workspace. When the build raises, the builder
   rolls its transaction back, the cache keeps the rows it held, and the
   report gives the error class and text with any connection string removed.
+  Its read of the store runs no schema step.
 
-This module writes no index table itself.
+This module writes nothing to the block store, and no index table itself.
 """
 
 from __future__ import annotations
@@ -32,8 +36,12 @@ from pathlib import Path
 from typing import Any
 
 from .operator_text import index_build_hint, redact_dsn
+from .schema_step import without_schema_step
 
 REBUILD_ADVICE = "run `mm doctor --rebuild-cache` to rebuild the recall cache from the block store"
+PARITY_SKIPPED = "skipped: the block store ping is not ok (see block_store_health)"
+REBUILD_SKIPPED = "not started: the block store ping is not ok (see block_store_health); the cache is as it was"
+_PING_SECONDS = 5.0
 
 
 def is_store_workspace(workspace: str) -> bool:
@@ -52,6 +60,18 @@ def index_build_command(workspace: str) -> str:
     if is_store_workspace(workspace):
         return "mm doctor --rebuild-cache"
     return index_build_hint(workspace)
+
+
+def store_health(store: Any, workspace: str) -> dict[str, Any] | None:
+    """The ``ping`` of *store* with no secret in its error, or None for a store with no ``ping``."""
+    if not hasattr(store, "ping"):
+        return None
+    try:
+        health = dict(store.ping(timeout=_PING_SECONDS))
+    except Exception as exc:  # defensive: ping() is documented to not raise
+        health = {"backend": "postgres", "ok": False, "error": str(exc)}
+    error = health.get("error")
+    return {**health, "error": redact_dsn(error, workspace)} if isinstance(error, str) else health
 
 
 def _read_cache(db_path: str, query: str, *, needs: tuple[str, ...]) -> list[tuple[Any, ...]] | None:
@@ -90,14 +110,17 @@ def rows_without_index_meta(db_path: str) -> int:
     return int(rows[0][0]) if rows else 0
 
 
-def store_parity(workspace: str, db_path: str) -> dict[str, Any]:
-    """The parity fields of the doctor report for a block-store workspace."""
+def store_parity(workspace: str, db_path: str, health: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The parity fields of the doctor report for a block-store workspace whose store answered with *health*."""
     from .admissibility import admit_corpus
     from .storage import iter_blocks
 
+    if health is not None and not health.get("ok"):
+        return {"parity": PARITY_SKIPPED, "in_sync": False}
     report: dict[str, Any] = {}
     try:
-        rows = iter_blocks(workspace, active_only=False)  # one read; admitted as iter_active_blocks admits it
+        with without_schema_step():
+            rows = iter_blocks(workspace, active_only=False)  # one read; admitted as iter_active_blocks admits it
         expected = {b["_id"] for b in admit_corpus(rows) if b.get("_id")}
         every = {b["_id"] for b in rows if b.get("_id")}
         cached = _root_ids(db_path)
@@ -118,13 +141,16 @@ def store_parity(workspace: str, db_path: str) -> dict[str, Any]:
     return report
 
 
-def rebuild(workspace: str, db_path: str) -> tuple[bool, dict[str, Any]]:
-    """Rebuild the cache with the index builder; return (ok, the action entry)."""
+def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) -> tuple[bool, dict[str, Any]]:
+    """Rebuild the cache with the index builder from a store that answered with *health*; return (ok, the action entry)."""
     from .sqlite_index import build_index
 
+    if health is not None and not health.get("ok"):
+        return False, {"skipped": REBUILD_SKIPPED, "error": health.get("error")}
     try:
         before = _root_ids(db_path)
-        summary = build_index(workspace, incremental=False)
+        with without_schema_step():
+            summary = build_index(workspace, incremental=False)
         after = _root_ids(db_path)
     except Exception as exc:  # loud: the caller exits non-zero with this entry
         return False, {"error_class": type(exc).__name__, "error": redact_dsn(str(exc), workspace)}

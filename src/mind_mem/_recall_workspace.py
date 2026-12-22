@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import os
 
-from .operator_text import index_build_hint, shell_quote
+from .operator_text import command_hint, index_build_hint
 
 __all__ = [
     "resolve_workspace",
@@ -206,7 +206,7 @@ def empty_workspace_warning(health: WorkspaceHealth) -> str:
         f"recall: WARNING — {reason}.\n"
         f"recall:   resolved workspace: {health.workspace}\n"
         f"recall:   backend: {health.backend}\n"
-        f"recall:   fix: run `mind-mem-init {shell_quote(health.workspace)}` "
+        f"recall:   fix: run `{command_hint('mind-mem-init', health.workspace)}` "
         f"(or `{rebuild}`), "
         f"or set MIND_MEM_WORKSPACE / pass --workspace <path>."
     )

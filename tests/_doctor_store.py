@@ -7,7 +7,8 @@ build use). A ``psycopg`` stand-in answers a direct connection from the same
 rows, so no code path reaches a driver. Each row is a block dict;
 ``_pg_active`` is the value of the store's ``active`` column for that row
 (default ``True``, a column the store has not derived from the status yet).
-``get_all`` gives it as ``_active``, as the PostgreSQL store does.
+``get_all`` gives it as ``_active``, as the PostgreSQL store does. The real
+store class is used in ``test_doctor_sends_no_write.py``, with a SQL recorder.
 
 The DSN names a host under ``.invalid``, which never resolves, so a call that
 reaches a real driver by mistake fails instead of reaching a server.
@@ -32,7 +33,7 @@ STATEMENT_WITH_FACT = "Alice moved to Berlin in 2024 and works at Acme as an eng
 
 
 class PostgresBlockStore:
-    """Stand-in store. The doctor keys its store branch on this class name."""
+    """Stand-in store. The report gives its class name. Its ``ping`` is ok also when ``fail`` breaks the reads."""
 
     _schema = "mind_mem"
 
@@ -42,7 +43,7 @@ class PostgresBlockStore:
         self.fail: BaseException | None = None  # raised by every read when set
 
     def ping(self, timeout: float = 5.0) -> dict[str, Any]:
-        return {"backend": "postgres", "ok": self.fail is None, "error": None}
+        return {"backend": "postgres", "ok": True, "error": None}
 
     def get_all(self, *, active_only: bool = False) -> list[dict[str, Any]]:
         if self.fail is not None:

@@ -158,3 +158,11 @@ def test_the_hint_pasted_in_a_folder_with_a_mind_mem_package_runs_the_installed_
     done = paste(hint)
     assert (done.returncode, "planted" in done.stderr) == (0, False), done.stderr
     assert _fts_rows(ws) >= 2
+
+
+def test_the_empty_workspace_hint_does_not_offer_a_percent_path_to_paste_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = "C:\\%TEMP%\\ws"
+    monkeypatch.setattr(operator_text, "os", types.SimpleNamespace(name="nt"))
+    hint = empty_workspace_warning(WorkspaceHealth(ws, "markdown", configured=True, blocks=0))
+    assert "`mind-mem-init <path> (type <path> by hand" in hint and "--workspace <path> (type <path> by hand" in hint, hint
+    assert f"mind-mem-init {ws}" not in hint and f"--workspace {ws}" not in hint, hint
