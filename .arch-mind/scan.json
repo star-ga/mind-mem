@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 138,
+    "intra_package_edges": 152,
     "longest_path": 5,
     "max_mcp_tool_overlap": 3,
-    "module_count": 517,
-    "pure_modules": 366,
-    "redundancy_body_tokens": 509515,
+    "module_count": 523,
+    "pure_modules": 371,
+    "redundancy_body_tokens": 512343,
     "redundancy_duplicate_functions": 57,
     "redundancy_duplicate_groups": 23,
     "redundancy_excess": 32,
-    "redundancy_functions_analysed": 3826,
+    "redundancy_functions_analysed": 3874,
     "redundancy_redundant_tokens": 1673,
-    "sum_abs_symbol_diffs": 2120456,
-    "sum_decision_points": 29591,
-    "sum_evidence_calls": 301,
+    "sum_abs_symbol_diffs": 2163764,
+    "sum_decision_points": 29856,
+    "sum_evidence_calls": 302,
     "sum_protected_decls": 9,
-    "sum_symbols": 4221,
-    "total_edges": 138,
-    "total_mcp_tools": 41
+    "sum_symbols": 4275,
+    "total_edges": 152,
+    "total_mcp_tools": 45
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 509515,
-    "functions_analysed": 3826,
+    "body_tokens_total": 512343,
+    "functions_analysed": 3874,
     "groups": [
       {
         "copies": 5,
@@ -50,7 +50,7 @@
             "path": "src/mind_mem/field_audit.py"
           },
           {
-            "line": 104,
+            "line": 105,
             "name": "_connect",
             "path": "src/mind_mem/retrieval_graph.py"
           }
@@ -432,7 +432,7 @@
             "path": "src/mind_mem/maturity_breadth_scan.py"
           },
           {
-            "line": 88,
+            "line": 89,
             "name": "_db_path",
             "path": "src/mind_mem/retrieval_graph.py"
           }
@@ -450,7 +450,7 @@
             "path": "src/mind_mem/record_restore.py"
           },
           {
-            "line": 184,
+            "line": 185,
             "name": "_read",
             "path": "src/mind_mem/record_undo.py"
           }
@@ -531,7 +531,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1555,
+      "python": 1589,
       "rust": 0,
       "typescript": 17
     },
