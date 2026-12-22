@@ -62,21 +62,22 @@ All notable changes to MIND-Mem are documented in this file.
   `revert_weights` refuses with `compliance_detector_failed` and leaves the
   files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
   `tests/test_model_revert_reason_screened.py`).
-- No MCP tool answers a failure with a server path. A delete that the governance gate refuses returned the
-  gate's text, which names the workspace, and so did the four graph doors
-  (`graph_add_edge`, `approve_edge`, `approve_entity_merge`,
-  `reverse_entity_merge`). They now answer `{"error": "governance_refused",
-  "message": ...}` with the command that repairs the usual cause (`mm bind`),
-  and a delete whose admission fails for another reason answers
-  `delete_failed`. The broad handlers of the other tools (`verify_chain`,
-  `list_evidence`, the anchor, calibration, truth-page, core, compaction, health
-  and staleness tools, `dream_cycle`, `chat_with_memory`, `traverse_graph`,
-  `sign_model_tool` and others) name what failed and the error type; the local
-  log holds the cause. `encrypt_file`, `decrypt_file` and the vector state of
-  `memory_health` keep an error text that holds no host path. An error that leaves a tool or a resource passes one
-  middleware: an OS error, a refusal of the gate and any text with a host path
-  get a fixed text, and a refused argument is still named. The
-  `ledger_error` of a recall and the `errors` of a dream cycle hold no host path
+- No MCP tool answers a failure with a server path. A delete that the governance
+  gate refuses returned the gate's text, which names the workspace, and so did
+  the four graph doors (`graph_add_edge`, `approve_edge`,
+  `approve_entity_merge`, `reverse_entity_merge`). They now answer `{"error":
+  "governance_refused", "message": ...}` with the command that repairs the usual
+  cause (`mm bind`), and a delete whose admission fails for another reason
+  answers `delete_failed`. The broad handlers of the other tools
+  (`verify_chain`, `list_evidence`, the anchor, calibration, truth-page, core,
+  compaction, health and staleness tools, `dream_cycle`, `chat_with_memory`,
+  `traverse_graph`, `sign_model_tool` and others) name what failed and the error
+  type; the local log holds the cause. `encrypt_file`, `decrypt_file` and the
+  vector state of `memory_health` keep an error text that holds no host path. An
+  error that leaves a tool or a resource passes one middleware: an OS error, a
+  refusal of the gate and any text with a host path get a fixed text, and a
+  refused argument is still named. The `ledger_error` of a recall and the
+  `errors` of a dream cycle hold no host path
   (`tests/test_delete_failure_reply.py`, `tests/test_mcp_failure_replies.py`,
   `tests/test_mcp_exception_text_registry.py`).
 - On Windows a write of the store no longer fails because another process reads
