@@ -268,6 +268,8 @@ def test_no_function_but_the_sink_writes_a_proposal_file() -> None:
     sink = {("proposal_sink.py", "stage_proposal_block"), ("proposal_sink.py", "write_proposal_status")}
     assert found - set(NOT_A_PROPOSAL_FILE) <= sink, f"change a proposal file only through proposal_sink: {sorted(found - sink)}"
     assert sink <= found, "positive control: the guard sees the sink's own writers"
+    planted = ast.parse("def door(tmp, proposal_path):\n    replace_file(tmp, proposal_path)\n").body[0]
+    assert _rewrites_a_proposal_file(planted), "positive control: the shared replace counts as a write"
     assert set(NOT_A_PROPOSAL_FILE) <= found, "a NOT_A_PROPOSAL_FILE entry the guard no longer finds is stale"
 
 

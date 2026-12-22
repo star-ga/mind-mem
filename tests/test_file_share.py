@@ -183,7 +183,7 @@ def test_a_write_waits_for_the_reader_of_its_target(site, tmp_path, clock, monke
     path, write, landed = site(_workspace(tmp_path))
     refused = _refuse_replace(monkeypatch, path, 3)
     write()
-    assert len(refused) == 3 and clock.sleeps == 3
+    assert len(refused) == 3 and clock.sleeps == 3 and clock.now < 100.05, "the wait polls, it does not sleep out the bound"
     assert landed()
     assert not [n for n in os.listdir(os.path.dirname(path)) if n.endswith(".tmp")]
 
@@ -339,10 +339,15 @@ def test_where_no_replace_is_refused_the_first_answer_stands_and_no_clock_is_rea
     monkeypatch.setattr(file_share.time, "monotonic", lambda: pytest.fail("the off path read the clock"))
     path = str(tmp_path / "f")
     Path(path).write_text("a", encoding="utf-8")
-    Path(path + ".new").write_text("b", encoding="utf-8")
+    Path(path + ".new").write_bytes("é".encode())
     file_share.replace_file(path + ".new", path)
     with file_share.open_text(path) as text, file_share.open_bytes(path) as raw:
-        assert text.read() == "b" and raw.read() == b"b"
+        assert text.read() == "é" and raw.read() == "é".encode()
+    Path(path).write_bytes(b"\x97")  # not UTF-8: refused, or replaced when the caller asks for it
+    with file_share.open_text(path, errors="replace") as text:
+        assert text.read() == "\ufffd"
+    with file_share.open_text(path) as text, pytest.raises(UnicodeDecodeError):
+        text.read()
     refused = _refuse_open(monkeypatch, path, 1)
     with pytest.raises(PermissionError):
         file_share.open_text(path)

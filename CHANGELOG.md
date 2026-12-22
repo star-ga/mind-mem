@@ -77,6 +77,10 @@ All notable changes to MIND-Mem are documented in this file.
   The stale check read "the pid opens" as "the owner runs", so after a crashed
   apply every later apply, rollback and `mm wal-replay` of the workspace ended
   in a lock timeout (`tests/test_filelock_exited_owner.py`).
+- The block parser reads each `key: value` line in time linear in its length.
+  Seven line patterns (`\s+(.+)$` after the key) tried every split of a run of
+  spaces when the rest of the text did not match. The values read are the same
+  (`tests/test_block_parser_spacing.py`).
 - `rollback_proposal` takes the refusal key of the reason screen from a returned
   value (`apply_engine.rollback_outcome` returns the outcome and the key), never
   from the words the engine prints (`tests/test_rollback_refusal_returned.py`).
