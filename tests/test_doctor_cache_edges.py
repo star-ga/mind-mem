@@ -307,6 +307,7 @@ def test_a_ping_that_is_not_ok_with_no_error_text_still_stops_the_reads(
     for flags in ((), ("--rebuild-cache",)):
         rc, report, _out = doctor(monkeypatch, capsys, *flags)
         assert (rc, report["parity"].partition(":")[0], len(reads), os.path.exists(db_path(ws))) == (1, "skipped", 1, False), report
+        assert ("rebuild_cache" in report["failed_checks"]) is bool(flags), report  # not started is not completed
 
 
 def test_a_cache_that_cannot_be_written_is_still_read(

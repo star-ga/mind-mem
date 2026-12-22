@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2060 | **Est. tokens:** ~5,784,752
-**Generated:** 2026-12-22 17:05 UTC
+**Files:** 2060 | **Est. tokens:** ~5,784,925
+**Generated:** 2026-12-22 17:20 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 998 | ~2,750,752 |
+| `tests/` | 998 | ~2,750,925 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1602,7 +1602,7 @@
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dialogue_diversity.py` (~1519 tok, huge) — One conversation must not be able to occupy the whole answer.
 - `test_docs_claims.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_cache_edges.py` (~4643 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_cache_edges.py` (~4672 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_exit_status.py` (~1224 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~893 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
 - `test_doctor_rebuild_cache.py` (~4428 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1950,7 +1950,7 @@
 - `test_ollama_host_resolver.py` (~2781 tok, huge) — Tests for the shared ollama base-URL resolver (v4.3.1).
 - `test_one_corpus_definition.py` (~9383 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_one_credential_one_principal.py` (~3760 tok, huge) — One credential is one approval identity on every transport.
-- `test_one_dsn_doors.py` (~1354 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_one_dsn_doors.py` (~1498 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_online_trainer_wiring.py` (~8382 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology_predicate_constraints.py` (~2315 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology.py` (~2306 tok, huge) — # Copyright 2026 STARGA, Inc.
