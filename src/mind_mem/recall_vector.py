@@ -49,6 +49,8 @@ from typing import Any, cast
 
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
+from .model_cache import FETCH_COMMAND, ModelNotCached, load_fastembed, load_sentence_transformer
+from .model_cache import looks_like_cache_miss as _looks_like_cache_miss  # one test of a cache miss for every loader
 from .observability import get_logger, metrics, timed
 from .recall import (
     RecallBackend,
@@ -303,36 +305,6 @@ def load_local_index(workspace: str, index_path: str) -> tuple[dict[str, Any] | 
 # ---------------------------------------------------------------------------
 
 
-def _looks_like_cache_miss(exc: BaseException) -> bool:
-    """Whether *exc* is "the model is not on disk" rather than a real HF fault.
-
-    Prefers huggingface_hub's own exception type over reading the message; the
-    string check is the fallback for builds that do not expose it. Anything
-    this does NOT recognise propagates unchanged, so a gated repo or a corrupt
-    cache entry keeps its own error instead of being reported as a cache miss.
-    """
-    try:
-        from huggingface_hub.errors import LocalEntryNotFoundError
-
-        if isinstance(exc, LocalEntryNotFoundError):
-            return True
-    except ImportError:
-        pass
-    text = str(exc).lower()
-    # A mention of offline mode is not evidence of a missing model: corrupt
-    # files and permission errors can mention the same loader setting.
-    return any(
-        phrase in text
-        for phrase in (
-            "not cached",
-            "not in the local cache",
-            "cannot find the requested files in the disk cache",
-            "couldn't find them in the cached files",
-            "cannot find an appropriate cached snapshot",
-        )
-    )
-
-
 class EmbeddingProvidersExhausted(RuntimeError):
     """Every provider in the embedding chain declined.
 
@@ -402,9 +374,9 @@ class VectorBackend(RecallBackend):
         self.config = config
         self.provider = str(config.get("provider", "local"))
         self.model_name = str(config.get("model", "all-MiniLM-L6-v2"))
-        # Set only while the LAST-RESORT fallback is running. It makes the
-        # sentence-transformers load cache-only, so a path reached because
-        # every configured provider declined can never start a download.
+        # Set only while the LAST-RESORT fallback is running. The load itself is
+        # cache-only on every path now (model_cache: a recall never downloads a
+        # model), so this only records that the request came through the fallback.
         self._st_cache_only = False
         self.index_path = str(config.get("index_path", ".mind-mem-vectors"))
         dim = config.get("dimension")
@@ -545,37 +517,26 @@ class VectorBackend(RecallBackend):
                 # (mind_filelock.py shadows it). We remove by realpath
                 # to catch both relative and absolute path variants.
                 _scripts_real = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+                cache_dir = os.environ.get("SENTENCE_TRANSFORMERS_HOME")
+                device = self.config.get("vector_device", "cpu")
+                # Always cache-only: this embedder serves recalls (the query, the dedup
+                # filter, the chain's last resort) and a recall never downloads a model.
+                # A model that is not on the disk raises ModelNotCached, which names
+                # the fetch command; `mm doctor --fetch-models` is the one fetch.
                 _saved = list(sys.path)
                 sys.path[:] = [p for p in sys.path if os.path.realpath(p) != _scripts_real]
                 try:
-                    from sentence_transformers import SentenceTransformer
-                finally:
-                    sys.path[:] = _saved
-                cache_dir = os.environ.get("SENTENCE_TRANSFORMERS_HOME")
-                device = self.config.get("vector_device", "cpu")
-                st_kwargs: dict[str, Any] = {"cache_folder": cache_dir, "device": device}
-                if self._st_cache_only:
-                    # Older sentence-transformers may not accept this. Refusing
-                    # the last resort is correct there: we cannot promise
-                    # cache-only, and an unbounded download is what we are
-                    # preventing. Only rejection of this constructor keyword
-                    # is a version incompatibility; encoder errors are not.
-                    st_kwargs["local_files_only"] = True
-                try:
-                    self._model = SentenceTransformer(self.model_name, **st_kwargs)
-                except TypeError as exc:
-                    if self._st_cache_only and (
-                        "unexpected keyword argument 'local_files_only'" in str(exc)
-                        or 'unexpected keyword argument "local_files_only"' in str(exc)
-                    ):
+                    self._model = load_sentence_transformer(self.model_name, cache_folder=cache_dir, device=device)
+                except ModelNotCached as exc:
+                    if exc.detail.startswith("this library version"):
                         raise EmbeddingProvidersExhausted(
-                            "every embedding provider declined, and the last resort "
-                            "was refused: this sentence-transformers constructor "
-                            "does not accept local_files_only. A cache-only load "
-                            "cannot be promised; upgrade sentence-transformers or "
-                            "restore the configured provider."
+                            "the sentence-transformers load was refused: this constructor does not accept "
+                            "local_files_only, so a cache-only load cannot be promised; upgrade sentence-transformers "
+                            "or restore the configured provider."
                         ) from exc
                     raise
+                finally:
+                    sys.path[:] = _saved
                 self._model_loaded = True
                 _log.info("embedding_model_loaded", model=self.model_name)
             except ImportError as e:
@@ -678,7 +639,7 @@ class VectorBackend(RecallBackend):
         for _p in _scripts_paths:
             _sys.path.remove(_p)
         try:
-            from fastembed import TextEmbedding
+            from fastembed import TextEmbedding  # noqa: F401  (imported here, with the path fixed; loaded below, cache-only)
         except ImportError as e:
             raise ImportError("fastembed not installed. Install with: pip install fastembed") from e
         finally:
@@ -686,7 +647,7 @@ class VectorBackend(RecallBackend):
 
         if not hasattr(self, "_fastembed_model") or self._fastembed_model is None:
             _log.info("fastembed_model_loading", model=self.model_name)
-            self._fastembed_model = TextEmbedding(self.model_name)
+            self._fastembed_model = load_fastembed(self.model_name)  # never a download inside a recall
             _log.info("fastembed_model_loaded", model=self.model_name)
 
         with timed("embed_fastembed"):
@@ -919,7 +880,7 @@ class VectorBackend(RecallBackend):
                     f"run offline: model {self.model_name!r} is not in the local "
                     f"sentence-transformers cache. The last resort is deliberately "
                     f"cache-only, so it will not download. Check the configured "
-                    f"provider (ollama) first, or pre-fetch the model. "
+                    f"provider (ollama) first, or fetch the model with `{FETCH_COMMAND}`. "
                     f"Underlying error: {exc}"
                 ) from exc
             raise

@@ -69,6 +69,7 @@ from .enums import TaskStatus
 from .error_codes import DailyTokenCapExceeded
 from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
+from .model_cache import ModelNotCached
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
@@ -2787,8 +2788,7 @@ def recall(
     _stage_counts["wide_candidates"] = len(wide_candidates)
     _stage_counts["deduped"] = len(deduped)
 
-    # Stage 2: Deterministic rerank (v7) — cap candidates to prevent latency (#9)
-    if rerank and len(deduped) > limit:
+    if rerank and len(deduped) > limit:  # Stage 2: deterministic rerank (v7), capped to prevent latency (#9)
         rerank_cap = min(len(deduped), MAX_RERANK_CANDIDATES)
         deduped = rerank_hits(query, _live_aware_window(deduped, rerank_cap), debug=rerank_debug)
 
@@ -2804,12 +2804,8 @@ def recall(
                 for r in ce_input:
                     if "content" not in r:
                         r["content"] = r.get("excerpt", "")
-                # The reranker returns only its own top-k, so a dead-status
-                # candidate it keeps on top would take a live replacement's
-                # slot before the later demotion could see it. Ask for one
-                # extra slot per dead candidate (bounded by the pool), demote,
-                # then cut back to the historical size. With no dead candidate
-                # the request and the result are exactly the historical ones.
+                # A dead-status candidate the reranker keeps on top would take a live replacement's slot: ask
+                # one extra slot per dead candidate, demote, then cut back (no dead candidate: the historical request).
                 ce_top_k = ce_config.get("top_k", limit)
                 ce_dead = sum(1 for r in ce_input if _is_replaced(r))
                 ce_request = min(len(ce_input), ce_top_k + ce_dead) if ce_dead else ce_top_k
@@ -2829,6 +2825,10 @@ def recall(
                     _log.debug("hard_negative_recording_failed", error=str(hn_exc))
         except ImportError:
             _log.debug("cross_encoder_import_failed", hint="cross_encoder_reranker not installed")
+        except ModelNotCached as nc:  # not on the disk: answer without it, say so in the result (logged once by the loader)
+            from .hybrid_recall import _merge_leg_markers
+
+            _degraded_marker = _merge_leg_markers(_degraded_marker, nc.marker)
         except Exception as e:
             _log.warning("cross_encoder_unavailable", error=str(e))
 

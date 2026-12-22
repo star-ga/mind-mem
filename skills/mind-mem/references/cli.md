@@ -597,13 +597,14 @@ mm install-model --dry-run
 Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair.
 
 ```text
-mm doctor [--rebuild-cache] [--migrate-recall-log]
+mm doctor [--rebuild-cache] [--migrate-recall-log] [--fetch-models]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `--rebuild-cache` | Copy Postgres-only blocks into the SQLite recall cache. |
 | `--migrate-recall-log` | Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log. |
+| `--fetch-models` | Fetch the models a recall can use; a recall never downloads one. |
 
 Example:
 

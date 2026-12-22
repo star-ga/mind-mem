@@ -227,7 +227,7 @@ def _load_bge(model_name: str, device: str) -> Any:
     load the weights once, not twice.
     """
     global _BGE_LOADS
-    from sentence_transformers import CrossEncoder  # type: ignore
+    from .model_cache import load_cross_encoder  # cache-only: a recall never downloads a model
 
     key = (model_name, device)
     cached = _BGE_MODELS.get(key)
@@ -236,7 +236,7 @@ def _load_bge(model_name: str, device: str) -> Any:
     with _BGE_LOAD_LOCK:
         cached = _BGE_MODELS.get(key)
         if cached is None:
-            cached = CrossEncoder(model_name, device=device)
+            cached = load_cross_encoder(model_name, device)
             _BGE_MODELS[key] = cached
             _BGE_LOADS += 1
     return cached

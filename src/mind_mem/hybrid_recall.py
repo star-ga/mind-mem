@@ -40,6 +40,7 @@ from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_s
 from .block_create import BlockStoreError
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
+from .model_cache import ModelNotCached
 from .observability import get_logger, metrics, timed
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
@@ -1100,13 +1101,8 @@ class HybridBackend:
                 results = self._admit(results, workspace, leg=Leg.BM25, overrides=live_statuses(workspace))
                 # v3.3.0 Tier 2: cross-encoder rerank also applies to
                 # BM25-only deployments (previously only post-fusion).
-                results = self._maybe_cross_encoder_rerank(
-                    query,
-                    results,
-                    _result_limit,
-                    rerank_depth=_depth,
-                    ce_active=_ce_active,
-                )
+                results = self._maybe_cross_encoder_rerank(query, results, _result_limit, rerank_depth=_depth, ce_active=_ce_active)
+                rerank_degraded: LegMarker | None = getattr(results, "degraded", None)  # a reranker model not on the disk
                 # Mark degradation ONLY when the operator asked for vector
                 # recall but the backend was unavailable at init — a plain
                 # BM25 config (vector never requested) is not "degraded",
@@ -1117,7 +1113,7 @@ class HybridBackend:
                 if not _skip_validity:
                     results = self._apply_validity(results, workspace, scoring_instant)
                 results = _demote_replaced(results)[:limit]
-                return _as_results(results, _merge_leg_markers(bm25_degraded, vector_degraded))
+                return _as_results(results, _merge_leg_markers(bm25_degraded, vector_degraded, rerank_degraded))
 
             # Run BM25 + vector in parallel
             _log.info("hybrid_parallel_search", query=query)
@@ -1267,12 +1263,8 @@ class HybridBackend:
             # extracted into a helper so the BM25-only early-return path
             # also benefits from auto-enable on multi-hop/temporal queries.
             #
-            # The FULL fused pool goes in, not ``fused[:limit]``. Slicing
-            # first handed the reranker the same blocks that were already
-            # going to be served, so it could only permute them — the model's
-            # latency bought reordering and exactly zero recall. The helper
-            # takes ``rerank_depth`` candidates and returns at most ``limit``,
-            # so with no reranker running this is still ``fused[:limit]``.
+            # The FULL fused pool goes in, not ``fused[:limit]``: slicing first let the reranker only permute the
+            # blocks already served. It takes ``rerank_depth`` candidates and returns at most ``limit``.
             result = self._maybe_cross_encoder_rerank(
                 query,
                 fused,
@@ -1280,6 +1272,7 @@ class HybridBackend:
                 rerank_depth=_depth,
                 ce_active=_ce_active,
             )
+            rerank_degraded = getattr(result, "degraded", None)  # a reranker model not on the disk
 
             # v3.3.0 Tier 1 #2 + Tier 3 #8 — multi-hop graph expansion +
             # entity prefetch. Corpus is loaded once and shared across
@@ -1348,9 +1341,9 @@ class HybridBackend:
                 query=query,
                 results=len(result),
                 top_rrf=result[0].get("rrf_score", 0) if result else 0,
-                degraded=bool(vector_degraded or bm25_degraded),
+                degraded=bool(vector_degraded or bm25_degraded or rerank_degraded),
             )
-            return _as_results(result, _merge_leg_markers(bm25_degraded, vector_degraded))
+            return _as_results(result, _merge_leg_markers(bm25_degraded, vector_degraded, rerank_degraded))
 
     # -- multi-query expansion search ----------------------------------------
 
@@ -2009,6 +2002,7 @@ class HybridBackend:
         # ``limit`` blocks, not the ``rerank_depth`` candidates we fetched
         # for a reranker that never ran.
         reranked: list[dict] | None = None
+        not_cached: LegMarker | None = None  # the marker of a reranker model that is not on the disk
         # v3.3.0 Tier 4 #9 — prefer reranker_ensemble when configured,
         # fall back to single-model CE. The ensemble's single-member
         # degenerate case is also the same as CE alone, so wiring this
@@ -2054,10 +2048,12 @@ class HybridBackend:
                     )
             except ImportError as ie:
                 _log.warning("cross_encoder_import_failed", error=str(ie))
+            except ModelNotCached as nc:  # logged once per process and model by the loader; answer without it
+                not_cached = nc.marker
             except Exception as e:
                 _log.warning("cross_encoder_unavailable", error=str(e))
         if reranked is None:
-            return _demote_replaced(candidates)[:limit]
+            return _as_results(_demote_replaced(candidates)[:limit], not_cached)
         if n_dead:
             return _demote_replaced(reranked)[:top_k]
         return reranked

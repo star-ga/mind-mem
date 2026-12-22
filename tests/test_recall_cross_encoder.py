@@ -135,16 +135,21 @@ class TestCrossEncoderRerankerUnit(unittest.TestCase):
         reason="sentence-transformers not installed (optional dependency for cross-encoder reranking)",
     )
     def test_empty_candidates(self):
-        """Reranker should handle empty candidate list."""
+        """Reranker should handle empty candidate list (a stand-in model: no model is fetched for a unit cell)."""
+        from unittest import mock
+
         from mind_mem import cross_encoder_reranker as _ce_mod
 
         # Reset cached availability (may be stale from earlier test imports)
         _ce_mod._CE_AVAILABLE = None
         from mind_mem.cross_encoder_reranker import CrossEncoderReranker
 
-        ce = CrossEncoderReranker()
-        result = ce.rerank("test query", [], top_k=5)
+        stand_in = mock.MagicMock(name="CrossEncoder")
+        with mock.patch.dict(_ce_mod._CE_MODELS, {}, clear=True), mock.patch("sentence_transformers.CrossEncoder", stand_in):
+            ce = CrossEncoderReranker()
+            result = ce.rerank("test query", [], top_k=5)
         self.assertEqual(result, [])
+        self.assertIs(stand_in.call_args.kwargs["local_files_only"], True)
 
 
 class TestCrossEncoderMindKernel(unittest.TestCase):

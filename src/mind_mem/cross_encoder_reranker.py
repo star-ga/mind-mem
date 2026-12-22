@@ -101,10 +101,14 @@ class CrossEncoderReranker:
         pair that was actually loaded is recorded on :attr:`model_name`
         and :attr:`device` — scores attributed to a model must be
         traceable to the model that produced them.
+
+        The load is cache-only: a recall never downloads a model, and
+        ``mm doctor --fetch-models`` is the one fetch. A model that is not on
+        the disk raises :class:`~mind_mem.model_cache.ModelNotCached`.
         """
         if not _check_available():
             raise ImportError("sentence-transformers required for cross-encoder")
-        from sentence_transformers import CrossEncoder
+        from .model_cache import load_cross_encoder
 
         self.model_name = model
         self.device = device
@@ -116,7 +120,7 @@ class CrossEncoderReranker:
                 # Re-check: another thread may have loaded it while we waited.
                 cached = _CE_MODELS.get(key)
                 if cached is None:
-                    cached = CrossEncoder(model, device=device)
+                    cached = load_cross_encoder(model, device)
                     _CE_MODELS[key] = cached
                     _CE_LOADS += 1
         self._model = cached

@@ -540,6 +540,7 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer  # type: ignore[import-not-found]
 
     from mind_mem.causal_lm_loader import load_causal_lm
+    from mind_mem.model_cache import load_transformers
 
     cache = getattr(_transformers_call, "_cache", None)
     if cache is None:
@@ -547,18 +548,16 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
         _transformers_call._cache = cache  # type: ignore[attr-defined]
     if model not in cache:
         _gate_check_local(model, label="transformers")
-        tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True)  # nosec B615 — model path is from operator-controlled mind-mem.json config, not user input; revision pinning is the operator's responsibility
+
+        def _load_pair(local: bool) -> Any:  # local_files_only while a recall runs: a recall never downloads a model
+            tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True, local_files_only=local)  # nosec B615 — model path is from operator-controlled mind-mem.json config, not user input; revision pinning is the operator's responsibility
+            kw = {"trust_remote_code": True, "local_files_only": local}
+            mk = {**kw, "dtype": torch.bfloat16, "device_map": "auto"}
+            return tok, load_causal_lm(model, auto_config=AutoConfig, auto_model=AutoModelForCausalLM, config_kwargs=kw, **mk)  # nosec B615 — as above
+
+        tok, m = load_transformers(model, _load_pair)
         if tok.pad_token is None:
             tok.pad_token = tok.eos_token
-        m = load_causal_lm(  # nosec B615 — same justification as above
-            model,
-            auto_config=AutoConfig,
-            auto_model=AutoModelForCausalLM,
-            config_kwargs={"trust_remote_code": True},
-            dtype=torch.bfloat16,
-            device_map="auto",
-            trust_remote_code=True,
-        )
         m.eval()
         cache[model] = (tok, m)
     tok, m = cache[model]
@@ -1017,13 +1016,14 @@ def enrich_results(
         return results
     if not config.get("enrich_on_recall", False):
         return results
+    from .model_cache import recall_scope
     from .ollama_host import ollama_base_url
 
     model = config.get("model", "qwen3.5:9b")
     backend = config.get("backend", "auto")
-    # Fully resolved here (extraction.ollama_url > OLLAMA_HOST > default)
-    # so every per-block call below hits one consistent endpoint.
+    # Fully resolved here (extraction.ollama_url > OLLAMA_HOST > default): one endpoint for every block below.
     ollama_url = ollama_base_url(config)
-    for block in results:
-        enrich_block(block, model=model, backend=backend, enabled=True, workspace=workspace, ollama_url=ollama_url)
+    with recall_scope():  # a model this needs is loaded from the cache only: a recall never downloads one
+        for block in results:
+            enrich_block(block, model=model, backend=backend, enabled=True, workspace=workspace, ollama_url=ollama_url)
     return results

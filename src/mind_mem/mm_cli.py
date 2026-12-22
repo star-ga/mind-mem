@@ -3184,6 +3184,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     `stage_counts`) to the SQLite `retrieval_log` table for
     workspaces created before 2026-04 where the auto-migrate fired
     and silently skipped. No-op on fresh DBs.
+
+    --fetch-models: fetch the reranker and embedding models the configuration can use; a recall loads them from the cache only.
     """
     import json as _json
     import os as _os
@@ -3324,9 +3326,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             }
         )
 
-    # Stale repo-local recall.db trap: a ./.mind-mem-index/recall.db in the
-    # CWD that resolves to a DIFFERENT absolute path than the configured
-    # workspace's recall.db means recall may read the wrong (stale) index.
+    # Stale repo-local recall.db trap: a ./.mind-mem-index/recall.db in the CWD that resolves to a DIFFERENT
+    # absolute path than the configured workspace's recall.db means recall may read the wrong (stale) index.
     resolved_sq = _os.path.abspath(sq_path)
     cwd_local = _os.path.abspath(_os.path.join(_os.getcwd(), ".mind-mem-index", "recall.db"))
     if _os.path.isfile(cwd_local) and cwd_local != resolved_sq:
@@ -3502,14 +3503,17 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         except Exception as exc:
             report["actions"].append({"rebuild_cache": {"error": str(exc)}})
 
+    fetch_models = getattr(args, "fetch_models", False)  # a namespace built before the flag existed means no
+    if fetch_models:  # the one fetch: a recall loads these models from the cache only
+        from mind_mem.init_workspace import load_config
+        from mind_mem.model_cache import fetch_configured
+
+        report["models"] = fetch_configured(load_config(ws))
     print(json.dumps(report, indent=2, default=str))
-    # A malformed vocabulary declaration counts against health: the write path
-    # skips it silently, so the affected field stops being enforced and nothing
-    # else in the product will ever say so. Absent key (flag off) reads as
-    # ``True`` here, so the exit code is unchanged for every workspace that has
-    # not opted in.
+    # A malformed vocabulary declaration or a failed fetch counts against health; an absent key reads as ``True``.
     healthy = report.get("in_sync", False) and not report.get("fts_index_empty", False) and report.get("vocabularies", {}).get("ok", True)
-    return 0 if healthy or args.rebuild_cache or args.migrate_recall_log else 1
+    fetched = all(m["status"] != "failed" for m in report.get("models", []))
+    return 0 if (healthy or args.rebuild_cache or args.migrate_recall_log or fetch_models) and fetched else 1
 
 
 def _cmd_token_rotate(args: argparse.Namespace) -> int:
@@ -4981,24 +4985,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_install_model.set_defaults(func=_cmd_install_model)
 
     # doctor — diagnose + repair common workspace drifts
-    p_doctor = sub.add_parser(
-        "doctor",
-        help=(
-            "Diagnose workspace state (block-store parity, recall-log "
-            "schema drift). Add --rebuild-cache or --migrate-recall-log "
-            "to actually repair."
-        ),
-    )
-    p_doctor.add_argument(
-        "--rebuild-cache",
-        action="store_true",
-        help="Copy Postgres-only blocks into the SQLite recall cache.",
-    )
+    _doctor_help = "Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log"
+    p_doctor = sub.add_parser("doctor", help=_doctor_help + " to actually repair.")
+    p_doctor.add_argument("--rebuild-cache", action="store_true", help="Copy Postgres-only blocks into the SQLite recall cache.")
     p_doctor.add_argument(
         "--migrate-recall-log",
         action="store_true",
         help="Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log.",
     )
+    p_doctor.add_argument("--fetch-models", action="store_true", help="Fetch the models a recall can use; a recall never downloads one.")
     p_doctor.set_defaults(func=_cmd_doctor)
 
     # token namespace — rotation primitive (roadmap v4.0.x federation hardening)

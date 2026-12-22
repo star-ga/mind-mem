@@ -28,7 +28,8 @@ class _FakeCrossEncoder:
 
     loads: list[tuple[str, str]] = []
 
-    def __init__(self, model: str, device: str = "cpu") -> None:
+    def __init__(self, model: str, device: str = "cpu", local_files_only: bool = False) -> None:
+        assert local_files_only, "a recall's cross-encoder load is cache-only"
         self.model = model
         self.device = device
         type(self).loads.append((model, device))
