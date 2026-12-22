@@ -544,7 +544,6 @@ class TestAttestedAnchorStillCoversEverything:
 # until somebody says which side of the gate its numbers are on.
 # ---------------------------------------------------------------------------
 
-
 #: Every public callable ``mind_mem.sqlite_index`` exports, and the claim
 #: this file makes about the numbers it returns.
 #:
