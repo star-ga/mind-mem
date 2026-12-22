@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
-import subprocess
+import subprocess  # nosec B404 — only list2cmdline (quoting of one string); no process is started
 from collections.abc import Iterator
 from urllib.parse import unquote
 
@@ -70,7 +70,7 @@ def _password_spans(text: str) -> Iterator[tuple[int, int]]:
             yield match.span(2)
 
 
-def _mask_passwords(text: str) -> str:
+def _redacted(text: str) -> str:
     parts: list[str] = []
     end = 0
     for start, stop in sorted(_password_spans(text)):
@@ -91,7 +91,7 @@ def redact_dsn(text: str, workspace: str | None = None) -> str:
         text = text.replace(dsn, KNOWN_DSN)
         for start, stop in _password_spans(dsn):
             text = text.replace(f'"{dsn[start:stop]}"', f'"{MASK}"')
-    return _mask_passwords(text)
+    return _redacted(text)
 
 
 def shell_quote(arg: str) -> str:
