@@ -62,7 +62,7 @@ def test_mcp_export_confines_source_before_open(tmp_path, monkeypatch):
         return original(path)
 
     monkeypatch.setattr(block_parser, "parse_file", parse)
-    monkeypatch.setattr(memory_ops, "parse_file", parse)
+    monkeypatch.setattr(memory_ops, "parse_file", parse, raising=False)  # the export reads through the seam
     with use_workspace(str(ws)):
         payload = json.loads(export_memory())
     assert "local-canary" in payload["data"]

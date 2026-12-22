@@ -249,6 +249,11 @@
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
+ "src/mind_mem/mm_cli.py::main::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a parsed argument (the folder arguments of a verb), never a store door"
+ },
  "src/mind_mem/observability.py::StructuredLogger.__init__::getattr(?)": {
   "class": "NON_CORPUS",
   "count": 1,

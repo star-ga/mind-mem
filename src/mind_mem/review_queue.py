@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
+from .storage.corpus_files import start_reader
+
 __all__ = [
     "QueueHealth",
     "ReviewItem",
@@ -149,13 +151,13 @@ def load_queue(
     Raises:
         ReviewQueueError: bad workspace or a non-positive ``limit``.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     root = _require_workspace(workspace)
     if limit is not None and limit <= 0:
         raise ReviewQueueError(f"limit must be positive, got {limit!r}")
     wanted = frozenset(statuses)
 
     from .apply_engine import PROPOSED_FILES
-    from .block_parser import parse_file
 
     items: list[ReviewItem] = []
     for relative in PROPOSED_FILES:
@@ -163,7 +165,7 @@ def load_queue(
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         items.extend(_build(block, relative) for block in blocks if str(block.get("Status", "")) in wanted)

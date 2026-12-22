@@ -68,12 +68,14 @@ def test_a_ciphertext_namespace_under_the_encrypted_backend_is_read_through_its_
     assert isinstance(sealed.store, EncryptedBlockStore) and sealed.writable is False
     assert sealed.root == os.path.join(os.path.realpath(corpus), *SEALED.split("/"))
     assert _files_under(sealed.store, sealed.root), "the sealed corpus is not read through its own root"
-    assert isinstance(plain.store, MarkdownBlockStore) and plain.writable is True
+    assert isinstance(plain.store, EncryptedBlockStore) and plain.writable is True
+    assert _files_under(plain.store, plain.root), "the plaintext namespace is not read through its own root"
 
 
 def test_a_backend_that_reads_no_ciphertext_keeps_every_namespace_a_plain_writable_corpus(
     corpus: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _seal(corpus, monkeypatch, "markdown")
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")  # the passphrase alone selects encryption too
     by_ns = {c.namespace: c for c in corpora(str(corpus))}
     assert isinstance(by_ns[SEALED].store, MarkdownBlockStore) and by_ns[SEALED].writable is True

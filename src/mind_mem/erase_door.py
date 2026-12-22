@@ -184,7 +184,7 @@ class EraseRequest:
 
     def unfinished(self, workspace: str) -> EraseState | None:
         """The state of an erase that an earlier call left part of the way, by a new read; ``None`` when there is none."""
-        plan = self.plan or ErasePlan(frozenset(self.expected), ERASE)
+        plan = self.plan or ErasePlan(frozenset(self.expected), ERASE, store=self.store)
         state = _read_state(workspace, plan, frozenset())
         gone = len(state.sources_left) < len(plan.sources)
         return state if state.verified and ((gone and state.still_live) or (state.sources_left and state.tombstoned)) else None
@@ -195,7 +195,7 @@ def _read_state(workspace: str, plan: ErasePlan, gone: frozenset[str]) -> EraseS
     from .derivation_corpora import corpora, corpus_copies, in_root, other_copies
 
     try:
-        blocks, copies = corpus_copies(corpora(workspace))
+        blocks, copies = corpus_copies(corpora(workspace, plan.store))
         reached = {*derivation_closure(workspace, plan.sources, blocks), *plan.reached}
         left, held = in_root(copies, plan.sources), other_copies(copies, plan.sources)
         again = derivation_closure(workspace, (bid for bid in plan.sources if bid in left or bid not in held), blocks)
@@ -307,7 +307,10 @@ def _plain_reply(exc: BaseException, workspace: str) -> tuple[int, dict[str, Any
     from .block_cas import StaleBlockError
     from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
+    from .storage.refusal import StoreRefused, refusal_body
 
+    if isinstance(exc, StoreRefused):  # a sealed file that does not open: the code and the cause
+        return 500, refusal_body(exc)
     if isinstance(exc, AbsentBlockError):
         return 404, {"error": "block not found"}
     if isinstance(exc, StaleBlockError):

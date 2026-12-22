@@ -11,9 +11,8 @@ field over every served corpus (:mod:`mind_mem.derivation_corpora`), united with
 ``derived_from`` lineage edges. The walk is iterative, keeps a visited set and has no depth
 cap: a truncated walk is a leak. One configured ceiling bounds the closure size.
 
-**Class.** Gate-owned code gives each door a class, keyed on the code object of the door that
-entered the delete scope (:func:`entering_door`): :data:`ERASE` (the default) propagates,
-:data:`RETIRE` (only the doors in :data:`RETIRE_DOORS`) does not. No caller argument sets it.
+**Class.** Gate-owned code gives each door a class, keyed on the code object of the door that entered the delete scope
+(:func:`entering_door`): :data:`ERASE` (the default) propagates, :data:`RETIRE` (only :data:`RETIRE_DOORS`) does not. No caller sets it.
 
 **State.** The tombstone is the derived block's own ``Status`` (:data:`TOMBSTONE_STATUS`), written through the store of the
 corpus that holds it. The admission predicate checks :func:`is_tombstoned` before the per-call allow-list and the release set.
@@ -112,6 +111,7 @@ class ErasePlan:
     elsewhere: dict[str, list[str]] = field(default_factory=dict, compare=False, repr=False)
     late: bool = field(default=False, compare=False, repr=False)
     gone: bool = field(default=False, compare=False, repr=False)
+    store: Any = field(default=None, compare=False, repr=False)  # the store of the door, for the later reads
 
     def stamp(self, metadata: Mapping[str, object] | None) -> dict[str, object]:
         """The door's metadata plus the class, the frozen closure ids and the relation that reached each."""
@@ -266,12 +266,12 @@ def derivation_closure(workspace: str, sources: Iterable[str], blocks: Iterable[
     return reached
 
 
-def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
+def plan_delete(workspace: str, covers: Iterable[str], store: Any = None) -> ErasePlan:
     """The plan of a delete scope over *covers*, classed by the door that entered it. Raises :class:`ClosureRefused` over the ceiling."""
     sources = frozenset(str(item) for item in covers)
     if door_class(entering_door()) == RETIRE:
         return ErasePlan(sources, RETIRE)
-    plan = _resolve(workspace, sources)
+    plan = _resolve(workspace, sources, store=store)
     ceiling = closure_ceiling(workspace)
     if len(plan.reached) > ceiling:
         raise ClosureRefused(
@@ -282,7 +282,7 @@ def plan_delete(workspace: str, covers: Iterable[str]) -> ErasePlan:
     return plan
 
 
-def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] | None = None) -> ErasePlan:
+def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] | None = None, store: Any = None) -> ErasePlan:
     """The closure of *sources* over every served corpus, each id resolved to the copies that hold it.
 
     An id of *known* comes back only while a copy of it is not a tombstone (a copy made after the plan).
@@ -291,7 +291,7 @@ def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] |
     from .derivation_corpora import corpora, corpus_copies, in_root, other_copies, unwritable
 
     # shortcut: two full corpus reads per erase scope (plan, late pass) and one of the written corpora; upgrade when over budget.
-    blocks, copies = corpus_copies(corpora(workspace))
+    blocks, copies = corpus_copies(corpora(workspace, store))
     done = frozenset(known or ())
     closure = derivation_closure(workspace, sources, blocks)
     pending = {bid for bid, held in copies.items() if any(not is_tombstoned(copy.status) for copy in held)}
@@ -303,7 +303,7 @@ def _resolve(workspace: str, sources: frozenset[str], known: Mapping[str, str] |
             raise ClosureRefused(f"refusing the erase of {len(sources)} block(s): {reason}", then)
     absent = {bid: rel for bid, rel in reached.items() if bid not in copies}
     held_copies, elsewhere = {bid: tuple(copies[bid]) for bid in held}, other_copies(copies, sources)
-    return ErasePlan(sources, ERASE, held, absent, held_copies, elsewhere=elsewhere, gone=not in_root(copies, sources))
+    return ErasePlan(sources, ERASE, held, absent, held_copies, elsewhere=elsewhere, gone=not in_root(copies, sources), store=store)
 
 
 def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
@@ -314,7 +314,7 @@ def late_derivations(workspace: str, plan: ErasePlan) -> ErasePlan:
     """
     if plan.delete_class != ERASE:
         return plan
-    late = replace(_resolve(workspace, plan.sources, plan.reached), attempted=plan.attempted, written=plan.written, late=True)
+    late = replace(_resolve(workspace, plan.sources, plan.reached, plan.store), attempted=plan.attempted, written=plan.written, late=True)
     plan.elsewhere.clear()  # the reply of the door names the namespace copies of this last read
     plan.elsewhere.update(late.elsewhere)
     return late

@@ -1278,7 +1278,7 @@ class GovernanceGate:
             StaleBlockError: The record no longer holds the digest *request* expects. Nothing was written.
         """
         self._refuse_unnamed_delete(str(block_id), rationale)  # before the plan: a bad call reads no corpus
-        plan = plan_delete(self._ws, (covers := frozenset({str(block_id)})))  # class keyed on the door's code, frozen closure
+        plan = plan_delete(self._ws, (covers := frozenset({str(block_id)})), request and request.store)  # class, frozen closure
         if request is not None:
             request.admit(plan)
         receipt = self._mint_delete(str(block_id), covers, BLOCK, rationale, actor, target_file, plan.stamp(metadata))
@@ -1315,7 +1315,7 @@ class GovernanceGate:
                 f"refusing a delete batch {batch_id!r} that covers no block ids: a receipt covering nothing authorises nothing"
             )
         self._refuse_unnamed_delete(str(batch_id), rationale)
-        plan = plan_delete(self._ws, covers)  # class keyed on the door's code, frozen closure, ceiling refusal
+        plan = plan_delete(self._ws, covers, request and request.store)  # class, frozen closure, ceiling refusal
         if request is not None:
             request.admit(plan)
         receipt = self._mint_delete(str(batch_id), covers, BATCH, rationale, actor, target_file, plan.stamp(metadata))

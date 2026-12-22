@@ -71,6 +71,7 @@ from typing import Any, Final, Iterable, Mapping, Sequence
 from .derivation_closure import TOMBSTONE_STATUS, is_tombstoned
 from .enums import INITIAL_STATUS, TaskStatus, is_servable, mints_quarantine
 from .observability import get_logger, metrics
+from .storage.corpus_files import Reader, start_reader
 
 __all__ = [
     "DECISIONS_FILE",
@@ -217,8 +218,7 @@ def is_admissible_status(status: object) -> bool:
     if status is None:
         return True
     if not isinstance(status, str):
-        # Anything else is unstated only if it is empty; a populated
-        # non-string is a status this code cannot read, so it is withheld.
+        # Anything else is unstated only if it is empty; a populated non-string is a status this code cannot read, so it is withheld.
         return isinstance(status, (list, tuple, set, frozenset)) and not status
     normalised = status.strip().lower()
     if not normalised:
@@ -506,6 +506,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     """
     import os
 
+    start_reader(workspace)  # before the index is opened: a failed encrypted start refuses first
     from .sqlite_index import DB_REL_PATH, is_stale
 
     if not os.path.isfile(os.path.join(workspace, DB_REL_PATH)):
@@ -535,7 +536,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     if cached is not None:
         return cached
 
-    statuses = _parse_statuses(paths)
+    statuses = _parse_statuses(paths, start_reader(workspace))  # a failed encrypted start refuses before any read
     _LIVE_STATUS_CACHE.clear()
     _LIVE_STATUS_CACHE[key] = statuses
     _log.info("live_statuses_resolved", blocks=len(statuses))
@@ -543,7 +544,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     return statuses
 
 
-def _parse_statuses(paths: Sequence[str]) -> dict[str, str]:
+def _parse_statuses(paths: Sequence[str], read: Reader) -> dict[str, str]:
     """``id -> Status`` over *paths*, skipping whatever will not parse.
 
     A file that cannot be read contributes nothing rather than raising:
@@ -558,12 +559,11 @@ def _parse_statuses(paths: Sequence[str]) -> dict[str, str]:
     what it would withhold maps to :data:`UNREADABLE_STATUS` (flattening both
     to ``""`` served a ``["quarantined"]`` block once a stale index sent it here).
     """
-    from .block_parser import parse_file
 
     statuses: dict[str, str] = {}
     for path in paths:
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):  # pragma: no cover
             continue
         for block in blocks:
@@ -640,10 +640,10 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     if cached is not None:
         return cached
 
-    from .block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except (OSError, UnicodeDecodeError, ValueError):
         return frozenset()
     result = release_ids(blocks)

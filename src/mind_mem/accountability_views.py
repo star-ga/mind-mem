@@ -116,6 +116,7 @@ from .recall_digests import query_hash
 from .retention_class import PROTECTED, RETENTION_CLASSES, protected_reason, retention_class
 from .retrieval_graph import graph_db_path
 from .served_ledger import ledger_enabled, read_served_runs, run_id
+from .storage.corpus_files import cli_door, pass_refusal
 
 _log = get_logger("accountability_views")
 
@@ -219,8 +220,7 @@ def _rows(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
         return []
 
 
-# ---------------------------------------------------------------------------
-# The join key
+# --------------------------------------------------------------------------- The join key
 # ---------------------------------------------------------------------------
 
 
@@ -773,8 +773,7 @@ def waste_view(workspace: str) -> WasteView:
 
     Two rails on the read, both load-bearing:
 
-    * the corpus is filtered through
-      :func:`~mind_mem.admissibility.admit_corpus` — the shared gate, called
+    * the corpus is filtered through :func:`~mind_mem.admissibility.admit_corpus` — the shared gate, called
       and never re-implemented — so a quarantined or unrecognised-status
       block cannot be *named* by this view. Withheld content is reported
       as a count and nothing else, which keeps the number honest without
@@ -796,7 +795,8 @@ def waste_view(workspace: str) -> WasteView:
 
     try:
         blocks = get_block_store(workspace).get_all()
-    except Exception as exc:  # pragma: no cover — a missing corpus is an empty one
+    except Exception as exc:  # pragma: no cover — a missing corpus is an empty one; a refusal is the answer
+        pass_refusal(exc)
         _log.debug("accountability_corpus_read_failed", error=str(exc))
         blocks = []
     admitted = admit_corpus(blocks, workspace=workspace)
@@ -1018,10 +1018,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--workspace", default=".", help="Workspace root (default: the current directory).")
     parser.add_argument("--indent", type=int, default=2, help="JSON indent (0 for one line).")
-    args = parser.parse_args(argv)
-    report = accountability_report(args.workspace)
-    print(json.dumps(report, indent=args.indent or None, sort_keys=True))
-    return 0
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        report = accountability_report(args.workspace)
+        print(json.dumps(report, indent=args.indent or None, sort_keys=True))
+        return 0
 
 
 if __name__ == "__main__":  # pragma: no cover — exercised as a subprocess in tests

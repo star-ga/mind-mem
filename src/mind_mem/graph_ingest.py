@@ -54,6 +54,7 @@ from .graph_schema import is_schema_version
 from .knowledge_graph import KnowledgeGraph, Predicate, default_db_path, edge_id
 from .observability import get_logger
 from .relation_review import attach_source_excerpts  # noqa: F401 — re-exported for the CLI and tests
+from .storage.corpus_files import start_reader
 
 _log = get_logger("graph_ingest")
 
@@ -86,8 +87,7 @@ APPLIED_STATUS = "applied"
 RELATION_APPROVAL_PREFIX = "relsig-"
 
 
-# ---------------------------------------------------------------------------
-# Value object
+# --------------------------------------------------------------------------- Value object
 # ---------------------------------------------------------------------------
 
 
@@ -267,10 +267,10 @@ def _relation_signal_entries(workspace: str) -> list[tuple[dict, dict]]:
     path = _signals_path(workspace)
     if not os.path.isfile(path):
         return []
-    from .block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     out: list[tuple[dict, dict]] = []
-    for block in parse_file(path):
+    for block in read(path):
         rel = _relation_from_block(block)
         if rel is not None:
             out.append((rel, dict(block)))
@@ -354,16 +354,16 @@ def approve_relation_signals(
     Returns ``{"applied": [...], "errors": {signal_id: reason}}``.
     """
     from .block_cas import record_digest, write_unchanged
-    from .block_store import MarkdownBlockStore
     from .governance_gate import GovernanceBypassError, GovernanceGate, get_gate
+    from .storage import corpus_store
 
+    store = corpus_store(workspace)  # before the first read: a failed encrypted start refuses with no file opened
     valid_from = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     staged = {rel["signal_id"]: (rel, block) for rel, block in _relation_signal_entries(workspace)}
     applied: list[str] = []
     errors: dict[str, str] = {}
     who = resolve_approver(approver)
     gate: Optional[GovernanceGate] = None
-    store: Optional[MarkdownBlockStore] = None
     kg: Optional[KnowledgeGraph] = None
     try:
         for sig_id in signal_ids:
@@ -385,10 +385,8 @@ def approve_relation_signals(
                 continue
             if gate is None:
                 gate = get_gate(workspace)
-                store = MarkdownBlockStore(workspace)
             if kg is None:
                 kg = KnowledgeGraph(default_db_path(workspace))
-            assert store is not None  # nosec B101 — built beside the gate, one line above
             approved_block = {**block, "Status": APPLIED_STATUS}
             # The signal's extraction-time schema id, when it carries one: ``add_edge`` keeps a
             # stamp it is handed and mints the live one only when there is none.

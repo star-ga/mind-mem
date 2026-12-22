@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Sequence
 
 from .corpus_registry import discover_corpus_files
+from .storage.corpus_files import start_reader
 
 __all__ = [
     "AnchorReport",
@@ -176,8 +177,7 @@ class RestampResult:
         return not self.anchored
 
 
-# ---------------------------------------------------------------------------
-# Reading the two sides
+# --------------------------------------------------------------------------- Reading the two sides
 # ---------------------------------------------------------------------------
 
 
@@ -233,7 +233,7 @@ def corpus_block_ids(workspace: str) -> CorpusIds:
     may hold anything, and a walk that quietly dropped it would report
     "no unanchored blocks" over content it never saw.
     """
-    from .block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     ids: set[str] = set()
     scanned = 0
@@ -243,7 +243,7 @@ def corpus_block_ids(workspace: str) -> CorpusIds:
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             unreadable.append(rel)
             continue

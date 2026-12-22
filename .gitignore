@@ -52,6 +52,9 @@ _integrity_manifest.json
 .env
 .env.*
 
+# key folder a test run can write (salt, wrapped key): never commit
+.mind-mem-keys/
+
 # local recall index (never commit)
 recall.db
 .mind-mem-index/

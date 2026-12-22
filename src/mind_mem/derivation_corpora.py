@@ -49,46 +49,50 @@ class Copy:
     status: object
 
 
-def corpora(workspace: str) -> tuple[Corpus, ...]:
-    """The root corpus, then each namespace corpus of a Markdown-family backend, in a fixed order."""
+def corpora(workspace: str, store: Any = None) -> tuple[Corpus, ...]:
+    """The root corpus, then each namespace corpus of a Markdown-family backend, in a fixed order.
+
+    *store* is the store of the door. An encrypted one is used again, so one delete derives its key one time.
+    """
+    from .block_store_encrypted import EncryptedBlockStore
     from .storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
 
-    root = Corpus("", get_block_store(workspace), os.path.realpath(workspace))
+    base = os.path.realpath(workspace)
+    if isinstance(store, EncryptedBlockStore):
+        store.invalidate_cache()  # a file made since the door's read is read too
+    else:  # a new row store: the plan marks its instance (see _rows)
+        store = get_block_store(workspace)
+    root = Corpus("", store, base)
     if _backend_name(workspace) not in _MARKDOWN_BACKENDS:
         return (root,)  # a row store holds every namespace's blocks itself
     from .sqlite_index import _namespace_roots
 
-    base = os.path.realpath(workspace)
-    return (root, *(_namespace_corpus(workspace, ns, os.path.join(base, *ns.split("/"))) for ns in _namespace_roots(workspace)))
+    return (root, *(_namespace_corpus(workspace, store, ns, os.path.join(base, *ns.split("/"))) for ns in _namespace_roots(workspace)))
 
 
-def _namespace_corpus(workspace: str, namespace: str, path: str) -> Corpus:
-    """A namespace corpus. Ciphertext is read with the workspace key and is not writable here."""
-    from .block_store import MarkdownBlockStore
-    from .storage import _backend_name, _corpus_has_ciphertext
-
-    inner = MarkdownBlockStore(path)
-    if _backend_name(workspace) != "encrypted" or not _corpus_has_ciphertext(path):
-        return Corpus(namespace, inner, path)
+def _namespace_corpus(workspace: str, root_store: Any, namespace: str, path: str) -> Corpus:
+    """A namespace corpus, read with the key of *root_store*. Its ciphertext is not writable here."""
     from .block_store_encrypted import EncryptedBlockStore
+    from .storage import _corpus_has_ciphertext, corpus_store
 
-    passphrase = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()  # the root store refused an empty one already
-    return Corpus(namespace, EncryptedBlockStore(workspace, passphrase=passphrase, inner=inner), path, writable=False)
+    if isinstance(root_store, EncryptedBlockStore):
+        return Corpus(namespace, root_store.beside(path), path, writable=not _corpus_has_ciphertext(path))
+    return Corpus(namespace, corpus_store(path, root=workspace), path)
 
 
 def _files(corpus: Corpus) -> Iterator[tuple[str | None, list[dict[str, Any]]]]:
     """``(file, blocks)`` per corpus file; one ``(None, every row)`` for a row store."""
-    from .block_parser import parse_file
     from .block_store import MarkdownBlockStore
     from .block_store_encrypted import EncryptedBlockStore
+    from .storage.corpus_files import reader_of
 
     store = corpus.store
     if not isinstance(store, (MarkdownBlockStore, EncryptedBlockStore)):  # an encrypted root keeps each file path
         yield None, _rows(store)
         return
-    parse = store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else parse_file
+    read = reader_of(store)
     for path in store.list_blocks():
-        yield path, parse(path)
+        yield path, read(path)
 
 
 def _rows(store: Any) -> list[dict[str, Any]]:

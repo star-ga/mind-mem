@@ -15,6 +15,7 @@ import pytest
 
 from mind_mem import storage
 from mind_mem.block_create import WriteVerificationError, land_batch, verify_text_block
+from mind_mem.block_parser import parse_file
 from mind_mem.governance_gate import get_gate
 from mind_mem.init_workspace import init
 
@@ -137,13 +138,13 @@ def test_a_file_block_is_read_back_and_a_second_holder_of_its_id_fails(tmp_path)
     path = tmp_path / "S.md"
     block = "[SESS-20261204-001]\nStatement: One session.\nStatus: active\n"
     path.write_text(block, encoding="utf-8")
-    assert len(verify_text_block(str(path), block)) == 16
+    assert len(verify_text_block(str(path), block, read=parse_file)) == 16
     path.write_text(block + "\n---\n\n[SESS-20261204-001]\nStatement: Another session.\n", encoding="utf-8")
     with pytest.raises(WriteVerificationError, match="held by 2 blocks"):
-        verify_text_block(str(path), block)
+        verify_text_block(str(path), block, read=parse_file)
     path.write_text("[SESS-20261204-001]\nStatement: Other text.\nStatus: active\n", encoding="utf-8")
     with pytest.raises(WriteVerificationError):
-        verify_text_block(str(path), block)
+        verify_text_block(str(path), block, read=parse_file)
 
 
 def test_the_apply_door_reply_names_each_new_record_with_its_digest(workspace) -> None:

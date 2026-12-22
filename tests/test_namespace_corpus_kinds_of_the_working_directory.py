@@ -1,10 +1,10 @@
 # Copyright 2026 STARGA, Inc.
 """Each namespace corpus of a workspace named as ``""`` (the working directory) has the kind its backend and bytes give.
 
-A namespace is read as ciphertext (and is not writable by an erase) only on the encrypted backend and
-only when one of its files holds ciphertext. A plaintext namespace of the encrypted backend, and a
-namespace that holds ciphertext bytes on the Markdown backend, are each a plain writable corpus, for
-the working directory as for its full path. A declared custom namespace named like a backend is a
+A namespace is not writable by an erase only when encryption is selected and one of its files holds
+ciphertext. A plaintext namespace under encryption is read through the encrypted store and is writable. A
+namespace that holds ciphertext bytes with no encryption selected is a plain writable corpus, for the
+working directory as for its full path. A declared custom namespace named like a backend is a
 corpus as any other.
 """
 
@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from mind_mem.block_store import MarkdownBlockStore
+from mind_mem.block_store_encrypted import EncryptedBlockStore
 from mind_mem.derivation_corpora import corpora
 from mind_mem.encryption import _MAGIC
 from mind_mem.init_workspace import init
@@ -37,15 +38,15 @@ def _shared(ws: str) -> tuple[type, bool]:
     return type(corpus.store), corpus.writable
 
 
-def test_a_plaintext_namespace_of_the_encrypted_backend_is_plain_and_writable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_plaintext_namespace_of_the_encrypted_backend_is_writable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = _workspace(tmp_path, BLOCK.encode("utf-8"))
     cfg = json.loads((ws / "mind-mem.json").read_text(encoding="utf-8"))
     cfg["block_store"] = {"backend": "encrypted"}
     (ws / "mind-mem.json").write_text(json.dumps(cfg), encoding="utf-8")
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "kinds-of-the-working-directory")
-    assert _shared(str(ws)) == (MarkdownBlockStore, True)  # positive control: the full path
+    assert _shared(str(ws)) == (EncryptedBlockStore, True)  # positive control: the full path
     monkeypatch.chdir(ws)
-    assert _shared("") == (MarkdownBlockStore, True)
+    assert _shared("") == (EncryptedBlockStore, True)
 
 
 def test_ciphertext_bytes_in_a_namespace_of_the_markdown_backend_stay_a_plain_writable_corpus(

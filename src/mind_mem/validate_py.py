@@ -23,12 +23,13 @@ import re
 import sys
 from datetime import datetime, timezone
 
-# Allow importing block_parser from same directory
-from .block_parser import parse_file
 from .corpus_registry import VALIDATE_DIRS
 from .derivation_closure import is_tombstoned
 from .derivation_sources import lines_without_tombstones
 from .enums import TaskStatus
+
+# Allow importing block_parser from same directory
+from .storage.corpus_files import cli_door, start_reader
 
 _log = logging.getLogger("mind_mem.validate_py")
 
@@ -82,11 +83,12 @@ REQUIRED_FIELDS_BY_PREFIX = {
 class Validator:
     def __init__(self, workspace):
         self.ws = os.path.abspath(workspace)
+        self._read = start_reader(self.ws)  # the validator starts its own root, one time for the run
         self.checks = 0
         self.passed = 0
         self.issues = 0
         self.warnings = 0
-        self.lines = []
+        self.lines: list[str] = []
 
     def log(self, msg):
         self.lines.append(msg)
@@ -201,7 +203,7 @@ class Validator:
             return []
 
         try:
-            blocks = parse_file(path)
+            blocks = self._read(path)
         except Exception:
             self.fail(f"Failed to parse {rel_path}")
             return []
@@ -331,7 +333,7 @@ class Validator:
             if not os.path.isfile(path):
                 continue
             try:
-                blocks = parse_file(path)
+                blocks = self._read(path)
             except Exception as exc:
                 _log.debug("provenance_parse_skipped path=%s: %s", path, exc)
                 continue
@@ -369,7 +371,7 @@ class Validator:
             if not os.path.isfile(path):
                 continue
             try:
-                blocks = parse_file(path)
+                blocks = self._read(path)
                 for b in blocks:
                     if b.get("_id"):
                         defined.add(b["_id"])
@@ -432,7 +434,7 @@ class Validator:
             self.warn("decisions/DECISIONS.md missing — skipping signature checks")
             return
         try:
-            blocks = parse_file(dec_path)
+            blocks = self._read(dec_path)
         except Exception as e:
             self.fail(f"Failed to parse decisions/DECISIONS.md: {e}")
             return
@@ -578,14 +580,11 @@ class Validator:
 
 
 def main(argv: list[str] | None = None):
-    parser = argparse.ArgumentParser(
-        prog="mind-mem-validate",
-        description="Validate a mind-mem workspace's structure and block files.",
-    )
+    parser = argparse.ArgumentParser(prog="mind-mem-validate", description="Validate a mind-mem workspace's structure and block files.")
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
     workspace = parser.parse_args(argv).workspace
-    validator = Validator(workspace)
-    sys.exit(validator.run())
+    with cli_door(workspace):  # a failed encrypted start refuses before any corpus file is opened
+        sys.exit(Validator(workspace).run())
 
 
 if __name__ == "__main__":

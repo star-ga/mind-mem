@@ -258,17 +258,19 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
 APPLIED, NOT_APPLIED, UNKNOWN = "applied", "not_applied", "unknown"
 
 
-def _commit_point(header: dict[str, Any]) -> tuple[str, str]:
+def _commit_point(header: dict[str, Any], ws: str) -> tuple[str, str]:
     """The commit point, the proposal's ``Status: applied`` line: ``(applied | not_applied | unknown, why)`` (never guessed)."""
-    from .block_parser import get_by_id, parse_file
+    from .block_parser import get_by_id
+    from .storage.corpus_files import start_reader
 
     source, pid = str(header.get("source_file") or ""), str(header.get("proposal_id") or "")
     if not source or not pid:
         return UNKNOWN, "the journal names no proposal, so its commit point cannot be read"
     if not os.path.isfile(source):
         return UNKNOWN, f"the proposal source {source} is missing, so the commit point cannot be read"
+    read = start_reader(ws)  # a failed encrypted start refuses here, outside the handler below
     try:
-        block = get_by_id(parse_file(source), pid)
+        block = get_by_id(read(source), pid)
     except (OSError, ValueError) as exc:
         return UNKNOWN, f"the proposal source {source} cannot be read ({exc})"
     if block is None:
@@ -283,7 +285,7 @@ def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str |
     if journal.header.get("door") == "rollback" and journal.status == UNDONE:  # crashed after its undo, before its close
         notes.append(_finish(ws, path, journal, None))
         return None
-    point, why = (APPLIED, "") if journal.status == COMMITTED else _commit_point(journal.header)
+    point, why = (APPLIED, "") if journal.status == COMMITTED else _commit_point(journal.header, ws)
     if journal.status in (COMMITTED, UNDONE) or (journal.status == RUNNING and point == APPLIED):
         _close(path, _snap_dir(ws, journal.snap_id), COMMITTED if journal.status != UNDONE else UNDONE)
         return None
