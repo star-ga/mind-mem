@@ -116,7 +116,7 @@ LOAD-BEARING WEDGE — three rails, each with a test in
 HARD RAIL — like every hash in this codebase, ``attestation_hash`` is a plain
 SHA-256 over the preimage: it detects an internally inconsistent record, not a
 forged one (anyone can recompute a SHA-256). It is **tamper-evident, not
-signed**; authenticated signing (Ed25519 / ML-DSA) is separate, deferred work.
+signed**; authenticated signing (ML-DSA-87 with SLH-DSA-SHAKE-256s) is separate, deferred work.
 
     from mind_mem.recall_attestation import derive_recall_attestation
 

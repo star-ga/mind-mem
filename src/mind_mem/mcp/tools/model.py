@@ -4,7 +4,7 @@
 Three tools, each mirroring the equivalent ``mm`` CLI subcommand:
 
 * ``audit_model_tool`` — static security scan of a local checkpoint.
-* ``sign_model_tool``  — Ed25519 manifest signing.
+* ``sign_model_tool``  — ML-DSA-87 and SLH-DSA-SHAKE-256s manifest signing.
 * ``verify_model_tool`` — verify a previously-signed checkpoint.
 
 Path-escape guards: every ``path`` argument is rejected if it contains
@@ -15,11 +15,9 @@ underlying functions which already raise structured errors.
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 import json
 import os
-from pathlib import Path
 from typing import Any
 
 from mind_mem.path_redact import redact_host_paths, supplied_pairs
@@ -29,48 +27,6 @@ from ..infra.observability import mcp_tool_observe
 from ._helpers import get_logger, metrics
 
 _log = get_logger("mcp_server")
-
-
-def _write_private_key(sk_path: Path, sk: bytes) -> None:
-    """Write a raw private key that is owner-only from the first byte.
-
-    ``Path.write_bytes`` opens with the default ``0666 & ~umask``, so under
-    the common 022 umask the signing key exists world-readable for the
-    width of the chmod that follows it. Create it ``0600`` in the same
-    syscall instead, then confirm the mode that actually landed: an
-    ``O_CREAT`` mode applies only to a newly created file, and a mount with
-    a fixed fmask (or a squashing NFS export) ignores it outright. A key
-    whose permissions cannot be restricted is removed rather than kept —
-    reporting a successful signing while leaving a 0644 private key on a
-    shared host is the state worth refusing.
-
-    Raises:
-        OSError: The key could not be written, or could not be restricted
-            to owner-only. Nothing is left on disk in that case.
-    """
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(sk_path, flags, 0o600)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(sk)
-            fh.flush()
-            if os.name != "posix":
-                return
-            mode = os.fstat(fh.fileno()).st_mode & 0o777
-            if not mode & 0o077:
-                return
-            try:
-                os.fchmod(fh.fileno(), 0o600)
-            except OSError as exc:
-                raise PermissionError(f"cannot restrict private key {sk_path} to owner-only: {exc}") from exc
-            mode = os.fstat(fh.fileno()).st_mode & 0o777
-            if mode & 0o077:
-                raise PermissionError(f"private key {sk_path} landed with mode {mode:04o}; this filesystem will not make it owner-only")
-    except BaseException:
-        # Never leave a private key on disk at a mode we could not secure.
-        with contextlib.suppress(OSError):
-            os.unlink(sk_path)
-        raise
 
 
 def _reject_bad_path(path: str, field: str = "path") -> str | None:
@@ -237,139 +193,80 @@ def sign_model_tool(
     generate_key_prefix: str = "",
     write_sidecars: bool = True,
 ) -> str:
-    """Sign every file in a local model checkpoint with Ed25519.
+    """Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s.
 
-    Exactly one of ``key_file`` or ``generate_key_prefix`` must be
-    provided — refusing to sign with an unrecorded ephemeral key is
-    intentional (the operator could never verify against it again).
+    Exactly one of ``key_file`` or ``generate_key_prefix`` must be provided:
+    an unrecorded ephemeral key could never be verified against again. The
+    SLH-DSA signature is plain Python and takes seconds.
 
     Args:
         path: Filesystem path to a local model directory.
-        key_file: Path to a raw 32-byte Ed25519 private key file.
-        generate_key_prefix: When set, generate a fresh keypair, write
-            ``<prefix>.sk`` (created mode 0600, never wider for an
-            instant) + ``<prefix>.pub`` to disk, and sign with it. If the
-            filesystem will not hold the key at owner-only permissions the
-            key is deleted and the call fails — it never reports success
-            over a world-readable signing key. Mutually exclusive with
-            ``key_file``.
-        write_sidecars: When True (default) write
-            ``MODEL_MANIFEST.txt`` / ``.sig`` / ``MODEL_PUBKEY.pub``
-            next to the checkpoint root.
+        key_file: Path to a v2 private key file (``<prefix>.key.json``, mode
+            0600). A 32-byte Ed25519 key is refused: Ed25519 is retired.
+        generate_key_prefix: Generate a new key pair, write ``<prefix>.key.json``
+            (created 0600, never over an existing file) and ``<prefix>.pub.json``,
+            and sign with it. A file system that will not keep the key
+            owner-only gets no key. Mutually exclusive with ``key_file``.
+        write_sidecars: When True (default) write ``MODEL_MANIFEST.txt``,
+            ``MODEL_SIGNATURE.json`` and ``MODEL_PUBKEY.json`` at the root.
 
     Returns:
-        JSON object with ``ok`` (bool), ``manifest_sha256``,
-        ``signature_hex``, ``public_key_hex``, ``files_signed`` and
-        the three sidecar paths (or ``null`` when ``write_sidecars``
-        is False).
+        JSON object with ``ok``, ``manifest_sha256``, ``key_id``,
+        ``algorithms``, ``files_signed`` and the three file paths (``null``
+        when ``write_sidecars`` is False), or ``ok`` false and ``error``.
     """
     err = _reject_bad_path(path)
     if err:
         return err
+    if bool(key_file) == bool(generate_key_prefix):
+        return _model_json({"ok": False, "error": "exactly one of key_file or generate_key_prefix must be provided"})
 
-    if (not key_file and not generate_key_prefix) or (key_file and generate_key_prefix):
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "ok": False,
-                "error": "exactly one of key_file or generate_key_prefix must be provided",
-            },
-            indent=2,
-        )
-
-    from mind_mem.model_signing import (
-        ED25519_PRIVATE_KEY_BYTES,
-        generate_keypair,
-        sign_model,
-    )
-
-    if generate_key_prefix:
-        sk, pk = generate_keypair()
-        sk_path = Path(os.path.expanduser(generate_key_prefix + ".sk"))
-        pk_path = Path(os.path.expanduser(generate_key_prefix + ".pub"))
-        try:
-            _write_private_key(sk_path, sk)
-        except OSError as exc:
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "ok": False,
-                    "error": f"could not write private key securely: {exc}",
-                },
-                indent=2,
-            )
-        pk_path.write_bytes(pk)
-    else:
-        sk_path = Path(os.path.expanduser(key_file))
-        if not sk_path.is_file():
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "ok": False,
-                    "error": f"key_file not found: {key_file}",
-                },
-                indent=2,
-            )
-        sk = sk_path.read_bytes()
-        if len(sk) != ED25519_PRIVATE_KEY_BYTES:
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "ok": False,
-                    "error": (f"key_file must be {ED25519_PRIVATE_KEY_BYTES} raw bytes, got {len(sk)} ({key_file})"),
-                },
-                indent=2,
-            )
+    from mind_mem.model_signing import sign_model
+    from mind_mem.model_signing_doors import KeyFileError, generate_key, load_private_key, sign_report
 
     try:
-        result = sign_model(path, sk, write_sidecars=write_sidecars)
+        seeds = generate_key(generate_key_prefix)[0] if generate_key_prefix else load_private_key(key_file)
+    except KeyFileError as exc:
+        if exc.kind == "missing_file":  # the caller's own spelling, never a resolved form
+            return _model_json({"ok": False, "error_kind": exc.kind, "error": f"key_file not found: {key_file}"})
+        return _model_json({"ok": False, "error_kind": exc.kind, "error": _echo(f"{exc} ({key_file})", key_file)})
+    except OSError as exc:
+        return _model_json({"ok": False, "error": _echo(str(exc), key_file or generate_key_prefix)})
+    try:
+        result = sign_model(path, seeds, write_sidecars=write_sidecars)
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
-        return json.dumps(
-            {"_schema_version": MCP_SCHEMA_VERSION, "ok": False, "error": _echo(str(exc), path)},
-            indent=2,
-        )
+        return _model_json({"ok": False, "error": _echo(str(exc), path)})
 
     metrics.inc("mcp_sign_model")
-    _log.info(
-        "mcp_sign_model",
-        path=path,
-        files_signed=len(result.manifest_text.splitlines()),
-        manifest_sha256=result.manifest_sha256,
-    )
-    return json.dumps(
-        {
-            "_schema_version": MCP_SCHEMA_VERSION,
-            "ok": True,
-            "manifest_sha256": result.manifest_sha256,
-            "signature_hex": result.signature.hex(),
-            "public_key_hex": result.public_key.hex(),
-            "files_signed": len(result.manifest_text.splitlines()),
-            "manifest_path": _echo(str(result.manifest_path), path) if result.manifest_path else None,
-            "signature_path": _echo(str(result.signature_path), path) if result.signature_path else None,
-            "pubkey_path": _echo(str(result.pubkey_path), path) if result.pubkey_path else None,
-        },
-        indent=2,
-    )
+    _log.info("mcp_sign_model", path=path, files_signed=len(result.manifest_text.splitlines()), manifest_sha256=result.manifest_sha256)
+    report = sign_report(result)
+    for name in ("manifest_path", "signature_path", "pubkey_path"):
+        report[name] = _echo(report[name], path) if report[name] else None
+    return _model_json({"ok": True, **report})
+
+
+def _model_json(fields: dict[str, Any]) -> str:
+    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **fields}, indent=2)
 
 
 @mcp_tool_observe
 def verify_model_tool(path: str, pubkey_path: str = "") -> str:
-    """Verify a previously-signed checkpoint.
+    """Verify a signed checkpoint: the files, the manifest, then both signatures.
 
     Args:
-        path: Filesystem path to a local model directory that was
-            previously signed with ``sign_model_tool`` (or ``mm
-            sign-model``).
-        pubkey_path: Optional path to a raw 32-byte Ed25519 public key
-            file. When omitted, the ``MODEL_PUBKEY.pub`` sidecar in the
-            checkpoint directory is used; when provided, the explicit
-            key takes precedence (useful for centrally-pinned trust
-            roots).
+        path: Filesystem path to a local model directory signed with
+            ``sign_model_tool`` (or ``mm sign-model``).
+        pubkey_path: Optional path to the signer's public key file
+            (``<prefix>.pub.json`` or a ``MODEL_PUBKEY.json``). When omitted,
+            the checkpoint's own ``MODEL_PUBKEY.json`` is used: that proves
+            the folder is consistent, not who signed it, and ``warning`` says so.
 
     Returns:
-        JSON object with ``ok`` (bool), ``manifest_sha256``,
-        ``error_kind`` (``manifest_mismatch`` / ``bad_signature`` /
-        ``missing_file`` / ``null``), and ``error_detail``.
+        JSON object with ``ok`` (True only when both signatures are valid),
+        ``manifest_sha256``, ``error_kind`` (``missing_file`` / ``bad_format``
+        / ``unsigned`` / ``retired_algorithm`` / ``manifest_mismatch`` /
+        ``bad_signature`` / ``null``), ``error_detail``, ``signatures`` (the
+        result of each algorithm), ``key_source`` and ``warning``.
     """
     err = _reject_bad_path(path)
     if err:
@@ -377,34 +274,21 @@ def verify_model_tool(path: str, pubkey_path: str = "") -> str:
 
     _refused, _principal = _bound_principal()
     masked = _refused or _principal is not None
+    from mind_mem.model_signing import MANIFEST_FILENAME, VerifyResult, verify_model
+    from mind_mem.model_signing_doors import KeyFileError, load_public_key, verify_report
+
     pk: bytes | None = None
     if pubkey_path:
-        from mind_mem.model_signing import ED25519_PUBLIC_KEY_BYTES
-
-        p = Path(os.path.expanduser(pubkey_path))
         # A bound caller's key file is subject to the same ACL as its
         # checkpoint; an unreadable one answers exactly like an absent one.
-        if (masked and not _model_path_allowed(pubkey_path, want_file=True)) or not p.is_file():
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "ok": False,
-                    "error": f"pubkey_path not found: {pubkey_path}",
-                },
-                indent=2,
-            )
-        pk = p.read_bytes()
-        if len(pk) != ED25519_PUBLIC_KEY_BYTES:
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "ok": False,
-                    "error": (f"pubkey_path must be {ED25519_PUBLIC_KEY_BYTES} raw bytes, got {len(pk)} ({pubkey_path})"),
-                },
-                indent=2,
-            )
-
-    from mind_mem.model_signing import MANIFEST_FILENAME, VerifyResult, verify_model
+        if masked and not _model_path_allowed(pubkey_path, want_file=True):
+            return _model_json({"ok": False, "error": f"pubkey_path not found: {pubkey_path}"})
+        try:
+            pk = load_public_key(pubkey_path)
+        except KeyFileError as exc:
+            if exc.kind == "missing_file":  # the caller's own spelling, never a resolved form
+                return _model_json({"ok": False, "error_kind": exc.kind, "error": f"pubkey_path not found: {pubkey_path}"})
+            return _model_json({"ok": False, "error_kind": exc.kind, "error": _echo(f"{exc} ({pubkey_path})", pubkey_path)})
 
     if masked and not _model_path_allowed(path):
         # Same result an absent checkpoint produces, with the caller's own path.
@@ -418,31 +302,14 @@ def verify_model_tool(path: str, pubkey_path: str = "") -> str:
         try:
             result = verify_model(path, public_key=pk)
         except NotADirectoryError:
-            msg = f"checkpoint root not a directory: {_display_path(path)}"
-            return json.dumps(
-                {"_schema_version": MCP_SCHEMA_VERSION, "ok": False, "error": msg},
-                indent=2,
-            )
+            return _model_json({"ok": False, "error": f"checkpoint root not a directory: {_display_path(path)}"})
         if result.error_detail:
             result = dataclasses.replace(result, error_detail=_echo(result.error_detail, path, pubkey_path))
 
     metrics.inc("mcp_verify_model")
-    _log.info(
-        "mcp_verify_model",
-        path=path,
-        passed=result.passed,
-        error_kind=result.error_kind,
-    )
-    return json.dumps(
-        {
-            "_schema_version": MCP_SCHEMA_VERSION,
-            "ok": result.passed,
-            "manifest_sha256": result.manifest_sha256,
-            "error_kind": result.error_kind,
-            "error_detail": result.error_detail,
-        },
-        indent=2,
-    )
+    _log.info("mcp_verify_model", path=path, passed=result.passed, error_kind=result.error_kind)
+    report = verify_report(result)
+    return _model_json({"ok": report.pop("passed"), **report})
 
 
 def register(mcp) -> None:

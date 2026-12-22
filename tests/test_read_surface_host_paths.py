@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _model_signing_speed import make_tiny_checkpoint, one_signing_key  # noqa: F401  (fixture)
 
 # Fixtures shared with the tool-level read-surface file.
 from test_read_surface_acl_tools import call, registered, ws  # noqa: F401
@@ -37,6 +38,7 @@ from test_read_surface_acl_tools import call, registered, ws  # noqa: F401
 from mind_mem.audit_context import bind_current_agent
 from mind_mem.mcp.infra.acl import USER_TOOLS
 from mind_mem.mcp.infra.workspace import use_workspace
+from mind_mem.model_signature_files import write_private_key
 from mind_mem.path_redact import redact_host_paths, workspace_label
 
 DENIED = "namespace access denied"
@@ -74,7 +76,7 @@ def test_verify_model_tool_echoes_the_pubkey_path_as_supplied(
 
 
 @pytest.mark.parametrize("who", [None, "eve"], ids=["unbound", "shared-only-bound"])
-def test_verify_model_tool_wrong_length_error_does_not_resolve_the_key_path(
+def test_verify_model_tool_bad_key_error_does_not_resolve_the_key_path(
     ws: Path, home: Path, call: Callable[..., str], who: str | None
 ) -> None:
     (home / "k.pub").write_bytes(b"short")  # positive control: the file really exists
@@ -83,9 +85,9 @@ def test_verify_model_tool_wrong_length_error_does_not_resolve_the_key_path(
         # a bound caller may not read the home directory: it must read as absent
         assert json.loads(body)["error"] == "pubkey_path not found: ~/k.pub"
         return
-    err = json.loads(body)["error"]
-    assert "got 5" in err, "the unbound caller must really reach the length check"
-    assert err.endswith("(~/k.pub)") and not has(body, str(home))
+    got = json.loads(body)
+    assert got["error_kind"] == "bad_format", "the unbound caller must really reach the format check"
+    assert got["error"].endswith("(~/k.pub)") and not has(body, str(home))
 
 
 @pytest.mark.parametrize("who", [None, "eve"], ids=["unbound", "shared-only-bound"])
@@ -117,28 +119,29 @@ def test_sign_model_tool_echoes_key_file_as_supplied(
 ) -> None:
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")  # sign_model_tool is admin-scope
     with use_workspace(str(ws)):
-        body = registered["sign_model_tool"](path=str(ws / "shared"), key_file="~/zq-no-such.sk")
-    assert json.loads(body)["error"] == "key_file not found: ~/zq-no-such.sk" and not has(body, str(home))
-    (home / "k.sk").write_bytes(b"x")  # positive control: exists, wrong length
+        body = registered["sign_model_tool"](path=str(ws / "shared"), key_file="~/zq-no-such.key.json")
+    assert json.loads(body)["error"] == "key_file not found: ~/zq-no-such.key.json" and not has(body, str(home))
+    fd = os.open(home / "k.key.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.write(fd, b"x")  # positive control: exists, owner-only, not a key file
+    os.close(fd)
     with use_workspace(str(ws)):
-        body = registered["sign_model_tool"](path=str(ws / "shared"), key_file="~/k.sk")
-    assert "got 1" in body and not has(body, str(home)) and "(~/k.sk)" in body
+        body = registered["sign_model_tool"](path=str(ws / "shared"), key_file="~/k.key.json")
+    assert json.loads(body)["error_kind"] == "bad_format" and not has(body, str(home)) and "(~/k.key.json)" in body
 
 
 def test_sign_model_tool_replies_name_sidecars_relative_to_the_supplied_path(
-    ws: Path, home: Path, registered: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ws: Path,
+    home: Path,
+    registered: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    one_signing_key: dict[str, bytes],  # noqa: F811
 ) -> None:
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
-    from mind_mem.model_signing import generate_keypair
-
-    sk, _pk = generate_keypair()
-    (home / "k.sk").write_bytes(sk)
-    ckpt = ws / "shared" / "zq-ckpt"
-    ckpt.mkdir()
-    (ckpt / "config.json").write_text("{}", encoding="utf-8")
+    write_private_key(home / "k.key.json", one_signing_key)
+    ckpt = make_tiny_checkpoint(ws / "shared" / "zq-ckpt")
     supplied = str(ckpt) + "//"
     with use_workspace(str(ws)):
-        got = json.loads(registered["sign_model_tool"](path=supplied, key_file="~/k.sk"))
+        got = json.loads(registered["sign_model_tool"](path=supplied, key_file="~/k.key.json"))
     assert got["ok"] is True and got["files_signed"] >= 1, got
     for field in ("manifest_path", "signature_path", "pubkey_path"):
         assert got[field].startswith(supplied), (field, got[field])

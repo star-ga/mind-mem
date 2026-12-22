@@ -6,6 +6,23 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- `mm sign-model`, `mm verify-model`, `mm audit-pinned` and the model tools now
+  sign the manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s (opt-in), and a
+  checkpoint is valid only when both signatures verify. Ed25519 is retired: a
+  folder with only `MODEL_MANIFEST.txt.sig` and `MODEL_PUBKEY.pub`, or a 32-byte
+  key given to `--key-file` or `--pubkey`, fails with `retired_algorithm` and the
+  command to sign it again. The old files are kept; a folder signed again lists
+  them as ordinary files. The signature is `MODEL_SIGNATURE.json` and the public
+  key `MODEL_PUBKEY.json`, both read strictly (exact fields and lengths, a size
+  limit before the read, no duplicate field), so anything else is `bad_format`
+  and never a pass. A checkpoint with no signature is `unsigned`. Both
+  signatures are always checked and the report names each result. A key taken
+  from the folder itself proves the folder is consistent, not who signed it, and
+  the reply and the command line say so. The private key file
+  (`<prefix>.key.json`) is created 0600 and never over an existing file; a file
+  system that leaves it readable by others gets no key, and a key file that
+  others can read is refused.
+
 - A failed start of the encrypted store now refuses and never opens the plain
   store. Before, `block_store_encrypted.get_block_store` caught every start
   error and returned a plain `MarkdownBlockStore`, and `apply_engine._store_for`

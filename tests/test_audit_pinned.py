@@ -2,7 +2,7 @@
 
 Covers the v3.8.7 contract: ``mm audit-pinned`` reads
 ``audit_pinned_models`` from ``mind-mem.json`` and runs the seven-check
-audit (plus optional Ed25519 verify) on each. Exit-code mapping:
+audit (plus the optional two-signature verify) on each. Exit-code mapping:
 
 * ``0`` — every entry passed; also returned when the config is absent
   or the list is empty.
@@ -18,6 +18,7 @@ import struct
 from pathlib import Path
 
 import pytest
+from _model_signing_speed import make_tiny_checkpoint, one_signing_key  # noqa: F401  (fixture)
 
 from mind_mem.audit_pinned import (
     PinnedConfigError,
@@ -29,12 +30,7 @@ from mind_mem.audit_pinned import (
 
 @pytest.fixture
 def clean_ckpt(tmp_path: Path) -> Path:
-    root = tmp_path / "ckpt"
-    root.mkdir()
-    (root / "config.json").write_text('{"model_type":"qwen3","base_model":"Qwen/Qwen3-8B"}', encoding="utf-8")
-    body = b'{"weight":{"dtype":"F32","shape":[2],"data_offsets":[0,8]}}'
-    (root / "model.safetensors").write_bytes(struct.pack("<Q", len(body)) + body + b"\x00" * 8)
-    return root
+    return make_tiny_checkpoint(tmp_path / "ckpt")
 
 
 @pytest.fixture
@@ -216,11 +212,10 @@ class TestVerifyIntegration:
         assert report.findings[0].verify_passed is False
         assert report.passed is False
 
-    def test_verify_passes_when_signed(self, tmp_path: Path, clean_ckpt: Path) -> None:
-        from mind_mem.model_signing import generate_keypair, sign_model
+    def test_verify_passes_when_signed(self, tmp_path: Path, clean_ckpt: Path, one_signing_key: dict[str, bytes]) -> None:  # noqa: F811
+        from mind_mem.model_signing import sign_model
 
-        sk, _pk = generate_keypair()
-        sign_model(clean_ckpt, sk, write_sidecars=True)
+        sign_model(clean_ckpt, one_signing_key, write_sidecars=True)
         cfg = _write_config(
             tmp_path,
             {"audit_pinned_models": [{"path": str(clean_ckpt), "verify": True}]},
@@ -229,6 +224,18 @@ class TestVerifyIntegration:
         assert report.passed is True
         assert report.findings[0].verify_attempted is True
         assert report.findings[0].verify_passed is True
+
+    def test_verify_fails_on_a_retired_signature(self, tmp_path: Path, clean_ckpt: Path) -> None:
+        from mind_mem.model_signing import compute_manifest_text
+
+        (clean_ckpt / "MODEL_MANIFEST.txt").write_text(compute_manifest_text(clean_ckpt)[0], encoding="utf-8")
+        (clean_ckpt / "MODEL_MANIFEST.txt.sig").write_bytes(b"\x01" * 64)
+        (clean_ckpt / "MODEL_PUBKEY.pub").write_bytes(b"\x02" * 32)
+        cfg = _write_config(tmp_path, {"audit_pinned_models": [{"path": str(clean_ckpt), "verify": True}]})
+        report = audit_pinned(cfg, workspace=tmp_path)
+        assert report.passed is False
+        assert report.findings[0].verify_passed is False
+        assert report.findings[0].verify_error_kind == "retired_algorithm"
 
 
 # ---------------------------------------------------------------------------

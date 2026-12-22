@@ -2482,123 +2482,34 @@ def _cmd_audit_model(args: argparse.Namespace) -> int:
     return 0 if report.passed else 1
 
 
-def _write_private_key(path: Path, data: bytes) -> str:
-    """Write a raw secret key owner-only, and report what it ACTUALLY got.
-
-    Two problems with ``write_bytes`` + a best-effort ``chmod``: the file
-    exists world-readable for the window between them (it is created under
-    the process umask), and a ``chmod`` that fails — EPERM on FAT/exFAT/NFS
-    or a container mount, and on Windows where only the read-only bit is
-    honoured — was swallowed while the CLI still printed "0600".
-
-    So: create with 0600 in the ``open`` call (no window), then read the
-    mode back and describe it truthfully. Returns the description to print.
-    """
-    import stat as _stat
-
-    # A pre-existing file keeps its own mode through O_CREAT, so replace it.
-    try:
-        os.unlink(path)
-    except OSError:
-        pass
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(data)
-
-    def _mode() -> int | None:
-        try:
-            return _stat.S_IMODE(os.stat(path).st_mode)
-        except OSError:
-            return None
-
-    mode = _mode()
-    if mode is not None and mode != 0o600:
-        # The filesystem ignored the creation mode; try once to repair it.
-        try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
-        mode = _mode()
-    if mode == 0o600:
-        return "private, 0600"
-    if mode is None:
-        return "private, permissions UNVERIFIED"
-    return f"WARNING: permissions {mode:04o}, NOT owner-only — this filesystem refused 0600"
-
-
-def _read_keyfile(path: str, expected_len: int, kind: str) -> bytes:
-    """Read a raw Ed25519 key file and validate its length."""
-    p = Path(os.path.expanduser(path))
-    if not p.is_file():
-        raise FileNotFoundError(f"{kind} file not found: {p}")
-    data = p.read_bytes()
-    if len(data) != expected_len:
-        raise ValueError(f"{kind} file must be {expected_len} raw bytes, got {len(data)} ({p})")
-    return data
-
-
 def _cmd_sign_model(args: argparse.Namespace) -> int:
-    from mind_mem.model_signing import (
-        ED25519_PRIVATE_KEY_BYTES,
-        ED25519_PUBLIC_KEY_BYTES,
-        generate_keypair,
-        sign_model,
-    )
-
-    # Resolve the private key. Three modes:
-    #   --key-file <path>            (raw 32-byte Ed25519 secret key)
-    #   --generate-key <out-prefix>  (write <out-prefix>.sk + .pub, then sign)
-    #   default                      (error — refuse to sign with an
-    #                                 ephemeral key the operator can't
-    #                                 verify against later)
-    sk: bytes
-    if args.generate_key:
-        sk, pk = generate_keypair()
-        sk_path = Path(os.path.expanduser(args.generate_key + ".sk"))
-        pk_path = Path(os.path.expanduser(args.generate_key + ".pub"))
-        perms = _write_private_key(sk_path, sk)
-        pk_path.write_bytes(pk)
-        print(f"generated keypair: {sk_path} ({perms}), {pk_path} (public)", file=sys.stderr)
-    elif args.key_file:
-        try:
-            sk = _read_keyfile(args.key_file, ED25519_PRIVATE_KEY_BYTES, "private key")
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
-    else:
-        print(
-            "error: pass --key-file <sk> or --generate-key <prefix>; refusing to sign with an unrecorded ephemeral key.",
-            file=sys.stderr,
-        )
-        return 2
+    """Sign a checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s; refuse an unrecorded ephemeral key."""
+    from mind_mem.model_signing import sign_model
+    from mind_mem.model_signing_doors import KeyFileError, generate_key, load_private_key, sign_report
 
     try:
-        result = sign_model(args.path, sk, write_sidecars=not args.no_sidecars)
-    except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
+        if args.generate_key:
+            seeds, key_path, pub_path, perms = generate_key(args.generate_key)
+            print(f"generated key pair: {key_path} ({perms}), {pub_path} (public)", file=sys.stderr)
+        elif args.key_file:
+            seeds = load_private_key(args.key_file)
+        else:
+            print("error: pass --key-file <prefix>.key.json or --generate-key <prefix>; refusing an unrecorded key.", file=sys.stderr)
+            return 2
+        result = sign_model(args.path, seeds, write_sidecars=not args.no_sidecars)
+    except (KeyFileError, FileExistsError, PermissionError, FileNotFoundError, NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-
+    report = sign_report(result)
     if args.json:
-        out = {
-            "manifest_sha256": result.manifest_sha256,
-            "signature_hex": result.signature.hex(),
-            "public_key_hex": result.public_key.hex(),
-            "manifest_path": str(result.manifest_path) if result.manifest_path else None,
-            "signature_path": str(result.signature_path) if result.signature_path else None,
-            "pubkey_path": str(result.pubkey_path) if result.pubkey_path else None,
-            "files_signed": len(result.manifest_text.splitlines()),
-            "public_key_bytes": ED25519_PUBLIC_KEY_BYTES,
-        }
-        print(json.dumps(out, indent=2))
-    else:
-        print(f"manifest sha256:  {result.manifest_sha256}")
-        print(f"files signed:     {len(result.manifest_text.splitlines())}")
-        print(f"signature:        {result.signature.hex()}")
-        print(f"public key:       {result.public_key.hex()}")
-        if result.manifest_path:
-            print(f"wrote {result.manifest_path}")
-            print(f"wrote {result.signature_path}")
-            print(f"wrote {result.pubkey_path}")
+        print(json.dumps(report, indent=2))
+        return 0
+    print(f"manifest sha256:  {report['manifest_sha256']}")
+    print(f"files signed:     {report['files_signed']}")
+    print(f"key id:           {report['key_id']} (ML-DSA-87 and SLH-DSA-SHAKE-256s)")
+    for name in ("manifest_path", "signature_path", "pubkey_path"):
+        if report[name]:
+            print(f"wrote {report[name]}")
     return 0
 
 
@@ -2798,7 +2709,7 @@ def _cmd_mic_inspect(args: argparse.Namespace) -> int:
 
 
 def _cmd_audit_pinned(args: argparse.Namespace) -> int:
-    """Run the seven-check audit (and optional Ed25519 verify) on every
+    """Run the seven-check audit (and optional two-signature verify) on every
     entry in ``audit_pinned_models`` of the chosen config. Designed for
     release CI — exits non-zero on any HIGH finding or verify failure.
     """
@@ -4130,35 +4041,24 @@ def _cmd_chain_recover(args: argparse.Namespace) -> int:
 
 
 def _cmd_verify_model(args: argparse.Namespace) -> int:
-    from mind_mem.model_signing import ED25519_PUBLIC_KEY_BYTES, verify_model
-
-    pk: bytes | None = None
-    if args.pubkey:
-        try:
-            pk = _read_keyfile(args.pubkey, ED25519_PUBLIC_KEY_BYTES, "public key")
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
+    """Verify both signatures of a checkpoint; exit 0 only when both are valid."""
+    from mind_mem.model_signing import verify_model
+    from mind_mem.model_signing_doors import KeyFileError, load_public_key, verify_lines, verify_report
 
     try:
+        pk = load_public_key(args.pubkey) if args.pubkey else None
         result = verify_model(args.path, public_key=pk)
-    except NotADirectoryError as exc:
+    except (KeyFileError, NotADirectoryError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-
     if args.json:
-        out = {
-            "passed": result.passed,
-            "manifest_sha256": result.manifest_sha256,
-            "error_kind": result.error_kind,
-            "error_detail": result.error_detail,
-        }
-        print(json.dumps(out, indent=2))
+        print(json.dumps(verify_report(result), indent=2))
     else:
-        if result.passed:
-            print(f"OK  manifest sha256: {result.manifest_sha256}")
-        else:
-            print(f"FAIL [{result.error_kind}] {result.error_detail}", file=sys.stderr)
+        out, err = verify_lines(result)
+        for line in out:
+            print(line)
+        for line in err:
+            print(line, file=sys.stderr)
     return 0 if result.passed else 1
 
 
@@ -5522,28 +5422,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_audit.set_defaults(func=_cmd_audit_model)
 
-    # sign-model — Ed25519 manifest signing on a local checkpoint
+    # sign-model — ML-DSA-87 and SLH-DSA-SHAKE-256s manifest signing on a local checkpoint
     p_sign = sub.add_parser(
         "sign-model",
-        help=("Sign every file in a local model checkpoint with Ed25519. Writes MODEL_MANIFEST.txt + .sig + MODEL_PUBKEY.pub sidecars."),
+        help=(
+            "Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. "
+            "Writes MODEL_MANIFEST.txt, MODEL_SIGNATURE.json and MODEL_PUBKEY.json."
+        ),
     )
     p_sign.add_argument("path", help="Path to a local model directory.")
     sign_key_group = p_sign.add_mutually_exclusive_group()
     sign_key_group.add_argument(
         "--key-file",
         default="",
-        help="Path to a raw 32-byte Ed25519 private key file.",
+        help="Path to a private key file (PREFIX.key.json, mode 0600) from --generate-key.",
     )
     sign_key_group.add_argument(
         "--generate-key",
         default="",
         metavar="PREFIX",
-        help="Generate a new keypair, write PREFIX.sk (0600) + PREFIX.pub, then sign.",
+        help="Generate a new key pair, write PREFIX.key.json (0600, never over a file) and PREFIX.pub.json, then sign.",
     )
     p_sign.add_argument(
         "--no-sidecars",
         action="store_true",
-        help="Do not write MANIFEST/.sig/.pub files; print result only.",
+        help="Do not write the manifest, signature or public key files; print the result only.",
     )
     p_sign.add_argument(
         "--json",
@@ -5552,16 +5455,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_sign.set_defaults(func=_cmd_sign_model)
 
-    # verify-model — Ed25519 verification of a previously-signed checkpoint
+    # verify-model — both signatures of a previously-signed checkpoint
     p_verify = sub.add_parser(
         "verify-model",
-        help=("Verify a previously-signed checkpoint. Returns nonzero if the manifest, signature, or public key fail."),
+        help=(
+            "Verify a signed checkpoint: the files, the manifest and both signatures (ML-DSA-87 and "
+            "SLH-DSA-SHAKE-256s). Returns nonzero unless both are valid. An Ed25519 signature is retired, never a pass."
+        ),
     )
     p_verify.add_argument("path", help="Path to a signed model directory.")
     p_verify.add_argument(
         "--pubkey",
         default="",
-        help=("Path to a raw 32-byte Ed25519 public key. If omitted, the MODEL_PUBKEY.pub sidecar in the directory is used."),
+        help=(
+            "Path to the signer's public key file (PREFIX.pub.json or a MODEL_PUBKEY.json). If omitted, the checkpoint's "
+            "own MODEL_PUBKEY.json is used, which proves the folder is consistent, not who signed it."
+        ),
     )
     p_verify.add_argument(
         "--json",
@@ -5686,7 +5595,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pinned = sub.add_parser(
         "audit-pinned",
         help=(
-            "Run the seven-check audit (and optional Ed25519 verify) on every "
+            "Run the seven-check audit (and optional two-signature verify) on every "
             "entry in audit_pinned_models of mind-mem.json. Designed for release "
             "CI — non-zero exit on any HIGH finding or verify failure."
         ),

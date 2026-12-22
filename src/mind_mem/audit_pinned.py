@@ -3,7 +3,7 @@
 Companion to :mod:`mind_mem.model_audit`, :mod:`mind_mem.model_signing`,
 and :mod:`mind_mem.model_gate`. The pinned-model pipeline reads an
 ``audit_pinned_models`` list from ``mind-mem.json`` and runs the full
-seven-check audit (and optional Ed25519 verification) against every
+seven-check audit (and optional two-signature verification) against every
 entry. Any HIGH finding or verify failure produces a non-zero exit so a
 CI workflow can fail the build before a release ships with an
 unaudited / drifted / failed checkpoint.
@@ -54,8 +54,9 @@ class PinnedModel:
     """One entry from ``audit_pinned_models``.
 
     ``path`` is the (possibly-relative) path to the checkpoint. The
-    ``verify`` flag opts the entry into Ed25519 verification on top of
-    audit. ``allow_publishers`` extends the canonical provenance
+    ``verify`` flag opts the entry into verification of both signatures
+    (ML-DSA-87 and SLH-DSA-SHAKE-256s) on top of audit; a retired Ed25519
+    signature fails it. ``allow_publishers`` extends the canonical provenance
     allowlist with operator-specific HF org slugs.
     """
 

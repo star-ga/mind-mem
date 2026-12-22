@@ -29,6 +29,36 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/model_signature_files.py::write_private_key::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's own private key file (created 0600 with O_EXCL; a half-written one is removed), not a corpus record file"
+ },
+ "src/mind_mem/model_signature_files.py::write_private_key::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's own private key file (created 0600 with O_EXCL; a half-written one is removed), not a corpus record file"
+ },
+ "src/mind_mem/model_signature_files.py::write_private_key::os.write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's own private key file (created 0600 with O_EXCL; a half-written one is removed), not a corpus record file"
+ },
+ "src/mind_mem/model_signing.py::_write::.write_bytes": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signature, public key and manifest files beside a model checkpoint, not a corpus record file"
+ },
+ "src/mind_mem/model_signing_doors.py::generate_key::.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's public key file, written beside the private key, not a corpus record file"
+ },
+ "src/mind_mem/model_signing_doors.py::generate_key::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes a private key file that the file system left readable by others, not a corpus record file"
+ },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

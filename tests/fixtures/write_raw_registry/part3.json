@@ -1,14 +1,4 @@
 {
- "src/mind_mem/mm_cli.py::_write_private_key::os.open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
- },
- "src/mind_mem/mm_cli.py::_write_private_key::os.unlink": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
- },
  "src/mind_mem/mm_cli.py::config_set::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -30,16 +20,6 @@
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
  "src/mind_mem/model_gate.py::_atomic_write_json::os.unlink": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/model_signing.py::sign_model::.write_bytes": {
-  "class": "NON_CORPUS",
-  "count": 2,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/model_signing.py::sign_model::.write_text": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
