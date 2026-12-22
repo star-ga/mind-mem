@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -20,10 +21,12 @@ from typing import Callable
 from unittest import mock
 
 import pytest
-from test_file_share import PASSPHRASE, _refuse_open, _refuse_replace, _workspace, clock  # noqa: F401 - a fixture
+from test_file_share import BLOCK, PASSPHRASE, _refuse_open, _refuse_replace, _workspace, clock  # noqa: F401 - a fixture
 from test_file_share_state_files import RECORD, _put, _text, _w_sealed
 
 from mind_mem import (
+    block_store,
+    block_store_encrypted,
     category_distiller,
     encryption,
     extraction_feedback,
@@ -162,6 +165,38 @@ def test_a_feedback_file_that_stays_refused_is_neither_moved_nor_overwritten(tmp
     assert saved["stats"]["m:facts:general"] == {"total": 4, "empty": 2, "total_output": 2, "total_latency_ms": 5.0}
 
 
+@pytest.mark.parametrize("then", ["gone", "bad byte"])
+def test_a_feedback_file_that_goes_away_after_a_refused_open_is_saved_again(tmp_path, clock, monkeypatch, then) -> None:  # noqa: F811
+    path = _put(str(tmp_path / "feedback.json"), {"records": [], "stats": {}})
+    with monkeypatch.context() as patch:
+        _refuse_open(patch, path, 10**6)
+        store = extraction_feedback.ExtractionFeedback(path=path)
+        store.record("m", "facts", 1, 0, 2.0)
+    os.unlink(path) if then == "gone" else Path(path).write_bytes(b"\xff")
+    store.flush()
+    assert json.loads(_text(path))["stats"]["m:facts:general"]["total"] == 1
+
+
+def test_a_corpus_file_that_stays_refused_is_not_an_unsealed_corpus(tmp_path, clock, monkeypatch) -> None:  # noqa: F811
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
+    ws = _workspace(tmp_path)
+    store = block_store_encrypted.EncryptedBlockStore(ws, passphrase=PASSPHRASE)
+    sealed = _put(os.path.join(ws, "decisions", "DECISIONS.md"), "[D-20261221-001]\nStatement: one\n")
+    assert not store._corpus_is_sealed(), "control: no sealed file yet"
+    encryption.EncryptionManager(ws, PASSPHRASE).encrypt_file(sealed)
+    assert store._corpus_is_sealed()
+    _refuse_open(monkeypatch, sealed, 10**6)
+    with pytest.raises(PermissionError):
+        store._corpus_is_sealed()
+
+
+def test_a_corpus_file_that_went_away_has_no_vote(tmp_path, monkeypatch) -> None:
+    ws = _workspace(tmp_path)
+    store = block_store_encrypted.EncryptedBlockStore(ws, passphrase=PASSPHRASE)
+    monkeypatch.setattr(store, "list_blocks", lambda: [os.path.join(ws, "decisions", "GONE.md")])
+    assert store._corpus_is_sealed() is False
+
+
 def test_a_chain_seal_that_stays_refused_is_not_an_absent_seal(tmp_path, clock, monkeypatch) -> None:  # noqa: F811
     db = str(tmp_path / "chain.db")
     assert hash_chain_v2.read_head(db) is None and hash_chain_v2.verify_head(db).ok, "control: no seal at all"
@@ -182,3 +217,32 @@ def test_a_served_seal_that_stays_refused_is_not_an_absent_seal(tmp_path, clock,
     _refuse_open(monkeypatch, str(served_ledger._head_path(ws)), 10**6)
     verdict = served_ledger.verify_served_chain(ws)
     assert not verdict.ok and "unreadable (PermissionError)" in verdict.reason, verdict
+
+
+#: Reads its file in a loop until the parent closes the pipe, as a recall does while a write lands.
+LOOP = """import sys, threading
+stop = threading.Event()
+threading.Thread(target=lambda: (sys.stdin.read(), stop.set()), daemon=True).start()
+print('reads', flush=True)
+while not stop.is_set():
+    try:
+        open(sys.argv[1], 'rb').read()
+    except PermissionError:
+        pass
+"""
+
+
+def test_each_write_lands_while_three_readers_loop(tmp_path) -> None:
+    """The measurement of the changelog, shorter: with a plain ``os.replace`` most of these writes are refused on Windows."""
+    path = os.path.join(_workspace(tmp_path), "decisions", "DECISIONS.md")
+    Path(path).write_text("old\n", encoding="utf-8")
+    pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "text": True, "encoding": "utf-8"}
+    readers = [subprocess.Popen([sys.executable, "-c", LOOP, path], **pipes) for _number in range(3)]
+    try:
+        assert [reader.stdout.readline().strip() for reader in readers] == ["reads"] * 3
+        for number in range(40):
+            block_store._atomic_write(path, f"{BLOCK}{number}\n")
+    finally:
+        for reader in readers:
+            reader.communicate(timeout=30)
+    assert Path(path).read_text(encoding="utf-8") == f"{BLOCK}39\n"

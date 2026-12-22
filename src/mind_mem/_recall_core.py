@@ -67,7 +67,7 @@ from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
 from .error_codes import DailyTokenCapExceeded
-from .file_share import read_text
+from .file_share import read_watched
 from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
@@ -252,7 +252,7 @@ def _get_config(workspace: str) -> dict[str, Any]:
         return {}
     if mtime != _config_mtime.get(workspace):
         try:
-            _config_cache[workspace] = json.loads(read_text(cfg_path))
+            _config_cache[workspace] = json.loads(read_watched(cfg_path))
         except OSError:  # a refused open is no answer: the next call reads again
             return _config_cache.get(workspace, {})
         except json.JSONDecodeError:

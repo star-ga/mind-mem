@@ -15,6 +15,7 @@ import ast
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable
 
 import pytest
@@ -155,6 +156,30 @@ def test_a_config_read_that_stays_refused_is_asked_again(tmp_path: Path, clock, 
         _refuse_open(patch, _path(str(tmp_path)), 10**6)
         assert _recall_core._get_config(str(tmp_path)) == {}
     assert _recall_core._get_config(str(tmp_path)) == CONFIG
+
+
+def test_a_refusal_that_stays_is_one_log_line_until_the_file_opens_again(tmp_path: Path, clock, monkeypatch) -> None:  # noqa: F811
+    from mind_mem import observability
+
+    lines: list[str] = []
+    logger = SimpleNamespace(warning=lambda event, **data: lines.append(f"{event} {data['path']}"))
+    monkeypatch.setattr(observability, "get_logger", lambda _name: logger)
+    ws, other = tmp_path / "a", tmp_path / "b"
+    for folder in (ws, other):
+        folder.mkdir()
+        Path(_path(str(folder))).write_text(json.dumps(CONFIG), encoding="utf-8")
+    for expected in (1, 2):
+        with monkeypatch.context() as patch:
+            _refuse_open(patch, _path(str(ws)), 10**6)
+            assert [_recall_core._get_config(str(ws)) for _call in range(3)] == [{} if expected == 1 else CONFIG] * 3
+        assert lines == [f"read_refused {_path(str(ws))}"] * expected
+        os.utime(_path(str(ws)), (expected, expected))
+        assert _recall_core._get_config(str(ws)) == CONFIG
+        os.utime(_path(str(ws)), (expected + 10, expected + 10))  # changed: the next call reads again
+    with monkeypatch.context() as patch:
+        _refuse_open(patch, _path(str(other)), 10**6)
+        _recall_core._get_config(str(other))
+    assert lines[-1] == f"read_refused {_path(str(other))}" and len(lines) == 3
 
 
 # --- the scan --------------------------------------------------------------------

@@ -358,10 +358,8 @@ class EncryptedBlockStore(InnerCreateMixin):
     def _corpus_is_sealed(self) -> bool:
         """True when any block file the inner store manages is ciphertext.
 
-        The question a create-path write has to answer: is this workspace
-        migrated? A file that cannot be opened does not get a vote — it
-        cannot tell us it is sealed, and the read path is where being
-        unable to read it becomes an error rather than a guess.
+        The question a create-path write has to answer: is this workspace migrated? A file that went away has no
+        vote. A file whose open stays refused raises: "not sealed" would write the new file in plaintext.
         """
         from .encryption import _MAGIC, has_magic
 
@@ -370,7 +368,7 @@ class EncryptedBlockStore(InnerCreateMixin):
                 with open_bytes(fpath) as fh:
                     if has_magic(fh.read(len(_MAGIC))):
                         return True
-            except OSError:
+            except FileNotFoundError:
                 continue
         return False
 

@@ -58,6 +58,7 @@ class ExtractionFeedback:
         self._load()
 
     def _load(self) -> None:
+        self._unread = False
         if not os.path.isfile(self.path):
             return
         try:
@@ -69,7 +70,6 @@ class ExtractionFeedback:
         except UnicodeDecodeError as exc:
             self._quarantine(f"{type(exc).__name__}: {exc}")
             return
-        self._unread = False
         try:
             data = json.loads(text)
         except json.JSONDecodeError as exc:

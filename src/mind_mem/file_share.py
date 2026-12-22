@@ -63,6 +63,28 @@ def read_text(path: str | os.PathLike[str], *, errors: str = "strict") -> str:
         return handle.read()
 
 
+#: The paths whose refused read is in the log and that nobody has read since.
+_refused_reads: set[str] = set()
+
+
+def read_watched(path: str) -> str:
+    """:func:`read_text` for a file that is asked again on every call: a refusal that stays is one log line, not one per call.
+
+    The refusal is raised each time. A read that works ends it, so the next refusal is a new line.
+    """
+    try:
+        text = read_text(path)
+    except OSError as exc:
+        if path not in _refused_reads:
+            from .observability import get_logger  # only here: the readers of this module are below the logger
+
+            _refused_reads.add(path)
+            get_logger("file_share").warning("read_refused", path=path, error=f"{type(exc).__name__}: {exc}")
+        raise
+    _refused_reads.discard(path)
+    return text
+
+
 def open_bytes(path: str | os.PathLike[str]) -> BinaryIO:
     """``open(path, "rb")``, waiting for a replace of *path* where it can refuse the open."""
     return _until_free(lambda: open(path, "rb"), OPEN_WAIT_SECONDS)
