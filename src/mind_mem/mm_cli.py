@@ -4120,7 +4120,7 @@ def _cmd_chain_recover(args: argparse.Namespace) -> int:
             reason=args.reason,
             confirm=True,
             expected_sha256=args.expect_sha256,
-            workspace=os.path.realpath(os.path.expanduser(getattr(args, "workspace", "") or ".")),
+            workspace=os.path.realpath(os.path.expanduser(args.workspace)) if args.workspace else None,  # None: the store's own
         )
     except ChainRecoveryRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -5823,7 +5823,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Refuses on a chain that verifies clean, and writes nothing without --confirm."
         ),
     )
-    ch_recover.add_argument("workspace", nargs="?", default=".", help="Workspace path (default: current directory).")
+    ch_recover.add_argument("workspace", nargs="?", default=None, help="Workspace (default: current directory, or that of --store).")
     ch_recover.add_argument(
         "--store",
         default="",

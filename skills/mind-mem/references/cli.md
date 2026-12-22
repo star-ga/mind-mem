@@ -1494,7 +1494,7 @@ mm chain recover [<workspace>] [--store STORE] [--confirm] [--actor ACTOR] [--re
 
 | Argument | Meaning |
 | --- | --- |
-| `<workspace>` | Workspace path (default: current directory). |
+| `<workspace>` | Workspace (default: current directory, or that of --store). |
 | `--store` | Recover this JSONL file instead of <workspace>/memory/evidence_chain.jsonl. Rehearse on a copy first. |
 | `--confirm` | Actually seal and re-anchor. Without it nothing is archived, replaced or written. |
 | `--actor` | Identity recorded in the anchor record. |

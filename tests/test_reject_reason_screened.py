@@ -54,6 +54,8 @@ def _reject(door: str, ws_path: str, pid: str, reason: str, monkeypatch) -> tupl
 
 
 def _refused_unchanged(ws_path: str, pid: str, before: str, out: str, key: str) -> None:
+    if out.startswith("{"):
+        assert "_schema_version" in json.loads(out), "a refusal reply carries the schema version, as each other reply does"
     assert _status(ws_path, pid) == "staged", "a refused rejection changed the status"
     assert text(ws_path, PROPOSED) == before, "a refused rejection wrote the proposal file"
     assert key in out, out
@@ -69,6 +71,24 @@ def test_off_stores_the_reason_as_written_and_writes_no_ledger_entry(ws, door, m
     assert ledger_entries(ws, TARGET) == []
     if door == "mcp":
         assert reply["reason_preserved"] is True
+
+
+@MARKDOWN
+@pytest.mark.parametrize(
+    "reason,preserved",
+    [
+        ("two lines\nof plain text", True),
+        ("  spaces around the text \n", True),
+        ("first line\n- a list item", False),
+        ("Status: applied, it says", False),
+        ("first line\r\nsecond line", False),
+    ],
+)
+def test_the_reply_says_preserved_only_for_a_reason_stored_with_no_escape(ws, reason, preserved, monkeypatch) -> None:
+    """The proposal file escapes a line that would read as structure: that reason is kept, not kept as supplied."""
+    pid = stage(ws)
+    ok, _out, reply = _reject("mcp", ws, pid, reason, monkeypatch)
+    assert ok and reply["reason_preserved"] is preserved, reply
 
 
 @MARKDOWN

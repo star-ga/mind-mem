@@ -1374,8 +1374,9 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
     before the status write: ``off`` (the default) and ``flag`` store it as
     written, ``redact`` stores ``[REDACTED:<detector>]`` for each finding,
     and ``reject``, a malformed policy or a failing detector refuse with
-    nothing changed. ``reason_preserved`` is true only when the stored text
-    is the supplied text; ``reason_findings`` gives the detector counts.
+    nothing changed. ``reason_preserved`` is true only when the stored text is
+    the supplied text, with no redaction and no escaped line (spaces around it
+    aside); ``reason_findings`` gives the detector counts.
     """
     ws = _workspace()
 
@@ -1394,7 +1395,7 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             }
         )
 
-    from mind_mem.apply_engine import _mark_proposal_status, find_proposal
+    from mind_mem.apply_engine import _mark_proposal_status, _sanitize_reason_for_markdown, find_proposal
     from mind_mem.compliance.reason_screen import screen_reason
 
     proposal, source_file = find_proposal(ws, proposal_id)
@@ -1413,7 +1414,8 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
 
     stored, refusal, findings = screen_reason(ws, reason, target="reject.reason")
     if refusal is not None:  # names detectors and a count, never the value
-        return json.dumps({"error": refusal.key, "reason": refusal.message, "proposal_id": proposal_id, "status": "unchanged"})
+        reply = {"error": refusal.key, "reason": refusal.message, "proposal_id": proposal_id, "status": "unchanged"}
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **reply})
     if not _mark_proposal_status(source_file, proposal_id, "rejected", reason=stored):
         return json.dumps(
             {
@@ -1441,7 +1443,7 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             "status": "rejected",
             "proposal_id": proposal_id,
             "source_file": source_file,
-            "reason_preserved": stored == reason,
+            "reason_preserved": _sanitize_reason_for_markdown(stored.strip()) == reason.strip(),
             **({"reason_findings": findings} if findings else {}),
         },
         indent=2,

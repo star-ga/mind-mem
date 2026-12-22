@@ -20,7 +20,8 @@ All notable changes to MIND-Mem are documented in this file.
   `compliance_detector_failed`). The workspace's detector subset and plugins
   decide. A rollback runs the screen after its read-only refusal checks, so a
   refused snapshot leaves no audit entry. `reject_proposal` reports
-  `reason_preserved` only when the stored text is the supplied text. Text that
+  `reason_preserved` only when the stored text is the supplied text, with no
+  redaction and no escaped line, and its refusal carries `_schema_version`. Text that
   crash recovery writes is not screened. With the policy off (the default) the
   reason is stored as written (`tests/test_rollback_reason_screened.py`,
   `tests/test_reject_reason_screened.py`, `tests/test_reason_screen_adapters.py`,
@@ -38,7 +39,8 @@ All notable changes to MIND-Mem are documented in this file.
   `detail` of a promotion-ledger event as given. The recovery takes the policy of
   its workspace (with no workspace named, the folder that holds `memory/`; for a
   store in another folder, the folder above it if that holds a `mind-mem.json`,
-  else its own folder) and
+  else its own folder; `mm chain recover --store` with no workspace argument
+  follows the same rule, not the current folder) and
   screens after its read-only checks, before the archive is made. The promotion
   ledger (`model_promotions.json` beside the gate registry, in `~/.mind-mem` by
   default) is no workspace file, so the `mind-mem.json` of the folder that holds

@@ -172,6 +172,27 @@ def test_a_rehearsal_on_a_copy_takes_the_policy_of_the_named_workspace(ws, tmp_p
     assert holders(str(copy.parent)) == {} and len(entries(ws, TARGET)) == 1
 
 
+def test_a_store_named_with_no_workspace_takes_its_own_policy_not_that_of_the_current_folder(ws, tmp_path, capsys, monkeypatch) -> None:
+    """``mm chain recover --store <ws>/memory/...`` from another folder: the policy of <ws> decides, the folder gets no entry."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    set_policy(ws, "redact")
+    assert main(["chain", "recover", "--store", _store(ws), "--confirm", "--reason", REASON]) == 0
+    captured = capsys.readouterr()
+    _no_value_in(captured.out + captured.err + _anchor_reason(ws))
+    assert len(entries(ws, TARGET)) == 1
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_no_workspace_and_no_store_is_the_current_folder(ws, capsys, monkeypatch) -> None:
+    monkeypatch.chdir(ws)
+    set_policy(ws, "redact")
+    assert main(["chain", "recover", "--confirm", "--reason", REASON]) == 0
+    _no_value_in(_anchor_reason(ws))
+    assert len(entries(ws, TARGET)) == 1
+
+
 def test_the_python_door_takes_the_policy_of_the_store_workspace(ws) -> None:
     """``EvidenceChain.recover_by_reanchor`` names no workspace: the folder that holds ``memory/`` is the policy root."""
     from mind_mem.evidence_recovery import ChainRecoveryRefused
