@@ -17,12 +17,11 @@ in the shared head), the full maps are returned.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 
+from .block_parser import BLOCK_HEADER_RE
 from .record_gaps import GAP, gaps
 
-_HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
 #: Non-header ``[`` lines looked at, and head probes made, before the full scan is used instead.
 _MAX_PROBES = 64
 
@@ -58,7 +57,7 @@ def _last_shared_header(text: str, shared: int) -> int:
         if start < 0:
             return -1
         line_end = text.find("\n", start)
-        if 0 <= line_end < shared and _HEADER.match(text[start:line_end].strip()):
+        if 0 <= line_end < shared and BLOCK_HEADER_RE.match(text[start:line_end]):
             return start
         if start == 0:
             return -1

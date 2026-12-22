@@ -27,10 +27,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import subprocess  # nosec B404 — subprocess is used with a fixed argument list (shell=False) for scheduled internal jobs
 import sys
 import time
 
+from .module_spawn import module_command
 from .observability import get_logger, metrics
 
 _log = get_logger("cron_runner")
@@ -201,13 +203,13 @@ def run_job(job_name: str, workspace: str) -> dict:
         _log.error("script_not_found", job=job_name, path=module_path)
         return {"job": job_name, "status": "error", "error": f"script not found: {module_path}"}
 
-    cmd = [sys.executable, "-m", f"{PACKAGE}.{module}", workspace] + extra_args
-    _log.info("job_start", job=job_name, cmd=" ".join(cmd))
+    job = module_command(f"{PACKAGE}.{module}", workspace, *extra_args)  # -P: a mind_mem/ in the cwd is not imported
+    _log.info("job_start", job=job_name, cmd=" ".join(job.argv))
 
     start = time.monotonic()
     try:
-        result = subprocess.run(  # nosec B603 — cmd is [sys.executable, "-m", "mind_mem.<module>", workspace] + extra_args; module is a fixed package-internal name from JOB_DEFS validated to exist under SCRIPTS_DIR; shell=False (default)
-            cmd, timeout=120, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        result = subprocess.run(  # nosec B603 — argv is [sys.executable, "-P", "-m", "mind_mem.<module>", workspace] + extra_args; module is a fixed package-internal name from JOB_DEFS validated to exist under SCRIPTS_DIR; shell=False (default)
+            job.argv, timeout=120, capture_output=True, text=True, encoding="utf-8", errors="replace", env=job.env
         )
         elapsed_ms = (time.monotonic() - start) * 1000
         metrics.observe(f"job_{job_name}_ms", elapsed_ms)
@@ -247,15 +249,17 @@ def run_job(job_name: str, workspace: str) -> dict:
 def print_cron_instructions(workspace: str) -> None:
     """Print crontab entries for all jobs.
 
-    Emits the ``python -m mind_mem.cron_runner`` module form (not a bare script
-    path) so the cron-installed jobs run under the package context.
+    Emits the module form (not a bare script path) so the cron-installed jobs
+    run under the package context, built by :func:`module_command` like every
+    spawn of our own module: this interpreter with ``-P`` (a ``mind_mem/`` in
+    the cron job's working directory is not imported), and ``PYTHONPATH``
+    set to the folder of this ``mind_mem`` package.
     """
     ws = os.path.abspath(workspace)
-    runner = f"{PACKAGE}.cron_runner"
     print("# mind-mem auto-ingestion (add to crontab with: crontab -e)")
-    print(f"0 */6 * * * python3 -m {runner} {ws} --job transcript_scan 2>&1 | logger -t mind-mem")
-    print(f"0 3 * * * python3 -m {runner} {ws} --job entity_ingest 2>&1 | logger -t mind-mem")
-    print(f"0 3 * * * python3 -m {runner} {ws} --job intel_scan 2>&1 | logger -t mind-mem")
+    for schedule, job in (("0 */6 * * *", "transcript_scan"), ("0 3 * * *", "entity_ingest"), ("0 3 * * *", "intel_scan")):
+        cmd = module_command(f"{PACKAGE}.cron_runner", ws, "--job", job, env={})
+        print(f"{schedule} PYTHONPATH={shlex.quote(cmd.env['PYTHONPATH'])} {shlex.join(cmd.argv)} 2>&1 | logger -t mind-mem")
 
 
 # ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@ import errno
 import json
 import os
 import secrets
+import stat
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -117,13 +118,23 @@ def validation_error(acl: object) -> str:
     return ""
 
 
+def _open_regular(path: str, flags: int) -> int:
+    """Open *path* with no wait on a pipe, then refuse a pipe, socket or device (``open`` itself refuses a directory)."""
+    fd = os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+    mode = os.fstat(fd).st_mode
+    if stat.S_ISREG(mode) or stat.S_ISDIR(mode):
+        return fd
+    os.close(fd)
+    raise OSError(errno.EINVAL, "not a regular file", path)
+
+
 def load_acl_file(workspace: str) -> AclLoad:
     """Read the workspace ACL file once. Never raises."""
     path = acl_path(workspace)
     if not _present(path):
         return AclLoad(AclState.ABSENT, default_acl())
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with open(path, "r", encoding="utf-8", opener=_open_regular) as handle:
             acl = json.load(handle)
     except (OSError, ValueError, RecursionError) as exc:
         return AclLoad(AclState.INVALID, _thaw(DENY_ALL_ACL), f"unreadable: {type(exc).__name__}")
@@ -167,6 +178,8 @@ def create_acl_file(workspace: str, acl: dict[str, Any]) -> bool:
     any check is kept, never replaced.
     """
     path = acl_path(workspace)
+    if os.path.lexists(path):
+        return False  # nothing to write, so a read-only root is no error; the link below settles a race
     text = json.dumps(acl, indent=2)
     tmp = _write_temp(workspace, text)
     try:
