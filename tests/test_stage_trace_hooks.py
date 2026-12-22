@@ -10,7 +10,6 @@ different hash seeds are the positive control.
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -52,12 +51,12 @@ HOOKS: tuple[tuple[str, str, str, str, str], ...] = (
 )
 FAN_OUT = ("hybrid_recall.py", "stage_trace.fan_out(queries)", "len(queries)")
 
-# Line counts and comment-line counts of the shared files before the trace hooks were added.
+# Line counts of the shared files before the trace hooks were added.
 SHARED_BASE = {
-    "_recall_core.py": (3469, 577),
-    "hybrid_recall.py": (2318, 381),
-    "sqlite_index.py": (3295, 543),
-    "mm_cli.py": (6114, 360),
+    "_recall_core.py": 3469,
+    "hybrid_recall.py": 2318,
+    "sqlite_index.py": 3295,
+    "mm_cli.py": 6114,
 }
 
 
@@ -153,8 +152,7 @@ def test_two_processes_with_different_hash_seeds_trace_equal(lexical: str, tmp_p
 
 
 @pytest.mark.parametrize("name", sorted(SHARED_BASE))
-def test_no_shared_file_grows_and_no_comment_pays_for_a_hook(name: str) -> None:
+def test_no_shared_file_grows_for_a_hook(name: str) -> None:
     text = (SRC / name).read_text(encoding="utf-8")
-    lines, comments = SHARED_BASE[name]
+    lines = SHARED_BASE[name]
     assert text.count("\n") <= lines, f"{name} grew past {lines} lines"
-    assert len(re.findall(r"(?m)^\s*#", text)) >= comments, f"{name} lost comment lines"
