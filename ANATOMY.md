@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2018 | **Est. tokens:** ~5,682,600
-**Generated:** 2026-12-22 00:32 UTC
+**Files:** 2019 | **Est. tokens:** ~5,683,429
+**Generated:** 2026-12-22 00:50 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,001 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 312 | ~1,223,182 |
+| `src/mind_mem/` | 312 | ~1,223,180 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~16,422 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 959 | ~2,660,400 |
+| `tests/` | 960 | ~2,661,231 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -850,7 +850,7 @@
 - `block_lookup.py` (~961 tok, large) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `block_maturity.py` (~3317 tok, huge) — Block maturity metric — consolidation gate (Group H, v4.0.x).
 - `block_metadata.py` (~5685 tok, huge) — mind-mem A-MEM — auto-evolving block metadata.
-- `block_parser.py` (~8787 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
+- `block_parser.py` (~8785 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
 - `block_provenance.py` (~2729 tok, huge) — Provenance-rich blocks — optional actor/session/tool/source metadata.
 - `block_store_encrypted.py` (~5828 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `block_store_postgres.py` (~22255 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
@@ -1486,6 +1486,7 @@
 - `test_block_parser_multifile.py` (~337 tok, medium) — Tests for parsing multiple files."""
 - `test_block_parser_no_silent_truncation.py` (~638 tok, large) — Regression: block_parser must not silently drop corpus past a size cap.
 - `test_block_parser.py` (~3427 tok, huge) — Tests for block_parser.py — zero external deps (stdlib unittest)."""
+- `test_block_parser_spacing.py` (~685 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_block_provenance.py` (~3753 tok, huge) — Tests for provenance-rich blocks (roadmap Group E).
 - `test_block_store_encrypted.py` (~1004 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_block_store_encrypted_write_surface.py` (~4220 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1660,7 +1661,7 @@
 - `test_filelock_exited_owner.py` (~643 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_filelock.py` (~7529 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
-- `test_file_share.py` (~3479 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_file_share.py` (~3573 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_flag_registry.py` (~8442 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_frames_disclosure.py` (~3138 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1938,7 +1939,7 @@
 - `test_pre_push_hook_published_commits.py` (~938 tok, large) — # Copyright (c) 2026 STARGA, Inc. All rights reserved.
 - `test_proposal_field_screening.py` (~1229 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_proposal_rewrite_bounds.py` (~2175 tok, huge) — The proposal sink: each comparison field and each scan boundary is pinned.
-- `test_proposal_rewrite.py` (~3907 tok, huge) — Every change of a staged proposal file passes the one rewrite, and the stamp never moves.
+- `test_proposal_rewrite.py` (~3959 tok, huge) — Every change of a staged proposal file passes the one rewrite, and the stamp never moves.
 - `test_proposal_sink.py` (~3793 tok, huge) — Every staged proposal passes one writer, and that writer stamps ``ProposedBy``.
 - `test_proposal_status_lock.py` (~1398 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_propose_retry_and_readback.py` (~2031 tok, huge) — # Copyright 2026 STARGA, Inc.
