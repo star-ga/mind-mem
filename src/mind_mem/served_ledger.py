@@ -502,11 +502,10 @@ def ledger_enabled(workspace: str | Path) -> bool:
     not yet honoured, which is the wrong trade for a number that small. Revisit
     if the recall path ever gets cheap enough for it to matter.
     """
-    path = os.path.join(str(workspace), "mind-mem.json")
-    try:
-        with open(path, encoding="utf-8") as handle:
-            config = json.load(handle)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    from .query_config_scope import read_config
+
+    exists, config, error = read_config(str(workspace))  # one read of the file for each query
+    if not exists or error is not None:
         return False
     if not isinstance(config, dict):
         return False

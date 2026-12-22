@@ -123,23 +123,19 @@ def test_serve_reason_takes_the_caller_s_reading_of_the_backend(tmp_path: Path) 
     assert index_serving.serve_reason(ws, True) == "stale"
 
 
-def test_a_query_whose_backend_is_not_markdown_does_not_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("backend", ["postgres", "markdown"])
+def test_a_query_whose_backend_is_not_markdown_does_not_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str) -> None:
     ws = _workspace(tmp_path, {DEC: _block("D-20261201-001", "kestrelvault plan")})
     sqlite_index.build_index(ws, incremental=False)
+    cfg_path = Path(ws) / "mind-mem.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+    cfg["block_store"] = {"backend": backend}  # written after the build: no store is opened
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
     with open(Path(ws) / DEC, "a", encoding="utf-8") as fh:
         fh.write(_block("D-20261201-002", "the heron plan"))
-    calls: list[bool | None] = []
-    real = index_serving.serve_reason
-
-    def counted(workspace: str, markdown: bool | None = None) -> str | None:
-        calls.append(markdown)
-        return real(workspace, markdown)
-
-    monkeypatch.setattr(index_serving, "markdown_in_query", lambda workspace: False)
-    monkeypatch.setattr(index_serving, "serve_reason", counted)
-    monkeypatch.setattr(index_serving, "scan_leg", lambda *a, **k: [{"_id": "SCAN-LEG"}])
+    monkeypatch.setattr(index_serving, "scan_leg", lambda *a, **k: [{"_id": "SCAN-LEG", "score": 1.0}])
     hits = sqlite_index.query_index(ws, "kestrelvault", limit=5)
-    assert calls == [False] and [h["_id"] for h in hits] == ["D-20261201-001"]
+    assert ("SCAN-LEG" in [h["_id"] for h in hits]) is (backend == "markdown")
 
 
 def test_a_stand_in_scan_with_the_cross_encoder_on_writes_nothing_to_the_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

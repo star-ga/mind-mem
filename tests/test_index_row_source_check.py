@@ -123,7 +123,7 @@ def test_a_withheld_row_is_counted_in_index_status_and_logged_without_text(tmp_p
     _edit_row(ws, "blocks_fts", "D-20261201-001", "zebrafinch merger plan")
     assert sqlite_index.query_index(ws, "zebrafinch", limit=5) == []
     assert sqlite_index.index_status(ws)["rows_withheld_source_mismatch"] == before + 1
-    lines = [line for line in logs if "index_row_withheld" in line]
+    lines = [line for line in logs if "index_rows_withheld" in line]
     assert len(lines) == 1 and DEC in lines[0] and "D-20261201-001" in lines[0]
     assert "zebrafinch" not in lines[0] and "kestrelvault" not in lines[0]
 

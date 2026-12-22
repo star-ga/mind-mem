@@ -65,12 +65,16 @@ def _load_config(ws: str) -> dict:
     if _bound is not None:
         return dict(_bound)
 
+    from mind_mem.query_config_scope import read_config
+
     config_path = os.path.join(ws, "mind-mem.json")
-    if not os.path.isfile(config_path):
+    exists, value, error = read_config(ws)  # one read of the file for each tool call
+    if not exists:
         return {}
     try:
-        with open(config_path, encoding="utf-8") as f:
-            return dict(json.load(f))
+        if error is not None:
+            raise error
+        return dict(value)
     except json.JSONDecodeError as exc:
         _log.warning(
             "config_json_decode_error",

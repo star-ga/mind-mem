@@ -47,17 +47,24 @@ VEC0_MAX_K = 4096
 _withheld_lock = threading.Lock()
 _withheld: dict[str, int] = {}
 _call_withheld: ContextVar[list[int] | None] = ContextVar("mind_mem_vector_call_withheld", default=None)
+_call_named: ContextVar[list[str] | None] = ContextVar("mind_mem_vector_call_named", default=None)
+#: How many withheld rows the one warning names by file and id; it counts them all.
+NAMED_ROWS = 10
 
 
 @contextmanager
 def withheld_in_call() -> Iterator[list[int]]:
-    """Count, for the duration of one search call in this context, the rows that :func:`bind_rows` withholds."""
-    seen = [0]
-    token = _call_withheld.set(seen)
+    """Count, for the duration of one search call in this context, the rows that :func:`bind_rows` withholds; one warning names them."""
+    seen: list[int] = [0]
+    named: list[str] = []
+    token, names = _call_withheld.set(seen), _call_named.set(named)
     try:
         yield seen
     finally:
         _call_withheld.reset(token)
+        _call_named.reset(names)
+        if seen[0]:
+            _log.warning("vector_rows_withheld", rows=seen[0], named=",".join(named))
 
 
 def all_withheld(results: list[dict[str, Any]], withheld: int) -> list[dict[str, Any]]:
@@ -145,14 +152,19 @@ def _named_file(workspace: str, row: dict[str, Any]) -> str | None:
     return source if full.startswith(root + os.sep) else None
 
 
-def _withhold(workspace: str, row: dict[str, Any], leg: str) -> None:
+def _withhold(workspace: str, row: dict[str, Any]) -> None:
     key = os.path.realpath(workspace)
     with _withheld_lock:
         _withheld[key] = _withheld.get(key, 0) + 1
+    metrics.inc("vector_rows_withheld_source_mismatch")
     if (seen := _call_withheld.get()) is not None:
         seen[0] += 1
-    metrics.inc("vector_rows_withheld_source_mismatch")
-    _log.warning("vector_row_withheld", file=str(row.get("_source_file") or row.get("file") or ""), block_id=str(row.get("_id")), leg=leg)
+    if (named := _call_named.get()) is not None and len(named) < NAMED_ROWS:
+        named.append(_row_name(row))
+
+
+def _row_name(row: dict[str, Any]) -> str:
+    return f"{row.get('_source_file') or row.get('file') or ''}#{row.get('_id')}"
 
 
 def withheld_count(workspace: str) -> int:
@@ -192,11 +204,13 @@ def bind_rows(
         except Exception as exc:  # an unreadable file serves no row
             _log.warning("vector_row_source_unreadable", file=source, error=type(exc).__name__)
     bound: list[dict[str, Any]] = []
+    withheld: list[str] = []
     for row, source in checked:
         key = content_identity({**row, "file": source}) if source is not None else None
         current = known.get(key) if key is not None else None
         if current is None or source_content_digest(current) != row.get("_source_digest"):
-            _withhold(workspace, row, leg)
+            _withhold(workspace, row)
+            withheld.append(_row_name(row))
             continue
         out = dict(row)
         out.update({"_id": current.get("_id"), "type": get_block_type(str(current.get("_id", ""))), "excerpt": get_excerpt(current)})
@@ -216,6 +230,9 @@ def bind_rows(
         if active_only and out["status"] != "active":
             continue  # the current block is not active: an edited row status never lets it through
         bound.append(out)
+    if withheld and _call_withheld.get() is None:
+        named = ",".join(withheld[:NAMED_ROWS])
+        _log.warning("vector_rows_withheld", rows=len(withheld), leg=leg, named=named)  # no search call around this bind
     return bound
 
 
@@ -231,12 +248,12 @@ def bind_first(workspace: str, rows: list[dict[str, Any]], limit: int, leg: str,
     return kept
 
 
-def _vec_rows(found: list[tuple[str, float]], meta: dict[str, Any], seen: set[str], active_only: bool) -> list[dict[str, Any]]:
-    """The rows of the sqlite-vec hits *found* not seen yet, from their metadata."""
+def _vec_rows(found: list[tuple[str, float]], meta: dict[str, Any], seen: set[str]) -> list[dict[str, Any]]:
+    """The rows of the sqlite-vec hits *found* not seen yet, from their metadata; the row status decides nothing."""
     fresh = []
     for block_id, distance in found:
         block = meta.get(block_id, {})
-        if block_id in seen or (active_only and block.get("status", "") != "active"):
+        if block_id in seen:
             continue
         seen.add(block_id)
         row = {"_id": block_id, "type": block.get("type", "unknown"), "score": round(1.0 - distance / 2.0, 4)}
@@ -251,8 +268,9 @@ def nearest_bound(
     """The first *limit* sqlite-vec hits that bind, nearest first.
 
     ``k`` widens until *limit* rows bind or the table has no more, up to
-    :data:`VEC0_MAX_K`. Past that, the rows not seen yet (the active ones, with
-    *active_only*) are ranked by the same distance with no ``k``.
+    :data:`VEC0_MAX_K`. Past that, every row not seen yet is ranked by the
+    same distance with no ``k``; *active_only* is decided by each current
+    block when its row is bound, never by the row's own status.
     """
     results: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -261,13 +279,13 @@ def nearest_bound(
     while True:
         sql = "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance"
         found = conn.execute(sql, (query, k)).fetchall()
-        results += bind_rows(workspace, _vec_rows(found, meta, seen, active_only), "sqlite_vec", sources, active_only=active_only)
+        results += bind_rows(workspace, _vec_rows(found, meta, seen), "sqlite_vec", sources, active_only=active_only)
         if len(results) >= limit or len(found) < k:
             return results[:limit]
         if k == VEC0_MAX_K:
             break
         k = min(k * 2, VEC0_MAX_K)
-    rest = [bid for bid, v in meta.items() if bid not in seen and (not active_only or (v or {}).get("status") == "active")]
+    rest = [bid for bid in meta if bid not in seen]  # with active_only, the bind keeps the active current blocks
     ranked: list[tuple[str, float]] = []
     for at in range(0, len(rest), 500):
         part = rest[at : at + 500]
@@ -277,9 +295,7 @@ def nearest_bound(
     for at in range(0, len(ranked), limit):
         if len(results) >= limit:
             break
-        results += bind_rows(
-            workspace, _vec_rows(ranked[at : at + limit], meta, seen, active_only), "sqlite_vec", sources, active_only=active_only
-        )
+        results += bind_rows(workspace, _vec_rows(ranked[at : at + limit], meta, seen), "sqlite_vec", sources, active_only=active_only)
     return results[:limit]
 
 

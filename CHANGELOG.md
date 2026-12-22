@@ -132,8 +132,10 @@ All notable changes to MIND-Mem are documented in this file.
   same number that the fact extractor derives now from its parent. A row that
   differs, or whose file cannot be read, is withheld, and a withheld row leaves
   its slot to the next one. The reply carries no count or warning for it;
-  `index_status` reports `rows_withheld_source_mismatch` (this process) and one
-  log line `index_row_withheld` names the file and the id, never the text.
+  `index_status` reports `rows_withheld_source_mismatch` (this process), and one
+  query logs one warning `index_rows_withheld` with the count of the rows it
+  withheld and the file and id of the first ten, never the text. The reads
+  that one query shares are kept apart by workspace.
   The query now reads each file that its hits name, once.
 - A stale index (a corpus file's size, `mtime_ns`, `ctime_ns` or inode moved
   since the last build) no longer serves: the indexed leg and the BM25 leg of
@@ -154,7 +156,11 @@ All notable changes to MIND-Mem are documented in this file.
   file whole, cards included. The build inserts the blocks of a file in id
   order, so which of two blocks with one id is left out does not depend on the
   hash seed, and a build with no edit retries no file while a block of the same
-  file holds the id. A block whose own `index_meta` row is gone is no
+  file holds the id. After each build the stored skips, and the block that holds
+  a contested id, are what a full build of the same bytes records: an
+  incremental build that finds a contested id before or after its pass is built
+  again in full, once, so no order of earlier edits decides
+  (`tests/test_index_skips_follow_the_full_build.py`). A block whose own `index_meta` row is gone is no
   duplicate of itself, nor are its fact cards. A stored count that is not a whole number at or above 0
   stops the index serving, and `index_status` reports it as -1. The FTS
   schema version is 5, so an existing index is rebuilt in full once
@@ -171,9 +177,14 @@ All notable changes to MIND-Mem are documented in this file.
   is an empty graph), so a recall against a stale index writes nothing to
   `.mind-mem-index/recall.db`, with the cross-encoder on too (it records no hard
   negatives there), and the recall cache can hold its answer. A plain
-  scan recall still logs its retrieval. One indexed query reads `mind-mem.json`
-  once (`tests/test_index_scan_leg_leaves_index_file.py`,
-  `tests/test_index_card_order_and_reads.py`).
+  scan recall still logs its retrieval, and records its hard negatives with the
+  cross-encoder on. One query reads `mind-mem.json` once at every door (core
+  recall, MCP recall, hybrid and `query_index`), on a fresh and on a stale
+  index: inside the query each reader gets that one read and keeps its own rule
+  for a missing or broken file, and a request-bound configuration names the
+  backend (an encrypted store counts as Markdown)
+  (`tests/test_index_scan_leg_leaves_index_file.py`,
+  `tests/test_index_card_order_and_reads.py`, `tests/test_query_reads_config_once.py`).
 - A hit that the index reaches by id and not by a match takes the same check as
   a matched row: a parent injected because one of its fact cards matched, the
   live head of a chain that a retired hit names (also when another leg asks for
@@ -201,11 +212,13 @@ All notable changes to MIND-Mem are documented in this file.
   status that counts is the current block's. A row with
   another digest, no digest, or a file claim to another root file or outside
   the workspace is withheld, counted (`vector_rows_withheld_source_mismatch`
-  in `index_status`) and logged as `vector_row_withheld` with file, id and leg,
-  never the text. Before, a local row served its build-time excerpt after an
+  in `index_status`) and logged in one warning `vector_rows_withheld` for each
+  search, with the count and the file and id of the first ten, never the text. Before, a local row served its build-time excerpt after an
   edit. A withheld row leaves its slot to the next one (sqlite-vec widens its
   fetch up to the 4,096 rows that one `vec0` query takes, then ranks the rows
-  past them, the active ones with `active_only`, by the same distance). An index in which no row holds a digest (one built before rows held
+  past them by the same L2 distance, nearest first; with `active_only` a row is
+  kept when its current block is active, and the row's own status decides
+  nothing (`tests/test_vector_rows_status_and_tail.py`). An index in which no row holds a digest (one built before rows held
   one, or a legacy list file) serves nothing from the leg until the next
   vector build: the leg sets `last_index_diagnostic` to `no_source_digest`,
   logs a warning with the remedy on each query and marks the reply `degraded` with that

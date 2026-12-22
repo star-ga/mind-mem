@@ -40,6 +40,7 @@ from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_s
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
+from .query_config_scope import per_query
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
@@ -748,6 +749,7 @@ class HybridBackend:
 
     # -- search entry point -------------------------------------------------
 
+    @per_query  # one read of mind-mem.json for each hybrid search
     def search(
         self,
         query: str,
@@ -779,12 +781,9 @@ class HybridBackend:
         ``search`` per variant, and the steps those variants record belong to
         the one outer trace the caller opened.
 
-        The trace is observation only. Nothing it measures is read back by any
-        scoring, ranking or fusion step, so turning it on cannot move a
-        result. It carries wall-clock latencies, which is precisely why it is
-        opt-in: recall's ranked output stays a pure function of (corpus,
-        config, scoring_instant), while the attribution envelope beside it
-        does not.
+        The trace is observation only: nothing it measures is read back by any scoring, ranking or fusion step,
+        so turning it on cannot move a result. It carries wall-clock latencies, which is why it is opt-in:
+        recall's ranked output stays a pure function of (corpus, config, scoring_instant); the envelope does not.
         """
         if current_trace() is not None or not is_trace_enabled(self._config):
             return self._search(

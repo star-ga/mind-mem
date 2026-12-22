@@ -49,18 +49,32 @@ FTS_FIELDS = ("statement", "title", "name", "description", "tags", "context", "a
 _withheld_lock = threading.Lock()
 _withheld: dict[str, int] = {}
 
-#: The sources read during ONE indexed query, shared by its legs and dropped when it ends.
-_query_sources: ContextVar[dict[Any, dict[str, Any] | None] | None] = ContextVar("mind_mem_index_query_sources", default=None)
+#: The sources read during ONE indexed query, by workspace, shared by its legs and dropped when it ends.
+_query_sources: ContextVar[dict[str, dict[Any, dict[str, Any] | None]] | None] = ContextVar("mind_mem_index_query_sources", default=None)
+#: The rows withheld during ONE indexed query, by table, and the first few by file and id: logged once when it ends.
+_query_withheld: ContextVar[dict[str, Any] | None] = ContextVar("mind_mem_index_query_withheld", default=None)
+#: How many withheld rows the one warning names by file and id; it counts them all.
+NAMED_ROWS = 10
 
 
 @contextmanager
 def query_scope() -> Iterator[None]:
-    """Share the file reads of the row check among the legs of one query; nothing outlives it."""
-    token = _query_sources.set({})
+    """Share the file reads of the row check among the legs of one query; one warning names what it withheld."""
+    token, tally = _query_sources.set({}), _query_withheld.set({"tables": {}, "named": []})
     try:
         yield
     finally:
+        withheld = _query_withheld.get() or {"tables": {}, "named": []}
         _query_sources.reset(token)
+        _query_withheld.reset(tally)
+        _warn_withheld(withheld)
+
+
+def _warn_withheld(withheld: dict[str, Any]) -> None:
+    tables: dict[str, int] = withheld["tables"]
+    if tables:
+        named = ",".join(withheld["named"])
+        _log.warning("index_rows_withheld", rows=sum(tables.values()), tables=",".join(sorted(tables)), named=named)
 
 
 def _identity(want: dict[str, Any]) -> Any:
@@ -79,7 +93,7 @@ def _sources(workspace: str, wanted: list[dict[str, Any]]) -> dict[Any, dict[str
     from .content_lifecycle import content_identity, live_content_blocks
 
     shared = _query_sources.get()
-    known = shared if shared is not None else {}
+    known = shared.setdefault(os.path.realpath(workspace), {}) if shared is not None else {}
     if any(not w["file"] and _identity(w) not in known for w in wanted):
         for block in _store_blocks(workspace):
             known.setdefault(("store", "", str(block.get("_id", ""))), block)
@@ -243,6 +257,8 @@ def _keep_current(
     wanted = [{"_id": str(r["id"]).split("::F", 1)[0], "file": r["file"]} for r in rows]
     sources = _sources(workspace, wanted)
     kept: list[sqlite3.Row] = []
+    tally = _query_withheld.get()
+    withheld: dict[str, Any] = tally if tally is not None else {"tables": {}, "named": []}
     for row, want in zip(rows, wanted):
         identity = _identity(want)
         expected = _expected(sources.get(identity) if identity is not None else None, str(row["id"]))
@@ -251,7 +267,11 @@ def _keep_current(
             kept.append(row)
             continue
         _record_withheld(workspace)
-        _log.warning("index_row_withheld", file=str(row["file"]), block_id=str(row["id"]), table=table)
+        withheld["tables"][table] = withheld["tables"].get(table, 0) + 1
+        if len(withheld["named"]) < NAMED_ROWS:
+            withheld["named"].append(f"{row['file']}#{row['id']}")
+    if tally is None:
+        _warn_withheld(withheld)  # no query around this call: one warning for the call
     return kept
 
 

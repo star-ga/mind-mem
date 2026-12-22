@@ -8,9 +8,9 @@ and ``active_only`` reads the status of the current block, so an edited row
 status never lets a block that is not active through. A sqlite-vec search
 never asks ``vec0`` for more than its ``k`` limit, and still finds the active
 rows past it. A remote row keeps its own branch: its date, line, type and file
-come from the block and its digest stays for the admission. A withheld row is
-logged as a warning with file, id and leg and no text, and counted under its
-own key in ``index_status``.
+come from the block and its digest stays for the admission. The withheld rows
+of a search are logged in one warning with their count and their file and id
+and no text, and counted under their own key in ``index_status``.
 """
 
 from __future__ import annotations
@@ -239,7 +239,7 @@ def test_a_withheld_row_is_a_warning_with_no_text_and_counted_under_its_key(tmp_
         _door("search", ws, OLD, monkeypatch)
     finally:
         logging.getLogger("mind-mem.vector_row_source").removeHandler(handler)
-    withheld = [r for r in records if r.getMessage() == "vector_row_withheld"]
+    withheld = [r for r in records if r.getMessage() == "vector_rows_withheld"]
     assert [r.levelno for r in withheld] == [logging.WARNING]
     data = json.dumps(getattr(withheld[0], "data", {}))
     assert "D-20261201-001" in data and DEC in data and OLD not in data and "crane" not in data

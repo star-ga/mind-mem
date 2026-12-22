@@ -59,13 +59,13 @@ def backend_in_query(workspace: str) -> str:
     from .request_context import context_config_for
     from .storage import _backend_name
 
-    shared, key = _query_sources.get(), ("backend", os.path.realpath(workspace))
-    if shared is not None and shared.get(key) is not None:
-        return str(shared[key]["name"])  # type: ignore[index]
+    shared = _query_sources.get()
+    known = shared.setdefault(os.path.realpath(workspace), {}) if shared is not None else {}
+    if known.get(("backend",)) is not None:
+        return str(known[("backend",)]["name"])  # type: ignore[index]
     bound = context_config_for(workspace)
     name = _backend_name(workspace, dict(bound) if bound is not None else None)
-    if shared is not None:
-        shared[key] = {"name": name}
+    known[("backend",)] = {"name": name}
     return name
 
 

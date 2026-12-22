@@ -28,6 +28,7 @@ import time
 
 from mind_mem.approval_identity import transport_call
 from mind_mem.observability import get_logger, log_context_active, metrics
+from mind_mem.query_config_scope import config_scope
 
 from .acl import (
     ADMIN_TOOLS,
@@ -196,7 +197,8 @@ def mcp_tool_observe(fn):
         success = True
         result = ""
         try:
-            result = fn(*args, **kwargs)
+            with config_scope():  # one read of mind-mem.json for each tool call
+                result = fn(*args, **kwargs)
             return result
         except Exception as exc:
             success = False

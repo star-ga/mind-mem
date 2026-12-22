@@ -120,3 +120,27 @@ def test_random_edits_end_where_a_full_build_of_the_same_bytes_ends(tmp_path: Pa
             _write(ws, rel, "".join(PIECES[name] for name in chosen))
         sqlite_index.build_index(ws, incremental=True)
         assert _state(ws) == _full_of_the_same_bytes(ws, tmp_path), (seed, step)
+
+
+def test_an_incremental_build_with_a_standing_contested_id_visits_each_file_once(tmp_path: Path) -> None:
+    import logging
+
+    ws = _workspace(tmp_path, {DEC: P, TASKS: R})
+    sqlite_index.build_index(ws, incremental=False)
+    assert _state(ws)[2] == 1  # a contested id stands
+    _write(ws, DEC, P + OTHER)  # an edit that leaves the id contested
+    visits: list[str] = []
+
+    class Visits(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if record.getMessage() == "indexed_file":
+                visits.append(str(getattr(record, "data", {}).get("file")))
+
+    handler, logger = Visits(), logging.getLogger("mind-mem.sqlite_index")
+    logger.addHandler(handler)
+    try:
+        sqlite_index.build_index(ws, incremental=True)
+    finally:
+        logger.removeHandler(handler)
+    assert sorted(visits) == sorted(set(visits)) and DEC in visits  # one full pass, no first incremental pass
+    assert _state(ws) == _full_of_the_same_bytes(ws, tmp_path)

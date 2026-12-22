@@ -57,6 +57,7 @@ from .index_row_source import (
 from .index_row_source import query_scope as index_row_query_scope
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .query_config_scope import config_scope
 from .recall import (
     _BLOCK_ID_RE,
     _QUERY_TYPE_PARAMS,
@@ -2569,7 +2570,7 @@ def _query_index_impl(
 def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
     # Lease the workspace's manager for the whole query so an LRU eviction on
     # another thread cannot close the raw read connection under it.
-    with leased_conn_manager(workspace), index_row_query_scope():
+    with leased_conn_manager(workspace), index_row_query_scope(), config_scope():
         return _query_index_impl(workspace, *args, **kwargs)
 
 

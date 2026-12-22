@@ -160,18 +160,13 @@ def load_config(workspace: str = ".") -> dict[str, Any]:
                     config[key] = extraction[key]
         return config
 
-    config_path = os.path.join(workspace, "mind-mem.json")
-    if os.path.isfile(config_path):
-        try:
-            with open(config_path, encoding="utf-8") as f:
-                cfg = json.load(f)
-            extraction = cfg.get("extraction", {})
-            if isinstance(extraction, dict):
-                for key in _DEFAULT_CONFIG:
-                    if key in extraction:
-                        config[key] = extraction[key]
-        except (OSError, json.JSONDecodeError, KeyError, TypeError):
-            pass
+    from .storage import _load_workspace_config
+
+    extraction = _load_workspace_config(workspace, quiet=True).get("extraction", {})  # one read for each query
+    if isinstance(extraction, dict):
+        for key in _DEFAULT_CONFIG:
+            if key in extraction:
+                config[key] = extraction[key]
     return config
 
 

@@ -72,6 +72,7 @@ from .guardrails import GuardrailContext, GuardrailPolicy
 from .index_serving import scan_forced
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
+from .query_config_scope import query_traced as _traced  # one read of mind-mem.json for each recall
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
 from .recall_supersede import edges_from_blocks, order_by_supersession, reapply_supersession, resolve_heads
 from .retrieval_graph import (
@@ -83,7 +84,6 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
 if TYPE_CHECKING:

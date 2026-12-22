@@ -15,7 +15,6 @@ Usage::
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Callable, Iterable
 from typing import Any, cast
@@ -45,7 +44,7 @@ _log = get_logger("storage")
 
 
 def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, Any]:
-    """Load ``mind-mem.json`` from *workspace*; empty dict on failure.
+    """Load ``mind-mem.json`` from *workspace*, read once for each query (:mod:`mind_mem.query_config_scope`); empty dict on failure.
 
     The empty dict is a *degrade*, and the degrade is load-bearing: with
     no config, :func:`get_block_store` builds a ``MarkdownBlockStore``
@@ -64,13 +63,13 @@ def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, 
     selection keeps the default warning; merely checking whether an inactive
     feature runs must not report a storage-backend fallback that never occurred.
     """
+    from ..query_config_scope import read_config
+
     config_path = os.path.join(os.path.abspath(workspace), "mind-mem.json")
-    if not os.path.isfile(config_path):
+    exists, raw, exc = read_config(workspace)
+    if not exists:
         return {}
-    try:
-        with open(config_path, encoding="utf-8") as fh:
-            raw: Any = json.load(fh)
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+    if exc is not None:
         if not quiet:
             _log.warning(
                 "workspace_config_unreadable",
