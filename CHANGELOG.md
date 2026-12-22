@@ -220,6 +220,13 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The pull request review runs the leak checker of the base branch whenever
+  it can read it. The step ran `git show "$BASE:<checker>" 2>/dev/null || cp
+  <checker>`, so any failed read, a base commit outside the clone among them,
+  ran the pull request's own checker. `scripts/pick_pr_review_checker.py`
+  now uses the pull request's checker only when the base commit is present
+  and holds none, and fails the job on every other failure of the read
+  (`tests/test_pick_pr_review_checker.py`).
 - The docs workflow's checks can fail. The trailing white space check piped
   `grep` into `head`, whose status passed it whatever it found;
   `scripts/check_markdown_whitespace.py` now fails on a trailing space or tab
