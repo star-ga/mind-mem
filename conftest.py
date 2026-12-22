@@ -46,6 +46,12 @@ if SRC not in sys.path:
 
 from mind_mem.init_workspace import init as init_workspace  # noqa: E402
 
+# No test of the default run reaches the network: tests/_network_guard.py.
+TESTS = os.path.join(ROOT, "tests")
+if TESTS not in sys.path:
+    sys.path.append(TESTS)
+pytest_plugins = ["_network_guard"]
+
 
 def _sqlite_has_load_extension() -> bool:
     """Some Python builds (notably the python.org macOS installer) omit the

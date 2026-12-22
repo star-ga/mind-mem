@@ -232,10 +232,8 @@ class TestLLMQueryExpander(unittest.TestCase):
         os.environ["TEST_DUMMY_KEY_QE_99"] = "test-key"
         try:
             expander = LLMQueryExpander(
-                config={
-                    "provider": "unsupported_provider",
-                    "api_key_env": "TEST_DUMMY_KEY_QE_99",
-                }
+                # Any other provider is called as OpenAI-compatible: here the call is refused locally, never sent out.
+                config={"provider": "unsupported_provider", "api_key_env": "TEST_DUMMY_KEY_QE_99", "base_url": "http://127.0.0.1:9/v1"}
             )
             result = expander.expand("test query", max_expansions=2)
             # Should fall back to NLP

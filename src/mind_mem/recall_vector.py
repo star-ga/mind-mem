@@ -1720,8 +1720,8 @@ class VectorBackend(RecallBackend):
 
         client = QdrantClient(url=url)
 
-        # Generate query embedding
-        query_emb = self.embed([query])[0]
+        # The query goes through the same provider route that index() embedded the blocks with
+        query_emb = self._embed_for_provider([query])[0]
 
         # Build filter
         query_filter = None
