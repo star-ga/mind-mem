@@ -313,4 +313,4 @@ def test_a_host_path_is_seen(text: str) -> None:
 def test_a_text_with_no_host_path_is_kept(text: str) -> None:
     assert not holds_host_path(text)
     assert public_cause(ValueError(text)) == f"ValueError: {text}"
-    assert public_cause(OSError(text)) == "OSError"
+    assert public_cause(OSError(text)) == f"OSError: {text}"

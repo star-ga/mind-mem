@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2025 | **Est. tokens:** ~5,696,227
-**Generated:** 2026-12-22 04:46 UTC
+**Files:** 2025 | **Est. tokens:** ~5,696,266
+**Generated:** 2026-12-22 04:55 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,005 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 312 | ~1,223,450 |
+| `src/mind_mem/` | 312 | ~1,223,439 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~16,583 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 964 | ~2,671,807 |
+| `tests/` | 964 | ~2,671,857 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1081,7 +1081,7 @@
 - `outcome_actors.py` (~1321 tok, large) — Outcome signals that count distinct reporters for corroboration.
 - `outcome_attribution.py` (~4497 tok, huge) — Outcome attribution — did the recalled memory actually *help*?
 - `outcome_store.py` (~4761 tok, huge) — Outcome-attribution persistence over the calibration store.
-- `path_redact.py` (~1114 tok, large) — # Copyright 2026 STARGA, Inc.
+- `path_redact.py` (~1103 tok, large) — # Copyright 2026 STARGA, Inc.
 - `payload_admission.py` (~3614 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `personas.py` (~1256 tok, large) — Persona-aware recall projection (v3.9.0 candidate).
 - `pipeline_hash.py` (~3777 tok, huge) — Hash-of-code pipeline invalidation (v3.9.0 candidate).
@@ -1691,7 +1691,7 @@
 - `test_governed_edge_scope.py` (~3361 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_governed_restore_seam.py` (~5686 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_governed_session_summary_ids.py` (~669 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_governed_signal_and_edge.py` (~9817 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_governed_signal_and_edge.py` (~9823 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_governed_summary_errors_reach_caller.py` (~2044 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_governed_write_concurrency.py` (~1971 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_governed_write_id_claim_race.py` (~1738 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1811,20 +1811,20 @@
 - `test_mcp_arch_mind_tools.py` (~2320 tok, huge) — Tests for the arch-mind MCP tool wrapper.
 - `test_mcp_audit_verify_chain.py` (~2980 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_auth_snapshot.py` (~1597 tok, huge) — Request authentication is resolved once at the observed MCP boundary."""
-- `test_mcp_compiled_truth_add_evidence.py` (~3829 tok, huge) — The one compiled-truth tool that WRITES, and the only one nothing tested.
-- `test_mcp_compiled_truth_contradictions.py` (~4713 tok, huge) — ``compiled_truth_contradictions`` — the detective half of the truth pages.
-- `test_mcp_compiled_truth_load.py` (~4697 tok, huge) — The compiled-truth read tool -- registered since v3.2.0, never tested.
+- `test_mcp_compiled_truth_add_evidence.py` (~3841 tok, huge) — The one compiled-truth tool that WRITES, and the only one nothing tested.
+- `test_mcp_compiled_truth_contradictions.py` (~4716 tok, huge) — ``compiled_truth_contradictions`` — the detective half of the truth pages.
+- `test_mcp_compiled_truth_load.py` (~4715 tok, huge) — The compiled-truth read tool -- registered since v3.2.0, never tested.
 - `test_mcp_content_lifecycle.py` (~3892 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_db_error_backstop.py` (~1717 tok, huge) — The MCP tool decorator must not let a backend DB error crash the server.
 - `test_mcp_entity_merge.py` (~4741 tok, huge) — Governed RA.4 entity equivalence controls.
 - `test_mcp_exception_text_registry.py` (~1707 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_export_corpus_boundary.py` (~923 tok, large) — MCP export must use the same configured, admitted corpus as other exports.
-- `test_mcp_failure_replies.py` (~3588 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mcp_failure_replies.py` (~3590 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_graph_hitl.py` (~1868 tok, huge) — MCP-surface tests for the HITL typed-edge flow + provenance (v4.4.0 Finding 1)
 - `test_mcp_http_gate_matches_enforcement.py` (~2775 tok, huge) — The MCP HTTP startup gate must agree with what actually enforces auth.
 - `test_mcp_integration.py` (~5530 tok, huge) — MCP transport and auth integration tests (#474).
 - `test_mcp_list_cores.py` (~3526 tok, huge) — ``list_cores`` — the read side of the ``.mmcore`` lifecycle, previously unpinned.
-- `test_mcp_list_evidence.py` (~4569 tok, huge) — ``list_evidence`` — the audit family's only *reader* of the evidence chain.
+- `test_mcp_list_evidence.py` (~4578 tok, huge) — ``list_evidence`` — the audit family's only *reader* of the evidence chain.
 - `test_mcp_namespace_direct_get.py` (~4909 tok, huge) — Namespace-selected MCP direct reads remain ACL- and admission-bound."""
 - `test_mcp_ontology_load.py` (~5046 tok, huge) — ``ontology_load`` -- the MCP door onto the OWL-lite schema layer.
 - `test_mcp_ontology_validate.py` (~4860 tok, huge) — ``ontology_validate`` — the MCP tool, as distinct from the ontology library.

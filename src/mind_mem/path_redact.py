@@ -39,9 +39,9 @@ def holds_host_path(text: str) -> bool:
 
 
 def public_cause(exc: BaseException) -> str:
-    """``Type: text`` of *exc* for a published record; the type alone for an OS error or a text that holds a host path."""
+    """``Type: text`` of *exc* for a published record; the type alone when the text holds a host path."""
     name, text = type(exc).__name__, str(exc)
-    return name if not text or isinstance(exc, OSError) or holds_host_path(text) else f"{name}: {text}"
+    return name if not text or holds_host_path(text) else f"{name}: {text}"
 
 
 def workspace_label(workspace: str) -> str:
