@@ -235,6 +235,14 @@ def test_many_quote_marks_in_the_text_alone_are_searched() -> None:
     assert redact_dsn(f'{names} "{MARK}" {names}', dsns=[dsn]) == f'{names} "***" {names}'
 
 
+def test_a_piece_that_a_text_repeats_is_examined_one_time() -> None:
+    """The DSN holds 32 marks, so the text is searched: about 500 lines run for each mark of the text (12,000 with no memory)."""
+    pytest.importorskip("psycopg")  # an accepted DSN: the secret part of each piece is computed
+    dsn = "postgres://u:" + "'" * 32 + f"{MARK}@h/d"
+    counts = [_lines_run(lambda marks=marks: redact_dsn("'" * marks, dsns=[dsn]))[1] for marks in (100, 800)]
+    assert counts[1] - counts[0] < 700 * 1000, counts
+
+
 def test_the_pool_log_keeps_every_dsn_it_was_given(caplog: pytest.LogCaptureFixture) -> None:
     """Each pool logs from its own threads, also after another pool was opened."""
     dsns = [f"postgres://u:{MARK}{n}%zz@h{n}/d" for n in (1, 2)]

@@ -253,13 +253,14 @@ def _quoted_spans(text: str, dsn: str) -> Iterator[Span]:
         return
     pieces = list(_pieces(text, marks, forms))
     accepted = bool(pieces) and _driver_accepts(dsn)
+    # Each different piece is examined one time: a long text can repeat it, and the DSN holds only so many.
+    secret = {
+        piece: set(_spans_of_piece(piece, next(f for f in forms if piece in f))) if accepted else {(0, len(piece))}
+        for piece in {piece for _start, piece in pieces}
+    }
     for start, piece in pieces:
-        if accepted:
-            form = next(f for f in forms if piece in f)
-            for first, last in _spans_of_piece(piece, form):
-                yield start + first, start + last
-        else:
-            yield start, start + len(piece)
+        for first, last in secret[piece]:
+            yield start + first, start + last
 
 
 def redact_one_dsn(dsn: str) -> str:
