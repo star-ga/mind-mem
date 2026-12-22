@@ -239,6 +239,13 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
+- `mind_mem.slh_dsa`: SLH-DSA-SHAKE-256s from FIPS 205 (key generation,
+  signing in the pure mode with a context string, verification), written in
+  plain Python with `hashlib` only, for the coming two-key signature of the
+  model manifest. It is not constant-time, and it is slow: one signature takes
+  about 3.5 s and one verification about 5 ms on one core of a 4-core machine.
+  It is checked against the published NIST ACVP vectors for that parameter set
+  (`tests/test_slh_dsa_vectors.py`, `tests/test_slh_dsa_properties.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
