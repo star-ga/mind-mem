@@ -13,7 +13,7 @@ from _erase_doors import DER, DOORS, SRC, TSK, blk, derived, make, planted, refu
 from test_erase_on_an_encrypted_store import ROOT, _derivations, _status
 from test_erase_on_an_encrypted_store import ws as sealed_ws  # noqa: F401
 
-from mind_mem import block_cas, governance_gate, storage
+from mind_mem import block_cas, governance_gate, http_transport, storage
 from mind_mem.block_store import CorpusEncodingError
 from mind_mem.derivation_closure import ERASE, ErasePlan
 from mind_mem.mcp.tools import memory_ops
@@ -51,7 +51,7 @@ def test_a_store_that_does_not_start_is_an_error_with_no_text_of_it(
     event = {"rest": "delete_memory_store_init_failed", "mcp": "mcp_delete_memory_item_failed"}[door]
     (record,) = [item.__dict__ for item in caplog.records if item.getMessage() == event]
     if door == "rest":
-        assert (record["error"], record["block_id"]) == (str(planted(ws)), SRC)
+        assert (record["error"], record["block_id"]) == (http_transport._safe_log(planted(ws)), SRC), "a long path is cut in the log"
     else:
         assert record["data"] == {"block_id": SRC, "error": str(planted(ws)), "cause": ""}
 

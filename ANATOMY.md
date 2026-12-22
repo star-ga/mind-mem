@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2171 | **Est. tokens:** ~5,908,217
-**Generated:** 2026-12-22 18:05 UTC
+**Files:** 2171 | **Est. tokens:** ~5,908,235
+**Generated:** 2026-12-22 19:33 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1107 | ~2,863,872 |
+| `tests/` | 1107 | ~2,863,890 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1693,7 +1693,7 @@
 - `test_erase_closure_filters.py` (~2187 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_closure_forms.py` (~1582 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_cost_count.py` (~1011 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_erase_door_start.py` (~1201 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_door_start.py` (~1219 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_custody.py` (~2151 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_direction.py` (~798 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_door_scope.py` (~1024 tok, large) — # Copyright 2026 STARGA, Inc.
