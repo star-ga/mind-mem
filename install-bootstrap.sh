@@ -17,6 +17,7 @@
 # `pip install mind-mem` + a working workspace in one command.
 
 set -euo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 # ───────────────────────── colors / logging ─────────────────────────
 
@@ -94,19 +95,19 @@ ok "Python $PYVER via $PYTHON"
 
 # ───────────────────────── venv (optional) ──────────────────────────
 
-PIP_CMD="$PYTHON -m pip"
+PIP_CMD="$PYTHON -P -m pip"
 VENV_DIR=""
 
 if [ "$USE_VENV" = "1" ]; then
     VENV_DIR="${MIND_MEM_VENV_DIR:-$HOME/.mind-mem/venv}"
     if [ ! -d "$VENV_DIR" ]; then
         info "Creating venv at $VENV_DIR"
-        "$PYTHON" -m venv "$VENV_DIR"
+        "$PYTHON" -P -m venv "$VENV_DIR"
     fi
     # shellcheck disable=SC1091
     . "$VENV_DIR/bin/activate"
     PYTHON="$VENV_DIR/bin/python"
-    PIP_CMD="$PYTHON -m pip"
+    PIP_CMD="$PYTHON -P -m pip"
     ok "Activated venv at $VENV_DIR"
 fi
 
@@ -136,7 +137,7 @@ fi
 # shellcheck disable=SC2086
 $PIP_CMD install $PIP_INDEX_ARGS $EXTRA_FLAGS "$PACKAGE"
 
-INSTALLED_VERSION="$($PYTHON -c 'import mind_mem, sys; print(getattr(mind_mem, "__version__", "unknown"))' 2>/dev/null || echo unknown)"
+INSTALLED_VERSION="$($PYTHON -P -c 'import mind_mem, sys; print(getattr(mind_mem, "__version__", "unknown"))' 2>/dev/null || echo unknown)"
 ok "Installed mind-mem $INSTALLED_VERSION"
 
 # ───────────────────────── workspace bootstrap ──────────────────────
@@ -147,7 +148,7 @@ if [ ! -f "$WORKSPACE/mind-mem.json" ]; then
     if command -v mind-mem-init >/dev/null 2>&1; then
         mind-mem-init "$WORKSPACE"
     else
-        "$PYTHON" -m mind_mem.init_workspace "$WORKSPACE" || warn "Skipped workspace init — module missing or failed."
+        "$PYTHON" -P -m mind_mem.init_workspace "$WORKSPACE" || warn "Skipped workspace init — module missing or failed."
     fi
     ok "Workspace initialised"
 else

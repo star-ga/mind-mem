@@ -11,12 +11,13 @@
 # mind_mem.tool_output (SQLite by default, reuses Postgres when configured); the
 # summary is deterministic (no LLM) and fail-safe (failures are never dropped).
 set -euo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 usage() { echo "usage: mm-run -- <command...>   |   mm-run --recall <handle>" >&2; }
 
 if [ "${1:-}" = "--recall" ]; then
     [ -n "${2:-}" ] || { usage; exit 64; }
-    exec python3 -c 'import sys; from mind_mem.tool_output import ToolOutputStore
+    exec python3 -P -c 'import sys; from mind_mem.tool_output import ToolOutputStore
 t=ToolOutputStore().recall_output(sys.argv[1])
 sys.stdout.write(t if t is not None else ""); sys.exit(0 if t is not None else 3)' "$2"
 fi
@@ -38,7 +39,7 @@ set -e
 wait 2>/dev/null || true
 
 # Store the full text out-of-context; print ONLY the summary + handle.
-python3 - "$CMD_STR" "$EXIT" "$TMP" <<'PY'
+python3 -P - "$CMD_STR" "$EXIT" "$TMP" <<'PY'
 import sys
 from mind_mem.tool_output import ToolOutputStore
 cmd, exit_code, path = sys.argv[1], int(sys.argv[2]), sys.argv[3]

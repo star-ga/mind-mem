@@ -2,6 +2,7 @@
 # mind-mem uninstaller — removes the mind-mem MCP server entry from client configs.
 # Run with --help for usage. Nothing is changed until the arguments parse.
 set -euo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
 info()  { echo -e "${BLUE}[mind-mem]${NC} $*"; }
@@ -85,7 +86,7 @@ remove_entry() {
   local config="$1"
   shift
   [ -f "$config" ] || return 3
-  MM_DRY_RUN="$dry_run" python3 - "$config" "$@" <<'PYEOF'
+  MM_DRY_RUN="$dry_run" python3 -P - "$config" "$@" <<'PYEOF'
 import json, os, re, shutil, sys, tempfile, time
 
 path, fmt, *keys = sys.argv[1:]
@@ -176,8 +177,8 @@ fi
 mm_cli() {
   if command -v mm &>/dev/null; then
     mm "$@"
-  elif python3 -c 'import mind_mem.mm_cli' 2>/dev/null; then
-    python3 -m mind_mem.mm_cli "$@"
+  elif python3 -P -c 'import mind_mem.mm_cli' 2>/dev/null; then
+    python3 -P -m mind_mem.mm_cli "$@"
   else
     return 127
   fi
@@ -191,7 +192,7 @@ if $all_registry || [ "${#registry[@]}" -gt 0 ]; then
   if [ "$rc" -eq 127 ]; then
     warn "mm not found; registry clients beyond the ones above were not checked"
   else
-    MM_OUT="$out" python3 - <<'PYEOF' || warn "mm uninstall-all: $out"
+    MM_OUT="$out" python3 -P - <<'PYEOF' || warn "mm uninstall-all: $out"
 import json, os
 for r in json.loads(os.environ["MM_OUT"]).get("results", []):
     for x in [r, *r.get("also", [])]:

@@ -30,6 +30,7 @@ from .block_create import (  # noqa: F401  (the mixins are re-exported for the b
     ShardedCreateMixin,
     undo_landing_on_error,
 )
+from .block_line_probe import LINE_BREAK_RE, escape_line
 from .block_lookup import _locate_block_in_text, get_by_id_in_file
 from .block_parser import get_active, parse_file
 from .block_provenance import extract_provenance
@@ -491,41 +492,32 @@ _CANONICAL_FIELD_ORDER: tuple[str, ...] = (
 _FORBIDDEN_WRITE_FIELDS: frozenset[str] = frozenset({"_id", "_source_file", "_line_number", "_raw"})
 
 
-#: A line INSIDE a field value that would be read as a block boundary.
-#: ``block_parser`` ends a block at any line starting with ``---``
-#: (:mod:`mind_mem.block_parser`, "Section separator").
+#: A ``---`` line inside a value: ``block_parser`` ends a block at any line starting with ``---``.
 _VALUE_SEPARATOR_RE = _re.compile(r"\n(-{3,})")
 
 
-def _neutralise_value(value: str) -> str:
-    """Stop a field value from breaking out of the block that contains it.
+def _neutralise_value(value: str, *, list_item: bool = False) -> str:
+    """Stop a field value from adding a field, a block or an end of block. An escape, never a refusal.
 
-    Two escapes, and the second one is a SECURITY fix, not cosmetics.
+    Step 1: each line break form that a read path splits on becomes ``\n``
+    (:data:`~mind_mem.block_line_probe.LINE_BREAK_RE`): a bare CR was a real
+    line on the way back in. Then a line that starts with ``[`` or ``---``
+    gets one leading space (no header, no block end: an end before ``Status``
+    dropped it, and an unstated status is servable). An escape only adds a
+    character: no character of a line is lost. A list item whose first line is
+    empty gets one space there: ``- `` alone is no item, so it left its list.
 
-    ``\n[`` would start a new block header mid-value — forging a block.
-    That escape has always been here.
-
-    ``\n---`` would *terminate* the block mid-value, and everything the
-    renderer emits after that point is then read as loose text outside any
-    block. ``Status`` is emitted after ``Statement`` in
-    :data:`_CANONICAL_FIELD_ORDER`, so a payload containing a ``---`` line
-    dropped its own ``Status: quarantined`` — and an **unstated status is
-    servable** (``admissibility.is_admissible_status``). Measured on the
-    live inbox door before this fix: a dropped file whose text contained a
-    ``---`` line was returned by ``recall``, with no proposal and no
-    release. Every door that writes attacker-supplied text through this
-    renderer had the same hole (inbox, agent messages, importers, the
-    5.0.1 webhook), so the fix belongs here rather than in any one door.
-
-    The escape is a single leading space, matching the ``\n[`` precedent:
-    the parser's separator rule is ``line.startswith("---")``, so an
-    indented one is not a separator. :func:`_locate_block_in_text` was
-    using a *different* rule (``line.strip() == "---"``) and is realigned
-    with the parser, so the write/delete boundary and the read boundary
-    agree — otherwise a rewrite would splice at the escaped line and leave
-    the block's real tail orphaned in the file.
+    Step 2: each later line that the parser reads as structure (a field, a
+    list item, a header, a separator, by the parser's own rule:
+    :func:`~mind_mem.block_line_probe.reads_as_structure`) gets one leading
+    space, or a backslash where a space is not enough. Plain text is left as
+    it is. An empty first line makes the field line ``Key:``, which opens a
+    list: the later lines are tested in that context.
     """
-    return _VALUE_SEPARATOR_RE.sub(r"\n \1", value.replace("\n[", "\n "))
+    if "\n" not in (value := LINE_BREAK_RE.sub("\n", value)):
+        return value or " " * list_item  # one line: nothing to escape
+    first, *rest = _VALUE_SEPARATOR_RE.sub(r"\n \1", value.replace("\n[", "\n [")).split("\n")
+    return "\n".join([first or " " * list_item, *(escape_line(line, list_item, not list_item and first == "") for line in rest)])
 
 
 def _render_block(block: dict[str, Any]) -> str:
@@ -562,7 +554,7 @@ def _render_block(block: dict[str, Any]) -> str:
         if isinstance(value, list):
             out.append(f"{key}:")
             for item in value:
-                out.append(f"- {_neutralise_value(str(item))}")
+                out.append(f"- {_neutralise_value(str(item), list_item=True)}")
         else:
             out.append(f"{key}: {_neutralise_value(str(value))}")
 

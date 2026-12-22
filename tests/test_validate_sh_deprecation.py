@@ -45,7 +45,7 @@ def test_validate_sh_emits_deprecation_warning_to_stderr(tmp_path: Path) -> None
         "[mind-mem][deprecation] validate.sh is deprecated" in result.stderr
         or "[mind-mem][deprecation] validate.sh is now a forwarder" in result.stderr
     )
-    assert "python3 -m mind_mem.validate_py" in result.stderr
+    assert "python3 -P -m mind_mem.validate_py" in result.stderr
     assert "MIND_MEM_VALIDATE_BASH=1" in result.stderr
 
 

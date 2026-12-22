@@ -19,8 +19,8 @@
 # will convert this script into a thin shim that execs the Python
 # entrypoint; until then, prefer `validate_py`.
 # ──────────────────────────────────────────────────────────────────
-
 set -uo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 # Runtime deprecation warning (v3.1.x) — surface the deprecation
 # notice on stderr at every invocation so anyone scripting this
@@ -30,7 +30,7 @@ set -uo pipefail
 if [[ "${MIND_MEM_VALIDATE_BASH:-0}" != "1" ]]; then
   cat >&2 <<'EOF'
 [mind-mem][deprecation] validate.sh is deprecated; use:
-    python3 -m mind_mem.validate_py [workspace_path]
+    python3 -P -m mind_mem.validate_py [workspace_path]
 The bash engine will be replaced by a Python forwarder in v3.2.0.
 Set MIND_MEM_VALIDATE_BASH=1 to silence this notice.
 EOF
@@ -51,7 +51,7 @@ if [[ ! -f "$WS/mind-mem.json" ]]; then
   echo "This does not appear to be an initialized mind-mem workspace."
   echo "To initialize a workspace, run:"
   echo ""
-  echo "  python3 -m mind_mem.init_workspace /path/to/your/workspace"
+  echo "  python3 -P -m mind_mem.init_workspace /path/to/your/workspace"
   echo ""
   echo "Then validate with:"
   echo ""
@@ -471,7 +471,7 @@ section "9. v2.0 CHECKS (warnings only)"
 # V2.1: Active decisions with integrity/security/memory/retrieval tags must have ConstraintSignatures
 if [[ -f "$DEC_FILE" ]]; then
   # Get IDs of active decisions with relevant tags
-  needs_sig=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -c "
+  needs_sig=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -P -c "
 import os, sys
 from mind_mem.block_parser import parse_file
 blocks = parse_file(os.environ['MIND_MEM_DECFILE'])
@@ -496,7 +496,7 @@ fi
 
 # V2.2: ConstraintSignatures have required fields
 if [[ -f "$DEC_FILE" ]]; then
-  sig_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -c "
+  sig_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -P -c "
 import os, sys
 from mind_mem.block_parser import parse_file
 blocks = parse_file(os.environ['MIND_MEM_DECFILE'])
@@ -519,7 +519,7 @@ fi
 
 # V2.3: domain and modality in valid enums, priority in 1-10
 if [[ -f "$DEC_FILE" ]]; then
-  enum_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -c "
+  enum_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -P -c "
 import os, sys
 from mind_mem.block_parser import parse_file
 blocks = parse_file(os.environ['MIND_MEM_DECFILE'])
@@ -550,7 +550,7 @@ fi
 
 # V2.4: AlignsWith field present on active tasks
 if [[ -f "$TASK_FILE" ]]; then
-  align_issues=$(MIND_MEM_WS="$WS" MIND_MEM_TASKFILE="$TASK_FILE" python3 -c "
+  align_issues=$(MIND_MEM_WS="$WS" MIND_MEM_TASKFILE="$TASK_FILE" python3 -P -c "
 import os, sys
 from mind_mem.block_parser import parse_file
 from mind_mem.enums import TaskStatus
@@ -590,7 +590,7 @@ fi
 
 # V2.6: v1.1 signature fields: axis.key, relation, enforcement present
 if [[ -f "$DEC_FILE" ]]; then
-  v11_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -c "
+  v11_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -P -c "
 import os, sys
 from mind_mem.block_parser import parse_file
 blocks = parse_file(os.environ['MIND_MEM_DECFILE'])
@@ -621,7 +621,7 @@ fi
 
 # V2.7: lifecycle.created_by present on all signatures
 if [[ -f "$DEC_FILE" ]]; then
-  lc_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -c "
+  lc_issues=$(MIND_MEM_WS="$WS" MIND_MEM_DECFILE="$DEC_FILE" python3 -P -c "
 import os, sys
 from mind_mem.block_parser import parse_file
 blocks = parse_file(os.environ['MIND_MEM_DECFILE'])

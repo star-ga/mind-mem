@@ -4,7 +4,7 @@
 #        [--cursor] [--windsurf] [--zed] [--openclaw] [--workspace PATH]
 #        [--no-install] [--installer pipx|pip] [--package SPEC]
 set -euo pipefail
-
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 MIND_MEM_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEFAULT_WORKSPACE="$HOME/.mind-mem/workspace"
 DEFAULT_PACKAGE_SPEC=""   # populated by select_package_spec()
@@ -142,11 +142,11 @@ install_package() {
       # bashisms — Windows-CI burnt that on the previous attempt).
       local pip_err
       pip_err=$(mktemp -t mind-mem-pip-err.XXXXXX) || { echo "mktemp failed" >&2; exit 1; }
-      if ! ( cd "$pip_cwd" && python3 -m pip install --user --upgrade "$spec" ) 2>"$pip_err"; then
+      if ! ( cd "$pip_cwd" && python3 -P -m pip install --user --upgrade "$spec" ) 2>"$pip_err"; then
         if grep -q "externally-managed\|EXTERNALLY-MANAGED\|PEP 668" "$pip_err"; then
           warn "pip --user blocked by PEP 668; retrying with --break-system-packages"
           rm -f "$pip_err"
-          ( cd "$pip_cwd" && python3 -m pip install --user --upgrade --break-system-packages "$spec" )
+          ( cd "$pip_cwd" && python3 -P -m pip install --user --upgrade --break-system-packages "$spec" )
         else
           cat "$pip_err" >&2
           rm -f "$pip_err"
@@ -243,13 +243,13 @@ ensure_workspace() {
     # Prefer the ``mind-mem-init`` console script so this step works
     # whether mind-mem was installed via pipx (isolated venv, not on
     # the system python's import path) or via pip --user. Fall back to
-    # ``python3 -m mind_mem.init_workspace`` only if the console
+    # ``python3 -P -m mind_mem.init_workspace`` only if the console
     # script isn't on PATH (e.g. --no-install used with a checkout
     # that hasn't been pip-installed yet — devs running directly).
     if command -v mind-mem-init &>/dev/null; then
       mind-mem-init "$ws"
     else
-      python3 -m mind_mem.init_workspace "$ws"
+      python3 -P -m mind_mem.init_workspace "$ws"
     fi
   fi
   ok "Workspace: $ws"
@@ -263,7 +263,7 @@ install_json_mcp() {
   dir=$(dirname "$config")
   mkdir -p "$dir"
 
-  python3 - "$config" "$key" "$ws" "$cmd" <<'PYEOF'
+  python3 -P - "$config" "$key" "$ws" "$cmd" <<'PYEOF'
 import json, sys, os
 
 config_path, mcp_key, workspace, command = sys.argv[1:5]
@@ -297,7 +297,7 @@ install_toml_mcp() {
 
   if grep -q '\[mcp_servers\.mind-mem\]' "$config" 2>/dev/null; then
     warn "Codex: mind-mem already configured in $config, updating..."
-    python3 - "$config" "$ws" "$cmd" <<'PYEOF'
+    python3 -P - "$config" "$ws" "$cmd" <<'PYEOF'
 import re, sys
 
 config_path, workspace, command = sys.argv[1:4]
@@ -410,7 +410,7 @@ install_zed() {
     return
   fi
   info "Zed: $config"
-  python3 - "$config" "$ws" "$cmd" <<'PYEOF'
+  python3 -P - "$config" "$ws" "$cmd" <<'PYEOF'
 import json, sys
 
 config_path, workspace, command = sys.argv[1:4]
@@ -451,7 +451,7 @@ install_openclaw() {
 
   local oc_config="$HOME/.openclaw/openclaw.json"
   if [ -f "$oc_config" ]; then
-    python3 - "$oc_config" "$ws" "$MIND_MEM_DIR" <<'PYEOF'
+    python3 -P - "$oc_config" "$ws" "$MIND_MEM_DIR" <<'PYEOF'
 import json, sys
 
 config_path, workspace, mind_mem_dir = sys.argv[1:4]
@@ -505,14 +505,14 @@ mm_cli() {
   elif command -v mm &>/dev/null; then
     mm "$@"
   else
-    python3 -m mind_mem.mm_cli "$@"
+    python3 -P -m mind_mem.mm_cli "$@"
   fi
 }
 
 registry_detected() {
   local ws="$1"
   MIND_MEM_WORKSPACE="$ws" mm_cli detect 2>/dev/null \
-    | python3 -c 'import json, sys; print(" ".join(json.load(sys.stdin).get("detected", [])))' 2>/dev/null || true
+    | python3 -P -c 'import json, sys; print(" ".join(json.load(sys.stdin).get("detected", [])))' 2>/dev/null || true
 }
 
 install_registry_client() {
@@ -521,7 +521,7 @@ install_registry_client() {
   if out=$(MIND_MEM_WORKSPACE="$ws" mm_cli install-all --agent "$name" 2>&1); then
     if printf '%s' "$out" | grep -q '"reason": "manual setup required"'; then
       warn "$name has no config file to merge into; manual steps:"
-      printf '%s' "$out" | python3 -c 'import json, sys
+      printf '%s' "$out" | python3 -P -c 'import json, sys
 for r in json.load(sys.stdin)["results"]:
     if r.get("reason") == "manual setup required":
         print(r["content"])' 2>/dev/null || true
