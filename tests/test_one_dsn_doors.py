@@ -36,6 +36,12 @@ FORMS = [
     ("unknown-scheme-query", f"x-9.y+z://h/d?password={MARK}&user=u", "x-9.y+z://h/d?password=***&user=u"),
     ("space-and-slash", f"postgres://u:a b/{MARK}@h/d", "postgres://u:***@h/d"),
     ("slash-and-space", f"postgres://u:a/b {MARK}@h/d", "postgres://u:***@h/d"),
+    # redis-py splits the user info at the last "@" before the host, so the user name can be an address.
+    ("address-as-the-user-name", f"redis://me@corp.example:{MARK}@h/0", "redis://me@corp.example:***@h/0"),
+    ("address-as-the-user-name-and-slash", f"redis://me@corp.example:a/{MARK}@h/0", "redis://me@corp.example:***@h/0"),
+    ("user-host-and-port", "postgres://u@h:5432/x@y", "postgres://u@h:5432/x@y"),
+    ("user-and-two-hosts", "postgres://u@h1:1,h2:2/x@y?application_name=a@b", "postgres://u@h1:1,h2:2/x@y?application_name=a@b"),
+    ("redis-client-key-password", f"rediss://h/0?ssl_password={MARK}&db=1", "rediss://h/0?ssl_password=***&db=1"),
     ("space-in-the-user-name", f"postgres://u v:a/{MARK}@h/d", "postgres://u v:***@h/d"),
     ("space-and-slash-with-a-query", f"postgres://u:a b/{MARK}@h/d?user=x", "postgres://u:***@h/d?user=x"),
     *[(f"password-at-{place}", _query(place, MARK), _query(place, "***")) for place in range(5)],
@@ -97,3 +103,18 @@ def test_a_configured_url_that_cannot_be_parsed_is_withheld_whole(tmp_path: Any,
     capsys.readouterr()
     shown, out = _summary(capsys, ws, dsn)
     assert (shown, MARK in out) == ("<unparseable url>", False)
+
+
+def test_the_recall_cache_logs_no_password_when_redis_cannot_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import recall_cache
+
+    url, logged = f"redis://me@corp.example:{MARK}@h/0", []
+
+    def refuse(given: str) -> None:
+        raise ValueError(f"cannot use {given}")
+
+    monkeypatch.setattr(recall_cache, "_RedisCache", refuse)
+    monkeypatch.setattr(recall_cache.importlib.util, "find_spec", lambda _name: object())
+    monkeypatch.setattr(recall_cache._log, "warning", lambda event, **fields: logged.append((event, fields)))
+    assert recall_cache.RecallCache(url).backend_label == "lru"
+    assert logged == [("redis_init_failed", {"url": "redis://me@corp.example:***@h/0", "error": "cannot use <dsn>"})]

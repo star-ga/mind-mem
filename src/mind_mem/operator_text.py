@@ -54,8 +54,9 @@ from .module_spawn import module_command
 
 MASK = "***"
 KNOWN_DSN = "<dsn>"
-#: The connection options that hold a secret: the ones libpq hides, and the two SCRAM keys, each of which stands for a password.
-SECRET_KEYS: Final = frozenset({"password", "sslpassword", "oauth_client_secret", "scram_client_key", "scram_server_key"})
+#: The connection options that hold a secret: the ones libpq hides, the two SCRAM keys, each of which stands for a password,
+#: and the password of the client key in a Redis URL.
+SECRET_KEYS: Final = frozenset({"password", "sslpassword", "ssl_password", "oauth_client_secret", "scram_client_key", "scram_server_key"})
 #: More quote marks than this in a text and in a DSN: the pieces are not searched, the text between the marks goes.
 MAX_QUOTE_MARKS: Final = 32
 _FLAGS = re.IGNORECASE | re.ASCII | re.DOTALL
@@ -68,7 +69,9 @@ _UNQUOTED = re.compile(r"(?:[^\s\\]|\\.)*", _FLAGS)
 _SCHEME_END = r"[a-z0-9+.\-]://"  # any scheme; its last character is enough, so a long word is read one time
 _USER_INFO = re.compile(rf"{_SCHEME_END}[^:@/]*:(?=([^/]*)@)", _FLAGS)
 _USER = re.compile(rf"{_SCHEME_END}[^:@/\s]*:", _FLAGS)
-_USER_OF_ONE_DSN = re.compile(rf"{_SCHEME_END}[^:@/]*:", _FLAGS)
+# In one DSN a user name can hold an "@" (an address): redis-py splits the user info at the last "@" before the host.
+_USER_INFO_OF_ONE_DSN = re.compile(rf"{_SCHEME_END}[^:/]*:(?=([^/]*)@)", _FLAGS)
+_USER_OF_ONE_DSN = re.compile(rf"{_SCHEME_END}([^:/]*):", _FLAGS)
 _NO_SPACE = re.compile(r"\S*", _FLAGS)
 _NO_QUERY = re.compile(r"[^?\s]*", _FLAGS)
 _ALL = re.compile(r".*", _FLAGS)  # the text is one DSN: a tab or a newline is a character of the password too
@@ -123,7 +126,7 @@ def _keyword_spans(text: str, key: re.Pattern[str] = _KEY) -> Iterator[Span]:
 
 
 def _user_info_spans(text: str, one_dsn: bool) -> Iterator[Span]:
-    for match in _USER_INFO.finditer(text):
+    for match in (_USER_INFO_OF_ONE_DSN if one_dsn else _USER_INFO).finditer(text):
         yield match.span(1)
     # A raw slash in the password. The text before the slash can also be a whole ``password@host`` or ``host:port``:
     # then an ``@`` of the query is not the end of a password, but one of the path is.
@@ -132,7 +135,10 @@ def _user_info_spans(text: str, one_dsn: bool) -> Iterator[Span]:
     for match in (_USER_OF_ONE_DSN if one_dsn else _USER).finditer(text):
         start = match.end()
         head = text[start : text.find("/", start)]
-        whole = "?" not in head and ("@" in head or not head.rpartition(":")[2].strip("0123456789"))
+        port = not head.rpartition(":")[2].strip("0123456789")
+        if one_dsn and "@" in match.group(1) and port:
+            continue  # ``user@host:port``: no password is there
+        whole = "?" not in head and ("@" in head or port)
         yield start, (before_query if whole else anywhere).last_at(start)
 
 
@@ -218,7 +224,8 @@ def _pieces(text: str, marks: list[int], forms: list[str]) -> Iterator[tuple[int
     """The (start, piece) of each text between two of the quote *marks* that is a part of one of *forms*."""
     for index, opening in enumerate(marks):
         start = opening + 1
-        for closing in marks[index + 1 :]:
+        for at in range(index + 1, len(marks)):  # no copy of the rest: that alone would grow with the square
+            closing = marks[at]
             if not any(text[start:closing] in form for form in forms):
                 break  # a longer piece from this mark is no part either
             if closing > start:

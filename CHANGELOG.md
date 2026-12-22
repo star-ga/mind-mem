@@ -755,7 +755,9 @@ All notable changes to MIND-Mem are documented in this file.
   text, not with its square: when a text and a DSN hold more than 32 quote marks each, all
   between the first and the last mark of the text is masked with no search. Before, the receipt kept a quoted or escaped value after its
   first space, the doctor kept the part of a value after a backslash-escaped space,
-  `mind-mem-connect` kept a password in a URL query string or a keyword DSN, its error for a
+  `mind-mem-connect` kept a password in a URL query string (`ssl_password` of a Redis URL
+  included) or a keyword DSN, and one after a user name that holds an `@`, the recall cache
+  logged its Redis URL as it was when Redis could not start, the error of `mind-mem-connect` for a
   URL that does not parse could quote the password, and the pool log printed the driver error
   as it was. The repair hints quote the path for the running platform: POSIX quoting, or
   double quotes for `cmd.exe` when the path holds a space or a character that `cmd.exe` acts

@@ -373,3 +373,16 @@ def test_a_path_with_a_percent_sign_is_typed_by_hand_on_windows(monkeypatch: pyt
     assert index_build_hint(path).partition(" (")[0].endswith("-P -m mind_mem.sqlite_index build --full --workspace <path>")
     _on(monkeypatch, "posix")
     assert command_hint("tool", path) == f"tool '{path}'"
+
+
+def test_the_search_copies_no_rest_of_the_quote_marks() -> None:
+    """A copy of the marks after each mark grows with the square, and a count of lines does not see it."""
+    from mind_mem import operator_text
+
+    class Marks(list[int]):
+        def __getitem__(self, at):  # type: ignore[no-untyped-def,override]
+            assert not isinstance(at, slice), "a copy of the marks"
+            return super().__getitem__(at)
+
+    text = "'a'b'"
+    assert list(operator_text._pieces(text, Marks([0, 2, 4]), ["a'b"])) == [(1, "a"), (1, "a'b"), (3, "b")]

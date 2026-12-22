@@ -54,6 +54,7 @@ from collections import OrderedDict
 from typing import Any
 
 from .observability import get_logger, metrics
+from .operator_text import redact_dsn, redact_one_dsn
 from .recall_attestation import INDEX_ANCHOR_UNRESOLVED
 
 _log = get_logger("recall_cache")
@@ -520,8 +521,7 @@ class RecallCache:
                 self._redis = _RedisCache(redis_url)
                 self._backend_label = "redis"
             except Exception as exc:
-                _log.warning("redis_init_failed", url=redis_url, error=str(exc))
-                self._redis = None
+                _log.warning("redis_init_failed", url=redact_one_dsn(redis_url), error=redact_dsn(str(exc), dsns=[redis_url]))
 
     @property
     def backend_label(self) -> str:
