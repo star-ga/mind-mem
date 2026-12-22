@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2019 | **Est. tokens:** ~5,684,092
-**Generated:** 2026-12-22 01:24 UTC
+**Files:** 2019 | **Est. tokens:** ~5,684,605
+**Generated:** 2026-12-22 01:40 UTC
 
 ## Token Budget Guide
 
@@ -78,7 +78,7 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~20,001 |
+| `skills/mind-mem/references/` | 6 | ~20,005 |
 | `src/` | 1 | ~280 |
 | `src/mind_mem/` | 312 | ~1,223,176 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
@@ -87,7 +87,7 @@
 | `src/mind_mem/importers/` | 10 | ~34,486 |
 | `src/mind_mem/mcp/` | 3 | ~8,258 |
 | `src/mind_mem/mcp/infra/` | 9 | ~22,047 |
-| `src/mind_mem/mcp/tools/` | 28 | ~111,560 |
+| `src/mind_mem/mcp/tools/` | 28 | ~111,613 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,067 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
 | `src/mind_mem/storage/` | 2 | ~11,732 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 960 | ~2,661,741 |
+| `tests/` | 960 | ~2,662,197 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -769,7 +769,7 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~14334 tok, huge) — `mm` command reference
+- `cli.md` (~14338 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
@@ -1028,7 +1028,7 @@
 - `core.py` (~3203 tok, huge) — Context-core MCP tools — ``.mmcore`` bundle lifecycle.
 - `encryption.py` (~2670 tok, huge) — At-rest encryption MCP tools — ``encrypt_file`` / ``decrypt_file``.
 - `frames.py` (~2195 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `governance.py` (~17659 tok, huge) — Governance MCP tools — propose / apply / rollback / scan / contradictions / memory_evolution.
+- `governance.py` (~17712 tok, huge) — Governance MCP tools — propose / apply / rollback / scan / contradictions / memory_evolution.
 - `graph.py` (~10073 tok, huge) — Knowledge-graph + causal-graph MCP tools.
 - `guardrails.py` (~1988 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_helpers.py` (~1919 tok, huge) — Shared tool-internal helpers — workspace paths + lazy-init singletons.
@@ -1510,7 +1510,7 @@
 - `test_causal_graph.py` (~1566 tok, huge) — Tests for mind-mem temporal causal graph (causal_graph.py)."""
 - `test_causal_lm_import.py` (~596 tok, large)
 - `test_causal_lm_loader.py` (~622 tok, large)
-- `test_chain_recover_reason_screened.py` (~2476 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_chain_recover_reason_screened.py` (~2721 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_chain_transaction_capability.py` (~1204 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_chain_truncation.py` (~5069 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_change_stream_backpressure.py` (~956 tok, large) — The change stream's backpressure counters, and the drain that gives
@@ -2058,7 +2058,7 @@
 - `test_recompaction_bench.py` (~7347 tok, huge) — Tests for bench/recompaction_bench.py — the recompaction scalar metric.
 - `test_recompaction.py` (~1962 tok, huge) — Tests for recompaction.py — iterative re-compression to a fixed point.
 - `test_record_integrity_survey.py` (~1883 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_reject_reason_screened.py` (~1707 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_reject_reason_screened.py` (~1918 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_release_alerts_gate.py` (~6566 tok, huge) — Tests for the code-scanning alerts release gate.
 - `test_release_archive.py` (~295 tok, medium) — Non-dataset examples for exact prompt/answer reuse."""
 - `test_release_inputs.py` (~571 tok, large) — Synthetic coverage for download-only dataset reconstruction."""
