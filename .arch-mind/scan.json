@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 140,
-    "longest_path": 6,
+    "intra_package_edges": 132,
+    "longest_path": 5,
     "max_mcp_tool_overlap": 2,
-    "module_count": 519,
-    "pure_modules": 367,
-    "redundancy_body_tokens": 508236,
+    "module_count": 515,
+    "pure_modules": 363,
+    "redundancy_body_tokens": 507237,
     "redundancy_duplicate_functions": 59,
     "redundancy_duplicate_groups": 24,
     "redundancy_excess": 33,
-    "redundancy_functions_analysed": 3823,
+    "redundancy_functions_analysed": 3802,
     "redundancy_redundant_tokens": 1696,
-    "sum_abs_symbol_diffs": 2131412,
-    "sum_decision_points": 29552,
+    "sum_abs_symbol_diffs": 2102948,
+    "sum_decision_points": 29468,
     "sum_evidence_calls": 301,
     "sum_protected_decls": 9,
-    "sum_symbols": 4219,
-    "total_edges": 140,
-    "total_mcp_tools": 43
+    "sum_symbols": 4196,
+    "total_edges": 132,
+    "total_mcp_tools": 41
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 508236,
-    "functions_analysed": 3823,
+    "body_tokens_total": 507237,
+    "functions_analysed": 3802,
     "groups": [
       {
         "copies": 5,
@@ -445,12 +445,12 @@
         "copies": 2,
         "functions": [
           {
-            "line": 56,
+            "line": 55,
             "name": "_passphrase",
             "path": "src/mind_mem/block_store_encrypted.py"
           },
           {
-            "line": 104,
+            "line": 103,
             "name": "_encryption_passphrase",
             "path": "src/mind_mem/mcp/tools/encryption.py"
           }
@@ -549,7 +549,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1531,
+      "python": 1509,
       "rust": 0,
       "typescript": 17
     },

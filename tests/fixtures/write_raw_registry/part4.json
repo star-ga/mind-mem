@@ -14,6 +14,11 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/acl_file.py::_open_regular::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "read-only opener of the namespace ACL file: it refuses a pipe, socket or device and writes nothing"
+ },
  "src/mind_mem/acl_file.py::_write_temp::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
