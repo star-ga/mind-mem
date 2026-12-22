@@ -122,6 +122,11 @@ All notable changes to MIND-Mem are documented in this file.
 - The block parser reads a `Key: value` line with patterns that try one split
   between the white space and the value, not every split. The parsed values are
   the same (`tests/test_block_parser_value_space.py`).
+- A named pipe, a socket or a device at `mind-mem-acl.json`, or behind a link
+  there, is an invalid ACL file at once. The loader waited for a writer on a
+  pipe, so a server start did not end. A second multi-agent init of a
+  workspace whose root is read-only passes when the ACL file exists, and
+  writes nothing (`tests/test_acl_file_special_entries.py`).
 - A child interpreter that mind-mem starts to run a module (the auto-update
   refresh worker, both pip upgrade commands, the validator and the
   intelligence scan of a governed apply, each scheduled job) now runs as
