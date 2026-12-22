@@ -136,6 +136,7 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         (f"?password='{MARK} ?password={MARK} b' y", "?password=*** y"),
         (f"?pass%77ord=password=&{MARK} y", "?pass%77ord=*** y"),
         ("x postgres://u:p@h/d?password=&a=b y", "x postgres://u:***@h/d?password=*** y"),
+        (f"postgres://h/d refused (password={MARK} sslmode=off)", "postgres://h/d refused (password=*** sslmode=off)"),
         ("a ?p%61ssword=password= abc z", "a ?p%61ssword=*** *** z"),
     ],
     ids=[
@@ -147,6 +148,7 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         "key-in-a-quoted-query-value",
         "values-that-touch",
         "empty-query-value",
+        "url-first-in-an-error",
         "one-space-between-two-values",
     ],
 )
