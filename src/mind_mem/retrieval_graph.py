@@ -21,8 +21,9 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
-from .lineage_kinds import untyped_edge_filter
+from .lineage_kinds import prune_co_retrieval
 from .observability import get_logger
+from .path_redact import public_cause
 from .scoring_instant import resolve_scoring_instant
 
 _log = get_logger("retrieval_graph")
@@ -243,7 +244,7 @@ def log_retrieval(
         if _retention_counter % 100 == 0:
             try:
                 conn.execute("DELETE FROM retrieval_log WHERE timestamp < datetime('now', '-30 days')")
-                conn.execute("DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')" + untyped_edge_filter(conn))  # nosec B608 — the suffix is one constant clause or empty
+                prune_co_retrieval(conn)
                 _log.debug("retention_cleanup", counter=_retention_counter)
             except Exception as cleanup_exc:
                 _log.debug("retention_cleanup_failed", error=str(cleanup_exc))
@@ -802,9 +803,8 @@ def retrieval_diagnostics(
             feedback_quality["avg"] = {k: round(v / credit_hits, 4) for k, v in credit_sums.items()}
             feedback_quality["latest_per_block"] = latest_per_block
 
-        # Group I item 2: recall-sufficiency score summary, additive key.
-        # `queries_scored: 0` (and nothing else) when no logged query
-        # carried the score — flag-off diagnostics stay a structural no-op.
+        # Group I item 2: recall-sufficiency score summary, additive key. `queries_scored: 0` (and nothing else) when
+        # no logged query carried the score — flag-off diagnostics stay a structural no-op.
         from ._recall_constants import SUFFICIENCY_STARVED_THRESHOLD
 
         recall_sufficiency_summary: dict[str, Any] = {"queries_scored": len(suff_scores)}
@@ -839,7 +839,7 @@ def retrieval_diagnostics(
 
     except Exception as exc:
         _log.debug("retrieval_diagnostics_failed", error=str(exc))
-        return {"error": str(exc), "queries_analyzed": 0}
+        return {"error": public_cause(exc), "queries_analyzed": 0}
     finally:
         if conn:
             try:

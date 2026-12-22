@@ -40,6 +40,7 @@ from types import CodeType
 from typing import Any, Final
 
 from .admission import GovernanceBypassError
+from .file_share import read_text
 from .observability import get_logger
 from .sqlite_uri import read_only_uri
 
@@ -197,8 +198,7 @@ def current_derivation() -> tuple[str, ...]:
 def closure_ceiling(workspace: str) -> int:
     """The configured closure ceiling. A missing or malformed setting is the default, never unlimited."""
     try:
-        with open(os.path.join(workspace, "mind-mem.json"), encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(os.path.join(workspace, "mind-mem.json")))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return DEFAULT_CEILING
     section = config.get(CONFIG_SECTION) if isinstance(config, dict) else None

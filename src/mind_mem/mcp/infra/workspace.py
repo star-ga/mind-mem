@@ -24,6 +24,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from mind_mem.observability import get_logger
+from mind_mem.path_redact import config_value
 
 _log = get_logger("mcp_server")
 
@@ -246,7 +247,9 @@ def _store_failure(backend: str, problem: str, detail: object) -> str:
     _log.warning("workspace_store_check_failed", backend=backend, problem=problem, detail=str(detail))
     return json.dumps(
         {
-            "error": (f"Workspace block store ({backend!r}) {problem}; see the server log. Check block_store config in mind-mem.json."),
+            "error": (
+                f"Workspace block store ({config_value(backend)!r}) {problem}; see the server log. Check block_store in mind-mem.json."
+            ),
         }
     )
 

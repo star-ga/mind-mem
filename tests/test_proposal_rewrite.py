@@ -244,7 +244,7 @@ def _rewrites_a_proposal_file(func: ast.AST) -> bool:
         ]
         on_os = isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name) and call.func.value.id == "os"
         writes = callee == "open" and any(isinstance(m, str) and set(m) & set("wax+") for m in modes)
-        if writes or (on_os and callee in ("replace", "rename")):
+        if writes or callee == "replace_file" or (on_os and callee in ("replace", "rename")):
             return True
     return False
 
@@ -268,6 +268,8 @@ def test_no_function_but_the_sink_writes_a_proposal_file() -> None:
     sink = {("proposal_sink.py", "stage_proposal_block"), ("proposal_sink.py", "write_proposal_status")}
     assert found - set(NOT_A_PROPOSAL_FILE) <= sink, f"change a proposal file only through proposal_sink: {sorted(found - sink)}"
     assert sink <= found, "positive control: the guard sees the sink's own writers"
+    planted = ast.parse("def door(tmp, proposal_path):\n    replace_file(tmp, proposal_path)\n").body[0]
+    assert _rewrites_a_proposal_file(planted), "positive control: the shared replace counts as a write"
     assert set(NOT_A_PROPOSAL_FILE) <= found, "a NOT_A_PROPOSAL_FILE entry the guard no longer finds is stale"
 
 

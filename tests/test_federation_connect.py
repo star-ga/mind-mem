@@ -17,6 +17,7 @@ import json
 import os
 import stat
 import sys
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -151,6 +152,42 @@ class TestRedaction:
         plain = "postgresql://u1.internal:5432/mindmem"
 
         assert redact_url(plain) == plain
+
+    @pytest.mark.parametrize(
+        ("flag", "key", "url"),
+        [
+            ("--dsn", "dsn", "postgresql://mind@u1.internal:5432/mindmem?sslmode=off&password={}"),
+            ("--dsn", "dsn", "postgresql://mind@u1.internal/mindmem?pass%77ord={}"),
+            ("--dsn", "dsn", "postgresql://mind@u1.internal/mindmem?sslpassword={}"),
+            ("--dsn", "dsn", "postgresql://mind:a@{}@u1.internal/mindmem"),
+            ("--dsn", "dsn", "postgresql://mind:a#{}@u1.internal/mindmem"),
+            ("--redis-url", "redis_url", "redis://u1.internal:6379/0?db=1&password={}"),
+            ("--redis-url", "redis_url", "rediss://:{}@u1.internal:6379/0"),
+        ],
+    )
+    def test_the_printed_summary_holds_no_secret(self, tmp_path, capsys, flag: str, key: str, url: str) -> None:
+        """Through the command: the config file gets the URL as given, the terminal gets it masked."""
+        assert main(["--workspace", str(tmp_path), flag, url.format(PASSWORD)]) == 0
+        assert PASSWORD in (tmp_path / "mind-mem.json").read_text(encoding="utf-8")  # control: the secret was given
+        out = capsys.readouterr().out
+        assert PASSWORD not in out
+        shown = json.loads(out)[key]
+        assert "***" in shown and "u1.internal" in shown, shown
+
+    def test_a_keyword_dsn_of_an_existing_config_is_masked(self, tmp_path, capsys) -> None:
+        config = {"block_store": {"backend": "postgres", "dsn": f"host=u1.internal password={PASSWORD}"}}
+        (tmp_path / "mind-mem.json").write_text(json.dumps(config), encoding="utf-8")
+        assert main(["--workspace", str(tmp_path), "--redis-url", "redis://u1.internal/0"]) == 0
+        assert json.loads(capsys.readouterr().out)["dsn"] == "host=u1.internal password=***"
+
+    def test_the_error_for_a_url_that_does_not_parse_holds_no_secret(self, tmp_path, capsys) -> None:
+        """The URL parser quotes the user info in its error text."""
+        url = f"postgresql://u:{PASSWORD}@h\u2100/d"
+        with pytest.raises(ValueError, match=PASSWORD):  # control
+            urlsplit(url)
+        assert main(["--workspace", str(tmp_path), "--dsn", url]) == 2
+        out = capsys.readouterr()
+        assert "not a parseable URL" in out.out and PASSWORD not in out.out + out.err
 
     def test_an_empty_url_stays_empty(self) -> None:
         assert redact_url("") == ""

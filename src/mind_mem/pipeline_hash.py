@@ -41,6 +41,7 @@ from typing import Any, Literal, overload
 
 from . import __version__ as _pkg_version
 from .enums import IngestTier
+from .file_share import read_text
 from .preimage import checked_join
 from .storage.corpus_files import pass_refusal
 
@@ -156,8 +157,7 @@ def _load_workspace_config(workspace: str) -> dict[str, Any]:
     if not os.path.isfile(config_path):
         return {}
     try:
-        with open(config_path, encoding="utf-8") as fh:
-            raw: dict[str, Any] = json.load(fh)
+        raw: dict[str, Any] = json.loads(read_text(config_path))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return {}
     return raw if isinstance(raw, dict) else {}

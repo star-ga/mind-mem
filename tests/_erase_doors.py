@@ -17,6 +17,16 @@ SRC, DER, TSK = "D-20260101-001", "D-20260101-002", "T-20260101-003"
 LATE = "D-20260101-004"
 #: A text shaped like an API key, and the text of a planted error: neither may reach a reply.
 CANARY = "sk-live-" + "4f9b7c21d0e84a6f93b5"
+#: The ``error`` of an error that no door expects, at each door, and the ``message`` that the MCP door adds.
+INTERNAL = {"rest": "internal block store error", "mcp": "delete_failed"}
+#: The ``error`` of a refusal of the gate at each door.
+REFUSED = {"rest": "delete refused by governance", "mcp": "governance_refused"}
+FAILED = "Delete failed on the markdown corpus; read the block again before a retry. The server log holds the cause"
+#: The ``message`` of the MCP door for a refusal of the gate.
+ADVICE = (
+    "Governance refused the delete. Usual cause: mind-mem.json or its binding changed. Review mind-mem.json, then run "
+    "`mm bind` (`mm bind --rebind` after an intended change). The server log holds the cause"
+)
 CLEAR = {"confirm": "yes-i-really-want-to-clear", "rationale": "the operator clears this workspace"}
 
 
@@ -59,6 +69,11 @@ def corpus_bytes(root: str) -> dict[str, bytes]:
     return {str(p.relative_to(root)): p.read_bytes() for d in ("decisions", "tasks", "intelligence") for p in Path(root, d).rglob("*.md")}
 
 
+def files_of(root: str) -> dict[str, bytes]:
+    """Every corpus file, those of the namespaces too, as bytes."""
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in Path(root).rglob("*.md") if p.is_file()}
+
+
 def chain_rows(root: str) -> int:
     path = Path(root, "memory", "evidence_chain.jsonl")
     return len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
@@ -79,6 +94,11 @@ def rest(root: str, block_id: str = SRC) -> tuple[int, dict[str, Any]]:
 DOORS = {"mcp": mcp, "rest": rest}
 
 
+def internal(door: str) -> dict[str, Any]:
+    """The words of *door* for an error that it does not expect."""
+    return {"error": INTERNAL[door], **({"message": FAILED} if door == "mcp" else {})}
+
+
 def refuse_write(monkeypatch: pytest.MonkeyPatch, root: str, *ids: str, times: int = 99) -> None:
     """Each tombstone write of *ids* raises an OS error whose text holds a server path and a secret, *times* times."""
     from mind_mem import block_cas
@@ -96,6 +116,15 @@ def refuse_write(monkeypatch: pytest.MonkeyPatch, root: str, *ids: str, times: i
 
 def planted(root: str) -> OSError:
     return PermissionError(13, f"Permission denied by policy {CANARY}", str(Path(root, "decisions", "DECISIONS.md")))
+
+
+def logged(error: BaseException, root: str) -> str:
+    """*error* as a log line of a delete door may hold it: no secret, and no folder of the server."""
+    from mind_mem.path_redact import redacted_cause
+
+    text = redacted_cause(error, root)
+    assert type(error).__name__ in text and CANARY not in text and root not in text
+    return text
 
 
 def assert_no_leak(root: str, body: dict[str, Any]) -> None:

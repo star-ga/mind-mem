@@ -76,7 +76,7 @@ def test_admin_edges_above_the_ceiling_refuse_the_erase_and_name_the_count(with_
     assert '"ok": true' in _mcp_edge(with_x, X)
     rows = len(_chain(with_x))
     reply = _mcp_erase(with_x)
-    assert reply.get("error") == "Delete refused by governance.", reply
+    assert reply.get("error") == "governance_refused", reply
     assert f"{len(DERIVED) + 1} derived blocks exceed the configured ceiling of {len(DERIVED)}" in reply["detail"], reply
     assert len(_chain(with_x)) == rows and _status(with_x, S) == "active" and _status(with_x, X) == "active"
 
@@ -86,6 +86,6 @@ def test_an_admin_edge_from_a_copy_that_cannot_be_tombstoned_refuses_and_names_i
     assert '"ok": true' in _mcp_edge(ws, LEGACY)
     rows = len(_chain(ws))
     reply = _mcp_erase(ws)
-    assert reply.get("error") == "Delete refused by governance.", reply
+    assert reply.get("error") == "governance_refused", reply
     assert f"{LEGACY} in shared is outside the canonical file" in reply["detail"], reply
     assert len(_chain(ws)) == rows and _status(ws, S) == "active"

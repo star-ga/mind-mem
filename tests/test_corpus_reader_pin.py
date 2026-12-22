@@ -37,6 +37,7 @@ ROWS = CLASS_N | frozenset(COMPUTED_IMPORTS)
 #: Each ``type(e)(...)`` / ``e.__class__(...)`` call of today, with the class it builds. A new one fails until it has a row.
 REFLECTIVE = {
     ("init_workspace.py", "_validate_config", "type(default)"): "the int or float type of a config default",
+    ("mcp/infra/raised_errors.py", "_guarded", "type(error)"): "the error type of the MCP library, raised again with a public text",
 }
 
 

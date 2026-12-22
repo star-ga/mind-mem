@@ -6,6 +6,190 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- The reason of a rollback and of a rejection passes the workspace's
+  `v4.redaction` policy before any state change. `apply_engine.rollback` (and
+  `rollback_proposal` over MCP, REST, gRPC and `staged_change`) wrote the
+  operator's reason into `APPLY_RECEIPT.md` and the proposal file as given, and
+  `reject_proposal` (and `mm review --reject`) wrote it into the proposal file
+  as given, so a credential pasted into a reason was stored in clear under an
+  active policy. Now `flag` stores the reason as written with one audit entry,
+  `redact` stores `[REDACTED:<detector>]` in each file, and `reject`, a
+  malformed policy or a configured detector that fails refuse the rollback or
+  the rejection with nothing changed, with the reply keys of `propose_update`
+  (`redaction_refused`, `compliance_config_invalid`,
+  `compliance_detector_failed`). The workspace's detector subset and plugins
+  decide. A rollback runs the screen after its read-only refusal checks, so a
+  refused snapshot leaves no audit entry. `reject_proposal` reports
+  `reason_preserved` only when the stored text is the supplied text, with no
+  redaction and no escaped line, and its refusal carries `_schema_version`. Text that
+  crash recovery writes is not screened. With the policy off (the default) the
+  reason is stored as written. A ledger that does not take the audit entry of the
+  screen refuses with `redaction_refused` too, with nothing changed; the error
+  left the door before (`tests/test_rollback_reason_screened.py`,
+  `tests/test_reject_reason_screened.py`, `tests/test_reason_screen_adapters.py`,
+  `tests/test_reason_door_registry.py`, `tests/test_reason_program_text.py`).
+- A multi-line reason whose later lines start with `-` (a PEM armour line, a
+  list item) no longer makes the proposal status write refuse after a rollback
+  restored its records, under `off` and `flag`: the reason sanitizer escapes
+  each such line with the block reader's own continuation rule
+  (`tests/test_reason_multiline.py`).
+- The reason of `mm chain recover --reason` (and of
+  `EvidenceChain.recover_by_reanchor`) and the reason of a model revert
+  (`WeightRegistry.revert`, `model_gate.revert_weights`) pass the `v4.redaction`
+  policy before any state change. The recovery wrote the reason into the anchor
+  record of the new evidence segment as given, and the revert wrote it as the
+  `detail` of a promotion-ledger event as given. The recovery takes the policy of
+  its workspace (with no workspace named, the folder that holds `memory/`; for a
+  store in another folder, the folder above it if that holds a `mind-mem.json`,
+  else its own folder; `mm chain recover --store` with no workspace argument
+  follows the same rule, not the current folder) and
+  screens after its read-only checks, before the archive is made. The promotion
+  ledger (`model_promotions.json` beside the gate registry, in `~/.mind-mem` by
+  default) is no workspace file, so the `mind-mem.json` of the folder that holds
+  it decides (`~/.mind-mem/mind-mem.json` by default, else the ambient config),
+  and the audit entry goes to that folder. `flag` stores the reason as written
+  with one audit entry, `redact` stores `[REDACTED:<detector>]`, and `reject`, a
+  malformed policy or a configured detector that fails refuse with nothing
+  changed. With the policy off (the default) the reason is stored as written
+  (`tests/test_chain_recover_reason_screened.py`,
+  `tests/test_model_revert_reason_screened.py`).
+- `delete_memory_item` (MCP) gives a failed delete a fixed key and message, and the
+  facts of the erase beside them. A refusal of the governance gate answers
+  `{"error": "governance_refused", "message": ...}` with the command that repairs the
+  usual cause (`mm bind`), and `detail` names what refused. An error that the door does
+  not expect (no store, a damaged binding file, a failed removal) answers `{"error":
+  "delete_failed", "message": ...}`, and the message names the Markdown corpus or the
+  block store. Both hold `other_copies`, or `verified: false` when there was no plan of
+  the erase. A partial erase, a record that changed after the read, a file that is not
+  UTF-8 and a block that is not found have their own replies, and a missing corpus file
+  is named from the workspace root. The tool returned the exception text
+  (`Delete failed: <text>`), which can name a server path or a stored value. The local
+  log of every delete door (MCP, `DELETE /memories/{id}`, `POST /clear`) now holds the
+  cause and the errors behind it, with each secret-shaped value replaced and the paths of
+  the workspace relative to it (`tests/test_mcp_delete_reply_table.py`,
+  `tests/test_delete_failure_reply.py`). A failing detector plugin through
+  `mm chain recover --reason` and through `WeightRegistry.revert` /
+  `revert_weights` refuses with `compliance_detector_failed` and leaves the
+  files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
+  `tests/test_model_revert_reason_screened.py`).
+- No MCP tool answers a failure with a server path. The four graph doors
+  (`graph_add_edge`, `approve_edge`, `approve_entity_merge`,
+  `reverse_entity_merge`) returned the text of a refusal of the governance gate,
+  which names the workspace. They now answer with the `governance_refused` key and
+  the message of the delete tool. The broad handlers of the other tools
+  (`verify_chain`, `list_evidence`, the anchor, calibration, truth-page, core,
+  compaction, health and staleness tools, `dream_cycle`, `chat_with_memory`,
+  `traverse_graph`, `sign_model_tool` and others) name what failed and the error
+  type; the local log holds the cause. `encrypt_file`, `decrypt_file` and the
+  vector state of `memory_health` keep an error text that holds no host path and
+  no secret-shaped value. The `ledger_error` of `recall`, `prefetch`,
+  `recall_with_axis` and `chat_with_memory` and the `errors` of a dream cycle
+  follow the same rule, and a feature that is off for a broken config names that
+  file, not its folder. One middleware at the edge of the server covers every
+  tool and resource. An error that leaves a tool: an OS error, a refusal of the
+  gate and any text with a host path or a secret-shaped value get a fixed text,
+  and a refused argument is still named. The text that Python writes for a value
+  that is no number is withheld as well, because it repeats the value. A returned reply: in its diagnostic
+  values (`error`, `message`, `log`, `stderr` and the other keys of
+  `reply_edge.DIAGNOSTIC_KEYS`) the workspace reads `<workspace>`, and the
+  package, interpreter, home and temp folders of the server read `<server>`, and
+  so do the folder of the arch tool (`ARCH_MIND_BIN`, or `arch-mind` on `PATH`)
+  and the folder above it; a path that the caller passed comes back in the
+  caller's spelling, up to 64 paths of a call. This covers the
+  printed log of `approve_apply` and `rollback_proposal` and the `stderr` of the
+  arch tools. A check or a benchmark below a tool gives its error by the same
+  rule: `governance_health_bench` showed the path of a corpus file that it could
+  not read in `contradiction_detection.error`. `index_stats` names the workspace
+  of the kind index by its folder name, not its path, and so do
+  `mind_mem_verify` and `governance_health_bench` in `workspace`. Recall results,
+  block text and exports are not changed
+  (`tests/test_delete_failure_reply.py`, `tests/test_mcp_failure_replies.py`,
+  `tests/test_mcp_reply_edge.py`, which calls every registered tool and resource
+  in seven workspace states, `tests/test_published_error_text.py`,
+  `tests/test_mcp_exception_text_registry.py`, which lists each remaining use of
+  an exception's text in the tools and in every module below them).
+- No MCP reply shows a value of `mind-mem.json` that is no plain name (letters,
+  digits, `_` and `-`, at most 40 characters) or that has the shape of a secret.
+  A key or a DSN in the wrong field came back in an error: an unknown
+  `block_store.backend` in the reply of about 55 tools, `governance_mode` in the
+  log of `approve_apply`, `recall.vector_weight` and `recall.rrf_k` in
+  `config_warnings`, the redaction, provenance and vocabulary settings in a
+  refusal, `recall.model` in the codebook of `index_stats`, and the folders of
+  `v4.world_staleness.roots` in `scan`. A refusal of the store now names the
+  field in `field`, and where a reply shows a value of the config it reads
+  `<value not shown>`. A root of the staleness
+  check is named by its folder, and a root that is not there is only counted.
+  `pipeline_status` follows the rule for `inputs.backend` and `inputs.model`, so
+  a model name with a `:`, a `.` or a `/` is not shown there
+  (`tests/test_config_value_replies.py`, which sets each field that
+  `docs/configuration.md` documents to a key and to a DSN and calls every tool).
+- `recall` names the cause when its attestation cannot be made. It answered
+  `ledger_error: "KeyError: 'config_hash'"`, the error of the next step
+  (`tests/test_published_error_text.py`).
+- A reason that passed the redaction screen and was then not stored leaves a
+  second audit entry that says so. The entry of a `flag` or `redact` pass is
+  written before the state change; when the recovery, the rollback, the rejection
+  or the model revert failed after it, that entry read as a done act. For a
+  rollback this covers every step up to its end, the checks after the undo and
+  the write of the receipt too; when the receipt or the proposal file already
+  holds the text, there is no second entry (`tests/test_late_refusal_recorded.py`).
+- On Windows a write of the store no longer fails because another process reads
+  the file, and a read no longer fails because another process replaces it.
+  Windows refuses `os.replace` while any handle is open on the target
+  (`PermissionError: [WinError 5]`), and refuses an open while the replace
+  holds the file; the corpus readers take no lock, so a delete or a write that
+  held its file lock was refused. A refused read was reported as something
+  else: a chain seal as absent, `memory/intel-state.json` as the defaults
+  (`governance_mode: detect_only`), an encrypted corpus as not encrypted.
+  `mind_mem.file_share` now waits, with a bound (5 s for a replace, 1 s for an
+  open), at each write and read of the corpus files, the write-id map, the
+  proposal status, the two chain seals, `intel-state.json` and the evidence
+  store that a recovery replaces; a refusal that
+  does not end is raised, and a chain seal that cannot be read fails its check
+  instead of counting as absent. The encrypted store no longer takes a corpus file
+  whose open stays refused for a plaintext one: the write of a new file is refused,
+  where it could land in plaintext beside sealed files. Measured on Windows with
+  three readers in a loop: 1693 of 1977 writes were refused before, none after;
+  `test_each_write_lands_while_three_readers_loop` in
+  `tests/test_file_share_reads.py` is a short form of that run. POSIX behaves as
+  before (`tests/test_file_share.py`).
+- The same wait now covers the state files outside the corpus that are replaced
+  while a reader without a lock may hold them open: the config, its binding, the
+  usage ledger, the model registry and the promotion ledger, the extraction
+  feedback, the category pages, the vector metadata, the write-ahead entries, the
+  sealed apply journal, the ingest checkpoint, the encryption salt, the harvest
+  cursor, the noise profile, the update state, vault notes and client configs. On
+  Windows a refused read of the usage ledger or of the model registry counted as
+  an empty file, and the next write replaced the history. A feedback file whose
+  open stays refused is no longer moved away as corrupt or overwritten: its
+  history is joined at the next save. Every reader of `mind-mem.json` uses this
+  wait, and a ranked recall whose config stays unreadable writes one log line per
+  file, not one per call (`tests/test_config_read_door.py`, `tests/test_file_share_reads.py`,
+  `tests/test_file_share_state_files.py`, which also lists each other replace
+  with its reason).
+- On Windows the lock of a process that exited is broken even while another
+  process (a parent, a monitor, a security agent) still holds a handle to it.
+  The stale check read "the pid opens" as "the owner runs", so after a crashed
+  apply every later apply, rollback and `mm wal-replay` of the workspace ended
+  in a lock timeout (`tests/test_filelock_exited_owner.py`).
+- `rollback_proposal` takes the refusal key of the reason screen from a returned
+  value (`apply_engine.rollback_outcome` returns the outcome and the key), never
+  from the words the engine prints (`tests/test_rollback_refusal_returned.py`).
+- `lineage_kinds` builds no SQL from a value: every statement is a fixed
+  literal, and the neighbour query of each of the two tables comes from a
+  fixed allow-list (`tests/test_lineage_kinds.py`). The retention prune of
+  `co_retrieval` is a fixed literal too (`tests/test_untyped_edge_filter.py`).
+- The new-id probe of an apply (`apply_create.taken_new_ids`) no longer skips
+  an op in silence. It catches only `BlockTextError`, the one error type that
+  `parse_blocks` now raises for a text that is no block text (it gave
+  `AttributeError` or `RuntimeError`), logs
+  `taken_new_ids_unparsed` with the op name, its index and the error type
+  (never the block text), and leaves the op to the apply, which reports the
+  failure. Any other error propagates (`tests/test_apply_create_unparsed_op.py`).
+- Web console: the minimatch shim runs minimatch 11.0.19 and declares that
+  base version (`11.0.19-v3shape.1`); it declared 11.0.3, inside the ranges of
+  GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4. semver moves to 6.3.2 and 7.8.6
+  (GHSA-rfgr-cjwv-66j6). `npm audit` reports 0; lint, typecheck and build pass.
 - A failed start of the encrypted store now refuses and never opens the plain
   store. Before, `block_store_encrypted.get_block_store` caught every start
   error and returned a plain `MarkdownBlockStore`, and `apply_engine._store_for`
@@ -64,7 +248,8 @@ All notable changes to MIND-Mem are documented in this file.
   "cause": "<cause>", "workspace": "<base name>"}`, never the path, the error
   text or the passphrase. The cause is one of `passphrase_missing`,
   `passphrase_too_short`, `salt_damaged`, `key_dir_unwritable`, `start_failed`
-  and `decrypt_failed`. The MCP tools give the same body, and `GET /status` of
+  and `decrypt_failed`. A single-block delete that meets a sealed file that does not
+  open adds the block id and `verified: false`. The MCP tools give the same body, and `GET /status` of
   the HTTP transport answers `ok: false` with it. A command line prints
   `ERROR:`, the full message, the cause and the workspace on stderr and exits 1.
 - A command line starts the store of each folder it serves: each folder
@@ -333,6 +518,27 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- Search with a qdrant vector store now embeds your question with the same
+  embedding provider that indexed your blocks. Before, the question was
+  embedded with the local default model even when the index was built with
+  another provider, so the vector scores compared two different models and the
+  ranking they gave had no meaning; the first search could also download the
+  local model (`tests/test_remote_vector_admission.py`).
+- No test of the default run reaches the network. A guard loaded by the root
+  `conftest.py` (`tests/_network_guard.py`) fails each test that connects,
+  sends or looks up a name outside the machine in setup, in the test or in
+  teardown, and names the test and the address, also when the test catches the
+  error; a file that does so while it is imported fails its collection, named
+  by its path. The proxy variables are taken out for the run and the model hub
+  is set offline, so a model is read from the local cache. The CI and release
+  test jobs restore one pinned revision of the embedding model from the action
+  cache, or fetch it once (`scripts/fetch_test_model.py`); a failed fetch fails
+  the job, and in those jobs a test whose model is missing fails in place of
+  skipping (`tests/test_network_guard.py`). The tests that the guard named are
+  repaired: the alert URL tests resolve names to a fixed public address, the
+  query expansion test of an unknown provider points at a closed local port,
+  the hybrid dispatch expansion test turns the automatic cross-encoder off,
+  and the cross-encoder test of an empty candidate list uses a stand-in model.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
@@ -698,7 +904,9 @@ All notable changes to MIND-Mem are documented in this file.
   stops gives the same state, not a plain server error. A delete removes the block of the
   workspace store only: `other_copies` names each namespace that still holds a live block of
   the id, an id that only a namespace holds is not found (404) and changes nothing, and a
-  reply says `verified: false` when the corpora were not read. A missing file is no longer
+  reply says `verified: false` when the corpora were not read or the plan of the erase was
+  refused. A store that refuses to start answers with its refusal body and nothing else. A
+  missing file is no longer
   told as a missing block while the block is stored. On an encrypted store one delete derives
   its key one time, for every namespace. `POST /clear` also names what it
   removed, what is left and each block that an error kept, and it answers `ok: false` for
@@ -819,6 +1027,77 @@ All notable changes to MIND-Mem are documented in this file.
   before any error (an interrupt too) leaves it. The scan leg no longer raises
   `TypeError` when a served block has a list status, and `todo` and `doing` keep their
   status boost.
+- `mm doctor --rebuild-cache` on a Postgres workspace now rebuilds the SQLite recall cache
+  with the index builder, the build that reindex runs, and no longer has its own copy of
+  the store rows. The copy skipped admission, so a quarantined block whose store `active`
+  column still read true was written to the cache and served by recall. A store row with
+  a list status raised `ProgrammingError` inside the copy: no row was committed, earlier
+  rows were lost, the write transaction stayed open (a second writer got `database is
+  locked`) and the command still exited 0. Now the rebuild is a full rebuild (a cache row
+  with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
+  class and text with any connection string removed, and keeps the cache it had.
+  **`mm doctor --rebuild-cache` now exits 0 only when the rebuild completed and every check
+  after it passes, else 1.** Before, it exited 0 whatever the checks found, on a Markdown
+  workspace too. The new report field `failed_checks` names what failed (`rebuild_cache`,
+  `in_sync`, `fts_index_empty`, `cache_rows_without_index_meta`, `vocabularies`), with and
+  without the flag. The
+  rebuild also works when `recall.db` holds only the tables of another writer
+  (calibration, the retrieval log, the graph tables). The checks run after the rebuild, so
+  the report of `--rebuild-cache` describes the rebuilt cache. The read-only `mm doctor`
+  compares the cache with the blocks admission admits (not the `active` column), reports the
+  count of withheld store rows, and counts cache rows that have no `index_meta` row: those
+  come from the old copy and can hold a withheld block. With and without the flag,
+  `mm doctor` sends no DDL and no write to Postgres: its reads do not run the schema step of
+  the store. When the store ping is not ok, for example because the DSN names a
+  database with no `blocks` table, nothing else is sent: the parity is reported as skipped,
+  and `--rebuild-cache` does not start, exits non-zero and keeps the cache it had.
+  **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
+  upgrade.** No other module writes the recall index tables
+  (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
+  action, the hints for an empty index (`mm doctor`, the hybrid BM25 warning, the recall
+  warning for an empty workspace) now name
+  `<python> -P -m mind_mem.sqlite_index build --full --workspace <workspace>`, with the path
+  quoted for the shell: the interpreter in use, and `-P`, so a `mind_mem/` in the folder
+  where the command is pasted is not imported. The rebuild also works when a crashed writer left a hot rollback journal on
+  `recall.db` (the cache is opened for writing, so SQLite rolls the journal back), and a
+  `#` or `%` in the workspace path no longer makes the doctor read another file. A store
+  whose every row is withheld is healthy after a good rebuild: the empty full-text check
+  counts the admitted rows (new report field `store_admitted_count`), not the `active`
+  column. A replicated store gets the health check, the parity and the old-row count too. The
+  read-only doctor reads the store once: `postgres_active_blocks` now comes from the parity
+  read (no second `psycopg` connection, and no `postgres_count_error` field; a read error is
+  in `parity_error`). The store errors in the report (`block_store_error`,
+  `block_store_health.error`, `parity_error`, the rebuild error), the `mm migrate-store`
+  receipt, the `mind-mem-connect` summary and the `psycopg.pool` log now go through one
+  redactor (`mind_mem.operator_text`). It masks each secret the way libpq reads
+  it: a `password`, `sslpassword`, `oauth_client_secret`, `scram_client_key` or
+  `scram_server_key` value in any case, with spaces around `=`, quoted with backslash
+  escapes (`'a\'b c'`) or unquoted with backslash escapes (`a\ b`), and in a URL of any scheme
+  the user-info password and each query value whose key decodes to one of these
+  names. The receipt and the `mind-mem-connect` summary hold one DSN, so there a URL password
+  with a raw space and a raw slash is masked too, and a query value ends at the next
+  parameter. A configured DSN is still replaced whole by `<dsn>`. A driver error can also quote a
+  piece of that DSN alone. When libpq refuses the DSN, each such piece is masked, because it
+  can hold a part of the password. When libpq accepts the DSN, only the password is masked,
+  also where a raw `@` or `/` makes the driver read a part of it as a host, port or database
+  name; the other names stay readable. The time of the redactor grows with the length of the
+  text, not with its square: when a text and a DSN hold more than 32 quote marks each, all
+  between the first and the last mark of the text is masked with no search. Before, the receipt kept a quoted or escaped value after its
+  first space, the doctor kept the part of a value after a backslash-escaped space,
+  `mind-mem-connect` kept a password in a URL query string (`ssl_password` of a Redis URL
+  included) or a keyword DSN, and one after a user name that holds an `@`, the recall cache
+  logged its Redis URL as it was when Redis could not start, the error of `mind-mem-connect` for a
+  URL that does not parse could quote the password, and the pool log printed the driver error
+  as it was. The repair hints quote the path for the running platform: POSIX quoting, or
+  double quotes for `cmd.exe` when the path holds a space or a character that `cmd.exe` acts
+  on (`& | < > ^ ( )`). `cmd.exe` expands `%name%` in double quotes too, so for a path with a
+  `%` the hint on Windows says to type the path by hand.
+- A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
+  recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
+  hash, so the whole recall failed, not only that block; the context packer had the same
+  defect. A text DiaID keeps its key, two hits with equal DiaID values (text or not) and
+  the same id prefix dedup alike, and no field of a hit changes
+  (`tests/test_recall_dia_dedup.py`).
 
 ### Benchmarks
 

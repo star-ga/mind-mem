@@ -23,19 +23,39 @@ CAUSES: tuple[str, ...] = (
     "decrypt_failed",
 )
 REFUSAL_CODE = "encrypted_store_refused"
+#: The configuration fields that a refusal can name.
+FIELDS: tuple[str, ...] = ("block_store", "block_store.backend")
 
-__all__ = ["CAUSES", "REFUSAL_CODE", "StoreRefused", "cause_of_start", "refusal_body"]
+__all__ = ["CAUSES", "REFUSAL_CODE", "StoreConfigRefused", "StoreRefused", "cause_of_start", "refusal_body"]
 
 
 class StoreRefused(BlockStoreError):
     """The encrypted store refuses: it cannot start, or a sealed file does not open. *cause* is one of :data:`CAUSES`."""
 
-    def __init__(self, message: str, *, cause: str, workspace: str) -> None:
+    def __init__(self, message: str, *, cause: str, workspace: str, field: str = "") -> None:
         if cause not in CAUSES:
             raise ValueError(f"unknown refusal cause {cause!r}")
         super().__init__(message)
         self.cause = cause
         self.workspace = workspace
+        self.field = field  # the field of mind-mem.json that is wrong, never its value
+
+    @classmethod
+    def of_body(cls, body: dict[str, Any]) -> StoreRefused:
+        """The refusal behind a :func:`refusal_body` that a tool answered with."""
+        cause = str(body["cause"]) if body.get("cause") in CAUSES else "start_failed"
+        field = body["field"] if body.get("field") in FIELDS else ""
+        workspace = str(body.get("workspace", ""))
+        return cls("the tool refused: the encrypted store cannot start", cause=cause, workspace=workspace, field=field)
+
+
+class StoreConfigRefused(StoreRefused, ValueError):
+    """A refusal for a ``block_store`` section that names no store; also the ``ValueError`` that callers catch."""
+
+
+def config_refused(workspace: str, field: str, message: str) -> StoreConfigRefused:
+    """The refusal of a config whose *field* is wrong; *message* goes to the log and to a CLI."""
+    return StoreConfigRefused(message, cause="start_failed", workspace=workspace, field=field)
 
 
 def cause_of_start(exc: BaseException) -> str:
@@ -54,9 +74,11 @@ def refusal_body(exc: BaseException) -> dict[str, Any]:
     """The answer of every network door to a refusal: the code, the cause, the workspace's base name."""
     cause = getattr(exc, "cause", None)
     workspace = getattr(exc, "workspace", "") or ""
+    field = getattr(exc, "field", "")
     return {
         "error": "encrypted store cannot start",
         "code": REFUSAL_CODE,
         "cause": cause if cause in CAUSES else "start_failed",
         "workspace": os.path.basename(os.path.normpath(workspace)) if workspace else "",
+        **({"field": field} if field in FIELDS else {}),
     }

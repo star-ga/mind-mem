@@ -88,7 +88,7 @@ def test_a_late_pass_that_fails_after_an_error_is_logged_and_the_removal_is_reco
     from mind_mem import governance_gate
 
     def fails(*_args: Any) -> Any:
-        raise OSError("the late read failed")
+        raise OSError(f"the late read failed in {ws}/shared")
 
     monkeypatch.setattr(governance_gate, "late_derivations", fails)
     with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="the door failed"):
@@ -96,7 +96,11 @@ def test_a_late_pass_that_fails_after_an_error_is_logged_and_the_removal_is_reco
             _race_and_remove(ws)
             raise RuntimeError("the door failed")
     failed = [r for r in caplog.records if r.getMessage() == "governance_gate.late_tombstones_failed_after_error"]
-    assert len(failed) == 1 and failed[0].__dict__["data"] == {"block_id": SRC, "removed": 1, "error": "the late read failed"}
+    assert len(failed) == 1 and failed[0].__dict__["data"] == {
+        "block_id": SRC,
+        "removed": 1,
+        "error": "OSError: the late read failed in shared",
+    }
     rows = [json.loads(line) for line in Path(ws, "memory", "evidence_chain.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [r["metadata"]["removed_count"] for r in rows if r["metadata"].get("delete_phase") == "removed"] == [1]
 

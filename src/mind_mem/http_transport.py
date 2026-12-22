@@ -1275,6 +1275,17 @@ def _valid_block_id(block_id: str) -> bool:
     return True
 
 
+def _log_delete_fault(event: str, exc: Exception, workspace: str, *, level: int = logging.ERROR, trace: bool = True, **fields: Any) -> None:
+    """Log what stopped a delete door, with secrets replaced and paths relative to *workspace*.
+
+    The stdlib formatter drops ``extra``, so the cause is in the *trace* too: the frames of *exc* with the redacted texts.
+    """
+    from .erase_door import logged_cause, logged_trace
+
+    cause = {key: _safe_log(text, max_len=2000) for key, text in logged_cause(exc, workspace).items()}
+    _log.log(level, event, exc_info=logged_trace(exc, workspace) if trace else None, extra={**cause, **fields})
+
+
 def _handle_delete_memory(
     workspace: str,
     block_id: str,
@@ -1331,7 +1342,8 @@ def _handle_delete_memory(
         _log.error("delete_memory_unnamed_actor", extra={"block_id": _safe_log(block_id)})
         return (500, {"error": "delete requires a named actor"})
 
-    from .erase_door import EraseRequest, erase_block, failure_reply
+    from .block_cas import StaleBlockError
+    from .erase_door import AbsentBlockError, EraseRequest, erase_block, failure_reply
     from .storage import get_block_store
 
     try:
@@ -1339,7 +1351,7 @@ def _handle_delete_memory(
     except Exception as exc:
         if is_refusal(exc):  # the code and the cause, never the path or the error text
             return 500, refusal_body(exc)
-        _log.error("delete_memory_store_init_failed", extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)})
+        _log_delete_fault("delete_memory_store_init_failed", exc, workspace, block_id=_safe_log(block_id))
         return (500, {**failure_reply(exc, workspace)[1], "id": block_id})
 
     try:
@@ -1351,10 +1363,10 @@ def _handle_delete_memory(
             metadata=_request_audit_metadata(),
         )
     except Exception as exc:
-        # The text and the traceback go to the server log only; the stdlib formatter drops ``extra``, so ``exc_info``.
+        # The cause goes to the server log only. An absent or a changed block is no fault of the server: no trace.
         status, body = failure_reply(exc, workspace, request)
-        fault = {"error": _safe_log(exc, max_len=2000), "block_id": _safe_log(block_id), "status": status}
-        _log.error("delete_memory_failed", exc_info=status == 500, extra=fault)
+        fault = not isinstance(exc, (AbsentBlockError, StaleBlockError))
+        _log_delete_fault("delete_memory_failed", exc, workspace, trace=fault, block_id=_safe_log(block_id), status=status)
         return (status, {**body, "id": block_id})
 
     if not done.removed and not done.tombstoned:
@@ -1436,7 +1448,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     from .block_cas import delete_unchanged, door_read
     from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
-    from .erase_door import REFUSED_ERROR, EraseRequest, batch_failure, batch_kept
+    from .erase_door import INTERNAL_ERROR, REFUSED_ERROR, EraseRequest, batch_failure, batch_kept
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
 
@@ -1446,8 +1458,8 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     except Exception as exc:
         if is_refusal(exc):  # the code and the cause, never the path or the error text
             return 500, refusal_body(exc)
-        _log.error("clear_failed", extra={"error": str(exc)})
-        return (500, {"error": "internal block store error", "verified": False})
+        _log_delete_fault("clear_failed", exc, workspace)
+        return (500, {"error": INTERNAL_ERROR, "verified": False})
 
     if unidentified:
         _log.warning(
@@ -1503,13 +1515,10 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                 except Exception as block_exc:
                     # One bad block must not abort the wipe; it is named in the reply.
                     failed.append(bid)
-                    _log.warning(
-                        "clear_block_skip",
-                        extra={"block_id": _safe_log(bid), "error": _safe_log(block_exc)},
-                    )
+                    _log_delete_fault("clear_block_skip", block_exc, workspace, level=logging.WARNING, block_id=_safe_log(bid))
                     continue
     except Exception as exc:
-        _log.error("clear_failed", exc_info=True, extra={"error": _safe_log(exc, max_len=2000)})
+        _log_delete_fault("clear_failed", exc, workspace)
         status, body = batch_failure(exc, request, receipt, workspace)
         if body["error"] == REFUSED_ERROR:
             body["error"] = "clear refused by governance"

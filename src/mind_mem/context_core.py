@@ -302,7 +302,7 @@ def load_core(
     archive must carry ≤ ``max_entries`` files total.
     """
     if not os.path.isfile(path):
-        raise CoreLoadError(f"core file not found: {path}")
+        raise CoreLoadError(f"core file not found: {os.path.basename(path)}")
 
     try:
         tf = tarfile.open(path, "r:gz")
@@ -336,7 +336,7 @@ def load_core(
     try:
         manifest = CoreManifest.from_dict(json.loads(entries[_MANIFEST_ENTRY].decode("utf-8", errors="replace")))
     except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
-        raise CoreLoadError(f"manifest.json is malformed: {exc}") from exc
+        raise CoreLoadError(f"manifest.json is malformed ({type(exc).__name__})") from exc
 
     if manifest.format_version != CORE_FORMAT_VERSION:
         raise CoreLoadError(f"unsupported core format: manifest says {manifest.format_version!r}, loader expects {CORE_FORMAT_VERSION!r}")

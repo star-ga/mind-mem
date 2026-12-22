@@ -772,16 +772,16 @@ class FileLock:
 
     @staticmethod
     def _pid_exists_win(pid: int) -> bool:
-        """Check if a PID exists on Windows."""
+        """Whether *pid* still runs on Windows. An exited process opens too while anybody holds a handle to it."""
         try:
             import ctypes
 
             kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
             handle = kernel32.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+            ended = not handle or kernel32.WaitForSingleObject(handle, 0) == 0  # WAIT_OBJECT_0: it exited
             if handle:
                 kernel32.CloseHandle(handle)
-                return True
-            return False
+            return not ended
         except (OSError, ImportError, AttributeError):
             return False
 

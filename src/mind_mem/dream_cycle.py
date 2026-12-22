@@ -29,6 +29,7 @@ from .derivation_sources import admitted_text, derived_from_field
 from .derivation_sources import admitted_text_lines as _admitted_text_lines  # moved; mined text stays admitted-only
 from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
+from .path_redact import public_cause
 from .recompaction import RecompactionConfig
 from .storage import corpus_store
 
@@ -895,7 +896,7 @@ def pass_recompaction(
             )
             proposals.append(stage_recompact_proposal(workspace, payload) if stage else payload)
         except (OSError, ValueError) as exc:
-            proposals.append({"status": "refused", "block_id": block_id, "error": str(exc), "write": "not_written"})
+            proposals.append({"status": "refused", "block_id": block_id, "error": public_cause(exc), "write": "not_written"})
     metrics.inc("dream_recompaction_proposals", len(proposals))
     return proposals
 
@@ -1337,6 +1338,12 @@ def _read_report_instant() -> datetime:
     return datetime.now()
 
 
+def _pass_failed(name: str, exc: Exception) -> str:
+    """Log *exc*; return the line of the report, which reaches tool callers, so it holds no host path."""
+    _log.error(f"{name} failed: {exc}")
+    return f"{name} failed: {public_cause(exc)}"
+
+
 def run_dream_cycle(
     workspace: str,
     dry_run: bool = False,
@@ -1370,8 +1377,7 @@ def run_dream_cycle(
         try:
             entity_proposals = pass_entity_discovery(ws, lookback_days=lookback_days)
         except Exception as exc:
-            msg = f"Pass 1 (entity discovery) failed: {exc}"
-            _log.error(msg)
+            msg = _pass_failed("Pass 1 (entity discovery)", exc)
             errors.append(msg)
 
     # Pass 2: Citation Repair
@@ -1380,8 +1386,7 @@ def run_dream_cycle(
         try:
             broken_citations = pass_citation_repair(ws)
         except Exception as exc:
-            msg = f"Pass 2 (citation repair) failed: {exc}"
-            _log.error(msg)
+            msg = _pass_failed("Pass 2 (citation repair)", exc)
             errors.append(msg)
 
     # Pass 3: Stale Block Detection
@@ -1390,8 +1395,7 @@ def run_dream_cycle(
         try:
             stale_blocks = pass_stale_detection(ws, stale_days=stale_days)
         except Exception as exc:
-            msg = f"Pass 3 (stale detection) failed: {exc}"
-            _log.error(msg)
+            msg = _pass_failed("Pass 3 (stale detection)", exc)
             errors.append(msg)
 
     # Pass 4: Consolidation
@@ -1404,8 +1408,7 @@ def run_dream_cycle(
                 min_occurrences=min_occurrences,
             )
         except Exception as exc:
-            msg = f"Pass 4 (consolidation) failed: {exc}"
-            _log.error(msg)
+            msg = _pass_failed("Pass 4 (consolidation)", exc)
             errors.append(msg)
 
     # Pass 4b: online-training signal harvest (v4.online_training, OFF by
@@ -1429,8 +1432,7 @@ def run_dream_cycle(
                 harvest = run_harvest_job(ws)
                 _log.info("dream_pass_signal_harvest", **{k: v for k, v in harvest.items() if k != "signal_stats"})
             except Exception as exc:
-                msg = f"Pass 4b (signal harvest) failed: {exc}"
-                _log.error(msg)
+                msg = _pass_failed("Pass 4b (signal harvest)", exc)
                 errors.append(msg)
 
     report = DreamCycleReport(
@@ -1470,8 +1472,7 @@ def run_dream_cycle(
         try:
             pass_integrity_summary(ws, report, dry_run=dry_run)
         except Exception as exc:
-            msg = f"Pass 5 (integrity summary) failed: {exc}"
-            _log.error(msg)
+            msg = _pass_failed("Pass 5 (integrity summary)", exc)
             errors = list(report.errors) + [msg]
             report = DreamCycleReport(
                 timestamp=report.timestamp,
@@ -1502,8 +1503,7 @@ def run_dream_cycle(
                     errors=report.errors,
                 )
             except Exception as exc:
-                msg = f"Pass 6 (auto-repair) failed: {exc}"
-                _log.error(msg)
+                msg = _pass_failed("Pass 6 (auto-repair)", exc)
                 errors = list(report.errors) + [msg]
                 report = DreamCycleReport(
                     timestamp=report.timestamp,

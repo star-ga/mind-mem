@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, blk, derived, make, planted, refuse_write, statuses, write
+from _erase_doors import CLEAR, DER, DOORS, INTERNAL, LATE, REFUSED, SRC, TSK, blk, derived, make, planted, refuse_write, statuses, write
 
 from mind_mem import block_cas, http_transport
 from mind_mem.block_store import MarkdownBlockStore
@@ -56,7 +56,7 @@ def _race(monkeypatch: pytest.MonkeyPatch, root: str, text: str) -> None:
 def test_a_refusal_at_the_first_tombstone_wrote_nothing_and_says_so(ws: str, monkeypatch: pytest.MonkeyPatch, door: str) -> None:
     refuse_write(monkeypatch, ws, DER)
     code, body = DOORS[door](ws)
-    assert code in (0, 403) and "refused by governance" in body["error"] and KEY not in body, body
+    assert code in (0, 403) and body["error"] == REFUSED[door] and KEY not in body, body
     assert statuses(ws, SRC, DER, TSK) == ["active", "active", "active"]
 
 
@@ -129,7 +129,7 @@ def test_a_store_failure_before_any_write_claims_no_partial_erase(ws: str, monke
     write(ws, "tasks/TASKS.md", "")
     monkeypatch.setattr(MarkdownBlockStore, "delete_block", delete_block)
     code, body = DOORS[door](ws)
-    assert code in (0, 500) and body["error"] == "internal block store error" and KEY not in body, body
+    assert code in (0, 500) and body["error"] == INTERNAL[door] and KEY not in body, body
     assert statuses(ws, SRC) == ["active"]
 
 

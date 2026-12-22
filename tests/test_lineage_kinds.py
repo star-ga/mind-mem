@@ -106,3 +106,48 @@ def test_the_contradicts_first_kernel_sees_a_contradiction_written_after_a_cites
     add_block_edge(ws, B, A, "contradicts")
     out = kernels.contradicts_first_kernel(ws, "tool")
     assert out.metadata == {"contradicts_count": 2} and out.hits[0].block_id == A and out.hits[0].score == 1.5
+
+
+def test_every_statement_is_a_fixed_literal_and_names_the_table() -> None:
+    """No SQL of the module is built from a value: every ``execute`` takes a constant, never an f-string."""
+    import ast
+    import inspect
+
+    from mind_mem import lineage_kinds as lk
+
+    tree = ast.parse(inspect.getsource(lk))
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "execute"]
+    assert calls, "positive control: the module runs SQL"
+    built = [ast.unparse(c.args[0]) for c in calls if isinstance(c.args[0], (ast.JoinedStr, ast.BinOp))]
+    assert built == [], f"SQL built from a value: {built}"
+    for sql in (lk._CREATE, lk._INDEX, lk._SEED, lk._INSERT, lk._PAIRS, lk._NEIGHBOURS[lk.KINDS_TABLE]):
+        assert lk.KINDS_TABLE in sql, sql
+    assert sorted(lk._NEIGHBOURS) == ["co_retrieval", lk.KINDS_TABLE]
+
+
+def _bare_store(rows: list[tuple[str, str, str]]) -> sqlite3.Connection:
+    """An in-memory store with only the columns ``lineage_kinds`` reads from ``co_retrieval``."""
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE co_retrieval (mem1_id TEXT, mem2_id TEXT, kind TEXT)")
+    conn.executemany("INSERT INTO co_retrieval VALUES (?, ?, ?)", rows)
+    return conn
+
+
+def test_the_seed_keeps_explicit_kinds_and_never_a_cooccurrence_row() -> None:
+    from mind_mem.lineage_kinds import KINDS_TABLE, ensure_kinds_table
+
+    conn = _bare_store([(A, B, "cooccurrence"), (B, A, "cites")])
+    ensure_kinds_table(conn)
+    assert conn.execute(f"SELECT mem1_id, mem2_id, kind FROM {KINDS_TABLE}").fetchall() == [(B, A, "cites")]
+
+
+@pytest.mark.parametrize("where", ["co_retrieval", "lineage_kinds"])
+def test_a_neighbour_is_found_from_either_end_of_the_edge(where: str) -> None:
+    from mind_mem.lineage_kinds import ensure_kinds_table, kind_neighbours, record_kind
+
+    conn = _bare_store([(B, A, "derived_from")] if where == "co_retrieval" else [])
+    if where == "lineage_kinds":
+        ensure_kinds_table(conn)
+        record_kind(conn, B, A, "derived_from")
+    assert kind_neighbours(conn, B, "derived_from") == [(A, "derived_from")]
+    assert kind_neighbours(conn, A, "derived_from") == [(B, "derived_from")], "the reverse half of the query was not read"

@@ -34,6 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .file_share import read_text, replace_file
 from .module_spawn import module_command
 
 PACKAGE = "mind-mem"
@@ -425,8 +426,7 @@ def cmd_self_update(args: argparse.Namespace) -> int:
 
 def _read_state() -> dict[str, Any]:
     try:
-        with open(STATE_FILE, encoding="utf-8") as f:
-            data = json.load(f)
+        data = json.loads(read_text(STATE_FILE))
         return dict(data) if isinstance(data, dict) else {}
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return {}
@@ -437,7 +437,7 @@ def _write_state(state: dict[str, Any]) -> None:
     tmp_path = STATE_FILE.with_name(STATE_FILE.name + ".tmp")
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(state, f)
-    os.replace(tmp_path, STATE_FILE)  # atomic on POSIX and Windows
+    replace_file(tmp_path, STATE_FILE)  # atomic on POSIX and Windows
 
 
 def _refresh_state(channel: str) -> None:

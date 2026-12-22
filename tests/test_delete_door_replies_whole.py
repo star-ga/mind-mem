@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CANARY, CLEAR, DER, LATE, SRC, TSK, derived, make, mcp, planted, refuse_write, rest, write
+from _erase_doors import ADVICE, CANARY, CLEAR, DER, FAILED, LATE, SRC, TSK, derived, logged, make, mcp, planted, refuse_write, rest, write
 
 from mind_mem import block_cas, http_transport
 from mind_mem.block_create import WriteVerificationError
@@ -46,6 +46,15 @@ def _record(caplog: pytest.LogCaptureFixture, event: str) -> dict[str, Any]:
     found = [record.__dict__ for record in caplog.records if record.getMessage() == event]
     assert len(found) == 1, [record.getMessage() for record in caplog.records]
     return found[0]
+
+
+def _trace_holds_the_cause(caplog: pytest.LogCaptureFixture, event: str, root: str) -> None:
+    """A log with the stdlib formatter drops the fields of a record, so its trace holds the cause: frames, no secret, no folder."""
+    lines = [logging.Formatter().format(record) for record in caplog.records if record.getMessage() == event]
+    for text in lines:
+        assert "Traceback (most recent call last)" in text and logged(planted(root), root) in text, text
+        assert CANARY not in text and root not in text, text
+    assert lines
 
 
 def test_the_mcp_replies(ws: str, caplog: pytest.LogCaptureFixture) -> None:
@@ -85,7 +94,7 @@ def test_the_refusals_of_both_doors(ws: str, monkeypatch: pytest.MonkeyPatch) ->
     detail = f"refusing the erase: derived block {DER} in the workspace root cannot be tombstoned (PermissionError, see the server log)"
     detail += "; the source was not removed"
     assert rest(ws) == (403, {"error": "delete refused by governance", "detail": detail, "id": SRC})
-    assert mcp(ws)[1] == {"_schema_version": V, "error": "Delete refused by governance.", "detail": detail, "block_id": SRC}
+    assert mcp(ws)[1] == {"_schema_version": V, "error": "governance_refused", "message": ADVICE, "detail": detail, "block_id": SRC}
     monkeypatch.setattr(GovernanceGate, "admit", lambda *_a, **_k: (_ for _ in ()).throw(GovernanceBypassError(f"drift in {ws}")))
     named = "GovernanceBypassError, see the server log"
     assert rest(ws) == (403, {"error": "delete refused by governance", "detail": named, "id": SRC})
@@ -98,19 +107,21 @@ def test_the_partial_and_failed_replies_of_both_doors(ws: str, monkeypatch: pyte
     detail = "PermissionError, see the server log"
     with caplog.at_level(logging.ERROR):
         assert rest(ws) == (409, {"error": AGAIN, "detail": detail, "erase_incomplete": state, "id": SRC})
-    logged = _record(caplog, "delete_memory_failed")
-    assert (logged["block_id"], logged["status"], logged["exc_info"]) == (SRC, 409, False) or logged["exc_info"] is None
-    assert logged["error"] == f"the erase stopped after its first write: {detail}"
+    record = _record(caplog, "delete_memory_failed")
+    assert (record["block_id"], record["status"], record["cause"]) == (SRC, 409, logged(planted(ws), ws))
+    assert record["error"] == f"EraseIncomplete: the erase stopped after its first write: {detail}"
+    _trace_holds_the_cause(caplog, "delete_memory_failed", ws)
     write(ws, "decisions/DECISIONS.md", derived(SRC, "D-20260101-900"))  # nothing is derived from it now
     write(ws, "tasks/TASKS.md", "")
     caplog.clear()
     with caplog.at_level(logging.ERROR):
-        assert mcp(ws)[1] == {"_schema_version": V, "error": "internal block store error", "block_id": SRC}
+        assert mcp(ws)[1] == {"_schema_version": V, "error": "delete_failed", "message": FAILED, "block_id": SRC}
         assert rest(ws) == (500, {"error": "internal block store error", "id": SRC})
-    logged = _record(caplog, "delete_memory_failed")
-    assert CANARY in logged["error"] and logged["status"] == 500 and logged["exc_info"], "the traceback is in the server log"
+    record = _record(caplog, "delete_memory_failed")
+    assert (record["error"], record["cause"], record["status"]) == (logged(planted(ws), ws), "", 500)
+    _trace_holds_the_cause(caplog, "delete_memory_failed", ws)
     data = _record(caplog, "mcp_delete_memory_item_failed")["data"]
-    assert data == {"block_id": SRC, "error": str(planted(ws)), "cause": ""}
+    assert data == {"block_id": SRC, "where": "markdown corpus", "error": logged(planted(ws), ws), "cause": ""}
 
 
 def test_the_mcp_log_holds_the_cause_of_a_partial_erase(ws: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -118,7 +129,7 @@ def test_the_mcp_log_holds_the_cause_of_a_partial_erase(ws: str, monkeypatch: py
     with caplog.at_level(logging.ERROR):
         assert mcp(ws)[1]["error"] == AGAIN
     data = _record(caplog, "mcp_delete_memory_item_failed")["data"]
-    assert data["cause"] == str(planted(ws)) and data["block_id"] == SRC and CANARY not in data["error"]
+    assert data["cause"] == logged(planted(ws), ws) and data["block_id"] == SRC and CANARY not in data["error"]
 
 
 def test_the_encoding_and_read_back_replies(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -161,7 +172,9 @@ def test_the_whole_reply_of_a_clear_that_kept_blocks(ws: str, monkeypatch: pytes
         },
     )
     skipped = [record.__dict__ for record in caplog.records if record.getMessage() == "clear_block_skip"]
-    assert {record["block_id"] for record in skipped} == {LATE, TSK} and all(CANARY in record["error"] for record in skipped)
+    assert {record["block_id"] for record in skipped} == {LATE, TSK}
+    assert {record["error"] for record in skipped} == {logged(planted(ws), ws)}
+    _trace_holds_the_cause(caplog, "clear_block_skip", ws)
 
 
 def test_a_refused_clear_and_its_log(ws: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -174,8 +187,9 @@ def test_a_refused_clear_and_its_log(ws: str, monkeypatch: pytest.MonkeyPatch, c
         403,
         {"error": "clear refused by governance", "detail": f"{detail}; the source was not removed", "removed": []},
     )
-    logged = _record(caplog, "clear_failed")
-    assert CANARY in logged["error"] and logged["exc_info"]
+    record = _record(caplog, "clear_failed")
+    assert record["error"].startswith("ClosureRefused: ") and record["cause"] == logged(planted(ws), ws)
+    _trace_holds_the_cause(caplog, "clear_failed", ws)
 
 
 def test_every_failed_step_of_a_compaction_is_named(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -192,8 +206,8 @@ def test_every_failed_step_of_a_compaction_is_named(ws: str, monkeypatch: pytest
         monkeypatch.setattr(compaction, step, lambda *_a, error=error, **_k: (_ for _ in ()).throw(error(f"in {ws}")))
     actions = json.loads(compact(dry_run=False))["actions"]
     assert actions == {
-        "archived_blocks_error": ["OSError, see the server log"],
-        "cleaned_snapshots_error": ["ValueError, see the server log"],
-        "compacted_signals_error": ["ValueError, see the server log"],
-        "archived_logs_error": ["OSError, see the server log"],
+        "archived_blocks_error": ["archive of completed blocks failed (OSError); the server log holds the cause"],
+        "cleaned_snapshots_error": ["snapshot cleanup failed (ValueError); the server log holds the cause"],
+        "compacted_signals_error": ["signal compaction failed (ValueError); the server log holds the cause"],
+        "archived_logs_error": ["log cleanup failed (OSError); the server log holds the cause"],
     }

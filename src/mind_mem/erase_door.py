@@ -15,7 +15,8 @@ reply names such namespaces in ``other_copies``, and says ``verified: false`` wh
 that only a namespace holds is not found (:class:`AbsentBlockError`), and that call writes nothing.
 
 **Replies.** :func:`failure_reply` gives every door the same words. A reply holds block ids, namespace names, file
-names relative to the workspace and error class names. The text of an error goes to the local log only.
+names relative to the workspace and error class names. The text of an error goes to the local log only, through
+:func:`logged_cause` and :func:`logged_trace`: secrets replaced, paths relative to the workspace.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from .admission import GovernanceBypassError
 from .derivation_closure import ERASE, ClosureRefused, ErasePlan, derivation_closure, is_tombstoned
 from .derivation_sources import workspace_path
 from .observability import get_logger
+from .path_redact import redacted_cause
 
 if TYPE_CHECKING:
     from .admission import AdmissionReceipt
@@ -40,6 +42,8 @@ INCOMPLETE_KEY: Final = "erase_incomplete"
 #: The refusal of a record that no longer has the expected digest, on every door.
 STALE_ERROR: Final = "block changed after it was read; nothing was removed, read it again"
 REFUSED_ERROR: Final = "delete refused by governance"
+#: An unexpected error that stopped a delete before its first write.
+INTERNAL_ERROR: Final = "internal block store error"
 _DROPPED: Final = "the store reported a delete, and the block is still in the store: nothing was removed"
 _REPAIR: Final = "(repair the cause that detail names first, if it stays)"
 _AGAIN: Final = f"erase incomplete: the same call again finishes the erase {_REPAIR}"
@@ -136,6 +140,31 @@ def error_class(exc: BaseException) -> str:
     return f"{type(exc).__name__}, see the server log"
 
 
+def _chain(exc: BaseException) -> list[BaseException]:
+    """*exc*, then each error it was raised from or that was being handled, as Python's own traceback follows them."""
+    chain = [exc]
+    while (before := chain[-1].__cause__ or (None if chain[-1].__suppress_context__ else chain[-1].__context__)) is not None:
+        if any(before is seen for seen in chain):
+            break
+        chain.append(before)
+    return chain
+
+
+def logged_cause(exc: BaseException, workspace: str) -> dict[str, str]:
+    """The log fields of *exc*: its own text and, as ``cause``, the texts of the errors behind it."""
+    first, *rest = (redacted_cause(one, workspace) for one in _chain(exc))
+    return {"error": first, "cause": " <- ".join(rest)}
+
+
+def logged_trace(exc: BaseException, workspace: str) -> BaseException:
+    """*exc* and its chain for ``exc_info``: the same frames, with the redacted text in place of each error's own."""
+    twin: BaseException | None = None
+    for one in reversed(_chain(exc)):
+        shown = RuntimeError(redacted_cause(one, workspace)).with_traceback(one.__traceback__)
+        shown.__cause__, twin = twin, shown
+    return twin or exc
+
+
 def _file_name(path: str, workspace: str) -> str:
     """*path* from the workspace root, or its base name when it lies outside: never the server's own folders."""
     return workspace_path(workspace, path) or os.path.basename(path)
@@ -200,7 +229,7 @@ def _read_state(workspace: str, plan: ErasePlan, gone: frozenset[str]) -> EraseS
         left, held = in_root(copies, plan.sources), other_copies(copies, plan.sources)
         again = derivation_closure(workspace, (bid for bid in plan.sources if bid in left or bid not in held), blocks)
     except Exception as exc:  # the reader that stopped the erase can still be broken
-        _log.error("erase_state_unread", error=str(exc))
+        _log.error("erase_state_unread", **logged_cause(exc, workspace))
         return _ledger_state(plan, gone)
     dead = {bid: all(is_tombstoned(copy.status) for copy in copies[bid]) for bid in sorted(reached) if bid in copies}
     live = tuple(bid for bid in dead if not dead[bid])
@@ -270,20 +299,20 @@ def erase_block(workspace: str, request: EraseRequest, **scope: Any) -> Erased:
     except Exception as exc:
         if (state := request.state(workspace, removals_of(receipt))) is not None:
             raise EraseIncomplete(state, public_reason(exc, workspace)) from exc
-        if isinstance(exc, (FileNotFoundError, KeyError)) and _is_absent(request.store, block_id):
+        if isinstance(exc, (FileNotFoundError, KeyError)) and _is_absent(workspace, request.store, block_id):
             raise AbsentBlockError(block_id) from exc
         raise
     return Erased(receipt, bool(outcome.removed), request.tombstoned(), request.others())
 
 
-def _is_absent(store: Any, block_id: str) -> bool:
+def _is_absent(workspace: str, store: Any, block_id: str) -> bool:
     """True when a new read shows that *store* does not hold *block_id*: a missing file alone does not say so."""
     from .block_cas import read_for_write
 
     try:
         return read_for_write(store, block_id)[0] is None
     except Exception as exc:  # the store cannot answer, so no reply may say that the block is absent
-        _log.error("erase_absence_unread", error=str(exc))
+        _log.error("erase_absence_unread", **logged_cause(exc, workspace))
         return False
 
 
@@ -320,7 +349,7 @@ def _plain_reply(exc: BaseException, workspace: str) -> tuple[int, dict[str, Any
         return 500, {**body, "file": _file_name(exc.path, workspace)}
     if isinstance(exc, GovernanceBypassError):  # refused before the first write: the block is still there
         return 403, {"error": REFUSED_ERROR, "detail": exc.public if isinstance(exc, ClosureRefused) else public_reason(exc, workspace)}
-    return 500, {"error": _DROPPED if isinstance(exc, WriteVerificationError) else "internal block store error"}
+    return 500, {"error": _DROPPED if isinstance(exc, WriteVerificationError) else INTERNAL_ERROR}
 
 
 def batch_failure(exc: Exception, request: EraseRequest, receipt: AdmissionReceipt | None, workspace: str) -> tuple[int, dict[str, Any]]:
@@ -346,6 +375,7 @@ def _batch_reply(state: EraseState, detail: str, removed: tuple[str, ...]) -> di
 
 __all__ = [
     "INCOMPLETE_KEY",
+    "INTERNAL_ERROR",
     "REFUSED_ERROR",
     "STALE_ERROR",
     "AbsentBlockError",
@@ -358,6 +388,8 @@ __all__ = [
     "erase_block",
     "error_class",
     "failure_reply",
+    "logged_cause",
+    "logged_trace",
     "public_reason",
     "removals_of",
 ]

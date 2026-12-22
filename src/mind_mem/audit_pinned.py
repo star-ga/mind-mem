@@ -44,6 +44,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .file_share import read_text
+
 # Re-import upstream modules lazily inside the audit function so that
 # importing this module is cheap and doesn't drag in the full audit
 # pipeline at CLI parse time.
@@ -150,7 +152,7 @@ def load_pinned_models(config_path: str | os.PathLike[str]) -> list[PinnedModel]
     if not p.is_file():
         return []
     try:
-        cfg = json.loads(p.read_text(encoding="utf-8"))
+        cfg = json.loads(read_text(p))
     except (OSError, json.JSONDecodeError) as exc:
         raise PinnedConfigError(f"could not read {p}: {exc}") from exc
 

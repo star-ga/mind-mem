@@ -64,7 +64,7 @@ def check_reply(root: str, before: dict[str, bytes], body: dict[str, Any], *sour
         assert state["source_removed"] is not bool(in_root & set(sources)), body
         done = sorted(dead - set(live))  # a success names only what this call withheld
         assert state["still_live"] == live and (state["tombstoned"] == done if KEY in body else set(state["tombstoned"]) <= set(done)), body
-    if "nothing was removed" in text or "not found" in text or "refused by governance" in text:
+    if "nothing was removed" in text or "not found" in text or "refused by governance" in text or "governance_refused" in text:
         assert files(root) == before, body
     if "not found" in text:
         assert not in_root & set(sources), body

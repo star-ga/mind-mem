@@ -118,7 +118,7 @@ def test_a_ceiling_of_zero_refuses_any_erase_that_reaches_a_derived_block(ws: st
     _configure(ws, {"max_closure": 0})
     rows = len(_chain(ws))
     reply = _mcp_erase(ws)
-    assert reply.get("error") == "Delete refused by governance." and "ceiling of 0" in reply["detail"], reply
+    assert reply.get("error") == "governance_refused" and "ceiling of 0" in reply["detail"], reply
     assert len(_chain(ws)) == rows and _status(ws, S) == "active" and _status(ws, D1) == "active", "a refused erase wrote"
     lone = "D-20260101-599"
     _append(ws, "decisions/DECISIONS.md", _blk(lone, "no block is derived from this one"))

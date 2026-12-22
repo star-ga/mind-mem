@@ -197,8 +197,9 @@ door removes that one. The reply names it:
 
 `other_copies` maps an id of the call (and, in a partial erase, an id of `still_live`) to the
 namespaces that still serve a live block of that id. A tombstoned copy does not count. The key is
-left out when there is none. A delete that fails before it read the corpora, or cannot read them,
-says `"verified": false` and makes no statement about copies.
+left out when there is none. A delete that stops with no plan of the erase (the corpora were not
+read, or the plan was refused) says `"verified": false` and makes no statement about copies. A store
+that refuses to start answers with its refusal body and nothing else.
 
 | The source is held by | Reply of a single-block delete |
 | --- | --- |
@@ -213,8 +214,20 @@ block to start from. Then `error` says to delete each id of `still_live`. A bloc
 that `other_copies` names is in a file of that namespace: the operator removes it there by hand.
 
 **A reply names no server path and no error text.** It holds block ids, namespace names, file
-names from the workspace root and the class of an error. The text of the error goes to the
-server log.
+names from the workspace root and the class of an error. The text of the error, and of the errors
+behind it, goes to the server log, with each secret-shaped value replaced and the paths of the
+workspace relative to it.
+
+**Two failures have fixed words at each door.** The facts above (`detail`, `verified`,
+`other_copies`) stand beside them:
+
+| A single-block delete | `DELETE /memories/{id}` | MCP `delete_memory_item` |
+| --- | --- | --- |
+| refused by the gate before its first write | 403, `error`: `delete refused by governance` | `error`: `governance_refused`, and `message` says what the operator does |
+| stopped by an error that the door does not expect, before its first write | 500, `error`: `internal block store error` | `error`: `delete_failed`, and `message` names the place (Markdown corpus or block store) |
+
+Every other failure has the same words at both doors, except that the MCP door names the file or
+the store that does not hold a block.
 
 **A tombstone is a valid status in every corpus.** The validators accept it, so a governed apply
 runs after an erase. What a tombstoned block still names (its erased source) is not a reference

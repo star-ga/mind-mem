@@ -25,8 +25,10 @@ from .admissibility import admit_workspace_blocks
 from .block_create import BlockStoreError, verify_text_block
 from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
+from .file_share import open_text, read_text, replace_file
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
+from .path_redact import public_cause
 from .proposal_sink import stage_proposal_block
 from .storage.corpus_files import start_reader
 
@@ -211,7 +213,7 @@ def load_intel_state(ws):
     defaults = {"governance_mode": "detect_only", "counters": {}}
     if os.path.exists(path):
         try:
-            with open(path, encoding="utf-8") as f:
+            with open_text(path) as f:
                 data = json.load(f)
             if not isinstance(data, dict):
                 print("[WARN] intel-state.json is not a dict, using defaults", file=sys.stderr)
@@ -224,17 +226,14 @@ def load_intel_state(ws):
 
 
 def save_intel_state(ws, state):
-    """Save intel-state.json atomically (write to temp, then rename).
-
-    Uses file locking to prevent concurrent scanner writes.
-    """
+    """Save intel-state.json atomically (write to temp, then rename), under a file lock: one scanner writes at a time."""
     path = f"{ws}/memory/intel-state.json"
     tmp_path = path + ".tmp"
     with FileLock(path):
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2, default=str)
             f.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
 
 
 # ═══════════════════════════════════════════════
@@ -867,11 +866,9 @@ def generate_briefing(data, contradictions, drift_signals, impacts, ws, report):
 
     briefing_text = "\n".join(briefing_lines)
 
-    # Append to maintenance/derived/BRIEFINGS.md — outside every corpus
-    # directory, so a weekly report can never be read back as memory. See
-    # :data:`DERIVED_DIR`. ``read_derived`` carries an existing workspace's
-    # briefing history over from the legacy in-corpus copy, so the
-    # already-generated check below still fires after the move.
+    # Append to maintenance/derived/BRIEFINGS.md — outside every corpus directory, so a weekly report can never be
+    # read back as memory. See :data:`DERIVED_DIR`. ``read_derived`` carries an existing workspace's briefing history
+    # over from the legacy in-corpus copy, so the already-generated check below still fires after the move.
     existing = read_derived(ws, "BRIEFINGS.md") or "# Intelligence Briefings\n\n"
 
     # Check if this week's briefing already exists
@@ -1047,7 +1044,7 @@ def _run_semantic_drift_detector(ws, data, report):
         if signals:
             report.info_msg(f"DriftDetector: {len(signals)} semantic drift signal(s) stored")
     except Exception as exc:  # pragma: no cover — best-effort
-        report.info_msg(f"DriftDetector skipped: {exc}")
+        report.info_msg(f"DriftDetector skipped: {public_cause(exc)}")
 
 
 def write_drift(drift_signals, ws, report):
@@ -1150,8 +1147,7 @@ def _load_config(ws):
     """Load mind-mem.json config."""
     path = os.path.join(ws, "mind-mem.json")
     if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
+        return json.loads(read_text(path))
     return {}
 
 

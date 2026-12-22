@@ -60,6 +60,8 @@ import re
 from dataclasses import dataclass
 from typing import ClassVar, Iterable, Sequence
 
+from ..path_redact import config_value
+
 __all__ = [
     "CATEGORY_PII",
     "CATEGORY_SECRET",
@@ -229,13 +231,11 @@ class RegexDetector(Detector):
 # ---------------------------------------------------------------------------
 # The shipped pack
 #
-# `hook_installer` keeps its own private copy of a few of these shapes for
-# scrubbing agent transcripts on disk. That is a different job on a
-# different path and it is left alone here.
-# deferred: hook_installer's transcript scrubber could resolve its patterns
-# from this registry instead of its own tuple — upgrade path: replace
-# hook_installer._SECRET_PATTERNS with resolve_detectors(("secret",)) once a
-# caller needs the two sets to agree.
+# `hook_installer` keeps its own private copy of a few of these shapes for scrubbing agent transcripts on disk. That
+# is a different job on a different path and it is left alone here.
+# deferred: hook_installer's transcript scrubber could resolve its patterns from this registry instead of its own
+# tuple — upgrade path: replace hook_installer._SECRET_PATTERNS with resolve_detectors(("secret",)) once a caller
+# needs the two sets to agree.
 # ---------------------------------------------------------------------------
 
 
@@ -328,7 +328,7 @@ def get_detector(name: str) -> "Detector":
     try:
         cls = _REGISTRY[name]
     except KeyError:
-        raise KeyError(f"unknown detector {name!r}; registered: {', '.join(detector_names()) or '(none)'}") from None
+        raise KeyError(f"unknown detector {config_value(name)!r}; registered: {', '.join(detector_names()) or '(none)'}") from None
     return cls()
 
 
@@ -356,36 +356,36 @@ def load_external_detector(spec: str) -> Detector:
         raise DetectorSpecError("external detector must be a 'module:Class' string")
     module_name, object_name = (part.strip() for part in spec.split(":", 1))
     if not module_name or module_name.startswith(".") or not object_name:
-        raise DetectorSpecError(f"invalid external detector reference {spec!r}")
+        raise DetectorSpecError(f"invalid external detector reference {config_value(spec)!r}")
     if any(not part.isidentifier() for part in module_name.split(".")):
-        raise DetectorSpecError(f"invalid external detector module {module_name!r}")
+        raise DetectorSpecError(f"invalid external detector module {config_value(module_name)!r}")
     if any(not part.isidentifier() for part in object_name.split(".")):
-        raise DetectorSpecError(f"invalid external detector object {object_name!r}")
+        raise DetectorSpecError(f"invalid external detector object {config_value(object_name)!r}")
 
     token = _LOADING_EXTERNAL.set(True)
     try:
         try:
             module = importlib.import_module(module_name)
         except Exception as exc:
-            raise DetectorSpecError(f"could not load external detector {spec!r}: {exc}") from exc
+            raise DetectorSpecError(f"could not load external detector {config_value(spec)!r} ({type(exc).__name__})") from exc
         candidate: object = module
         try:
             for part in object_name.split("."):
                 candidate = getattr(candidate, part)
         except AttributeError as exc:
-            raise DetectorSpecError(f"external detector object not found: {spec!r}") from exc
+            raise DetectorSpecError(f"external detector object not found: {config_value(spec)!r}") from exc
     finally:
         _LOADING_EXTERNAL.reset(token)
 
     if not inspect.isclass(candidate) or not issubclass(candidate, Detector):
-        raise DetectorSpecError(f"external detector {spec!r} must be a Detector subclass")
+        raise DetectorSpecError(f"external detector {config_value(spec)!r} must be a Detector subclass")
     if candidate.__abstractmethods__:
-        raise DetectorSpecError(f"external detector {spec!r} is abstract")
+        raise DetectorSpecError(f"external detector {config_value(spec)!r} is abstract")
     _validate_detector_class(candidate)
     try:
         instance = candidate()
     except Exception as exc:
-        raise DetectorSpecError(f"external detector {spec!r} must have a zero-argument constructor") from exc
+        raise DetectorSpecError(f"external detector {config_value(spec)!r} must have a zero-argument constructor") from exc
     return instance
 
 

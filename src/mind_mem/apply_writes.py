@@ -24,6 +24,7 @@ from typing import Any
 
 from ._fault_points import fire
 from .block_parser import BLOCK_HEADER_RE
+from .path_redact import public_cause
 from .record_diff import write_parts
 from .record_gaps import boundary_lines, is_gap
 from .record_gaps import digest as gap_digest
@@ -129,7 +130,7 @@ def with_pending_note(ws: str, message: str) -> str:
     try:
         rows = _pending_writes(ws)
     except (OSError, ValueError) as exc:  # the reply says the check could not run; it never claims nothing is pending
-        return f"{message}; pending write-ahead entries could not be read ({exc})"
+        return f"{message}; pending write-ahead entries could not be read ({public_cause(exc)})"
     if not rows:
         return message
     named = ", ".join(str(row.get("entry")) for row in rows[:_MAX_NAMED])

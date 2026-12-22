@@ -131,7 +131,7 @@ def test_the_ceiling_counts_pending_and_quarantined_derived_blocks(ws: str, ceil
     rows = len(_chain(ws))
     reply = _mcp_erase(ws)
     if refused:
-        assert reply.get("error") == "Delete refused by governance.", reply
+        assert reply.get("error") == "governance_refused", reply
         assert f"{len(DERIVED) + len(NON_ACTIVE)} derived blocks" in reply["detail"], reply
         assert _status(ws, S) == "active" and {bid: _status(ws, bid) for bid in NON_ACTIVE} == NON_ACTIVE
         assert len(_chain(ws)) == rows, "a refused erase wrote a chain row"

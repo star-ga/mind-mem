@@ -41,6 +41,8 @@ from .block_create import BlockStoreError
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
+from .operator_text import index_build_hint
+from .path_redact import config_value
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
@@ -69,7 +71,7 @@ def validate_recall_config(cfg: dict[str, Any]) -> list[str]:
         try:
             numeric = float(val)
         except (TypeError, ValueError):
-            errors.append(f"{key} must be numeric, got {type(val).__name__}: {val!r}")
+            errors.append(f"{key} must be numeric, got {type(val).__name__}: {config_value(val)!r}")
             continue
         if numeric <= 0:
             errors.append(f"{key} must be positive, got {numeric}")
@@ -215,12 +217,10 @@ def rrf_fuse(
     block_data: dict[str, dict] = {}
     # Per-arm 1-based ranks per fused id, e.g. {"bm25": 3, "vector": 1}.
     fusion_sources: dict[str, dict[str, int]] = {}
-    # Per-arm RAW score per fused id, e.g. {"bm25": 8.31, "vector": 0.74}.
-    # Captured HERE, inside the per-list loop, because the fused item below
-    # is a copy of exactly ONE leg's dict -- the other leg's raw value is
-    # destroyed by that choice and is unrecoverable afterwards. Recording it
-    # per (id, arm) as the lists are walked is the only point at which both
-    # legs' values are still in scope.
+    # Per-arm RAW score per fused id, e.g. {"bm25": 8.31, "vector": 0.74}. Captured HERE, inside the per-list loop,
+    # because the fused item below is a copy of exactly ONE leg's dict -- the other leg's raw value is destroyed by
+    # that choice and is unrecoverable afterwards. Recording it per (id, arm) as the lists are walked is the only
+    # point at which both legs' values are still in scope.
     leg_raw: dict[str, dict[str, float]] = {}
     # Every leg's dict per id, in arrival order. The fused item copies ONE of them (R-1); fields that
     # only the other legs carry (the lexical leg's ``speaker`` / ``DiaID`` / ``tags``, the dense
@@ -2096,10 +2096,9 @@ class HybridBackend:
         Under ``recall.strict_hybrid=true`` the structural failure RAISES
         (:class:`BM25LegError`) instead of degrading.
         """
-        # scoring_instant is a NAMED parameter of this function, so it does
-        # NOT ride in **kwargs -- forwarding only **kwargs silently dropped
-        # it and the BM25 leg re-resolved to today, which is precisely the
-        # pass-through the clock guard exists to catch.
+        # scoring_instant is a NAMED parameter of this function, so it does NOT ride in **kwargs -- forwarding only
+        # **kwargs silently dropped it and the BM25 leg re-resolved to today, which is precisely the pass-through
+        # the clock guard exists to catch.
         results = self._bm25_search_raw(query, workspace, limit=limit, scoring_instant=scoring_instant, **kwargs)
         raw_marker: LegMarker | None = getattr(results, "degraded", None)
         if results:
@@ -2117,7 +2116,7 @@ class HybridBackend:
             reason=marker["reason"],
             recall_db=marker.get("recall_db", ""),
             fts_rows=marker.get("fts_rows", "0"),
-            advice="BM25 index empty/missing while store has blocks — run reindex / `mm doctor --rebuild-cache`",
+            advice=f"BM25 index empty, store has blocks: run `{index_build_hint(workspace)}`",
         )
         return _as_results(results, _merge_leg_markers(raw_marker, {"leg": marker["leg"], "reason": marker["reason"]}))
 

@@ -18,12 +18,36 @@ from __future__ import annotations
 
 import sqlite3
 
-__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind", "untyped_edge_filter"]
+__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "prune_co_retrieval", "record_kind"]
 
 #: The table of every explicit ``(mem1_id, mem2_id, kind)`` lineage edge.
 KINDS_TABLE = "lineage_kinds"
-
-_UNTYPED = " AND kind = 'cooccurrence'"
+# Every statement is a fixed literal (no SQL is built from a value); a test pins that each names KINDS_TABLE.
+_CREATE = (
+    "CREATE TABLE IF NOT EXISTS lineage_kinds ("
+    "mem1_id TEXT NOT NULL, mem2_id TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (mem1_id, mem2_id, kind))"
+)
+_INDEX = "CREATE INDEX IF NOT EXISTS idx_lineage_kinds_dst ON lineage_kinds (mem2_id, kind)"
+_SEED = (
+    "INSERT OR IGNORE INTO lineage_kinds (mem1_id, mem2_id, kind) "
+    "SELECT mem1_id, mem2_id, kind FROM co_retrieval WHERE kind != 'cooccurrence'"
+)
+_INSERT = "INSERT OR IGNORE INTO lineage_kinds (mem1_id, mem2_id, kind) VALUES (?, ?, ?)"
+_PAIRS = "SELECT mem1_id, mem2_id FROM lineage_kinds WHERE kind = ?"
+#: The neighbour query of each table a reader may name: a fixed allow-list, not a template.
+_NEIGHBOURS = {
+    "co_retrieval": (
+        "SELECT mem2_id FROM co_retrieval WHERE mem1_id = ? AND kind = ? "
+        "UNION ALL SELECT mem1_id FROM co_retrieval WHERE mem2_id = ? AND kind = ?"
+    ),
+    KINDS_TABLE: (
+        "SELECT mem2_id FROM lineage_kinds WHERE mem1_id = ? AND kind = ? "
+        "UNION ALL SELECT mem1_id FROM lineage_kinds WHERE mem2_id = ? AND kind = ?"
+    ),
+}
+#: The retention prune of ``co_retrieval``: with a ``kind`` column only co-occurrence rows go (typed edges stay).
+_PRUNE = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')"
+_PRUNE_UNTYPED = "DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days') AND kind = 'cooccurrence'"
 
 
 def _has_table(conn: sqlite3.Connection) -> bool:
@@ -34,28 +58,21 @@ def ensure_kinds_table(conn: sqlite3.Connection) -> None:
     """Create ``lineage_kinds`` once, seeded with the explicit kind each ``co_retrieval`` row holds."""
     if _has_table(conn):
         return
-    conn.execute(
-        f"CREATE TABLE IF NOT EXISTS {KINDS_TABLE} ("
-        "mem1_id TEXT NOT NULL, mem2_id TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (mem1_id, mem2_id, kind))"
-    )
-    conn.execute(f"CREATE INDEX IF NOT EXISTS idx_lineage_kinds_dst ON {KINDS_TABLE} (mem2_id, kind)")
-    # A kind dropped before this table existed is gone; the kind a row still holds is kept.
-    conn.execute(
-        f"INSERT OR IGNORE INTO {KINDS_TABLE} (mem1_id, mem2_id, kind) "  # nosec B608 — constant table name
-        "SELECT mem1_id, mem2_id, kind FROM co_retrieval WHERE kind != 'cooccurrence'"
-    )
+    conn.execute(_CREATE)
+    conn.execute(_INDEX)
+    conn.execute(_SEED)  # a kind dropped before this table existed is gone; the kind a row still holds is kept
 
 
 def record_kind(conn: sqlite3.Connection, src: str, dst: str, kind: str) -> None:
     """Keep the explicit *kind* of ``src -> dst`` (idempotent). The caller holds the write and commits."""
-    conn.execute(f"INSERT OR IGNORE INTO {KINDS_TABLE} (mem1_id, mem2_id, kind) VALUES (?, ?, ?)", (src, dst, kind))
+    conn.execute(_INSERT, (src, dst, kind))
 
 
 def kind_pairs(conn: sqlite3.Connection, kind: str) -> list[tuple[str, str]]:
     """Every ``(mem1_id, mem2_id)`` with *kind*, from ``co_retrieval`` and ``lineage_kinds``, sorted."""
     rows = conn.execute("SELECT mem1_id, mem2_id FROM co_retrieval WHERE kind = ?", (kind,)).fetchall()
     if _has_table(conn):
-        rows += conn.execute(f"SELECT mem1_id, mem2_id FROM {KINDS_TABLE} WHERE kind = ?", (kind,)).fetchall()  # nosec B608 — constant table name
+        rows += conn.execute(_PAIRS, (kind,)).fetchall()
     return sorted({(str(src), str(dst)) for src, dst in rows})
 
 
@@ -64,16 +81,12 @@ def kind_neighbours(conn: sqlite3.Connection, block_id: str, kind: str) -> list[
     tables = ["co_retrieval", KINDS_TABLE] if _has_table(conn) else ["co_retrieval"]
     seen: dict[str, None] = {}
     for table in tables:
-        for (other,) in conn.execute(
-            f"SELECT mem2_id FROM {table} WHERE mem1_id = ? AND kind = ? "  # nosec B608 — table is one of two constants
-            f"UNION ALL SELECT mem1_id FROM {table} WHERE mem2_id = ? AND kind = ?",
-            (block_id, kind, block_id, kind),
-        ).fetchall():
+        for (other,) in conn.execute(_NEIGHBOURS[table], (block_id, kind, block_id, kind)).fetchall():
             seen.setdefault(str(other), None)
     return [(other, kind) for other in seen]
 
 
-def untyped_edge_filter(conn: sqlite3.Connection) -> str:
-    """The constant clause that limits the ``co_retrieval`` retention prune to co-occurrence rows (typed edges stay)."""
+def prune_co_retrieval(conn: sqlite3.Connection) -> None:
+    """Remove the ``co_retrieval`` rows past their retention; a typed edge stays. The caller holds the write and commits."""
     columns = {row[1] for row in conn.execute("PRAGMA table_info(co_retrieval)")}
-    return _UNTYPED if "kind" in columns else ""
+    conn.execute(_PRUNE_UNTYPED if "kind" in columns else _PRUNE)

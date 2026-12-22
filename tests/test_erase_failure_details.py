@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, blk, derived, make, planted, refuse_write, write
+from _erase_doors import CLEAR, DER, DOORS, INTERNAL, LATE, SRC, TSK, blk, derived, logged, make, planted, refuse_write, write
 from _erase_truth import KEY, files
 
 from mind_mem import block_cas, derivation_corpora, governance_gate, http_transport
@@ -47,7 +47,7 @@ def test_a_door_with_no_store_has_read_no_corpus(ws: str, monkeypatch: pytest.Mo
     monkeypatch.setattr("mind_mem.mcp.tools.memory_ops.get_block_store", fails)  # first: its import binds the real one
     monkeypatch.setattr("mind_mem.storage.get_block_store", fails)
     code, body = DOORS[door](ws)
-    assert code in (0, 500) and (body["error"], body["verified"]) == ("internal block store error", False) and KEY not in body, body
+    assert code in (0, 500) and (body["error"], body["verified"]) == (INTERNAL[door], False) and KEY not in body, body
 
 
 @BOTH
@@ -119,9 +119,9 @@ def test_the_log_holds_why_the_absence_was_not_read(ws: str, monkeypatch: pytest
             raise planted(ws)
 
     with caplog.at_level(logging.ERROR):
-        assert _is_absent(Broken(), SRC) is False
+        assert _is_absent(ws, Broken(), SRC) is False
     (record,) = [item.__dict__ for item in caplog.records if item.getMessage() == "erase_absence_unread"]
-    assert record["data"] == {"error": str(planted(ws))}
+    assert record["data"] == {"error": logged(planted(ws), ws), "cause": ""}
 
 
 def test_the_log_names_the_block_whose_file_was_missing(ws: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -131,7 +131,7 @@ def test_the_log_names_the_block_whose_file_was_missing(ws: str, monkeypatch: py
     with caplog.at_level(logging.ERROR):
         assert DOORS["rest"](ws) == (404, {"error": "block not found", "verified": False, "id": SRC})
     (record,) = [item.__dict__ for item in caplog.records if item.getMessage() == "delete_memory_failed"]
-    assert (record["error"], record["status"]) == (SRC, 404)
+    assert (record["error"], record["cause"], record["status"]) == (f"AbsentBlockError: {SRC}", "FileNotFoundError: no chain", 404)
 
 
 def test_a_copy_that_went_while_the_scope_was_open_is_not_named(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:

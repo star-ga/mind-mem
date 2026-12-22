@@ -118,7 +118,10 @@ def test_the_ledger_answers_when_the_corpora_cannot_be_read_after_the_source_wen
     assert code == 409 and body[KEY] == {"source_removed": True, "tombstoned": [DER, TSK], "still_live": [], "verified": False}
     assert body["error"].startswith("erase incomplete: the same call again finishes the erase")
     assert body["detail"] == "shared cannot be read (PermissionError, see the server log)"
-    assert [CANARY in str(data["error"]) for data in _data(caplog, "erase_state_unread")] == [True]
+    (unread,) = _data(caplog, "erase_state_unread")
+    assert unread["error"].startswith("ClosureRefused: refusing the erase: shared cannot be read ([Errno 13] Permission denied by policy")
+    assert unread["cause"] == unread["error"], "the error behind the second read is the one that stopped the erase"
+    assert CANARY not in str(unread) and ws not in str(unread)
 
 
 @pytest.mark.parametrize("step", ["plan", "write"])

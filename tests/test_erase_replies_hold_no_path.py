@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -118,7 +117,8 @@ def test_the_refusal_names_the_step_and_the_log_keeps_the_text(
     )
     fields = [record.__dict__ for record in caplog.records]
     logged = " ".join(f"{field.get('data', '')} {field.get('error', '')}" for field in fields)
-    assert CANARY in logged and os.path.basename(ws) in logged, "the detail is in no local log record"
+    assert "Permission denied by policy [REDACTED:" in logged and "DECISIONS.md" in logged, "the detail is in no local log record"
+    assert CANARY not in logged and ws not in logged, "the log holds a secret or a folder of the server"
 
 
 @pytest.mark.parametrize("door", sorted(EVERY_DOOR))
@@ -179,4 +179,4 @@ def test_the_expiry_sweep_names_its_failure_by_class(ws: str, monkeypatch: pytes
     body = json.loads(compact(dry_run=False))
     assert_no_leak(ws, body)
     name = "GovernanceBypassError" if refused else "PermissionError"
-    assert body["actions"]["compacted_signals_error"] == [f"{name}, see the server log"], body
+    assert body["actions"]["compacted_signals_error"] == [f"signal compaction failed ({name}); the server log holds the cause"], body

@@ -30,7 +30,9 @@ from .block_create import undo_landing_on_error
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
+from .operator_text import redact_pool_log
 from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
+from .schema_step import schema_step_is_off
 from .undo_journal_pg import ensure as ensure_undo_journal
 from .write_version import note_clock
 
@@ -834,16 +836,15 @@ class PostgresBlockStore(PostgresCreateMixin):
                     return self._pool
                 pool = _pool_registry.get(key)
                 if pool is None or pool.closed:
+                    redact_pool_log(self._dsn)
                     pool = ConnectionPool(
                         self._dsn,
                         min_size=1,
                         max_size=10,
                         open=True,
-                        # Fast-fail bounds (#140): a bounded libpq
-                        # ``connect_timeout`` on each pooled connection plus a
-                        # bounded checkout ``timeout`` (< psycopg_pool's 30s
-                        # default) so an unreachable Postgres surfaces in
-                        # seconds instead of stalling the MCP recall turn.
+                        # Fast-fail bounds (#140): a bounded libpq ``connect_timeout`` on each pooled
+                        # connection plus a bounded checkout ``timeout`` (< psycopg_pool's 30s default) so an
+                        # unreachable Postgres surfaces in seconds instead of stalling the MCP recall turn.
                         kwargs=_pool_connect_kwargs(self._dsn),
                         timeout=_pool_checkout_timeout(),
                         # Every check-in restores the session mode; see
@@ -927,7 +928,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         v3.8.13: also probes for pgvector. Sets ``self._has_vector`` so
         downstream paths (write_block, hybrid_search) can route on it.
         """
-        if self._schema_ready:
+        if self._schema_ready or schema_step_is_off():
             return
         with self._init_lock:
             if self._schema_ready:
@@ -946,9 +947,8 @@ class PostgresBlockStore(PostgresCreateMixin):
                         ensure_undo_journal(conn, self._schema)  # the apply undo journal table (undo_journal_pg)
                         # Returns the namespace the vector extension lives in
                         # (e.g. "public"), or None when pgvector is unusable.
-                        # We schema-qualify all vector references with it so
-                        # embeddings work even when the DSN's search_path
-                        # excludes that namespace (the schema-isolation case).
+                        # We schema-qualify all vector references with it so embeddings work even
+                        # when the DSN's search_path excludes that namespace (the schema-isolation case).
                         vector_schema = _try_create_extension_vector(conn)
                         self._has_vector = vector_schema is not None
                         if self._has_vector and vector_schema is not None:

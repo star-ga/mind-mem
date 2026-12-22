@@ -39,7 +39,7 @@ from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verif
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.schema_version import CURRENT_SCHEMA_VERSION
-from mind_mem.storage.refusal import CAUSES, REFUSAL_CODE, StoreRefused
+from mind_mem.storage.refusal import REFUSAL_CODE, StoreRefused
 
 # ---------------------------------------------------------------------------
 # Agent-ID context variable (set by auth dependencies, read by audit chain)
@@ -866,8 +866,7 @@ def _parse_tool_json(raw: str) -> Any:
         _get_logger("rest").warning("tool_output_not_json", output=str(raw)[:2000])
         return {"error": "tool returned an unreadable response; see the server log"}
     if isinstance(parsed, dict) and parsed.get("code") == REFUSAL_CODE:  # the tool's refusal body: answered as a 500
-        cause = str(parsed["cause"]) if parsed.get("cause") in CAUSES else "start_failed"
-        raise StoreRefused("the tool refused: the encrypted store cannot start", cause=cause, workspace=str(parsed.get("workspace", "")))
+        raise StoreRefused.of_body(parsed)
     return _strip_sensitive_fields(parsed)
 
 

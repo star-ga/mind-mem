@@ -26,7 +26,7 @@ from test_erase_reaches_derived_blocks import S, erase
 from test_read_surface_acl_tools import _blk, _w, ws  # noqa: F401
 
 TWIN, LONE = "IMP-D6TWIN-09", "D-20260101-671"
-REFUSED = "Delete refused by governance."
+REFUSED = "governance_refused"
 #: the corpus that holds the twin -> the file it is written to
 WHERE = {
     "root": "memory/IMPORTED.md",

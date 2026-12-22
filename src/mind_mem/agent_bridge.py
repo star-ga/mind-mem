@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
 from .data_marking import DATA_PREAMBLE, mark, strip_markers
+from .file_share import read_text, replace_file
 from .observability import get_logger
 
 _log = get_logger("agent_bridge")
@@ -427,8 +428,7 @@ class VaultBridge:
                     # against hardcoded "foo/bar.md" regardless of platform.
                     rel = os.path.relpath(full, root).replace(os.sep, "/")
                     try:
-                        with open(full, "r", encoding="utf-8", errors="replace") as _fh:
-                            text = _fh.read()
+                        text = read_text(full, errors="replace")
                     except OSError as exc:
                         # Skipping is right (one bad note must not abort a
                         # vault walk) but silence is not: the note would
@@ -521,7 +521,7 @@ class VaultBridge:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, target)
+        replace_file(tmp, target)
         return target
 
 

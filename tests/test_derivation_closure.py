@@ -113,7 +113,7 @@ def test_an_erase_over_the_ceiling_is_refused_with_nothing_written(ws: str) -> N
         json.dump(config, handle)
     rows = len(_chain(ws))
     reply = _mcp_erase(ws)
-    assert reply["error"] == "Delete refused by governance." and "4 derived blocks" in reply["detail"], reply
+    assert reply["error"] == "governance_refused" and "4 derived blocks" in reply["detail"], reply
     assert _status(ws, S) == "active" and all(_status(ws, block_id) == "active" for block_id in DERIVED)
     assert len(_chain(ws)) == rows, "a refused erase wrote a chain row"
     config["derivation_closure"] = {"max_closure": 4}
@@ -142,7 +142,7 @@ def test_an_unreadable_edge_index_refuses_the_erase(ws: str) -> None:
     with open(os.path.join(ws, ".mind-mem-index", "recall.db"), "wb") as handle:
         handle.write(b"not a database" * 100)
     reply = _mcp_erase(ws)
-    assert reply["error"] == "Delete refused by governance." and "lineage edges cannot be read" in reply["detail"], reply
+    assert reply["error"] == "governance_refused" and "lineage edges cannot be read" in reply["detail"], reply
     assert _status(ws, S) == "active" and _status(ws, D1) == "active"
 
 

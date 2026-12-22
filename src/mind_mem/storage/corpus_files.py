@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from ..block_store import BlockStore, BlockStoreError
+from ..path_redact import config_value
 
 Reader = Callable[[str], list[dict[str, Any]]]
 
@@ -61,8 +62,13 @@ def start_backend(workspace: str) -> str:
     section, error = _block_store_section(_config_of(workspace))
     backend = None if error else section.get("backend", "markdown")
     if backend not in _SUPPORTED_BACKENDS:
-        why = f"a malformed block_store configuration ({error})" if error else f"an unknown block_store.backend={backend!r}"
-        raise StoreRefused(f"the store of {workspace!r} has {why}", cause="start_failed", workspace=workspace)
+        why = f"a malformed block_store configuration ({error})" if error else f"an unknown block_store.backend={config_value(backend)!r}"
+        raise StoreRefused(
+            f"the store of {workspace!r} has {why}",
+            cause="start_failed",
+            workspace=workspace,
+            field="block_store" if error else "block_store.backend",
+        )
     return str(backend)
 
 
@@ -71,9 +77,12 @@ def is_refusal(exc: BaseException) -> bool:
 
     A failed encrypted start and a sealed file that does not decrypt are refusals.
     ``CorpusEncodingError`` is a ``BlockStoreError`` and a ``ValueError``: one
-    unreadable file, which a walk skips as before.
+    unreadable file, which a walk skips as before. A ``StoreRefused`` is always a refusal, a wrong
+    ``block_store`` section included, which is a ``ValueError`` too.
     """
-    return isinstance(exc, BlockStoreError) and not isinstance(exc, ValueError)
+    from .refusal import StoreRefused
+
+    return isinstance(exc, StoreRefused) or (isinstance(exc, BlockStoreError) and not isinstance(exc, ValueError))
 
 
 def pass_refusal(exc: BaseException) -> None:

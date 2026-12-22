@@ -47,6 +47,7 @@ from .block_cas import record_digest
 from .block_parser import parse_blocks
 from .block_store import _atomic_write
 from .enums import IngestTier, TaskStatus
+from .file_share import read_text
 
 # Aliased: this module already defines its own ARCHIVE_VERB ("MIGRATE") for
 # the governance scope at line 75, and an unaliased import is silently
@@ -100,8 +101,7 @@ def _load_config(ws: str) -> dict:
     """Load compaction config from mind-mem.json."""
     config_path = os.path.join(ws, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as f:
-            cfg = json.load(f)
+        cfg = json.loads(read_text(config_path))
         return dict(cfg.get("compaction", {}))
     except (OSError, json.JSONDecodeError):
         return {}

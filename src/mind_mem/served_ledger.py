@@ -108,7 +108,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional
 
+from .file_share import read_text, replace_file
 from .mind_filelock import FileLock
+from .path_redact import public_cause
 from .preimage import preimage
 
 # ``RUN_TAG`` and ``run_id`` are re-exported, not defined here. This module
@@ -504,8 +506,7 @@ def ledger_enabled(workspace: str | Path) -> bool:
     """
     path = os.path.join(str(workspace), "mind-mem.json")
     try:
-        with open(path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return False
     if not isinstance(config, dict):
@@ -832,9 +833,8 @@ def attach_served_run(
     only place the choice exists, and a future author will look for it here.
 
     A run whose row could not be written is served, and its record is marked
-    ``served_proof: unproven`` with the failure verbatim in ``ledger_error``.
-    It does **not** fail the recall. Three reasons, in the order that decided
-    it:
+    ``served_proof: unproven`` with the failure in ``ledger_error``.
+    It does **not** fail the recall. Three reasons, in the order that decided it:
 
     1. *The ledger is downstream of the answer.* It is appended after
        ``recall()`` has returned, from values the run already published.
@@ -895,8 +895,8 @@ def attach_served_run(
         if row is None:
             error = LEDGER_DISABLED
     except Exception as exc:  # noqa: BLE001 — every failure becomes a reported field
-        error = f"{type(exc).__name__}: {exc}"
-        _ledger_log().warning("served_ledger_append_failed", error=error)
+        error = public_cause(exc)  # published: no host path
+        _ledger_log().warning("served_ledger_append_failed", error=f"{type(exc).__name__}: {exc}")
     return {**record, **_ledger_fields(row, error)}
 
 
@@ -926,15 +926,14 @@ def _write_head(workspace: str | Path, head: str) -> None:
     served recall is a cost the serving path should not pay for a record whose
     verifier already reports the inconsistency by name instead of hiding it.
 
-    The temp name carries the pid so a file left behind by a crashed writer is
-    never the one this process is renaming.
+    The temp name carries the pid: a crashed writer's file is never the one renamed.
     """
     final = Path(_head_path(workspace))
     tmp = final.with_name(f"{final.name}.{os.getpid()}.tmp")
     try:
         with open(tmp, "w", encoding="utf-8") as handle:
             handle.write(head + "\n")
-        os.replace(tmp, final)
+        replace_file(tmp, final)
     finally:
         # A failed write leaves no debris to be mistaken for a seal.
         if tmp.exists():
@@ -944,17 +943,15 @@ def _write_head(workspace: str | Path, head: str) -> None:
 def _read_head(workspace: str | Path) -> Optional[str]:
     """The recorded head, or ``None`` when the sidecar is **absent**.
 
-    Absent and empty are different facts and must stay distinguishable.
-    Collapsing both to ``""`` is what let a deleted sidecar read as "no head
-    to check against": the caller's truthiness test then skipped the head
-    comparison entirely, so removing the seal removed the check with it. A
+    Absent and empty are different facts and must stay distinguishable: as one
+    ``""``, a deleted sidecar read as "no head to check against", and removing
+    the seal removed the check with it. A
     present-but-blank file is not a missing seal, it is an overwritten one,
-    and it fails the comparison like any other wrong value.
+    and it fails the comparison like any other wrong value. A file whose open is refused raises.
     """
     try:
-        with open(_head_path(workspace), encoding="utf-8") as handle:
-            return handle.read().strip()
-    except OSError:
+        return read_text(_head_path(workspace)).strip()
+    except (FileNotFoundError, NotADirectoryError):
         return None
 
 
@@ -1052,14 +1049,17 @@ def verify_served_chain(workspace: str | Path) -> ChainVerdict:
     try:
         rows = read_served_runs(workspace)
     except (ValueError, json.JSONDecodeError) as exc:
-        return ChainVerdict(ok=False, rows_checked=0, bad_seq=None, reason=f"unreadable row: {exc}", head="")
+        return ChainVerdict(ok=False, rows_checked=0, bad_seq=None, reason=f"unreadable row: {public_cause(exc)}", head="")
 
     for index, row in enumerate(rows):
         reason = _check_row(row, index)
         if reason:
             return ChainVerdict(ok=False, rows_checked=index, bad_seq=index, reason=reason, head="")
 
-    stored_head = _read_head(workspace)
+    try:
+        stored_head = _read_head(workspace)
+    except OSError as exc:
+        return ChainVerdict(False, len(rows), None, f"the head sidecar is unreadable ({type(exc).__name__})", "")
     breaks = _link_breaks(rows)
     if breaks:
         culprit = _locate_break(rows, breaks, stored_head)

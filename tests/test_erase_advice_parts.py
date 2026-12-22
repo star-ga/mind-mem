@@ -196,4 +196,5 @@ def test_the_log_of_an_absent_block_names_it(ws: str, caplog: pytest.LogCaptureF
     with caplog.at_level(logging.ERROR):
         assert rest(ws)[0] == 404
     (record,) = [item.__dict__ for item in caplog.records if item.getMessage() == "delete_memory_failed"]
-    assert (record["error"], record["block_id"], record["status"]) == (SRC, SRC, 404)
+    assert (record["error"], record["block_id"], record["status"]) == (f"AbsentBlockError: {SRC}", SRC, 404)
+    assert record["exc_info"] is None, "an absent block is no fault of the server"

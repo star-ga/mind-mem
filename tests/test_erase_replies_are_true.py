@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, blk, chain_rows, derived, make, planted, refuse_write, statuses, write
+from _erase_doors import CLEAR, DER, DOORS, INTERNAL, LATE, SRC, TSK, blk, chain_rows, derived, make, planted, refuse_write, statuses, write
 from _erase_truth import KEY, check_reply, files, follow, live_derived
 
 from mind_mem import block_cas, derivation_corpora, http_transport
@@ -217,7 +217,7 @@ def test_a_finished_erase_and_an_untouched_one_keep_the_plain_error(ws: str, bro
     write(ws, ROOT, blk(DER, f"DerivedFrom: {SRC}\n", status="tombstoned"))
     write(ws, TASKS, "")
     for code, body in (untouched, _call(ws, door)):
-        assert code in (0, 500) and body["error"] == "internal block store error" and KEY not in body and body["verified"] is False, body
+        assert code in (0, 500) and body["error"] == INTERNAL[door] and KEY not in body and body["verified"] is False, body
 
 
 @BOTH

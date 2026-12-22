@@ -74,6 +74,18 @@ def test_the_mcp_door_refuses_an_unknown_backend_before_the_tool_body(tmp_path, 
     body = json.loads(answer)
     assert body.get("code") == "encrypted_store_refused" and body.get("cause") == "start_failed", answer[:300]
     assert opens == [] and ws not in answer
+    assert body["field"] == "block_store.backend" and "Encrypted" not in answer  # the field, never its value
+
+
+def test_rest_names_the_field_too(tmp_path) -> None:
+    from mind_mem.storage.refusal import refusal_body
+
+    ws = _workspace(tmp_path, "Encrypted")
+    with pytest.raises(StoreRefused) as got:
+        corpus_store(ws)
+    body = refusal_body(got.value)
+    assert body["field"] == "block_store.backend" and refusal_body(StoreRefused.of_body(body)) == body
+    assert "field" not in refusal_body(StoreRefused.of_body({**body, "field": "a value of the config"}))
 
 
 def test_mm_vault_scan_on_an_unknown_backend_refuses_and_reads_nothing(tmp_path, monkeypatch, capsys) -> None:
@@ -88,3 +100,28 @@ def test_mm_vault_scan_on_an_unknown_backend_refuses_and_reads_nothing(tmp_path,
         mm_cli.main(["vault", "scan", ws])
     assert stop.value.code == 1 and "cause: start_failed" in capsys.readouterr().err
     assert opens == []
+
+
+@pytest.mark.parametrize("section", [{"backend": "Encrypted"}, "encrypted"], ids=["backend", "section"])
+def test_each_http_route_names_the_field(tmp_path, monkeypatch, section) -> None:
+    from mind_mem import http_transport
+    from mind_mem.storage import get_block_store
+
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
+    ws = _workspace(tmp_path, "markdown")
+    config = os.path.join(ws, "mind-mem.json")
+    with open(config, "w", encoding="utf-8") as handle:
+        json.dump({"block_store": section}, handle)
+    field = "block_store.backend" if isinstance(section, dict) else "block_store"
+    answers = [
+        http_transport._handle_list_memories(ws, {}),
+        http_transport._handle_delete_memory(ws, "D-20260101-001"),
+        http_transport._handle_clear(
+            ws, {"confirm": "yes-i-really-want-to-clear", "rationale": "a test of the refusal of a wrong section"}
+        ),
+    ]
+    for status, body in answers:
+        assert (status, body.get("code"), body.get("field")) == (500, "encrypted_store_refused", field), body
+        assert "Encrypted" not in json.dumps(body)
+    with pytest.raises(ValueError):  # the type that callers of the factory catch
+        get_block_store(ws)

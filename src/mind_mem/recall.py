@@ -129,6 +129,7 @@ from .guardrails import (
     load_guardrails,
     match_guardrails,
 )
+from .path_redact import public_cause
 from .request_context import RequestContext, bind_request_context
 from .scoring_instant import (
     as_utc_datetime,
@@ -493,10 +494,9 @@ def attest_and_record(
         )
         record = attestation.to_dict()
     except Exception as exc:  # pragma: no cover — defensive; recall must not fail on attestation
-        # AN EXPLICIT UNPROVEN RECORD, not None. Returning None lost the reason entirely: the
-        # axis and prefetch doors answered with "attestation": null and nothing said why, while
-        # ranked MCP emitted a marker. Same serve-but-say-so rule, now on every door.
-        reason = f"attestation derivation failed: {type(exc).__name__}: {exc}"
+        # AN EXPLICIT UNPROVEN RECORD, not None: the axis and prefetch doors answered with
+        # "attestation": null and nothing said why. The record is published, the log has the full text.
+        reason = f"attestation derivation failed: {public_cause(exc)}"
         _serving_log().warning("recall_attestation_apply_failed", error=str(exc))
         from .served_ledger import (
             LEDGER_ERROR_KEY,

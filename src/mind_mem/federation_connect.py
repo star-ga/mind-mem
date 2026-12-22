@@ -40,8 +40,10 @@ import json
 import os
 import tempfile
 from typing import Any, Final
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
+from .file_share import read_text, replace_file
+from .operator_text import redact_one_dsn
 from .storage.corpus_files import cli_door
 
 __all__ = [
@@ -82,11 +84,13 @@ class ConnectError(ValueError):
 
 
 def redact_url(url: str) -> str:
-    """Return *url* with any password replaced by ``***``.
+    """Return *url* with each secret in it replaced by ``***``.
 
-    Used on every printed and logged form of a DSN. Falls back to the scheme
-    alone when the URL cannot be parsed, because an unparseable string is
-    precisely the one whose shape cannot be reasoned about.
+    Used on every printed and logged form of a DSN. The masking is
+    :func:`~mind_mem.operator_text.redact_one_dsn`: the password of the user
+    info for any URL scheme, a secret in the query string, and the password of
+    a keyword DSN that an existing config holds. A URL that cannot be parsed is
+    withheld whole, because its shape cannot be reasoned about.
     """
     if not url:
         return ""
@@ -96,21 +100,15 @@ def redact_url(url: str) -> str:
         return "<unparseable url>"
     if not parts.hostname and not parts.path:
         return "<unparseable url>"
-    if parts.password is None:
-        return url
-    user = parts.username or ""
-    host = parts.hostname or ""
-    port = f":{parts.port}" if parts.port else ""
-    netloc = f"{user}:***@{host}{port}" if user else f"***@{host}{port}"
-    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+    return redact_one_dsn(url)
 
 
 def _validated_scheme(url: str, allowed: frozenset[str], label: str) -> str:
     """Refuse *url* unless its scheme is in *allowed*. Returns the scheme."""
     try:
         scheme = urlsplit(url).scheme.lower()
-    except ValueError as exc:
-        raise ConnectError(f"{label} is not a parseable URL ({exc})") from exc
+    except ValueError as exc:  # its text can quote the user info, so it is not shown
+        raise ConnectError(f"{label} is not a parseable URL") from exc
     if not scheme:
         raise ConnectError(f"{label} has no scheme; expected one of: {', '.join(sorted(allowed))}")
     if scheme not in allowed:
@@ -222,8 +220,7 @@ def _read_config(path: str) -> dict[str, Any]:
     if not os.path.isfile(path):
         return {}
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         raise ConnectError(f"{path} exists but cannot be read as JSON ({exc}); refusing to overwrite it") from exc
     if not isinstance(data, dict):
@@ -259,7 +256,7 @@ def _write_config(path: str, config: dict[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(config, fh, indent=2, sort_keys=True)
             fh.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
     except BaseException:
         try:
             os.unlink(tmp_path)

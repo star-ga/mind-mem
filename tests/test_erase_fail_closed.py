@@ -30,7 +30,7 @@ ROOT_FILE = "decisions/DECISIONS.md"
 
 def _refused(reply: str) -> str:
     body = json.loads(reply)
-    assert body.get("error") == "Delete refused by governance.", reply
+    assert body.get("error") == "governance_refused", reply
     return str(body["detail"])
 
 

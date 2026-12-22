@@ -106,7 +106,7 @@ without `erase_incomplete` means that the record does not hold the `If-Match` di
 A 409 with `erase_incomplete` (also from `POST /clear`) is a partial erase: its fields say what was
 done, and `error` says how to finish it. A delete never removes a block of a namespace: `other_copies`
 names each namespace that still holds a live block of the id, and `"verified": false` says that the
-corpora were not read. See [GOVERNED_WRITES.md](GOVERNED_WRITES.md).
+reply makes no statement about such copies. See [GOVERNED_WRITES.md](GOVERNED_WRITES.md).
 
 ---
 

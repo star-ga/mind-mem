@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import DER, DOORS, SRC, TSK, blk, derived, make, planted, refuse_write, write
+from _erase_doors import CANARY, DER, DOORS, SRC, TSK, blk, derived, internal, logged, make, planted, refuse_write, write
 from test_erase_on_an_encrypted_store import ROOT, _derivations, _status
 from test_erase_on_an_encrypted_store import ws as sealed_ws  # noqa: F401
 
-from mind_mem import block_cas, governance_gate, http_transport, storage
+from mind_mem import block_cas, governance_gate, storage
 from mind_mem.block_store import CorpusEncodingError
 from mind_mem.derivation_closure import ERASE, ErasePlan
 from mind_mem.mcp.tools import memory_ops
@@ -47,13 +47,15 @@ def test_a_store_that_does_not_start_is_an_error_with_no_text_of_it(
 ) -> None:
     _no_store(monkeypatch, planted(ws))
     with caplog.at_level(logging.ERROR):
-        assert DOORS[door](ws) == _reply(door, {"error": "internal block store error", "verified": False})
+        assert DOORS[door](ws) == _reply(door, {**internal(door), "verified": False})
     event = {"rest": "delete_memory_store_init_failed", "mcp": "mcp_delete_memory_item_failed"}[door]
     (record,) = [item.__dict__ for item in caplog.records if item.getMessage() == event]
     if door == "rest":
-        assert (record["error"], record["block_id"]) == (http_transport._safe_log(planted(ws)), SRC), "a long path is cut in the log"
+        assert (record["error"], record["block_id"], record["cause"]) == (logged(planted(ws), ws), SRC, "")
+        trace = logging.Formatter().format(caplog.records[-1])  # the stdlib formatter drops the fields: the trace holds the cause
+        assert logged(planted(ws), ws) in trace and CANARY not in trace and ws not in trace
     else:
-        assert record["data"] == {"block_id": SRC, "error": str(planted(ws)), "cause": ""}
+        assert record["data"] == {"block_id": SRC, "where": "markdown corpus", "error": logged(planted(ws), ws), "cause": ""}
 
 
 @BOTH

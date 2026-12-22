@@ -29,6 +29,7 @@ import os
 import uuid
 from collections.abc import Iterable, Mapping
 
+from .file_share import open_text, replace_file
 from .observability import get_logger
 
 _log = get_logger("write_ids")
@@ -81,7 +82,7 @@ def read(path: str) -> dict[str, str]:
     if side is None or not os.path.isfile(side):
         return {}
     try:
-        with open(side, encoding="utf-8") as handle:
+        with open_text(side) as handle:
             data = json.load(handle)
     except (OSError, ValueError) as exc:  # unreadable: every id unknown, so an undo keeps and names the records
         _log.warning("write_ids_unreadable", file=side, reason=str(exc))
@@ -104,4 +105,4 @@ def stamp(path: str, stamped: Mapping[str, str], dropped: Iterable[str] = ()) ->
     tmp = f"{side}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump({"file": os.path.basename(path), "ids": ids}, handle, sort_keys=True)
-    os.replace(tmp, side)
+    replace_file(tmp, side)

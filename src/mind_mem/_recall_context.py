@@ -68,8 +68,8 @@ _PRONOUN_RE = re.compile(r"\b(it|this|that|these|those)\b", re.IGNORECASE)
 
 
 def _parse_dia_id(dia: str) -> tuple[str, int] | None:
-    """Parse 'D{session}:{turn}' -> (session_str, turn_int)."""
-    m = re.match(r"D(\d+):(\d+)", dia)
+    """Parse 'D{session}:{turn}' -> (session_str, turn_int); None for a DiaID that is not text (a list)."""
+    m = re.match(r"D(\d+):(\d+)", dia) if isinstance(dia, str) else None
     if m:
         return m.group(1), int(m.group(2))
     return None
@@ -126,12 +126,12 @@ def context_pack(
     for block in all_blocks:
         dia = block.get("DiaID", "")
         bid = block.get("_id", "")
-        if dia and bid.startswith("DIA-"):
+        if dia and isinstance(dia, str) and bid.startswith("DIA-"):
             dia_lookup[dia] = block
 
     augmented = list(top_results)
     existing_ids = {r.get("_id", "") for r in augmented}
-    existing_dias = {r.get("DiaID", "") for r in augmented}
+    existing_dias = {d for r in augmented if isinstance(d := r.get("DiaID", ""), str)}  # lookups here are by text
 
     adjacency_added = 0
     diversity_forced = 0
@@ -220,7 +220,7 @@ def context_pack(
                     r_copy["via_diversity"] = True
                     augmented.append(r_copy)
                     existing_ids.add(rid)
-                    if dia:
+                    if dia and isinstance(dia, str):
                         existing_dias.add(dia)
                     if sp:
                         current_speakers.add(sp)

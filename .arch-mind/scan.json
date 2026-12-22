@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 138,
+    "intra_package_edges": 153,
     "longest_path": 5,
     "max_mcp_tool_overlap": 3,
-    "module_count": 522,
-    "pure_modules": 371,
-    "redundancy_body_tokens": 513626,
+    "module_count": 526,
+    "pure_modules": 374,
+    "redundancy_body_tokens": 513703,
     "redundancy_duplicate_functions": 57,
     "redundancy_duplicate_groups": 23,
     "redundancy_excess": 32,
-    "redundancy_functions_analysed": 3874,
+    "redundancy_functions_analysed": 3908,
     "redundancy_redundant_tokens": 1673,
-    "sum_abs_symbol_diffs": 2160944,
-    "sum_decision_points": 29809,
-    "sum_evidence_calls": 301,
+    "sum_abs_symbol_diffs": 2195688,
+    "sum_decision_points": 29924,
+    "sum_evidence_calls": 302,
     "sum_protected_decls": 9,
-    "sum_symbols": 4272,
-    "total_edges": 138,
-    "total_mcp_tools": 41
+    "sum_symbols": 4312,
+    "total_edges": 153,
+    "total_mcp_tools": 45
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 513626,
-    "functions_analysed": 3874,
+    "body_tokens_total": 513703,
+    "functions_analysed": 3908,
     "groups": [
       {
         "copies": 5,
@@ -50,7 +50,7 @@
             "path": "src/mind_mem/field_audit.py"
           },
           {
-            "line": 104,
+            "line": 105,
             "name": "_connect",
             "path": "src/mind_mem/retrieval_graph.py"
           }
@@ -396,7 +396,7 @@
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 289,
+            "line": 294,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
@@ -432,7 +432,7 @@
             "path": "src/mind_mem/maturity_breadth_scan.py"
           },
           {
-            "line": 88,
+            "line": 89,
             "name": "_db_path",
             "path": "src/mind_mem/retrieval_graph.py"
           }
@@ -450,7 +450,7 @@
             "path": "src/mind_mem/record_restore.py"
           },
           {
-            "line": 184,
+            "line": 185,
             "name": "_read",
             "path": "src/mind_mem/record_undo.py"
           }
@@ -531,7 +531,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1677,
+      "python": 1604,
       "rust": 0,
       "typescript": 17
     },

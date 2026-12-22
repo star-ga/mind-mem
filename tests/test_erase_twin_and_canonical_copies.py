@@ -24,7 +24,7 @@ from test_erase_reaches_derived_blocks import S, erase
 from test_read_surface_acl_tools import _blk, _w, ws  # noqa: F401
 
 LEGACY, TWIN, SPLIT = "D-20260101-641", "IMP-D6TWIN-01", "D-20260101-661"
-REFUSED = "Delete refused by governance."
+REFUSED = "governance_refused"
 
 
 def _encrypted(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
