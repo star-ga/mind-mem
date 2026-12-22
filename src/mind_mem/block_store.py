@@ -34,6 +34,7 @@ from .block_line_probe import LINE_BREAK_RE, escape_line
 from .block_lookup import _locate_block_in_text, get_by_id_in_file
 from .block_parser import get_active, parse_file
 from .block_provenance import extract_provenance
+from .corpus_open import open_corpus, replace_corpus
 from .corpus_registry import (
     BLOCK_PREFIX_MAP,
     CORPUS_RELPATHS,
@@ -582,7 +583,7 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp_path, path)
+        replace_corpus(tmp_path, path)  # a reader's open handle is waited through on Windows
         fire("after_replace")
     except Exception:
         try:
@@ -653,12 +654,11 @@ def _read_corpus_for_edit(path: str) -> str:
     block that exists is the one answer a memory product must never give.
 
     Raises:
-        CorpusEncodingError: *path* holds bytes that are not UTF-8 — most
-            often a legacy file written in a locale codepage (an em dash
-            arrives as the single byte 0x97 under cp1252).
+        CorpusEncodingError: *path* holds bytes that are not UTF-8 — most often a legacy
+            file written in a locale codepage (an em dash arrives as the single byte 0x97 under cp1252).
     """
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open_corpus(path) as fh:  # UTF-8; another process's replace is waited through on Windows
             return fh.read()
     except UnicodeDecodeError as exc:
         raise CorpusEncodingError(

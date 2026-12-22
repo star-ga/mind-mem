@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Optional
 
 from .block_parser import _ENTITY_ID_RE, BLOCK_HEADER_RE, _parse_content, get_by_id
+from .corpus_open import open_corpus
 
 
 def get_by_id_in_file(filepath: str, block_id: str) -> dict | None:
@@ -20,7 +21,7 @@ def get_by_id_in_file(filepath: str, block_id: str) -> dict | None:
     without that text holds no such block. A write door calls this for every
     corpus file on every create; a full parse there made seeding quadratic.
     """
-    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+    with open_corpus(filepath, errors="replace") as f:  # a replace by another process is waited through on Windows
         content = f.read()
     if f"[{block_id}]" not in content:
         return None

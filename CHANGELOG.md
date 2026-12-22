@@ -220,6 +220,16 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A store read on Windows no longer fails with "permission denied" when
+  another process replaces the same corpus file. A writer commits a corpus
+  file with a replace under the file's lock, and a reader at a store door
+  holds no such lock, by design. On Windows an open during a replace, and a
+  replace while a reader has the file open, are refused for as long as the
+  other call runs. The block lookup, the file parse and the store's edit read
+  now wait through that refusal, and so does the store's replace, for at most
+  two seconds, judged by the lock module's own test for contention. After the
+  bound the error is raised as it is, so a real denial still names itself. On
+  POSIX the first error is raised at once.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

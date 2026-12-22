@@ -643,16 +643,15 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     Returns:
         List of parsed block dicts.
     """
-    # errors="replace" tolerates non-UTF-8 bytes — on Windows, files written
-    # through `open(p, "w")` without encoding= default to the locale codepage
-    # (cp1252 on en-US). Production callers should always write UTF-8; the
-    # tolerant read is here so a malformed byte does not shadow the whole
-    # block from the index.
-    # Read the ENTIRE file. A persistent-memory corpus (DECISIONS.md,
-    # TASKS.md, ingested haystacks) grows without bound; reading only the
-    # first MAX_PARSE_SIZE bytes silently drops every block past the cap
-    # — catastrophic, invisible recall loss for any mature workspace.
-    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+    # errors="replace" tolerates non-UTF-8 bytes — on Windows, files written through `open(p, "w")`
+    # without encoding= default to the locale codepage (cp1252 on en-US). Production callers should
+    # always write UTF-8; the tolerant read is here so a malformed byte does not shadow the whole
+    # block from the index. Read the ENTIRE file. A persistent-memory corpus (DECISIONS.md, TASKS.md,
+    # ingested haystacks) grows without bound; reading only the first MAX_PARSE_SIZE bytes silently
+    # drops every block past the cap — catastrophic, invisible recall loss for any mature workspace.
+    from .corpus_open import open_corpus  # waits through another process's replace on Windows
+
+    with open_corpus(filepath, errors="replace") as f:
         content = f.read()
     return _parse_content(content, filepath, strict=strict)
 

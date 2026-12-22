@@ -209,11 +209,6 @@
   "count": 1,
   "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
  },
- "src/mind_mem/block_store.py::_atomic_write::os.replace": {
-  "class": "CORPUS_PRIMITIVE",
-  "count": 1,
-  "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
- },
  "src/mind_mem/block_store.py::_atomic_write::os.unlink": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
@@ -338,6 +333,11 @@
   "class": "NON_CORPUS",
   "count": 3,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/corpus_open.py::replace_corpus::os.replace": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "the replace of the store's atomic write of a corpus file, waited through a sharing violation on Windows; called only by block_store._atomic_write under the caller's file lock"
  },
  "src/mind_mem/dream_cycle.py::pass_integrity_summary::open": {
   "class": "NON_CORPUS",
