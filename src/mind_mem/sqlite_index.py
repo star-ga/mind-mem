@@ -67,6 +67,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .status_cell import status_cell
 
 _log = get_logger("sqlite_index")
 
@@ -1082,11 +1083,11 @@ def _insert_block(
             get_block_type(bid),
             rel_path,
             block.get("_line", 0),
-            block.get("Status", ""),
+            status_cell(block.get("Status", "")),
             canonical_day(block.get("Date", "")),
             speaker,
             tags_str,
-            block.get("DiaID", ""),
+            _as_text(block.get("DiaID", "")),
             "",  # parent_id — empty for top-level blocks
             json.dumps(block, default=str),
         ),
@@ -1175,11 +1176,11 @@ def _insert_block(
                     card.get("type", "FACT"),
                     rel_path,
                     block.get("_line", 0),
-                    block.get("Status", "active"),
+                    status_cell(block.get("Status", "active")),
                     canonical_day(card.get("date", block_date)),
                     card.get("speaker", ""),
                     fact_tags,
-                    block.get("DiaID", ""),
+                    _as_text(block.get("DiaID", "")),
                     bid,
                     json.dumps(fact_block, default=str),
                 ),
@@ -1417,11 +1418,11 @@ def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: st
                 rel_path,
                 namespace,
                 block.get("_line", 0),
-                block.get("Status", ""),
+                status_cell(block.get("Status", "")),
                 canonical_day(block.get("Date", "")),
                 _parse_speaker_from_tags(tags_str),
                 tags_str,
-                block.get("DiaID", ""),
+                _as_text(block.get("DiaID", "")),
                 json.dumps(block, default=str),
             ),
         )
@@ -1759,9 +1760,9 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             summary["total_blocks"] = admitted_count + withheld_count
             summary["blocks_admitted"] = admitted_count
             summary["blocks_withheld"] = withheld_count
-        finally:
-            # Don't close the manager — it's shared and cached
-            pass
+        except BaseException:
+            conn.rollback()  # under the write lock: no half-built file stays open (or is committed by the next writer)
+            raise
 
     _log.info("build_complete", **summary)
     metrics.inc("index_builds")

@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import os
 import random
-import re
 
 import pytest
 
 from mind_mem import apply_writes, block_lookup, block_parser, block_store, storage
 from mind_mem.block_cas import StaleBlockError, read_for_write, write_unchanged
 from mind_mem.block_create import BlockExistsError, create_block
+from mind_mem.block_parser import BLOCK_HEADER_RE
 from mind_mem.governance_gate import get_gate
 from mind_mem.init_workspace import init
 from mind_mem.record_diff import write_parts
@@ -193,8 +193,7 @@ def test_the_substring_guards_see_every_header_form_the_parser_takes(tmp_path, t
 # Tail scan == full scan for everything note_file_write uses
 # ---------------------------------------------------------------------------
 
-_HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
-_NEXT = re.compile(r"^\[[A-Z]+-")
+_HEADER = BLOCK_HEADER_RE  # the one header rule: the parser's, on the raw line
 
 
 def _ref_segments(text: str) -> dict[str, str]:
@@ -203,12 +202,12 @@ def _ref_segments(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     bid, start = None, 0
     for i, line in enumerate(lines + ["[END-OF-TEXT]"]):
-        ends = line.startswith("[") and bool(_NEXT.match(line.strip())) and line.strip().endswith("]")
+        ends = line.startswith("[") and bool(_HEADER.match(line))
         separator = bid is not None and line.startswith("---") and (i == 0 or lines[i - 1].strip() == "")
         if bid is not None and (ends or separator):
             out.setdefault(bid, "\n".join(lines[start : i + 1 if separator else i]))
             bid = None
-        match = _HEADER.match(line.strip()) if line.startswith("[") else None
+        match = _HEADER.match(line) if line.startswith("[") else None
         if match and i < len(lines):
             bid, start = match.group(1), i
     return out
@@ -220,11 +219,11 @@ def _ref_spans(text: str) -> dict[str, tuple[int, int]]:
     out: dict[str, tuple[int, int]] = {}
     bid, prev, gap_from = None, "", 0
     for i, line in enumerate(lines + ["[END-OF-TEXT]"]):
-        ends = line.startswith("[") and bool(_NEXT.match(line.strip())) and line.strip().endswith("]")
+        ends = line.startswith("[") and bool(_HEADER.match(line))
         separator = bid is not None and line.startswith("---") and (i == 0 or lines[i - 1].strip() == "")
         if bid is not None and (ends or separator):
             prev, gap_from, bid = bid, (i + 1 if separator else i), None
-        match = _HEADER.match(line.strip()) if line.startswith("[") and i < len(lines) else None
+        match = _HEADER.match(line) if line.startswith("[") and i < len(lines) else None
         if match:
             if bid is None:
                 out.setdefault("~gap:" + prev, (gap_from, i))

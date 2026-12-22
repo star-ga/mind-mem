@@ -4,6 +4,97 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- A child interpreter that mind-mem starts to run a module (the auto-update
+  refresh worker, both pip upgrade commands, the validator and the
+  intelligence scan of a governed apply, each scheduled job) now runs as
+  `python -P -m <module>`, with `PYTHONPATH` led by the folder that holds the
+  imported `mind_mem` package and then only the absolute entries of the
+  inherited `PYTHONPATH` (an empty entry is the working directory, and `.` or
+  any other relative entry is read from it). Before, the working directory came first on
+  `sys.path`, so a `mind_mem/` or `pip/` folder in the directory where `mm`
+  ran, or where a server was started, ran as the user (for example a cloned
+  repository whose `mind-mem.json` turns auto-update on). The working
+  directory is not changed. One helper, `mind_mem.module_spawn`, builds each
+  such command, and `tests/test_module_spawn_pin.py` fails on each of these
+  forms outside it: an argv list led by a Python interpreter (also a module
+  constant that names one, a path joined from parts that end in one such as
+  `os.path.join(d, "python3")`, the `py` launcher with a version flag, and
+  also after a launcher such as `env`, `nice -n 5` or `uv run`) or by
+  `sys.executable` or `sys.orig_argv`; a `-m` or `-c` flag, also
+  joined or combined (`-mmod`, `-Bc`, `-Em`, `-cimport x`), anywhere in an
+  argv; a script on stdin (`-`) after the interpreter, past the values of
+  `-X`, `-W` and `-Q`; an argv built with `+` or `*` from literal lists or a
+  module constant; a command string for `shell=True` or `shlex.split` in
+  which an interpreter, or a placeholder of an f-string, a `.format` or `%`
+  template or a `+` concatenation, comes before such a flag; and a call of
+  `os.exec*`, `os.spawn*`, `os.system`, `os.popen` or
+  `asyncio.create_subprocess_*` (also through `getattr` with a literal name).
+  It resolves import aliases, and it also fails on `multiprocessing`,
+  `ProcessPoolExecutor` (also from `concurrent.futures.process`), `pty` and
+  `runpy`, which `src` does not use, on a dynamic import of a literal name of
+  a module that starts a process (`__import__("os")`,
+  `importlib.import_module("subprocess")`), and on a star import of one
+  (`from os import *`). It does not find an argv built step by step
+  (`append`, `+=`), a flag or an interpreter name kept in a local variable or
+  passed in as an argument (`[py, *flags]`), a module or function name that
+  is not a literal (`importlib.import_module(name)`, `getattr(os, name)`,
+  `os.__dict__`), code run by `exec` or `eval`, the `py` launcher with no
+  version flag, an interpreter path with no interpreter name in it (a
+  `sysconfig` variable alone), or a script file run by an interpreter.
+- Each shell file that starts a Python child does the same: the `validate.sh`
+  shim that each workspace holds, the session hooks, `bin/mm-run`, the
+  installers, the Docker images, and the crontab lines that
+  `cron_runner --install-cron` prints. Each call runs `python -P` (also a
+  `-c` code and a script on stdin), and each bash file first keeps only the
+  absolute `PYTHONPATH` entries, because an empty entry is the working
+  directory too, and `.` or any other relative entry is read from it.
+  The crontab lines name this interpreter, and their `PYTHONPATH` is only the
+  folder of this package: no entry of the shell that printed them.
+  The `validate.sh` shim puts the folder above itself on `PYTHONPATH` only when
+  it sits in a `mind_mem` package folder. Before, the copy in a workspace put
+  the workspace on `PYTHONPATH` when no interpreter could import mind-mem, so
+  a planted `<workspace>/mind_mem/` ran and could fake a passing validation.
+  `tests/test_shell_spawn_pin.py` (it also finds joined flags such as `-Bc`,
+  a call split by a backslash line continuation, any `$var` interpreter where
+  a command starts, a stdin script after `-X`, `-W` or `-Q` and their values,
+  and a `-c` whose code is a variable or calls `__import__`) and
+  `tests/test_shell_spawn.py` pin them, and `tests/test_shell_pythonpath_rule.py`
+  runs `smoke_test.sh`, `validate.sh.pre-forwarder`, `install.sh`,
+  `uninstall.sh` and `install-bootstrap.sh` with `.`, `rel` or `./rel` first
+  on `PYTHONPATH` and checks that each child gets only absolute entries and
+  imports no planted `pip`. The pin does not find a script file run
+  by an interpreter, or a command that comes whole from a variable
+  (`exec "$@"`).
+- A field value can no longer add a field, a block or an end of block to the
+  Markdown store. Each line break form that a read path splits on (`\r\n`,
+  `\r`, `\v`, `\f`, `\x1c` to `\x1e`, `\x85`, `\u2028`, `\u2029`) becomes
+  `\n`, and each later line of a value that the block parser reads as a field,
+  a list item, a block header or a separator is escaped: one leading space, or
+  a backslash for an item line inside a list item. The test of a line is the
+  parser itself. Before, a webhook text with `\r[ID]`, or an inbox file name or
+  `propose_update` tags with a `Status: active` line, could land an active
+  block under a chosen id or change a field of its own block. A value whose
+  first line is empty is tested as the empty list that its field line opens.
+  A later line that starts with `[` now keeps its bracket and gets one leading
+  space (the bracket was dropped). A list item whose first line is empty
+  keeps its place in its list (it was dropped, and its later lines stayed as
+  text). The escape keeps the payload: nothing is
+  refused, and the read-after-write check asks the parser how it reads the
+  escaped value. Every reader that finds a block header (the delete and
+  update path, the undo journal, compaction, the proposal status writer, and
+  the `insert_after_block`, `replace_range` and `supersede_decision` ops) uses
+  the parser's header rule on the raw line, so an indented `  [<id>]` line or
+  a `[<id>] text` line is text to all of them, as it is to the parser: a
+  delete of `<id>` no longer cuts another block, and an id that is a prefix
+  of another id (`D-20260101-100`, `D-20260101-1000`) names only its own
+  block. The
+  session summary escapes each value that comes from the transcript. A value
+  with no such line, other than an empty list item, renders byte for byte as
+  before (`tests/test_field_value_escape.py`,
+  `tests/test_block_boundary_rule.py`, `tests/test_block_id_prefix.py`).
+
 ### Changed
 
 - The author identity guard accepts one more name and e-mail pair,
@@ -503,6 +594,25 @@ All notable changes to MIND-Mem are documented in this file.
 - The single-model cross-encoder (hybrid post-fusion and the recall core) now loads the
   configured `cross_encoder.model` / `cross_encoder.device`; it previously always loaded
   the default MiniLM cross-encoder whatever was configured.
+
+### Security
+
+- A list, set, dict or other non-text `Status` no longer stops the index build, and
+  the index never serves or counts a block that admission withholds. A `- item` line
+  below `Status:`, a bare `Status:` line (parsed as `[]`) or a store row with a dict
+  status made `build_index` raise `ProgrammingError`, leave its write transaction open
+  (a second writer got `database is locked`) and skip every later corpus file.
+  Admission still reads the raw value. The `status` column now holds the raw text of a
+  text status, and for any other value its admission class: `""` when the raw value is
+  admissible, `!unreadable` when it is not. So the graph boost, the admitted and
+  withheld counts, the chain-head fetch, the fact-parent injection and the Merkle leaf
+  set give the same verdict as admission: a `Status:` plus `- active` block stays
+  withheld on each of them, and a store row with an empty set stays served. This is the
+  same mapping the live-status map uses for a stale index. A list `DiaID` is stored one
+  item per line. `build_index` rolls back the open transaction, under the write lock,
+  before any error (an interrupt too) leaves it. The scan leg no longer raises
+  `TypeError` when a served block has a list status, and `todo` and `doing` keep their
+  status boost.
 
 ### Benchmarks
 

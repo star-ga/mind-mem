@@ -20,9 +20,9 @@ from __future__ import annotations
 import hashlib
 import re
 
+from .block_parser import BLOCK_HEADER_RE
+
 GAP = "~gap:"
-_HEADER = re.compile(r"^\[([A-Z]+-[^\]]*)\]$")
-_NEXT = re.compile(r"^\[[A-Z]+-")
 
 
 _CANDIDATE = re.compile(r"^(?:\[|---)", re.MULTILINE)
@@ -56,11 +56,11 @@ def spans(text: str) -> dict[str, tuple[int, int]]:
     prev, gap_from = "", 0
     for i in [*indices, len(lines)]:
         line = lines[i] if i < len(lines) else "[END-OF-TEXT]"
-        ends = line.startswith("[") and bool(_NEXT.match(line.strip())) and line.strip().endswith("]")
+        ends = line.startswith("[") and bool(BLOCK_HEADER_RE.match(line))  # the parser's header rule, raw line
         separator = bid is not None and line.startswith("---") and (i == 0 or lines[i - 1].strip() == "")
         if bid is not None and (ends or separator):
             prev, gap_from, bid = bid, (i + 1 if separator else i), None
-        match = _HEADER.match(line.strip()) if line.startswith("[") and i < len(lines) else None
+        match = BLOCK_HEADER_RE.match(line) if line.startswith("[") and i < len(lines) else None
         if match:
             if bid is None:
                 out.setdefault(GAP + prev, (gap_from, i))

@@ -8,10 +8,9 @@ such block and needs no parse or scan.
 
 from __future__ import annotations
 
-import re as _re
 from typing import Optional
 
-from .block_parser import _ENTITY_ID_RE, _parse_content, get_by_id
+from .block_parser import _ENTITY_ID_RE, BLOCK_HEADER_RE, _parse_content, get_by_id
 
 
 def get_by_id_in_file(filepath: str, block_id: str) -> dict | None:
@@ -33,9 +32,11 @@ def _locate_block_in_text(text: str, block_id: str) -> Optional[tuple[int, int, 
 
     Mirrors the scan logic in ``mcp.tools.memory_ops.delete_memory_item``
     so both implementations see the same boundary rules:
-    * A block starts at a line exactly equal to ``[<id>]``.
-    * A block ends at the next ``[<ID>]`` header line, a ``---``
-      separator (preceded by a blank line), or EOF.
+    * A block starts at a header line of ``<id>``, and ends at the next
+      header line, a ``---`` separator (preceded by a blank line), or EOF.
+      A header line is the parser's rule on the raw line
+      (:data:`~mind_mem.block_parser.BLOCK_HEADER_RE`): an indented
+      ``  [<id>]`` inside a value is text to the parser, so it is text here.
 
     The separator rule is ``line.startswith("---")``, which is
     ``block_parser``'s rule verbatim. It used to be ``line.strip() ==
@@ -53,11 +54,11 @@ def _locate_block_in_text(text: str, block_id: str) -> Optional[tuple[int, int, 
     block_start: Optional[int] = None
     block_end: Optional[int] = None
     for i, line in enumerate(lines):
-        if line.strip() == header:
+        found = BLOCK_HEADER_RE.match(line) if line.startswith("[") else None
+        if found and found.group(1) == block_id:
             block_start = i
         elif block_start is not None and block_end is None:
-            stripped = line.strip()
-            if line.startswith("[") and stripped.endswith("]") and _re.match(r"^\[[A-Z]+-", stripped):
+            if found:
                 block_end = i
             elif line.startswith("---"):
                 preceding_blank = (i == 0) or (lines[i - 1].strip() == "")
