@@ -29,7 +29,8 @@ All notable changes to MIND-Mem are documented in this file.
   salt was made before the check value existed, or whose first manager stopped between
   writing the salt and its check value, has none until its next rotation, and there only the
   salt is compared (`tests/test_rotation_staging_and_stale_manager.py`,
-  `tests/test_rotation_key_check.py`, `tests/test_rotation_seal_window.py`). A staging write that fails, or that a Ctrl-C stops,
+  `tests/test_rotation_key_check.py`, `tests/test_rotation_seal_window.py`,
+  `tests/test_rotation_lock_faults.py`). A staging write that fails, or that a Ctrl-C stops,
   removes every staged file and reports its own cause. Graph entities
   named only by a moved edge proposal now move with it at sealing
   (`tests/test_sealed_graph_entities.py`).
