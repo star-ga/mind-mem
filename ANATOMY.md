@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2084 | **Est. tokens:** ~5,822,280
-**Generated:** 2026-12-22 21:19 UTC
+**Files:** 2084 | **Est. tokens:** ~5,822,938
+**Generated:** 2026-12-22 22:21 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,005 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 312 | ~1,228,593 |
+| `src/mind_mem/` | 312 | ~1,228,607 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -91,12 +91,12 @@
 | `src/mind_mem/mcp/tools/` | 28 | ~112,485 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,068 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 4 | ~14,373 |
+| `src/mind_mem/storage/` | 4 | ~14,568 |
 | `src/mind_mem/templates/` | 19 | ~1,041 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1017 | ~2,782,072 |
+| `tests/` | 1017 | ~2,782,521 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1197,9 +1197,9 @@
 - `status_cell.py` (~334 tok, medium) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
-- `corpus_files.py` (~2253 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `__init__.py` (~5219 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
-- `refusal.py` (~746 tok, large) — # Copyright 2026 STARGA, Inc.
+- `corpus_files.py` (~2301 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `__init__.py` (~5248 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
+- `refusal.py` (~864 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).
 ### `src/mind_mem/`
 
@@ -1301,9 +1301,9 @@
 - `wal_resolve.py` (~3145 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `watcher.py` (~1453 tok, large) — Mind-Mem File Watcher — auto-reindex on workspace changes. Zero external deps.
 - `world_anchors.py` (~2986 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `world_git_probe.py` (~1660 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `world_git_probe.py` (~1661 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_staleness_config.py` (~1671 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `world_staleness.py` (~3918 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `world_staleness.py` (~3931 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_symbol_probe.py` (~1461 tok, large) — # Copyright 2026 STARGA, Inc.
 - `write_ahead_log.py` (~1898 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `write_ids.py` (~1161 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1662,7 +1662,7 @@
 - `test_encrypted_start_rows_direct.py` (~2897 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_shell_engine.py` (~1692 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_subcommand_registry.py` (~1027 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_unknown_backend.py` (~1079 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_unknown_backend.py` (~1390 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_watch_commands.py` (~2178 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_wrong_key.py` (~1430 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""
@@ -2387,7 +2387,7 @@
 - `test_workspace_structure.py` (~550 tok, large) — Tests for workspace directory structure."""
 - `test_world_staleness_config_fallbacks.py` (~1465 tok, large) — A silent fallback is a config the operator thinks is in force and is not.
 - `test_world_staleness.py` (~5183 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_world_staleness_reply.py` (~264 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `test_world_staleness_reply.py` (~402 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_write_class_doors_in_window.py` (~1420 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_write_class_property.py` (~1531 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_write_class_regressions.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
