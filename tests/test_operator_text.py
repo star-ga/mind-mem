@@ -245,6 +245,7 @@ def test_cmd_exe_gets_a_path_with_one_of_its_characters_in_double_quotes(monkeyp
     path = f"C:\\a{char}b\\ws"
     assert shell_quote(path) == f'"{path}"'
     assert shell_quote(path + "\\") == f'"{path}\\\\"'  # a backslash before the closing quote is doubled
+    assert shell_quote(path + " x") == f'"{path} x"'  # a space too: quoted one time
     assert shell_quote("--full") == "--full"  # control: no quotes with none of them
 
 
