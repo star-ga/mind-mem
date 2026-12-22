@@ -114,12 +114,9 @@ def _user_info_spans(text: str, one_dsn: bool) -> Iterator[Span]:
     before_query = _Run(_ALL_NO_QUERY if one_dsn else _NO_QUERY, text)
     for match in _USER.finditer(text):
         start = match.end()
-        slash = text.find("/", start)
-        head = text[start:slash]
+        head = text[start : text.find("/", start)]
         whole = "?" not in head and ("@" in head or not head.rpartition(":")[2].strip("0123456789"))
-        at = (before_query if whole else anywhere).last_at(start)
-        if at > slash >= 0:
-            yield start, at
+        yield start, (before_query if whole else anywhere).last_at(start)
 
 
 def _query_spans(text: str) -> Iterator[Span]:
@@ -180,15 +177,14 @@ def _forms(dsn: str) -> list[str]:
 
 
 def _pieces(text: str, forms: list[str]) -> Iterator[tuple[int, str]]:
-    """The (start, piece) of each text between two equal quote marks that is a part of one of *forms*."""
+    """The (start, piece) of each text between two quote marks that is a part of one of *forms*."""
     marks = [m.start() for m in _QUOTE_MARK.finditer(text)]
-    longest = max(map(len, forms))
     for index, opening in enumerate(marks):
         start = opening + 1
         for closing in marks[index + 1 :]:
-            if closing - start > longest or not any(text[start:closing] in form for form in forms):
+            if not any(text[start:closing] in form for form in forms):
                 break  # a longer piece from this mark is no part either
-            if closing > start and text[closing] == text[opening]:
+            if closing > start:
                 yield start, text[start:closing]
 
 
@@ -210,11 +206,10 @@ def _spans_of_piece(piece: str, form: str) -> list[Span]:
 
 def _quoted_spans(text: str, dsn: str) -> Iterator[Span]:
     """The parts of *text* that quote a secret of *dsn* with no key beside it."""
-    if not _QUOTE_MARK.search(text):
-        return
     forms = _forms(dsn)
-    accepted = _driver_accepts(dsn)
-    for start, piece in _pieces(text, forms):
+    pieces = list(_pieces(text, forms))
+    accepted = bool(pieces) and _driver_accepts(dsn)
+    for start, piece in pieces:
         if accepted:
             form = next(f for f in forms if piece in f)
             for first, last in _spans_of_piece(piece, form):

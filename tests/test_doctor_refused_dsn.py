@@ -66,6 +66,8 @@ ACCEPTED = {
     "question-at-slash-in-password": (f"postgres://u:?@{MARK}/x@db.invalid/d", f'host "{MARK}"', 'host "***"'),
     "single-quote-in-repr": (f"postgres://u:'\"@\\{MARK}'@db.invalid/d", f'host "\\\\{MARK}\'@db.invalid": x', 'host "***@db.invalid": x'),
     "both-quotes-in-repr": (f"postgres://u:a@\"{MARK}'@db.invalid/d", f"host '\"{MARK}\\'@db.invalid': x", "host '***@db.invalid': x"),
+    "port-in-password": (f"postgres://u:15{MARK}@db.invalid:15/d", 'port "15"', 'port "15"'),
+    "encoded-at-sign-in-query": (f"postgres://u:{MARK}@db.invalid?application_name=a%40b", 'host "db.invalid"', 'host "db.invalid"'),
     "user-in-password": (f"postgres://doc:doc{MARK}@db.invalid/d", 'user "doc"', 'user "doc"'),
 }
 
@@ -112,6 +114,22 @@ def test_the_doctor_prints_no_secret_of_a_refused_dsn(tmp_path: Any, dsn: str) -
 def test_the_error_of_an_accepted_dsn_keeps_the_names_and_loses_the_secret(dsn: str, text: str, shown: str) -> None:
     psycopg.conninfo.conninfo_to_dict(dsn)  # control: libpq accepts it
     assert redact_dsn(text, dsns=[dsn]) == shown
+
+
+def test_an_empty_text_in_quotes_is_no_piece_of_a_refused_dsn() -> None:
+    dsn = REFUSED["query-percent"]
+    assert redact_dsn('option "" is empty', dsns=[dsn]) == 'option "" is empty'
+    assert redact_dsn('option "d" is empty', dsns=[dsn]) == 'option "***" is empty'  # control
+
+
+def test_the_driver_is_asked_only_about_a_quoted_piece(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+    monkeypatch.setattr("mind_mem.operator_text._driver_accepts", lambda dsn: bool(asked.append(dsn)))
+    dsn = "host=db.invalid"
+    assert redact_dsn('no piece here, "nor here"', dsns=[dsn]) == 'no piece here, "nor here"'
+    assert asked == []
+    redact_dsn('name "db.invalid"', dsns=[dsn])
+    assert asked == [dsn]
 
 
 def test_the_pool_log_shows_no_secret(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
