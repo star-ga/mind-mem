@@ -279,23 +279,16 @@ jobs:
         with:
           fetch-depth: 2  # need parent for `HEAD^` diff
 
-      - name: Check if Dockerfile changed
+      - name: Check if an image file changed
         id: df_changed
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
-            head="${{ github.event.pull_request.head.sha }}"
-            changed=$(git diff --name-only "$base" "$head" | grep -E 'Dockerfile|deploy/docker/' || true)
-          else
-            changed=$(git diff --name-only "${{ github.event.before || 'HEAD^' }}" HEAD | grep -E 'Dockerfile|deploy/docker/' || true)
-          fi
-          if [ -n "$changed" ] || [ "${{ github.event_name }}" = "schedule" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Dockerfile change detected — running scan"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No Dockerfile change — scan steps are no-ops, job will SUCCESS"
-          fi
+        # Only a diff that succeeded and names no image file skips the scan; a
+        # failed diff (a base outside this shallow clone, a new branch) scans.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 scripts/image_scan_needed.py >> "$GITHUB_OUTPUT"
 
       - name: Build Docker image
         if: steps.df_changed.outputs.changed == 'true'

@@ -220,6 +220,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The image scan of the security workflow is no longer skipped when the
+  diff that decides it fails. The step piped `git diff` into
+  `grep ... || true`, so in the depth-2 checkout a base commit outside the
+  clone (a pull request whose base moved on, a push of more than one commit)
+  or a new branch's all-zero `before` made the diff fail, the result came
+  out empty and the job passed with no scan. `scripts/image_scan_needed.py`
+  now decides, with the event values passed through the environment: only a
+  diff that succeeded and names no image file skips the scan, and every other
+  case runs it (`tests/test_image_scan_needed.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
