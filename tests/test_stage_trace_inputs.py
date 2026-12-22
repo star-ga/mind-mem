@@ -229,3 +229,13 @@ def test_a_query_with_no_vector_and_a_model_known_by_name_is_unverified(tmp_path
     trace = stage_trace_run.run_trace(ws, str(path))
     assert trace["queries"][0]["status"] == "ok"
     assert trace["queries"][1]["status"] == "unverified" and "known only by name" in trace["queries"][1]["reason"]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs a file system that takes a name that is not UTF-8")
+def test_a_file_name_that_is_not_utf8_is_fingerprinted_and_stops_nothing(tmp_path: Path) -> None:
+    ws, queries = make(tmp_path)
+    before = stage_trace_run.run_trace(ws, _two_queries(ws, queries, tmp_path))["inputs"]["corpus_sha256"]
+    with open(os.path.join(os.fsencode(ws), b"a\xff.txt"), "wb") as fh:
+        fh.write(b"x")
+    after = _run(ws, _two_queries(ws, queries, tmp_path), tmp_path / "out.json")["inputs"]["corpus_sha256"]
+    assert after != before

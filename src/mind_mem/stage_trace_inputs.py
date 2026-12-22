@@ -89,7 +89,7 @@ def tree_sha256(root: str, *, skip: frozenset[str] = frozenset()) -> str:
     digest = hashlib.sha256()
     files = sorted((rel, real) for rel, kind, real in walk(root) if kind == "file" and rel not in skip)  # by the whole path
     for rel, real in files:
-        digest.update(f"{rel}\t{os.path.getsize(real)}\n".encode())
+        digest.update(os.fsencode(rel) + f"\t{os.path.getsize(real)}\n".encode())  # a name need not be UTF-8
         with open(real, "rb") as fh:
             for chunk in iter(lambda: fh.read(1024 * 1024), b""):
                 digest.update(chunk)
