@@ -220,6 +220,11 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- Six stress tests of a governed apply passed no longer: their test proposals
+  had no `ProposedBy` stamp, so apply refused each proposal before it ran an
+  operation, and the rollback paths that the tests check were never reached.
+  The test proposals now carry the stamp that the proposal sink writes
+  (`tests/test_concurrent_integration.py`, run with `-m stress`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

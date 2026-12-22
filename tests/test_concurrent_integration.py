@@ -41,8 +41,7 @@ from mind_mem.rollback_rows import _APPLY
 
 # v4.0.8: file-level stress marker. Multi-thread concurrent integration
 # tests (apply, recall, WAL replay) spawn dozens of threads and OOM the
-# GitHub-hosted ubuntu runners. Local `make test` runs them for
-# pre-release gating.
+# GitHub-hosted ubuntu runners. Local `make test` runs them for pre-release gating.
 pytestmark = pytest.mark.stress
 
 # Helper: Build a minimal workspace with valid blocks and proposals ---------
@@ -97,6 +96,7 @@ def _proposal_to_markdown(proposal):
     lines = [
         f"[{proposal['ProposalId']}]",
         f"ProposalId: {proposal['ProposalId']}",
+        "ProposedBy: test-proposer",  # the stamp the proposal sink writes; apply refuses an unstamped proposal
         f"Type: {proposal['Type']}",
         f"TargetBlock: {proposal['TargetBlock']}",
         f"Risk: {proposal['Risk']}",
