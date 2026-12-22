@@ -6090,11 +6090,11 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
         logging.getLogger("mind_mem.mm_cli").debug("auto-update hook skipped: %s", exc)
 
 
-#: Verbs that do not start the workspace store at the door: no workspace (install, models, skills, MIC files,
-#: the release channel), or a server (each request starts the store at its own door).
+#: Verbs that do not start the workspace store at the door: they serve no workspace content (client detection and
+#: removal, models, MIC files, the release channel), or they are a server (each request starts the store at its own door).
 _NO_STORE_VERBS: Final = frozenset(
-    {"install", "install-all", "uninstall-all", "install-model", "detect", "self-update", "audit-model", "sign-model"}
-    | {"verify-model", "mic", "serve", "http-serve", "daemon", "ingest-serve", "inbox-watch"}
+    {"uninstall-all", "install-model", "detect", "self-update"}
+    | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
 
 

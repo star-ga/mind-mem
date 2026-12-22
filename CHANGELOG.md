@@ -81,6 +81,17 @@ All notable changes to MIND-Mem are documented in this file.
   never a traceback (`mind-mem-chat` gave a traceback before).
   `mind-mem-baseline`, `python -m mind_mem.compiled_truth` and
   `python -m mind_mem.apply_engine` now refuse a failed start too.
+- `mm inbox-watch`, `mm daemon` and `mm ingest-serve` start the store first, in
+  the one-shot form (`--once`, `--replay-only`) and as a running process. `mm install`
+  and `mm install-all`, which can write a client file such as `AGENTS.md` into
+  the workspace, do so too. A failed start is the one `ERROR:` line and exit
+  status 1, and every pending drop stays in the inbox. Before,
+  `mm inbox-watch --once` moved each drop into `_failed/`, and `mm daemon --once`
+  printed the failure of its task on stdout. A store that refuses later, while
+  the inbox is watched, leaves the drops in place, and the next pass tries them again.
+- `apply_engine.rollback` called directly starts the store before it takes the
+  apply lock, so a failed start raises its cause. Before, in a workspace folder
+  that cannot be written, it answered that an apply holds the lock.
 - An MCP tool starts the store of each folder argument (`repo`, `path`,
   `vault_root`), read by its name: no other argument of a call, such as a field
   of a REST body, reaches a path check. It starts the server's workspace only when the call names no

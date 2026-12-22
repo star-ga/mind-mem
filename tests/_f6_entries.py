@@ -100,7 +100,7 @@ MODULE_ARGV: dict[str, list[str]] = {
     "mind_mem.transcript_capture": ["$WS"],
     "mind_mem.validate_py": ["$WS"],
     "mind_mem.verify_cli": ["$WS"],
-    "mind_mem._recall_core": ["--query", QUERY],
+    "mind_mem._recall_core": ["--query", QUERY, "--workspace", "$WS"],
 }
 
 #: Entries the sweep does not call, by entry id, with the reason. Each is reported as skipped.
@@ -273,6 +273,14 @@ SUB_ARGV: dict[str, list[str]] = {
     "mm inspect": ["inspect", "D-20261201-001", "--format", "json"],
     "mm vault scan": ["vault", "scan", "$WS"],
     "sqlite_index build --full": ["build", "--workspace", "$WS", "--full"],
+    # the one-shot form of a command that else waits; tests/test_encrypted_start_watch_commands.py runs both forms with work to do
+    "mm inbox-watch": ["inbox-watch", "$WS/f6-inbox", "--once"],
+    "mm daemon": ["daemon", "--once"],
+    "mm ingest-serve": ["ingest-serve", "--replay-only"],
+    # a dry run: the operator's own client config stays as it is when the store starts
+    "mm install": ["install", "codex", "--dry-run"],
+    "mm install-all": ["install-all", "--agent", "codex", "--dry-run"],
+    "mm skill install": ["skill", "install", "--dry-run"],
     "mm receipt verify": ["receipt", "verify", "--input", "$WS/f6-arg.json"],
     "mm compliance scan": ["compliance", "scan", "--text", "a text"],
     "mm compliance redact": ["compliance", "redact", "--text", "a text"],
@@ -282,21 +290,13 @@ SUB_ARGV: dict[str, list[str]] = {
     # one block: each block asks the local model server, and a refused connection takes seconds on Windows
     "mm graph-backfill": ["graph-backfill", "--limit", "1"],
 }
-_SERVER = "starts a server that waits; each request starts the store at its own door"
-_CLIENT = "writes the client config of the operator's machine, outside any workspace"
 #: Subcommands the sweep does not call, with the reason (each is reported as skipped).
+#: ``tests/test_encrypted_start_no_store_verbs.py`` runs each one on a failed start and proves its reason.
 SUB_NOT_CALLED: dict[str, str] = {
-    **{
-        f"mm {v}": "starts a server that waits; each request starts the store at its own door"
-        for v in ("serve", "http-serve", "daemon", "ingest-serve", "inbox-watch")
-    },
-    **{
-        f"mm {v}": "writes the client config of the operator's machine, outside any workspace"
-        for v in ("install", "install-all", "uninstall-all")
-    },
+    **{f"mm {v}": "a server that waits; each request that needs the store starts it at its own door" for v in ("serve", "http-serve")},
+    "mm uninstall-all": "removes entries from client configs under the operator's home folder; reads no corpus file",
     "mm install-model": "downloads a model over the network, outside any workspace",
-    "mm skill install": "writes a skill into the operator's client config, outside any workspace",
-    "mm self-update": "checks the release channel over the network and reads no workspace",
+    "mm self-update": "checks the release channel over the network; reads only the auto_update section of the config",
 }
 
 
@@ -360,10 +360,24 @@ def _value(action: Any) -> str:
     return "x"
 
 
+#: The dest names of an argument that names the workspace of its entry (the names that the ``mm`` door reads).
+ROOT_DESTS = ("workspace", "vault_root")
+
+
+def optional_root(sub: Any) -> list[str]:
+    """The argv that gives the workspace to an OPTIONAL root argument of the parser object *sub*; empty when it has none."""
+    for action in sub._actions:
+        if action.dest in ROOT_DESTS and not action.required:
+            return [*action.option_strings[:1], "$WS"]
+    return []
+
+
 def sub_argv(path: str, sub: Any) -> list[str]:
-    """argv of a subcommand: :data:`SUB_ARGV`, else the path and a value for each required argument."""
-    if path in SUB_ARGV:
-        return list(SUB_ARGV[path])
+    """argv of a subcommand: its :data:`SUB_ARGV` row or a value for each required argument, then its optional root argument."""
+    return [*(SUB_ARGV[path] if path in SUB_ARGV else _required_argv(path, sub)), *optional_root(sub)]
+
+
+def _required_argv(path: str, sub: Any) -> list[str]:
     import argparse
 
     argv = [*PROGRAM_PREFIX.get(path.split(" ")[0], []), *path.split(" ")[1:]]

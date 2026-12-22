@@ -34,6 +34,7 @@ from _f6_entries import (
     NOT_CALLED,
     PROGRAMS,
     REST_ARG_SETS,
+    SUB_ARGV,
     SUB_NOT_CALLED,
     console_scripts,
     main_modules,
@@ -105,7 +106,7 @@ def _entries() -> dict[str, tuple]:
         for path, sub in subs:
             if path not in parents:
                 out[f"sub:{path}"] = (kind, target, sub_argv(path, sub))
-    out["sub:sqlite_index build --full"] = ("module", "mind_mem.sqlite_index", ["build", "--full"])
+    out["sub:sqlite_index build --full"] = ("module", "mind_mem.sqlite_index", SUB_ARGV["sqlite_index build --full"])
     out["sub:mm graph-backfill --list-pending"] = ("script", "mind_mem.mm_cli:main", ["graph-backfill", "--list-pending"])
     return out
 
