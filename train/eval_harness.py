@@ -139,8 +139,8 @@ V39_NEW_TOOLS: list[tuple[str, str]] = [
     ("Re-stamp blocks whose TransformHash is stale.", "reindex_dirty"),
     # Model audit + signing pipeline (v3.8.1–v3.8.3 MCP wrappers)
     ("Run the seven-check audit on a local model checkpoint via MCP.", "audit_model_tool"),
-    ("Sign a checkpoint manifest with Ed25519 via MCP.", "sign_model_tool"),
-    ("Verify an Ed25519 manifest signature via MCP.", "verify_model_tool"),
+    ("Sign a checkpoint manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s via MCP.", "sign_model_tool"),
+    ("Verify both manifest signatures via MCP.", "verify_model_tool"),
     # MIC/MAP serialization surface (v3.8.5/v3.8.11)
     ("Convert a MIND IR graph between mic@2 text and mic-b binary.", "mic_convert"),
     ("Inspect the structure of a serialized MIC/MAP graph.", "mic_inspect"),

@@ -147,9 +147,11 @@ def _walk(root: str, by_path: dict[str, str]) -> None:
         except OSError as exc:
             raise ManifestEntryError("unreadable_entry", prefix.rstrip("/") or ".", f"cannot be listed: {exc.strerror}") from None
         for entry in entries:
-            # Skip the sidecars only at the ROOT: a basename match anywhere would let an
-            # unsigned file pass as e.g. subdir/MODEL_MANIFEST.txt.
+            # Skip the three files only at the ROOT (a basename match anywhere would let an
+            # unsigned file pass as e.g. subdir/MODEL_MANIFEST.txt), and only when each is a regular file.
             if not prefix and entry.name in _SKIP_NAMES:
+                if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
+                    raise ManifestEntryError("unsupported_entry", entry.name, "must be a regular file, not a folder or a link")
                 continue
             rel = _checked_name(prefix + entry.name)
             if entry.is_symlink():
@@ -163,6 +165,15 @@ def _walk(root: str, by_path: dict[str, str]) -> None:
                 by_path[rel] = _hash_file(entry.path, rel)
             else:
                 raise ManifestEntryError("unsupported_entry", rel, "is not a regular file or a folder")
+
+
+def _odd_root_file(root: Path) -> ManifestEntryError | None:
+    """The first of the three files that is there but is not a regular file (a folder, a link, a pipe)."""
+    for name in sorted(_SKIP_NAMES):
+        path = root / name
+        if os.path.lexists(path) and (path.is_symlink() or not path.is_file()):
+            return ManifestEntryError("unsupported_entry", name, "must be a regular file, not a folder or a link")
+    return None
 
 
 def compute_manifest_text(root: Path) -> tuple[str, dict[str, str]]:
@@ -227,7 +238,13 @@ def verify_manifest(manifest_text: str, signatures: dict[str, bytes], public_key
 
 
 def _write(path: Path, text: str) -> None:
-    path.write_bytes(text.encode("utf-8"))  # bytes, so no platform rewrites the line endings
+    """Bytes, so no platform rewrites the line endings; never through a link at one of the three names."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o644)
+    except OSError as exc:
+        raise ManifestEntryError("unsupported_entry", path.name, f"cannot be written: {exc.strerror}") from None
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(text.encode("utf-8"))
 
 
 def sign_model(checkpoint_path: Path | str, seeds: dict[str, bytes], *, write_sidecars: bool = True) -> SignResult:
@@ -270,6 +287,9 @@ def verify_model(checkpoint_path: Path | str, *, public_key: bytes | None = None
     source, warning = ("pinned", None) if public_key is not None else ("checkpoint", SELF_DESCRIBING)
     context = {"key_source": source, "warning": warning}
     signature_path, manifest_path = root / SIGNATURE_FILENAME, root / MANIFEST_FILENAME
+    odd = _odd_root_file(root)
+    if odd is not None:
+        return _fail(odd.kind, str(odd), **context)
     if not signature_path.is_file():
         if (root / RETIRED_SIGNATURE_FILENAME).is_file() or (root / RETIRED_PUBKEY_FILENAME).is_file():
             return _fail("retired_algorithm", f"{root.name} has only the Ed25519 files. {RESIGN}.", **context)
@@ -284,6 +304,13 @@ def verify_model(checkpoint_path: Path | str, *, public_key: bytes | None = None
             public_key = read_bounded(pubkey_path)
             _log.warning("model_verify_self_describing_key: %s: %s", root, SELF_DESCRIBING)
         keys = parse_public_key(public_key)
+        if source == "pinned" and (root / PUBKEY_FILENAME).is_file():
+            try:
+                same = parse_public_key(read_bounded(root / PUBKEY_FILENAME)) == keys
+            except FormatError:
+                same = False
+            if not same:
+                warning = context["warning"] = f"the folder's {PUBKEY_FILENAME} holds other keys than the pinned key, which decides"
         manifest_sha_signed, kid, signatures = parse_signature(read_bounded(signature_path))
         stored = read_bounded(manifest_path, limit=MANIFEST_LIMIT).decode("utf-8")
     except RetiredKeyError as exc:

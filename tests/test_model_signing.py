@@ -131,7 +131,8 @@ class TestVerifyModel:
     def test_a_pinned_key_overrides_the_folder_copy(self, signed: Path, one_signing_key: dict[str, bytes]) -> None:  # noqa: F811
         (signed / PUBKEY_FILENAME).write_text("garbage", encoding="utf-8")
         result = verify_model(signed, public_key=_pinned(one_signing_key))
-        assert result.passed and result.key_source == "pinned" and result.warning is None
+        assert result.passed and result.key_source == "pinned"
+        assert "other keys than the pinned key" in (result.warning or "")  # the folder copy differs, and the report says so
 
     def test_a_pinned_key_of_another_signer_fails(self, signed: Path) -> None:
         result = verify_model(signed, public_key=_pinned(generate_seeds()))

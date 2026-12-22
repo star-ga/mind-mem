@@ -180,7 +180,7 @@ class TestVerifyModelTool:
         (tiny_ckpt / "MODEL_PUBKEY.json").write_text("garbage", encoding="utf-8")
         result = json.loads(verify_model_tool(str(tiny_ckpt), pubkey_path=str(tmp_path / "k.pub.json")))
         assert result["ok"] is True
-        assert result["key_source"] == "pinned" and result["warning"] is None
+        assert result["key_source"] == "pinned" and "other keys" in result["warning"]
 
     def test_missing_pubkey_path_returns_error(self, tiny_ckpt: Path, tmp_path: Path) -> None:
         json.loads(sign_model_tool(str(tiny_ckpt), generate_key_prefix=str(tmp_path / "k")))

@@ -16,6 +16,9 @@ on:
       - 'src/mind_mem/model_audit.py'
       - 'src/mind_mem/model_provenance.py'
       - 'src/mind_mem/model_signing.py'
+      - 'src/mind_mem/model_signing_doors.py'
+      - 'src/mind_mem/model_signature_files.py'
+      - 'src/mind_mem/slh_dsa/**'
       - '.github/workflows/audit-pinned.yml'
   pull_request:
     paths:
@@ -24,6 +27,9 @@ on:
       - 'src/mind_mem/model_audit.py'
       - 'src/mind_mem/model_provenance.py'
       - 'src/mind_mem/model_signing.py'
+      - 'src/mind_mem/model_signing_doors.py'
+      - 'src/mind_mem/model_signature_files.py'
+      - 'src/mind_mem/slh_dsa/**'
       - '.github/workflows/audit-pinned.yml'
   workflow_dispatch:
 

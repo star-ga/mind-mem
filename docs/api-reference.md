@@ -343,7 +343,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `reverse_entity_merge` | admin | `graph` | `proposal_id` | Retract an approved entity-equivalence edge (admin-scope). |
 | `rollback_proposal` | admin | `governance` | `receipt_ts`, `[reason]` | Rollback an applied proposal using its receipt timestamp. |
 | `scan` | user | `governance` | - | Run integrity scan — contradictions, drift, dead decisions, impact graph. |
-| `sign_model_tool` | admin | `model` | `path`, `[key_file]`, `[generate_key_prefix]`, `[write_sidecars]` | Sign every file in a local model checkpoint with Ed25519. |
+| `sign_model_tool` | admin | `model` | `path`, `[key_file]`, `[generate_key_prefix]`, `[write_sidecars]` | Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. |
 | `signal_stats` | user | `signal` | - | Return aggregated interaction-signal counts for the workspace. |
 | `similar_trajectories` | user | `trajectory` | `task`, `[tools]`, `[outcome]`, `[limit]`, `[scoring_instant]` | Recall past task executions similar to the one you are about to attempt. |
 | `staged_change` | admin | `public` | `phase`, `[block_type]`, `[statement]`, `[rationale]`, `[tags]`, `[confidence]`, `[proposal_id]`, `[dry_run]`, `[receipt_ts]` | Single entry point for the propose / apply / rollback flow. |
@@ -356,7 +356,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `vault_sync` | admin | `agent` | `vault_root`, `block_id`, `relative_path`, `body`, `[block_type]`, `[title]`, `[overwrite]`, `[include_links]` | Write a single block back into a vault at a relative path. |
 | `verify_chain` | admin | `audit` | - | Verify every hash-linked ledger in the workspace, as one verdict. |
 | `verify_merkle` | user | `audit` | `block_id`, `content_hash` | Verify a block's Merkle inclusion against the live tree. |
-| `verify_model_tool` | user | `model` | `path`, `[pubkey_path]` | Verify a previously-signed checkpoint. |
+| `verify_model_tool` | user | `model` | `path`, `[pubkey_path]` | Verify a signed checkpoint: the files, the manifest, then both signatures. |
 <!-- tool-index:end -->
 
 ### Configuration

@@ -229,3 +229,86 @@ def test_the_model_gate_refuses_a_folder_the_manifest_cannot_hold(ckpt: Path) ->
     _folder_link(ckpt)
     decision = gate_check(ckpt, trust_without_audit=True)
     assert not decision.passed and decision.reason == "unsupported_entry" and "linked" in decision.detail
+
+
+ROOT_NAMES = ("MODEL_MANIFEST.txt", "MODEL_SIGNATURE.json", "MODEL_PUBKEY.json")
+
+
+def _odd(root: Path, name: str, shape: str) -> None:
+    target = root / name
+    if target.exists():
+        target.unlink()
+    if shape == "folder":
+        target.mkdir()
+        (target / "evil.py").write_text("print('x')\n", encoding="utf-8")
+    else:
+        real = root.parent / f"real-{name}"
+        real.write_text("{}", encoding="utf-8")
+        _link(real, target)
+
+
+@pytest.mark.parametrize("shape", ["folder", "link"])
+@pytest.mark.parametrize("name", ROOT_NAMES)
+def test_signing_refuses_a_root_name_that_is_not_a_regular_file(
+    ckpt: Path,
+    name: str,
+    shape: str,
+    one_signing_key: dict[str, bytes],  # noqa: F811
+) -> None:
+    _odd(ckpt, name, shape)
+    with pytest.raises(ManifestEntryError) as caught:
+        sign_model(ckpt, one_signing_key)
+    assert caught.value.kind == "unsupported_entry" and name in str(caught.value)
+    if shape == "link":
+        assert (ckpt.parent / f"real-{name}").read_text(encoding="utf-8") == "{}"  # never written through
+
+
+@pytest.mark.parametrize("pinned", [False, True], ids=["folder-key", "pinned-key"])
+@pytest.mark.parametrize("shape", ["folder", "link"])
+@pytest.mark.parametrize("name", ROOT_NAMES)
+def test_verifying_refuses_a_root_name_that_is_not_a_regular_file(
+    ckpt: Path,
+    name: str,
+    shape: str,
+    pinned: bool,
+    one_signing_key: dict[str, bytes],  # noqa: F811
+) -> None:
+    sign_model(ckpt, one_signing_key)
+    key = (ckpt / "MODEL_PUBKEY.json").read_bytes() if pinned else None
+    _odd(ckpt, name, shape)
+    result = verify_model(ckpt, public_key=key)
+    assert not result.passed and result.error_kind == "unsupported_entry" and name in (result.error_detail or "")
+
+
+def test_a_pinned_key_notes_a_folder_key_of_other_keys(ckpt: Path, one_signing_key: dict[str, bytes]) -> None:  # noqa: F811
+    from mind_mem.model_signature_files import canonical, public_key_document
+    from mind_mem.model_signing import public_keys_from_seeds
+
+    sign_model(ckpt, one_signing_key)
+    key = (ckpt / "MODEL_PUBKEY.json").read_bytes()
+    assert verify_model(ckpt, public_key=key).warning is None  # the same keys: nothing to note
+    other = public_keys_from_seeds({"ML-DSA-87": os.urandom(32), "SLH-DSA-SHAKE-256s": os.urandom(96)})
+    (ckpt / "MODEL_PUBKEY.json").write_bytes(canonical(public_key_document(other)))
+    result = verify_model(ckpt, public_key=key)
+    assert result.passed and "other keys" in (result.warning or "")
+    (ckpt / "MODEL_PUBKEY.json").write_text("not a key", encoding="utf-8")
+    assert "other keys" in (verify_model(ckpt, public_key=key).warning or "")
+
+
+def test_the_signer_never_writes_through_a_link(ckpt: Path) -> None:
+    real = ckpt.parent / "elsewhere.txt"
+    real.write_text("keep", encoding="utf-8")
+    _link(real, ckpt / "MODEL_MANIFEST.txt")
+    if not hasattr(os, "O_NOFOLLOW"):
+        pytest.skip("no O_NOFOLLOW here")
+    with pytest.raises(ManifestEntryError):
+        model_signing._write(ckpt / "MODEL_MANIFEST.txt", "x")
+    assert real.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("name", ROOT_NAMES)
+def test_the_walk_itself_refuses_a_folder_at_a_root_name(ckpt: Path, name: str) -> None:
+    """The model gate hashes with the walk alone, so the walk refuses it too, not only the writer."""
+    _odd(ckpt, name, "folder")
+    with pytest.raises(ManifestEntryError):
+        compute_manifest_text(ckpt)

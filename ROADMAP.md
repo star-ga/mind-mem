@@ -2322,6 +2322,7 @@ payloads via `trust_remote_code` / `auto_map` / pickle imports.
   so callers can distinguish drift from forgery from a missing
   sidecar. `--pubkey <path>` overrides the sidecar for centrally-pinned
   trust roots. **23 unit tests** in `tests/test_model_signing.py`.
+- [x] **ML-DSA-87 and SLH-DSA-SHAKE-256s manifest signing (opt-in), Ed25519 retired** (2026-12-22). `mm sign-model` signs the manifest with both; a checkpoint is valid only when both verify; an Ed25519 folder or key is `retired_algorithm`, and an entry the manifest cannot hold is `unsupported_entry`. See the model signing section of docs/cli-reference.md.
 - [x] **Provenance allowlist** — shipped in v3.8.2 (2026-05-02).
   ``mind_mem.model_provenance`` declares ten canonical publishers
   (Alibaba Qwen, Meta Llama, Mistral AI, Google Gemma, IBM Granite,
@@ -2716,15 +2717,14 @@ The bigger v4.0.0 Group-D items (mTLS, OAuth2/OIDC, DID/VC, workspace
 ACLs, cross-instance federation protocol) sit above this section.
 These are the smaller, surgical gaps that should land first.
 
-- [ ] **Per-peer identity beyond bearer token.** Today any holder of the
-  shared `X-MindMem-Token` can call any federation endpoint as any
-  `agent_id`. There is no cryptographic binding between the token and
-  the agent identity the caller claims. A leaked token gives full
-  write authority over the federation surface. Two staged fixes:
+- [ ] **Per-peer identity beyond bearer token.** Today any holder of the shared `X-MindMem-Token` can
+  call any federation endpoint as any `agent_id`. There is no cryptographic binding between the token
+  and the agent identity the caller claims. A leaked token gives full write authority over the
+  federation surface. Two staged fixes:
   (a) per-peer tokens with a token→agent_id table; reject a write
   whose claimed `agent_id` doesn't match the bound identity for the
-  presented token. (b) signed-write envelopes — peer Ed25519-signs
-  every `record_agent_write` body; server verifies against a
+  presented token. (b) signed-write envelopes — the peer signs every
+  `record_agent_write` body with ML-DSA-87 and SLH-DSA-SHAKE-256s; the server verifies both against a
   per-peer public-key allowlist. Item (b) is the prerequisite for
   the Group-D `DID + Verifiable Credential agent identity` item.
 - [x] **mTLS + certificate pinning on `FederationClient`.** The current **SHIPPED — verified at HEAD 2026-09-07.** This line names the exact API it wanted and it exists under that name: `pinned_pubkey_sha256: str | Sequence[str] | None = None` on `FederationClient` (`src/mind_mem/v4/federation_client.py`), normalised through `tls_floor.normalise_pins`, with a malformed pin refused rather than ignored.
@@ -7660,7 +7660,7 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 
 ## Post-quantum trust and digest inventory (2026-12-03)
 
-Status: Proposed; implementation and validation pending.
+Status: Proposed; implementation and validation pending. The model manifest path is done (the row after the v3.8.1 signing row).
 
 Owned work: first, an inventory. It lists each signature path (model_signing.py, signed manifests, peer writes), key storage and rotation, and each digest use (snapshots, content addressing, the audit chain, retrieval provenance). It marks each as shipped, configured or source capability only. Then versioned authentication through the signature interfaces of the MIND toolchain, with a hybrid post-quantum profile where that interface is qualified. Canonical manifest bytes and SHA-256 identities do not change. Shipped ledger and receipt formats stay byte for byte. A wider digest is a new versioned profile with append-only migration links, never a silent rehash or a truncation. Verification of historical classical signatures stays under a stated compatibility policy. It never counts as current trust, and there is no silent fallback. Each signature binds model digest, manifest schema, signer, tenant or peer, role, epoch and purpose. A signature gives no confidentiality. This package adds no cryptographic implementation.
 

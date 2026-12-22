@@ -27,7 +27,17 @@ All notable changes to MIND-Mem are documented in this file.
   at signing and at verifying, and so is a name with a control character (a
   line break could forge a manifest line) or one that is not UTF-8. An entry
   that cannot be read is `unreadable_entry`. A deeply nested signature file is
-  `bad_format`, not a `RecursionError`.
+  `bad_format`, not a `RecursionError`. At the folder's top level,
+  `MODEL_MANIFEST.txt`, `MODEL_SIGNATURE.json` and `MODEL_PUBKEY.json` must each
+  be a regular file when present: a folder or a link there is
+  `unsupported_entry`, with or without a key passed in, and the signer never
+  writes through a link. With a key passed in, a `MODEL_PUBKEY.json` in the
+  folder that holds other keys is noted in the report. The model gate refuses
+  the same entries. Measured on one core with CPython 3.13: about 4 s for one
+  SLH-DSA-SHAKE-256s signature and about 5 ms to verify a small checkpoint;
+  the SLH-DSA code is plain Python, so sign on a machine that you control.
+  The training corpus and the evaluation prompts for the two model tools now
+  name the two signatures.
 
 - A failed start of the encrypted store now refuses and never opens the plain
   store. Before, `block_store_encrypted.get_block_store` caught every start

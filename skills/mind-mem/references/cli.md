@@ -68,12 +68,12 @@ Conventions that hold for every command:
 | [`mm dashboard`](#mm-dashboard) | RA.5 lifecycle-tier dashboard: the one MemoryTier ladder crossed with retention class, the served-set ledger's chain verdict, and RA.2's precision / waste / serve counts. Read-only; exits 1 on a broken chain. |
 | [`mm replay-check`](#mm-replay-check) | Check a recall attestation against the served-set ledger: same run id, and the recorded id count agrees with the attested result_count. Exits 1 unless the ledger corroborates it. |
 | [`mm audit-model`](#mm-audit-model) | Static security scan of a local model checkpoint. Flags remote-code hooks, unsafe pickle, tokenizer injection. Outputs SHA-256 manifest. |
-| [`mm sign-model`](#mm-sign-model) | Sign every file in a local model checkpoint with Ed25519. Writes MODEL_MANIFEST.txt + .sig + MODEL_PUBKEY.pub sidecars. |
-| [`mm verify-model`](#mm-verify-model) | Verify a previously-signed checkpoint. Returns nonzero if the manifest, signature, or public key fail. |
+| [`mm sign-model`](#mm-sign-model) | Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. Writes MODEL_MANIFEST.txt, MODEL_SIGNATURE.json and MODEL_PUBKEY.json. |
+| [`mm verify-model`](#mm-verify-model) | Verify a signed checkpoint: the files, the manifest and both signatures (ML-DSA-87 and SLH-DSA-SHAKE-256s). Returns nonzero unless both are valid. An Ed25519 signature is retired, never a pass. |
 | [`mm gate`](#mm-gate) | Load-gate registry that tracks which local checkpoints have been audited. Three sub-commands: check, list, remove. |
 | [`mm bind`](#mm-bind) | Attest the current mind-mem.json by writing .spec_binding.json. Until this runs, GovernanceGate's spec-hash check is inert and config tampering is not detected. Exits 3 on drift unless --rebind. |
 | [`mm config`](#mm-config) | Read/write mind-mem.json. `config set` writes the key and re-attests .spec_binding.json in one step, so a setting change is not read back by GovernanceGate as config tampering. |
-| [`mm audit-pinned`](#mm-audit-pinned) | Run the seven-check audit (and optional Ed25519 verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
+| [`mm audit-pinned`](#mm-audit-pinned) | Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
 | [`mm anchor`](#mm-anchor) | Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. |
 | [`mm chain`](#mm-chain) | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, recover. |
 | [`mm mic`](#mm-mic) | MIND IR graph serialization (mic@2 text + mic-b binary). Subcommands: convert, inspect. |
@@ -1221,7 +1221,7 @@ mm audit-model ./checkpoints/my-model --json
 
 ## mm sign-model
 
-Sign every file in a local model checkpoint with Ed25519. Writes MODEL_MANIFEST.txt + .sig + MODEL_PUBKEY.pub sidecars.
+Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. Writes MODEL_MANIFEST.txt, MODEL_SIGNATURE.json and MODEL_PUBKEY.json.
 
 ```text
 mm sign-model <path> [--key-file KEY_FILE] [--generate-key PREFIX] [--no-sidecars] [--json]
@@ -1230,9 +1230,9 @@ mm sign-model <path> [--key-file KEY_FILE] [--generate-key PREFIX] [--no-sidecar
 | Argument | Meaning |
 | --- | --- |
 | `<path>` | Path to a local model directory. |
-| `--key-file` | Path to a raw 32-byte Ed25519 private key file. |
-| `--generate-key` | Generate a new keypair, write PREFIX.sk (0600) + PREFIX.pub, then sign. |
-| `--no-sidecars` | Do not write MANIFEST/.sig/.pub files; print result only. |
+| `--key-file` | Path to a private key file (PREFIX.key.json, mode 0600) from --generate-key. |
+| `--generate-key` | Generate a new key pair, write PREFIX.key.json (0600, never over a file) and PREFIX.pub.json, then sign. |
+| `--no-sidecars` | Do not write the manifest, signature or public key files; print the result only. |
 | `--json` | Emit machine-readable JSON instead of human-readable lines. |
 
 Example:
@@ -1243,7 +1243,7 @@ mm sign-model ./checkpoints/my-model --generate-key ./keys/release
 
 ## mm verify-model
 
-Verify a previously-signed checkpoint. Returns nonzero if the manifest, signature, or public key fail.
+Verify a signed checkpoint: the files, the manifest and both signatures (ML-DSA-87 and SLH-DSA-SHAKE-256s). Returns nonzero unless both are valid. An Ed25519 signature is retired, never a pass.
 
 ```text
 mm verify-model <path> [--pubkey PUBKEY] [--json]
@@ -1252,7 +1252,7 @@ mm verify-model <path> [--pubkey PUBKEY] [--json]
 | Argument | Meaning |
 | --- | --- |
 | `<path>` | Path to a signed model directory. |
-| `--pubkey` | Path to a raw 32-byte Ed25519 public key. If omitted, the MODEL_PUBKEY.pub sidecar in the directory is used. |
+| `--pubkey` | Path to the signer's public key file (PREFIX.pub.json or a MODEL_PUBKEY.json). If omitted, the checkpoint's own MODEL_PUBKEY.json is used, which proves the folder is consistent, not who signed it. |
 | `--json` | Emit machine-readable JSON instead of human-readable lines. |
 
 Example:
@@ -1373,7 +1373,7 @@ mm config set governance_mode propose
 
 ## mm audit-pinned
 
-Run the seven-check audit (and optional Ed25519 verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure.
+Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure.
 
 ```text
 mm audit-pinned [--config CONFIG] [--fail-on-missing] [--json]
