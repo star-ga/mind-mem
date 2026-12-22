@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2019 | **Est. tokens:** ~5,683,429
-**Generated:** 2026-12-22 00:50 UTC
+**Files:** 2019 | **Est. tokens:** ~5,684,092
+**Generated:** 2026-12-22 01:24 UTC
 
 ## Token Budget Guide
 
@@ -80,10 +80,10 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,001 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 312 | ~1,223,180 |
+| `src/mind_mem/` | 312 | ~1,223,176 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
-| `src/mind_mem/compliance/` | 8 | ~16,422 |
+| `src/mind_mem/compliance/` | 8 | ~16,579 |
 | `src/mind_mem/importers/` | 10 | ~34,486 |
 | `src/mind_mem/mcp/` | 3 | ~8,258 |
 | `src/mind_mem/mcp/infra/` | 9 | ~22,047 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 960 | ~2,661,231 |
+| `tests/` | 960 | ~2,661,741 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -894,7 +894,7 @@
 - `__init__.py` (~1055 tok, large) — # Copyright 2026 STARGA, Inc.
 - `prewrite.py` (~1547 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `provenance_policy.py` (~1878 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `reason_screen.py` (~986 tok, large) — # Copyright 2026 STARGA, Inc.
+- `reason_screen.py` (~1143 tok, large) — # Copyright 2026 STARGA, Inc.
 - `redaction.py` (~2366 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/`
 
@@ -931,9 +931,9 @@
 - `error_codes.py` (~1918 tok, huge) — mind-mem Error Codes — structured error classification.
 - `event_fanout.py` (~4869 tok, huge) — Governance event fan-out (v4.0 prep).
 - `evidence_bundle.py` (~2205 tok, huge) — Structured evidence bundle for answerer co-design (v3.3.0 Tier 3 #7).
-- `evidence_objects.py` (~15373 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `evidence_objects.py` (~15379 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `evidence_packer.py` (~3313 tok, huge) — Deterministic evidence packer for Mind-Mem.
-- `evidence_recovery.py` (~10839 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `evidence_recovery.py` (~10829 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `extraction_feedback.py` (~1990 tok, huge) — mind-mem Extraction Quality Feedback Tracker.
 - `extractor.py` (~7670 tok, huge) — mind-mem Entity & Fact Extractor (Regex NER-lite). Zero external deps.
 - `fact_slots.py` (~19820 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1510,7 +1510,7 @@
 - `test_causal_graph.py` (~1566 tok, huge) — Tests for mind-mem temporal causal graph (causal_graph.py)."""
 - `test_causal_lm_import.py` (~596 tok, large)
 - `test_causal_lm_loader.py` (~622 tok, large)
-- `test_chain_recover_reason_screened.py` (~1977 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_chain_recover_reason_screened.py` (~2476 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_chain_transaction_capability.py` (~1204 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_chain_truncation.py` (~5069 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_change_stream_backpressure.py` (~956 tok, large) — The change stream's backpressure counters, and the drain that gives
@@ -1661,7 +1661,7 @@
 - `test_filelock_exited_owner.py` (~643 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_filelock.py` (~7529 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
-- `test_file_share.py` (~3573 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_file_share.py` (~3584 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_flag_registry.py` (~8442 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_frames_disclosure.py` (~3138 tok, huge) — # Copyright 2026 STARGA, Inc.
