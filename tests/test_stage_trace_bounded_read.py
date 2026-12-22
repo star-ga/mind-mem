@@ -16,11 +16,11 @@ from __future__ import annotations
 
 import json
 import os
-import resource
 import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -29,6 +29,17 @@ from _stage_trace_fixture import diff, make, trace
 from mind_mem import stage_trace_schema
 
 pytestmark = pytest.mark.timeout(240)
+
+
+def _address_space(mib: int) -> Callable[[], None]:
+    """A child's own address-space limit, set before it runs; the module is imported there, so Windows collects this file."""
+
+    def limit() -> None:
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_AS, (mib * 1024 * 1024, mib * 1024 * 1024))
+
+    return limit
 
 
 @pytest.fixture(scope="module")
@@ -44,13 +55,10 @@ def pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the address-space limit is a Linux feature")
 @pytest.mark.parametrize("mib", [100, 300])
 def test_a_valid_pair_compares_in_a_small_address_space(pair: tuple[Path, Path], mib: int) -> None:
-    def limit() -> None:
-        resource.setrlimit(resource.RLIMIT_AS, (mib * 1024 * 1024, mib * 1024 * 1024))
-
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     done = subprocess.run(
         [sys.executable, "-m", "mind_mem.mm_cli", "trace-diff", str(pair[0]), str(pair[1])],
-        preexec_fn=limit,  # noqa: PLW1509 - the child sets its own limit before it runs
+        preexec_fn=_address_space(mib),  # noqa: PLW1509 - the child sets its own limit before it runs
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -148,13 +156,10 @@ def test_a_valid_trace_longer_than_two_chunks_compares_equal(pair: tuple[Path, P
 @pytest.mark.skipif(not os.path.exists("/dev/zero") or not sys.platform.startswith("linux"), reason="a Linux endless device")
 @pytest.mark.parametrize("mib", [100, 300])
 def test_running_out_of_memory_while_reading_is_unverified_never_a_difference(pair: tuple[Path, Path], mib: int) -> None:
-    def limit() -> None:
-        resource.setrlimit(resource.RLIMIT_AS, (mib * 1024 * 1024, mib * 1024 * 1024))
-
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     done = subprocess.run(
         [sys.executable, "-m", "mind_mem.mm_cli", "trace-diff", str(pair[0]), "/dev/zero"],
-        preexec_fn=limit,  # noqa: PLW1509 - the child sets its own limit before it runs
+        preexec_fn=_address_space(mib),  # noqa: PLW1509 - the child sets its own limit before it runs
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -180,13 +185,10 @@ def test_running_out_of_memory_while_comparing_is_unverified(pair: tuple[Path, P
 
 
 def _child(code: str, mib: int, *args: str) -> subprocess.CompletedProcess[str]:
-    def limit() -> None:
-        resource.setrlimit(resource.RLIMIT_AS, (mib * 1024 * 1024, mib * 1024 * 1024))
-
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     return subprocess.run(
         [sys.executable, "-c", code, *args],
-        preexec_fn=limit,  # noqa: PLW1509 - the child sets its own limit before it runs
+        preexec_fn=_address_space(mib),  # noqa: PLW1509 - the child sets its own limit before it runs
         capture_output=True,
         text=True,
         encoding="utf-8",

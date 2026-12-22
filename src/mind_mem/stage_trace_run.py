@@ -30,7 +30,6 @@ import math
 import os
 import platform
 import re
-import shutil
 import sqlite3
 import tempfile
 import threading
@@ -39,7 +38,9 @@ from contextlib import contextmanager
 from typing import Any
 from unittest import mock
 
+from . import stage_trace_inputs as inputs
 from .stage_trace import SCHEMA, VECTOR_STAGES, Recorder, document_sha256, file_sha256, query_record, recording, score_bits
+from .stage_trace_schema import MAX_FILE_BYTES
 
 _LOCK = threading.Lock()
 _CONFIG_NAME = "mind-mem.json"
@@ -51,26 +52,12 @@ class QueryFileError(ValueError):
     """The query file cannot be read as a query set."""
 
 
+class TraceTooLarge(ValueError):
+    """The trace document is larger than trace-diff reads; nothing is written."""
+
+
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def _tree_sha256(root: str, *, skip: frozenset[str]) -> str:
-    """SHA-256 over every file under *root* (relative path, size, bytes), in sorted order."""
-    digest = hashlib.sha256()
-    entries: list[str] = []
-    for base, dirs, files in os.walk(root):
-        dirs.sort()
-        for name in files:
-            rel = os.path.relpath(os.path.join(base, name), root).replace(os.sep, "/")
-            if rel not in skip:
-                entries.append(rel)
-    for rel in sorted(entries):
-        with open(os.path.join(root, rel), "rb") as fh:
-            data = fh.read()
-        digest.update(f"{rel}\t{len(data)}\n".encode())
-        digest.update(data)
-    return digest.hexdigest()
 
 
 def load_queries(path: str) -> tuple[dict[str, Any], bytes]:
@@ -140,7 +127,7 @@ def _fresh_router(copy: str) -> Iterator[None]:
         yield
 
 
-def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int) -> dict[str, Any]:
+def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int, held: str | None) -> dict[str, Any]:
     from .mcp.infra.workspace import use_workspace
     from .mcp.tools import recall as recall_tool
 
@@ -148,7 +135,11 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int)
     recorder = Recorder()
     with tempfile.TemporaryDirectory(prefix="mm-stage-trace-") as tmp:
         copy = os.path.join(tmp, "workspace")
-        shutil.copytree(workspace, copy, symlinks=True)
+        try:
+            inputs.copy(workspace, copy)
+        except (inputs.InputRefused, OSError) as exc:
+            why = str(exc) if isinstance(exc, inputs.InputRefused) else f"the workspace cannot be copied ({type(exc).__name__})"
+            return query_record(qid, qsha, None, status="unverified", reason=why)
         try:
             with _LOCK, _fresh_router(copy), _query_vector(q.get("vector")), use_workspace(copy), recording(recorder):
                 raw = recall_tool.recall(q["text"], limit=limit, backend="hybrid", scoring_instant=instant)
@@ -161,6 +152,8 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int)
     status, reason = "ok", None
     if not instant:
         status, reason = "unverified", "scoring_instant not pinned"
+    elif held is not None:
+        status, reason = "unverified", held
     elif recorder.unverified:  # a fan-out first: its sub-searches can degrade a leg on their own
         status, reason = "unverified", recorder.unverified[0]
     elif envelope.get("backend") != "hybrid":
@@ -173,24 +166,32 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int)
 
 
 def _block_count(workspace: str) -> int:
+    """The blocks of every Markdown file, links followed as the copy follows them; 0 when the copy is refused."""
     count = 0
-    for base, _dirs, files in os.walk(workspace):
-        for name in files:
-            if name.endswith(".md"):
-                with open(os.path.join(base, name), encoding="utf-8", errors="replace") as fh:
+    try:
+        for rel, kind, real in inputs.walk(workspace):
+            if kind == "file" and rel.endswith(".md"):
+                with open(real, encoding="utf-8", errors="replace") as fh:
                     count += len(_BLOCK_HEADER.findall(fh.read()))
+    except (inputs.InputRefused, OSError):
+        return 0  # every query of the run is unverified then
     return count
 
 
 def _probe(name: str, domain: str, bits: list[str]) -> dict[str, Any]:
-    digest = _sha256_bytes("".join(f"{b}\n" for b in bits).encode())
-    return {"probe": name, "domain": domain, "count": len(bits), "bits": bits, "sha256": digest}
+    digest = hashlib.sha256()
+    for b in bits:  # one bit string at a time: no joined copy of the list
+        digest.update(f"{b}\n".encode())
+    return {"probe": name, "domain": domain, "count": len(bits), "bits": bits, "sha256": digest.hexdigest()}
 
 
 def _probe_log(blocks: int) -> dict[str, Any]:
-    """The bits of ``math.log`` at every argument the scan leg's IDF can take on this corpus."""
-    bits = [score_bits(math.log((n - df + 0.5) / (df + 0.5) + 1)) for n in range(1, blocks + 1) for df in range(n + 1)]
-    return _probe("probe.log", f"log((N - df + 0.5) / (df + 0.5) + 1), N = 1..{blocks}, df = 0..N", bits)
+    """The bits of ``math.log`` at every argument of the scan leg's IDF on the whole corpus: N blocks, df = 0..N.
+
+    B + 1 values, not the B(B + 3)/2 of every N up to B, so the probe grows with the corpus and no faster.
+    """
+    bits = [score_bits(math.log((blocks - df + 0.5) / (df + 0.5) + 1)) for df in range(blocks + 1)]
+    return _probe("probe.log", f"log((N - df + 0.5) / (df + 0.5) + 1), N = {blocks} (the corpus), df = 0..N", bits)
 
 
 def _probe_vector(seed: int) -> list[float]:
@@ -208,6 +209,37 @@ def _probe_cosine(queries: int, blocks: int) -> dict[str, Any]:
     return _probe("probe.cosine", f"cosine of {queries} x {blocks} non-dyadic {DIM_PROBE}-d vectors", bits)
 
 
+def _fingerprints(workspace: str, config_bytes: bytes, queries: list[dict[str, Any]]) -> tuple[str, str, str | None, str | None]:
+    """``(config_sha256, corpus_sha256, a reason that holds every query, a reason that holds a query with no vector)``.
+
+    The config fingerprint is that of the file's bytes alone when no retrieval
+    input lies outside the workspace, so a trace with none keeps its value.
+    """
+    held: str | None = None
+    try:
+        corpus = inputs.tree_sha256(workspace, skip=frozenset({_CONFIG_NAME}))
+    except (inputs.InputRefused, OSError) as exc:
+        held = str(exc) if isinstance(exc, inputs.InputRefused) else f"the workspace cannot be read ({type(exc).__name__})"
+        corpus = _sha256_bytes(held.encode("utf-8"))
+    try:
+        config = json.loads(config_bytes.decode("utf-8")) if config_bytes else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        config = {}
+    section = config.get("recall") if isinstance(config, dict) else None
+    recall_cfg: dict[str, Any] = section if isinstance(section, dict) else {}
+    lines: list[str] = []
+    embed_held: str | None = None
+    try:
+        lines = inputs.external_lines(workspace, recall_cfg)
+        if any(q.get("vector") is None for q in queries):
+            line, embed_held = inputs.model_line(workspace, recall_cfg)
+            lines += [line] if line else []
+    except inputs.InputRefused as exc:
+        held = held or str(exc)
+    config_sha = _sha256_bytes(config_bytes if not lines else config_bytes + b"\n\0external\n" + "\n".join(lines).encode("utf-8"))
+    return config_sha, corpus, held, embed_held
+
+
 def run_trace(workspace: str, queries_path: str) -> dict[str, Any]:
     """Trace every query of *queries_path* against *workspace*; return the trace document."""
     doc_q, raw = load_queries(queries_path)
@@ -218,6 +250,7 @@ def run_trace(workspace: str, queries_path: str) -> dict[str, Any]:
     if os.path.isfile(config_path):
         with open(config_path, "rb") as fh:
             config_bytes = fh.read()
+    config_sha, corpus_sha, held, embed_held = _fingerprints(workspace, config_bytes, doc_q["queries"])
     records: list[dict[str, Any]] = []
     seen_qids: set[str] = set()
     for q in doc_q["queries"]:
@@ -226,7 +259,7 @@ def run_trace(workspace: str, queries_path: str) -> dict[str, Any]:
             records.append(query_record(q["qid"], q_sha, None, status="unverified", reason="duplicate qid"))
             continue
         seen_qids.add(q["qid"])
-        records.append(_run_one(workspace, q, instant, limit))
+        records.append(_run_one(workspace, q, instant, limit, held or (embed_held if q.get("vector") is None else None)))
     lexical = sorted({r["lexical"] for r in records if r["lexical"]})
     blocks = _block_count(workspace)
     probes = [_probe_cosine(len(doc_q["queries"]), blocks)]
@@ -240,9 +273,9 @@ def run_trace(workspace: str, queries_path: str) -> dict[str, Any]:
         "package_version": _package_version(),
         "lexical": lexical[0] if len(lexical) == 1 else ("mixed" if lexical else None),
         "inputs": {
-            "corpus_sha256": _tree_sha256(workspace, skip=frozenset({_CONFIG_NAME})),
+            "corpus_sha256": corpus_sha,
             "query_set_sha256": _sha256_bytes(raw),
-            "config_sha256": _sha256_bytes(config_bytes),
+            "config_sha256": config_sha,
             "scoring_instant": instant,
         },
         "queries": records,
@@ -267,10 +300,16 @@ def dumps_trace(doc: dict[str, Any]) -> str:
 
 
 def write_trace(doc: dict[str, Any], out_path: str) -> None:
+    """Write *doc*; raise :class:`TraceTooLarge`, writing nothing, when trace-diff would refuse it for its size."""
+    data = dumps_trace(doc).encode("utf-8")
+    if len(data) > MAX_FILE_BYTES:
+        raise TraceTooLarge(
+            f"the trace is larger than {MAX_FILE_BYTES} bytes ({len(data)}), so trace-diff would refuse it; nothing was written"
+        )
     tmp = f"{out_path}.tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(dumps_trace(doc))
+    with open(tmp, "wb") as fh:
+        fh.write(data)
     os.replace(tmp, out_path)
 
 
-__all__ = ["QueryFileError", "dumps_trace", "load_queries", "run_trace", "write_trace"]
+__all__ = ["QueryFileError", "TraceTooLarge", "dumps_trace", "load_queries", "run_trace", "write_trace"]

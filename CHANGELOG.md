@@ -122,14 +122,19 @@ All notable changes to MIND-Mem are documented in this file.
 ### Added
 
 - Recall stage trace. `mm trace-run --queries FILE --out FILE` runs a query
-  set through hybrid recall, each query on its own copy of the workspace, and
+  set through hybrid recall, each query on its own copy of the workspace (the
+  copy holds what each link points to, so a linked ledger or other state is
+  written in the copy and never in the source; a link that points nowhere, a
+  link loop, or a pipe or device behind a link makes the query unverified), and
   writes one record per stage of its ordered output (`normalise`,
   `retrieve.bm25`, `retrieve.vector`, `admit.bm25`, `admit.vector`, `fuse`,
   `rerank`, `final`): a count, an order hash and a score hash over the exact
   binary64 bits. `mm trace-diff A B` prints the first stage that differs and
   its first differing item, and exits 0 (equal), 1 (a difference) or 2
   (unverified: a crash, a fan-out, a degraded leg, a query that never reached
-  the vector leg, differing inputs or library versions, a file edited after its
+  the vector leg, a remote vector store, a query with no vector of its own whose
+  embedding model is known only by name or is a service, text that is not
+  UTF-8 (a lone surrogate, keys included), differing inputs or library versions, a file edited after its
   run (two hashes, each over a line manifest and never over JSON bytes: the
   stage manifest, and every other field with the host fields; a field that
   neither covers is refused), a file larger than 256 MiB by its size or by
@@ -149,14 +154,21 @@ All notable changes to MIND-Mem are documented in this file.
   false, are refused),
   zero compared ranked items (the normalise tokens
   are not items), one path given twice, or an arch that `--expect-arch`
-  does not name). With no trace running, each stage hook reads
+  does not name). A vector index or sqlite-vec database that the configuration
+  places outside the workspace (`recall.index_path`, `recall.sqlite_vec_db`),
+  and a local model folder there (`recall.model`), is fingerprinted by its
+  content into `config_sha256`, so an edited external index shows as
+  differing inputs; a workspace with none keeps the old value. The scan log
+  probe holds the B + 1 values of the corpus size (it held B(B + 3)/2), and
+  `mm trace-run` refuses, writing nothing and exiting 2, a trace larger than
+  trace-diff reads. With no trace running, each stage hook reads
   one context variable and returns its argument. The `Stage Trace` workflow
   runs a synthetic fixture on x86-64 and ARM64 and diffs both CPUs against
   each other and against the golden traces in `tests/fixtures/stage_trace/`, on
   a push to main and on a pull request (`tests/test_stage_trace_controls.py`,
   `tests/test_stage_trace_format.py`, `tests/test_stage_trace_hooks.py`,
   `tests/test_stage_trace_guards.py`, `tests/test_stage_trace_counts_and_document.py`, `tests/test_stage_trace_file_shape.py`,
-  `tests/test_stage_trace_file_schema.py`).
+  `tests/test_stage_trace_file_schema.py`, `tests/test_stage_trace_inputs.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo

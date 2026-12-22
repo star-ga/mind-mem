@@ -15,14 +15,18 @@ def _workspace() -> str:
 
 
 def _cmd_trace_run(args: Any) -> int:
-    from .stage_trace_run import QueryFileError, run_trace, write_trace
+    from .stage_trace_run import QueryFileError, TraceTooLarge, run_trace, write_trace
 
     try:
         doc = run_trace(_workspace(), args.queries)
     except QueryFileError as exc:
         print(f"unverified: {exc}")
         return 2
-    write_trace(doc, args.out)
+    try:
+        write_trace(doc, args.out)
+    except TraceTooLarge as exc:
+        print(f"unverified: {exc}")
+        return 2
     counts: dict[str, int] = {}
     for q in doc["queries"]:
         counts[q["status"]] = counts.get(q["status"], 0) + 1

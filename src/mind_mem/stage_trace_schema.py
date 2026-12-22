@@ -182,8 +182,28 @@ def _stage_agrees(where: str, e: dict[str, Any]) -> str | None:
     return None
 
 
+def _not_utf8(doc: Any) -> bool:
+    """Whether any text of *doc*, keys included, cannot be encoded as UTF-8 (a lone surrogate from a JSON escape)."""
+    stack = [doc]
+    while stack:
+        value = stack.pop()
+        texts = [value] if isinstance(value, str) else list(value) if isinstance(value, dict) else []
+        for text in texts:
+            try:
+                text.encode("utf-8")
+            except UnicodeEncodeError:
+                return True
+        if isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+    return False
+
+
 def shape_problem(doc: Any) -> str | None:
     """Why *doc* is not shaped as a trace file, or None when every field is."""
+    if _not_utf8(doc):
+        return "the document holds text that is not UTF-8 (a lone surrogate)"
     problem = _fields_problem("the document", doc, DOCUMENT)
     if problem:
         return problem
