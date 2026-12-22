@@ -82,13 +82,17 @@ def _parse(path: str) -> Any:
 
 
 def _string_end(text: str, start: int) -> int:
-    """The index just past the string that opens at *start*, or -1 when it never closes; no copy of the text is made."""
+    """The index just past the string that opens at *start*; no copy of the text is made.
+
+    A string that never closes is not JSON: it raises :class:`FileProblem` at
+    once, so no character is scanned twice.
+    """
     pos = start + 1
     while True:
         plain = _PLAIN.match(text, pos)  # never None: the pattern matches the empty string
         pos = plain.end() if plain is not None else pos
         if pos >= len(text):
-            return -1
+            raise FileProblem("has a string that never closes")
         if text[pos] == '"':
             return pos + 1
         pos += 2  # an escape: the backslash and the character after it
@@ -98,14 +102,14 @@ def _depth(text: str) -> int:
     """How deep the brackets of *text* nest, brackets inside strings not counted, stopping once past the cap.
 
     The scan holds no copy of the text and costs no memory per character: one
-    step per bracket, quote or escape.
+    step per bracket, quote or escape, each character read once. A string that
+    never closes raises :class:`FileProblem`.
     """
     depth = deepest = pos = 0
     while (mark := _MARK.search(text, pos)) is not None:
         pos = mark.end()
         if mark.group() == '"':
-            end = _string_end(text, mark.start())
-            pos = end if end >= 0 else pos  # a string that never closes is no string: the brackets after it count
+            pos = _string_end(text, mark.start())
             continue
         depth += 1 if mark.group() in "[{" else -1
         if depth > deepest:

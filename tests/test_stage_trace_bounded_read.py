@@ -241,7 +241,7 @@ def _old_depth(text: str) -> int:
 
 @pytest.mark.parametrize(
     "text",
-    ['{"a": [1, {"b": "[[["}]}', '["x\\"]", [[]]]', '["\\\\", [[[]]]]', '"open [[[', '[["a\\"b"], ["[", "]"]]', "[[[[]]]]", '"" [[ "]" ]]'],
+    ['{"a": [1, {"b": "[[["}]}', '["x\\"]", [[]]]', '["\\\\", [[[]]]]', '[["a\\"b"], ["[", "]"]]', "[[[[]]]]", '"" [[ "]" ]]'],
 )
 def test_the_nesting_scan_counts_as_the_string_pattern_did(text: str) -> None:
     assert stage_trace_schema._depth(text) == _old_depth(text)

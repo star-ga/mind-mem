@@ -43,7 +43,8 @@ All notable changes to MIND-Mem are documented in this file.
   1 MiB, so a pipe or a device is capped too and no memory is reserved for
   the cap; a file past the cap by its size is refused before it is opened) or nested deeper than 32 levels, where brackets inside
   text do not count (refused before it is parsed, by a scan that makes no copy
-  of the file and costs no memory per character), a file that cannot be read
+  of the file, costs no memory per character and reads each character once, so a
+  string that never closes is refused where it is found), a file that cannot be read
   or decoded, with its cause (a path that holds a NUL byte too), a read or a comparison that runs out of memory
   (what was read is dropped first, and the exit is 2, never 1), a file that does not parse
   (an integer past the parser's digit limit included), a file that does not
