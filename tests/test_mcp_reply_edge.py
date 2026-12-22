@@ -337,7 +337,7 @@ def test_each_spelling_of_a_root_is_hidden(roots: ServerRoots, text: str, hidden
 
 
 @pytest.mark.parametrize(
-    "text", ["/srv/tenant/ws-other/a", "/srv/tenant/ws.bak", "/data/srv/tenant/ws/a", "https://srv/tenant/ws", "srv/tenant/ws"]
+    "text", ["/srv/tenant/ws-other/a", "/srv/tenant/ws.bak", "/other/srv/tenant/ws/a", "https://srv/tenant/ws", "srv/tenant/ws"]
 )
 def test_another_path_is_no_root(roots: ServerRoots, text: str) -> None:
     assert roots.hide(text) == text
@@ -345,9 +345,9 @@ def test_another_path_is_no_root(roots: ServerRoots, text: str) -> None:
 
 def test_a_windows_root_is_known_with_each_separator(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server_roots, "_spellings", lambda path: [path] if path[1:2] == ":" else [])
-    roots = ServerRoots("C:\\Users\\x\\ws")
-    for text in ("at C:\\Users\\x\\ws\\a", "at C:\\\\Users\\\\x\\\\ws\\\\a", "at C:/Users/x/ws/a", "at \\\\?\\C:\\Users\\x\\ws\\a"):
-        assert "Users" not in roots.hide(text) and WORKSPACE_LABEL in roots.hide(text), text
+    roots = ServerRoots("C:\\Srv\\x\\ws")
+    for text in ("at C:\\Srv\\x\\ws\\a", "at C:\\\\Srv\\\\x\\\\ws\\\\a", "at C:/Srv/x/ws/a", "at \\\\?\\C:\\Srv\\x\\ws\\a"):
+        assert "Srv" not in roots.hide(text) and WORKSPACE_LABEL in roots.hide(text), text
     assert roots.hide("at C:\\Users\\x\\ws2") == "at C:\\Users\\x\\ws2"
 
 
