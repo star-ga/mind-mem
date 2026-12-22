@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2045 | **Est. tokens:** ~5,748,144
-**Generated:** 2026-12-22 13:13 UTC
+**Files:** 2050 | **Est. tokens:** ~5,754,216
+**Generated:** 2026-12-22 18:22 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~78,042 |
+| `./` | 39 | ~78,092 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -54,9 +54,10 @@
 | `.gemini/` | 1 | ~28 |
 | `.githooks/` | 1 | ~98 |
 | `.github/` | 9 | ~4,466 |
+| `.github/actions/test-model/` | 1 | ~252 |
 | `.github/ISSUE_TEMPLATE/` | 2 | ~179 |
 | `.github/scripts/` | 1 | ~1,332 |
-| `.github/workflows/` | 14 | ~25,413 |
+| `.github/workflows/` | 14 | ~25,429 |
 | `hooks/` | 3 | ~1,150 |
 | `hooks/openclaw/mind-mem/` | 2 | ~1,211 |
 | `intelligence/` | 1 | ~113 |
@@ -64,7 +65,7 @@
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,640 |
 | `.roo/` | 1 | ~22 |
-| `scripts/` | 29 | ~91,722 |
+| `scripts/` | 30 | ~92,375 |
 | `sdk/go/` | 11 | ~9,920 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
@@ -80,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~19,994 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 311 | ~1,225,048 |
+| `src/mind_mem/` | 311 | ~1,225,066 |
 | `src/mind_mem/api/` | 5 | ~29,419 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 986 | ~2,721,103 |
+| `tests/` | 989 | ~2,726,186 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -126,7 +127,7 @@
 
 - `AGENTS.md` (~30 tok, tiny) — mind-mem: agent instructions (auto-written)
 - `AUDIT_FINDINGS.md` (~991 tok, large) — Comprehensive Architectural Audit: MIND-Mem (Commit 30d8b71)
-- `conftest.py` (~1634 tok, huge) — Shared pytest fixtures for mind-mem test suite."""
+- `conftest.py` (~1684 tok, huge) — Shared pytest fixtures for mind-mem test suite."""
 - `conftest_trace.py` (~466 tok, medium) — Opt-in pytest plugin: find which test/product code leaks live sqlite3 handles.
 - `CONTRIBUTING.md` (~753 tok, large) — Contributing to MIND-Mem
 - `.cursorrules` (~23 tok, tiny) — # mind-mem
@@ -565,6 +566,9 @@
 ### `.githooks/`
 
 - `pre-commit` (~98 tok, small) — #!/usr/bin/env bash
+### `.github/actions/test-model/`
+
+- `action.yml` (~252 tok, medium) — name: Pinned test embedding model
 ### `.github/`
 
 - `CODEOWNERS` (~25 tok, tiny) — # Default owners
@@ -591,7 +595,7 @@
 
 - `audit-pinned.yml` (~412 tok, medium) — name: Audit Pinned Models
 - `benchmark.yml` (~761 tok, large) — name: Benchmark
-- `ci.yml` (~10345 tok, huge) — name: CI
+- `ci.yml` (~10353 tok, huge) — name: CI
 - `codeql.yml` (~265 tok, medium) — name: CodeQL
 - `dependency-review.yml` (~156 tok, small) — name: Dependency Review
 - `docs.yml` (~261 tok, medium) — name: Docs
@@ -599,7 +603,7 @@
 - `pr-review.yml` (~1152 tok, large) — name: pr-review
 - `public-text-gates.yml` (~335 tok, medium) — name: Public-text gates
 - `red-team.yml` (~385 tok, medium) — name: Red Team Audit
-- `release.yml` (~6919 tok, huge) — name: Release
+- `release.yml` (~6927 tok, huge) — name: Release
 - `security.yml` (~3584 tok, huge) — name: Supply-Chain Security
 - `stale.yml` (~242 tok, medium) — name: Stale Issues
 - `web.yml` (~485 tok, medium) — name: Web Console
@@ -676,6 +680,7 @@
 - `check_tool_surface.py` (~4152 tok, huge) — Reachability, applied to the MCP tool surface.
 - `count_mcp_tools.py` (~6317 tok, huge) — Count registered MCP tools and assert the count matches PROJECT.md.
 - `docs-alignment-hook.sh` (~455 tok, medium) — docs-alignment-hook.sh — Git pre-commit step to refresh derived doc counts.
+- `fetch_test_model.py` (~653 tok, large) — Put the pinned embedding model in the local model cache for the test run.
 - `gen_skill_cli_reference.py` (~3037 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `pre-commit-hook.sh` (~556 tok, large) — Author guard (chained first: a wrong-identity commit must never be created).
 - `pre-push-hook.sh` (~472 tok, medium) — pre-push-hook.sh — the last LOCAL gate before an identity becomes public.
@@ -1113,7 +1118,7 @@
 - `recall_supersede.py` (~2789 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_temporal.py` (~2214 tok, huge) — Recall engine temporal filtering — resolve relative time references and filter blocks."""
 - `_recall_tokenization.py` (~784 tok, large) — Recall engine tokenization — Porter stemmer and tokenizer."""
-- `recall_vector.py` (~24519 tok, huge) — mind-mem Vector Recall Backend (Semantic Search with Embeddings).
+- `recall_vector.py` (~24537 tok, huge) — mind-mem Vector Recall Backend (Semantic Search with Embeddings).
 - `_recall_workspace.py` (~2027 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recompact_cli.py` (~4070 tok, huge) — Safe CLI orchestration for proposal-only memory recompaction.
 - `recompaction.py` (~2489 tok, huge) — mind-mem Iterative Re-Compression ("sleep") Engine. Zero external deps.
@@ -1381,6 +1386,7 @@
 ### `tests/`
 
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_network_guard.py` (~2227 tok, huge) — No test of the default run opens a connection to an address that is not local.
 - `_open_audit.py` (~744 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_pg_pool_guard.py` (~696 tok, large) — Close the Postgres pools a test opened, so per-test schemas do not pile up.
 - `_pin_resolver.py` (~5152 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1431,8 +1437,8 @@
 - `test_agent_bridge_sync_dirs.py` (~1328 tok, large) — Regression tests for VaultBridge.scan's sync_dirs handling.
 - `test_agent_id_filter.py` (~335 tok, medium) — Tests for agent_id namespace filtering."""
 - `test_agent_messaging.py` (~2778 tok, huge) — Tests for v4.0.19 agent-to-agent messaging (`mm send` / `mm inbox`).
-- `test_alerting.py` (~1964 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_alert_url_allowlist.py` (~1925 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_alerting.py` (~2043 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_alert_url_allowlist.py` (~2003 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_alignment_tar_extraction.py` (~1083 tok, large) — The docs-alignment authority unpacks a ``git archive`` tarball; prove it
 - `test_allow_decompose.py` (~311 tok, medium) — Tests for _allow_decompose recall parameter."""
 - `test_anon_http_gate.py` (~1941 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1474,7 +1480,7 @@
 - `test_baseline_snapshot.py` (~3033 tok, huge) — Tests for baseline snapshot and drift detection (#431)."""
 - `test_bench_eval_harness.py` (~4522 tok, huge) — Tests for the LongMemEval consolidation harness (self-asserting adapters).
 - `test_bench_hard_timeout.py` (~1824 tok, huge) — The per-question timeout must preempt a NATIVE hang, not just a Python one.
-- `test_bench_hybrid_dispatch.py` (~6302 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_bench_hybrid_dispatch.py` (~6324 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_bigrams.py` (~168 tok, small) — Tests for bigram extraction."""
 - `test_binding_restore_integrity.py` (~3937 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_binding_restore_round2.py` (~3838 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1613,7 +1619,7 @@
 - `test_edge_corroboration.py` (~3178 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_edge_grounded_answer.py` (~4967 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_edge_proposal_retry.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_embedding_augmentation_probe.py` (~1683 tok, huge) — M1 — the embed-vs-store exposure, measured rather than assumed.
+- `test_embedding_augmentation_probe.py` (~1703 tok, huge) — M1 — the embed-vs-store exposure, measured rather than assumed.
 - `test_embed_fallback_error_provenance.py` (~880 tok, large) — Fallback diagnostics must preserve genuine loader and encoder failures."""
 - `test_embed_last_resort_is_cache_only.py` (~1235 tok, large) — The last-resort embedding fallback must not perform an unbounded download.
 - `test_encrypted_start_answers_without_store.py` (~810 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1689,6 +1695,7 @@
 - `test_federation_resolve_race.py` (~553 tok, large) — resolve_conflict must NOT run vclock upserts when its UPDATE was a no-op.
 - `test_feedback_credit.py` (~1375 tok, large) — Regression gate for Group I per-hit feedback-quality credit (Stage 3.1).
 - `test_feedback_success_bench.py` (~1129 tok, large) — Regression gate for benchmarks/feedback_success_bench.py (Group I item 3).
+- `test_fetch_test_model.py` (~389 tok, medium) — The CI model fetch pins one revision and caches it under the path the CI action names."""
 - `test_field_audit.py` (~1399 tok, large) — Tests for mind-mem per-field mutation audit (field_audit.py)."""
 - `test_field_extraction.py` (~201 tok, medium) — Tests for field token extraction."""
 - `test_field_value_escape.py` (~4054 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1920,6 +1927,7 @@
 - `test_native_c_abi.py` (~2252 tok, huge) — Required, opt-in ABI gate for the checked-in C kernel reference.
 - `test_network_audit_headers.py` (~5752 tok, huge) — Audit headers propagate end-to-end — roadmap v4.0.0 Group D (RM-2291).
 - `test_network_cert_pinning.py` (~5212 tok, huge) — Certificate pinning is opt-in, and when it is on it refuses — RM-2290 / RM-2382.
+- `test_network_guard.py` (~1879 tok, huge) — The default test run fails a test that opens a connection to an address that is not local, and names it.
 - `test_network_tls_floor.py` (~3100 tok, huge) — The TLS 1.3 floor holds by construction — roadmap v4.0.0 Group D (RM-2290).
 - `test_niah.py` (~5014 tok, huge) — Needle In A Haystack (NIAH) benchmark for mind-mem recall.
 - `test_no_prior_art_attribution_repo_wide.py` (~2859 tok, huge) — No prior-art identifier may appear in a tracked file, anywhere in the repository.
@@ -1989,7 +1997,7 @@
 - `test_query_decomposition.py` (~1604 tok, huge) — Tests for multi-hop query decomposition (#6)."""
 - `test_query_expansion_auto_enable.py` (~1270 tok, large) — v3.3.0 Tier 2 #4 — query expansion auto-enables on ambiguous queries.
 - `test_query_expansion_multi_provider.py` (~1237 tok, large) — Tests for multi-provider LLM query expansion (OpenAI-compatible endpoints)."""
-- `test_query_expansion.py` (~3809 tok, huge) — Tests for query_expansion.py -- multi-query expansion for improved recall."""
+- `test_query_expansion.py` (~3833 tok, huge) — Tests for query_expansion.py -- multi-query expansion for improved recall."""
 - `test_query_planner.py` (~1348 tok, large) — v3.3.0 Tier 1 #1 — query decomposition for multi-hop questions.
 - `test_query_term_stemming.py` (~1052 tok, large) — The query and the index must agree on what a word stems to.
 - `test_ra1_context_storage_proposal.py` (~1061 tok, large) — Source-bound controls for the e376 serving-context proposal.
@@ -2034,7 +2042,7 @@
 - `test_recall_clock_guard.py` (~5537 tok, huge) — Every leg of the recall scoring path, proven to read no clock.
 - `test_recall_concurrent.py` (~344 tok, medium) — Tests for concurrent recall queries."""
 - `test_recall_context_field.py` (~263 tok, medium) — Tests for context field in blocks."""
-- `test_recall_cross_encoder.py` (~1565 tok, huge) — Tests for cross-encoder reranker integration in recall pipeline."""
+- `test_recall_cross_encoder.py` (~1689 tok, huge) — Tests for cross-encoder reranker integration in recall pipeline."""
 - `test_recall_date_field.py` (~315 tok, medium) — Tests for date field in recall results."""
 - `test_recall_detection.py` (~1523 tok, huge) — Tests for _recall_detection.py — query type classification and text extraction."""
 - `test_recall_determinism.py` (~4983 tok, huge) — The determinism seam: recall is a pure function of (corpus, config, scoring_instant).
@@ -2094,7 +2102,7 @@
 - `test_release_runtime.py` (~457 tok, medium) — Serving-boundary tests use invented questions and fake retrieval only."""
 - `test_release_sbom.py` (~3035 tok, huge) — Fail-closed controls for the wheel-bound release SBOM helper."""
 - `test_release_scoring.py` (~1295 tok, large) — Synthetic tests of evidence binding, correction selection and offline metrics."""
-- `test_remote_vector_admission.py` (~2441 tok, huge) — Remote vector hits must be checked against the current corpus authority."""
+- `test_remote_vector_admission.py` (~2682 tok, huge) — Remote vector hits must be checked against the current corpus authority."""
 - `test_replay_check.py` (~4122 tok, huge) — Replay — does the ledger corroborate what one recall attestation claims?
 - `test_replica_read_after_write.py` (~6313 tok, huge) — Read-after-write on a replicated block store whose replica is behind the primary (fakes, no Postgres).
 - `test_repo_root_artifact_guard.py` (~647 tok, large) — # Copyright 2026 STARGA, Inc.
