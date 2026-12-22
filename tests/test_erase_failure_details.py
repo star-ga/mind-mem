@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, blk, derived, make, planted, write
+from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, blk, derived, make, planted, refuse_write, write
 from _erase_truth import KEY, files
 
 from mind_mem import block_cas, derivation_corpora, governance_gate, http_transport
@@ -122,3 +122,42 @@ def test_the_log_holds_why_the_absence_was_not_read(ws: str, monkeypatch: pytest
         assert _is_absent(Broken(), SRC) is False
     (record,) = [item.__dict__ for item in caplog.records if item.getMessage() == "erase_absence_unread"]
     assert record["data"] == {"error": str(planted(ws))}
+
+
+def test_the_log_names_the_block_whose_file_was_missing(ws: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    write(ws, "decisions/DECISIONS.md", "")
+    write(ws, "tasks/TASKS.md", "")
+    monkeypatch.setattr(governance_gate, "get_gate", lambda _ws: (_ for _ in ()).throw(FileNotFoundError("no chain")))
+    with caplog.at_level(logging.ERROR):
+        assert DOORS["rest"](ws) == (404, {"error": "block not found", "verified": False, "id": SRC})
+    (record,) = [item.__dict__ for item in caplog.records if item.getMessage() == "delete_memory_failed"]
+    assert (record["error"], record["status"]) == (SRC, 404)
+
+
+def test_a_copy_that_went_while_the_scope_was_open_is_not_named(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(ws, SHARED, blk(SRC))
+    real = block_cas.delete_unchanged
+    monkeypatch.setattr(block_cas, "delete_unchanged", lambda store, seen: (write(ws, SHARED, ""), real(store, seen))[1])
+    code, body = DOORS["rest"](ws)
+    assert code == 200 and "other_copies" not in body, body
+
+
+def test_each_live_block_of_a_namespace_is_named(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    last = "D-20260101-005"
+    write(ws, SHARED, derived(LATE) + derived(last))
+    refuse_write(monkeypatch, ws, LATE, last, TSK)
+    body = DOORS["rest"](ws)[1]
+    assert body[KEY]["still_live"] == [LATE, last, TSK] and body["other_copies"] == {LATE: ["shared"], last: ["shared"]}, body
+
+
+def test_a_late_refusal_of_a_batch_says_nothing_about_its_sources(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One source went and one stays, so neither word would be true for both."""
+    from mind_mem.derivation_closure import ClosureRefused
+    from mind_mem.storage import get_block_store
+
+    refuse_write(monkeypatch, ws, LATE)
+    with pytest.raises(ClosureRefused) as caught:
+        with governance_gate.get_gate(ws).admit_delete_batch("b", [SRC, DER], rationale="a batch of two"):
+            assert get_block_store(ws).delete_block(DER)
+            write(ws, SHARED, derived(LATE))
+    assert "cannot be tombstoned" in str(caught.value) and "was not removed" not in str(caught.value)
