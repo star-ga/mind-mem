@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2171 | **Est. tokens:** ~5,908,235
-**Generated:** 2026-12-22 19:33 UTC
+**Files:** 2171 | **Est. tokens:** ~5,908,226
+**Generated:** 2026-12-22 19:59 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1107 | ~2,863,890 |
+| `tests/` | 1107 | ~2,863,881 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1736,7 +1736,7 @@
 - `test_erase_replies_hold_no_path.py` (~2026 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_replies_of_a_clear.py` (~2043 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_scope_attribution.py` (~1095 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_erase_state_corner_cases.py` (~847 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_state_corner_cases.py` (~838 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_state_details.py` (~2583 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_state_orders.py` (~579 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_store_write_errors.py` (~1105 tok, large) — # Copyright 2026 STARGA, Inc.

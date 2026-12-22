@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, blk, corpus_bytes, derived, make, planted, refuse_write, rest, write
+from _erase_doors import CLEAR, DER, DOORS, LATE, SRC, TSK, blk, derived, make, planted, refuse_write, rest, write
 
 from mind_mem import block_cas, http_transport
 
@@ -77,4 +77,4 @@ def test_a_source_made_between_the_door_read_and_the_gate_changes_nothing(ws: st
     monkeypatch.setattr(block_cas, "door_read", read_then_made)
     code, body = DOORS[door](ws)
     assert code in (0, 409) and "nothing was removed" in body["error"], body
-    assert corpus_bytes(ws)["decisions/DECISIONS.md"].decode("utf-8").splitlines() == (blk(SRC) + derived(DER)).splitlines()
+    assert Path(ws, "decisions", "DECISIONS.md").read_text(encoding="utf-8") == blk(SRC) + derived(DER)
