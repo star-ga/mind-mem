@@ -90,3 +90,21 @@ def test_no_log_line_of_a_door_holds_a_secret_or_a_folder(
     assert any("cannot connect to " in line and "no entry [REDACTED:" in line for line in lines), "the log lost the cause"
     for text in (*lines, json.dumps(body)):
         assert not any(hidden in text for hidden in (CANARY, "hunter2", f"{ws}/tasks", f"{ws}/memory")), text
+
+
+def test_a_clear_that_cannot_open_its_store_logs_the_cause_in_the_same_form(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    ws = make(tmp_path, monkeypatch)
+    error = _raised(ws)
+
+    def fails(*_args: object, **_kwargs: object) -> object:
+        raise error
+
+    monkeypatch.setattr("mind_mem.storage.get_block_store", fails)
+    with caplog.at_level(logging.ERROR):
+        assert EVERY_DOOR["clear"](ws) == (500, {"error": "internal block store error", "verified": False})
+    (record,) = [item for item in caplog.records if item.getMessage() == "clear_failed"]
+    assert {key: record.__dict__[key] for key in ("error", "cause")} == logged_cause(error, ws)
+    text = logging.Formatter().format(record)
+    assert text.count("Traceback (most recent call last)") == 3 and not any(hidden in text for hidden in (CANARY, "hunter2", f"{ws}/"))
