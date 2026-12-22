@@ -74,13 +74,16 @@ but not listed.
 
 ### Package surface gate
 
-The release job builds the sdist from the checkout and the wheel from the
-unpacked sdist, then compares what the two packages expose against the
-reviewed allow-list `security/package-surface.json`:
+The package surface workflow (`.github/workflows/package-surface.yml`) runs on
+every pull request and push to `main`, and in the release after the build and
+before signing and publishing. It takes the built sdist and wheel, installs the
+wheel with the test extras in a new environment, and compares what the two
+packages expose against the reviewed allow-list `security/package-surface.json`:
 
-- console entry points, and the MCP tool names the built wheel's server
-  registers when it is imported (`--runtime-tools`), joined with the names the
-  source scan reads; the run-time list sees a registration however it is spelled
+- console entry points, and the MCP tool names. A tool that a shipped module
+  registers when it is imported is seen wherever the module is and however the
+  registration is spelled: the gate imports every shipped module of the built
+  wheel and compares the tool names of every server object with the allow-list
 - declared dependencies
 - install-time hooks (`setup.py`, the build backend, `.pth` files, data scripts)
 - network hosts named in code (docstrings and comments do not count)
@@ -89,21 +92,27 @@ reviewed allow-list `security/package-surface.json`:
 - encoded blobs over 1 KiB
 - vendored files, by content hash
 
-The scan finds a program start reached through these forms: an import alias
-(also `from ... import ... as`), a second name made by assignment, annotation,
-walrus, tuple unpacking, a default parameter or a loop variable, a star import,
-`sys.modules`, `globals()`, `locals()`, `vars`, `__dict__`, `getattr`, a
-computed import (`__import__`, `importlib.import_module`,
-`importlib.__import__`, `builtins.__import__`) and an event loop's
-`subprocess_exec` or `subprocess_shell`. A spawn module used for anything but
-an attribute read (stored in a container, passed to a call, returned) is
-listed as a `dynamic@` site. The scan does not find a program started through:
-a spawn module kept as an object attribute or a class attribute and read back
-later, a name reached through `builtins` or `__builtins__` other than
-`__import__`, `multiprocessing` and `concurrent.futures.ProcessPoolExecutor`
-(which start the Python interpreter), `webbrowser`, or a native extension
-module other than the `ctypes` loaders. Code read from a data file and
-executed is caught only as dynamic execution.
+Program starts have two legs. The run-time leg installs an interpreter audit
+hook before the package is imported and records each `subprocess.Popen`, `os.system`,
+`os.exec`, `os.posix_spawn`, `os.fork`, `os.forkpty`, `pty.spawn` and
+`ctypes.dlopen` event. It runs in
+the test suite and in the child processes that the tests start, in one test
+for each declared start site that a test can execute, and in a smoke run that
+imports every module of the built wheel and calls each console entry point with
+`--help`. A start that these runs execute through one of these calls is seen
+however its module is named, imported or reached, because the interpreter
+reports the call itself. A start that is not on the allow-list fails the gate.
+The source scan is the leg for code that no run executes. It reads the forms
+that `tests/test_package_surface_forms.py` lists, and it lists a spawn module
+that is stored, passed or returned as a `dynamic@` site. Neither leg sees: a
+start in code that no run executes and that is written in a form outside that
+list, a start through `_posixsubprocess.fork_exec` or through `multiprocessing`
+with the `spawn` or `forkserver` start method (these raise no audit event; the
+scan lists each import of `multiprocessing`, `_posixsubprocess` and
+`concurrent.futures.ProcessPoolExecutor` in shipped code as a `process@` site),
+and a program that native code starts after a load that is not a `ctypes`
+load. 11 of the 19 declared start sites are executed in the test suite, and
+`tests/test_package_surface_runtime.py` names the others.
 
 Any difference fails the release before upload. A change that is meant gets
 reviewed and recorded with:
@@ -112,7 +121,8 @@ reviewed and recorded with:
 python scripts/package_surface.py --write
 ```
 
-`python scripts/package_surface.py --check` runs the same comparison locally.
+`python scripts/package_surface.py --check` runs the scan comparison locally,
+and `--check --runtime` adds the run-time leg on the built wheel.
 
 ---
 

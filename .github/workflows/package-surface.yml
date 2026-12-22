@@ -1,0 +1,54 @@
+name: package surface
+
+# The package surface gate on a built wheel and sdist: the source scan and the
+# run-time leg (every shipped module imported under the audit hook, every
+# console entry point called with --help, and the tools of every server object
+# against the declared list). ci.yml calls it on every pull request and push to
+# main; release.yml calls it after `build`, and sign, sbom and publish-pypi need
+# it. In the Release workflow it checks the `dist` artifact that will be
+# published (the github context is the caller's); everywhere else it builds the
+# wheel and sdist from the checkout. It is fail-closed: no switch, no skip.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package-surface:
+    name: package surface gate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Download the distributions the release publishes
+        if: github.workflow == 'Release'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Build the distributions from the checkout
+        if: github.workflow != 'Release'
+        run: |
+          python -m pip install --upgrade build
+          python scripts/build_integrity_manifest.py
+          python -m build
+
+      - name: Install the wheel with the test extras in a new environment
+        run: |
+          python -m venv "$RUNNER_TEMP/surface"
+          "$RUNNER_TEMP/surface/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/surface/bin/python" -m pip install "$(ls dist/mind_mem-*.whl)[test]"
+
+      - name: Package surface gate
+        run: '"$RUNNER_TEMP/surface/bin/python" scripts/package_surface.py --check --dist dist --runtime'

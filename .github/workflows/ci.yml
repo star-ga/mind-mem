@@ -555,23 +555,10 @@ jobs:
         run: python -m mind_mem.validate_py /tmp/test-workspace
 
   extras-install:
-    name: ".[${{ matrix.extra }}] installs"
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        extra: [mcp, api, embeddings, all]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: pip install -e ".[${{ matrix.extra }}]"
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[${{ matrix.extra }}]"
-      - name: import mind_mem
-        run: python -c "import mind_mem; print(mind_mem.__name__)"
+    uses: ./.github/workflows/extras-install.yml
+
+  package-surface:
+    uses: ./.github/workflows/package-surface.yml
 
   pinned-requirements:
     # The optional lock is generated from requirements-optional.in with

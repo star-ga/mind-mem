@@ -7,8 +7,8 @@ install time and at run time:
 * ``entry_points``: every console script and entry point;
 * ``mcp_tools``: every MCP tool name any shipped module registers (``<x>.tool(<fn>)``,
   ``<x>.add_tool``, ``@<x>.tool`` and ``@<x>.tool(...)``, also through a bound name).
-  With ``--runtime-tools`` the gate also imports the built wheel's server and adds
-  every tool it registers at run time, however the registration is spelled;
+  With ``--runtime`` the gate also imports every module of the built wheel and adds
+  the tools of every server object, however the registration is spelled;
 * ``dependencies``: every runtime requirement, by name and extra;
 * ``install_hooks``: the sdist's ``setup.py`` digest, its build system, any
   other top-level Python file in the sdist, ``.pth`` files and data scripts in
@@ -31,7 +31,15 @@ Usage::
     python3 scripts/package_surface.py --check              # build, compare, exit 1 on any difference
     python3 scripts/package_surface.py --check --dist dist  # compare already-built files
     python3 scripts/package_surface.py --write              # rewrite the allow-list
-    python3 scripts/package_surface.py --check --runtime-tools  # also list the tools the server registers
+    python3 scripts/package_surface.py --check --runtime        # also the run-time leg on the built wheel
+
+The run-time leg (``--runtime``, :mod:`package_surface_runtime`) unpacks the
+wheel and, under the interpreter audit hook, imports every shipped module, calls
+each console entry point with ``--help`` and lists the tools of every server
+object. Every program start it records must be declared, every module must
+import or be a ``not_imported`` row, and the tools must equal ``mcp_tools``.
+``runtime_starts`` and ``not_imported`` are reviewed entries: ``--write`` keeps
+them as they are and never writes them from a run.
 """
 
 from __future__ import annotations
@@ -55,6 +63,7 @@ from typing import Any
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import package_surface_runtime as runtime  # noqa: E402
 from package_surface_scan import Scan, mcp_tools  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -118,10 +127,7 @@ def _requirements(metadata: str) -> list[str]:
 def surface(wheel: Path, sdist: Path) -> dict[str, Any]:
     wm, sm = wheel_members(wheel), sdist_members(sdist)
     dist_info = next(n.split("/")[0] for n in wm if n.split("/")[0].endswith(".dist-info"))
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.optionxform = str  # type: ignore[assignment,method-assign]
-    parser.read_string(wm.get(f"{dist_info}/entry_points.txt", b"").decode("utf-8"))
-    entry_points = sorted(f"{g}:{k} = {v}" for g in parser.sections() for k, v in parser.items(g))
+    entry_points = surface_entry_points_all(wheel)
     code = {n: d for n, d in wm.items() if n.startswith("mind_mem/") and n.endswith(".py")}
     hosts, targets, dynamic, blobs = set(), set(), set(), set()
     for path, data in sorted(code.items()):
@@ -153,39 +159,83 @@ def surface(wheel: Path, sdist: Path) -> dict[str, Any]:
     }
 
 
-#: Run with the unpacked wheel first on the import path: the tools the shipped server registers.
-_LIST_TOOLS = (
-    "import asyncio, json, os, mind_mem\n"
-    "assert os.path.realpath(mind_mem.__file__).startswith(os.path.realpath(os.getcwd())), mind_mem.__file__\n"
-    "from mind_mem.mcp.server import mcp\n"
-    "try:\n    tools = asyncio.run(mcp.list_tools(run_middleware=False))\n"
-    "except TypeError:\n    tools = asyncio.run(mcp.list_tools())\n"
-    "print(json.dumps(sorted(tool.name for tool in tools)))\n"
-)
+#: Allow-list keys of the run-time leg: never found by the scan, never written by ``--write``.
+RUNTIME_KEYS = ("runtime_starts", "not_imported")
+
+
+def smoke_run(wheel: Path, python: str = sys.executable) -> dict[str, Any]:
+    """Run the built wheel under the audit hook: import every module, call every entry point with ``--help``.
+
+    The wheel is unpacked and put first on the import path of *python* (after
+    the audit start-up folder), which must have the server's dependencies
+    installed. Returns the smoke result of :func:`package_surface_runtime.smoke`
+    with the audit records and the entry points whose ``--help`` failed.
+    """
+    with tempfile.TemporaryDirectory(prefix="package-surface-wheel-") as tmp:
+        root, work = Path(tmp, "wheel"), Path(tmp, "work")
+        work.mkdir()
+        with zipfile.ZipFile(wheel) as zf:
+            zf.extractall(root)
+        log = str(Path(tmp, "audit.jsonl"))
+        drop = {"PYTHONPATH", "MIND_MEM_WORKSPACE", runtime.TESTS_ENV}
+        env = {k: v for k, v in os.environ.items() if k not in drop}
+        env.update({"PYTHONPATH": os.pathsep.join([runtime.STARTUP_DIR, str(root)]), runtime.LOG_ENV: log, "HOME": str(work)})
+        run = {"cwd": work, "env": env, "capture_output": True, "text": True, "encoding": "utf-8", "timeout": 900}
+        out = subprocess.run([python, "-c", runtime.SMOKE, runtime.__file__, str(root)], check=True, **run)  # type: ignore[call-overload]
+        result = dict(json.loads(out.stdout.strip().splitlines()[-1]))
+        failures = []
+        for spec in surface_entry_points(wheel):
+            name, target = (part.strip() for part in spec.split("=", 1))
+            module, _, attr = target.split(" ")[0].partition(":")
+            done = subprocess.run([python, "-c", runtime.HELP, module, attr, name], check=False, **{**run, "timeout": 120})  # type: ignore[call-overload]
+            if done.returncode != 0:
+                failures.append(f"{name}: exit {done.returncode}: {(done.stderr or done.stdout).strip().splitlines()[-1:]}")
+        result.update(records=runtime.read_log(log), help_failures=failures)
+    return result
+
+
+def surface_entry_points(wheel: Path) -> list[str]:
+    """The console scripts of the wheel, as ``name = module:attr``."""
+    found = [spec.split(":", 1)[1].strip() for spec in surface_entry_points_all(wheel) if spec.startswith("console_scripts:")]
+    return sorted(found)
+
+
+def surface_entry_points_all(wheel: Path) -> list[str]:
+    wm = wheel_members(wheel)
+    dist_info = next(n.split("/")[0] for n in wm if n.split("/")[0].endswith(".dist-info"))
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str  # type: ignore[assignment,method-assign]
+    parser.read_string(wm.get(f"{dist_info}/entry_points.txt", b"").decode("utf-8"))
+    return sorted(f"{g}:{k} = {v}" for g in parser.sections() for k, v in parser.items(g))
 
 
 def runtime_tools(wheel: Path, python: str = sys.executable) -> list[str]:
-    """Every MCP tool the wheel's server registers when it is imported.
+    """Every MCP tool that every server object holds once every module of the wheel is imported."""
+    return list(smoke_run(wheel, python)["tools"])
 
-    The wheel is unpacked and put first on the import path of *python*, which
-    must have the runtime dependencies installed. This sees a registration the
-    source scan cannot read (a computed attribute, a wrapper, a write into the
-    server's tool table), so the gate does not rest on the scan for tools.
-    """
-    with tempfile.TemporaryDirectory(prefix="package-surface-wheel-") as tmp:
-        with zipfile.ZipFile(wheel) as zf:
-            zf.extractall(tmp)
-        env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "MIND_MEM_WORKSPACE"}}
-        env["PYTHONPATH"] = tmp
-        run = {"cwd": tmp, "env": env, "check": True, "capture_output": True, "text": True, "encoding": "utf-8"}
-        out = subprocess.run([python, "-c", _LIST_TOOLS], **run)  # type: ignore[call-overload]
-    return list(json.loads(out.stdout.strip().splitlines()[-1]))
+
+def runtime_diff(result: dict[str, Any], allowed: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """What the run-time leg saw that the allow-list does not declare, by class."""
+    out: dict[str, dict[str, Any]] = {}
+    tools, declared = set(result["tools"]), set(allowed.get("mcp_tools", []))
+    if tools != declared:  # names and count: a declared name no import registers is listed too
+        out["runtime_mcp_tools"] = {"added": sorted(tools - declared), "removed": sorted(declared - tools)}
+    starts = runtime.unmatched(result["records"], allowed)
+    if starts:
+        out["runtime_starts"] = {"undeclared": starts}
+    failed = set(result["failed"])
+    listed = {entry.split(":", 1)[0] for entry in allowed.get("not_imported", [])}
+    if failed != listed:
+        out["not_imported"] = {"added": sorted(f"{m}: {result['failed'][m]}" for m in failed - listed), "removed": sorted(listed - failed)}
+    if result["help_failures"]:
+        out["entry_points_help"] = {"failed": result["help_failures"]}
+    return out
 
 
 def compare(found: dict[str, Any], allowed: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Per check class, what the build has that the allow-list lacks, and the reverse."""
     out: dict[str, dict[str, Any]] = {}
-    for key in sorted(set(found) | set(allowed)):
+    for key in sorted((set(found) | set(allowed)) - set(RUNTIME_KEYS)):
         have, want = found.get(key), allowed.get(key)
         if have == want:
             continue
@@ -214,18 +264,29 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--write", action="store_true")
     parser.add_argument("--dist", type=Path, help="directory holding one built wheel and one sdist")
     parser.add_argument("--allow-list", type=Path, default=ALLOW_LIST)
-    parser.add_argument("--runtime-tools", action="store_true", help="also import the wheel's server and list its tools")
+    parser.add_argument(
+        "--runtime",
+        "--runtime-tools",
+        dest="runtime",
+        action="store_true",
+        help="also run the built wheel under the audit hook: every module, every entry point, every server's tools",
+    )
     args = parser.parse_args(argv)
+    allowed = json.loads(args.allow_list.read_text(encoding="utf-8")) if args.allow_list.is_file() else {}
     with tempfile.TemporaryDirectory(prefix="package-surface-") as tmp:
         wheel, sdist = _artifacts(args.dist, Path(tmp))
         found = surface(wheel, sdist)
-        if args.runtime_tools:
-            found["mcp_tools"] = sorted(set(found["mcp_tools"]) | set(runtime_tools(wheel)))
-    if args.write:
-        args.allow_list.write_text(json.dumps(found, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        result = smoke_run(wheel) if args.runtime else None
+    if result is not None:
+        found["mcp_tools"] = sorted(set(found["mcp_tools"]) | set(result["tools"]))
+    if args.write:  # the run-time keys are reviewed entries, never written from one run
+        kept = {key: allowed[key] for key in RUNTIME_KEYS if key in allowed}
+        args.allow_list.write_text(json.dumps({**found, **kept}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"wrote {args.allow_list}")
         return 0
-    diff = compare(found, json.loads(args.allow_list.read_text(encoding="utf-8")))
+    diff = compare(found, allowed)
+    if result is not None:
+        diff.update(runtime_diff(result, allowed))
     stream = io.StringIO()
     json.dump(diff, stream, indent=2, sort_keys=True)
     print(stream.getvalue() if diff else "package surface: matches the allow-list")

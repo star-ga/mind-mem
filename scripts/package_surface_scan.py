@@ -51,7 +51,13 @@ _SUBPROCESS = {
     "pty": {"spawn"},
 }
 #: Calls that reach a module by a name computed at run time.
-_DYNAMIC_IMPORTS = {"__import__", "importlib.import_module", "importlib.__import__", "builtins.__import__"}
+_DYNAMIC_IMPORTS = {"__import__", "importlib.import_module", "importlib.__import__", "builtins.__import__", "__builtins__.__import__"}
+#: Names whose import ``from`` a module is a second name of a computed import or of the module table.
+_FROM_NAMES = {"importlib": {"import_module", "__import__"}, "builtins": {"__import__"}, "sys": {"modules"}}
+#: Methods that read one entry of a mapping: ``sys.modules.get(name)``, ``globals().pop(name)``.
+_MAP_READS = {"get", "pop", "setdefault", "__getitem__"}
+#: Modules that start a process with no audit event (multiprocessing spawn and forkserver, fork_exec).
+_SILENT = {"multiprocessing", "_posixsubprocess", "concurrent.futures.ProcessPoolExecutor"}
 #: Event-loop methods that start a program; the program is the argument after the protocol factory.
 _LOOP_SPAWN = {"subprocess_exec", "subprocess_shell"}
 #: Calls whose result is a namespace that can hold a spawn module.
@@ -128,6 +134,8 @@ class Scan(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
+            if alias.name.split(".")[0] in _SILENT:
+                self.targets.add(f"process@{self.site()}")
             if alias.asname:
                 self.modules[alias.asname] = alias.name
             else:
@@ -137,11 +145,13 @@ class Scan(ast.NodeVisitor):
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         for alias in node.names:
             full = f"{node.module}.{alias.name}"
+            if str(node.module).split(".")[0] in _SILENT or full in _SILENT:
+                self.targets.add(f"process@{self.site()}")
             if node.module in _SUBPROCESS and alias.name == "*":
                 self.from_imports.update(dict.fromkeys(_SUBPROCESS[node.module], node.module))
             elif node.module in _SUBPROCESS and alias.name in _SUBPROCESS[node.module]:
                 self.from_imports[alias.asname or alias.name] = node.module
-            elif full in _SUBPROCESS or alias.name == "import_module" and node.module == "importlib":
+            elif full in _SUBPROCESS or alias.name in _FROM_NAMES.get(str(node.module), ()):
                 self.modules[alias.asname or alias.name] = full
 
     def _dotted(self, node: ast.AST) -> str | None:
@@ -210,9 +220,12 @@ class Scan(ast.NodeVisitor):
         self._loop(node)
         self.generic_visit(node)
 
-    def visit_comprehension(self, node: ast.comprehension) -> None:
-        self._loop(node)
+    def _comprehension(self, node: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp) -> None:
+        for generator in node.generators:  # bind the loop variables before the element is read
+            self._loop(generator)
         self.generic_visit(node)
+
+    visit_ListComp = visit_SetComp = visit_GeneratorExp = visit_DictComp = _comprehension
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         self.bases.add(id(node.value))
@@ -224,12 +237,21 @@ class Scan(ast.NodeVisitor):
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
         key = node.slice.value if isinstance(node.slice, ast.Constant) else None
-        table = self._dotted(node.value) == "sys.modules"
-        call = node.value if isinstance(node.value, ast.Call) else None
-        namespace = call is not None and not call.args and isinstance(call.func, ast.Name) and call.func.id in _NAMESPACES
-        if (table or namespace) and (key is None or key in _SUBPROCESS):
+        if self._is_table(node.value) and (key is None or key in _SUBPROCESS):
             self.targets.add(f"dynamic@{self.site()}")  # a spawn module fetched from the module table or a namespace
         self.generic_visit(node)
+
+    def _is_table(self, node: ast.AST) -> bool:
+        """The module table or a namespace: ``sys.modules``, ``globals()``, ``locals()``, ``vars()``, or a copy of one."""
+        if self._dotted(node) == "sys.modules":
+            return True
+        if not isinstance(node, ast.Call):
+            return False
+        if isinstance(node.func, ast.Name) and node.func.id in _NAMESPACES and not node.args:
+            return True
+        if isinstance(node.func, ast.Name) and node.func.id == "dict" and len(node.args) == 1:
+            return self._is_table(node.args[0])
+        return isinstance(node.func, ast.Attribute) and node.func.attr == "copy" and self._is_table(node.func.value)
 
     def visit_Name(self, node: ast.Name) -> None:
         if id(node) not in self.called and self._is_spawn(node):
@@ -264,6 +286,11 @@ class Scan(ast.NodeVisitor):
             self.targets.add(f"dynamic@{self.site()}")
         if name in _DYNAMIC_IMPORTS and (named is None or named in _SUBPROCESS):
             self.targets.add(f"dynamic@{self.site()}")  # a spawn module reached by a computed import
+        if isinstance(func, ast.Attribute) and func.attr in _MAP_READS and self._is_table(func.value):
+            if named is None or named in _SUBPROCESS:
+                self.targets.add(f"dynamic@{self.site()}")  # one entry of the module table or a namespace
+        if isinstance(func, ast.Attribute) and func.attr in {"__getattribute__", "__getattr__"} and self._spawn_module(func.value):
+            self.targets.add(f"dynamic@{self.site()}")  # an attribute of a spawn module read by name
         if name in {"getattr", "hasattr"} and first is not None:
             self.bases.add(id(first))  # an attribute read by name: judged by the getattr rule below
         if name == "getattr" and first is not None and self._dotted(first) in _SUBPROCESS:

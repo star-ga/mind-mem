@@ -11,6 +11,7 @@ import base64
 import hashlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -158,6 +159,18 @@ def test_a_subprocess_target_is_seen_however_the_module_is_named(
     code, entry = SPAWN_EVASIONS[case]
     wheel = _rewrite_wheel(built[0], tmp_path, _module(code))
     assert ps.compare(ps.surface(wheel, built[1]), allowed) == {"subprocess_targets": {"added": [entry], "removed": []}}
+    # Executed under the audit hook, the same form is seen at run time (with a harmless program).
+    from test_package_surface_runtime import TRUE, run_planted
+
+    executed = "import subprocess as _loaded  # noqa: F401\n" + re.sub(r"""(b?["'])nc\b""", lambda m: m.group(1) + TRUE, code)
+    call = "import asyncio; asyncio.run(planted.go())" if "async def go" in code else ("go" if "def go" in code else None)
+    records = run_planted(tmp_path / "run", executed, call=call)
+    if case in {"stored_reference", "from_import_reference"}:  # a kept reference starts nothing until it is called
+        assert [r for r in records if r["event"] != "ctypes.dlopen"] == [], records
+    elif case == "ctypes_libc":  # libc's system() raises no Python event; the load of libc is the event
+        assert any(r["event"] == "ctypes.dlopen" and r["native_by_package"] for r in records), records
+    else:
+        assert any(r["program"] == "true" and r["site"].startswith("mind_mem.planted_surface") for r in records), records
 
 
 TOOL_EVASIONS = {
@@ -242,7 +255,7 @@ def test_release_checksums_cover_the_built_wheel_and_sdist(built: tuple[Path, Pa
 
 def test_the_release_runs_the_surface_gate_and_attaches_checksums() -> None:
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    assert "python scripts/package_surface.py --check --dist dist --runtime-tools" in text
+    assert "uses: ./.github/workflows/package-surface.yml" in text  # the surface gate (tests/test_package_surface_workflow.py)
     assert "python3 scripts/release_checksums.py --write dist" in text
     assert "python3 scripts/release_checksums.py --verify dist" in text
     assert text.index("release_checksums.py --write dist") < text.index("name: Create GitHub Release")

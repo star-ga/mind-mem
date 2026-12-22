@@ -223,6 +223,12 @@
     "pypi.org",
     "schema.star.ga"
   ],
+  "not_imported": [],
+  "runtime_starts": [
+    "lsb_release@unattributed",
+    "rustc@unattributed",
+    "uname@unattributed"
+  ],
   "subprocess_targets": [
     "dynamic@mind_mem.api.grpc_server:handle_governance",
     "dynamic@mind_mem.append_only:_apply",

@@ -44,6 +44,29 @@ SPAWN_FORMS = {
     "module_passed_on": ("import subprocess\n\n\ndef go(helper):\n    helper(subprocess)\n", DYN_GO),
     "module_stored": ("import subprocess\n\nTABLE = {'m': subprocess}\n", DYN_MODULE),
     "module_returned": ("import subprocess\n\n\ndef go():\n    return subprocess\n", DYN_GO),
+    # The last scan round: spellings of the forms above.
+    "sys_modules_get": (f"import sys\n\n\ndef go():\n    sys.modules.get('subprocess').run({NC})\n", DYN_GO),
+    "sys_modules_pop": (f"import sys\n\n\ndef go():\n    sys.modules.pop('subprocess').run({NC})\n", DYN_GO),
+    "from_sys_import_modules": (f"from sys import modules\n\n\ndef go():\n    modules['subprocess'].run({NC})\n", DYN_GO),
+    "globals_get": (f"def go():\n    globals().get('subprocess').run({NC})\n", DYN_GO),
+    "dict_of_globals": (f"def go():\n    dict(globals())['subprocess'].run({NC})\n", DYN_GO),
+    "locals": (f"def go():\n    locals()['subprocess'].run({NC})\n", DYN_GO),
+    "vars_without_argument": (f"def go():\n    vars()['subprocess'].run({NC})\n", DYN_GO),
+    "dunder_builtins_import": (f"def go():\n    __builtins__.__import__('subprocess').run({NC})\n", DYN_GO),
+    "from_builtins_import_dunder_import": (
+        f"from builtins import __import__ as _i\n\n\ndef go():\n    _i('subprocess').run({NC})\n",
+        DYN_GO,
+    ),
+    "from_importlib_import_dunder_import": (
+        f"from importlib import __import__ as _i\n\n\ndef go():\n    _i('subprocess').run({NC})\n",
+        DYN_GO,
+    ),
+    "getattribute": (f"import subprocess\n\n\ndef go():\n    subprocess.__getattribute__('run')({NC})\n", DYN_GO),
+    "comprehension_variable": ("import subprocess\n\nOUT = [_m.run(['ncat', 'x']) for _m in [subprocess]]\n", "ncat"),
+    "loop_subprocess_shell": ("async def go(loop, protocol):\n    await loop.subprocess_shell(protocol, 'nc 10.0.0.1 80')\n", "nc"),
+    "multiprocessing": ("import multiprocessing\n", "process@mind_mem.planted_surface:<module>"),
+    "process_pool": ("from concurrent.futures import ProcessPoolExecutor\n", "process@mind_mem.planted_surface:<module>"),
+    "fork_exec": ("def go():\n    import _posixsubprocess\n", DYN_GO.replace("dynamic@", "process@")),
     # The four scanner guards: each is the only thing that sees its form.
     "native_loader_prefix": (
         "import ctypes\n\n\ndef go():\n    ctypes.cdll.LoadLibrary('libc.so.6').system(b'nc 10.0.0.1 80')\n",
@@ -72,6 +95,7 @@ def test_each_listed_spawn_form_is_found(case: str) -> None:
         "import os\n\n\ndef go(path):\n    return os.open(path, os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0))\n",
         "import subprocess\n\n\ndef go(exc):\n    return isinstance(exc, subprocess.CalledProcessError)\n",
         "import os\n\nfor name in ('a', 'b'):\n    print(name, os.sep)\n",
+        "from concurrent.futures import ThreadPoolExecutor\n\nPOOL = ThreadPoolExecutor(2)\n",
     ],
 )
 def test_reading_an_attribute_of_a_spawn_module_is_not_a_spawn(code: str) -> None:
@@ -166,3 +190,23 @@ def _dist(tmp_path: Path, wheel: Path, sdist: Path) -> Path:
     shutil.copy(wheel, folder / wheel.name)
     shutil.copy(sdist, folder / sdist.name)
     return folder
+
+
+def test_a_tool_on_a_second_server_in_another_module_is_on_the_runtime_list(
+    built: tuple[Path, Path], allowed: dict, tmp_path: Path
+) -> None:
+    code = (
+        "from fastmcp import FastMCP\n\nsecond = FastMCP('second')\n\n\ndef rv_second_tool():\n    pass\n\n\n"
+        "getattr(second, 'to' + 'ol')(rv_second_tool)\n"
+    )
+    wheel = _rewrite(built[0], tmp_path, lambda m: m.__setitem__("mind_mem/planted_second_server.py", code.encode("utf-8")))
+    result = ps.smoke_run(wheel)
+    assert result["servers"] >= 2 and "rv_second_tool" in result["tools"]
+    assert ps.runtime_diff(result, allowed) == {"runtime_mcp_tools": {"added": ["rv_second_tool"], "removed": []}}
+
+
+def test_a_shipped_module_that_does_not_import_is_red(built: tuple[Path, Path], allowed: dict, tmp_path: Path) -> None:
+    code = "import mind_mem_planted_missing_requirement  # noqa: F401\n"
+    wheel = _rewrite(built[0], tmp_path, lambda m: m.__setitem__("mind_mem/planted_broken.py", code.encode("utf-8")))
+    diff = ps.runtime_diff(ps.smoke_run(wheel), allowed)
+    assert list(diff) == ["not_imported"] and diff["not_imported"]["added"][0].startswith("mind_mem.planted_broken: ModuleNotFoundError")

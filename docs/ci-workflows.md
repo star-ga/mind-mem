@@ -19,12 +19,14 @@ or dropped fails this page instead of silently outdating it.
 | CodeQL | `codeql.yml` | push to `main`, PR, weekly (Mon 04:00 UTC) | Static analysis |
 | Dependency Review | `dependency-review.yml` | PR | Checks dependency security on incoming changes |
 | Docs | `docs.yml` | push to `main` / PR touching `docs/**`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`; manual | Documentation validation |
+| extras install | `extras-install.yml` | called by `ci.yml` | Each published extra (`mcp`, `api`, `embeddings`, `all`) installs and imports |
 | Label Sync | `label-sync.yml` | push to `main` touching `.github/labels.yml`; manual | Syncs repo labels from the checked-in definition |
 | Memory contract | `memory-contract.yml` | push to `main`, PR to `main` | Memory contract v1: the reference reproduces the frozen goldens and this repository reproduces them byte for byte on x86-64 and ARM64; on a PR, a MIND engine or port change passes only when that gate holds before and after |
+| package surface | `package-surface.yml` | called by `ci.yml` and by `release.yml` before signing and publishing | The package surface gate on the built wheel and sdist: the source scan and the run-time leg under the audit hook |
 | pr-review | `pr-review.yml` | PR opened, synchronized, reopened or edited (same-repo branches only; Dependabot skipped) | Posts an automated review comment and fails if the diff, new file names, commit messages, title or body carry private or attribution text; fails closed when the leak list is unavailable |
 | Public-text gates | `public-text-gates.yml` | push to `main`, PR to `main` | Runs `scripts/public_text_gates.py` over every tracked text file; a push to the home repository fails when the private-name list secret is missing |
 | Red Team Audit | `red-team.yml` | tag push (`v*`) | Adversarial `petri-audit` sweep before a tag is promoted |
-| Release | `release.yml` | tag push (`v*`); manual | Preflight, build, sign, SBOM, publish, verify-published |
+| Release | `release.yml` | tag push (`v*`); manual | Preflight, build, package surface gate, sign, SBOM, publish, verify-published |
 | Supply-Chain Security | `security.yml` | push to `main`, PR, weekly (Mon 06:00 UTC) | SBOM, dependency and supply-chain scanning |
 | Stale Issues | `stale.yml` | daily (06:00 UTC); manual | Auto-closes stale issues/PRs |
 | Web Console | `web.yml` | PR to `main`; push to `main` touching `web/**` or the workflow | `npm ci`, ESLint (`--max-warnings=0`), `tsc --noEmit` and `next build` for the `web/` console on Node 24 |

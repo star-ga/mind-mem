@@ -53,20 +53,19 @@ All notable changes to MIND-Mem are documented in this file.
   the sdist and the wheel and fails when their entry points, MCP tools,
   dependencies, install hooks, network hosts, subprocess targets, dynamic
   execution, encoded blobs or vendored files differ from the reviewed
-  allow-list `security/package-surface.json`. With `--runtime-tools`, which
-  the release job uses, the gate also imports the built wheel's server and
-  adds every MCP tool it registers at run time. `docs/supply-chain-security.md`
-  lists the forms through which the scan finds a program start, and the forms
-  it does not find. Releases now also carry a
-  `SHA256SUMS` file written and verified by `scripts/release_checksums.py`.
-  A subprocess target is seen however its module is named (an `import ... as`
-  alias, a stored reference, `__import__`, `importlib.import_module`, `getattr`,
-  `pty.spawn`, a module rebound to another name, a star import, `sys.modules`,
-  `vars` or `__dict__`), a native library load through `ctypes` is listed as a
-  `native@` site, an MCP tool is seen wherever any shipped module registers it (a
-  call, `add_tool`, a `@x.tool` decorator, a method kept under another name, or
-  `getattr(x, "tool")`), and `compile` of computed code counts as dynamic
-  execution. The source scan lives in `scripts/package_surface_scan.py`.
+  allow-list `security/package-surface.json`. The gate has a source scan and a
+  run-time leg. The run-time leg reads the interpreter's audit events while the
+  test suite and a smoke run of the built wheel execute the package. A program start that these runs execute through an
+  audited interpreter call is seen however its module is named, imported or
+  reached, because the interpreter reports the call itself. A tool that a
+  shipped module registers when it is imported is seen wherever the module is
+  and however the registration is spelled: the gate imports every shipped
+  module of the built wheel and compares the tool names of every server object
+  with the allow-list. The source scan (`scripts/package_surface_scan.py`)
+  reads the code that no run executes. `docs/supply-chain-security.md` names the
+  audit events, the forms that the scan reads, and the paths that neither leg
+  sees. Releases now also carry a `SHA256SUMS` file written and verified by
+  `scripts/release_checksums.py`.
 - Memory contract v1 parity corpus and gates (`docs/memory-contract-v1.md`): a
   shared corpus with goldens frozen from an independent double-precision
   reference, a gate that checks `mm recall`, the graph query API and the local

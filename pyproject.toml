@@ -261,7 +261,10 @@ python_functions = ["test_*"]
 # Default run excludes the `stress` marker — it gates heavier
 # concurrency tests that take 30-60s and can flake on shared CI
 # infra. Opt in with `pytest -m stress` when you want them.
-addopts = "-m 'not stress'"
+# `_surface_audit_plugin` is the run-time leg of the package surface gate
+# (tests/_surface_audit_plugin.py); `pythonpath` makes it importable that early.
+addopts = "-m 'not stress' -p _surface_audit_plugin"
+pythonpath = ["tests"]
 markers = [
     "stress: slow concurrency/stress tests; run with `pytest -m stress`",
     "behavioral: advisory red-team audits; run with `pytest -m behavioral` (requires inspect-petri)",
