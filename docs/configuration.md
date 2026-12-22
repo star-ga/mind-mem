@@ -698,7 +698,7 @@ Then set the backend in `mind-mem.json`:
 }
 ```
 
-The factory raises `ValueError` immediately if `backend` is `"encrypted"` and the environment variable is absent or empty, preventing silent plaintext fallback.
+The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the environment variable is absent or empty, or if the encrypted store cannot start (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written). The error names the cause and the workspace, never the passphrase. No caller opens the plain store in its place. The passphrase set on its own (backend `"markdown"` or no `block_store` section) selects the encrypted store too, with the same refusal: on a workspace that was never sealed that store reads and writes plaintext and creates `.mind-mem-keys/`. With no passphrase and no `"encrypted"` backend the plain Markdown store opens.
 
 ### Postgres Backend (v3.2.0+)
 
@@ -750,7 +750,7 @@ Environment variables take precedence over config file values where applicable.
 | `MIND_MEM_VLLM_URL` | Base URL for a local vLLM OpenAI-compatible server. Default: `http://127.0.0.1:8000/v1`. Used only when `extraction.backend` is `"vllm"` or `"auto"`. |
 | `MIND_MEM_LLM_BASE_URL` | Base URL for any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI, etc.). No default. Used only when `extraction.backend` is `"openai-compatible"` or `"auto"`. |
 | `MIND_MEM_LLM_API_KEY` | Optional API key for the `openai-compatible` backend. Sent as `Authorization: Bearer <key>`. Not required for local endpoints. |
-| `MIND_MEM_ENCRYPTION_PASSPHRASE` | Passphrase for the `encrypted` block store backend. Required when `block_store.backend` is `"encrypted"`. Never put this value in the config file — always use an environment variable or a secret manager. |
+| `MIND_MEM_ENCRYPTION_PASSPHRASE` | Passphrase for the `encrypted` block store backend. Required when `block_store.backend` is `"encrypted"`; set on its own, it selects the encrypted store for the Markdown corpus too. Spaces at its ends are removed. Never put this value in the config file — always use an environment variable or a secret manager. |
 
 ---
 

@@ -28,6 +28,7 @@ from mind_mem.admissibility import (
     is_admissible_status,
     with_live_statuses,
 )
+from mind_mem.block_parser import parse_file
 
 BID = "D-20260829-001"
 
@@ -62,14 +63,14 @@ def test_a_list_valued_status_parses_as_a_populated_non_string(tmp_path: Any) ->
 
 
 def test_populated_non_string_status_maps_to_the_withheld_sentinel(tmp_path: Any) -> None:
-    statuses = _parse_statuses([_corpus(tmp_path, "Status:\n- quarantined\n")])
+    statuses = _parse_statuses([_corpus(tmp_path, "Status:\n- quarantined\n")], parse_file)
     assert statuses[BID] == UNREADABLE_STATUS
     assert is_admissible_status(statuses[BID]) is False
 
 
 def test_stale_index_does_not_serve_a_block_the_direct_path_withholds(tmp_path: Any) -> None:
     """The defect itself: same block, two paths, one verdict."""
-    statuses = _parse_statuses([_corpus(tmp_path, "Status:\n- quarantined\n")])
+    statuses = _parse_statuses([_corpus(tmp_path, "Status:\n- quarantined\n")], parse_file)
     assert _served(statuses) == []
 
 
@@ -80,17 +81,17 @@ def test_empty_collection_status_stays_servable(tmp_path: Any) -> None:
     *unstated*, and unstated is servable — withholding it would punish a block
     for how its author spaced a line.
     """
-    statuses = _parse_statuses([_corpus(tmp_path, "Status:\n")])
+    statuses = _parse_statuses([_corpus(tmp_path, "Status:\n")], parse_file)
     assert statuses[BID] == ""
     assert [h["_id"] for h in _served(statuses)] == [BID]
 
 
 def test_a_readable_string_status_is_passed_through_verbatim(tmp_path: Any) -> None:
-    statuses = _parse_statuses([_corpus(tmp_path, "Status: quarantined\n")])
+    statuses = _parse_statuses([_corpus(tmp_path, "Status: quarantined\n")], parse_file)
     assert statuses[BID] == "quarantined"
     assert _served(statuses) == []
 
-    statuses = _parse_statuses([_corpus(tmp_path, "Status: active\n")])
+    statuses = _parse_statuses([_corpus(tmp_path, "Status: active\n")], parse_file)
     assert statuses[BID] == "active"
     assert [h["_id"] for h in _served(statuses)] == [BID]
 

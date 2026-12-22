@@ -47,8 +47,6 @@ import threading
 from datetime import date
 from typing import Any, cast
 
-# Import helpers from recall.py
-from .block_parser import parse_file
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
 from .observability import get_logger, metrics, timed
@@ -60,6 +58,9 @@ from .recall import (
     get_excerpt,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+
+# Import helpers from recall.py
+from .storage.corpus_files import cli_door, start_reader
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 _log = get_logger("recall_vector")
@@ -74,8 +75,7 @@ _DEFAULT_EMBED_TIMEOUT_SECONDS = 8.0
 # each provider with the generic v4 CircuitBreaker so a repeatedly-failing
 # provider is short-circuited instead of hammered on every recall. These
 # values reproduce the previous ad-hoc breaker (trip after 3 failures, hold
-# open ~60s) and add a rolling 60s window so isolated, well-spaced failures
-# no longer accumulate into a trip.
+# open ~60s) and add a rolling 60s window so isolated, well-spaced failures no longer accumulate into a trip.
 _EMBED_CB_THRESHOLD = 3
 _EMBED_CB_RECOVERY_S = 60.0
 _EMBED_CB_WINDOW_S = 60.0
@@ -96,8 +96,7 @@ def _embed_timeout_seconds(config: dict | None) -> float:
     return max(0.5, min(val, 120.0))
 
 
-# ---------------------------------------------------------------------------
-# Local vector index — ONE canonical on-disk shape, ONE writer
+# --------------------------------------------------------------------------- Local vector index — ONE canonical on-disk shape, ONE writer
 # ---------------------------------------------------------------------------
 
 #: Tag stamped into every index written by :func:`save_local_index`, the single
@@ -1236,6 +1235,7 @@ class VectorBackend(RecallBackend):
         Args:
             workspace: Path to workspace root
         """
+        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         _log.info("indexing_start", workspace=workspace, provider=self.provider)
 
         with timed("index_build"):
@@ -1253,7 +1253,7 @@ class VectorBackend(RecallBackend):
                     continue
 
                 try:
-                    blocks = parse_file(path)
+                    blocks = read(path)
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
                     _log.warning("corpus_parse_error", file=rel_path, error=str(e))
@@ -2051,7 +2051,7 @@ def rebuild_index(workspace: str) -> int:
     backend = VectorBackend(config)
 
     # Collect all blocks from workspace
-    from .block_parser import parse_file as _parse
+    _parse = start_reader(workspace)  # a failed encrypted start refuses before any read
 
     parsed: list[dict] = []
     for subdir in CORPUS_DIRS:
@@ -2207,74 +2207,72 @@ def main():
     parser.add_argument("--force", action="store_true", help="Force reindex")
     args = parser.parse_args()
 
-    # Resolve workspace via the shared resolver so this twin CLI stops
-    # diverging from _recall_core.main (--workspace > $MIND_MEM_WORKSPACE >
-    # nearest mind-mem.json upward > cwd).
+    # The shared resolver, as in _recall_core.main (--workspace > $MIND_MEM_WORKSPACE > nearest mind-mem.json upward > cwd).
     from ._recall_workspace import resolve_workspace
 
     workspace = resolve_workspace(args.workspace)
+    with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        # Load config
+        config_path = os.path.join(workspace, "mind-mem.json")
+        config = {}
+        if os.path.isfile(config_path):
+            try:
+                with open(config_path, encoding="utf-8") as f:
+                    full_config = json.load(f)
+                    config = full_config.get("recall", {})
+            except (OSError, json.JSONDecodeError) as e:
+                print(f"recall_vector: config load error: {e}", file=sys.stderr)
+                sys.exit(1)
 
-    # Load config
-    config_path = os.path.join(workspace, "mind-mem.json")
-    config = {}
-    if os.path.isfile(config_path):
+        # Initialize backend
         try:
-            with open(config_path, encoding="utf-8") as f:
-                full_config = json.load(f)
-                config = full_config.get("recall", {})
-        except (OSError, json.JSONDecodeError) as e:
-            print(f"recall_vector: config load error: {e}", file=sys.stderr)
+            backend = VectorBackend(config)
+        except ImportError as e:
+            print(f"recall_vector: {e}", file=sys.stderr)
             sys.exit(1)
 
-    # Initialize backend
-    try:
-        backend = VectorBackend(config)
-    except ImportError as e:
-        print(f"recall_vector: {e}", file=sys.stderr)
-        sys.exit(1)
+        # Index mode
+        if args.index:
+            try:
+                backend.index(workspace)
+                print(f"Index built successfully at {backend._get_index_path(workspace)}")
+            except Exception as e:
+                print(f"recall_vector: indexing failed: {e}", file=sys.stderr)
+                sys.exit(1)
+            return
 
-    # Index mode
-    if args.index:
+        # Search mode
+        if not args.query:
+            print("recall_vector: --query required for search mode", file=sys.stderr)
+            sys.exit(1)
+
         try:
-            backend.index(workspace)
-            print(f"Index built successfully at {backend._get_index_path(workspace)}")
+            results = backend.search(workspace, args.query, args.limit, args.active_only)
         except Exception as e:
-            print(f"recall_vector: indexing failed: {e}", file=sys.stderr)
+            print(f"recall_vector: search failed: {e}", file=sys.stderr)
             sys.exit(1)
-        return
 
-    # Search mode
-    if not args.query:
-        print("recall_vector: --query required for search mode", file=sys.stderr)
-        sys.exit(1)
-
-    try:
-        results = backend.search(workspace, args.query, args.limit, args.active_only)
-    except Exception as e:
-        print(f"recall_vector: search failed: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    if args.json:
-        print(json.dumps(results, indent=2))
-    else:
-        if not results:
-            # Distinguish an empty/missing store from a genuine 0-of-N miss
-            # (mirrors _recall_core.main).
-            from ._recall_workspace import empty_workspace_warning, probe_block_count
-
-            health = probe_block_count(workspace)
-            if health.probe_error is not None:
-                print(
-                    f"recall_vector: note — could not verify workspace block count ({health.probe_error})",
-                    file=sys.stderr,
-                )
-            elif health.is_empty_or_unbuilt:
-                print(empty_workspace_warning(health), file=sys.stderr)
-            print("No results found.")
+        if args.json:
+            print(json.dumps(results, indent=2))
         else:
-            for r in results:
-                print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}) — {r['excerpt'][:80]}")
-                print(f"        {r['file']}:{r['line']}")
+            if not results:
+                # Distinguish an empty/missing store from a genuine 0-of-N miss
+                # (mirrors _recall_core.main).
+                from ._recall_workspace import empty_workspace_warning, probe_block_count
+
+                health = probe_block_count(workspace)
+                if health.probe_error is not None:
+                    print(
+                        f"recall_vector: note — could not verify workspace block count ({health.probe_error})",
+                        file=sys.stderr,
+                    )
+                elif health.is_empty_or_unbuilt:
+                    print(empty_workspace_warning(health), file=sys.stderr)
+                print("No results found.")
+            else:
+                for r in results:
+                    print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}) — {r['excerpt'][:80]}")
+                    print(f"        {r['file']}:{r['line']}")
 
 
 if __name__ == "__main__":

@@ -33,8 +33,7 @@ from typing import Any, Final, Mapping, Optional, Sequence, cast
 
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 
-# ---------------------------------------------------------------------------
-# Workspace resolution (mirrors mcp_server._workspace)
+# --------------------------------------------------------------------------- Workspace resolution (mirrors mcp_server._workspace)
 # ---------------------------------------------------------------------------
 
 
@@ -45,8 +44,7 @@ def _workspace() -> str:
     return os.path.realpath(ws)
 
 
-# ---------------------------------------------------------------------------
-# Subcommand implementations
+# --------------------------------------------------------------------------- Subcommand implementations
 # ---------------------------------------------------------------------------
 
 
@@ -130,8 +128,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
             servable = admissible(iter_blocks(ws, active_only=False))
             kept = [h for h in result.hits if h.block_id in servable]
     except (FeatureDisabledError, ValueError, KeyError) as exc:
-        # FeatureDisabledError: flag off. ValueError: no such kernel name.
-        # KeyError: a real kind with no strategy bound (``recent_first``).
+        # FeatureDisabledError: flag off. ValueError: no such kernel name. KeyError: a real kind with no strategy bound (``recent_first``).
         # All three are operator input errors, all three name the fix.
         print(f"mm recall --kernel: {exc}", file=sys.stderr)
         return 64
@@ -150,8 +147,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
     # the core leg, so carrying the base marker would overstate what ran.
     execution_backend = result.execution_backend or "unknown"
     if result.degraded is not None:
-        # This kernel adapter cannot express a degraded backend in the
-        # existing attestation leg contract.  Refuse proof rather than
+        # This kernel adapter cannot express a degraded backend in the existing attestation leg contract.  Refuse proof rather than
         # certifying the fallback as a clean backend run.
         execution_backend = "degraded_kernel_result"
     if result.kernel is not KernelKind.DEFAULT:
@@ -167,8 +163,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
         index_anchor=snap_anchor,
         generation=_derive_generation(snap_config),
         # The core result stamps this from the backend dispatch seam.  An
-        # absent/unknown marker must become an explicit unproven result rather
-        # than silently inheriting the old BM25 claim.
+        # absent/unknown marker must become an explicit unproven result rather than silently inheriting the old BM25 claim.
         execution_backend=execution_backend,
     )
     payload = {
@@ -543,8 +538,7 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
         return 64
     import subprocess  # nosec B404 — the command is the operator/agent's own argv
 
-    # The command is intentionally caller-supplied (that is the feature); argv list,
-    # shell=False, so there is no shell-injection surface.
+    # The command is intentionally caller-supplied (that is the feature); argv list, shell=False, so there is no shell-injection surface.
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")  # nosec B603 — no shell, argv list
     combined = (proc.stdout or "") + (proc.stderr or "")
     r = ToolOutputStore().store_and_summarize(combined, source=" ".join(cmd), exit_code=proc.returncode)
@@ -698,7 +692,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     import datetime
     import time
 
-    from mind_mem.block_store import MarkdownBlockStore
+    from mind_mem.storage import corpus_store
 
     if args.from_backend != "markdown" or args.to_backend != "postgres":
         print(
@@ -736,7 +730,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     ws = _workspace()
     redacted_dsn = _redact_dsn(args.dsn)
 
-    src = MarkdownBlockStore(ws)
+    src = corpus_store(ws)
     blocks = src.get_all()
     with_id = [b for b in blocks if b.get("_id")]
 
@@ -765,8 +759,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     t0 = time.monotonic()
     # Copying an already-governed corpus between backends. The blocks were
     # admitted when they were first written; this records the bulk move itself
-    # in the chain so a backend migration is not an unexplained appearance of
-    # every block in a new store.
+    # in the chain so a backend migration is not an unexplained appearance of every block in a new store.
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .migrate_copy import copy_blocks
@@ -807,8 +800,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
                     embed_errors.append({"id": bid, "error": str(exc)[:200]})
             duration += round(time.monotonic() - embed_t0, 2)
 
-    # Verify via the existing pool — keeps connection counts honest and
-    # avoids a second psycopg.connect that would bypass the pool's
+    # Verify via the existing pool — keeps connection counts honest and avoids a second psycopg.connect that would bypass the pool's
     # health-check + replay logic.
     from psycopg import sql as _pgsql
 
@@ -882,12 +874,11 @@ def _cmd_lineage_flag(args: argparse.Namespace) -> int:
         propagate_lineage_staleness(ws, source_id=args.src)
     """
     import json
-    import os
 
     from mind_mem.block_lineage import add_block_edge
     from mind_mem.lineage_staleness import propagate_lineage_staleness
 
-    ws = os.environ.get("MIND_MEM_WORKSPACE", os.getcwd())
+    ws = _workspace()
     add_block_edge(ws, args.src, args.dst, args.kind, weight=float(args.weight))
     affected = propagate_lineage_staleness(ws, source_id=args.src)
 
@@ -939,16 +930,14 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     if parsed.scheme != "https" or parsed.hostname != "huggingface.co":
         print(json.dumps({"error": "internal: refusing to fetch from non-HF URL"}, indent=2))
         return 1
-    # Reject control characters in --dest (Modelfile injection: a newline
-    # in the path would let the user inject extra `PARAMETER` lines).
+    # Reject control characters in --dest (Modelfile injection: a newline in the path would let the user inject extra `PARAMETER` lines).
     if any(ord(c) < 0x20 for c in args.dest):
         print(json.dumps({"error": "--dest contains control characters"}, indent=2))
         return 1
     dest = os.path.realpath(os.path.expanduser(args.dest))
     # Refuse writes to canonical system paths. We allow $HOME-symlinked-to-/data
     # (common on workstations with a separate SSD for ~/.cache); narrowed
-    # /var/* to known system subdirs so macOS $TMPDIR (/var/folders/...) is
-    # still usable as a legitimate dest.
+    # /var/* to known system subdirs so macOS $TMPDIR (/var/folders/...) is still usable as a legitimate dest.
     _SYSTEM_PREFIXES = (
         "/etc/",
         "/usr/",
@@ -1017,8 +1006,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
         output["downloaded"] = False
         output["reason"] = "dest already present with matching size"
     else:
-        # Stream into a sibling tmp file then atomic-rename → no partial-write
-        # that masquerades as the real GGUF; no symlink-target race; no
+        # Stream into a sibling tmp file then atomic-rename → no partial-write that masquerades as the real GGUF; no symlink-target race; no
         # half-baked file picked up on the next run.
         tmp = dest + ".part"
         try:
@@ -1045,8 +1033,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
             print(json.dumps(output, indent=2))
             return 4
 
-    # 3. Build Modelfile next to the GGUF (idempotent + atomic).
-    # Quote the FROM path so a dest containing a space is unambiguous to
+    # 3. Build Modelfile next to the GGUF (idempotent + atomic). Quote the FROM path so a dest containing a space is unambiguous to
     # Ollama's Modelfile parser.
     modelfile = os.path.join(os.path.dirname(dest), "Modelfile")
     modelfile_body = (
@@ -1607,9 +1594,9 @@ def _render_inspect_text(block: dict[str, Any], provenance: dict[str, Any]) -> s
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
     ws = _workspace()
-    from mind_mem.block_store import MarkdownBlockStore
+    from mind_mem.storage import corpus_store
 
-    store = MarkdownBlockStore(ws)
+    store = corpus_store(ws)
     block = store.get_by_id(args.block_id)
     if block is None:
         print(json.dumps({"error": f"Block not found: {args.block_id}"}, indent=2), file=sys.stderr)
@@ -3216,17 +3203,17 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         store_class = type(bs).__name__
         report["block_store_class"] = store_class
     except ModuleNotFoundError as exc:
-        # Most common cause: backend=postgres configured in mind-mem.json
-        # but the optional psycopg dependency is not installed (it is
-        # gated behind the ``[postgres]`` extra to keep the default
-        # install lean). Emit a clear one-line hint so users don't have
-        # to interpret a bare ImportError trace.
+        # Most common cause: backend=postgres but the optional psycopg is not installed (the ``[postgres]`` extra keeps
+        # the default install lean). Emit a clear one-line hint so users don't have to read a bare ImportError trace.
         report["block_store_error"] = str(exc)
         if "psycopg" in str(exc):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
         store_class = ""
         bs = None
     except Exception as exc:
+        from mind_mem.storage.corpus_files import pass_refusal
+
+        pass_refusal(exc)  # a refused start is the answer of the door, never a report line
         report["block_store_error"] = str(exc)
         store_class = ""
         bs = None
@@ -6103,11 +6090,22 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
         logging.getLogger("mind_mem.mm_cli").debug("auto-update hook skipped: %s", exc)
 
 
+#: Verbs that do not start the workspace store at the door: they serve no workspace content (client detection and
+#: removal, models, MIC files, the release channel), or they are a server (each request starts the store at its own door).
+_NO_STORE_VERBS: Final = frozenset(
+    {"uninstall-all", "install-model", "detect", "self-update"}
+    | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
+)
+
+
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    _run_auto_update_hook(args)
-    return int(args.func(args))
+    from .storage.corpus_files import cli_door
+
+    args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
+    named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
+    with cli_door(*([] if args.cmd in _NO_STORE_VERBS else named or [_workspace()])):  # a failed start refuses first
+        _run_auto_update_hook(args)
+        return int(args.func(args))
 
 
 if __name__ == "__main__":  # pragma: no cover
