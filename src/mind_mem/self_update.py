@@ -34,6 +34,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .module_spawn import module_command
+
 PACKAGE = "mind-mem"
 PYPI_JSON_URL = f"https://pypi.org/pypi/{PACKAGE}/json"
 
@@ -319,9 +321,9 @@ def _tail(text: str, n: int = 15) -> str:
     return "\n".join(text.splitlines()[-n:])
 
 
-def _run_pip_cmd(cmd: list[str], log: Callable[[str], None]) -> subprocess.CompletedProcess[str]:
+def _run_pip_cmd(cmd: list[str], log: Callable[[str], None], env: Optional[dict[str, str]] = None) -> subprocess.CompletedProcess[str]:
     log(f"running: {' '.join(cmd)}")
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=300, encoding="utf-8", errors="replace")  # nosec B603 — fixed argv built from sys.executable/PACKAGE constants; shell=False
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=300, encoding="utf-8", errors="replace", env=env)  # nosec B603 — fixed argv built from sys.executable/PACKAGE constants; shell=False
 
 
 def _perform_pipx_upgrade(log: Callable[[str], None]) -> int:
@@ -335,16 +337,12 @@ def _perform_pipx_upgrade(log: Callable[[str], None]) -> int:
 
 
 def _perform_pip_upgrade(include_pre: bool, log: Callable[[str], None]) -> int:
-    cmd = [sys.executable, "-m", "pip", "install", "--upgrade"]
-    if include_pre:
-        cmd.append("--pre")
-    cmd.append(PACKAGE)
-
-    proc = _run_pip_cmd(cmd, log)
+    # -P: a pip/ package in the working directory is not imported
+    pip = module_command("pip", "install", "--upgrade", *(["--pre"] if include_pre else []), PACKAGE)
+    proc = _run_pip_cmd(pip.argv, log, pip.env)
     if proc.returncode != 0 and "externally-managed-environment" in (proc.stderr or ""):
-        retry_cmd = [*cmd, "--break-system-packages"]
         log("externally-managed-environment detected; retrying with --break-system-packages")
-        proc = _run_pip_cmd(retry_cmd, log)
+        proc = _run_pip_cmd([*pip.argv, "--break-system-packages"], log, pip.env)
 
     log(_tail((proc.stdout or "") + (proc.stderr or "")))
     return proc.returncode
@@ -509,8 +507,8 @@ def _spawn_refresh_worker(channel: str) -> None:
         kwargs["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
-    cmd = [sys.executable, "-m", "mind_mem.self_update", "--refresh-state", channel]
-    subprocess.Popen(cmd, **kwargs)  # nosec B603 — fixed argv (sys.executable + literal module name + validated channel); shell=False; detached best-effort background refresh
+    worker = module_command("mind_mem.self_update", "--refresh-state", channel)  # -P: a mind_mem/ in the cwd is not imported
+    subprocess.Popen(worker.argv, env=worker.env, **kwargs)  # nosec B603 — fixed argv (sys.executable + literal module name + validated channel); shell=False; detached best-effort background refresh
 
 
 def maybe_auto_check(config: dict[str, Any], argv0_command: Optional[str]) -> None:

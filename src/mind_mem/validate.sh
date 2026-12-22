@@ -21,6 +21,7 @@
 # STARGA, Inc. — Apache-2.0.
 
 set -euo pipefail
+PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
 
 if [[ "${MIND_MEM_VALIDATE_BASH:-0}" == "1" ]]; then
     exec bash "$(dirname "${BASH_SOURCE[0]}")/validate.sh.pre-forwarder" "$@"
@@ -28,7 +29,7 @@ fi
 
 cat >&2 <<'EOF'
 [mind-mem][deprecation] validate.sh is now a forwarder.
-    Canonical: python3 -m mind_mem.validate_py [workspace_path]
+    Canonical: python3 -P -m mind_mem.validate_py [workspace_path]
     Bypass:    MIND_MEM_VALIDATE_BASH=1 bash validate.sh
 The bash shim is removed in v4.0.
 EOF
@@ -55,7 +56,7 @@ PY_BAKED="@MIND_MEM_PYTHON@"
 # shim would fall through to the PATH search. (Hit exactly this 2026-08-29.)
 _MM_UNSUBSTITUTED='@MIND_MEM_'"PYTHON@"
 
-_mm_can_import() { "$1" -c 'import mind_mem' >/dev/null 2>&1; }
+_mm_can_import() { "$1" -P -c 'import mind_mem' >/dev/null 2>&1; }
 
 PY=""
 _mm_pick() {  # $1 = interpreter; succeeds if it can import mind_mem as-is
@@ -77,13 +78,16 @@ else
         # its parent on PYTHONPATH rather than giving up. This is the path the repo's
         # own tests take -- they invoke the package copy directly, which never gets
         # an interpreter baked in (that only happens when init() writes a workspace).
-        _MM_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        # Only when this shim itself sits in a mind_mem package folder: the
+        # workspace copy lives in <ws>/maintenance, and <ws> must never go on
+        # PYTHONPATH (a planted <ws>/mind_mem would then be imported).
+        _MM_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
         _MM_PKG_PARENT="$(dirname "$_MM_HERE")"
-        if [[ -f "$_MM_PKG_PARENT/mind_mem/__init__.py" ]]; then
+        if [[ "$(basename "$_MM_HERE")" == "mind_mem" ]] && [[ -f "$_MM_HERE/__init__.py" ]]; then
             for cand in python3 python; do
                 command -v "$cand" >/dev/null 2>&1 || continue
                 if PYTHONPATH="$_MM_PKG_PARENT${PYTHONPATH:+:$PYTHONPATH}" \
-                        "$cand" -c 'import mind_mem' >/dev/null 2>&1; then
+                        "$cand" -P -c 'import mind_mem' >/dev/null 2>&1; then
                     export PYTHONPATH="$_MM_PKG_PARENT${PYTHONPATH:+:$PYTHONPATH}"
                     PY="$cand"
                     break
@@ -113,4 +117,4 @@ if [[ -z "$PY" ]]; then
     exit 127
 fi
 
-exec "$PY" -m mind_mem.validate_py "$@"
+exec "$PY" -P -m mind_mem.validate_py "$@"  # -P: a mind_mem/ in the cwd is not imported

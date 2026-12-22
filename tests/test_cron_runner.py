@@ -265,21 +265,22 @@ class TestRunJobModuleInvocation(unittest.TestCase):
     @mock.patch("mind_mem.cron_runner.subprocess.run")
     @mock.patch("mind_mem.cron_runner.os.path.isfile", return_value=True)
     def test_cmd_uses_module_runner_not_bare_script(self, _mock_isfile, mock_run):
-        """run_job must build ``[python, -m, mind_mem.<module>, ws, *args]`` — never a bare path."""
+        """run_job must build ``[python, -P, -m, mind_mem.<module>, ws, *args]`` — never a bare path."""
         mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
         for job_name, (module, extra_args, _toggle) in JOB_DEFS.items():
             mock_run.reset_mock()
             run_job(job_name, "/tmp/ws")
             cmd = mock_run.call_args.args[0]
             self.assertEqual(cmd[0], sys.executable, f"{job_name}: must use sys.executable")
-            self.assertEqual(cmd[1], "-m", f"{job_name}: must invoke via -m (module runner)")
+            self.assertEqual(cmd[1], "-P", f"{job_name}: the cwd must stay off sys.path")
+            self.assertEqual(cmd[2], "-m", f"{job_name}: must invoke via -m (module runner)")
             self.assertEqual(
-                cmd[2],
+                cmd[3],
                 f"{PACKAGE}.{module}",
                 f"{job_name}: must run the package module, not a script path",
             )
-            self.assertEqual(cmd[3], "/tmp/ws", f"{job_name}: workspace must follow the module")
-            self.assertEqual(cmd[4:], extra_args, f"{job_name}: extra args must follow the workspace")
+            self.assertEqual(cmd[4], "/tmp/ws", f"{job_name}: workspace must follow the module")
+            self.assertEqual(cmd[5:], extra_args, f"{job_name}: extra args must follow the workspace")
             # No element may be a bare ``.py`` file path — that's the bug.
             for part in cmd:
                 self.assertFalse(

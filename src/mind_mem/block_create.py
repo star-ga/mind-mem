@@ -172,15 +172,15 @@ def check_readback(
     the record (a block store, a SQLite table, a file). Raises
     :class:`WriteVerificationError` when nothing came back or a written field
     holds another value. *escape* maps a value to the form a store may keep
-    instead (the Markdown store escapes a line that would start a new block);
-    *kept* ``(name, value, stored)`` accepts a value the store holds in another
-    shape (the Markdown store keeps the extra lines of a value as raw lines).
+    instead (the Markdown store escapes each line that it reads as structure);
+    *kept* ``(name, value, stored)`` accepts that escaped value when the store
+    holds it in another shape (the Markdown store keeps later lines as raw lines).
     """
     if stored is None:
         raise WriteVerificationError(f"read-after-write: {record_id!r} is not in the store")
     for name, expected in _written_fields(written).items():
-        accepted = {expected} if escape is None else {expected, _norm(escape(str(written[name])))}
-        if _norm(stored.get(name, "")) not in accepted and not (kept is not None and kept(name, written[name], stored)):
+        accepted = {expected, _norm(shape := written[name] if escape is None else escape(str(written[name])))}
+        if _norm(stored.get(name, "")) not in accepted and not (kept is not None and kept(name, shape, stored)):
             raise WriteVerificationError(f"read-after-write: {record_id!r} holds a different {name} than the one written")
     return block_digest(stored)
 
@@ -204,18 +204,18 @@ def verify_readback(store: Any, block: Mapping[str, Any]) -> str:
 
 
 def _kept_as_raw_lines(name: str, value: Any, stored: Mapping[str, Any]) -> bool:
-    """True when the record keeps every line of *value* (the first as the field, the rest as raw lines, in order)."""
-    lines = [_norm(line) for line in str(value).splitlines() if line.strip()]
+    """True when the record holds *value* as the parser itself reads a ``name: value`` line: that field, and the raw lines in order.
+
+    The parser decides (no second copy of its rules): a later line is a continuation or a raw
+    line, and an empty first line makes the field an empty list (an empty field reads as absent).
+    """
+    from .block_parser import parse_blocks
+
+    alone = parse_blocks(f"[KEPT-0]\n{name}: {value}\n")
+    if len(alone) != 1 or _norm(stored.get(name) or "") != _norm(alone[0].get(name) or ""):
+        return False
     raw = iter(_norm(line) for line in stored.get("_unparsed") or ())
-    if not lines:  # an empty value: the parser keeps an empty field as an empty list
-        return not stored.get(name)
-    if name in stored:
-        if _norm(stored[name]) != lines[0]:
-            return False
-        lines = lines[1:]
-    else:
-        lines[0] = _norm(f"{name}: {lines[0]}")
-    return all(any(line == held for held in raw) for line in lines)
+    return all(any(_norm(line) == held for held in raw) for line in alone[0].get("_unparsed") or ())
 
 
 def create_verified(store: Any, block: dict[str, Any]) -> str:
