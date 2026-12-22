@@ -65,7 +65,6 @@ from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
 from .admissibility import admit_workspace_blocks
-from .block_parser import parse_file
 from .block_provenance import CONTENT_SOURCE_EXTERNAL, CONTENT_SOURCE_FIELD, extract_provenance, read_content_source
 from .guardrail_patterns import (
     MAX_PATTERN_LEN,
@@ -83,6 +82,7 @@ from .provenance_class import (
     EXTERNAL_TOKEN_PREFIXES,
     classify_provenance,
 )
+from .storage.corpus_files import start_reader
 
 __all__ = [
     "DEFAULT_GUARDRAIL_FILES",
@@ -165,8 +165,7 @@ UNTRUSTED_PROVENANCE_CLASSES: frozenset[str] = frozenset({EXTERNAL_INGEST})
 UNTRUSTED_BLOCK_TYPES: frozenset[str] = frozenset({"importedmemory"})
 
 
-# ---------------------------------------------------------------------------
-# Model
+# --------------------------------------------------------------------------- Model
 # ---------------------------------------------------------------------------
 
 
@@ -509,6 +508,7 @@ def load_guardrails(workspace: str, policy: GuardrailPolicy | None = None) -> tu
         Guardrails in deterministic order (severity, then block ID), with
         duplicate IDs resolved first-source-wins.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     policy = policy or GuardrailPolicy()
     workspace_real = os.path.realpath(workspace)
     prefix = workspace_real + os.sep
@@ -530,7 +530,7 @@ def load_guardrails(workspace: str, policy: GuardrailPolicy | None = None) -> tu
                 _log.warning("guardrail_source_missing", source=rel_path, resolved=candidate)
             continue
         try:
-            blocks = parse_file(candidate)
+            blocks = read(candidate)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
             _log.warning("guardrail_source_parse_failed", source=rel_path, error=str(exc))
             continue

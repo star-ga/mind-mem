@@ -34,6 +34,7 @@ import time
 
 from .module_spawn import module_command
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door
 
 _log = get_logger("cron_runner")
 
@@ -272,60 +273,59 @@ def main() -> int:
     parser.add_argument("workspace", nargs="?", default=".", help="workspace path (default: cwd)")
     parser.add_argument("--job", choices=ALL_JOBS + OPT_IN_JOBS + ["all"], default="all", help="which job to run")
     parser.add_argument("--install-cron", action="store_true", help="print crontab install instructions")
-    args = parser.parse_args()
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        workspace = os.path.abspath(args.workspace)
 
-    workspace = os.path.abspath(args.workspace)
+        if args.install_cron:
+            print_cron_instructions(workspace)
+            return 0
 
-    if args.install_cron:
-        print_cron_instructions(workspace)
-        return 0
+        # Fail closed: a config file that exists but cannot be parsed must not be
+        # treated as "no config" (which enables every job). Dispatching 120s-budget
+        # subprocesses against a configuration nobody could read is the wrong
+        # direction for a toggle file whose whole purpose is to say what NOT to run.
+        cfg_error = config_read_error(workspace)
+        if cfg_error is not None:
+            _log.error("config_unreadable", workspace=workspace, error=cfg_error)
+            print(
+                f"mind-mem cron: refusing to run — {os.path.join(workspace, 'mind-mem.json')} "
+                f"exists but could not be read ({cfg_error}). No jobs dispatched."
+            )
+            return 2
 
-    # Fail closed: a config file that exists but cannot be parsed must not be
-    # treated as "no config" (which enables every job). Dispatching 120s-budget
-    # subprocesses against a configuration nobody could read is the wrong
-    # direction for a toggle file whose whole purpose is to say what NOT to run.
-    cfg_error = config_read_error(workspace)
-    if cfg_error is not None:
-        _log.error("config_unreadable", workspace=workspace, error=cfg_error)
-        print(
-            f"mind-mem cron: refusing to run — {os.path.join(workspace, 'mind-mem.json')} "
-            f"exists but could not be read ({cfg_error}). No jobs dispatched."
-        )
-        return 2
+        config = load_config(workspace)
+        # `all` means every default-on job, plus any opt-in job the workspace has
+        # explicitly enabled. An opt-in job that is off is not appended and not
+        # reported as skipped: probing the flag must leave no trace, or "off" is
+        # observable and the flag-off path is no longer byte-identical.
+        if args.job == "all":
+            jobs = ALL_JOBS + [name for name in OPT_IN_JOBS if is_job_enabled(config, name)]
+        else:
+            jobs = [args.job]
 
-    config = load_config(workspace)
-    # `all` means every default-on job, plus any opt-in job the workspace has
-    # explicitly enabled. An opt-in job that is off is not appended and not
-    # reported as skipped: probing the flag must leave no trace, or "off" is
-    # observable and the flag-off path is no longer byte-identical.
-    if args.job == "all":
-        jobs = ALL_JOBS + [name for name in OPT_IN_JOBS if is_job_enabled(config, name)]
-    else:
-        jobs = [args.job]
+        _log.info("cron_run_start", workspace=workspace, jobs=jobs)
 
-    _log.info("cron_run_start", workspace=workspace, jobs=jobs)
+        results = []
+        for job_name in jobs:
+            if not is_job_enabled(config, job_name):
+                _log.info("job_skipped", job=job_name, reason="disabled in config")
+                results.append({"job": job_name, "status": "skipped"})
+                continue
+            results.append(run_job(job_name, workspace))
 
-    results = []
-    for job_name in jobs:
-        if not is_job_enabled(config, job_name):
-            _log.info("job_skipped", job=job_name, reason="disabled in config")
-            results.append({"job": job_name, "status": "skipped"})
-            continue
-        results.append(run_job(job_name, workspace))
+        # Summary
+        ok = sum(1 for r in results if r["status"] == "ok")
+        failed = sum(1 for r in results if r["status"] in ("failed", "error", "timeout"))
+        skipped = sum(1 for r in results if r["status"] == "skipped")
 
-    # Summary
-    ok = sum(1 for r in results if r["status"] == "ok")
-    failed = sum(1 for r in results if r["status"] in ("failed", "error", "timeout"))
-    skipped = sum(1 for r in results if r["status"] == "skipped")
+        _log.info("cron_run_complete", total=len(results), ok=ok, failed=failed, skipped=skipped)
 
-    _log.info("cron_run_complete", total=len(results), ok=ok, failed=failed, skipped=skipped)
+        print(f"\nmind-mem cron: {ok} ok, {failed} failed, {skipped} skipped (of {len(results)} jobs)")
+        for r in results:
+            marker = {"ok": "+", "skipped": "-", "failed": "!", "error": "!", "timeout": "!"}
+            print(f"  [{marker.get(r['status'], '?')}] {r['job']}: {r['status']}")
 
-    print(f"\nmind-mem cron: {ok} ok, {failed} failed, {skipped} skipped (of {len(results)} jobs)")
-    for r in results:
-        marker = {"ok": "+", "skipped": "-", "failed": "!", "error": "!", "timeout": "!"}
-        print(f"  [{marker.get(r['status'], '?')}] {r['job']}: {r['status']}")
-
-    return 1 if failed > 0 else 0
+        return 1 if failed > 0 else 0
 
 
 if __name__ == "__main__":

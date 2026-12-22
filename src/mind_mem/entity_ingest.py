@@ -24,6 +24,7 @@ from datetime import datetime
 from .capture import append_signals
 from .codepoint_sanitize import sanitize_text_for_ingest
 from .observability import get_logger, metrics
+from .storage.corpus_files import start_reader
 
 _log = get_logger("entity_ingest")
 
@@ -123,15 +124,9 @@ TOOL_IGNORE = frozenset(
 
 
 def load_existing_entities(workspace: str) -> dict[str, set[str]]:
-    """Load existing entity IDs from entities/*.md.
-
-    Returns dict mapping entity type to set of lowercase slugs.
-    """
-    entities: dict[str, set[str]] = {
-        "projects": set(),
-        "tools": set(),
-        "people": set(),
-    }
+    """Load existing entity IDs from entities/*.md: a dict of entity type to the set of lowercase slugs."""
+    start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any raw read
+    entities: dict[str, set[str]] = {"projects": set(), "tools": set(), "people": set()}
 
     entities_dir = os.path.join(workspace, "entities")
     try:
@@ -321,76 +316,78 @@ def main() -> None:
     parser.add_argument("--source", help="Scan a specific file instead of workspace")
     parser.add_argument("--dry-run", action="store_true", help="Show entities without writing")
     args = parser.parse_args()
-
     ws = os.path.abspath(args.workspace)
-    existing = load_existing_entities(ws)
-    _log.info(
-        "registry_loaded",
-        projects=len(existing["projects"]),
-        tools=len(existing["tools"]),
-        people=len(existing["people"]),
-    )
+    from .storage.corpus_files import cli_door
 
-    # Collect text to scan
-    texts: list[tuple[str, str]] = []  # (source_name, content)
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        existing = load_existing_entities(ws)
+        _log.info(
+            "registry_loaded",
+            projects=len(existing["projects"]),
+            tools=len(existing["tools"]),
+            people=len(existing["people"]),
+        )
 
-    if args.source:
-        with open(args.source, "r", encoding="utf-8") as f:
-            texts.append((args.source, f.read()))
-    else:
-        # Scan SIGNALS.md
-        signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
-        if os.path.isfile(signals_path):
-            with open(signals_path, "r", encoding="utf-8") as f:
-                texts.append(("SIGNALS.md", f.read()))
+        # Collect text to scan
+        texts: list[tuple[str, str]] = []  # (source_name, content)
 
-        # Scan recent daily logs
-        memory_dir = os.path.join(ws, "memory")
-        if os.path.isdir(memory_dir):
-            for fname in sorted(os.listdir(memory_dir), reverse=True)[:7]:
-                if fname.endswith(".md"):
-                    fpath = os.path.join(memory_dir, fname)
-                    with open(fpath, "r", encoding="utf-8") as f:
-                        texts.append((fname, f.read()))
+        if args.source:
+            with open(args.source, "r", encoding="utf-8") as f:
+                texts.append((args.source, f.read()))
+        else:
+            # Scan SIGNALS.md
+            signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
+            if os.path.isfile(signals_path):
+                with open(signals_path, "r", encoding="utf-8") as f:
+                    texts.append(("SIGNALS.md", f.read()))
 
-    # Extract and filter. Scanned text is sanitized first (invisible
-    # Unicode is a prompt-injection channel; gated by
-    # ingest.sanitize_codepoints, default ON) so hidden codepoints
-    # cannot ride into entity slugs / signal excerpts.
-    all_entities = []
-    for source_name, content in texts:
-        content = sanitize_text_for_ingest(content, ws, source=source_name)
-        entities = extract_entities(content)
-        new_entities = filter_new_entities(entities, existing)
-        if new_entities:
-            all_entities.extend(new_entities)
-            for ent in new_entities:
-                print(f"  NEW {ent['entity_type']}: {ent['slug']} (via {ent['source_pattern']})")
+            # Scan recent daily logs
+            memory_dir = os.path.join(ws, "memory")
+            if os.path.isdir(memory_dir):
+                for fname in sorted(os.listdir(memory_dir), reverse=True)[:7]:
+                    if fname.endswith(".md"):
+                        fpath = os.path.join(memory_dir, fname)
+                        with open(fpath, "r", encoding="utf-8") as f:
+                            texts.append((fname, f.read()))
 
-    # Deduplicate across sources
-    seen = set()
-    unique_entities = []
-    for ent in all_entities:
-        key = (ent["entity_type"], ent["slug"])
-        if key not in seen:
-            seen.add(key)
-            unique_entities.append(ent)
+        # Extract and filter. Scanned text is sanitized first (invisible
+        # Unicode is a prompt-injection channel; gated by
+        # ingest.sanitize_codepoints, default ON) so hidden codepoints
+        # cannot ride into entity slugs / signal excerpts.
+        all_entities = []
+        for source_name, content in texts:
+            content = sanitize_text_for_ingest(content, ws, source=source_name)
+            entities = extract_entities(content)
+            new_entities = filter_new_entities(entities, existing)
+            if new_entities:
+                all_entities.extend(new_entities)
+                for ent in new_entities:
+                    print(f"  NEW {ent['entity_type']}: {ent['slug']} (via {ent['source_pattern']})")
 
-    if not unique_entities:
-        print("No new entities found.")
-        return
+        # Deduplicate across sources
+        seen = set()
+        unique_entities = []
+        for ent in all_entities:
+            key = (ent["entity_type"], ent["slug"])
+            if key not in seen:
+                seen.add(key)
+                unique_entities.append(ent)
 
-    print(f"\n{len(unique_entities)} new entity/entities found")
+        if not unique_entities:
+            print("No new entities found.")
+            return
 
-    if not args.dry_run:
-        signals = entities_to_signals(unique_entities, "entity_ingest")
-        today = datetime.now().strftime("%Y-%m-%d")
-        written = append_signals(ws, signals, today)
-        print(f"{written} entity signal(s) written to SIGNALS.md")
-        metrics.inc("entities_detected", len(unique_entities))
-        metrics.inc("entity_signals_written", written)
-    else:
-        print("[DRY RUN] Would write signals for the above entities")
+        print(f"\n{len(unique_entities)} new entity/entities found")
+
+        if not args.dry_run:
+            signals = entities_to_signals(unique_entities, "entity_ingest")
+            today = datetime.now().strftime("%Y-%m-%d")
+            written = append_signals(ws, signals, today)
+            print(f"{written} entity signal(s) written to SIGNALS.md")
+            metrics.inc("entities_detected", len(unique_entities))
+            metrics.inc("entity_signals_written", written)
+        else:
+            print("[DRY RUN] Would write signals for the above entities")
 
 
 if __name__ == "__main__":

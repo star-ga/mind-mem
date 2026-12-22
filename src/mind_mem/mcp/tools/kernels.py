@@ -173,7 +173,6 @@ def compiled_truth_add_evidence(
 ) -> str:
     """Add evidence to a compiled truth page and auto-recompile."""
     ws = _workspace()
-
     try:
         from datetime import datetime, timezone
 

@@ -37,6 +37,7 @@ from typing import Any, Mapping
 from . import vector_inertness
 from ._recall_constants import MAX_RERANK_CANDIDATES
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
+from .block_create import BlockStoreError
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
@@ -1680,17 +1681,9 @@ class HybridBackend:
         ):
             return None
         try:
-            from .block_parser import parse_file
-            from .block_store import MarkdownBlockStore
+            from .storage.corpus_files import corpus_blocks
 
-            store = MarkdownBlockStore(workspace)
-            blocks: list[dict] = []
-            for path in store.list_blocks():
-                try:
-                    blocks.extend(parse_file(path))
-                except Exception as exc:  # pragma: no cover
-                    _log.debug("corpus_block_parse_skipped", error=str(exc))
-                    continue
+            blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("corpus_block_parse_skipped", error=str(exc)))
             # The graph / KG / prefetch legs resolve neighbour ids straight
             # out of this list, so filtering it here is what makes a withheld
             # block unresolvable to all three at once. Each of them filters
@@ -1698,6 +1691,8 @@ class HybridBackend:
             # is the same rule enforced at the point of use so a caller that
             # loads its own corpus cannot bypass it.
             return admit_corpus(blocks, workspace=workspace)
+        except BlockStoreError:
+            raise  # a failed encrypted start (or a sealed file that does not decrypt) refuses the recall
         except Exception as exc:  # pragma: no cover
             _log.warning("corpus_load_failed", error=str(exc))
             return None
@@ -1758,6 +1753,8 @@ class HybridBackend:
                     added=len(merged) - len(results),
                 )
             return merged
+        except BlockStoreError:
+            raise
         except Exception as exc:  # pragma: no cover — defensive
             _log.warning("entity_prefetch_failed", error=str(exc))
             return results
@@ -1791,17 +1788,9 @@ class HybridBackend:
                 all_blocks = corpus
             else:
                 # Legacy path: caller didn't pre-load the corpus.
-                from .block_parser import parse_file
-                from .block_store import MarkdownBlockStore
+                from .storage.corpus_files import corpus_blocks
 
-                store = MarkdownBlockStore(workspace)
-                all_blocks = []
-                for path in store.list_blocks():
-                    try:
-                        all_blocks.extend(parse_file(path))
-                    except Exception as exc:  # pragma: no cover
-                        _log.debug("graph_expand_block_parse_skipped", error=str(exc))
-                        continue
+                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("graph_expand_block_parse_skipped", error=str(exc)))
             params = resolve_graph_config(self._config)
             with _step("graph_expand", max_hops=params["max_hops"]) as rec:
                 expanded = graph_expand(results, all_blocks, workspace=workspace, **params)
@@ -1815,6 +1804,8 @@ class HybridBackend:
                     max_hops=params["max_hops"],
                 )
             return expanded
+        except BlockStoreError:
+            raise
         except Exception as exc:  # pragma: no cover — defensive
             _log.warning("graph_expand_failed", error=str(exc))
             return results
@@ -1853,17 +1844,9 @@ class HybridBackend:
             if corpus is not None:
                 all_blocks = corpus
             else:
-                from .block_parser import parse_file
-                from .block_store import MarkdownBlockStore
+                from .storage.corpus_files import corpus_blocks
 
-                store = MarkdownBlockStore(workspace)
-                all_blocks = []
-                for path in store.list_blocks():
-                    try:
-                        all_blocks.extend(parse_file(path))
-                    except Exception as exc:  # pragma: no cover
-                        _log.debug("kg_expand_block_parse_skipped", error=str(exc))
-                        continue
+                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("kg_expand_block_parse_skipped", error=str(exc)))
             params = resolve_kg_fusion_config(self._config)
             with _step("kg_expand", max_hops=params["max_hops"]) as rec:
                 with KnowledgeGraph(db_path) as kg:
@@ -1878,6 +1861,8 @@ class HybridBackend:
                     max_hops=params["max_hops"],
                 )
             return expanded
+        except BlockStoreError:
+            raise
         except Exception as exc:  # pragma: no cover — defensive
             _log.warning("kg_expand_failed", error=str(exc))
             return results
@@ -2240,18 +2225,18 @@ class HybridBackend:
     def _store_has_blocks(self, workspace: str) -> bool:
         """Best-effort: does the CONFIGURED store hold >=1 active block?
 
-        Routes through the backend-aware ``iter_active_blocks`` (``config=None``
-        auto-loads the workspace's mind-mem.json, so a Postgres store's blocks
-        are counted rather than the empty local Markdown corpus). Returns
-        ``False`` on any failure so an unavailable store never manufactures a
-        false ``index_empty`` degradation on a genuinely fresh workspace. Only
-        reached on the empty-FTS path, so its cost stays off the hot path.
+        Routes through the backend-aware ``iter_active_blocks`` (``config=None`` auto-loads mind-mem.json, so a Postgres
+        store's blocks are counted, not the empty local corpus). ``False`` on any failure but a refusal, so an unavailable
+        store never makes a false ``index_empty`` degradation on a fresh workspace. Only on the empty-FTS path.
         """
+        from .storage.corpus_files import pass_refusal
+
         try:
             from .storage import iter_active_blocks
 
             return bool(iter_active_blocks(workspace, config=None))
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)  # a refused start is the answer of the recall, never "no blocks"
             _log.debug("bm25_store_probe_failed", error=str(exc))
             return False
 

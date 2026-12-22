@@ -98,8 +98,7 @@ from .hash_chain_v2 import HashChainV2
 from .merkle_tree import MerkleTree
 from .spec_binding import SpecBindingCorruptedError, SpecBindingManager
 
-# ---------------------------------------------------------------------------
-# Exit codes
+# --------------------------------------------------------------------------- Exit codes
 # ---------------------------------------------------------------------------
 
 
@@ -172,8 +171,7 @@ NON_LEDGER_CHECKS: tuple[str, ...] = (
 )
 
 
-# ---------------------------------------------------------------------------
-# Report
+# --------------------------------------------------------------------------- Report
 # ---------------------------------------------------------------------------
 
 
@@ -243,8 +241,7 @@ class VerifyReport:
         }
 
 
-# ---------------------------------------------------------------------------
-# Individual checks
+# --------------------------------------------------------------------------- Individual checks
 # ---------------------------------------------------------------------------
 
 
@@ -256,8 +253,7 @@ def check_hash_chain(workspace: str, report: VerifyReport, *, strict: bool = Fal
     """
     db_path = os.path.join(workspace, "memory", "hash_chain_v2.db")
     if not os.path.isfile(db_path):
-        # An empty workspace with no writes yet is still valid — unless
-        # the caller asked for strict, in which case a deleted ledger
+        # An empty workspace with no writes yet is still valid — unless the caller asked for strict, in which case a deleted ledger
         # must not read the same as one that was never written.
         report.record_absent(
             "hash_chain",
@@ -939,10 +935,8 @@ def verify_workspace(
     the same reason: a row that appears only when there is something to
     say cannot be distinguished from a check that did not run.
 
-    ``strict`` turns every absent artifact into a failure. Without it a
-    workspace whose ledgers were deleted verifies exactly like a fresh
-    one: the messages disclose the state, but ``ok`` / ``exit_code`` —
-    the layer a CI gate reads — cannot tell the two apart.
+    ``strict`` turns every absent artifact into a failure: without it a workspace whose
+    ledgers were deleted verifies like a fresh one in ``ok`` / ``exit_code``.
 
     The one deliberate exception is ``served_ledger`` when the workspace
     has opted out: a ledger that was told not to record has no rows to
@@ -957,7 +951,9 @@ def verify_workspace(
         report.record("workspace", False, f"not a directory: {workspace}")
         report.exit_code = EXIT_GENERIC
         return report
+    from .storage import corpus_store
 
+    corpus_store(workspace)  # a failed encrypted start raises BlockStoreError here, before any ledger or corpus read
     check_hash_chain(workspace, report, strict=strict)
     check_chain_head_seal(workspace, report, strict=strict)
     check_spec_binding(workspace, report, strict=strict)
@@ -1017,21 +1013,24 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    report = verify_workspace(args.workspace, snapshot=args.snapshot, strict=args.strict)
+    from .storage.corpus_files import cli_door
 
-    if args.json:
-        print(json.dumps(report.as_dict(), indent=2))
-    else:
-        for line in report.messages:
-            print(line)
-        if report.missing and not args.strict:
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        report = verify_workspace(args.workspace, snapshot=args.snapshot, strict=args.strict)
+
+        if args.json:
+            print(json.dumps(report.as_dict(), indent=2))
+        else:
+            for line in report.messages:
+                print(line)
+            if report.missing and not args.strict:
+                print()
+                print(f"note: {len(report.missing)} artifact(s) absent, not verified: {', '.join(report.missing)}")
+                print("      run with --strict to treat an absent artifact as a failure")
             print()
-            print(f"note: {len(report.missing)} artifact(s) absent, not verified: {', '.join(report.missing)}")
-            print("      run with --strict to treat an absent artifact as a failure")
-        print()
-        print("OK" if report.ok else f"FAIL (exit={report.exit_code})")
+            print("OK" if report.ok else f"FAIL (exit={report.exit_code})")
 
-    return report.exit_code
+        return report.exit_code
 
 
 if __name__ == "__main__":  # pragma: no cover

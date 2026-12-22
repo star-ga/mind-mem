@@ -175,6 +175,9 @@ def probe_block_count(workspace: str) -> WorkspaceHealth:
 
             return WorkspaceHealth(workspace, backend, configured, len(iter_active_blocks(workspace)))
         except Exception as exc:  # pragma: no cover - defensive
+            from .storage.corpus_files import pass_refusal
+
+            pass_refusal(exc)  # a refused start is the answer, never a block count of -1
             return WorkspaceHealth(workspace, backend, configured, -1, str(exc))
 
     # Non-markdown backend: backend-aware block enumeration.
