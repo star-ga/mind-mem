@@ -179,6 +179,7 @@ All notable changes to MIND-Mem are documented in this file.
 - fix: with `retrieval.structure_first.scope_citations` absent, the chat citation check builds no second id set and reads the flag only for a cited id outside the retrieved set (`tests/test_recall_structure_first_guards.py`)
 - fix: `consolidate(tier=...)` treats a tier store that holds a tier value that is not an integer as unreadable (every block counts as `working`) instead of failing the call (`tests/test_consolidation_tier_output.py`)
 - fix: the structure-first heading-tree cache is guarded by a lock, so threads that evict at the same time cannot fail a recall (`tests/test_recall_structure_first_cache.py`)
+- fix: the recall replay store writes its sample rows and its report where the system has no `os.fchmod` (Windows below Python 3.13), where each write raised before; each file is still made mode 0600, by its path there (`tests/test_recall_replay_without_fchmod.py`)
 - fix: the recall replay sampler refuses a boolean `rate` and a boolean `limit`; with the flag off an unchanged `mind-mem.json` costs one `stat` per served recall instead of an open and a read (`tests/test_trace_and_replay_bounds.py`)
 - fix: the two exact paired tests share one count guard, so an even split above `MAX_PAIRS` is refused like every other split (`tests/test_ab_noninferiority_bounds.py`)
 - The two-process session summary test no longer fails at random. Its worker

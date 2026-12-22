@@ -64,6 +64,14 @@ def read_rows(workspace: str) -> tuple[list[dict], bool]:
     return rows[:MAX_SAMPLE_ROWS], capped or len(rows) >= MAX_SAMPLE_ROWS
 
 
+def _owner_only(handle: Any, path: str) -> None:
+    """Set mode 0600 on an open file: by its descriptor, or by its path where the system has no ``os.fchmod`` (Windows below 3.13)."""
+    if hasattr(os, "fchmod"):
+        os.fchmod(handle.fileno(), 0o600)
+    else:
+        os.chmod(path, 0o600)
+
+
 def append_row(workspace: str, row: dict) -> bool:
     """Append *row* with mode 0600. False, with a warning, when a cap is reached: nothing is written."""
     path = sample_path(workspace)
@@ -74,7 +82,7 @@ def append_row(workspace: str, row: dict) -> bool:
         return False
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | _NOFOLLOW, 0o600)
     with os.fdopen(fd, "ab") as handle:
-        os.fchmod(handle.fileno(), 0o600)
+        _owner_only(handle, path)
         handle.write((json.dumps(row, sort_keys=True) + "\n").encode("utf-8"))
     return True
 
@@ -86,7 +94,7 @@ def write_report(workspace: str, report: dict[str, Any]) -> None:
     tmp = f"{path}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW, 0o600)
     with os.fdopen(fd, "wb") as handle:
-        os.fchmod(handle.fileno(), 0o600)
+        _owner_only(handle, tmp)
         handle.write(json.dumps(report, sort_keys=True).encode("utf-8"))
     os.replace(tmp, path)
 
