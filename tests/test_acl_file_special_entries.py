@@ -28,7 +28,8 @@ def test_a_named_pipe_at_the_acl_path_is_invalid_and_never_waited_on(tmp_path: P
     os.mkfifo(pipe)
     if linked:
         (ws / ACL_FILENAME).symlink_to(pipe)
-    done = subprocess.run([sys.executable, "-c", _LOAD, str(ws)], capture_output=True, text=True, timeout=60, check=False)
+    argv = [sys.executable, "-c", _LOAD, str(ws)]
+    done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.stdout.split() == ["invalid", "deny"], done.stderr
 
 
