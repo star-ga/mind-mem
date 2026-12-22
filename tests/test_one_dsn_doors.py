@@ -15,6 +15,7 @@ import pytest
 from _status_forms import new_workspace
 
 from mind_mem import federation_connect, mm_cli
+from mind_mem.operator_text import redact_dsn
 
 MARK = "MARKZ"
 NAMES = ["host=db.invalid", "port=15", "user=usr", "dbname=dbn"]
@@ -41,6 +42,7 @@ FORMS = [
     ("address-as-the-user-name-and-slash", f"redis://me@corp.example:a/{MARK}@h/0", "redis://me@corp.example:***@h/0"),
     ("address-as-the-user-name-no-path", f"redis://me@corp:{MARK}@h.invalid:6379", "redis://me@corp:***@h.invalid:6379"),
     ("raw-tab-in-a-query-key", f"rediss://h/0?ssl_pass\tword={MARK}&db=1", "rediss://h/0?ssl_pass\tword=***&db=1"),
+    ("raw-return-in-a-query-key", f"redis://h/0?pass\rword={MARK}", "redis://h/0?pass\rword=***"),
     ("raw-newline-in-a-query-key", f"redis://h/0?pass\nword={MARK}", "redis://h/0?pass\nword=***"),
     # No password: each name stays, also with an "@" in the path or the query.
     *[
@@ -53,6 +55,7 @@ FORMS = [
                 "postgresql://u@[::1]/x@y",
                 "postgresql://u@[::1]:5432,[::2]/x@y",
                 "redis://u@h.invalid:6379?client_name=a@b",
+                "redis://a@b@h.invalid:6379/x@y",
             )
         )
     ],
@@ -135,3 +138,11 @@ def test_the_recall_cache_logs_no_password_when_redis_cannot_start(monkeypatch: 
     monkeypatch.setattr(recall_cache._log, "warning", lambda event, **fields: logged.append((event, fields)))
     assert recall_cache.RecallCache(url).backend_label == "lru"
     assert logged == [("redis_init_failed", {"url": "redis://me@corp.example:***@h/0", "error": "cannot use <dsn>"})]
+
+
+@pytest.mark.parametrize("dropped", ["\t", "\n", "\r"], ids=["tab", "newline", "return"])
+def test_a_piece_that_a_url_parser_quotes_without_a_dropped_character_is_masked(dropped: str) -> None:
+    dsn = f"redis://u:MAR{dropped}KZ/x@h.invalid/0"
+    shown = redact_dsn(f"Port could not be cast to integer value as '{MARK}'", dsns=[dsn])
+    assert shown == "Port could not be cast to integer value as '***'"
+    assert redact_dsn(f"cannot use redis://h/0?pass{dropped}word={MARK}") == f"cannot use redis://h/0?pass{dropped}word=***"
