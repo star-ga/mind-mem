@@ -220,6 +220,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The intelligence scan writes a recorded contradiction once. It skipped a
+  pair when the recorded text held `<id> vs <id>`, which no written block
+  holds, so each scan wrote every open contradiction again. A pair is now the
+  unordered set of its two signature ids, read from the `Evidence` items of
+  the recorded `C-` blocks, so the pair in either order, a pair found twice in
+  one scan and a block an earlier version appended are each recognised, and a
+  new pair that shares one id is written. A drift signal is now recorded once
+  a day by its name and the day in its `DREF-` id: before, a signal recorded
+  on another day, or whose name was part of a recorded name, was skipped when
+  any recorded text held today's date, and a signal found twice in one scan
+  was written twice (`tests/test_intel_finding_pairs.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

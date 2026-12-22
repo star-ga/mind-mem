@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from .block_create import verify_text_block
 from .block_parser import parse_file
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
-from .intel_ids import _block_text, renumber_findings
+from .intel_ids import contradiction_pair, drift_key, recorded_drift, recorded_pair, renumber_findings
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
 
@@ -911,16 +911,15 @@ def _finding_status():
     return status.value
 
 
-def _recorded_findings(ws, prefix, path):
-    """``(store, text, highest index used today)`` for findings under *prefix*.
+def _recorded_findings(ws, prefix, path, key):
+    """``(store, key of each recorded finding, highest index used today)`` for findings under *prefix*.
 
     Read through the block STORE and not the file alone. The store is
     where the blocks land now, and on a non-Markdown backend the canonical
     file stays empty — a file-only read (what 5.0.1 did) would restart the
     daily counter there and let a new finding take an id an existing one
-    already holds. The raw file is still unioned in so the duplicate test
-    keeps seeing exactly what it saw before on the Markdown backend,
-    including prose that sits outside any block.
+    already holds. The raw file still feeds the counter, as before; a
+    finding recorded there is a block the store reads on the Markdown backend.
     """
     from .storage import get_block_store
 
@@ -934,15 +933,16 @@ def _recorded_findings(ws, prefix, path):
     today = datetime.now().strftime("%Y%m%d")
     stamp = f"{prefix}-{today}-"
     indices = [int(x) for x in re.findall(rf"^\[{prefix}-{today}-(\d{{3}})\]", text, re.MULTILINE)]
+    keys = set()
     for block in store.get_all(active_only=False):
         block_id = str(block.get("_id") or "")
         if not block_id.startswith(prefix + "-"):
             continue
-        text += "\n" + _block_text(block)
+        keys.add(key(block))
         tail = block_id[len(stamp) :]
         if block_id.startswith(stamp) and tail.isdigit():
             indices.append(int(tail))
-    return store, text, max(indices, default=0)
+    return store, keys, max(indices, default=0)
 
 
 def _write_findings(ws, store, blocks, *, action, label, target_file, report, summary):
@@ -993,17 +993,16 @@ def write_contradictions(contradictions, ws, report):
         return
 
     path = f"{ws}/intelligence/CONTRADICTIONS.md"
-    store, existing, existing_max = _recorded_findings(ws, "C", path)
+    store, recorded, existing_max = _recorded_findings(ws, "C", path, recorded_pair)
     today = datetime.now().strftime("%Y%m%d")
 
     new_blocks = []
     for i, c in enumerate(contradictions):
         cid = f"C-{today}-{existing_max + i + 1:03d}"
 
-        # Skip if signatures already recorded
-        sig_pair = f"{c['sig1']['sig']['id']} vs {c['sig2']['sig']['id']}"
-        if sig_pair in existing:
+        if contradiction_pair(c) in recorded:  # one block for each unordered pair of signatures
             continue
+        recorded.add(contradiction_pair(c))
 
         new_blocks.append(
             {
@@ -1061,16 +1060,16 @@ def write_drift(drift_signals, ws, report):
         return
 
     path = f"{ws}/intelligence/DRIFT.md"
-    store, existing, existing_max = _recorded_findings(ws, "DREF", path)
+    store, recorded, existing_max = _recorded_findings(ws, "DREF", path, recorded_drift)
     today = datetime.now().strftime("%Y%m%d")
 
     new_blocks = []
     for i, signal in enumerate(drift_signals):
         dref_id = f"DREF-{today}-{existing_max + i + 1:03d}"
 
-        # Skip if similar signal already recorded today
-        if signal["signal"] in existing and today[:8] in existing:
+        if drift_key(signal, today) in recorded:  # one block for each signal and day
             continue
+        recorded.add(drift_key(signal, today))
 
         new_blocks.append(
             {

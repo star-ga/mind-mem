@@ -237,11 +237,11 @@ class TestEveryFindingLeavesARecord:
 
     def test_the_chain_entry_covers_the_ids_that_landed(self, ws: str, report: IntelReport) -> None:
         """A batch entry is only worth its id set; prove the two agree."""
-        write_contradictions([_contradiction(), dict(_contradiction(), severity="medium")], ws, report)
+        other = {**_contradiction(), "sig2": {**_contradiction()["sig2"], "sig": {"id": "SIG-20260101-013"}}}
+        write_contradictions([_contradiction(), other], ws, report)  # two pairs: one pair is written once
 
-        # The LAST chain row is now the scope's CLOSE record, not its
-        # authorisation. The authorisation is the row that names the id
-        # set the batch covered, so that is the one this test reads.
+        # The LAST chain row is now the scope's CLOSE record, not its authorisation. The
+        # authorisation is the row that names the id set the batch covered, which this test reads.
         row = authorisation_rows(chain_rows(ws))[-1]
         batch_id, action = row["block_id"], row["action"]
         assert action == "CONTRADICT"
