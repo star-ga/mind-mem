@@ -144,8 +144,13 @@ DecisionStatus ::= "active" | "superseded" | "revoked"
 TaskStatus     ::= "todo" | "doing" | "done" | "blocked" | "canceled"
 TaskOwner      ::= "user" | "bot"
 SignalStatus   ::= "pending" | "accepted" | "rejected"
+TombstoneStatus ::= "tombstoned"
 ProposalStatus ::= "staged" | "applied" | "rejected" | "deferred" | "expired" | "rolled_back"
 ```
+
+`TombstoneStatus` is valid on a block of every type. An erase writes it on each block derived from what it
+erases ([docs/GOVERNED_WRITES.md](docs/GOVERNED_WRITES.md)): no surface serves the block, and a validator
+accepts it. What a tombstoned block still names is not a reference that must resolve.
 
 ---
 
@@ -401,7 +406,7 @@ These invariants MUST hold at all times. Any operation that would violate them M
 | S6  | Supersedes field must reference a valid D-ID or be "none"                                                        | validate.sh                             |
 | S7  | Active tasks should have AlignsWith or Justification                                                             | validate.sh (warning)                   |
 | S8  | Daily logs are append-only — existing content must not be modified                                               | protocol                                |
-| S9  | Status values must be from the defined enum for each type                                                        | validate.sh                             |
+| S9  | Status values must be from the defined enum for each type, or `tombstoned`                                       | validate.sh                             |
 
 ### Semantic Invariants
 
