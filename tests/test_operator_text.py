@@ -50,6 +50,8 @@ FORMS = [
     ("url-userinfo-question", f"postgres://u:pa?{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-at", f"postgres://u:p@{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-space", f"postgres://u:a b{MARK}@h/d", "postgres://u:***@h/d"),
+    ("url-upper-scheme-space", f"POSTGRES://u:a b{MARK}@h/d", "POSTGRES://u:***@h/d"),
+    ("url-userinfo-space-at", f"postgres://u:a b@{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-slash", f"postgres://u:pa/{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-slash-at", f"postgres://u:p/a@{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-slash-first", f"postgres://u:/{MARK}@h/d", "postgres://u:***@h/d"),
@@ -148,11 +150,11 @@ def test_a_space_does_not_end_a_query_value_when_the_text_is_one_url(key: str) -
     ["password=", "password='", "password=\\'", "?password=", "&password='", "postgres://u:x/", "postgres://u:x@y/", "password "],
 )
 def test_a_long_text_of_repeated_keys_is_read_in_linear_time(unit: str) -> None:
-    """2 MB takes about a second. Work that grows with the square takes many minutes, so the bound needs no tight clock."""
-    text = unit * (2_000_000 // len(unit))
+    """400 KB takes about 0.1 s. Work that grows with the square takes more than 50 s, so the bound needs no tight clock."""
+    text = unit * (400_000 // len(unit))
     start = time.monotonic()
     assert len(redact_dsn(text)) <= len(text) + 3 * text.count("postgres")
-    assert time.monotonic() - start < 60
+    assert time.monotonic() - start < 15
 
 
 def _store(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, dsn: str, replicas: list[str] | None = None) -> tuple[str, Any]:

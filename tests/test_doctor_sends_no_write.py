@@ -23,7 +23,7 @@ from _doctor_store import db_path, doctor  # noqa: E402
 from _pg_recorder import Recorder, configure, pg_row, record  # noqa: E402
 from _status_forms import new_workspace  # noqa: E402
 
-from mind_mem.schema_step import schema_step_is_off  # noqa: E402
+from mind_mem.schema_step import schema_step_is_off, without_schema_step  # noqa: E402
 from mind_mem.sqlite_index import query_index  # noqa: E402
 from mind_mem.storage import get_block_store, iter_active_blocks  # noqa: E402
 
@@ -77,6 +77,17 @@ def test_the_doctor_sends_select_statements_only(
     assert (report["store_admitted_count"], report["store_withheld_count"], report["postgres_active_blocks"]) == (1, 1, 2), report
     assert {h["_id"] for h in query_index(ws, "zebras")} == ({A_ID} if flags else set())
     assert schema_step_is_off() is False  # the switch is back on for the next user of the store
+
+
+def test_the_switch_leaves_no_mark_on_a_replicated_store(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first read after the switch runs the schema step on the primary, as it does on a new store."""
+    ws, recorder = _workspace(tmp_path / "ws", monkeypatch, ROWS, replicas=["host=replica.invalid port=1 dbname=none"])
+    store = get_block_store(ws)
+    with without_schema_step():
+        assert [b["_id"] for b in store.get_all()] == [A_ID, B_ID]
+    assert recorder.writes() == [], recorder.sent
+    assert [b["_id"] for b in store.get_all()] == [A_ID, B_ID]
+    assert "CREATE TABLE" in " ".join(recorder.writes()), recorder.sent
 
 
 def test_the_expected_set_is_what_iter_active_blocks_gives(
