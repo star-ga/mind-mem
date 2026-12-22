@@ -592,6 +592,8 @@ All notable changes to MIND-Mem are documented in this file.
   lifecycle policy on it mines admitted blocks again, and it parses each text one time. An
   erase reads its edges in a workspace whose path is not valid UTF-8, and a source given to a
   producer as one text is one source.
+  Test evidence: 10,868 single edits of the changed lines: 8,993 are caught by a named test,
+  1,875 showed no difference on the inputs we ran.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2116 | **Est. tokens:** ~5,797,208
-**Generated:** 2026-12-22 11:03 UTC
+**Files:** 2116 | **Est. tokens:** ~5,797,206
+**Generated:** 2026-12-22 11:16 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1054 | ~2,763,432 |
+| `tests/` | 1054 | ~2,763,430 |
 | `tests/fixtures/` | 9 | ~19,800 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1450,7 +1450,7 @@
 - `test_apply_engine_text_range_atomic.py` (~2033 tok, huge) — Text-range ops (``insert_after_block`` / ``replace_range``) must be atomic.
 - `test_apply_engine_timestamp_utc.py` (~3336 tok, huge) — Apply/rollback audit timestamps must be genuinely UTC, not local-time-with-a-Z.
 - `test_apply_rollback_rows.py` (~2078 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_apply_runs_after_an_erase.py` (~2221 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_apply_runs_after_an_erase.py` (~2219 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_approver_not_proposer.py` (~3090 tok, huge) — Separation of duties: the identity that proposed a change cannot approve it.
 - `test_approver_precedence.py` (~2058 tok, huge) — The approval identity rules: each argument-precedence rule and each comparison is pinned.
 - `test_arch_mind_argument_guards.py` (~1530 tok, huge) — # Copyright 2026 STARGA, Inc.

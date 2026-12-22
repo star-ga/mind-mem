@@ -137,7 +137,7 @@ def test_the_validator_still_refuses_an_unknown_status_and_a_live_dangling_refer
 def test_the_legacy_engine_agrees(ws: str) -> None:
     def run() -> list[str]:
         script = REPO / "src" / "mind_mem" / "validate.sh.pre-forwarder"
-        subprocess.run(["bash", str(script), ws], capture_output=True, text=True, env={**os.environ, "MIND_MEM_VALIDATE_BASH": "1"})
+        subprocess.run(["bash", str(script), ws], capture_output=True, env={**os.environ, "MIND_MEM_VALIDATE_BASH": "1"})
         report = Path(ws, "maintenance", "validation-report.txt").read_text(encoding="utf-8")
         return [line.strip() for line in report.splitlines() if "FAIL" in line or SRC in line]
 
