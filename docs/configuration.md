@@ -482,6 +482,7 @@ Controls the LLM used for memory extraction from transcripts and text. Added mul
 | `extraction.model` | string | `"mind-mem:4b"` | Model identifier. For Ollama: the model tag (e.g., `mind-mem:4b`, `qwen3:4b`). For vLLM / OpenAI-compat: the served model name. For llama-cpp: absolute path to the GGUF file. |
 | `extraction.backend` | string | `"ollama"` | LLM backend. See Backend Values below. |
 | `extraction.ollama_url` | string | `""` | Ollama endpoint for extraction (v4.3.1). Accepts `host:port` or a full `http[s]://` URL. Precedence: this key > `OLLAMA_HOST` env var > `http://localhost:11434`. |
+| `extraction.trust_remote_code` | list | `[]` | Models, by exact name, that the `transformers` backend may load with their own code. Risk: such a model runs Python from its repository when it loads, with the rights of the mind-mem process. Every other model loads with it off, and the model audit refuses a checkpoint that asks for it. |
 
 Recall enrichment additionally requires `extraction.enrich_on_recall: true`
 (default `false`). It validates bounded entity/fact fields and closed category

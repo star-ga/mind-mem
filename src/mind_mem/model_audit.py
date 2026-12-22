@@ -129,7 +129,9 @@ def check_remote_code_hooks(root: Path) -> CheckResult:
         if "auto_map" in data:
             hits.append(f"{cfg.name}: auto_map -> {data['auto_map']}")
         if data.get("trust_remote_code") is True:
-            hits.append(f"{cfg.name}: trust_remote_code=true")
+            from .remote_code import RISK
+
+            hits.append(f"{cfg.name}: trust_remote_code=true: {RISK}")
     return CheckResult(
         name="remote_code_hooks",
         passed=not hits,

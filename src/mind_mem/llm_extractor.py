@@ -128,11 +128,10 @@ _DEFAULT_CONFIG: dict[str, Any] = {
     # falls through to the OLLAMA_HOST env var, then localhost:11434
     # (precedence documented in ollama_host.ollama_base_url).
     "ollama_url": "",
-    # Read-path gate: even with extraction enabled, per-recall
-    # enrichment stays off unless explicitly requested — the
-    # extraction budget funds the write-path backfill instead of
-    # per-query calls whose output the recall caller discards.
+    # Read-path gate: even with extraction enabled, per-recall enrichment stays off unless explicitly requested —
+    # the extraction budget funds the write-path backfill instead of per-query calls whose output the caller discards.
     "enrich_on_recall": False,
+    "trust_remote_code": [],  # models, by name, that may run their own code when they load (mind_mem.remote_code)
 }
 
 
@@ -142,13 +141,11 @@ def load_config(workspace: str = ".") -> dict[str, Any]:
     Returns the extraction section merged with defaults.
     """
     config = dict(_DEFAULT_CONFIG)
-    # THE THIRD LOADER. ``_recall_core`` imports ``enrich_results`` from this module, so this read
-    # happens DURING a ranked recall — measured: one open of mind-mem.json while a request context
-    # was bound, the only such bypass left after the other two loaders were bound. It matters because
-    # the section it reads, ``extraction``, is part of ``current_pipeline_hash``: it is exactly the
-    # section whose change moved the hash 4b586a38 -> 734aaf80 in the review's reproduction. A row
-    # committing to the captured hash while the extraction actually used came from a later config is
-    # the same incoherence, one layer out.
+    # THE THIRD LOADER. ``_recall_core`` imports ``enrich_results`` from this module, so this read happens DURING a
+    # ranked recall — measured: one open of mind-mem.json while a request context was bound, the only such bypass left
+    # after the other two loaders were bound. Its section, ``extraction``, is part of ``current_pipeline_hash`` (its
+    # change moved the hash 4b586a38 -> 734aaf80): a row committing to the captured hash while the extraction used a
+    # later config is the same incoherence, one layer out.
     from .request_context import context_config_for
 
     _bound = context_config_for(workspace)
@@ -522,7 +519,7 @@ def _gate_check_local(model: str, *, label: str = "transformers") -> None:
     )
 
 
-def _transformers_call(prompt: str, model: str) -> _ModelResponse:
+def _transformers_call(prompt: str, model: str, *, remote_code: bool = False) -> _ModelResponse:
     """Load the model in-process and run a single generate call.
 
     Caches the loaded model + tokenizer per *model* path so subsequent
@@ -534,8 +531,7 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
     binaries pass through unchanged — see :func:`_gate_check_local`.
 
     Token counts come straight off the tensors, so this backend never needs
-    the char estimator.
-    """
+    the char estimator. *remote_code* is the model's own code (:mod:`mind_mem.remote_code`): off unless named."""
     import torch  # type: ignore[import-not-found]
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer  # type: ignore[import-not-found]
 
@@ -545,23 +541,24 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
     if cache is None:
         cache = {}
         _transformers_call._cache = cache  # type: ignore[attr-defined]
-    if model not in cache:
+    key = (model, remote_code)  # a model loaded with its own code off is not reused with it on, nor the other way
+    if key not in cache:
         _gate_check_local(model, label="transformers")
-        tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True)  # nosec B615 — model path is from operator-controlled mind-mem.json config, not user input; revision pinning is the operator's responsibility
+        tok = AutoTokenizer.from_pretrained(model, trust_remote_code=remote_code)  # nosec B615 — operator's mind-mem.json; revision pinning is theirs
         if tok.pad_token is None:
             tok.pad_token = tok.eos_token
         m = load_causal_lm(  # nosec B615 — same justification as above
             model,
             auto_config=AutoConfig,
             auto_model=AutoModelForCausalLM,
-            config_kwargs={"trust_remote_code": True},
+            config_kwargs={"trust_remote_code": remote_code},
             dtype=torch.bfloat16,
             device_map="auto",
-            trust_remote_code=True,
+            trust_remote_code=remote_code,
         )
         m.eval()
-        cache[model] = (tok, m)
-    tok, m = cache[model]
+        cache[key] = (tok, m)
+    tok, m = cache[key]
     msgs = [{"role": "user", "content": prompt}]
     enc = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True)
     if hasattr(enc, "to"):
@@ -636,7 +633,9 @@ def _query_llm(
             elif b in ("openai-compatible", "openai_compatible"):
                 res = _openai_compatible_call(prompt, model, _oai_url())
             elif b == "transformers":
-                res = _transformers_call(prompt, model)
+                from .remote_code import allowed
+
+                res = _transformers_call(prompt, model, remote_code=workspace is not None and allowed(model, load_config(workspace)))
             else:
                 continue
         except (OSError, ValueError, RuntimeError, ImportError):

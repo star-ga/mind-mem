@@ -142,7 +142,7 @@ def test_matching_adapter_uses_selected_base_through_canonical_loader(tmp_path: 
         result = module._merge_adapter_to_disk()
 
     assert result == merged
-    assert ("tokenizer", str(base), {"trust_remote_code": True}) in calls
+    assert ("tokenizer", str(base), {"trust_remote_code": False}) in calls  # Qwen3.5 needs no code of its own
     assert any(call[0] == "config" and call[1] == str(base) for call in calls)
     assert any(call[0] == "model" and call[1] == str(base) for call in calls)
     assert any(call[0] == "adapter" and call[2] == str(adapter) for call in calls)

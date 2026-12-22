@@ -6,6 +6,16 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- The `transformers` extraction backend no longer runs a model's own code. It
+  loaded its tokenizer, configuration and model with `trust_remote_code=True`,
+  so a model name in `mind-mem.json` ran Python from that model's repository.
+  It now loads with the flag off. An operator can name a model that may run its
+  own code under `extraction.trust_remote_code` (a list of exact names); any
+  other value is ignored with a warning. A model loaded with the flag off is not
+  reused with it on. The model audit's finding for a checkpoint that asks for
+  remote code now says the same. The training scripts load Qwen3.5, which the
+  library supports natively, and now load with the flag off too.
+
 - A failed start of the encrypted store now refuses and never opens the plain
   store. Before, `block_store_encrypted.get_block_store` caught every start
   error and returned a plain `MarkdownBlockStore`, and `apply_engine._store_for`
