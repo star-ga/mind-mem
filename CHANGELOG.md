@@ -509,6 +509,27 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- Search with a qdrant vector store now embeds your question with the same
+  embedding provider that indexed your blocks. Before, the question was
+  embedded with the local default model even when the index was built with
+  another provider, so the vector scores compared two different models and the
+  ranking they gave had no meaning; the first search could also download the
+  local model (`tests/test_remote_vector_admission.py`).
+- No test of the default run reaches the network. A guard loaded by the root
+  `conftest.py` (`tests/_network_guard.py`) fails each test that connects,
+  sends or looks up a name outside the machine in setup, in the test or in
+  teardown, and names the test and the address, also when the test catches the
+  error; a file that does so while it is imported fails its collection, named
+  by its path. The proxy variables are taken out for the run and the model hub
+  is set offline, so a model is read from the local cache. The CI and release
+  test jobs restore one pinned revision of the embedding model from the action
+  cache, or fetch it once (`scripts/fetch_test_model.py`); a failed fetch fails
+  the job, and in those jobs a test whose model is missing fails in place of
+  skipping (`tests/test_network_guard.py`). The tests that the guard named are
+  repaired: the alert URL tests resolve names to a fixed public address, the
+  query expansion test of an unknown provider points at a closed local port,
+  the hybrid dispatch expansion test turns the automatic cross-encoder off,
+  and the cross-encoder test of an empty candidate list uses a stand-in model.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
