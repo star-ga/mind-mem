@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2113 | **Est. tokens:** ~5,790,836
-**Generated:** 2026-12-22 07:05 UTC
+**Files:** 2114 | **Est. tokens:** ~5,793,419
+**Generated:** 2026-12-22 09:02 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1051 | ~2,757,060 |
+| `tests/` | 1052 | ~2,759,643 |
 | `tests/fixtures/` | 9 | ~19,800 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1686,6 +1686,7 @@
 - `test_erase_release_window_bounds.py` (~1043 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_replies_hold_no_path.py` (~2027 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_scope_attribution.py` (~1095 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_state_details.py` (~2583 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_store_write_errors.py` (~1105 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_tombstone_gate_and_gaps.py` (~1259 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_tombstone_results.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
