@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,19 @@ MALFORMED = {
     "not_utf8": b'{"kind": "block", "id": "\xff"}',
     "not_an_object": b"[1, 2, 3]",
     "deep_nesting": b"[" * 100_000 + b"]" * 100_000,
+    # A record that parses, nested where json.dumps of the record would overflow (37,300 levels on Python 3.14).
+    "deep_record_37300": b'{"fields":{"Deep":'
+    + b"[" * 37_300
+    + b"]" * 37_300
+    + b',"Statement":"a b"},"generation":0,"id":"D-20261202-031","kind":"block"}',
+    "deep_record_60000": b'{"fields":{"Deep":'
+    + b"[" * 60_000
+    + b"]" * 60_000
+    + b',"Statement":"a b"},"generation":0,"id":"D-20261202-032","kind":"block"}',
+    "one_past_the_depth_bound": b'{"fields":{"Deep":'
+    + b"[" * (team_sync.MAX_CHUNK_DEPTH - 1)
+    + b"]" * (team_sync.MAX_CHUNK_DEPTH - 1)
+    + b',"Statement":"a b"},"generation":0,"id":"D-20261202-033","kind":"block"}',
     "unknown_kind": json.dumps({"kind": "other", "id": "D-1", "generation": 0}).encode(),
     "generation_not_int": json.dumps({"kind": "block", "id": "D-1", "generation": "x", "fields": {}}).encode(),
     "generation_bool": json.dumps({"kind": "block", "id": "D-1", "generation": True, "fields": {}}).encode(),
@@ -175,3 +189,11 @@ def test_a_chunk_of_mode_000_is_refused_with_one_line(tmp_path: Path, monkeypatc
     finally:
         chunk.chmod(0o600)
     assert code == EXIT_REFUSED and err.startswith("error: chunk ") and err.count("\n") == 1, (out, err)
+
+
+def test_a_record_at_the_depth_bound_is_read_and_the_bound_is_not_the_interpreter_limit() -> None:
+    inner = team_sync.MAX_CHUNK_DEPTH - 2  # the record and its fields are the first two levels
+    data = b'{"fields":{"Deep":' + b"[" * inner + b"]" * inner + b',"Statement":"a b"},"generation":0,"id":"D-1","kind":"block"}'
+    assert team_sync._record("at-the-bound", data)["id"] == "D-1"
+    assert team_sync._depth('{"a": "[[[[\\"{{"}') == 1  # brackets inside a string, after an escaped quote, do not count
+    assert team_sync.MAX_CHUNK_DEPTH < 100 < sys.getrecursionlimit()

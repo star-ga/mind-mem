@@ -3,13 +3,16 @@
 
 Reads shipped Python modules and reports what they reach at run time: network
 hosts in string literals, programs they start, code they execute from computed
-text, encoded blobs, and the MCP tools they register. A spawn module counts
-under a second name however it is bound (assignment, annotation, walrus,
-tuple, default parameter, loop variable), and a spawn module object that is
-used for anything but an attribute read (stored, passed, returned) is listed
-as a ``dynamic@`` site. The forms this scan does not see are named in
-``docs/supply-chain-security.md``; the gate also lists the tools a built
-wheel registers at run time (``package_surface.runtime_tools``).
+text, encoded blobs and shell lines. It judges the forms that
+``docs/supply-chain-security.md`` lists. A spawn module counts under a second
+name however it is bound (assignment, annotation, walrus, tuple, default
+parameter, loop variable), and a spawn module object that is used for anything
+but an attribute read (stored, passed, returned) is listed as a ``dynamic@``
+site. A shell line (``os.system``, ``os.popen``, ``shell=True``, the ``*_shell``
+calls) is listed by its exact text, or as ``shell@<site>`` when the text is
+computed, which no entry can allow. A star import from a module of the table is
+listed as ``star@<site>``, which no entry can allow either. The MCP tools are
+read by :mod:`package_surface_tools`.
 """
 
 from __future__ import annotations
@@ -57,7 +60,31 @@ _FROM_NAMES = {"importlib": {"import_module", "__import__"}, "builtins": {"__imp
 #: Methods that read one entry of a mapping: ``sys.modules.get(name)``, ``globals().pop(name)``.
 _MAP_READS = {"get", "pop", "setdefault", "__getitem__"}
 #: Modules that start a process with no audit event (multiprocessing spawn and forkserver, fork_exec).
-_SILENT = {"multiprocessing", "_posixsubprocess", "concurrent.futures.ProcessPoolExecutor"}
+_SILENT = {"multiprocessing", "_posixsubprocess", "concurrent.futures.ProcessPoolExecutor", "concurrent.futures.process"}
+#: Names that are the process pool however its module is reached.
+_POOL = {"concurrent.futures.ProcessPoolExecutor", "concurrent.futures.process.ProcessPoolExecutor"}
+#: Packages whose ``from`` imports bind a second name of a submodule or member: ``from concurrent import futures``.
+_PACKAGES = {"concurrent", "concurrent.futures", "multiprocessing", "asyncio"}
+#: A star import from one of these is red: it binds names the scan cannot see.
+_TABLE = {
+    *_SUBPROCESS,
+    "multiprocessing",
+    "_posixsubprocess",
+    "concurrent.futures",
+    "concurrent.futures.process",
+    "ctypes",
+    "builtins",
+    "importlib",
+}
+#: Calls whose program is a shell line, with the index of that line.
+_SHELL_CALLS = {
+    "os.system": 0,
+    "os.popen": 0,
+    "subprocess.getoutput": 0,
+    "subprocess.getstatusoutput": 0,
+    "asyncio.create_subprocess_shell": 0,
+    "asyncio.subprocess.create_subprocess_shell": 0,
+}
 #: Event-loop methods that start a program; the program is the argument after the protocol factory.
 _LOOP_SPAWN = {"subprocess_exec", "subprocess_shell"}
 #: Calls whose result is a namespace that can hold a spawn module.
@@ -84,7 +111,10 @@ class Scan(ast.NodeVisitor):
         self.targets: set[str] = set()
         self.dynamic: set[str] = set()
         self.blobs: set[str] = set()
+        self.shells: set[str] = set()  # exact shell lines, or ``shell@<site>`` for a computed one
+        self.stars: set[str] = set()
         self.from_imports: dict[str, str] = {}
+        self.from_names: dict[str, str] = {}  # a name imported from a spawn module: its full dotted name
         self.modules: dict[str, str] = {}
         self.called: set[int] = set()
         self.docstrings: set[int] = set()
@@ -134,7 +164,7 @@ class Scan(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
-            if alias.name.split(".")[0] in _SILENT:
+            if alias.name.split(".")[0] in _SILENT or alias.name in _SILENT:
                 self.targets.add(f"process@{self.site()}")
             if alias.asname:
                 self.modules[alias.asname] = alias.name
@@ -145,13 +175,16 @@ class Scan(ast.NodeVisitor):
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         for alias in node.names:
             full = f"{node.module}.{alias.name}"
-            if str(node.module).split(".")[0] in _SILENT or full in _SILENT:
+            if str(node.module).split(".")[0] in _SILENT or full in _SILENT or str(node.module) in _SILENT or full in _POOL:
                 self.targets.add(f"process@{self.site()}")
+            if alias.name == "*" and str(node.module) in _TABLE:
+                self.stars.add(f"star@{self.site()}")  # binds names the scan cannot see: red, whatever the list holds
             if node.module in _SUBPROCESS and alias.name == "*":
                 self.from_imports.update(dict.fromkeys(_SUBPROCESS[node.module], node.module))
             elif node.module in _SUBPROCESS and alias.name in _SUBPROCESS[node.module]:
                 self.from_imports[alias.asname or alias.name] = node.module
-            elif full in _SUBPROCESS or alias.name in _FROM_NAMES.get(str(node.module), ()):
+                self.from_names[alias.asname or alias.name] = full
+            elif full in _SUBPROCESS or alias.name in _FROM_NAMES.get(str(node.module), ()) or node.module in _PACKAGES:
                 self.modules[alias.asname or alias.name] = full
 
     def _dotted(self, node: ast.AST) -> str | None:
@@ -229,6 +262,9 @@ class Scan(ast.NodeVisitor):
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         self.bases.add(id(node.value))
+        dotted = self._dotted(node)
+        if dotted in _POOL or (dotted or "").startswith("concurrent.futures.process."):
+            self.targets.add(f"process@{self.site()}")  # the process pool, however its module is named
         if id(node) not in self.called and self._is_spawn(node):
             self.targets.add(f"dynamic@{self.site()}")  # a spawn function kept for a later call
         if node.attr == "__dict__" and self._dotted(node.value) in _SUBPROCESS:
@@ -270,14 +306,37 @@ class Scan(ast.NodeVisitor):
         if len(value) >= BLOB_LIMIT and _BLOB.fullmatch(value):
             self.blobs.add(f"{self.site()}:{hashlib.sha256(value.encode()).hexdigest()[:16]}")
 
+    def _shell(self, node: ast.Call, name: str | None) -> int | None:
+        """The index of the shell line of a call that runs one, else None."""
+        full = self.from_names.get(name or "", name)
+        if full in _SHELL_CALLS:
+            return _SHELL_CALLS[full]
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "subprocess_shell":
+            return 1  # loop.subprocess_shell(protocol_factory, cmd)
+        shell = next((k.value for k in node.keywords if k.arg == "shell"), None)
+        if shell is not None and not (isinstance(shell, ast.Constant) and not shell.value) and self._is_spawn(node.func):
+            return 0  # shell=True, or a shell flag the scan cannot read
+        return None
+
+    def _shell_line(self, node: ast.Call, index: int) -> str:
+        arg = node.args[index] if len(node.args) > index else next((k.value for k in node.keywords if k.arg in {"args", "cmd"}), None)
+        if isinstance(arg, (ast.List, ast.Tuple)) and arg.elts:
+            arg = arg.elts[0]
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            return arg.value
+        return f"shell@{self.site()}"  # computed: no entry can allow it
+
     def visit_Call(self, node: ast.Call) -> None:
         func = node.func
         self.called.add(id(func))
-        if self._is_spawn(func):
+        name = self._dotted(func) if isinstance(func, (ast.Name, ast.Attribute)) else None
+        shell = self._shell(node, name)
+        if shell is not None:
+            self.shells.add(self._shell_line(node, shell))
+        elif self._is_spawn(func):
             self.targets.add(self._program(node))
         elif isinstance(func, ast.Attribute) and func.attr in _LOOP_SPAWN:
             self.targets.add(self._program(node, skip=1))  # loop.subprocess_exec(protocol_factory, program, ...)
-        name = self._dotted(func) if isinstance(func, (ast.Name, ast.Attribute)) else None
         first = node.args[0] if node.args else None
         named = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else None
         if name is not None and any(name == n or (n.endswith(".") and name.startswith(n)) for n in _NATIVE):
@@ -293,6 +352,10 @@ class Scan(ast.NodeVisitor):
             self.targets.add(f"dynamic@{self.site()}")  # an attribute of a spawn module read by name
         if name in {"getattr", "hasattr"} and first is not None:
             self.bases.add(id(first))  # an attribute read by name: judged by the getattr rule below
+        if name == "getattr" and first is not None and (self._dotted(first) or "").startswith("concurrent.futures"):
+            attr = node.args[1] if len(node.args) > 1 else None
+            if not (isinstance(attr, ast.Constant) and attr.value not in {"ProcessPoolExecutor", "process"}):
+                self.targets.add(f"process@{self.site()}")  # the process pool read by name
         if name == "getattr" and first is not None and self._dotted(first) in _SUBPROCESS:
             attr = node.args[1] if len(node.args) > 1 else None
             if not (isinstance(attr, ast.Constant) and attr.value not in _SUBPROCESS[str(self._dotted(first))]):
@@ -311,62 +374,3 @@ class Scan(ast.NodeVisitor):
         if isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name) and (arg.value.id, arg.attr) == ("sys", "executable"):
             return "sys.executable"
         return f"dynamic@{self.site()}"
-
-
-def _tool_name(arg: ast.AST | None, path: str, keywords: list[ast.keyword] | None = None) -> str:
-    """The tool name a registration declares: a ``name=`` literal, else the function's name."""
-    named = next((k.value.value for k in keywords or [] if k.arg == "name" and isinstance(k.value, ast.Constant)), None)
-    if isinstance(named, str):
-        return named
-    if isinstance(arg, ast.Call):
-        return _tool_name(arg.args[0] if arg.args else None, path, arg.keywords)
-    if isinstance(arg, (ast.Name, ast.Attribute)):
-        return arg.id if isinstance(arg, ast.Name) else arg.attr
-    return f"dynamic@{path}"
-
-
-def _registers(func: ast.AST, bound: set[str]) -> bool:
-    """A call through a bound registration method or ``getattr(x, "tool")``."""
-    if isinstance(func, ast.Name):
-        return func.id in bound
-    if isinstance(func, ast.Call) and isinstance(func.func, ast.Name) and func.func.id == "getattr" and len(func.args) >= 2:
-        attr = func.args[1]
-        return isinstance(attr, ast.Constant) and attr.value in {"tool", "add_tool"}
-    return False
-
-
-def mcp_tools(files: dict[str, bytes]) -> list[str]:
-    """Every MCP tool a shipped module registers, wherever it lives and however it registers.
-
-    Forms: ``x.tool(fn)``, ``x.add_tool(fn_or_tool)``, ``x.tool(name=...)(fn)``, and the
-    decorators ``@x.tool`` and ``@x.tool(...)``. A registration whose name cannot be read
-    is listed as ``dynamic@<file>``, so it still changes the surface.
-    """
-    names: set[str] = set()
-    for path, data in files.items():
-        tree = ast.parse(data.decode("utf-8"), filename=path)
-        bound = {  # names a registration method is kept under: ``_reg = mcp.tool``, ``_reg: Any = mcp.tool``
-            t.id
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.Assign, ast.AnnAssign))
-            and isinstance(node.value, ast.Attribute)
-            and node.value.attr in {"tool", "add_tool"}
-            for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
-            if isinstance(t, ast.Name)
-        }
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and node.args and _registers(node.func, bound):
-                names.add(_tool_name(node.args[0], path, node.keywords))
-                continue
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for dec in node.decorator_list:
-                    target = dec.func if isinstance(dec, ast.Call) else dec
-                    if isinstance(target, ast.Attribute) and target.attr == "tool" or isinstance(target, ast.Name) and target.id in bound:
-                        names.add(_tool_name(ast.Name(node.name), path, dec.keywords if isinstance(dec, ast.Call) else None))
-            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in {"tool", "add_tool"}:
-                if node.args:
-                    names.add(_tool_name(node.args[0], path, node.keywords))
-            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Call) and isinstance(node.func.func, ast.Attribute):
-                if node.func.func.attr == "tool" and not node.func.args:
-                    names.add(_tool_name(node.args[0] if node.args else None, path, node.func.keywords))
-    return sorted(names)

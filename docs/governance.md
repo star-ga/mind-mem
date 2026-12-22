@@ -76,7 +76,7 @@ provides:
 
    | Namespace classes reached | Tools and resources |
    |---|---|
-   | root | `audit_model_tool`, `category_summary`, `lint`, `mind-mem://contradictions`, `mind-mem://decisions`, `mind-mem://tasks`, `pipeline_status`, `resume_brief`, `similar_trajectories` |
+   | root | `audit_model_tool`, `build_context`, `category_summary`, `lint`, `mind-mem://contradictions`, `mind-mem://decisions`, `mind-mem://tasks`, `pipeline_status`, `resume_brief`, `similar_trajectories` |
    | root, custom | `agent_inject`, `chat_with_memory`, `compile_truth_walkthrough`, `hybrid_search`, `mind-mem://recall/frost%20telemetry%20rollout`, `pack_recall_budget`, `prefetch`, `recall`, `recall_with_axis`, `recall_with_guardrails`, `recall_with_persona` |
    | root, shared | `list_edge_proposals` |
    | root, shared, agents | `list_evidence`, `memory_health`, `stale_blocks` |
@@ -174,7 +174,7 @@ corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (14,398 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (14,434 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

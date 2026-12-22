@@ -1,7 +1,8 @@
 name: extras install
 
-# Each published extra installs and imports. Moved out of ci.yml whole (same
-# steps, matrix and job name), so ci.yml stays within its size; ci.yml calls it.
+# Each published extra installs and imports one module that it brings. The
+# matrix is read from pyproject.toml (scripts/extras_matrix.py), so a new extra
+# cannot be left out; torch comes from its CPU index. ci.yml calls this workflow.
 
 on:
   workflow_call:
@@ -10,21 +11,53 @@ permissions:
   contents: read
 
 jobs:
-  extras-install:
-    name: ".[${{ matrix.extra }}] installs"
+  extras-matrix:
+    name: extras from pyproject.toml
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        extra: [mcp, api, embeddings, all]
+    permissions:
+      contents: read
+    outputs:
+      extras: ${{ steps.read.outputs.extras }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - name: pip install -e ".[${{ matrix.extra }}]"
+      - name: Read the published extras
+        id: read
+        run: python scripts/extras_matrix.py >> "$GITHUB_OUTPUT"
+
+  extras-install:
+    name: ".[${{ matrix.extra }}] installs"
+    needs: extras-matrix
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.extras-matrix.outputs.extras) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install torch from its CPU index
+        if: matrix.torch
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[${{ matrix.extra }}]"
-      - name: import mind_mem
-        run: python -c "import mind_mem; print(mind_mem.__name__)"
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install the extra
+        env:
+          EXTRA: ${{ matrix.extra }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[$EXTRA]"
+      - name: Import the module the extra brings
+        env:
+          MODULE: ${{ matrix.module }}
+        run: python -c 'import importlib, sys; import mind_mem; importlib.import_module(sys.argv[1]); print(sys.argv[1])' "$MODULE"

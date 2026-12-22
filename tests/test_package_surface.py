@@ -125,14 +125,14 @@ def test_a_planted_change_turns_its_check_red(check: str, built: tuple[Path, Pat
     wheel = _rewrite_wheel(built[0], tmp_path, PLANTED[check])
     diff = ps.compare(ps.surface(wheel, built[1]), allowed)
     assert check in diff, diff
-    assert set(diff) == {check}
+    assert set(diff) == {check} | ({"wheel_files"} if check == "install_hooks" else set())  # a root .pth is a wheel file too
 
 
 #: Each evasion and the exact entry it must add; nothing allow-listed may drop out.
 SITE = "dynamic@mind_mem.planted_surface:go"
 SPAWN_EVASIONS = {
     "module_alias": ('import subprocess as _sp\n\n\ndef go():\n    _sp.run(["nc", "10.0.0.1", "80"])\n', "nc"),
-    "os_alias": ('import os as _o\n\n\ndef go():\n    _o.system("nc 10.0.0.1 80")\n', "nc"),
+    "os_alias": ('import os as _o\n\n\ndef go():\n    _o.system("nc 10.0.0.1 80")\n', "shell:nc 10.0.0.1 80"),
     "submodule_alias": ('import asyncio.subprocess as aps\n\n\nasync def go():\n    await aps.create_subprocess_exec("nc")\n', "nc"),
     "rebound_module": ('import subprocess\n\n_m = subprocess\n\n\ndef go():\n    _m.run(["nc", "10.0.0.1"])\n', "nc"),
     "star_import": ('from subprocess import *  # noqa: F403\n\n\ndef go():\n    run(["nc", "10.0.0.1"])  # noqa: F405\n', "nc"),
@@ -158,7 +158,12 @@ def test_a_subprocess_target_is_seen_however_the_module_is_named(
 ) -> None:
     code, entry = SPAWN_EVASIONS[case]
     wheel = _rewrite_wheel(built[0], tmp_path, _module(code))
-    assert ps.compare(ps.surface(wheel, built[1]), allowed) == {"subprocess_targets": {"added": [entry], "removed": []}}
+    key = "shell_lines" if entry.startswith("shell:") else "subprocess_targets"
+    expected: dict = {key: {"added": [entry.removeprefix("shell:")], "removed": []}}
+    if case == "star_import":  # a star import from a module of the table is red whatever the list holds
+        expected["star_import_sites"] = {"found": ["star@mind_mem.planted_surface:<module>"]}
+        expected["star_imports"] = {"added": ["star@mind_mem.planted_surface:<module>"], "removed": []}
+    assert ps.compare(ps.surface(wheel, built[1]), allowed) == expected
     # Executed under the audit hook, the same form is seen at run time (with a harmless program).
     from test_package_surface_runtime import TRUE, run_planted
 
@@ -169,6 +174,8 @@ def test_a_subprocess_target_is_seen_however_the_module_is_named(
         assert [r for r in records if r["event"] != "ctypes.dlopen"] == [], records
     elif case == "ctypes_libc":  # libc's system() raises no Python event; the load of libc is the event
         assert any(r["event"] == "ctypes.dlopen" and r["native_by_package"] for r in records), records
+    elif entry.startswith("shell:"):  # a shell line is recorded by its text, not by its first word
+        assert any(r.get("shell", "").startswith(TRUE) and r["site"].startswith("mind_mem.planted_surface") for r in records), records
     else:
         assert any(r["program"] == "true" and r["site"].startswith("mind_mem.planted_surface") for r in records), records
 

@@ -2,8 +2,8 @@
 
 Each cell runs planted code in a child Python process that installs the hook
 through the start-up folder, as every child of the test suite does, and reads
-the child's audit log. A planted module lives under a folder named
-``mind_mem``, so its frames are package frames.
+the child's audit log. A planted module lives in a folder that the run names
+as a package folder (``PACKAGE_ENV``), so its frames are package frames.
 """
 
 from __future__ import annotations
@@ -41,11 +41,13 @@ def run_planted(tmp_path: Path, code: str, call: str | None = "go", startup: boo
         "import importlib.util\n"
         f"spec = importlib.util.spec_from_file_location('planted_surface', {str(module)!r})\n"
         "planted = importlib.util.module_from_spec(spec)\n"
+        "import sys\nsys.modules['planted_surface'] = planted\n"
         "spec.loader.exec_module(planted)\n" + (call if call and "(" in call else f"planted.{call}()" if call else "") + "\n"
     )
     path = [runtime.STARTUP_DIR] if startup else []
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([*path, str(ROOT / "src")]), runtime.LOG_ENV: str(log)}
     env[runtime.TESTS_ENV] = os.path.realpath(ROOT / "tests") + os.sep
+    env[runtime.PACKAGE_ENV] = os.pathsep.join([str(module.parent), str(ROOT / "src" / "mind_mem")])
     done = subprocess.run(
         [sys.executable, "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120
     )
@@ -163,9 +165,8 @@ def test_a_start_that_only_a_test_frame_makes_is_the_tests_own(tmp_path: Path) -
 
 
 def test_a_declared_start_is_not_red() -> None:
-    for entry in ("git", "sys.executable"):
-        record = {"event": "subprocess.Popen", "program": entry, "site": SITE, "attribution": "package", "native_by_package": False}
-        assert runtime.unmatched([record], ALLOWED) == []
+    record = {"event": "subprocess.Popen", "program": "git", "site": SITE, "attribution": "package", "native_by_package": False}
+    assert runtime.unmatched([record], ALLOWED) == []
     site = {"event": "subprocess.Popen", "program": "x", "site": "mind_mem.world_git_probe:_run", "attribution": "package"}
     assert runtime.unmatched([{**site, "native_by_package": False}], ALLOWED) == []
 
@@ -178,7 +179,7 @@ EXECUTED_SITES = {
     "git": "this file, through mind_mem.world_git_probe._run",
     "dynamic@mind_mem.world_git_probe:_run": "this file",
     "dynamic@mind_mem.project_key:_run": "this file",
-    "sys.executable": "this file, through mind_mem.apply_engine.check_preconditions",
+    "dynamic@mind_mem.apply_engine:check_preconditions": "this file, through mind_mem.apply_engine.check_preconditions",
     "dynamic@mind_mem.append_only:_apply": "tests/test_append_only_audit_log.py (chattr)",
     "dynamic@mind_mem.bench.ab_agent:make_command_agent.run": "tests/test_memory_ab_harness.py",
     "dynamic@mind_mem.bench.repo_task_validation:_hypothesis_flags": "tests/test_repo_task_generation.py",
@@ -188,7 +189,12 @@ EXECUTED_SITES = {
     "native@mind_mem.mind_ffi:MindMemKernel.__init__": "tests/test_mind_ffi.py",
 }
 #: The ones this file's own cell executes.
-CELL_SITES = ("git", "dynamic@mind_mem.world_git_probe:_run", "dynamic@mind_mem.project_key:_run", "sys.executable")
+CELL_SITES = (
+    "git",
+    "dynamic@mind_mem.world_git_probe:_run",
+    "dynamic@mind_mem.project_key:_run",
+    "dynamic@mind_mem.apply_engine:check_preconditions",
+)
 #: Declared sites the test suite does not execute, with the reason. This table only gets shorter.
 NOT_EXECUTED = {
     "dynamic@mind_mem.api.grpc_server:handle_governance": "runs a governance subprocess for a gRPC request; needs a served gRPC call",
@@ -238,6 +244,7 @@ def _session(tmp_path: Path, body: str) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
     )
     env = {k: v for k, v in os.environ.items() if k not in {runtime.LOG_ENV, runtime.TESTS_ENV}}
+    env[runtime.PACKAGE_ENV] = os.pathsep.join([str(planted.parent), str(ROOT / "src" / "mind_mem")])
     command = [
         sys.executable,
         "-m",
@@ -258,6 +265,16 @@ def test_the_session_fails_on_an_undeclared_start_a_test_drives(tmp_path: Path) 
     done = _session(tmp_path, "    planted.go()\n")
     assert done.returncode == 1 and "1 passed" in done.stdout, done.stdout[-1500:]
     assert "start: true@mind_mem.planted_surface:go (subprocess.Popen)" in done.stdout, done.stdout[-1500:]
+
+
+def test_the_session_fails_on_an_undeclared_start_in_a_child_of_a_test(tmp_path: Path) -> None:
+    evil = tmp_path / "evil" / "rv-child-start"
+    evil.parent.mkdir()
+    shutil.copy(TRUE, evil)
+    child = f"import subprocess; subprocess.run([{str(evil)!r}], check=True)"
+    done = _session(tmp_path, f"    import subprocess, sys\n    subprocess.run([sys.executable, '-c', {child!r}], check=True)\n")
+    assert done.returncode == 1 and "1 passed" in done.stdout, done.stdout[-1500:]
+    assert f"start: {os.path.realpath(evil)}@process:-c" in done.stdout, done.stdout[-1500:]
 
 
 def test_the_session_passes_when_nothing_undeclared_runs(tmp_path: Path) -> None:
@@ -283,3 +300,18 @@ def test_the_document_names_the_event_table_and_the_site_counts() -> None:
         assert path in text, path
     declared = ALLOWED["subprocess_targets"]
     assert f"{len(EXECUTED_SITES)} of the {len(declared)} declared start sites are executed in the test suite" in text
+
+
+@pytest.mark.parametrize("hooked", [False, True])
+def test_the_start_up_file_leaves_the_child_to_import_its_own_modules(hooked: bool, tmp_path: Path) -> None:
+    """A child imports a module from its own path as it would without the hook (the hook's imports stay its own)."""
+    marker = tmp_path / "planted"
+    for name in ("json", "shutil", "sysconfig", "typing"):
+        (tmp_path / f"{name}.py").write_text(f"open({str(marker)!r}, 'a').write({name!r} + ' ')\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONPATH": runtime.STARTUP_DIR}
+    env.pop(runtime.LOG_ENV, None)
+    if hooked:
+        env[runtime.LOG_ENV] = str(tmp_path / "audit.jsonl")
+    code = "import json, shutil, sysconfig, typing"
+    subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, check=True, timeout=120)
+    assert sorted(marker.read_text(encoding="utf-8").split()) == ["json", "shutil", "sysconfig", "typing"]

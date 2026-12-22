@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import package_surface as ps  # noqa: E402
-from package_surface_scan import Scan, mcp_tools  # noqa: E402
+from package_surface_scan import Scan  # noqa: E402
+from package_surface_tools import mcp_tools  # noqa: E402
 
 DYN_GO = "dynamic@mind_mem.planted_surface:go"
 DYN_MODULE = "dynamic@mind_mem.planted_surface:<module>"
@@ -63,7 +64,10 @@ SPAWN_FORMS = {
     ),
     "getattribute": (f"import subprocess\n\n\ndef go():\n    subprocess.__getattribute__('run')({NC})\n", DYN_GO),
     "comprehension_variable": ("import subprocess\n\nOUT = [_m.run(['ncat', 'x']) for _m in [subprocess]]\n", "ncat"),
-    "loop_subprocess_shell": ("async def go(loop, protocol):\n    await loop.subprocess_shell(protocol, 'nc 10.0.0.1 80')\n", "nc"),
+    "loop_subprocess_shell": (
+        "async def go(loop, protocol):\n    await loop.subprocess_shell(protocol, 'nc 10.0.0.1 80')\n",
+        "nc 10.0.0.1 80",
+    ),
     "multiprocessing": ("import multiprocessing\n", "process@mind_mem.planted_surface:<module>"),
     "process_pool": ("from concurrent.futures import ProcessPoolExecutor\n", "process@mind_mem.planted_surface:<module>"),
     "fork_exec": ("def go():\n    import _posixsubprocess\n", DYN_GO.replace("dynamic@", "process@")),
@@ -80,7 +84,7 @@ SPAWN_FORMS = {
 def _scan(code: str) -> set[str]:
     scan = Scan("mind_mem.planted_surface")
     scan.visit(ast.parse(code))
-    return scan.targets
+    return scan.targets | scan.shells | scan.stars
 
 
 @pytest.mark.parametrize("case", sorted(SPAWN_FORMS))

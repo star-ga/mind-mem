@@ -4,6 +4,10 @@
 Reads a built wheel and sdist and extracts what the package declares or does at
 install time and at run time:
 
+* ``wheel_files``: every wheel member outside ``mind_mem/`` and the dist-info
+  folder, by path and digest (a top-level module or package, a native library,
+  a ``.pth`` file, a ``.data`` member). An unlisted one is red;
+
 * ``entry_points``: every console script and entry point;
 * ``mcp_tools``: every MCP tool name any shipped module registers (``<x>.tool(<fn>)``,
   ``<x>.add_tool``, ``@<x>.tool`` and ``@<x>.tool(...)``, also through a bound name).
@@ -17,11 +21,16 @@ install time and at run time:
 * ``subprocess_targets``: every program that shipped code starts, or the call
   site when the program is not a literal;
 * ``dynamic_exec``: every ``eval``/``exec``/``compile`` call site whose code is not a literal;
+* ``shell_lines``: the exact text of every shell line shipped code starts; a
+  computed line (``shell@<site>``) is red whatever the list holds;
+* ``star_imports``: every star import from a module of the scan's table, red
+  whatever the list holds;
 * ``encoded_blobs``: every base64 or hex literal of ``BLOB_LIMIT`` characters or
   more, and every bytes literal of that size;
 * ``vendored``: the SHA-256 of every non-Python file shipped in the package.
 
-The result must equal the allow-list in ``security/package-surface.json``. A
+Every Python file of the wheel is scanned, ``mcp_server.py`` included. The
+result must equal the allow-list in ``security/package-surface.json``. A
 change that grows (or shrinks) the surface fails until the same change updates
 the allow-list. Text files are hashed with line endings normalised, so the
 result is the same on every host and checkout.
@@ -52,6 +61,7 @@ import io
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tarfile
@@ -64,7 +74,8 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package_surface_runtime as runtime  # noqa: E402
-from package_surface_scan import Scan, mcp_tools  # noqa: E402
+from package_surface_scan import Scan  # noqa: E402
+from package_surface_tools import mcp_tools  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ALLOW_LIST = ROOT / "security" / "package-surface.json"
@@ -124,19 +135,27 @@ def _requirements(metadata: str) -> list[str]:
     return sorted(out)
 
 
+def _wheel_path(name: str) -> str:
+    """A member path with the version out of the ``.data`` folder name, so a release keeps its list."""
+    return re.sub(r"^mind_mem-[^/]+\.data/", "mind_mem.data/", name)
+
+
 def surface(wheel: Path, sdist: Path) -> dict[str, Any]:
     wm, sm = wheel_members(wheel), sdist_members(sdist)
     dist_info = next(n.split("/")[0] for n in wm if n.split("/")[0].endswith(".dist-info"))
     entry_points = surface_entry_points_all(wheel)
-    code = {n: d for n, d in wm.items() if n.startswith("mind_mem/") and n.endswith(".py")}
-    hosts, targets, dynamic, blobs = set(), set(), set(), set()
+    outside = {n: d for n, d in wm.items() if not n.startswith(("mind_mem/", f"{dist_info}/"))}
+    code = {n: d for n, d in wm.items() if n.endswith(".py") and not n.startswith(f"{dist_info}/")}
+    hosts, targets, dynamic, blobs, shells, stars = set(), set(), set(), set(), set(), set()
     for path, data in sorted(code.items()):
-        scan = Scan(path[:-3].replace("/", "."))
+        scan = Scan(_wheel_path(path)[:-3].replace("/", "."))
         scan.visit(ast.parse(data.decode("utf-8"), filename=path))
         hosts |= scan.hosts
         targets |= scan.targets
         dynamic |= scan.dynamic
         blobs |= scan.blobs
+        shells |= scan.shells
+        stars |= scan.stars
     pyproject = tomllib.loads(sm["pyproject.toml"].decode("utf-8"))
     hooks = {
         "sdist_setup_py_sha256": _digest(sm["setup.py"]) if "setup.py" in sm else None,
@@ -155,7 +174,10 @@ def surface(wheel: Path, sdist: Path) -> dict[str, Any]:
         "subprocess_targets": sorted(targets),
         "dynamic_exec": sorted(dynamic),
         "encoded_blobs": sorted(blobs),
+        "shell_lines": sorted(shells),
+        "star_imports": sorted(stars),
         "vendored": vendored,
+        "wheel_files": {_wheel_path(n): _digest(d) for n, d in sorted(outside.items())},
     }
 
 
@@ -177,12 +199,18 @@ def smoke_run(wheel: Path, python: str = sys.executable) -> dict[str, Any]:
         with zipfile.ZipFile(wheel) as zf:
             zf.extractall(root)
         log = str(Path(tmp, "audit.jsonl"))
-        drop = {"PYTHONPATH", "MIND_MEM_WORKSPACE", runtime.TESTS_ENV}
+        drop = {"PYTHONPATH", "MIND_MEM_WORKSPACE", runtime.TESTS_ENV, runtime.PACKAGE_ENV, runtime.CONTROL_ENV}
         env = {k: v for k, v in os.environ.items() if k not in drop}
         env.update({"PYTHONPATH": os.pathsep.join([runtime.STARTUP_DIR, str(root)]), runtime.LOG_ENV: log, "HOME": str(work)})
         run = {"cwd": work, "env": env, "capture_output": True, "text": True, "encoding": "utf-8", "timeout": 900}
-        out = subprocess.run([python, "-c", runtime.SMOKE, runtime.__file__, str(root)], check=True, **run)  # type: ignore[call-overload]
-        result = dict(json.loads(out.stdout.strip().splitlines()[-1]))
+        token = secrets.token_hex(8)
+        runtime.run_control(env, token, python)  # one known start, recorded only by a child whose start-up installed the hook
+        out = subprocess.run([python, "-c", runtime.SMOKE, runtime.__file__, str(root)], check=False, **run)  # type: ignore[call-overload]
+        if out.returncode != 0:
+            tail = (out.stderr or out.stdout).strip().splitlines()[-1:]
+            result: dict[str, Any] = {"failed": {}, "tools": [], "error": f"the smoke run exited {out.returncode}: {tail}"}
+        else:
+            result = dict(json.loads(out.stdout.strip().splitlines()[-1]))
         failures = []
         for spec in surface_entry_points(wheel):
             name, target = (part.strip() for part in spec.split("=", 1))
@@ -190,7 +218,8 @@ def smoke_run(wheel: Path, python: str = sys.executable) -> dict[str, Any]:
             done = subprocess.run([python, "-c", runtime.HELP, module, attr, name], check=False, **{**run, "timeout": 120})  # type: ignore[call-overload]
             if done.returncode != 0:
                 failures.append(f"{name}: exit {done.returncode}: {(done.stderr or done.stdout).strip().splitlines()[-1:]}")
-        result.update(records=runtime.read_log(log), help_failures=failures)
+        records = runtime.read_log(log)
+        result.update(records=records, help_failures=failures, control=token, control_seen=runtime.control_seen(records, token))
     return result
 
 
@@ -217,10 +246,14 @@ def runtime_tools(wheel: Path, python: str = sys.executable) -> list[str]:
 def runtime_diff(result: dict[str, Any], allowed: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """What the run-time leg saw that the allow-list does not declare, by class."""
     out: dict[str, dict[str, Any]] = {}
+    if result.get("error"):
+        out["smoke"] = {"error": result["error"]}
+    if not result.get("control_seen"):
+        out["control"] = {"missing": "no record of the control start: a child's start-up did not install the audit hook"}
     tools, declared = set(result["tools"]), set(allowed.get("mcp_tools", []))
     if tools != declared:  # names and count: a declared name no import registers is listed too
         out["runtime_mcp_tools"] = {"added": sorted(tools - declared), "removed": sorted(declared - tools)}
-    starts = runtime.unmatched(result["records"], allowed)
+    starts = runtime.unmatched(result["records"], allowed, control=result.get("control"))
     if starts:
         out["runtime_starts"] = {"undeclared": starts}
     failed = set(result["failed"])
@@ -235,6 +268,11 @@ def runtime_diff(result: dict[str, Any], allowed: dict[str, Any]) -> dict[str, d
 def compare(found: dict[str, Any], allowed: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Per check class, what the build has that the allow-list lacks, and the reverse."""
     out: dict[str, dict[str, Any]] = {}
+    forced = {
+        "computed_shell_lines": [x for x in found.get("shell_lines", []) if x.startswith("shell@")],
+        "star_import_sites": list(found.get("star_imports", [])),
+    }
+    out.update({key: {"found": sorted(value)} for key, value in forced.items() if value})  # red whatever the list holds
     for key in sorted((set(found) | set(allowed)) - set(RUNTIME_KEYS)):
         have, want = found.get(key), allowed.get(key)
         if have == want:

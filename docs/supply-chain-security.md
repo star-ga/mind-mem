@@ -80,6 +80,10 @@ before signing and publishing. It takes the built sdist and wheel, installs the
 wheel with the test extras in a new environment, and compares what the two
 packages expose against the reviewed allow-list `security/package-surface.json`:
 
+- every wheel member outside `mind_mem/` and the dist-info folder, by path and
+  content hash: a top-level module or package, a native library, a `.pth`
+  file or a `.data` member that is not listed fails the gate. Every shipped
+  Python file is scanned, imported and smoke-run, `mcp_server.py` included
 - console entry points, and the MCP tool names. A tool that a shipped module
   registers when it is imported is seen wherever the module is and however the
   registration is spelled: the gate imports every shipped module of the built
@@ -89,30 +93,51 @@ packages expose against the reviewed allow-list `security/package-surface.json`:
 - network hosts named in code (docstrings and comments do not count)
 - subprocess targets, native library loads through `ctypes`, and dynamic
   execution (`eval`, `exec`, `compile`)
+- shell lines: shipped code starts no shell line (`os.system`, `os.popen`,
+  `shell=True`, the `*_shell` calls, `sh -c`). A shell start fails both legs
+  unless the allow-list holds its exact full text, and a line whose text is
+  computed fails whatever the list holds
+- star imports from a module of the scan's table, which fail whatever the list
+  holds
 - encoded blobs over 1 KiB
 - vendored files, by content hash
 
-Program starts have two legs. The run-time leg installs an interpreter audit
+Program starts have two legs. The run-time leg judges the code that the run executes, by Python audit events on Linux. It installs an interpreter audit
 hook before the package is imported and records each `subprocess.Popen`, `os.system`,
 `os.exec`, `os.posix_spawn`, `os.fork`, `os.forkpty`, `pty.spawn` and
-`ctypes.dlopen` event. It runs in
-the test suite and in the child processes that the tests start, in one test
-for each declared start site that a test can execute, and in a smoke run that
-imports every module of the built wheel and calls each console entry point with
-`--help`. A start that these runs execute through one of these calls is seen
-however its module is named, imported or reached, because the interpreter
-reports the call itself. A start that is not on the allow-list fails the gate.
-The source scan is the leg for code that no run executes. It reads the forms
-that `tests/test_package_surface_forms.py` lists, and it lists a spawn module
-that is stored, passed or returned as a `dynamic@` site. Neither leg sees: a
-start in code that no run executes and that is written in a form outside that
-list, a start through `_posixsubprocess.fork_exec` or through `multiprocessing`
-with the `spawn` or `forkserver` start method (these raise no audit event; the
-scan lists each import of `multiprocessing`, `_posixsubprocess` and
-`concurrent.futures.ProcessPoolExecutor` in shipped code as a `process@` site),
-and a program that native code starts after a load that is not a `ctypes`
-load. 11 of the 19 declared start sites are executed in the test suite, and
-`tests/test_package_surface_runtime.py` names the others.
+`ctypes.dlopen` event. It runs in the test suite and in the child processes
+that the tests start, in one test for each declared start site that a test can
+execute, and in a smoke run that imports every module of the built wheel and
+calls each console entry point with `--help`. A start belongs to the package
+when a frame of the installed package folder is on its stack (the folder that
+`mind_mem` is imported from, not any folder of that name). A start with only
+test frames is the test's own; a start with a frame of a file outside the
+package (a tool script that imports it), or in a process that loads no shipped
+module (the pip process of the install test), has that process as its site and
+needs its own entry; any other start is unattributed, and an unattributed
+start fails the gate. The child start-up that installs the hook leaves the
+child to import its own modules from its own path, as it would without it. A
+started program is its resolved path: a declared name matches only the file
+that `PATH` gives for that name at that moment, so `/tmp/x/git` is not `git`.
+Each run makes one known control start in a child process and needs its
+record; a run with no control record fails, so a child start-up that breaks or
+is left out cannot pass the gate silently. The scan judges the listed forms:
+`tests/test_package_surface_forms.py` and `tests/test_package_surface_contract.py`
+list them (among them the process pool reached through
+`concurrent.futures.process`, `import concurrent.futures as cf`,
+`from concurrent import futures`, `from multiprocessing import Process` and
+`import multiprocessing.pool`), and it lists a spawn module that is stored,
+passed or returned as a `dynamic@` site. Native code is judged by its load: a
+`ctypes` load whose first frame outside the standard library is a package
+frame, or with no frame outside it, must be declared, and what the loaded code
+does afterwards is not seen. Neither leg sees: a start in code that no run
+executes and that is written in a form outside the listed forms, a start
+through `_posixsubprocess.fork_exec` or through `multiprocessing` with the
+`spawn` or `forkserver` start method (these raise no audit event; the scan
+lists each import of `multiprocessing`, `_posixsubprocess` and the process
+pool in shipped code as a `process@` site), and a program that native code
+starts after its load. 11 of the 19 declared start sites are executed in the
+test suite, and `tests/test_package_surface_runtime.py` names the others.
 
 Any difference fails the release before upload. A change that is meant gets
 reviewed and recorded with:

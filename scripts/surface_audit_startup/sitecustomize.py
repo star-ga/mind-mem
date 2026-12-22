@@ -9,10 +9,13 @@ it would without it.
 
 from __future__ import annotations
 
-import importlib.machinery
-import importlib.util
-import os
 import sys
+
+_BEFORE = frozenset(sys.modules)  # what the child holds before this file imports anything
+
+import importlib.machinery  # noqa: E402
+import importlib.util  # noqa: E402
+import os  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -30,6 +33,13 @@ if os.environ.get("MIND_MEM_SURFACE_AUDIT_LOG"):
         "package_surface_runtime", os.path.join(os.path.dirname(_HERE), "package_surface_runtime.py")
     )
     runtime.install()  # type: ignore[attr-defined]
+
+# The hook keeps the modules it imported; the child imports its own, from its own
+# path, as it would without this file. ``threading`` stays: a second copy of it
+# would not know the running threads.
+for _name in [n for n in sys.modules if n not in _BEFORE and n not in ("threading", "package_surface_runtime")]:
+    if str(getattr(sys.modules[_name], "__file__", "") or "").endswith(".py"):
+        del sys.modules[_name]
 
 _shadowed = importlib.machinery.PathFinder.find_spec(
     "sitecustomize", [p for p in sys.path if os.path.realpath(p or os.curdir) != os.path.realpath(_HERE)]

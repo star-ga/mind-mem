@@ -13,8 +13,9 @@ Import reads a chunk folder and stages every live decision or task the
 receiving workspace does not already hold as a ``propose_update`` signal.
 Nothing is applied: the receiving workspace reviews each one like any other
 proposal. A chunk folder is untrusted input: a chunk whose name is not the
-digest of its bytes, that is larger than :data:`MAX_CHUNK_BYTES`, that is not
-UTF-8 JSON, or whose record is not of the shape below is refused with
+digest of its bytes, that is larger than :data:`MAX_CHUNK_BYTES`, that nests
+deeper than :data:`MAX_CHUNK_DEPTH`, that is not UTF-8 JSON, or whose record
+is not of the shape below is refused with
 :class:`SyncError` before anything is staged.
 """
 
@@ -33,6 +34,9 @@ DEFAULT_DIR = os.path.join(".mind-mem", "sync")
 _KINDS = {"D-": "decision", "T-": "task"}
 #: Largest chunk file read; a block record is far smaller.
 MAX_CHUNK_BYTES = 1 << 20
+#: Deepest nesting of arrays and objects a chunk may hold; a block record nests 3 levels.
+#: Checked before the JSON is parsed, so no interpreter's recursion limit decides.
+MAX_CHUNK_DEPTH = 32
 
 
 class SyncError(ValueError):
@@ -43,10 +47,33 @@ def _chunks_dir(sync_dir: str) -> Path:
     return Path(sync_dir) / "chunks"
 
 
+def _depth(text: str) -> int:
+    """The deepest nesting of arrays and objects in the JSON *text*, read without recursion."""
+    depth = deepest = 0
+    in_string = escaped = False
+    for char in text:
+        if in_string:
+            escaped, in_string = (False, True) if escaped else (char == "\\", char != '"')
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif char in "]}":
+            depth -= 1
+    return deepest
+
+
 def _record(name: str, data: bytes) -> dict[str, Any]:
     """The chunk record in *data*, or :class:`SyncError` naming what is wrong with it."""
     try:
-        record = json.loads(data.decode("utf-8"))
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SyncError(f"chunk {name} is not UTF-8 JSON") from exc
+    if _depth(text) > MAX_CHUNK_DEPTH:
+        raise SyncError(f"chunk {name} nests deeper than {MAX_CHUNK_DEPTH} levels")
+    try:
+        record = json.loads(text)
     except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise SyncError(f"chunk {name} is not UTF-8 JSON") from exc
     if not isinstance(record, dict) or record.get("kind") not in ("block", "lifecycle"):

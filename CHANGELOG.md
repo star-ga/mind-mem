@@ -137,8 +137,9 @@ All notable changes to MIND-Mem are documented in this file.
   `tools/list` does not list `build_context` and a call to it answers as an
   unknown tool. Concurrent calls that carry an `operation_id` wait their turn
   without blocking the server's event loop. `mm sync import` refuses a chunk
-  that is over 1 MiB, not a regular file, not UTF-8 JSON or not a record of the
-  expected shape (a Statement that is not text, Tags that are not text,
+  that is over 1 MiB, nested deeper than 32 levels (counted before the JSON is
+  parsed, so no interpreter's recursion limit decides), not a regular file, not
+  UTF-8 JSON or not a record of the expected shape (a Statement that is not text, Tags that are not text,
   fields that are not an object, text that is not valid Unicode), or that
   cannot be read, with one error line
   and exit code 3, before anything is staged. Every
@@ -151,12 +152,29 @@ All notable changes to MIND-Mem are documented in this file.
 - Package surface gate (`scripts/package_surface.py`): the release job builds
   the sdist and the wheel and fails when their entry points, MCP tools,
   dependencies, install hooks, network hosts, subprocess targets, dynamic
-  execution, encoded blobs or vendored files differ from the reviewed
-  allow-list `security/package-surface.json`. The gate has a source scan and a
-  run-time leg. The run-time leg reads the interpreter's audit events while the
-  test suite and a smoke run of the built wheel execute the package. A program start that these runs execute through an
-  audited interpreter call is seen however its module is named, imported or
-  reached, because the interpreter reports the call itself. A tool that a
+  execution, shell lines, encoded blobs, vendored files or wheel files outside
+  the package differ from the reviewed allow-list
+  `security/package-surface.json`. Every wheel member outside `mind_mem/` and
+  the dist-info folder must be on the list by path (a top-level module or
+  package, a native library, a `.pth` file, a `.data` member), and every
+  shipped Python file is scanned, imported and smoke-run, `mcp_server.py`
+  included. The gate has a source scan and a run-time leg. The run-time leg
+  judges the code that the run executes, by Python audit events on Linux,
+  while the test suite and a smoke run of the built wheel execute the package.
+  The scan judges the listed forms. Native code is judged by its load. A start
+  belongs to the package when a frame of the installed package folder is on its
+  stack; a start with a frame of a file outside the package, or in a process
+  that loads no shipped module, has that process as its site and needs its own
+  entry; any other start is unattributed, and fails. The child start-up that
+  installs the hook leaves the child to import its own modules from its path. A started
+  program is its resolved path, so a declared name matches only the file that
+  `PATH` gives for it. Shipped code starts no shell line: a shell start fails
+  unless the list holds its exact text, a computed shell line and a star import
+  from a spawn module fail whatever the list holds, and each run needs the
+  record of one control start, so a child start-up that breaks cannot pass. A
+  program start that these runs execute through an audited interpreter call is
+  seen however its module is named, imported or reached, because the
+  interpreter reports the call itself. A tool that a
   shipped module registers when it is imported is seen wherever the module is
   and however the registration is spelled: the gate imports every shipped
   module of the built wheel and compares the tool names of every server object
@@ -165,6 +183,11 @@ All notable changes to MIND-Mem are documented in this file.
   audit events, the forms that the scan reads, and the paths that neither leg
   sees. Releases now also carry a `SHA256SUMS` file written and verified by
   `scripts/release_checksums.py`.
+- The extras install workflow reads its matrix from `pyproject.toml`
+  (`scripts/extras_matrix.py`): each of the 11 published extras installs and
+  imports one module that it brings, with torch from its CPU index, and a
+  published extra with no row fails, so a new extra cannot be missed. It used
+  to install 4 of them.
 - Memory contract v1 parity corpus and gates (`docs/memory-contract-v1.md`): a
   shared corpus with goldens frozen from an independent double-precision
   reference, a gate that checks `mm recall`, the graph query API and the local
