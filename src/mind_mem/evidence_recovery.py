@@ -58,7 +58,7 @@ import stat
 from datetime import datetime, timezone
 from typing import Mapping
 
-from .compliance.reason_screen import screen_reason
+from .compliance.reason_screen import screen_reason, store_policy_folder
 from .evidence_objects import (
     _GENESIS_HASH,
     EVIDENCE_SCHEMA_VERSION,
@@ -66,6 +66,7 @@ from .evidence_objects import (
     EvidenceChain,
     EvidenceObject,
 )
+from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 
@@ -677,8 +678,7 @@ def recover_chain(
             decision, so the default has to be refusal rather than a convenience.
         expected_sha256: Optional reviewed digest of the damaged store. It is compared with the in-lock survey
             before any archive or pending segment is created.
-        workspace: The workspace whose policy screens *reason* after the in-lock checks and before
-            the archive; ``None``: the folder that holds the store's ``memory/`` folder.
+        workspace: The workspace whose policy screens *reason* before the archive; ``None``: :func:`store_policy_folder`.
 
     Returns:
         A :class:`RecoveryResult` describing the archive and the anchor.
@@ -737,7 +737,7 @@ def recover_chain(
             )
 
         # The v4.redaction policy screens the reason after the read-only checks, before the first state change.
-        policy_root = workspace or os.path.dirname(os.path.dirname(os.path.realpath(store_path)))
+        policy_root = workspace or store_policy_folder(store_path)
         screened = screen_reason(policy_root, reason, target="chain_recover.reason")
         if screened.refusal is not None:
             raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: {screened.refusal}; nothing was written")
@@ -830,7 +830,7 @@ def recover_chain(
                 "and re-run"
             )
 
-        os.replace(pending, store_path)
+        replace_file(pending, store_path)
         _fsync_directory(store_path)
 
     _log.warning(

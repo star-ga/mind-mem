@@ -364,6 +364,7 @@ SHARED = {
     "block_store.py::_atomic_write",
     "encryption.py::EncryptionManager.rotate_key",
     "encryption.py::_replace_corpus_file",
+    "evidence_recovery.py::recover_chain",
     "hash_chain_v2.py::write_head",
     "intel_scan.py::save_intel_state",
     "proposal_sink.py::write_proposal_status",

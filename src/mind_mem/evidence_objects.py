@@ -903,8 +903,8 @@ class EvidenceChain:
 
         Args:
             actor: Who is performing the recovery; recorded in the anchor.
-            reason: Free text for the anchor's metadata, screened by the ``v4.redaction`` policy of the folder
-                that holds the store's ``memory/`` folder before the archive is made.
+            reason: Free text for the anchor's metadata, screened before the archive is made by the ``v4.redaction``
+                policy of the workspace (:func:`~mind_mem.compliance.reason_screen.store_policy_folder`).
             confirm: Must be ``True`` for anything to happen.
             expected_sha256: Optional reviewed digest checked under the store's append lock before recovery writes.
 

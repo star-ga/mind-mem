@@ -59,7 +59,7 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/evidence_recovery.py::recover_chain::os.replace": {
+ "src/mind_mem/evidence_recovery.py::recover_chain::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"

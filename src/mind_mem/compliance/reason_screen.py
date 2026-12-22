@@ -24,6 +24,7 @@ there would leave a journal pending with no end.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -57,6 +58,17 @@ class ScreenedReason(NamedTuple):
 
 def _refused(key: str, message: str, counts: dict[str, int] | None = None) -> ScreenedReason:
     return ScreenedReason("", ReasonRefusal(key, message), dict(counts or {}))
+
+
+def store_policy_folder(store_path: str) -> str:
+    """The folder whose policy screens a reason written into the ledger file *store_path* when no workspace is named.
+
+    ``<ws>/memory/<file>`` belongs to *ws*, and so does a file one folder below a ``mind-mem.json``. The folder above
+    any other file is unrelated to it, so the file's own folder decides and takes the audit entry.
+    """
+    folder = os.path.dirname(os.path.realpath(store_path))
+    above = os.path.dirname(folder)
+    return above if os.path.basename(folder) == "memory" or os.path.isfile(os.path.join(above, "mind-mem.json")) else folder
 
 
 def screen_reason(ws: str, reason: str, *, target: str) -> ScreenedReason:

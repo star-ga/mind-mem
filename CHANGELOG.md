@@ -36,7 +36,9 @@ All notable changes to MIND-Mem are documented in this file.
   policy before any state change. The recovery wrote the reason into the anchor
   record of the new evidence segment as given, and the revert wrote it as the
   `detail` of a promotion-ledger event as given. The recovery takes the policy of
-  its workspace (with no workspace named, the folder that holds `memory/`) and
+  its workspace (with no workspace named, the folder that holds `memory/`; for a
+  store in another folder, the folder above it if that holds a `mind-mem.json`,
+  else its own folder) and
   screens after its read-only checks, before the archive is made. The promotion
   ledger (`model_promotions.json` beside the gate registry, in `~/.mind-mem` by
   default) is no workspace file, so the `mind-mem.json` of the folder that holds
@@ -68,7 +70,8 @@ All notable changes to MIND-Mem are documented in this file.
   (`governance_mode: detect_only`), an encrypted corpus as not encrypted.
   `mind_mem.file_share` now waits, with a bound (5 s for a replace, 1 s for an
   open), at each write and read of the corpus files, the write-id map, the
-  proposal status, the two chain seals and `intel-state.json`; a refusal that
+  proposal status, the two chain seals, `intel-state.json` and the evidence
+  store that a recovery replaces; a refusal that
   does not end is raised as before. Measured on Windows with three readers in a
   loop: 1693 of 1977 writes were refused before, none after. POSIX behaves as
   before (`tests/test_file_share.py`).

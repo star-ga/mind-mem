@@ -26,9 +26,11 @@ from _census_reason_fixtures import AWS, CANARIES, CLEAN, GITHUB, REASON, entrie
 from _reason_screen_fixtures import plant_plugin
 from test_mm_cli_chain_recover import _restart_at_genesis, _seed
 
+from mind_mem import file_share
 from mind_mem.compliance import redaction
 from mind_mem.compliance.reason_screen import DETECTOR_FAILED, REFUSAL_KEYS
 from mind_mem.evidence_objects import EvidenceChain
+from mind_mem.evidence_recovery import recover_chain
 from mind_mem.mm_cli import main
 
 TARGET = "chain_recover.reason"
@@ -181,6 +183,46 @@ def test_the_python_door_takes_the_policy_of_the_store_workspace(ws) -> None:
     _no_value_in(str(refused.value))
     assert {k: v for k, v in snapshot(ws).items() if not k.startswith(".mind-mem-audit")} == before
     assert len(entries(ws, TARGET)) == 1
+
+
+@pytest.mark.parametrize("policy_in", ["exports", "area"])
+def test_a_store_outside_a_memory_folder_takes_the_policy_beside_or_above_it(policy_in, tmp_path) -> None:
+    """The folder above such a store is no workspace unless it holds a policy file: else no policy or audit entry of it."""
+    area = tmp_path / "area"
+    store = str(area / "exports" / "evidence_chain.jsonl")
+    _seed(store, 3)
+    _restart_at_genesis(store)
+    root = str(area if policy_in == "area" else area / "exports")
+    set_policy(root, "redact")
+    recover_chain(store, actor="operator", reason=REASON, confirm=True)
+    _no_value_in(Path(store).read_text(encoding="utf-8"))
+    assert len(entries(root, TARGET)) == 1
+    other = area if policy_in == "exports" else area / "exports"
+    assert not (other / ".mind-mem-audit").exists(), "an audit entry in a folder that holds no policy"
+
+
+def test_a_relative_store_path_takes_the_policy_of_its_workspace(ws, monkeypatch) -> None:
+    set_policy(ws, "redact")
+    monkeypatch.chdir(os.path.join(ws, "memory"))
+    recover_chain("evidence_chain.jsonl", actor="operator", reason=REASON, confirm=True)
+    _no_value_in(_anchor_reason(ws))
+    assert len(entries(ws, TARGET)) == 1
+
+
+def test_the_new_segment_waits_for_a_reader_of_the_store(ws, monkeypatch) -> None:
+    """Windows refuses the replace while a reader has the store open; the recovery waits and lands."""
+    real, refused = os.replace, []
+
+    def replace(src, dst):
+        if os.path.realpath(dst) == os.path.realpath(_store(ws)) and len(refused) < 3:
+            refused.append(dst)
+            raise PermissionError(13, "Access is denied")
+        return real(src, dst)
+
+    monkeypatch.setattr(file_share, "MAY_BE_REFUSED", True)
+    monkeypatch.setattr(os, "replace", replace)
+    recover_chain(_store(ws), actor="operator", reason=CLEAN, confirm=True)
+    assert len(refused) == 3 and _anchor_reason(ws) == CLEAN
 
 
 def test_the_python_door_names_the_policy_refusal_in_its_raises_section() -> None:
