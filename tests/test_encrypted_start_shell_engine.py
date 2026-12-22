@@ -51,7 +51,8 @@ def _run(way: str, ws: str, cwd: str) -> tuple[subprocess.CompletedProcess, list
     """
     argv, extra = WAYS[way](ws)
     env = {**os.environ, **extra, "SHELLOPTS": "xtrace"}
-    proc = subprocess.run(argv, env=env, cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=120)  # noqa: S603
+    # errors="replace": the trace of the bash of macOS (3.2) can cut a character of several bytes in two
+    proc = subprocess.run(argv, env=env, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)  # noqa: S603
     traced = [line for line in proc.stderr.splitlines() if re.match(r"\++ ", line) and not re.match(r"\++ \w+=", line)]
     assert any("mind-mem.json" in line for line in traced), f"no trace of the engine: {proc.stderr[-400:]}"
     return proc, [line for line in traced if ws + "/" in line.replace(ws + "/mind-mem.json", "")]
