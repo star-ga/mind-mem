@@ -220,6 +220,13 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The docs workflow's checks can fail. The trailing white space check piped
+  `grep` into `head`, whose status passed it whatever it found;
+  `scripts/check_markdown_whitespace.py` now fails on a trailing space or tab
+  in `docs/`, apart from a Markdown line break of exactly two spaces
+  (`tests/test_markdown_whitespace.py`). The link check ran advisory for
+  every link: links inside the repository now block, and external links stay
+  advisory in a step that says so, because another site can be down.
 - The benchmark workflow's benchmark step now fails when its run fails. It
   ran `pytest ... 2>/dev/null || echo "No benchmark tests found"`, so a
   failed run, a crash and a missing plugin printed that line and passed with

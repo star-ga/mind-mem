@@ -1,6 +1,9 @@
 {
   "ignorePatterns": [
     {
+      "pattern": "^(?!https?://)"
+    },
+    {
       "pattern": "^https://github.com/star-ga/"
     },
     {
