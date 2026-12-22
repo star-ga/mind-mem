@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 from _f6_sites import TOKEN, build
@@ -80,6 +81,39 @@ def test_the_legacy_engine_refuses_a_failed_start_before_it_reads_or_writes(temp
     assert any(line.startswith("ERROR:") and f"cause: {cause_code(case)}" in line for line in proc.stderr.splitlines()), proc.stderr[-400:]
     assert "TOTAL:" not in proc.stdout and TOKEN not in proc.stdout + proc.stderr
     assert not os.path.exists(os.path.join(ws, "maintenance", "validation-report.txt")) or snapshot(ws) == before
+    assert snapshot(ws) == before
+
+
+def _path_without_the_package(tmp_path, python3: bool) -> str:
+    """A PATH whose ``python3`` runs but cannot import ``mind_mem`` (no site folder, no environment), or that has no ``python3``."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    if python3:
+        shim = tools / "python3"
+        shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" -S -I "$@"\n', encoding="utf-8")
+        shim.chmod(0o755)
+        probe = [str(shim), "-P", "-c", "import json; print('runs'); import mind_mem"]
+        got = subprocess.run(probe, capture_output=True, text=True, encoding="utf-8", timeout=60)  # noqa: S603
+        assert got.stdout == "runs\n" and "ModuleNotFoundError" in got.stderr, "the python3 of this test can import the package"
+        return f"{tools}{os.pathsep}{os.environ['PATH']}"
+    for name in ("bash", "awk", "cat", "dirname", "date", "mkdir", "grep", "sed", "head", "wc", "tr", "sort"):
+        os.symlink(shutil.which(name) or name, tools / name)
+    return str(tools)
+
+
+@needs_bash
+@pytest.mark.parametrize("python3", [True, False], ids=["no-import", "no-python3"])
+@pytest.mark.parametrize("way", sorted(WAYS))
+def test_the_legacy_engine_reads_nothing_when_the_door_cannot_run(template, tmp_path, monkeypatch, way, python3) -> None:
+    ws = copy(template, "unsealed", tmp_path, monkeypatch, "backend:short-passphrase")
+    report = os.path.join(ws, "maintenance", "validation-report.txt")
+    assert not os.path.exists(report), "the template holds a report: this test would not see a new one"
+    monkeypatch.setenv("PATH", _path_without_the_package(tmp_path, python3))
+    before = snapshot(ws)
+    proc, touched = _run(way, ws, str(tmp_path))
+    said = "ERROR: the store door cannot run (ModuleNotFoundError)" if python3 else "ERROR: no python3 for the store door"
+    assert proc.returncode != 0 and any(line.startswith(said) for line in proc.stderr.splitlines()), proc.stderr[-400:]
+    assert touched == [] and proc.stdout == "" and not os.path.exists(report), (touched[:5], proc.stdout[-300:])
     assert snapshot(ws) == before
 
 

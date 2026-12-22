@@ -14,7 +14,7 @@ import ast
 import os
 import sys
 
-from _f6_entries import PROGRAMS, SRC, parser_of, sub_argv, subcommands
+from _f6_entries import PROGRAMS, ROOT_DESTS, SRC, parser_of, sub_argv, subcommands
 from _f6_lists import ANSWERS_WITHOUT_STORE
 
 
@@ -64,6 +64,27 @@ def test_every_leaf_has_an_argv_and_no_list_key_is_a_program_with_subcommands() 
     for key in ANSWERS_WITHOUT_STORE:  # a key is a leaf, never a program that has subcommands
         program = key.split(":", 1)[1].split(" ")[0] if key.startswith("sub:") else None
         assert program is None or f"sub:{program}" not in ANSWERS_WITHOUT_STORE
+
+
+#: Folder arguments that name no workspace: dest -> what the folder is.
+OTHER_FOLDERS = {
+    "out_dir": "the output folder of mm index",
+    "directory": "the drop folder of mm inbox-watch",
+    "sync_dirs": "folder names inside the vault of mm vault scan",
+    "repo": "a code repository of the benchmark",
+    "workdir": "the scratch folder of the benchmark",
+}
+
+
+def test_every_folder_argument_is_a_root_of_the_sweep_or_has_a_reason() -> None:
+    words = {"workspace", "ws", "vault", "repo", "root", "folder", "dir", "dirs", "directory", "workdir"}
+    found = set()
+    for prog, (_kind, _target, way) in PROGRAMS.items():
+        parser = parser_of(way)
+        for sub in [parser, *(s for _p, s in subcommands(prog, parser))]:
+            args = [a for a in sub._actions if not isinstance(a, argparse._SubParsersAction)]
+            found |= {a.dest for a in args if words & set(a.dest.lower().split("_"))}
+    assert found == {*ROOT_DESTS, *OTHER_FOLDERS}
 
 
 def test_control_a_program_left_out_of_the_registry_is_red(monkeypatch) -> None:
