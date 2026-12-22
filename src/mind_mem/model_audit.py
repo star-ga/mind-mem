@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .remote_code import RISK
+
 DANGEROUS_PICKLE_IMPORTS = {
     "os",
     "posix",
@@ -109,11 +111,9 @@ def _config_candidates(root: Path) -> list[Path]:
 def check_remote_code_hooks(root: Path) -> CheckResult:
     """Fail if any config file has auto_map or trust_remote_code=true.
 
-    A config that cannot be read or parsed is *flagged*, not skipped. This
-    check's PASS means "inspected every config, found no hooks"; silently
-    dropping the unreadable ones would let it assert that over zero files,
-    and an unparseable ``config.json`` is exactly what an author would ship
-    to hide an ``auto_map`` from a scanner that a loader still honours.
+    A config that cannot be read or parsed is *flagged*, not skipped. This check's PASS means "inspected every
+    config, found no hooks"; silently dropping the unreadable ones would let it assert that over zero files, and an
+    unparseable ``config.json`` is exactly what an author would ship to hide an ``auto_map`` from a scanner.
     """
     hits: list[str] = []
     candidates = _config_candidates(root)
@@ -129,8 +129,6 @@ def check_remote_code_hooks(root: Path) -> CheckResult:
         if "auto_map" in data:
             hits.append(f"{cfg.name}: auto_map -> {data['auto_map']}")
         if data.get("trust_remote_code") is True:
-            from .remote_code import RISK
-
             hits.append(f"{cfg.name}: trust_remote_code=true: {RISK}")
     return CheckResult(
         name="remote_code_hooks",
