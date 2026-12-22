@@ -108,6 +108,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional
 
+from .file_share import open_text, replace_file
 from .mind_filelock import FileLock
 from .preimage import preimage
 
@@ -926,15 +927,14 @@ def _write_head(workspace: str | Path, head: str) -> None:
     served recall is a cost the serving path should not pay for a record whose
     verifier already reports the inconsistency by name instead of hiding it.
 
-    The temp name carries the pid so a file left behind by a crashed writer is
-    never the one this process is renaming.
+    The temp name carries the pid: a crashed writer's file is never the one renamed.
     """
     final = Path(_head_path(workspace))
     tmp = final.with_name(f"{final.name}.{os.getpid()}.tmp")
     try:
         with open(tmp, "w", encoding="utf-8") as handle:
             handle.write(head + "\n")
-        os.replace(tmp, final)
+        replace_file(tmp, final)
     finally:
         # A failed write leaves no debris to be mistaken for a seal.
         if tmp.exists():
@@ -952,7 +952,7 @@ def _read_head(workspace: str | Path) -> Optional[str]:
     and it fails the comparison like any other wrong value.
     """
     try:
-        with open(_head_path(workspace), encoding="utf-8") as handle:
+        with open_text(_head_path(workspace)) as handle:
             return handle.read().strip()
     except OSError:
         return None

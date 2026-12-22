@@ -4,7 +4,7 @@
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
  },
- "src/mind_mem/encryption.py::_replace_corpus_file::os.replace": {
+ "src/mind_mem/encryption.py::_replace_corpus_file::replace_file": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
@@ -134,7 +134,7 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/hash_chain_v2.py::write_head::os.replace": {
+ "src/mind_mem/hash_chain_v2.py::write_head::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
@@ -204,7 +204,7 @@
   "count": 1,
   "reason": "intelligence reports, state and derived snapshot files"
  },
- "src/mind_mem/intel_scan.py::save_intel_state::os.replace": {
+ "src/mind_mem/intel_scan.py::save_intel_state::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "intelligence reports, state and derived snapshot files"

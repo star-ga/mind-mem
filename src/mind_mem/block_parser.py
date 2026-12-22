@@ -22,6 +22,7 @@ import re
 import sys
 from typing import Any, cast
 
+from .file_share import open_text
 from .observability import get_logger
 
 _log = get_logger("block_parser")
@@ -643,13 +644,12 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     # errors="replace" tolerates non-UTF-8 bytes — on Windows, files written
     # through `open(p, "w")` without encoding= default to the locale codepage
     # (cp1252 on en-US). Production callers should always write UTF-8; the
-    # tolerant read is here so a malformed byte does not shadow the whole
-    # block from the index.
+    # tolerant read is here so a malformed byte does not shadow the whole block from the index.
     # Read the ENTIRE file. A persistent-memory corpus (DECISIONS.md,
     # TASKS.md, ingested haystacks) grows without bound; reading only the
     # first MAX_PARSE_SIZE bytes silently drops every block past the cap
     # — catastrophic, invisible recall loss for any mature workspace.
-    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+    with open_text(filepath, errors="replace") as f:
         content = f.read()
     return _parse_content(content, filepath, strict=strict)
 

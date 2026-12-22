@@ -42,6 +42,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, Optional
 
+from .file_share import open_text, replace_file
 from .preimage import preimage
 from .sqlite_wal import enable_wal
 
@@ -96,8 +97,7 @@ def write_head(db_path: str, head: str) -> None:
     those two the seal on disk is zero-length. A blank seal is not a
     neutral value — :func:`read_head` reports it as an OVERWRITTEN seal,
     which would convict an untouched chain — so the rename is atomic and
-    no reader ever observes a partial one. The temp name carries the pid
-    so a file left by a crashed writer is never the one being renamed.
+    no reader ever observes a partial one. The temp name carries the pid: a crashed writer's file is never renamed.
 
     Durability is NOT claimed: neither the SQLite commit nor this replace
     is fsync-paired with the other, so a power loss can leave the seal one
@@ -109,7 +109,7 @@ def write_head(db_path: str, head: str) -> None:
     try:
         with open(tmp, "w", encoding="utf-8") as handle:
             handle.write(head + "\n")
-        os.replace(tmp, final)
+        replace_file(tmp, final)
     finally:
         if os.path.exists(tmp):
             try:
@@ -176,7 +176,7 @@ def read_head(db_path: str) -> Optional[str]:
     check with it.
     """
     try:
-        with open(head_path(db_path), encoding="utf-8") as handle:
+        with open_text(head_path(db_path)) as handle:
             return handle.read().strip()
     except OSError:
         return None

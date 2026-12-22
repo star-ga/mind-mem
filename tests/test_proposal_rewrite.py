@@ -244,7 +244,7 @@ def _rewrites_a_proposal_file(func: ast.AST) -> bool:
         ]
         on_os = isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name) and call.func.value.id == "os"
         writes = callee == "open" and any(isinstance(m, str) and set(m) & set("wax+") for m in modes)
-        if writes or (on_os and callee in ("replace", "rename")):
+        if writes or callee == "replace_file" or (on_os and callee in ("replace", "rename")):
             return True
     return False
 

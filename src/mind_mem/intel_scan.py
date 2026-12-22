@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from .block_create import verify_text_block
 from .block_parser import parse_file
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
+from .file_share import open_text, replace_file
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
@@ -214,7 +215,7 @@ def load_intel_state(ws):
     defaults = {"governance_mode": "detect_only", "counters": {}}
     if os.path.exists(path):
         try:
-            with open(path, encoding="utf-8") as f:
+            with open_text(path) as f:
                 data = json.load(f)
             if not isinstance(data, dict):
                 print("[WARN] intel-state.json is not a dict, using defaults", file=sys.stderr)
@@ -227,17 +228,14 @@ def load_intel_state(ws):
 
 
 def save_intel_state(ws, state):
-    """Save intel-state.json atomically (write to temp, then rename).
-
-    Uses file locking to prevent concurrent scanner writes.
-    """
+    """Save intel-state.json atomically (write to temp, then rename), under a file lock: one scanner writes at a time."""
     path = f"{ws}/memory/intel-state.json"
     tmp_path = path + ".tmp"
     with FileLock(path):
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2, default=str)
             f.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
 
 
 # ═══════════════════════════════════════════════

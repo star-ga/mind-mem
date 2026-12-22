@@ -47,6 +47,7 @@ from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, BlockStoreError, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .corpus_registry import CORPUS_DIRS
+from .file_share import open_bytes
 from .observability import get_logger
 
 _log = get_logger("block_store_encrypted")
@@ -365,7 +366,7 @@ class EncryptedBlockStore(InnerCreateMixin):
 
         for fpath in self.list_blocks():
             try:
-                with open(fpath, "rb") as fh:
+                with open_bytes(fpath) as fh:
                     if has_magic(fh.read(len(_MAGIC))):
                         return True
             except OSError:
@@ -375,13 +376,12 @@ class EncryptedBlockStore(InnerCreateMixin):
     def _parse_maybe_encrypted(self, fpath: str) -> list[dict[str, Any]]:
         """Parse *fpath*, transparently decrypting on the fly.
 
-        Uses a tempfile only when we detect ciphertext so the happy
-        path (plaintext file) matches the inner store's performance.
+        Uses a tempfile only for ciphertext, so a plaintext file costs what it costs the inner store.
         """
         from .encryption import _MAGIC, has_magic
 
         try:
-            with open(fpath, "rb") as fh:
+            with open_bytes(fpath) as fh:
                 head = fh.read(len(_MAGIC))
         except FileNotFoundError:
             # Raced with a delete between list_blocks and here — the file
@@ -488,7 +488,7 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
                     continue
                 fpath = os.path.join(root, fname)
                 try:
-                    with open(fpath, "rb") as fh:
+                    with open_bytes(fpath) as fh:
                         head = fh.read(len(_MAGIC))
                     # Either record format counts as already-encrypted; a bare
                     # ``_MAGIC`` compare would re-encrypt KMS envelope records.

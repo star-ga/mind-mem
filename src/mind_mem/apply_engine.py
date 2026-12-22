@@ -46,6 +46,7 @@ from .block_store import (
 from .compliance.reason_screen import ReasonRefusal, screen_reason
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
+from .file_share import open_text, replace_file
 from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .module_spawn import module_command
@@ -1764,7 +1765,7 @@ def _load_intel_state(ws):
     """Load intel-state.json."""
     path = os.path.join(ws, "memory/intel-state.json")
     try:
-        with open(path, encoding="utf-8") as f:
+        with open_text(path) as f:
             return json.load(f)
     except (OSError, json.JSONDecodeError):
         return {}
@@ -1773,8 +1774,7 @@ def _load_intel_state(ws):
 def _save_intel_state(ws, state):
     """Save intel-state.json atomically (write to temp, then rename).
 
-    Uses FileLock to prevent race conditions with intel_scan.py's
-    save_intel_state which locks the same file.
+    Uses FileLock to prevent race conditions with intel_scan.py's save_intel_state which locks the same file.
     """
     path = os.path.join(ws, "memory/intel-state.json")
     tmp_path = path + ".tmp"
@@ -1782,7 +1782,7 @@ def _save_intel_state(ws, state):
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2)
             f.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
 
 
 # ═══════════════════════════════════════════════

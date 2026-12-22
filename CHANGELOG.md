@@ -58,6 +58,25 @@ All notable changes to MIND-Mem are documented in this file.
   `revert_weights` refuses with `compliance_detector_failed` and leaves the
   files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
   `tests/test_model_revert_reason_screened.py`).
+- On Windows a write of the store no longer fails because another process reads
+  the file, and a read no longer fails because another process replaces it.
+  Windows refuses `os.replace` while any handle is open on the target
+  (`PermissionError: [WinError 5]`), and refuses an open while the replace
+  holds the file; the corpus readers take no lock, so a delete or a write that
+  held its file lock was refused. A refused read was reported as something
+  else: a chain seal as absent, `memory/intel-state.json` as the defaults
+  (`governance_mode: detect_only`), an encrypted corpus as not encrypted.
+  `mind_mem.file_share` now waits, with a bound (5 s for a replace, 1 s for an
+  open), at each write and read of the corpus files, the write-id map, the
+  proposal status, the two chain seals and `intel-state.json`; a refusal that
+  does not end is raised as before. Measured on Windows with three readers in a
+  loop: 1693 of 1977 writes were refused before, none after. POSIX behaves as
+  before (`tests/test_file_share.py`).
+- On Windows the lock of a process that exited is broken even while another
+  process (a parent, a monitor, a security agent) still holds a handle to it.
+  The stale check read "the pid opens" as "the owner runs", so after a crashed
+  apply every later apply, rollback and `mm wal-replay` of the workspace ended
+  in a lock timeout (`tests/test_filelock_exited_owner.py`).
 - `rollback_proposal` takes the refusal key of the reason screen from a returned
   value (`apply_engine.rollback_outcome` returns the outcome and the key), never
   from the words the engine prints (`tests/test_rollback_refusal_returned.py`).

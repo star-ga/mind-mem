@@ -44,7 +44,7 @@
   "count": 1,
   "reason": "apply receipts, intel state and the live config file"
  },
- "src/mind_mem/apply_engine.py::_save_intel_state::os.replace": {
+ "src/mind_mem/apply_engine.py::_save_intel_state::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "apply receipts, intel state and the live config file"
@@ -209,7 +209,7 @@
   "count": 1,
   "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
  },
- "src/mind_mem/block_store.py::_atomic_write::os.replace": {
+ "src/mind_mem/block_store.py::_atomic_write::replace_file": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
   "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
@@ -354,7 +354,7 @@
   "count": 1,
   "reason": "operator encrypt, decrypt or key rotation of whole files"
  },
- "src/mind_mem/encryption.py::EncryptionManager.rotate_key::os.replace": {
+ "src/mind_mem/encryption.py::EncryptionManager.rotate_key::replace_file": {
   "class": "OPERATOR_REWIND",
   "count": 1,
   "reason": "operator encrypt, decrypt or key rotation of whole files"

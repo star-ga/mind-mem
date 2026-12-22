@@ -53,6 +53,7 @@ import tempfile
 from typing import TYPE_CHECKING
 
 from .apply_restore_record import file_lock
+from .file_share import open_bytes, replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 
@@ -155,7 +156,7 @@ def _replace_corpus_file(path: str, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
     except BaseException:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
@@ -608,7 +609,7 @@ class EncryptionManager:
     def decrypt_file(self, file_path: str) -> bytes:
         """Return the plaintext of the file *file_path* without modifying it."""
         _reject_oversized_file(file_path, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
-        with open(file_path, "rb") as f:
+        with open_bytes(file_path) as f:
             data = f.read()
 
         if not has_magic(data):
@@ -635,7 +636,7 @@ class EncryptionManager:
     def is_encrypted(self, file_path: str) -> bool:
         """Whether the file *file_path* starts with the mind-mem encryption header."""
         try:
-            with open(file_path, "rb") as f:
+            with open_bytes(file_path) as f:
                 header = f.read(len(_MAGIC))
             return has_magic(header)
         except OSError:
@@ -726,11 +727,10 @@ class EncryptionManager:
             # re-run.
             _write_key_material(os.path.join(self._keys_dir, "salt.previous"), self._salt)
 
-            # Phase 3 — atomically swap each file in. os.replace is
-            # atomic on POSIX and Windows.
+            # Phase 3 — atomically swap each file in (atomic on POSIX and Windows).
             for final_path, tmp_path in staged:
                 with FileLock(final_path):
-                    os.replace(tmp_path, final_path)
+                    replace_file(tmp_path, final_path)
 
             # Phase 4 — persist the new salt once every file has been
             # swapped. A crash before this step and the old salt is
