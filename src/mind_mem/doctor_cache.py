@@ -117,6 +117,7 @@ def store_parity(workspace: str, db_path: str, health: dict[str, Any] | None = N
     """The parity fields of the doctor report for a block-store workspace whose store answered with *health*."""
     from .admissibility import admit_corpus
     from .storage import iter_blocks
+    from .storage.refusal import StoreRefused
 
     if health is not None and not health.get("ok"):
         return {"parity": PARITY_SKIPPED, "in_sync": False}
@@ -128,6 +129,8 @@ def store_parity(workspace: str, db_path: str, health: dict[str, Any] | None = N
         every = {b["_id"] for b in rows if b.get("_id")}
         cached = _root_ids(db_path)
         report["cache_rows_without_index_meta"] = rows_without_index_meta(db_path)
+    except StoreRefused:  # a refused start is the answer of the door. Any other store error is a line of the report.
+        raise
     except Exception as exc:  # the store or the cache cannot be read: say so, not in sync
         report["parity_error"] = f"{type(exc).__name__}: {redact_dsn(str(exc), workspace)}"
         report["in_sync"] = False
@@ -147,6 +150,7 @@ def store_parity(workspace: str, db_path: str, health: dict[str, Any] | None = N
 def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) -> tuple[bool, dict[str, Any]]:
     """Rebuild the cache with the index builder from a store that answered with *health*; return (ok, the action entry)."""
     from .sqlite_index import build_index
+    from .storage.refusal import StoreRefused
 
     if health is not None and not health.get("ok"):
         return False, {"skipped": REBUILD_SKIPPED, "error": health.get("error")}
@@ -155,6 +159,8 @@ def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) 
         with without_schema_step():
             summary = build_index(workspace, incremental=False)
         after = _root_ids(db_path)
+    except StoreRefused:
+        raise
     except Exception as exc:  # loud: the caller exits non-zero with this entry
         return False, {"error_class": type(exc).__name__, "error": redact_dsn(str(exc), workspace)}
     return True, {

@@ -27,8 +27,11 @@ import pytest
 from _doctor_store import db_path, doctor, row, store_ws
 from test_doctor_rebuild_cache import _plant_old_writer_row
 
+from mind_mem import mm_cli
+from mind_mem.block_store import BlockStoreError
 from mind_mem.doctor_cache import rows_without_index_meta
 from mind_mem.sqlite_index import _init_schema, query_index
+from mind_mem.storage.refusal import StoreRefused
 
 A_ID = "D-20260101-001"  # admitted
 B_ID = "IMP-20260101-001"  # withheld
@@ -331,6 +334,32 @@ def test_a_failed_parity_read_gets_no_driver_hint(
     store.fail = RuntimeError("server is down")
     rc, report, _out = doctor(monkeypatch, capsys)
     assert (rc, report["parity_error"], "install_hint" in report) == (1, "RuntimeError: server is down", False), report
+
+
+@pytest.mark.parametrize("flags", [(), ("--rebuild-cache",)], ids=["read-only", "rebuild"])
+def test_a_refused_start_is_the_answer_of_the_door_and_a_store_error_is_a_report_line(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], flags: tuple[str, ...]
+) -> None:
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")], dsn=MARKED_DSN)
+    store.fail = BlockStoreError(f"get_all failed: connection to {MARKED_DSN} failed")
+    rc, report, out = doctor(monkeypatch, capsys, *flags)  # control: every store error is a BlockStoreError too
+    assert (rc, report["parity_error"]) == (1, "BlockStoreError: get_all failed: connection to <dsn> failed"), report
+    assert "PASSWORDMARKER" not in out
+    store.fail, get_all = None, store.get_all
+    refusals = [StoreRefused("the store cannot start", cause="salt_damaged", workspace=ws)]  # one: the next read would succeed
+
+    def refused_once(**kw: Any) -> list[dict[str, Any]]:
+        if refusals:
+            raise refusals.pop()
+        return get_all(**kw)
+
+    monkeypatch.setattr(store, "get_all", refused_once)
+    monkeypatch.setattr("sys.argv", ["mm", "doctor", *flags])
+    with pytest.raises(SystemExit) as stopped:
+        mm_cli.main()
+    captured = capsys.readouterr()
+    assert (stopped.value.code, captured.out) == (1, "")
+    assert captured.err.splitlines()[-1].startswith("ERROR: the store cannot start (cause: salt_damaged;"), captured.err
 
 
 def test_a_store_with_no_ping_is_read_with_no_guard(
