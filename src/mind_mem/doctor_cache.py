@@ -31,7 +31,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from .operator_text import redact_dsn, shell_quote
+from .operator_text import index_build_hint, redact_dsn
 
 REBUILD_ADVICE = "run `mm doctor --rebuild-cache` to rebuild the recall cache from the block store"
 
@@ -51,7 +51,7 @@ def index_build_command(workspace: str) -> str:
     """
     if is_store_workspace(workspace):
         return "mm doctor --rebuild-cache"
-    return f"python3 -m mind_mem.sqlite_index build --full --workspace {shell_quote(workspace)}"
+    return index_build_hint(workspace)
 
 
 def _read_cache(db_path: str, query: str, *, needs: tuple[str, ...]) -> list[tuple[Any, ...]] | None:

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import os
 
-from .operator_text import shell_quote
+from .operator_text import index_build_hint, shell_quote
 
 __all__ = [
     "resolve_workspace",
@@ -199,7 +199,7 @@ def empty_workspace_warning(health: WorkspaceHealth) -> str:
         reason = f"{health.backend} store is empty/unbuilt (0 blocks)"
     # --rebuild-cache acts on a block-store workspace only; the index builder's own command rebuilds a Markdown one.
     if health.backend in _MARKDOWN_BACKENDS:
-        rebuild = f"python3 -m mind_mem.sqlite_index build --full -w {shell_quote(health.workspace)}"
+        rebuild = index_build_hint(health.workspace)
     else:
         rebuild = "mm doctor --rebuild-cache"
     return (

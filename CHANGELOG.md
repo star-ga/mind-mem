@@ -596,8 +596,9 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
   action, the hints for an empty index (`mm doctor`, the hybrid BM25 warning, the recall
   warning for an empty workspace) now name
-  `python3 -m mind_mem.sqlite_index build --full -w <workspace>`, with the path quoted for
-  the shell. The rebuild also works when a crashed writer left a hot rollback journal on
+  `<python> -P -m mind_mem.sqlite_index build --full --workspace <workspace>`, with the path
+  quoted for the shell: the interpreter in use, and `-P`, so a `mind_mem/` in the folder
+  where the command is pasted is not imported. The rebuild also works when a crashed writer left a hot rollback journal on
   `recall.db` (the cache is opened for writing, so SQLite rolls the journal back), and a
   `#` or `%` in the workspace path no longer makes the doctor read another file. A store
   whose every row is withheld is healthy after a good rebuild: the empty full-text check

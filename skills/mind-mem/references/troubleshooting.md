@@ -17,7 +17,7 @@ instead of being skipped, and `--json` for a machine-readable report.
 from the store with the index builder (blocks that admission withholds are
 not written; a cache row with no admitted store row goes; a failed rebuild
 exits non-zero and keeps the cache it had; no action on a Markdown workspace,
-where `python3 -m mind_mem.sqlite_index build --full -w <workspace>` rebuilds it);
+where `python3 -P -m mind_mem.sqlite_index build --full -w <workspace>` rebuilds it);
 `--migrate-recall-log` adds the newer `retrieval_log` columns to an old
 SQLite index. On a plain Markdown workspace, `"parity": "not applicable"`
 is the normal answer.

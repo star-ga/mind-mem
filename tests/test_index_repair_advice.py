@@ -12,6 +12,8 @@ import os
 import re
 import shlex
 import sqlite3
+import subprocess
+import sys
 import types
 from typing import Any
 
@@ -21,6 +23,8 @@ from _status_forms import new_workspace
 from mind_mem import hybrid_recall, operator_text, sqlite_index
 from mind_mem._recall_workspace import WorkspaceHealth, empty_workspace_warning
 from mind_mem.doctor_cache import index_build_command
+from mind_mem.module_spawn import child_env
+from mind_mem.operator_text import index_build_hint
 from mind_mem.sqlite_index import _db_path, build_index
 
 CORPUS = "[D-20260101-001]\nStatus: active\nStatement: zebras note\n\n[D-20260101-002]\nStatus: active\nStatement: otters note\n\n"
@@ -48,12 +52,17 @@ def _emptied_markdown_index(root: Any) -> str:
     return ws
 
 
+def _argv(command: str) -> list[str]:
+    """*command* as the shell of this platform splits it (a backslash is a plain character on Windows)."""
+    return shlex.split(command) if os.name != "nt" else [arg.strip('"') for arg in shlex.split(command, posix=False)]
+
+
 def _run_named_command(advice: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """Run the command the advice names between backticks; it must be the index builder."""
-    argv = shlex.split(re.findall(r"`([^`]+)`", advice)[-1])
-    assert argv[:4] == ["python3", "-m", "mind_mem.sqlite_index", "build"], advice
+    argv = _argv(re.findall(r"`([^`]+)`", advice)[-1])
+    assert argv[:5] == [sys.executable, "-P", "-m", "mind_mem.sqlite_index", "build"], advice
     assert "--rebuild-cache" not in advice, advice
-    monkeypatch.setattr("sys.argv", ["sqlite_index", *argv[3:]])
+    monkeypatch.setattr("sys.argv", ["sqlite_index", *argv[4:]])
     sqlite_index.main()
 
 
@@ -93,7 +102,7 @@ def test_the_hybrid_degrade_advice_fills_the_index(tmp_path: Any, monkeypatch: p
 
 
 @pytest.mark.parametrize(
-    ("backend", "named"), [("markdown", "python3 -m mind_mem.sqlite_index build --full -w "), ("postgres", "mm doctor --rebuild-cache")]
+    ("backend", "named"), [("markdown", index_build_hint(os.path.join(os.sep, "tmp", "ws"))), ("postgres", "mm doctor --rebuild-cache")]
 )
 def test_the_empty_workspace_hint_names_the_command_of_its_backend(backend: str, named: str) -> None:
     hint = empty_workspace_warning(WorkspaceHealth(os.path.join(os.sep, "tmp", "ws"), backend, configured=True, blocks=0))
@@ -104,7 +113,7 @@ def test_the_empty_workspace_hint_names_the_command_of_its_backend(backend: str,
 def test_the_empty_workspace_hint_commands_work_with_a_space_in_the_path(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = _emptied_markdown_index(tmp_path / "w s")
     hint = empty_workspace_warning(WorkspaceHealth(ws, "markdown", configured=True, blocks=0))
-    assert shlex.split(re.findall(r"`([^`]+)`", hint)[0]) == ["mind-mem-init", ws], hint
+    assert _argv(re.findall(r"`([^`]+)`", hint)[0]) == ["mind-mem-init", ws], hint
     _run_named_command(hint, monkeypatch)
     assert _fts_rows(ws) >= 2
 
@@ -118,8 +127,9 @@ def test_each_hint_quotes_the_path_for_the_running_platform(
     monkeypatch.setattr(operator_text, "os", types.SimpleNamespace(name=platform))
     want = quoted.format(ws=ws)
     hint = empty_workspace_warning(WorkspaceHealth(ws, "markdown", configured=True, blocks=0))
-    assert re.findall(r"`([^`]+)`", hint) == [f"mind-mem-init {want}", f"python3 -m mind_mem.sqlite_index build --full -w {want}"], hint
-    assert index_build_command(ws) == f"python3 -m mind_mem.sqlite_index build --full --workspace {want}"
+    build = f"{operator_text.shell_quote(sys.executable)} -P -m mind_mem.sqlite_index build --full --workspace {want}"
+    assert re.findall(r"`([^`]+)`", hint) == [f"mind-mem-init {want}", build], hint
+    assert index_build_command(ws) == build
     logged: list[dict[str, Any]] = []
 
     class _Log:
@@ -128,4 +138,21 @@ def test_each_hint_quotes_the_path_for_the_running_platform(
 
     monkeypatch.setattr(hybrid_recall, "_log", _Log())
     hybrid_recall.HybridBackend(config={"vector_enabled": False}).search("zebras", ws, limit=5)
-    assert any(e.get("advice", "").endswith(f"build --full -w {want}`") for e in logged), logged
+    assert any(e.get("advice", "").endswith(f"`{build}`") for e in logged), logged
+
+
+def test_the_hint_pasted_in_a_folder_with_a_mind_mem_package_runs_the_installed_one(tmp_path: Any) -> None:
+    """The hint goes through the real shell of this platform; the ``mind_mem/`` of the working folder is not imported."""
+    ws = _emptied_markdown_index(tmp_path / "w s")
+    planted = tmp_path / "cwd" / "mind_mem"
+    planted.mkdir(parents=True)
+    (planted / "__init__.py").write_text("raise SystemExit('the planted package ran')\n", encoding="utf-8")
+    hint = index_build_command(ws)
+
+    def paste(command: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(command, shell=True, cwd=planted.parent, env=child_env(), capture_output=True, text=True, timeout=120)
+
+    assert "the planted package ran" in paste(hint.replace(" -P ", " ")).stderr  # control: with no -P it runs
+    done = paste(hint)
+    assert (done.returncode, "planted" in done.stderr) == (0, False), done.stderr
+    assert _fts_rows(ws) >= 2

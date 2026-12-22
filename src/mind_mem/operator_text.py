@@ -19,7 +19,8 @@ that holds a space, a slash or an ``@``) the longer span is masked.
 
 :func:`shell_quote` quotes an argument of a repair command for the shell of
 the running platform: POSIX quoting, or the quoting of
-``subprocess.list2cmdline`` on Windows.
+``subprocess.list2cmdline`` on Windows. :func:`index_build_hint` is the
+command line that rebuilds a recall index.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ import shlex
 import subprocess  # nosec B404 — only list2cmdline (quoting of one string); no process is started
 from collections.abc import Iterator
 from urllib.parse import unquote
+
+from .module_spawn import module_command
 
 MASK = "***"
 KNOWN_DSN = "<dsn>"
@@ -97,3 +100,14 @@ def redact_dsn(text: str, workspace: str | None = None) -> str:
 def shell_quote(arg: str) -> str:
     """*arg* quoted for the shell of the running platform (``cmd.exe`` on Windows, POSIX otherwise)."""
     return subprocess.list2cmdline([arg]) if os.name == "nt" else shlex.quote(arg)
+
+
+def index_build_hint(workspace: str) -> str:
+    """The command line that rebuilds the recall index of *workspace*, to paste in any folder.
+
+    It is the argv of ``module_command``: the interpreter in use (``python3``
+    on PATH can be one with no mind-mem), and ``-P``, so a ``mind_mem/`` in
+    the folder where it is pasted is not imported.
+    """
+    argv = module_command("mind_mem.sqlite_index", "build", "--full", "--workspace", workspace).argv
+    return " ".join(shell_quote(arg) for arg in argv)
