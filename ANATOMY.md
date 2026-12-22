@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2033 | **Est. tokens:** ~5,714,932
-**Generated:** 2026-12-22 13:10 UTC
+**Files:** 2033 | **Est. tokens:** ~5,715,024
+**Generated:** 2026-12-22 13:41 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,005 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 312 | ~1,224,107 |
+| `src/mind_mem/` | 312 | ~1,224,104 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,200 |
@@ -93,9 +93,9 @@
 | `src/mind_mem/storage/` | 2 | ~11,731 |
 | `src/mind_mem/templates/` | 19 | ~1,041 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
-| `src/mind_mem/v4/` | 24 | ~96,740 |
+| `src/mind_mem/v4/` | 24 | ~96,745 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 970 | ~2,685,916 |
+| `tests/` | 970 | ~2,686,006 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -817,7 +817,7 @@
 - `approval_identity.py` (~3944 tok, huge) — Separation of duties: the approver is not the proposer.
 - `audit_chain.py` (~6665 tok, huge) — mind-mem field-level audit sidecar — tamper-evident append-only ledger.
 - `audit_context.py` (~4198 tok, huge) — Request-scoped audit attribution for mind-mem's network transports.
-- `audit_pinned.py` (~3194 tok, huge) — Pinned-model audit pipeline — release-CI gate for ``mind-mem.json``.
+- `audit_pinned.py` (~3198 tok, huge) — Pinned-model audit pipeline — release-CI gate for ``mind-mem.json``.
 - `auto_resolver.py` (~3194 tok, huge) — mind-mem Automatic Contradiction Resolution Suggestions.
 - `axis_recall.py` (~5249 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `backup_restore.py` (~5228 tok, huge) — mind-mem Backup & Restore CLI. Zero external deps.
@@ -939,7 +939,7 @@
 - `fact_slots.py` (~19820 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_fault_points.py` (~452 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `feature_gate.py` (~2240 tok, huge) — Shared config-resolver for retrieval features (architect audit item #6).
-- `federation_connect.py` (~3559 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `federation_connect.py` (~3552 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `field_audit.py` (~3103 tok, huge) — mind-mem Per-Field Mutation Audit — tracks individual field changes.
 - `file_share.py` (~687 tok, large) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `frame_fields.py` (~2143 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1272,7 +1272,7 @@
 - `self_editing.py` (~3725 tok, huge) — v4 self-editing on recall (Group A — MemGPT pattern).
 - `surprise_retrieval.py` (~2619 tok, huge) — v4 surprise-weighted retrieval term (Group A: cognition / model layer).
 - `tls_floor.py` (~4385 tok, huge) — TLS 1.3 floor and certificate pinning for mind-mem's own network surfaces.
-- `vocabulary.py` (~2960 tok, huge) — v4 vocabulary-bound fields — per-workspace controlled vocabularies.
+- `vocabulary.py` (~2965 tok, huge) — v4 vocabulary-bound fields — per-workspace controlled vocabularies.
 ### `src/mind_mem/`
 
 - `validate_py.py` (~5751 tok, huge) — Mind Mem Integrity Validator — canonical engine.
@@ -1548,7 +1548,7 @@
 - `test_concurrency_stress.py` (~4169 tok, huge) — Concurrency and performance stress tests for recall engine.
 - `test_concurrent_integration.py` (~10951 tok, huge) — Integration tests for concurrent access and partial failure in mind-mem.
 - `test_config_keys_have_readers.py` (~5175 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_config_read_door.py` (~2312 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_config_read_door.py` (~2402 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_configured_backend_degraded_public.py` (~1585 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_conflict_resolver_hash_mapping.py` (~320 tok, medium) — Audit trail must print the WINNER's hash next to Winner, not block_a's.
 - `test_conflict_resolver_id_counter.py` (~744 tok, large) — Proposal ids must never be re-minted over ids already in the file.

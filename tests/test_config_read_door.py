@@ -26,6 +26,7 @@ from mind_mem import (
     alerting,
     anchoring,
     apply_engine,
+    audit_pinned,
     baseline_snapshot,
     boundary_witness,
     closed_slots,
@@ -36,6 +37,7 @@ from mind_mem import (
     cron_runner,
     daemon,
     event_fanout,
+    federation_connect,
     governance_gate,
     ingestion_pipeline,
     init_workspace,
@@ -57,7 +59,7 @@ from mind_mem import (
 from mind_mem.mcp.infra import config as mcp_config
 from mind_mem.mcp.tools import consolidation
 from mind_mem.skill_opt import config as skill_config
-from mind_mem.v4 import feature_flags, health
+from mind_mem.v4 import feature_flags, health, vocabulary
 
 CONFIG: dict[str, Any] = {
     "schema_version": "2.0.0",
@@ -82,6 +84,7 @@ def _path(ws: str) -> str:
 
 READERS: dict[str, Callable[[str], Any]] = {
     "alerting": alerting._load_alerts_config,
+    "audit_pinned": lambda ws: audit_pinned.load_pinned_models(_path(ws)),
     "anchoring": anchoring.configured_backend,
     "apply_engine": apply_engine.check_backlog_limit,
     "baseline_snapshot": baseline_snapshot._config_fingerprint,
@@ -95,6 +98,7 @@ READERS: dict[str, Callable[[str], Any]] = {
     "cron_runner.error": cron_runner.config_read_error,
     "daemon": daemon.load_daemon_config,
     "event_fanout": event_fanout._read_enabled_config,
+    "federation_connect": lambda ws: federation_connect._read_config(_path(ws)),
     "governance_gate": lambda ws: governance_gate.read_governance_mode(_path(ws)),
     "ingestion_pipeline.ambient": lambda _ws: ingestion_pipeline._ambient_flag_enabled(),
     "ingestion_pipeline": ingestion_pipeline.flag_enabled,
@@ -120,6 +124,7 @@ READERS: dict[str, Callable[[str], Any]] = {
     "v4.flags": lambda _ws: feature_flags.is_enabled("redaction"),
     "v4.flags.workspace": lambda ws: feature_flags.is_enabled_for_workspace(ws, "redaction"),
     "v4.flags.section": lambda ws: feature_flags.flag_config_for_workspace(ws, "redaction"),
+    "v4.vocabulary": lambda ws: vocabulary._read_json(Path(_path(ws)), strict=True),
     "v4.health": lambda ws: health._probe_feature_flags(Path(ws)),
     "world_staleness": world_staleness_config._read_flag_block,
 }
@@ -177,7 +182,7 @@ def plain_reads(source: str) -> set[str]:
     for function in ast.walk(ast.parse(source)):
         if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        known: set[str] = set()
+        known = {arg.arg for arg in function.args.args if arg.arg == "config_path"}
         for _round in range(3):  # a name made from a name
             for node in ast.walk(function):
                 if (
@@ -186,7 +191,7 @@ def plain_reads(source: str) -> set[str]:
                     and _names_config(node.value, known)
                 ):
                     path_call = getattr(getattr(node.value, "func", None), "attr", getattr(getattr(node.value, "func", None), "id", "join"))
-                    if path_call in ("join", "Path", "abspath", "realpath", "_config_path", "str"):
+                    if path_call in ("join", "Path", "abspath", "realpath", "expanduser", "_config_path", "str"):
                         known |= {target.id for target in node.targets if isinstance(target, ast.Name)}
         if any(isinstance(node, ast.Call) and _is_plain_read(node, known) for node in ast.walk(function)):
             found.add(function.name)

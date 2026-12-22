@@ -58,6 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..file_share import read_text
 from ..observability import get_logger
 from .feature_flags import require_enabled, require_enabled_for_workspace
 
@@ -207,7 +208,7 @@ def _read_json(path: Path, *, strict: bool) -> Any:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         if strict:
             raise VocabularyConfigError(f"could not read {path.name}: {exc}") from exc

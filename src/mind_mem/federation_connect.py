@@ -42,7 +42,7 @@ import tempfile
 from typing import Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
-from .file_share import replace_file
+from .file_share import read_text, replace_file
 
 __all__ = [
     "POSTGRES_SCHEMES",
@@ -222,8 +222,7 @@ def _read_config(path: str) -> dict[str, Any]:
     if not os.path.isfile(path):
         return {}
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         raise ConnectError(f"{path} exists but cannot be read as JSON ({exc}); refusing to overwrite it") from exc
     if not isinstance(data, dict):
