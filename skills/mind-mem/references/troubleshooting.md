@@ -12,9 +12,9 @@ mind-mem-verify "$MIND_MEM_WORKSPACE"      # ledgers, chains and spec binding
 `OK` or a failure summary. Add `--strict` in CI so a missing ledger fails
 instead of being skipped, and `--json` for a machine-readable report.
 
-`mm doctor` repairs nothing unless you pass a repair flag. It sends only
-`SELECT` statements to Postgres (it never creates or migrates a schema), and
-it changes no row of the SQLite cache. SQLite itself can still roll back the
+`mm doctor` repairs nothing unless you pass a repair flag. It sends no DDL and
+no write to Postgres (it never creates or migrates a schema there), and it
+changes no row of the SQLite cache. SQLite itself can still roll back the
 journal that a crashed writer left, or fold its `-wal` file into the database.
 When the store ping is not ok (`block_store_health`), nothing else is sent:
 `parity` starts with `skipped`, `in_sync` is false and the exit code is 1.

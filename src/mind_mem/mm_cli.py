@@ -3155,9 +3155,9 @@ def _cmd_config_set(args: argparse.Namespace) -> int:
 def _cmd_doctor(args: argparse.Namespace) -> int:
     """Diagnose + repair common workspace drifts.
 
-    `mm doctor` (no flag) → reports drift and repairs none of it: only
-    SELECT statements go to Postgres (no schema step), and no row of the
-    cache changes. Add a flag to actually repair.
+    `mm doctor` (no flag) → reports drift and repairs none of it: no DDL
+    and no write go to Postgres (no schema step), and no row of the cache
+    changes. Add a flag to actually repair.
 
     --rebuild-cache: on a block-store (Postgres) workspace, rebuild the
     SQLite recall cache from the store with the index builder reindex runs.

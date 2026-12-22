@@ -595,8 +595,8 @@ All notable changes to MIND-Mem are documented in this file.
   compares the cache with the blocks admission admits (not the `active` column), reports the
   count of withheld store rows, and counts cache rows that have no `index_meta` row: those
   come from the old copy and can hold a withheld block. With and without the flag,
-  `mm doctor` sends only `SELECT` statements to Postgres: its reads do not run the schema
-  step of the store. When the store ping is not ok, for example because the DSN names a
+  `mm doctor` sends no DDL and no write to Postgres: its reads do not run the schema step of
+  the store. When the store ping is not ok, for example because the DSN names a
   database with no `blocks` table, nothing else is sent: the parity is reported as skipped,
   and `--rebuild-cache` does not start, exits non-zero and keeps the cache it had.
   **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the

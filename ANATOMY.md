@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2015 | **Est. tokens:** ~5,686,838
-**Generated:** 2026-12-22 05:50 UTC
+**Files:** 2015 | **Est. tokens:** ~5,686,844
+**Generated:** 2026-12-22 05:53 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,227 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 314 | ~1,227,375 |
+| `src/mind_mem/` | 314 | ~1,227,381 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -1144,7 +1144,7 @@
 - `rollback_finish.py` (~1450 tok, large) — # Copyright 2026 STARGA, Inc.
 - `rollback_rows.py` (~3007 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
-- `schema_step.py` (~295 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `schema_step.py` (~301 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `schema_version.py` (~2523 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
