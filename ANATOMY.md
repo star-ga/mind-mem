@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2124 | **Est. tokens:** ~5,810,644
-**Generated:** 2026-12-22 14:35 UTC
+**Files:** 2125 | **Est. tokens:** ~5,813,182
+**Generated:** 2026-12-22 14:58 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1062 | ~2,774,330 |
+| `tests/` | 1063 | ~2,776,868 |
 | `tests/fixtures/` | 9 | ~19,800 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1647,6 +1647,7 @@
 - `test_entity_prefetch.py` (~1674 tok, huge) — v3.3.0 Tier 3 #8 — entity-graph prefetch.
 - `test_enums.py` (~534 tok, large) — Tests for centralised enums (mind_mem.enums)."""
 - `test_erase_absence_is_proven.py` (~755 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_advice_parts.py` (~2538 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_already_tombstoned.py` (~986 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_class_and_bounds.py` (~2948 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_closure_filters.py` (~2187 tok, huge) — # Copyright 2026 STARGA, Inc.
