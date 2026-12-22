@@ -1,0 +1,94 @@
+# Copyright 2026 STARGA, Inc.
+"""The two doors that print one connection string: ``mm migrate-store --dry-run`` and ``mind-mem-connect --dry-run``.
+
+Each one holds a DSN with no text around it, so it reads the DSN to its end:
+a raw space does not end a URL password, and a query value ends at the next
+parameter. Each case runs both commands. No database is reached.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from _status_forms import new_workspace
+
+from mind_mem import federation_connect, mm_cli
+
+MARK = "MARKZ"
+NAMES = ["host=db.invalid", "port=15", "user=usr", "dbname=dbn"]
+
+
+def _query(place: int, secret: str) -> str:
+    return "postgresql:///data?" + "&".join([*NAMES[:place], f"password={secret}", *NAMES[place:]])
+
+
+# (id, the DSN, what each door prints)
+FORMS = [
+    ("sqlalchemy", f"postgresql+psycopg://u:{MARK}@h:1/d", "postgresql+psycopg://u:***@h:1/d"),
+    ("asyncpg", f"postgresql+asyncpg://u:{MARK}@h:1/d", "postgresql+asyncpg://u:***@h:1/d"),
+    ("redis-sentinel", f"redis+sentinel://:{MARK}@h:1/0", "redis+sentinel://:***@h:1/0"),
+    ("mysql", f"mysql://u:{MARK}@h/d", "mysql://u:***@h/d"),
+    ("https", f"https://u:{MARK}@h/d", "https://u:***@h/d"),
+    ("unknown-scheme", f"x-9.y+z://u:{MARK}@h/d", "x-9.y+z://u:***@h/d"),
+    ("space-and-slash", f"postgres://u:a b/{MARK}@h/d", "postgres://u:***@h/d"),
+    ("slash-and-space", f"postgres://u:a/b {MARK}@h/d", "postgres://u:***@h/d"),
+    ("space-in-the-user-name", f"postgres://u v:a/{MARK}@h/d", "postgres://u v:***@h/d"),
+    ("space-and-slash-with-a-query", f"postgres://u:a b/{MARK}@h/d?user=x", "postgres://u:***@h/d?user=x"),
+    *[(f"password-at-{place}", _query(place, MARK), _query(place, "***")) for place in range(5)],
+    ("two-secrets", f"postgres://h/d?password={MARK}&sslpassword={MARK}&user=u", "postgres://h/d?password=***&sslpassword=***&user=u"),
+    ("encoded-next-name", f"postgres://h/d?password={MARK}&us%65r=u", "postgres://h/d?password=***&us%65r=u"),
+    ("question-mark", f"postgres://h/d?password=a?{MARK}&user=u", "postgres://h/d?password=***&user=u"),
+    ("question-mark-and-name", f"postgres://h/d?password=a?user={MARK}&user=u", "postgres://h/d?password=***&user=u"),
+    # A raw "&" in a password: libpq refuses the DSN. What follows is no parameter, so it is a part of the value.
+    ("raw-ampersand", f"postgres://h/d?password=a&{MARK}", "postgres://h/d?password=***"),
+    ("raw-ampersand-then-name", f"postgres://h/d?password=a&{MARK}&user=u", "postgres://h/d?password=***&user=u"),
+    ("raw-ampersand-and-equals", f"postgres://h/d?password=a&{MARK}%5a=b", "postgres://h/d?password=***"),
+    ("raw-ampersand-and-secret", f"postgres://h/d?password=a&PassWord={MARK}&user=u", "postgres://h/d?password=***&user=u"),
+    # A key after a space is not inside the URL.
+    ("key-after-the-url", f"postgres://u@h/d password={MARK}", "postgres://u@h/d password=***"),
+    ("key-after-a-query", f"postgres://u@h/d?a=b password='x {MARK}'", "postgres://u@h/d?a=b password=***"),
+    ("space-before-a-query-key", f"postgres://h/d?a=b& password ={MARK}&user=u", "postgres://h/d?a=b& password =***&user=u"),
+    ("keyword-form", f"host=h password='a {MARK}' user=u", "host=h password=*** user=u"),
+    ("no-secret", "postgres://u@h/d?application_name=a@b", "postgres://u@h/d?application_name=a@b"),
+]
+
+
+def _receipt(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dsn: str) -> tuple[str, str]:
+    monkeypatch.setattr("sys.argv", ["mm", "migrate-store", "--from", "markdown", "--to", "postgres", "--dsn", dsn, "--dry-run"])
+    assert mm_cli.main() == 0
+    return _printed(capsys)
+
+
+def _summary(capsys: pytest.CaptureFixture[str], ws: str, dsn: str) -> tuple[str, str]:
+    """The DSN stands in the config that the command reads, so a scheme that the command refuses to write is shown too."""
+    with open(f"{ws}/mind-mem.json", "w", encoding="utf-8") as handle:
+        json.dump({"block_store": {"backend": "postgres", "dsn": dsn}}, handle)
+    assert federation_connect.main(["--workspace", ws, "--redis-url", "redis://h.invalid/0", "--dry-run"]) == 0
+    return _printed(capsys)
+
+
+def _printed(capsys: pytest.CaptureFixture[str]) -> tuple[str, str]:
+    captured = capsys.readouterr()
+    return json.loads(captured.out[: captured.out.rindex("}") + 1])["dsn"], captured.out + captured.err
+
+
+@pytest.mark.parametrize(("dsn", "expected"), [f[1:] for f in FORMS], ids=[f[0] for f in FORMS])
+def test_both_doors_print_the_dsn_with_only_the_secret_masked(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dsn: str, expected: str
+) -> None:
+    ws = new_workspace(tmp_path / "ws", {})
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.delenv("MIND_MEM_DSN", raising=False)
+    capsys.readouterr()
+    for shown, out in (_receipt(monkeypatch, capsys, dsn), _summary(capsys, ws, dsn)):
+        assert (shown, MARK in out) == (expected, False)
+
+
+@pytest.mark.parametrize("dsn", [f"postgresql://u:{MARK}@[h/d", f"postgresql://?password={MARK}"], ids=["open-bracket", "no-host"])
+def test_a_configured_url_that_cannot_be_parsed_is_withheld_whole(tmp_path: Any, capsys: pytest.CaptureFixture[str], dsn: str) -> None:
+    ws = new_workspace(tmp_path / "ws", {})
+    capsys.readouterr()
+    shown, out = _summary(capsys, ws, dsn)
+    assert (shown, MARK in out) == ("<unparseable url>", False)

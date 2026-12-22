@@ -20,7 +20,7 @@ pytest.importorskip("psycopg")
 pytest.importorskip("psycopg_pool")
 
 from _doctor_store import db_path, doctor  # noqa: E402
-from _pg_recorder import Recorder, configure, pg_row, record  # noqa: E402
+from _pg_recorder import Recorder, configure, is_write, pg_row, record  # noqa: E402
 from _status_forms import new_workspace  # noqa: E402
 
 from mind_mem.schema_step import schema_step_is_off, without_schema_step  # noqa: E402
@@ -30,8 +30,6 @@ from mind_mem.storage import get_block_store, iter_active_blocks  # noqa: E402
 A_ID = "D-20260101-001"
 B_ID = "IMP-20260101-001"
 ROWS = [pg_row(A_ID, "zebras note"), pg_row(B_ID, "owls payload", "quarantined")]
-SELECT_ROWS = 'SELECT id, file_path, content, metadata, created_at, updated_at, active FROM "mind_mem".blocks ORDER BY id'
-PING = ["SELECT 1", 'SELECT count(*) FROM "mind_mem"."blocks"']
 BOTH = pytest.mark.parametrize("flags", [(), ("--rebuild-cache",)], ids=["read-only", "rebuild"])
 
 
@@ -56,6 +54,38 @@ def _action(report: dict[str, Any]) -> dict[str, Any]:
     return next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
 
 
+READS = [
+    "SELECT 1",
+    'SELECT b.id AS n FROM "s".blocks AS b ORDER BY b.id',
+    'SELECT id, updated_at, "update" FROM "delete".blocks WHERE note = \'INSERT INTO x; DROP y\'',
+    "SHOW search_path",
+    "SET LOCAL statement_timeout = 5",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+]
+WRITES = [
+    "INSERT INTO s.blocks (id) VALUES ('x')",
+    "CREATE TABLE s.t (id int)",
+    "SELECT id FROM s.blocks FOR UPDATE",
+    "SELECT id FROM s.blocks FOR NO KEY UPDATE SKIP LOCKED",
+    "SELECT id FROM s.blocks FOR KEY SHARE",
+    "WITH gone AS (DELETE FROM s.blocks RETURNING id) SELECT id FROM gone",
+    "SELECT id INTO s.copy FROM s.blocks",
+    "SELECT 1; DROP TABLE s.blocks",
+    "SELECT nextval('s.q')",
+    "SELECT set_config('search_path', 's', false)",
+    "SELECT pg_advisory_lock(1)",
+    "SET search_path = s",
+    "VACUUM",
+]
+
+
+@pytest.mark.parametrize(("statement", "write"), [*((s, False) for s in READS), *((s, True) for s in WRITES)])
+def test_the_recorder_tells_a_read_from_a_write(statement: str, write: bool) -> None:
+    assert is_write(statement) is write
+
+
 def test_the_recorder_sees_the_schema_step_of_any_other_read(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Control: the same store sends DDL and writes on a plain read, and the recorder counts them."""
     ws, recorder = _workspace(tmp_path / "ws", monkeypatch, ROWS)
@@ -66,13 +96,13 @@ def test_the_recorder_sees_the_schema_step_of_any_other_read(tmp_path: Any, monk
 
 @BOTH
 @pytest.mark.parametrize("replicas", [None, ["host=replica.invalid port=1 dbname=none"]], ids=["primary", "replicated"])
-def test_the_doctor_sends_select_statements_only(
+def test_the_doctor_sends_only_reads(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], flags: tuple[str, ...], replicas: list[str] | None
 ) -> None:
     ws, recorder = _workspace(tmp_path / "ws", monkeypatch, ROWS, **({"replicas": replicas} if replicas else {}))
     rc, report, _out = doctor(monkeypatch, capsys, *flags)
     assert recorder.writes() == [], recorder.sent
-    assert recorder.sent == PING + [SELECT_ROWS] * (1 + len(flags)), recorder.sent
+    assert recorder.row_reads == 1 + len(flags), recorder.sent  # one read for the parity, one for the rebuild
     assert (report["block_store_health"]["ok"], report["in_sync"], rc) == (True, bool(flags), 0 if flags else 1), report
     assert (report["store_admitted_count"], report["store_withheld_count"], report["postgres_active_blocks"]) == (1, 1, 2), report
     assert {h["_id"] for h in query_index(ws, "zebras")} == ({A_ID} if flags else set())
@@ -121,7 +151,7 @@ def test_a_store_with_no_blocks_table_is_left_as_it_is(
     ws, recorder = _workspace(tmp_path / "ws", monkeypatch, ROWS)
     doctor(monkeypatch, capsys, "--rebuild-cache")
     before, pools = _cache_rows(ws), recorder.pools
-    recorder.rows, recorder.sent = None, []
+    recorder.rows, recorder.row_reads = None, 0
     for _call in range(2):
         rc, report, _out = doctor(monkeypatch, capsys, *flags)
         assert (rc, report["block_store_health"]["ok"], report["in_sync"]) == (1, False, False), report
@@ -130,7 +160,7 @@ def test_a_store_with_no_blocks_table_is_left_as_it_is(
         if flags:
             assert _action(report)["skipped"].startswith("not started: "), report
             assert _action(report)["error"] == report["block_store_health"]["error"], report
-    assert (recorder.sent, recorder.pools) == (PING * 2, pools)
+    assert (recorder.writes(), recorder.row_reads, recorder.pools) == ([], 0, pools), recorder.sent
     assert _cache_rows(ws) == before
 
 

@@ -283,6 +283,46 @@ def test_a_store_that_is_down_gets_no_driver_hint(
     assert (rc, "mind-mem[postgres]" in report["install_hint"]) == (1, True), report  # control: the driver is missing
 
 
+def test_a_host_with_the_name_of_the_driver_gets_no_driver_hint(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    error = "failed to resolve host 'psycopg.invalid'"
+    monkeypatch.setattr(store, "ping", lambda timeout=5.0: {"backend": "postgres", "ok": False, "error": error})
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (rc, report["block_store_health"]["error"], "install_hint" in report) == (1, error, False), report
+
+
+def test_a_ping_that_is_not_ok_with_no_error_text_still_stops_the_reads(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The guard is the ``ok`` field, for the parity and for the rebuild."""
+    ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    reads: list[Any] = []
+    get_all = store.get_all
+    monkeypatch.setattr(store, "get_all", lambda **kw: reads.append(kw) or get_all(**kw))
+    doctor(monkeypatch, capsys)
+    assert len(reads) == 1  # control: a good ping is followed by the read
+    monkeypatch.setattr(store, "ping", lambda timeout=5.0: {"backend": "postgres", "ok": False, "error": None})
+    for flags in ((), ("--rebuild-cache",)):
+        rc, report, _out = doctor(monkeypatch, capsys, *flags)
+        assert (rc, report["parity"].partition(":")[0], len(reads), os.path.exists(db_path(ws))) == (1, "skipped", 1, False), report
+
+
+def test_a_cache_that_cannot_be_written_is_still_read(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """SQLite opens a file it may not write for reading, so the read-only doctor works on it."""
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    doctor(monkeypatch, capsys, "--rebuild-cache")
+    os.chmod(db_path(ws), 0o444)
+    try:
+        rc, report, _out = doctor(monkeypatch, capsys)
+    finally:
+        os.chmod(db_path(ws), 0o644)
+    assert (rc, report["in_sync"], "parity_error" in report) == (0, True, False), report
+
+
 def test_a_failed_parity_read_gets_no_driver_hint(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

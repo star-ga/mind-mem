@@ -6,23 +6,27 @@ URL parser reads. Each case holds the marker ``MARKZ`` where the password is,
 and asserts the exact text that comes out: the marker is gone and the rest of
 the text stays. The same text goes through the two doors that print a
 connection string: the ``mm doctor`` report and the ``mm migrate-store``
-receipt. Both give the text of :func:`redact_dsn`. The cases that ask libpq
+receipt. The cases for a DSN alone are in ``test_one_dsn_doors.py``. The cases that ask libpq
 itself are in ``test_doctor_refused_dsn.py``.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import pathlib
+import sys
 import time
 import types
+from collections.abc import Callable
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 from _doctor_store import doctor, row, store_ws
 
 from mind_mem import mm_cli, operator_text
-from mind_mem.operator_text import command_hint, index_build_hint, redact_dsn, shell_quote
+from mind_mem.operator_text import command_hint, index_build_hint, redact_dsn, redact_one_dsn, redact_pool_log, shell_quote
 
 A_ID = "D-20260101-001"
 MARK = "MARKZ"
@@ -46,6 +50,14 @@ FORMS = [
     ("unquoted-no-break-space", f"host=h password=a\u00a0{MARK} dbname=d", "host=h password=*** dbname=d"),
     ("key-in-a-value", f"password=postgres://u@h/d?password='a {MARK}' dbname=d", "password=*** dbname=d"),
     ("url-userinfo", f"postgresql://u:{MARK}@h:5432/d", "postgresql://u:***@h:5432/d"),
+    ("url-driver-in-the-scheme", f"postgresql+psycopg://u:{MARK}@h:5432/d", "postgresql+psycopg://u:***@h:5432/d"),
+    ("url-async-driver-in-the-scheme", f"postgresql+asyncpg://u:{MARK}@h/d", "postgresql+asyncpg://u:***@h/d"),
+    ("url-redis-sentinel", f"redis+sentinel://:{MARK}@h:26379/0", "redis+sentinel://:***@h:26379/0"),
+    ("url-mysql", f"mysql://u:{MARK}@h/d", "mysql://u:***@h/d"),
+    ("url-https", f"https://u:{MARK}@h/d", "https://u:***@h/d"),
+    ("url-unknown-scheme", f"x-9.y+z://u:{MARK}@h/d", "x-9.y+z://u:***@h/d"),
+    ("url-unknown-scheme-slash", f"x-9.y+z://u:a/{MARK}@h/d", "x-9.y+z://u:***@h/d"),
+    ("url-unknown-scheme-query", f"x-9.y+z://h/d?a=b&password={MARK}", "x-9.y+z://h/d?a=b&password=***"),
     ("url-upper-scheme", f"POSTGRES://u:{MARK}@h/d", "POSTGRES://u:***@h/d"),
     ("url-userinfo-question", f"postgres://u:pa?{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-at", f"postgres://u:p@{MARK}@h/d", "postgres://u:***@h/d"),
@@ -84,7 +96,8 @@ NO_PASSWORD = [
     "postgres://h:5432/d?sslmode=off",
     "postgres://h:5432/d?application_name=a@b",
     "postgres://h:1,g:2/d?application_name=a@b",
-    "http://h:x@y",
+    "http://h/x:y@z",
+    "x postgres://h:5432/d?application_name=a@b/c y",
     "postgres://h failed:a/b@c",
     "host=h user=u dbname=d",
     "db_password=x passwordless=y",
@@ -92,6 +105,8 @@ NO_PASSWORD = [
     "postgres://u@h/d?password=",
 ]
 IDS = [f[0] for f in FORMS]
+# The receipt holds a DSN alone. There "password=" in a URL password is no key, so the host after it stays.
+IN_THE_RECEIPT = {"url-userinfo-key": "postgres://u:***@h"}
 
 
 @pytest.mark.parametrize(("dsn", "expected"), [f[1:] for f in FORMS], ids=IDS)
@@ -121,6 +136,7 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         (f"?password='{MARK} ?password={MARK} b' y", "?password=*** y"),
         (f"?pass%77ord=password=&{MARK} y", "?pass%77ord=*** y"),
         ("x postgres://u:p@h/d?password=&a=b y", "x postgres://u:***@h/d?password=*** y"),
+        ("a ?p%61ssword=password= abc z", "a ?p%61ssword=*** *** z"),
     ],
     ids=[
         "value-longer-than-the-url",
@@ -131,6 +147,7 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         "key-in-a-quoted-query-value",
         "values-that-touch",
         "empty-query-value",
+        "one-space-between-two-values",
     ],
 )
 def test_overlapping_values_leave_no_fragment(text: str, expected: str) -> None:
@@ -147,14 +164,86 @@ def test_a_space_does_not_end_a_query_value_when_the_text_is_one_url(key: str) -
 
 @pytest.mark.parametrize(
     "unit",
-    ["password=", "password='", "password=\\'", "?password=", "&password='", "postgres://u:x/", "postgres://u:x@y/", "password "],
+    [
+        "password=",
+        "password='",
+        "password=\\'",
+        "?password=",
+        "&password='",
+        "postgres://u:x/",
+        "postgres://u:x@y/",
+        "password ",
+        "a.b",
+        "x+1-",
+        "://",
+        "a://b c:/",
+        "a password=",
+    ],
 )
 def test_a_long_text_of_repeated_keys_is_read_in_linear_time(unit: str) -> None:
     """200 KB takes about 0.05 s of CPU. Work that grows with the square takes more than 14 s. Waiting time does not count."""
     text = unit * (200_000 // len(unit))
     start = time.process_time()
-    assert len(redact_dsn(text)) <= len(text) + 3 * text.count("postgres")
+    assert len(redact_dsn(text)) < 2 * len(text)
+    assert len(redact_one_dsn(f"x://h/d?{text}")) < 2 * len(text)
     assert time.process_time() - start < 5
+
+
+def _lines_run(call: Callable[[], str]) -> tuple[str, int]:
+    """The result of *call* and the number of lines of the redactor module it ran: a count, not a time."""
+    steps = 0
+
+    def trace(frame: Any, event: str, _arg: Any) -> Any:
+        nonlocal steps
+        if frame.f_code.co_filename != operator_text.__file__:
+            return None
+        steps += event == "line"
+        return trace
+
+    before = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        return call(), steps
+    finally:
+        sys.settrace(before)
+
+
+def _quoted_password(quote: str, marks: int) -> tuple[str, str]:
+    """A DSN whose password holds *marks* quote marks, and a driver text that quotes that password decoded."""
+    secret = f"{MARK}{quote * marks}"
+    return f"postgres://u:{secret}@h/d", f"bad '{unquote(secret)}' and 'x' last"
+
+
+@pytest.mark.parametrize("quote", ["'", '"', "%27"])
+def test_more_than_32_quote_marks_in_a_text_and_a_dsn_are_masked_with_no_search(quote: str) -> None:
+    """The pieces between n marks are n * n / 2. A driver writes %27 decoded, so the decoded marks count too."""
+    dsn, text = _quoted_password(quote, 32)
+    assert redact_dsn(text, dsns=[dsn]) == "bad '***' and 'x' last"  # control: 32 are searched, and the other name stays
+    steps = []
+    for marks in (33, 330):
+        dsn, text = _quoted_password(quote, marks)
+        shown, count = _lines_run(lambda text=text, dsn=dsn: redact_dsn(text, dsns=[dsn]))
+        assert shown == "bad '***' last"
+        steps.append(count)
+    assert steps[1] < 11 * steps[0], steps
+
+
+def test_many_quote_marks_in_the_text_alone_are_searched() -> None:
+    """A long error quotes many names. They stay, because the DSN holds no quote mark, and the work is one step for each mark."""
+    dsn = f"postgres://u:{MARK}@h/d"
+    names = " ".join(f'"name {n}"' for n in range(40))
+    assert redact_dsn(f'{names} "{MARK}" {names}', dsns=[dsn]) == f'{names} "***" {names}'
+
+
+def test_the_pool_log_keeps_every_dsn_it_was_given(caplog: pytest.LogCaptureFixture) -> None:
+    """Each pool logs from its own threads, also after another pool was opened."""
+    dsns = [f"postgres://u:{MARK}{n}%zz@h{n}/d" for n in (1, 2)]
+    for dsn in dsns:
+        redact_pool_log(dsn)
+    for n in (1, 2):
+        logging.getLogger("psycopg.pool").warning("error connecting in %r: %s", "pool", f'invalid token: "{MARK}{n}%zz"')
+    lines = [r.getMessage() for r in caplog.records if r.name == "psycopg.pool"]
+    assert lines == ["error connecting in 'pool': invalid token: \"***\""] * 2
 
 
 def _store(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, dsn: str, replicas: list[str] | None = None) -> tuple[str, Any]:
@@ -174,6 +263,20 @@ def test_a_configured_dsn_goes_whole_and_first(tmp_path: Any, monkeypatch: pytes
     ws, _store_ = _store(tmp_path, monkeypatch, primary, [replica])
     assert redact_dsn(f"to {replica} and {primary} now", ws) == "to <dsn> and <dsn> now"
     assert redact_dsn(f"to {replica} now") == "to host=db.invalid port=1 password=*** now"  # no workspace: the rules only
+
+
+def test_the_given_dsns_and_the_configured_ones_are_all_known(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws, _store_ = _store(tmp_path, monkeypatch, f"postgres://u:{MARK}%zz@h/d")
+    assert redact_dsn(f'bad "{MARK}%zz" and "other%zz"', ws, dsns=["postgres://v:other%zz@g/d"]) == 'bad "***" and "***"'
+
+
+def test_a_configured_dsn_goes_whole_each_time_it_stands_in_an_error(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dsn = f"postgres://u@db.invalid/d?password=a b {MARK}"
+    _ws, store = _store(tmp_path, monkeypatch, dsn)
+    error, out = _doctor_text(monkeypatch, capsys, store, f"to {dsn} and {dsn} now")
+    assert (error, MARK in out) == ("RuntimeError: to <dsn> and <dsn> now", False)
 
 
 @pytest.mark.parametrize("dsn", [f"postgres://u:a b{MARK}@h/d", f"postgres://u:{MARK}%zz@h/d"], ids=["space", "percent"])
@@ -213,15 +316,15 @@ def _receipt_dsn(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[
     return json.loads(out[out.index("{") : out.rindex("}") + 1])["dsn"], out
 
 
-@pytest.mark.parametrize(("dsn", "expected"), [f[1:] for f in FORMS], ids=IDS)
+@pytest.mark.parametrize(("dsn_id", "dsn", "expected"), FORMS, ids=IDS)
 def test_both_doors_print_the_text_of_the_one_redactor(
-    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dsn: str, expected: str
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], dsn_id: str, dsn: str, expected: str
 ) -> None:
     ws, store = _store(tmp_path, monkeypatch, "host=db.invalid port=1 dbname=none")
     error, out = _doctor_text(monkeypatch, capsys, store, f"bad {dsn} end")
     assert (error, MARK in out) == (f"RuntimeError: bad {expected} end", False)
     receipt, out = _receipt_dsn(monkeypatch, capsys, dsn)
-    assert (receipt, MARK in out) == (expected, False)
+    assert (receipt, MARK in out) == (IN_THE_RECEIPT.get(dsn_id, expected), False)
 
 
 PATH = "/srv/w s/it's"
@@ -253,6 +356,7 @@ def test_a_path_with_a_percent_sign_is_typed_by_hand_on_windows(monkeypatch: pyt
     """``cmd.exe`` expands ``%TEMP%`` in double quotes too, so the line holds no such path to paste."""
     path = "C:\\%TEMP%\\w s"
     _on(monkeypatch, "nt")
+    assert command_hint("tool", "C:\\100%\\ws").startswith("tool <path> (type <path> by hand")  # one sign: the next word can hold another
     line, _, note = command_hint("tool", "C:\\R&D", path).partition(" (")
     assert line == 'tool "C:\\R&D" <path>'
     assert "type <path> by hand" in note and note.endswith(f": {path})")

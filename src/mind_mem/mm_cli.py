@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
-from mind_mem.operator_text import redact_dsn
+from mind_mem.operator_text import redact_dsn, redact_one_dsn
 
 # --------------------------------------------------------------------------- Workspace resolution (mirrors mcp_server._workspace)
 # ---------------------------------------------------------------------------
@@ -697,7 +697,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         return 2
 
     ws = _workspace()
-    redacted_dsn = redact_dsn(args.dsn)
+    redacted_dsn = redact_one_dsn(args.dsn)
 
     src = corpus_store(ws)
     blocks = src.get_all()
@@ -3150,8 +3150,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     SQLite recall cache from the store with the index builder reindex runs.
     A full rebuild: a cache row with no admitted store row goes. A rebuild
     that fails, or that is not started because the store ping is not ok,
-    exits non-zero and keeps the cache it had. No action on a Markdown
-    workspace. Does not write to Postgres.
+    keeps the cache it had. Does not write to Postgres. No rebuild on a
+    Markdown workspace. The exit status is 0 only when the rebuild
+    completed and every check after it passes, else 1. `failed_checks` in
+    the report names what failed.
 
     --migrate-recall-log: add the v2-schema columns (`intent_type`,
     `stage_counts`) to the SQLite `retrieval_log` table for
@@ -3161,7 +3163,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import os as _os
     import sqlite3 as _sqlite3
 
-    from .doctor_cache import index_build_command, is_store_workspace, rebuild, store_health, store_parity
+    from .doctor_cache import failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": []}
@@ -3194,7 +3196,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     health = store_health(bs, ws) if bs is not None and is_store_workspace(ws) else None
     if health is not None:
         report["block_store_health"] = health
-        if "psycopg" in str(health.get("error")):  # the store was made, and its first call needs the driver
+        # The store was made, and its first call needs the driver. A host name in another error can hold "psycopg" too.
+        if any(text in str(health.get("error")) for text in ("requires psycopg", "No module named 'psycopg")):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
 
     # --rebuild-cache runs before the checks, so the report gives the state after it. The index builder, the one
@@ -3351,17 +3354,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         except Exception as exc:
             report["actions"].append({"migrate_recall_log": {"error": str(exc)}})
 
+    # The rebuild completed and every later check passes, or the exit status is 1. ``--migrate-recall-log`` alone repairs
+    # another table, so it exits 0 as before.
+    failed = failed_checks(report, rebuild_failed=rebuild_failed)
+    if failed:
+        report["failed_checks"] = failed
     print(json.dumps(report, indent=2, default=str))
-    # A malformed vocabulary declaration counts against health: the write path
-    # skips it silently, so the affected field stops being enforced and nothing
-    # else in the product will ever say so. Absent key (flag off) reads as
-    # ``True`` here, so the exit code is unchanged for every workspace that has
-    # not opted in.
-    healthy = report.get("in_sync", False) and not report.get("fts_index_empty", False) and report.get("vocabularies", {}).get("ok", True)
-    healthy = healthy and not report.get("cache_rows_without_index_meta", 0)
-    if rebuild_failed:
-        return 1
-    return 0 if healthy or args.rebuild_cache or args.migrate_recall_log else 1
+    return 1 if failed and (args.rebuild_cache or not args.migrate_recall_log) else 0
 
 
 def _cmd_token_rotate(args: argparse.Namespace) -> int:
@@ -4844,7 +4843,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.add_argument(
         "--rebuild-cache",
         action="store_true",
-        help="Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no action on Markdown).",
+        help=(
+            "Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; "
+            "no rebuild on Markdown). Exits 0 only when the rebuild completed and every check after it passes."
+        ),
     )
     p_doctor.add_argument(
         "--migrate-recall-log",

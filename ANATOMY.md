@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2058 | **Est. tokens:** ~5,777,833
-**Generated:** 2026-12-22 16:45 UTC
+**Files:** 2060 | **Est. tokens:** ~5,784,082
+**Generated:** 2026-12-22 16:56 UTC
 
 ## Token Budget Guide
 
@@ -78,9 +78,9 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~20,227 |
+| `skills/mind-mem/references/` | 6 | ~20,306 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 314 | ~1,230,789 |
+| `src/mind_mem/` | 314 | ~1,231,659 |
 | `src/mind_mem/api/` | 5 | ~29,419 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 7 | ~15,436 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 996 | ~2,744,818 |
+| `tests/` | 998 | ~2,750,118 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -769,12 +769,12 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~14344 tok, huge) — `mm` command reference
+- `cli.md` (~14363 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
 - `mcp-vs-cli.md` (~765 tok, large) — MCP server or CLI?
-- `troubleshooting.md` (~1494 tok, large) — Troubleshooting
+- `troubleshooting.md` (~1554 tok, huge) — Troubleshooting
 ### `skills/mind-mem/`
 
 - `SKILL.md` (~1765 tok, huge) — mind-mem — CLI user manual
@@ -918,7 +918,7 @@
 - `dead_ends.py` (~3969 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `dedup.py` (~4593 tok, huge) — mind-mem 4-layer deduplication filter for search results.
 - `deleted_journal_pg.py` (~952 tok, large) — # Copyright 2026 STARGA, Inc.
-- `doctor_cache.py` (~1948 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `doctor_cache.py` (~2186 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `dream_cycle.py` (~15681 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
 - `drift_detector.py` (~5786 tok, huge) — mind-mem Semantic Belief Drift Detection.
 - `edge_grounded_answer.py` (~6356 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -939,7 +939,7 @@
 - `fact_slots.py` (~19820 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_fault_points.py` (~452 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `feature_gate.py` (~2240 tok, huge) — Shared config-resolver for retrieval features (architect audit item #6).
-- `federation_connect.py` (~3584 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `federation_connect.py` (~3591 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `field_audit.py` (~3103 tok, huge) — mind-mem Per-Field Mutation Audit — tracks individual field changes.
 - `frame_fields.py` (~2172 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `governance_bench.py` (~1884 tok, huge) — mind-mem Governance Benchmark Suite.
@@ -1075,7 +1075,7 @@
 - `online_trainer.py` (~6120 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `ontology.py` (~3933 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `opencode_config.py` (~1873 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `operator_text.py` (~3347 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `operator_text.py` (~3972 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `outcome_actors.py` (~1321 tok, large) — Outcome signals that count distinct reporters for corroboration.
 - `outcome_attribution.py` (~4497 tok, huge) — Outcome attribution — did the recalled memory actually *help*?
 - `outcome_store.py` (~4761 tok, huge) — Outcome-attribution persistence over the calibration store.
@@ -1387,7 +1387,7 @@
 - `_ledger_rows.py` (~1486 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_open_audit.py` (~744 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_pg_pool_guard.py` (~696 tok, large) — Close the Postgres pools a test opened, so per-test schemas do not pile up.
-- `_pg_recorder.py` (~1107 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_pg_recorder.py` (~1300 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_pin_resolver.py` (~5152 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_platform_compat.py` (~3662 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_clock_sentinel.py` (~3033 tok, huge) — Two independent instruments for proving the recall scoring path reads no clock.
@@ -1602,11 +1602,12 @@
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dialogue_diversity.py` (~1519 tok, huge) — One conversation must not be able to occupy the whole answer.
 - `test_docs_claims.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_cache_edges.py` (~4109 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_cache_edges.py` (~4643 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_exit_status.py` (~1224 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~893 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
-- `test_doctor_rebuild_cache.py` (~4422 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_refused_dsn.py` (~2014 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_sends_no_write.py` (~1812 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_rebuild_cache.py` (~4428 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_refused_dsn.py` (~2537 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_sends_no_write.py` (~2053 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
 - `test_door_walk.py` (~2488 tok, huge) — The door walk follows every indirection a tool uses to reach a staging or approval function.
 - `test_downgrade_mitigation.py` (~1016 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1949,13 +1950,14 @@
 - `test_ollama_host_resolver.py` (~2781 tok, huge) — Tests for the shared ollama base-URL resolver (v4.3.1).
 - `test_one_corpus_definition.py` (~9383 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_one_credential_one_principal.py` (~3760 tok, huge) — One credential is one approval identity on every transport.
+- `test_one_dsn_doors.py` (~1354 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_online_trainer_wiring.py` (~8382 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology_predicate_constraints.py` (~2315 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology.py` (~2306 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_opencode_install.py` (~2947 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_integrity.py` (~2113 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_window.py` (~1301 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_operator_text.py` (~3746 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_operator_text.py` (~4971 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_optional_requirements_lock.py` (~561 tok, large) — Checks for the reproducible optional dependency lock."""
 - `test_outcome_attribution_bounds.py` (~3468 tok, huge) — Abuse bounds for outcome attribution — one reporter, one vote.
 - `test_outcome_attribution.py` (~4175 tok, huge) — Regression gate for outcome attribution — did the memory actually help?

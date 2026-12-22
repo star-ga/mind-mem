@@ -602,7 +602,7 @@ mm doctor [--rebuild-cache] [--migrate-recall-log]
 
 | Argument | Meaning |
 | --- | --- |
-| `--rebuild-cache` | Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no action on Markdown). |
+| `--rebuild-cache` | Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no rebuild on Markdown). Exits 0 only when the rebuild completed and every check after it passes. |
 | `--migrate-recall-log` | Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log. |
 
 Example:

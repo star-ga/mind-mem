@@ -42,8 +42,7 @@ import tempfile
 from typing import Any, Final
 from urllib.parse import urlsplit
 
-from .operator_text import redact_dsn
-
+from .operator_text import redact_one_dsn
 from .storage.corpus_files import cli_door
 
 __all__ = [
@@ -87,10 +86,10 @@ def redact_url(url: str) -> str:
     """Return *url* with each secret in it replaced by ``***``.
 
     Used on every printed and logged form of a DSN. The masking is
-    :func:`~mind_mem.operator_text.redact_dsn`, the one redactor: the password
-    of the user info, a secret in the query string, and a keyword DSN that an
-    existing config holds. A URL that cannot be parsed is withheld whole,
-    because its shape cannot be reasoned about.
+    :func:`~mind_mem.operator_text.redact_one_dsn`: the password of the user
+    info for any URL scheme, a secret in the query string, and the password of
+    a keyword DSN that an existing config holds. A URL that cannot be parsed is
+    withheld whole, because its shape cannot be reasoned about.
     """
     if not url:
         return ""
@@ -100,7 +99,7 @@ def redact_url(url: str) -> str:
         return "<unparseable url>"
     if not parts.hostname and not parts.path:
         return "<unparseable url>"
-    return redact_dsn(url)
+    return redact_one_dsn(url)
 
 
 def _validated_scheme(url: str, allowed: frozenset[str], label: str) -> str:

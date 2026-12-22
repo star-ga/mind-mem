@@ -20,6 +20,7 @@ import pytest
 psycopg = pytest.importorskip("psycopg")
 pytest.importorskip("psycopg_pool")
 
+from _doctor_store import doctor  # noqa: E402
 from _pg_recorder import configure  # noqa: E402
 from _status_forms import new_workspace  # noqa: E402
 
@@ -73,6 +74,7 @@ ACCEPTED = {
     "both-quotes-in-repr": (f"postgres://u:a@\"{MARK}'@db.invalid/d", f"host '\"{MARK}\\'@db.invalid': x", "host '***@db.invalid': x"),
     "port-in-password": (f"postgres://u:15{MARK}@db.invalid:15/d", 'port "15"', 'port "15"'),
     "encoded-at-sign-in-query": (f"postgres://u:{MARK}@db.invalid?application_name=a%40b", 'host "db.invalid"', 'host "db.invalid"'),
+    "piece-that-starts-before-the-password": (f"postgres://u:{MARK}@h/d", f'bad "u:{MARK}@h"', 'bad "u:***@h"'),
     "user-in-password": (f"postgres://doc:doc{MARK}@db.invalid/d", 'user "doc"', 'user "doc"'),
 }
 
@@ -129,12 +131,49 @@ def test_an_empty_text_in_quotes_is_no_piece_of_a_refused_dsn() -> None:
 
 def test_the_driver_is_asked_only_about_a_quoted_piece(monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
-    monkeypatch.setattr("mind_mem.operator_text._driver_accepts", lambda dsn: bool(asked.append(dsn)))
+    parse = psycopg.conninfo.conninfo_to_dict
+    monkeypatch.setattr(psycopg.conninfo, "conninfo_to_dict", lambda dsn, **kw: asked.append(dsn) or parse(dsn, **kw))
     dsn = "host=db.invalid"
     assert redact_dsn('no piece here, "nor here"', dsns=[dsn]) == 'no piece here, "nor here"'
     assert asked == []
-    redact_dsn('name "db.invalid"', dsns=[dsn])
+    assert redact_dsn('name "db.invalid"', dsns=[dsn]) == 'name "db.invalid"'
     assert asked == [dsn]
+
+
+NAMES = ["host=db.invalid", "port=15", "user=usr", "dbname=dbn"]
+NAMES_TEXT = 'failed to resolve host \'db.invalid\' port "15" user "usr" database "dbn" password "{}"'
+
+
+@pytest.mark.parametrize("place", range(5))
+def test_the_names_of_an_accepted_dsn_stay_wherever_the_password_stands(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture, place: int
+) -> None:
+    """The password is before, between or after the names in the query. The doctor and the pool log both name what failed."""
+    dsn = "postgresql:///?" + "&".join([*NAMES[:place], f"password={MARK}", *NAMES[place:]])
+    assert psycopg.conninfo.conninfo_to_dict(dsn)["password"] == MARK  # control: libpq accepts it
+
+    def down(*_a: Any, **_kw: Any) -> Any:
+        raise psycopg.OperationalError(NAMES_TEXT.format(MARK))
+
+    ws = new_workspace(tmp_path / "ws", {}, backend="sqlite")
+    configure(ws, dsn)
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setattr(psycopg, "connect", down)
+    _rc, report, out = doctor(monkeypatch, capsys)
+    assert (report["block_store_health"]["error"], MARK in out) == (NAMES_TEXT.format("***"), False)
+
+    monkeypatch.setenv("MIND_MEM_PG_POOL_TIMEOUT", "0.5")
+    monkeypatch.setattr(block_store_postgres, "_pool_registry", {})
+    monkeypatch.setattr(psycopg.Connection, "connect", down)
+    store = block_store_postgres.PostgresBlockStore(dsn)
+    try:
+        with caplog.at_level(logging.WARNING, logger="psycopg.pool"), pytest.raises(block_store_postgres.BlockStoreError):
+            store.get_all()
+    finally:
+        store._get_pool().close()
+    lines = [r.getMessage() for r in caplog.records if r.name == "psycopg.pool"]
+    assert any(NAMES_TEXT.format("***") in line for line in lines), lines
+    assert MARK not in caplog.text
 
 
 def test_the_pool_log_shows_no_secret(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

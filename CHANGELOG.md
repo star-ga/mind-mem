@@ -706,7 +706,12 @@ All notable changes to MIND-Mem are documented in this file.
   rows were lost, the write transaction stayed open (a second writer got `database is
   locked`) and the command still exited 0. Now the rebuild is a full rebuild (a cache row
   with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
-  class and text with any connection string removed, and keeps the cache it had. The
+  class and text with any connection string removed, and keeps the cache it had.
+  **`mm doctor --rebuild-cache` now exits 0 only when the rebuild completed and every check
+  after it passes, else 1.** Before, it exited 0 whatever the checks found, on a Markdown
+  workspace too. The new report field `failed_checks` names what failed (`rebuild_cache`,
+  `in_sync`, `fts_index_empty`, `cache_rows_without_index_meta`, `vocabularies`), with and
+  without the flag. The
   rebuild also works when `recall.db` holds only the tables of another writer
   (calibration, the retrieval log, the graph tables). The checks run after the rebuild, so
   the report of `--rebuild-cache` describes the rebuilt cache. The read-only `mm doctor`
@@ -735,17 +740,20 @@ All notable changes to MIND-Mem are documented in this file.
   in `parity_error`). The store errors in the report (`block_store_error`,
   `block_store_health.error`, `parity_error`, the rebuild error), the `mm migrate-store`
   receipt, the `mind-mem-connect` summary and the `psycopg.pool` log now go through one
-  redactor (`mind_mem.operator_text.redact_dsn`). It masks each secret the way libpq reads
+  redactor (`mind_mem.operator_text`). It masks each secret the way libpq reads
   it: a `password`, `sslpassword`, `oauth_client_secret`, `scram_client_key` or
   `scram_server_key` value in any case, with spaces around `=`, quoted with backslash
-  escapes (`'a\'b c'`) or unquoted with backslash escapes (`a\ b`), and in a `postgres://`
-  or Redis URL the user-info password and each query value whose key decodes to one of these
-  names. A configured DSN is still replaced whole by `<dsn>`. A driver error can also quote a
+  escapes (`'a\'b c'`) or unquoted with backslash escapes (`a\ b`), and in a URL of any scheme
+  the user-info password and each query value whose key decodes to one of these
+  names. The receipt and the `mind-mem-connect` summary hold one DSN, so there a URL password
+  with a raw space and a raw slash is masked too, and a query value ends at the next
+  parameter. A configured DSN is still replaced whole by `<dsn>`. A driver error can also quote a
   piece of that DSN alone. When libpq refuses the DSN, each such piece is masked, because it
   can hold a part of the password. When libpq accepts the DSN, only the password is masked,
   also where a raw `@` or `/` makes the driver read a part of it as a host, port or database
   name; the other names stay readable. The time of the redactor grows with the length of the
-  text, not with its square. Before, the receipt kept a quoted or escaped value after its
+  text, not with its square: when a text and a DSN hold more than 32 quote marks each, all
+  between the first and the last mark of the text is masked with no search. Before, the receipt kept a quoted or escaped value after its
   first space, the doctor kept the part of a value after a backslash-escaped space,
   `mind-mem-connect` kept a password in a URL query string or a keyword DSN, its error for a
   URL that does not parse could quote the password, and the pool log printed the driver error

@@ -68,7 +68,7 @@ def test_a_withheld_row_is_served_by_no_door_after_the_rebuild(
     assert rc == 0, report
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert (action["written"], action["blocks_admitted"]) == (3 + int(released),) * 2, action
-    assert (action["errors"], action["source"]) == (0, "block_store"), action
+    assert (action["errors"], action["source"], report["in_sync"]) == (0, "block_store", True), report
     assert A_ID in _served(ws, "zebras")  # control: the rebuild wrote the admitted rows
     assert (B_ID in _served(ws, "owls")) is released
     assert (B_ID in {h["_id"] for h in recall(ws, "owls")}) is released

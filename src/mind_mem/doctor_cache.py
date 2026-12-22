@@ -25,6 +25,9 @@ one repair live here:
   report gives the error class and text with any connection string removed.
   Its read of the store runs no schema step.
 
+:func:`failed_checks` names each check of the report that decides the exit
+status of ``mm doctor``.
+
 This module writes nothing to the block store, and no index table itself.
 """
 
@@ -161,3 +164,20 @@ def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) 
         "blocks_admitted": summary.get("blocks_admitted", 0),
         "source": summary.get("source", ""),
     }
+
+
+def failed_checks(report: dict[str, Any], *, rebuild_failed: bool = False) -> list[str]:
+    """The checks of *report* that failed, by the name of the report field that tells more. Empty for a healthy workspace.
+
+    ``vocabularies`` is absent while that feature is off, and then it cannot
+    fail. A declaration that does not parse counts: the write path skips it, so
+    nothing else says that its field is no longer enforced.
+    """
+    checks = {
+        "rebuild_cache": rebuild_failed,
+        "in_sync": not report.get("in_sync", False),
+        "fts_index_empty": report.get("fts_index_empty", False),
+        "cache_rows_without_index_meta": report.get("cache_rows_without_index_meta", 0) > 0,
+        "vocabularies": not report.get("vocabularies", {}).get("ok", True),
+    }
+    return [name for name, failed in checks.items() if failed]
