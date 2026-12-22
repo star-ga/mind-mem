@@ -23,7 +23,7 @@ from datetime import datetime
 
 from .capture import append_signals
 from .codepoint_sanitize import sanitize_text_for_ingest
-from .derivation_sources import admitted_text_lines, excerpt_sources
+from .derivation_sources import admitted_text, workspace_path
 from .observability import get_logger, metrics
 
 _log = get_logger("entity_ingest")
@@ -334,17 +334,17 @@ def main() -> None:
     )
 
     # Collect text to scan
-    texts: list[tuple[str, str]] = []  # (source_name, content)
+    texts: list[tuple[str, str, str]] = []  # (source_name, path from the workspace root, content)
 
     if args.source:
         with open(args.source, "r", encoding="utf-8") as f:
-            texts.append((args.source, f.read()))
+            texts.append((args.source, workspace_path(ws, args.source) or args.source, f.read()))
     else:
         # Scan SIGNALS.md
         signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
         if os.path.isfile(signals_path):
             with open(signals_path, "r", encoding="utf-8") as f:
-                texts.append(("SIGNALS.md", f.read()))
+                texts.append(("SIGNALS.md", "intelligence/SIGNALS.md", f.read()))
 
         # Scan recent daily logs
         memory_dir = os.path.join(ws, "memory")
@@ -353,17 +353,17 @@ def main() -> None:
                 if fname.endswith(".md"):
                     fpath = os.path.join(memory_dir, fname)
                     with open(fpath, "r", encoding="utf-8") as f:
-                        texts.append((fname, f.read()))
+                        texts.append((fname, f"memory/{fname}", f.read()))
 
     # Extract and filter. Scanned text is sanitized first (invisible
     # Unicode is a prompt-injection channel; gated by
     # ingest.sanitize_codepoints, default ON) so hidden codepoints
     # cannot ride into entity slugs / signal excerpts.
     all_entities = []
-    for source_name, content in texts:
-        content = "\n".join(admitted_text_lines(ws, source_name, sanitize_text_for_ingest(content, ws, source=source_name)))
-        entities = extract_entities(content)  # admitted blocks only; each entity names the blocks its excerpt came from
-        new_entities = [{**ent, "source_ids": excerpt_sources(content, ent["excerpt"])} for ent in filter_new_entities(entities, existing)]
+    for source_name, rel_path, content in texts:
+        mined = admitted_text(ws, rel_path, sanitize_text_for_ingest(content, ws, source=source_name))
+        entities = extract_entities(mined.text)  # admitted blocks only; each entity names the blocks its excerpt came from
+        new_entities = [{**ent, "source_ids": mined.sources_of(ent["excerpt"])} for ent in filter_new_entities(entities, existing)]
         if new_entities:
             all_entities.extend(new_entities)
             for ent in new_entities:

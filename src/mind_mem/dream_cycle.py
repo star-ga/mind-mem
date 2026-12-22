@@ -25,8 +25,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+from .derivation_sources import admitted_text, derived_from_field
 from .derivation_sources import admitted_text_lines as _admitted_text_lines  # moved; mined text stays admitted-only
-from .derivation_sources import derived_from_field, excerpt_sources
 from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .recompaction import RecompactionConfig
@@ -445,8 +445,8 @@ def pass_entity_discovery(
         except OSError:
             continue
 
-        content = "\n".join(_admitted_text_lines(workspace, f"memory/{fname}", content))
-        entities = _extract_raw_entities(content)
+        mined = admitted_text(workspace, f"memory/{fname}", content)
+        entities = _extract_raw_entities(mined.text)
         for ent in entities:
             slug = ent["slug"]
             if slug in tracked or slug in seen_global:
@@ -459,7 +459,7 @@ def pass_entity_discovery(
                     source_pattern=ent["source_pattern"],
                     excerpt=ent["excerpt"][:120],
                     source_file=fname,
-                    source_ids=excerpt_sources(content, ent["excerpt"]),
+                    source_ids=mined.sources_of(ent["excerpt"]),
                 )
             )
 
