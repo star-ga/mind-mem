@@ -3506,9 +3506,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     fetch_models = getattr(args, "fetch_models", False)  # a namespace built before the flag existed means no
     if fetch_models:  # the one fetch: a recall loads these models from the cache only
         from mind_mem.init_workspace import load_config
-        from mind_mem.model_cache import fetch_configured
+        from mind_mem.model_cache import RELOAD_NOTE, fetch_configured
 
-        report["models"] = fetch_configured(load_config(ws))
+        report["models"], report["models_note"] = fetch_configured(load_config(ws)), RELOAD_NOTE
     print(json.dumps(report, indent=2, default=str))
     # A malformed vocabulary declaration or a failed fetch counts against health; an absent key reads as ``True``.
     healthy = report.get("in_sync", False) and not report.get("fts_index_empty", False) and report.get("vocabularies", {}).get("ok", True)

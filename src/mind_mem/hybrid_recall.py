@@ -40,7 +40,7 @@ from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_s
 from .block_create import BlockStoreError
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
-from .model_cache import ModelNotCached
+from .model_cache import ModelNotCached, collect_misses
 from .observability import get_logger, metrics, timed
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
@@ -2002,61 +2002,63 @@ class HybridBackend:
         # ``limit`` blocks, not the ``rerank_depth`` candidates we fetched
         # for a reranker that never ran.
         reranked: list[dict] | None = None
-        not_cached: LegMarker | None = None  # the marker of a reranker model that is not on the disk
-        # v3.3.0 Tier 4 #9 — prefer reranker_ensemble when configured,
-        # fall back to single-model CE. The ensemble's single-member
-        # degenerate case is also the same as CE alone, so wiring this
-        # in doesn't regress existing CE-only deployments.
-        try:
-            from .rerank_ensemble import create_ensemble
-
-            ensemble = create_ensemble(self._config)
-            if ensemble is not None:
-                for r in candidates:
-                    if "content" not in r:
-                        r["content"] = r.get("excerpt", "")
-                reranked = ensemble.rerank(
-                    query,
-                    candidates,
-                    top_k=rerank_k,
-                    blend_weight=ce_cfg.get("blend_weight", 0.6),
-                )
-                _log.info("reranker_ensemble_applied", candidates=len(candidates), depth=rerank_depth)
-        except Exception as exc:
-            _log.warning("reranker_ensemble_failed", error=str(exc))
-            reranked = None
-        if reranked is None:
+        # A reranker model not on the disk (an ensemble member too): a configured one degrades the result; one that
+        # turned on by itself is only a note, the ``models_not_cached`` diagnostic. v3.3.0 Tier 4 #9 — prefer
+        # reranker_ensemble when configured, fall back to single-model CE (its one-member case is CE alone).
+        with collect_misses() as misses:
             try:
-                from . import cross_encoder_reranker as _cer
+                from .rerank_ensemble import create_ensemble
 
-                if _cer.CrossEncoderReranker.is_available():
-                    ce = _cer.CrossEncoderReranker(**_cer.ce_model_args(ce_cfg))
+                ensemble = create_ensemble(self._config)
+                if ensemble is not None:
                     for r in candidates:
                         if "content" not in r:
                             r["content"] = r.get("excerpt", "")
-                    reranked = ce.rerank(
+                    reranked = ensemble.rerank(
                         query,
                         candidates,
                         top_k=rerank_k,
                         blend_weight=ce_cfg.get("blend_weight", 0.6),
                     )
-                    _log.info(
-                        "cross_encoder_rerank",
-                        candidates=len(candidates),
-                        depth=rerank_depth,
-                        blend_weight=ce_cfg.get("blend_weight", 0.6),
-                    )
-            except ImportError as ie:
-                _log.warning("cross_encoder_import_failed", error=str(ie))
-            except ModelNotCached as nc:  # logged once per process and model by the loader; answer without it
-                not_cached = nc.marker
-            except Exception as e:
-                _log.warning("cross_encoder_unavailable", error=str(e))
+                    _log.info("reranker_ensemble_applied", candidates=len(candidates), depth=rerank_depth)
+            except Exception as exc:
+                _log.warning("reranker_ensemble_failed", error=str(exc))
+                reranked = None
+            if reranked is None:
+                try:
+                    from . import cross_encoder_reranker as _cer
+
+                    if _cer.CrossEncoderReranker.is_available():
+                        ce = _cer.CrossEncoderReranker(**_cer.ce_model_args(ce_cfg))
+                        for r in candidates:
+                            if "content" not in r:
+                                r["content"] = r.get("excerpt", "")
+                        reranked = ce.rerank(
+                            query,
+                            candidates,
+                            top_k=rerank_k,
+                            blend_weight=ce_cfg.get("blend_weight", 0.6),
+                        )
+                        _log.info(
+                            "cross_encoder_rerank",
+                            candidates=len(candidates),
+                            depth=rerank_depth,
+                            blend_weight=ce_cfg.get("blend_weight", 0.6),
+                        )
+                except ImportError as ie:
+                    _log.warning("cross_encoder_import_failed", error=str(ie))
+                except ModelNotCached:  # logged once per process and model by the loader; answer without it
+                    pass
+                except Exception as e:
+                    _log.warning("cross_encoder_unavailable", error=str(e))
+        configured = bool(ce_cfg.get("enabled", False)) or self._reranker_ensemble_enabled()
+        unique = [dict(t) for t in dict.fromkeys(tuple(sorted(m.items())) for m in misses)]  # one marker per miss
+        not_cached: LegMarker | None = _merge_leg_markers(*unique) if configured and unique else None
         if reranked is None:
             return _as_results(_demote_replaced(candidates)[:limit], not_cached)
         if n_dead:
-            return _demote_replaced(reranked)[:top_k]
-        return reranked
+            reranked = _demote_replaced(reranked)[:top_k]
+        return _as_results(reranked, not_cached) if not_cached else reranked
 
     # -- backend wrappers ---------------------------------------------------
 

@@ -5,9 +5,11 @@ A reranker that turns on by itself, a configured cross-encoder, an ensemble
 member, the fastembed and sentence-transformers embedders and the
 transformers extraction backend each load through here during a recall,
 with ``local_files_only``. A model that is not on the disk is remembered for
-the life of the process, logged once per process and model, and raised as
-:class:`ModelNotCached`; the recall answers without that model and its
-result carries the :attr:`ModelNotCached.marker`. Only
+:data:`RECHECK_SECONDS` (then the disk is looked at again), logged once per
+process and model, and raised as :class:`ModelNotCached`; the recall answers
+without that model. A configured model's miss is the result's ``degraded``
+marker; a reranker that turned on by itself is only a note
+(:func:`not_cached_report`, the ``models_not_cached`` diagnostic). Only
 ``mm doctor --fetch-models`` (:func:`fetch_configured`) loads with a fetch.
 """
 
@@ -16,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import threading
+import time
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -26,8 +29,16 @@ _log = get_logger("model_cache")
 #: The command that fetches every model the configuration can use.
 FETCH_COMMAND = "mm doctor --fetch-models"
 
-#: Misses remembered for the process, keyed by kind, model and the loading class (a stand-in library is another key).
-_NOT_CACHED: dict[tuple[str, str, object], str] = {}
+#: How long a miss is remembered before the disk is looked at again (a model fetched by another process).
+RECHECK_SECONDS = 600.0
+#: What the doctor says of a running server after a fetch.
+RELOAD_NOTE = "a running server looks at the disk again within 10 minutes of its last miss and then uses the fetched model"
+#: The clock of the recheck; monotonic, and a test can set it.
+_clock: Callable[[], float] = time.monotonic
+#: Misses, keyed by kind, model and the loading class (a stand-in library is another key): (detail, when seen).
+_NOT_CACHED: dict[tuple[str, str, object], tuple[str, float]] = {}
+_LOGGED: set[tuple[str, str, object]] = set()  # one log line per miss, also across rechecks
+_MISSES: contextvars.ContextVar[list[dict[str, object]] | None] = contextvars.ContextVar("mind_mem_misses", default=None)
 _LOCK = threading.Lock()
 _OFFLINE_LOCK = threading.RLock()
 _IN_RECALL: contextvars.ContextVar[bool] = contextvars.ContextVar("mind_mem_in_recall", default=False)
@@ -103,10 +114,32 @@ def _hub_offline() -> Iterator[None]:
             constants.HF_HUB_OFFLINE = before
 
 
+def _miss(kind: str, model: str, detail: str) -> ModelNotCached:
+    exc = ModelNotCached(kind, model, detail)
+    misses = _MISSES.get()
+    if misses is not None:
+        misses.append(exc.marker)
+    return exc
+
+
+@contextlib.contextmanager
+def collect_misses() -> Iterator[list[dict[str, object]]]:
+    """Gather the markers of the misses raised inside, also those a caller below catches."""
+    found: list[dict[str, object]] = []
+    token = _MISSES.set(found)
+    try:
+        yield found
+    finally:
+        _MISSES.reset(token)
+
+
 def _load(kind: str, model: str, factory: Callable[[bool], Any], allow_fetch: bool, library: object) -> Any:
     key = (kind, model, library)
-    if not allow_fetch and key in _NOT_CACHED:
-        raise ModelNotCached(kind, model, _NOT_CACHED[key])  # remembered: no new attempt per query
+    if not allow_fetch:
+        with _LOCK:
+            seen = _NOT_CACHED.get(key)
+        if seen is not None and _clock() - seen[1] < RECHECK_SECONDS:
+            raise _miss(kind, model, seen[0])  # remembered: no new attempt per query
     try:
         if allow_fetch:
             loaded = factory(False)
@@ -124,13 +157,15 @@ def _load(kind: str, model: str, factory: Callable[[bool], Any], allow_fetch: bo
     else:
         with _LOCK:
             _NOT_CACHED.pop(key, None)
+            _LOGGED.discard(key)
         return loaded
     with _LOCK:
-        first = key not in _NOT_CACHED
-        _NOT_CACHED[key] = detail
+        _NOT_CACHED[key] = (detail, _clock())
+        first = key not in _LOGGED
+        _LOGGED.add(key)
     if first:
         _log.warning("model_not_cached", kind=kind, model=model, detail=detail, fetch=FETCH_COMMAND)
-    raise ModelNotCached(kind, model, detail)
+    raise _miss(kind, model, detail)
 
 
 def load_cross_encoder(model: str, device: str = "cpu", *, allow_fetch: bool = False) -> Any:
@@ -178,6 +213,27 @@ def forget() -> None:
     """Drop the remembered misses (after a fetch, and for tests)."""
     with _LOCK:
         _NOT_CACHED.clear()
+        _LOGGED.clear()
+
+
+def not_cached_report() -> list[dict[str, object]]:
+    """The models this process found missing, for the diagnostics: each with its fetch and next look at the disk."""
+    now = _clock()
+    with _LOCK:
+        rows = [(k, d, w) for k, (d, w) in _NOT_CACHED.items()]
+    return sorted(
+        (
+            {
+                "kind": k[0],
+                "model": k[1],
+                "detail": d,
+                "fetch": FETCH_COMMAND,
+                "recheck_in_seconds": round(max(0.0, RECHECK_SECONDS - (now - w)), 1),
+            }
+            for k, d, w in rows
+        ),
+        key=lambda r: (str(r["kind"]), str(r["model"])),
+    )
 
 
 def _attempt(out: list[dict[str, str]], kind: str, model: str, load: Callable[[], Any]) -> None:

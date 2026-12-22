@@ -2044,15 +2044,15 @@ def retrieval_diagnostics(last_n: int = 50, max_age_days: int = 7) -> str:
 
     result["vector_leg"] = inertness_for(ws).as_dict()
 
-    # Group J — the anticipation cache's own counters, on the operator surface
-    # that already answers "why is recall behaving like this". Reported
-    # unconditionally and for the same reason as the vector leg above: a cache
-    # whose hit rate nobody can see is a cache nobody can tune, and a run of
-    # zeroes is itself the answer when the feature is off or never warm. The
-    # counters are process-local integers — no clock, no I/O, no store read.
+    # Group J — the anticipation cache's own counters, on the operator surface that already answers "why is recall
+    # behaving like this". Reported unconditionally, as the vector leg above: a cache whose hit rate nobody can see is
+    # a cache nobody can tune. The counters are process-local integers — no clock, no I/O, no store read.
     from mind_mem.prefetch import get_cache as _anticipation_cache
 
     result["anticipation_cache"] = _anticipation_cache().stats()
+    from mind_mem.model_cache import not_cached_report  # models this process found missing; an automatic reranker is only noted
+
+    result["models_not_cached"] = not_cached_report()
 
     result["_schema_version"] = MCP_SCHEMA_VERSION
     metrics.inc("mcp_retrieval_diagnostics")

@@ -37,10 +37,11 @@ HIT = [{"_id": "D-20260420-001", "score": 5.0, "content": "Use PostgreSQL.", "ex
 def _stand_in(cached: set[str]) -> type:
     class CrossEncoder:
         calls: list[dict[str, Any]] = []
+        on_disk = cached  # what is on the disk; a test can add to it
 
         def __init__(self, model: str, device: str = "cpu", local_files_only: bool = False) -> None:
             type(self).calls.append({"model": model, "local_files_only": local_files_only})
-            if model not in cached:
+            if model not in type(self).on_disk:
                 if local_files_only:
                     raise OSError(f"We couldn't connect to the hub, and couldn't find them in the cached files: {model}")
                 raise AssertionError(f"a download of {model} was started")
@@ -98,13 +99,18 @@ def _not_cached_marker(result: Any) -> dict:
     return marker
 
 
-def test_no_cache_and_automatic_answers_without_the_reranker_and_says_so(library, tmp_path, caplog) -> None:
+def _noted() -> list[str]:
+    return [str(row["model"]) for row in model_cache.not_cached_report()]
+
+
+def test_no_cache_and_automatic_answers_without_the_reranker_and_notes_it(library, tmp_path, caplog) -> None:
     encoder = library()
     with caplog.at_level(logging.WARNING):
         first = _search(_hybrid({"enabled": False}), tmp_path)
         second = _search(_hybrid({"enabled": False}), tmp_path / "again")
     assert [r["_id"] for r in first] == ["D-20260420-001"] and "ce_score" not in first[0]
-    assert _not_cached_marker(first)["model"] == CE_MODEL and _not_cached_marker(second)
+    assert getattr(first, "degraded", None) is None and getattr(second, "degraded", None) is None, "not asked for: no degraded"
+    assert _noted() == [CE_MODEL], "the miss is a note in the diagnostics"
     assert encoder.calls == [{"model": CE_MODEL, "local_files_only": True}], "one cache-only try, then remembered"
     assert sum("model_not_cached" in r.getMessage() for r in caplog.records) == 1, "one log line per process and model"
 
@@ -185,6 +191,64 @@ def test_two_loads_at_once_log_the_miss_once(caplog) -> None:
     model_cache.forget()
     assert calls == [True, True]
     assert sum("model_not_cached" in r.getMessage() for r in caplog.records) == 1
+
+
+def test_a_missing_ensemble_member_degrades_though_the_cross_encoder_ran(library, tmp_path) -> None:
+    from mind_mem.rerank_ensemble import _BGE_MODEL_NAME
+
+    library(cached={CE_MODEL})
+    cfg = {"backend": "bm25", "vector_enabled": False, "cross_encoder": {"enabled": False}}  # turned on by the query
+    backend = HybridBackend({**cfg, "retrieval": {"reranker_ensemble": {"enabled": True, "rerankers": ["cross_encoder", "bge"]}}})
+    result = _search(backend, tmp_path)
+    assert result and _not_cached_marker(result)["model"] == _BGE_MODEL_NAME, "a configured ensemble member degrades"
+
+
+def test_the_same_miss_twice_is_one_marker_with_its_model(library, tmp_path) -> None:
+    library()  # the ensemble's cross-encoder misses, then the single cross-encoder misses the same model
+    cfg = {"backend": "bm25", "vector_enabled": False, "cross_encoder": {"enabled": True}}
+    backend = HybridBackend({**cfg, "retrieval": {"reranker_ensemble": {"enabled": True, "rerankers": ["cross_encoder"]}}})
+    assert _not_cached_marker(_search(backend, tmp_path, query="PostgreSQL"))["model"] == CE_MODEL
+
+
+def test_the_automatic_case_attests_as_a_recall_with_no_reranker(library, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.recall_attestation import derive_recall_attestation
+
+    def attest(result: Any) -> dict:
+        return derive_recall_attestation(
+            result, vector_requested=False, vector_available=False, config_hash="0" * 64, query=TEMPORAL, scoring_instant="2026-04-20"
+        ).to_dict()
+
+    library()
+    missing = attest(_search(_hybrid({"enabled": False}), tmp_path / "a"))
+    monkeypatch.setattr(ce_mod, "_CE_AVAILABLE", False)  # no reranker library at all: today's answer
+    assert missing == attest(_search(_hybrid({"enabled": False}), tmp_path / "b"))
+
+
+def test_the_diagnostics_tool_names_the_missing_model(library, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.mcp.tools import recall as recall_tools
+
+    library()
+    ws = _workspace(tmp_path)
+    _search(_hybrid({"enabled": False}), tmp_path / "q")
+    monkeypatch.setattr(recall_tools, "_workspace", lambda: ws)
+    rows = json.loads(recall_tools.retrieval_diagnostics.__wrapped__())["models_not_cached"]
+    assert [(r["model"], r["fetch"]) for r in rows] == [(CE_MODEL, model_cache.FETCH_COMMAND)]
+
+
+def test_a_remembered_miss_looks_at_the_disk_again_after_ten_minutes(library, caplog, monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [1000.0]
+    monkeypatch.setattr(model_cache, "_clock", lambda: now[0])
+    encoder = library()
+    with caplog.at_level(logging.WARNING):
+        for step in (0.0, 599.0, 2.0):  # a miss, still remembered, then past the ten minutes
+            now[0] += step
+            with pytest.raises(model_cache.ModelNotCached):
+                model_cache.load_cross_encoder(CE_MODEL)
+    assert len(encoder.calls) == 2, "remembered for ten minutes, then the disk again"
+    assert sum("model_not_cached" in r.getMessage() for r in caplog.records) == 1, "the same miss is not logged twice"
+    encoder.on_disk.add(CE_MODEL)  # fetched by another process meanwhile
+    now[0] += 601.0
+    assert model_cache.load_cross_encoder(CE_MODEL) is not None and len(encoder.calls) == 3 and _noted() == []
 
 
 def test_a_cached_model_reranks_with_no_marker(library, tmp_path) -> None:
@@ -277,7 +341,8 @@ def test_the_doctor_cli_flag_runs_the_fetch(tmp_path, monkeypatch: pytest.Monkey
     args = parser.parse_args(["doctor", "--fetch-models"])
     assert args.func(args) == 1, "a failed fetch is not a healthy doctor"
     assert seen and seen[0]["recall"]["cross_encoder"]["enabled"] is True
-    assert json.loads(capsys.readouterr().out)["models"][0]["status"] == "failed"
+    out = json.loads(capsys.readouterr().out)
+    assert out["models"][0]["status"] == "failed" and out["models_note"] == model_cache.RELOAD_NOTE
 
 
 def _sentence_transformers_installed() -> bool:
@@ -308,7 +373,7 @@ def test_with_the_real_library_a_recall_opens_no_connection(tmp_path, monkeypatc
     monkeypatch.setattr("mind_mem.query_expansion.expand_queries", lambda query, **_: [query])
     model_cache.forget()
     try:
-        result = _search(_hybrid({"enabled": False}), tmp_path / "ws")
+        result = _search(_hybrid({"enabled": True}), tmp_path / "ws")
     finally:
         model_cache.forget()
     assert result and result[0]["_id"] == "D-20260420-001"

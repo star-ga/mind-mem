@@ -339,15 +339,21 @@ All notable changes to MIND-Mem are documented in this file.
   and the transformers extraction backend now load from the local cache only
   while a recall runs. Before, the first such query started a model download
   inside the request, and with no network it retried with backoff. A model that
-  is not on the disk is skipped: the recall answers without it, the result's
-  `degraded` field names the model, the reason `model_not_cached` and the fetch
-  command, one log line is written per process and model, and later queries do
-  not try again. The hub library also asks the network for its own registry
+  is not on the disk is skipped and the recall answers without it. When the
+  model is configured (the cross-encoder with `enabled: true`, an ensemble
+  member, the vector leg's embedder), the result's `degraded` field names the
+  model, the reason `model_not_cached` and the fetch command. A cross-encoder
+  that turned on by itself was not asked for, so its result is not degraded and
+  the miss is listed under `models_not_cached` in the retrieval diagnostics.
+  One log line is written per process and model. A miss is remembered for 10
+  minutes, then the disk is read again, so a running server uses a model that
+  another process fetched. The hub library also asks the network for its own registry
   when it builds request headers, even with `local_files_only`; those loads now
   run with the hub's offline switch on, so no connection is opened.
   `mm doctor --fetch-models` fetches the models the configuration can use (the
   cross-encoder, the BGE reranker when the ensemble names it, and the embedding
-  model when the vector leg is on) and exits 1 when a fetch fails.
+  model when the vector leg is on), says when a running server uses it, and
+  exits 1 when a fetch fails.
 
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
