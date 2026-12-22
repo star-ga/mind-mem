@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2033 | **Est. tokens:** ~5,714,127
-**Generated:** 2026-12-22 11:59 UTC
+**Files:** 2033 | **Est. tokens:** ~5,714,935
+**Generated:** 2026-12-22 13:01 UTC
 
 ## Token Budget Guide
 
@@ -86,7 +86,7 @@
 | `src/mind_mem/compliance/` | 8 | ~17,200 |
 | `src/mind_mem/importers/` | 10 | ~34,486 |
 | `src/mind_mem/mcp/` | 3 | ~8,282 |
-| `src/mind_mem/mcp/infra/` | 13 | ~26,806 |
+| `src/mind_mem/mcp/infra/` | 13 | ~26,824 |
 | `src/mind_mem/mcp/tools/` | 28 | ~112,071 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,068 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,740 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 970 | ~2,685,129 |
+| `tests/` | 970 | ~2,685,919 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1004,7 +1004,7 @@
 - `http_auth.py` (~2293 tok, huge) — HTTP bearer-token authentication helpers for the MCP surface.
 - `__init__.py` (~838 tok, large) — MCP infrastructure compatibility exports, resolved only when requested.
 - `observability.py` (~2979 tok, huge) — Observability + DB-busy helpers for the MCP surface.
-- `raised_errors.py` (~1082 tok, large) — # Copyright 2026 STARGA, Inc.
+- `raised_errors.py` (~1100 tok, large) — # Copyright 2026 STARGA, Inc.
 - `rate_limit.py` (~1147 tok, large) — Per-client sliding-window rate limiter for the MCP surface.
 - `replies.py` (~753 tok, large) — # Copyright 2026 STARGA, Inc.
 - `reply_edge.py` (~1103 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1548,7 +1548,7 @@
 - `test_concurrency_stress.py` (~4169 tok, huge) — Concurrency and performance stress tests for recall engine.
 - `test_concurrent_integration.py` (~10951 tok, huge) — Integration tests for concurrent access and partial failure in mind-mem.
 - `test_config_keys_have_readers.py` (~5175 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_config_read_door.py` (~2307 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_config_read_door.py` (~2312 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_configured_backend_degraded_public.py` (~1585 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_conflict_resolver_hash_mapping.py` (~320 tok, medium) — Audit trail must print the WINNER's hash next to Winner, not block_a's.
 - `test_conflict_resolver_id_counter.py` (~744 tok, large) — Proposal ids must never be re-minted over ids already in the file.
@@ -1837,7 +1837,7 @@
 - `test_mcp_pipeline.py` (~1495 tok, large) — Tests for the v3.9.0 pipeline-hash MCP tools."""
 - `test_mcp_product_version.py` (~285 tok, medium) — The MCP handshake identifies the product, not its framework dependency."""
 - `test_mcp_quality_preview_matches_enforcement.py` (~1206 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_mcp_reply_edge.py` (~4023 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mcp_reply_edge.py` (~4572 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_server.py` (~5336 tok, huge) — Tests for mcp_server.py — tests the MCP server resources and tool logic.
 - `test_mcp_thread_leak.py` (~3511 tok, huge) — Regression tests for the MCP-server thread leak (2026-07-04).
 - `test_mcp_tools_model.py` (~2998 tok, huge) — Tests for ``mind_mem.mcp.tools.model`` — MCP wrappers for audit / sign / verify."""
@@ -1961,7 +1961,7 @@
 - `test_public_mcp_acl.py` (~2718 tok, huge) — Public MCP recall binds verified transport principals before retrieval."""
 - `test_public_release_bundle.py` (~1478 tok, large) — Offline validation of the committed reproducible benchmark kit.
 - `test_public_text_gates.py` (~4009 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_published_error_text.py` (~1695 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_published_error_text.py` (~1931 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_q1616_preimage.py` (~1496 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_quality_gate.py` (~1971 tok, huge) — Tests for the v3.11.0 deterministic block quality gate.
 - `test_quality_gate_recent_window.py` (~2480 tok, huge) — quality_gate rule 6 (``near_duplicate``) must actually execute in the product.
