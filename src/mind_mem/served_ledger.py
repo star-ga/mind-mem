@@ -1049,7 +1049,7 @@ def verify_served_chain(workspace: str | Path) -> ChainVerdict:
     try:
         rows = read_served_runs(workspace)
     except (ValueError, json.JSONDecodeError) as exc:
-        return ChainVerdict(ok=False, rows_checked=0, bad_seq=None, reason=f"unreadable row: {exc}", head="")
+        return ChainVerdict(ok=False, rows_checked=0, bad_seq=None, reason=f"unreadable row: {public_cause(exc)}", head="")
 
     for index, row in enumerate(rows):
         reason = _check_row(row, index)

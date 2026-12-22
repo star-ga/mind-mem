@@ -37,6 +37,8 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlparse
 
+from .path_redact import config_value
+
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 
 _ALLOWED_SCHEMES = ("http", "https")
@@ -57,9 +59,9 @@ def _normalize(raw: str, *, source: str) -> str:
     value = value.rstrip("/")
     parsed = urlparse(value)
     if parsed.scheme not in _ALLOWED_SCHEMES:
-        raise ValueError(f"ollama base URL from {source} must use http or https, got {raw!r}")
+        raise ValueError(f"ollama base URL from {source} must use http or https, got {config_value(raw)!r}")
     if not parsed.hostname:
-        raise ValueError(f"ollama base URL from {source} has no host: {raw!r}")
+        raise ValueError(f"ollama base URL from {source} has no host: {config_value(raw)!r}")
     return value
 
 

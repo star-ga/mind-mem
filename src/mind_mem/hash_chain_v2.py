@@ -43,6 +43,7 @@ from datetime import datetime, timezone
 from typing import Iterator, Optional
 
 from .file_share import read_text, replace_file
+from .path_redact import public_cause
 from .preimage import preimage
 from .sqlite_wal import enable_wal
 
@@ -827,13 +828,11 @@ def _compare_head(db_path: str) -> HeadVerdict:
         orphan = read_head(db_path)
         if orphan is None:
             return HeadVerdict(ok=True, sealed=False, length=0, head=GENESIS_HASH, recorded=None, reason="")
-        # A seal that outlived its ledger. Fatal in both modes, and NOT the
-        # same finding as ``check_hash_chain``'s "no ledger present": an
-        # absent database is a workspace that may never have written, while
-        # an absent database beside a surviving seal is positive evidence
-        # that one did and the ledger was removed. Treating this as merely
-        # unsealed would make "delete the database" quieter than "empty the
-        # table", which is the wrong way round.
+        # A seal that outlived its ledger. Fatal in both modes, and NOT the same finding as ``check_hash_chain``'s "no
+        # ledger present": an absent database is a workspace that may never have written, while an absent database
+        # beside a surviving seal is positive evidence that one did and the ledger was removed. Treating this as
+        # merely unsealed would make "delete the database" quieter than "empty the table", which is the wrong way
+        # round.
         return HeadVerdict(
             ok=False,
             sealed=True,
@@ -857,7 +856,7 @@ def _compare_head(db_path: str) -> HeadVerdict:
             length=0,
             head=GENESIS_HASH,
             recorded=read_head(db_path),
-            reason=f"cannot read ledger: {exc}",
+            reason=f"cannot read ledger: {public_cause(exc)}",
         )
 
     recorded = read_head(db_path)

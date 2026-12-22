@@ -21,6 +21,7 @@ from .block_parser import parse_blocks
 from .block_store import _render_block
 from .file_share import read_text
 from .mind_filelock import FileLock
+from .path_redact import config_value
 from .proposal_sink import stage_proposal_block
 from .slot_proposal import render_slot_proposal
 from .storage import get_block_store
@@ -185,9 +186,8 @@ def _v4_enabled_for_slots(workspace: str) -> bool:
     from .v4.block_metadata import FLAG
     from .v4.feature_flags import is_enabled_for_workspace
 
-    # An explicit workspace is the policy boundary for direct callers.  Do
-    # not fall back to the process ambient workspace here: a caller may be
-    # staging one workspace while another request owns the process context.
+    # An explicit workspace is the policy boundary for direct callers.  Do not fall back to the process ambient
+    # workspace here: a caller may be staging one workspace while another request owns the process context.
     return is_enabled_for_workspace(workspace, FLAG)
 
 
@@ -345,7 +345,8 @@ def require_slot(workspace: str, namespace: str, slot: str) -> SlotDeclaration:
     if declaration is None:
         raise UnknownSlotError(f"namespace {namespace!r} is not a declared closed slot set")
     if not declaration.contains(slot):
-        raise UnknownSlotError(f"slot {slot!r} is not a member of namespace {namespace!r}; allowed={list(declaration.slots)!r}")
+        allowed = [config_value(member) for member in declaration.slots]
+        raise UnknownSlotError(f"slot {slot!r} is not a member of namespace {namespace!r}; allowed={allowed!r}")
     return declaration
 
 
@@ -516,9 +517,8 @@ def stage_slot_update(
             "SlotValueDigest": hashlib.sha256(value.encode("utf-8")).hexdigest(),
         }
         block.update(provenance)
-        # Proposal block serialization is line based; omit the renderer's
-        # terminal newline so parsing the staged text preserves the exact
-        # fingerprinted operation payload.
+        # Proposal block serialization is line based; omit the renderer's terminal newline so parsing the staged text
+        # preserves the exact fingerprinted operation payload.
         patch = _render_block(block).rstrip("\n")
         if occupant is None:
             operation = {"op": "append_block", "file": DECISION_FILE, "target": new_id, "patch": patch}

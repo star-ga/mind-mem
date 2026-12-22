@@ -989,10 +989,9 @@ def _record_served_run(raw_json: str, ws: str, *, generation: str | None) -> str
             return raw_json
         attestation = envelope.get("attestation")
         results = envelope.get("results")
-        if not isinstance(attestation, dict) or not isinstance(results, list):
-            # No attestation (format="bundle", or a derivation that failed):
-            # there is no record to join to, so there is nothing to record and
-            # nothing to stamp the outcome onto.
+        if not isinstance(attestation, dict) or "config_hash" not in attestation or not isinstance(results, list):
+            # No attestation (format="bundle"), or the unproven record of a derivation that failed: there is nothing
+            # to join a row to, and the record already names the cause in ``ledger_error``.
             return raw_json
         envelope["attestation"] = attach_served_run(
             attestation,

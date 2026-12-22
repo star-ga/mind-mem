@@ -35,7 +35,7 @@ from mind_mem.mind_ffi import get_mind_dir
 from mind_mem.mind_ffi import is_available as mind_kernel_available
 from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
-from mind_mem.path_redact import public_cause, redacted_cause
+from mind_mem.path_redact import public_cause, redacted_cause, workspace_label
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
 from mind_mem.storage.corpus_files import pass_refusal, start_reader
@@ -98,7 +98,7 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
             # ``backend_status`` opens (and therefore CREATES) index.db to probe for the sqlite-vec extension. A stats call must not be the
             # thing that brings a store into existence, so an unbuilt workspace is reported as unbuilt instead of being built.
             if os.path.isfile(os.path.join(ws, "index.db")):
-                out["hnsw_kind_index"] = backend_status(ws)
+                out["hnsw_kind_index"] = {**backend_status(ws), "workspace": workspace_label(ws)}  # a user-scope reply: no server path
             else:
                 out["hnsw_kind_index"] = {"backend": "brute_force", "status": "not_built"}
         except Exception as exc:  # noqa: BLE001 - a stats section never breaks the tool
@@ -825,7 +825,8 @@ def delete_memory_item(block_id: str, rationale: str = "") -> str:
         # a completed deletion is the fail-open direction, and the gate
         # exists to make that impossible.
         return governance_refusal("mcp_delete_memory_item_refused", "delete", exc, block_id=block_id)
-    except Exception as exc:  # no refusal: a damaged binding file, an unwritable ledger
+    except Exception as exc:  # no refusal of the gate: a damaged binding file, an unwritable ledger
+        pass_refusal(exc)  # a store that cannot open a sealed file answers with its code
         return _delete_failed(block_id, "governance record", exc)
 
 

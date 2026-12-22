@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from ..block_store import BlockStore, BlockStoreError
+from ..path_redact import config_value
 
 Reader = Callable[[str], list[dict[str, Any]]]
 
@@ -61,7 +62,7 @@ def start_backend(workspace: str) -> str:
     section, error = _block_store_section(_config_of(workspace))
     backend = None if error else section.get("backend", "markdown")
     if backend not in _SUPPORTED_BACKENDS:
-        why = f"a malformed block_store configuration ({error})" if error else f"an unknown block_store.backend={backend!r}"
+        why = f"a malformed block_store configuration ({error})" if error else f"an unknown block_store.backend={config_value(backend)!r}"
         raise StoreRefused(f"the store of {workspace!r} has {why}", cause="start_failed", workspace=workspace)
     return str(backend)
 

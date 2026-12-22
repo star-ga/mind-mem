@@ -32,6 +32,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .ollama_host import ollama_base_url as _ollama_base_url
+from .path_redact import config_value
 
 _DEFAULT_TIMEOUT_S = 60.0
 _ALLOWED_SCHEMES = ("http", "https")
@@ -178,7 +179,7 @@ class OllamaCompressor:
         # validated in __init__, but re-check here so the urlopen can never
         # be reached with a non-http(s) scheme.
         if urllib.parse.urlparse(url).scheme.lower() not in _ALLOWED_SCHEMES:
-            raise CompressorError(f"refusing non-http(s) ollama url: {url!r}")
+            raise CompressorError(f"refusing non-http(s) ollama url: {config_value(url)!r}")
         req = urllib.request.Request(
             url,
             data=json.dumps(body).encode("utf-8"),
@@ -189,7 +190,7 @@ class OllamaCompressor:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # nosec B310 — scheme validated to http/https only by __init__ and the _post guard above
                 status = getattr(resp, "status", 200)
                 if status != 200:
-                    raise CompressorError(f"ollama returned HTTP {status} for model {self._model!r}")
+                    raise CompressorError(f"ollama returned HTTP {status} for model {config_value(self._model)!r}")
                 raw = resp.read()
         except urllib.error.URLError as exc:
             raise CompressorError(f"ollama request failed: {exc}") from exc

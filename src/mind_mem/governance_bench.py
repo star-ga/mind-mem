@@ -28,6 +28,7 @@ from .audit_chain import AuditChain
 from .conflict_resolver import resolve_contradictions as _resolve
 from .drift_detector import DriftDetector
 from .observability import get_logger
+from .path_redact import public_cause
 from .storage.corpus_files import start_reader
 
 _log = get_logger("governance_bench")
@@ -70,7 +71,7 @@ class GovernanceBench:
         try:
             contradictions = _resolve(self.workspace)
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": public_cause(e)}
         elapsed = time.monotonic() - start
 
         unique_pairs = set()
@@ -133,7 +134,7 @@ class GovernanceBench:
         try:
             signals = detector.scan()
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": public_cause(e)}
         elapsed = time.monotonic() - start
 
         by_type: dict[str, int] = {}

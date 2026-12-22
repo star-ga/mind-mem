@@ -46,6 +46,7 @@ from typing import Literal
 
 from .file_share import read_text
 from .observability import get_logger
+from .path_redact import public_cause
 
 Category = Literal["tracked", "append-only"]
 
@@ -254,7 +255,7 @@ def migrate_for_apply(ws: str) -> None:
         # though — a silent skip here is indistinguishable from the flag
         # being off, and the operator would never learn their state files
         # are still outside the snapshot.
-        print(f"  WARNING: maintenance layout migration skipped: {exc}")
+        print(f"  WARNING: maintenance layout migration skipped: {public_cause(exc)}")
         _log.warning("maintenance_migrate_failed", workspace=ws, error=str(exc))
         return
     if counts and (counts["tracked"] or counts["append-only"]):

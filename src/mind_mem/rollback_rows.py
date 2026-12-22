@@ -25,6 +25,7 @@ from contextvars import ContextVar
 from typing import Any
 
 from ._fault_points import fire
+from .path_redact import public_cause
 
 #: Seconds an apply waits for another apply on the same database.
 APPLY_LOCK_WAIT = 120.0
@@ -147,7 +148,7 @@ def run_apply(store: Any, apply: Callable[[], tuple[bool, str]], *, wait: float 
         with _database_apply_lock(store, wait):
             return apply()
     except LockTimeout as exc:
-        return False, f"Apply refused before any change: {exc}"
+        return False, f"Apply refused before any change: {public_cause(exc)}"
     finally:
         _APPLY.reset(token)
 

@@ -96,6 +96,7 @@ from typing import Optional
 from .evidence_objects import EvidenceChain
 from .hash_chain_v2 import HashChainV2
 from .merkle_tree import MerkleTree
+from .path_redact import config_value, public_cause
 from .spec_binding import SpecBindingCorruptedError, SpecBindingManager
 
 # --------------------------------------------------------------------------- Exit codes
@@ -267,7 +268,7 @@ def check_hash_chain(workspace: str, report: VerifyReport, *, strict: bool = Fal
         chain = HashChainV2.open_readonly(db_path)
         ok, broken_idx = chain.verify_chain()
     except (sqlite3.DatabaseError, OSError) as exc:
-        report.record("hash_chain", False, f"cannot read ledger: {exc}")
+        report.record("hash_chain", False, f"cannot read ledger: {public_cause(exc)}")
         if report.exit_code == EXIT_OK:
             report.exit_code = EXIT_CHAIN
         return
@@ -367,7 +368,7 @@ def check_evidence_archives(workspace: str, report: VerifyReport, *, strict: boo
     try:
         checks = verify_archives(path) if os.path.isfile(path) else ()
     except (OSError, UnicodeError) as exc:
-        report.record("evidence_archives", False, f"cannot read recovery claims from evidence ledger: {exc}")
+        report.record("evidence_archives", False, f"cannot read recovery claims from evidence ledger: {public_cause(exc)}")
         if report.exit_code == EXIT_OK:
             report.exit_code = EXIT_EVIDENCE
         return
@@ -520,7 +521,7 @@ def check_unanchored_blocks(workspace: str, report: VerifyReport, *, strict: boo
 
     anchors = unanchored_report(workspace)
     details = {
-        "backend": anchors.backend,
+        "backend": config_value(anchors.backend),
         "unanchored": len(anchors.unanchored),
         "corpus_blocks": anchors.corpus_blocks,
         "landed_blocks": anchors.landed_blocks,
@@ -536,8 +537,8 @@ def check_unanchored_blocks(workspace: str, report: VerifyReport, *, strict: boo
         # pass this whole module exists to stop being.
         report.record_absent(
             "unanchored_blocks",
-            f"mind-mem.json:block_store.backend={anchors.backend}",
-            f"corpus lives in the {anchors.backend!r} backend, which the Markdown walk cannot read",
+            f"mind-mem.json:block_store.backend={config_value(anchors.backend)}",
+            f"corpus lives in the {config_value(anchors.backend)!r} backend, which the Markdown walk cannot read",
             strict=strict,
             details=details,
         )
@@ -845,7 +846,7 @@ def check_snapshot(
         with open(manifest_path, "r", encoding="utf-8") as fh:
             manifest = json.load(fh)
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
-        report.record("snapshot_anchor", False, f"cannot read manifest: {exc}")
+        report.record("snapshot_anchor", False, f"cannot read manifest: {public_cause(exc)}")
         if report.exit_code == EXIT_OK:
             report.exit_code = EXIT_SNAPSHOT
         return
@@ -865,7 +866,7 @@ def check_snapshot(
         try:
             latest = HashChainV2.open_readonly(db_path).get_latest(n=1)
         except (sqlite3.DatabaseError, OSError) as exc:
-            report.record("snapshot_anchor", False, f"cannot read ledger: {exc}")
+            report.record("snapshot_anchor", False, f"cannot read ledger: {public_cause(exc)}")
             if report.exit_code == EXIT_OK:
                 report.exit_code = EXIT_SNAPSHOT
             return
@@ -882,9 +883,8 @@ def check_snapshot(
 
     merkle_root = manifest.get("merkle_root")
     merkle_leaves = manifest.get("merkle_leaves")
-    # Signal the obvious corruption case: exactly one of the Merkle
-    # anchors is present. A snapshot that anchored once must keep both
-    # or neither — a lone root / lone leaf list means something dropped.
+    # Signal the obvious corruption case: exactly one of the Merkle anchors is present. A snapshot that anchored once
+    # must keep both or neither — a lone root / lone leaf list means something dropped.
     if bool(merkle_root) != bool(merkle_leaves):
         report.record(
             "merkle_root",

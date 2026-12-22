@@ -20,6 +20,8 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from typing import Any, TypeVar, cast
 
+from .path_redact import redacted_cause
+
 T = TypeVar("T")
 
 #: Seconds a rollback waits for the workspace apply lock.
@@ -62,10 +64,10 @@ def holding_apply_locks(fn: Callable[..., T], refused: Any = False) -> Callable[
                 held.enter_context(FileLock(_get_workspace_lock_path(os.path.realpath(ws)), timeout=ROLLBACK_LOCK_WAIT))
                 held.enter_context(_database_apply_lock(store, APPLY_LOCK_WAIT))
             except LockTimeout as exc:
-                print(f"ERROR: refusing rollback: an apply holds the lock ({exc})")
+                print(f"ERROR: refusing rollback: an apply holds the lock ({redacted_cause(exc, ws)})")
                 return cast(T, refused)
             except OSError as exc:
-                print(f"ERROR: refusing rollback: the apply lock cannot be taken ({exc})")
+                print(f"ERROR: refusing rollback: the apply lock cannot be taken ({redacted_cause(exc, ws)})")
                 return cast(T, refused)
             return fn(ws, *args, **kwargs)
 

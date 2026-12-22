@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 
 from .corpus_registry import VALIDATE_DIRS
 from .enums import TaskStatus
+from .path_redact import public_cause
 
 # Allow importing block_parser from same directory
 from .storage.corpus_files import cli_door, start_reader
@@ -436,13 +437,12 @@ class Validator:
         try:
             blocks = self._read(dec_path)
         except Exception as e:
-            self.fail(f"Failed to parse decisions/DECISIONS.md: {e}")
+            self.fail(f"Failed to parse decisions/DECISIONS.md: {public_cause(e)}")
             return
 
         if not blocks:
-            # Same vacuity as _check_blocks: with no decisions, all four
-            # V2.x lists stay empty and the section would claim four
-            # passes about coverage it never examined.
+            # Same vacuity as _check_blocks: with no decisions, all four V2.x lists stay empty and the section would
+            # claim four passes about coverage it never examined.
             self.warn("decisions/DECISIONS.md declares 0 blocks - signature checks skipped (nothing to assert)")
             return
 
@@ -547,7 +547,7 @@ class Validator:
                 with open(path, encoding="utf-8") as f:
                     content = f.read()
             except OSError as e:
-                self.warn(f"V2.9: {fname} read error: {e}")
+                self.warn(f"V2.9: {fname} read error: {public_cause(e)}")
                 continue
             staged = len(re.findall(r"^Status: staged", content, re.MULTILINE))
             fingerprints = len(re.findall(r"^Fingerprint: ", content, re.MULTILINE))

@@ -72,6 +72,7 @@ from typing import Any, Callable, Final, Iterable, Mapping, Optional
 from .codepoint_sanitize import sanitize_structure
 from .file_share import read_text, replace_file
 from .ingest_landing import collect_duplicates, land_once
+from .path_redact import public_cause
 
 _log = logging.getLogger("mind_mem.ingestion_pipeline")
 
@@ -587,12 +588,10 @@ def build_block(workspace: str, event: Mapping[str, Any]) -> dict[str, Any]:
     source = _one_line(event.get("source") or "webhook:/ingest")
     subject = _one_line(event.get("subject") or f"Ingest: {source}")
 
-    # Security: strip invisible-Unicode (zero-width, tag chars, bidi
-    # controls) before the text becomes a block — a prompt-injection
-    # channel. The HTTP door already sanitizes the whole structure; this
-    # covers the direct-API and replayed-from-a-foreign-WAL paths too.
-    # Applied AFTER the id is derived, so the id stays a function of the
-    # event as it was received.
+    # Security: strip invisible-Unicode (zero-width, tag chars, bidi controls) before the text becomes a block — a
+    # prompt-injection channel. The HTTP door already sanitizes the whole structure; this covers the direct-API and
+    # replayed-from-a-foreign-WAL paths too. Applied AFTER the id is derived, so the id stays a function of the event
+    # as it was received.
     statement = sanitize_text_for_ingest(text, workspace, source=source)
 
     block: dict[str, Any] = {
@@ -652,7 +651,7 @@ def write_events(workspace: str, events: Iterable[Mapping[str, Any]], *, actor: 
             try:
                 written.append(_write_admitted(workspace, event, actor=actor))
             except IngestRejected as exc:
-                rejected.append(str(exc))
+                rejected.append(public_cause(exc))
                 _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
     return DrainOutcome(tuple(written), tuple(rejected), tuple(duplicates))
 
@@ -684,7 +683,7 @@ def replay_wal(
                 try:
                     written.append(_write_admitted(workspace, event, actor=actor))
                 except IngestRejected as exc:
-                    rejected.append(str(exc))
+                    rejected.append(public_cause(exc))
                     _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
                 finished += 1
         finally:

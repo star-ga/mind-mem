@@ -46,6 +46,7 @@ from typing import Any
 
 from .file_share import read_text, replace_file
 from .observability import get_logger
+from .path_redact import public_cause
 from .write_ids import ensure_wal_dir
 
 _log = get_logger("undo_journal")
@@ -282,7 +283,7 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
     try:
         data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
-        return None, f"{SEALED} is unreadable: {exc}"
+        return None, f"{SEALED} is unreadable: {public_cause(exc)}"
     if not isinstance(data, dict) or data.get("version") != SEALED_VERSION or not isinstance(data.get("records"), list):
         return None, f"{SEALED} is not a version {SEALED_VERSION} apply journal"
     records = {(str(r["where"]), str(r["block_id"])): Record(**r) for r in data["records"]}

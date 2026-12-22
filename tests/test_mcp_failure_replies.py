@@ -243,7 +243,7 @@ def test_a_corpus_file_that_does_not_parse_is_named_without_the_parser_text(ws: 
         raise ValueError("bad line: the stored words")
 
     monkeypatch.setattr("mind_mem.lint.flag_enabled", lambda _ws: True)
-    monkeypatch.setattr("mind_mem.lint.parse_file", _parse)
+    monkeypatch.setattr("mind_mem.lint.start_reader", lambda _ws: _parse)
     with use_workspace(ws):
         reply = json.loads(lint.lint())
     assert reply["error"].startswith("failed to parse ") and reply["error"].endswith(".md (ValueError)"), reply
@@ -264,8 +264,8 @@ def test_a_detector_plugin_that_does_not_load_is_named_without_its_own_text(
     SpecBindingManager(str(config)).rebind(str(config))
     with use_workspace(ws):
         reply = propose_update(**PROPOSAL)
-    assert "broken_plugin_probe:Detector" in reply and "(RuntimeError)" in reply, reply
-    assert "provider words" not in reply, reply
+    assert "v4.redaction.plugins: could not load external detector '<value not shown>' (RuntimeError)" in reply, reply
+    assert "provider words" not in reply and "broken_plugin_probe" not in reply, reply
 
 
 def test_an_error_text_that_wraps_an_os_error_is_withheld(ws: str, records: _Records, monkeypatch) -> None:  # noqa: F811

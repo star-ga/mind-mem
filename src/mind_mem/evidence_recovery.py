@@ -69,6 +69,7 @@ from .evidence_objects import (
 from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .path_redact import public_cause
 
 _log = get_logger("evidence_recovery")
 
@@ -998,7 +999,7 @@ def verify_archives(store_path: str) -> tuple[ArchiveCheck, ...]:
                     actual_sha256="",
                     expected_bytes=expected_bytes,
                     actual_bytes=0,
-                    detail=str(exc),
+                    detail=public_cause(exc),
                 )
             )
             continue

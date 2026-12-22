@@ -21,8 +21,9 @@ from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from ..block_store import BlockStore, MarkdownBlockStore
-from ..file_share import read_text
+from ..file_share import open_bytes, read_text
 from ..observability import get_logger
+from ..path_redact import config_value
 
 __all__ = ["get_block_store", "corpus_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
 
@@ -145,9 +146,8 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         except ImportError as exc:
             raise ImportError('The PostgreSQL backend requires psycopg. Install it with: pip install "mind-mem[postgres]"') from exc
 
-        # v3.9: route through ReplicatedPostgresBlockStore when
-        # block_store.replicas is a non-empty list. Reads round-robin
-        # to replicas; writes always go to the primary.
+        # v3.9: route through ReplicatedPostgresBlockStore when block_store.replicas is a non-empty list. Reads
+        # round-robin to replicas; writes always go to the primary.
         replicas = bs_cfg.get("replicas") or []
         if not isinstance(replicas, list):
             raise ValueError("block_store.replicas must be a list of DSN strings")
@@ -167,7 +167,8 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
             )
         return cast(BlockStore, PostgresBlockStore(dsn=dsn, schema=schema, workspace=workspace))
 
-    raise ValueError(f"Unknown block_store.backend={backend!r}. Supported values: {', '.join(repr(b) for b in _SUPPORTED_BACKENDS)}")
+    known = ", ".join(repr(b) for b in _SUPPORTED_BACKENDS)
+    raise ValueError(f"Unknown block_store.backend={config_value(backend)!r}. Supported values: {known}")
 
 
 def _config_of(workspace: str) -> dict[str, Any]:
@@ -233,10 +234,9 @@ def _backend_name(workspace: str, config: dict[str, Any] | None = None) -> str:
         return "markdown"
     bs_cfg, cfg_error = _block_store_section(config)
     if cfg_error:
-        # Same predicate get_block_store rejects on; this entry point must
-        # not raise (recall, drift, dream and the MCP workspace probe all
-        # call it on every request), so it degrades — but audibly, so the
-        # degrade is not indistinguishable from "no config".
+        # Same predicate get_block_store rejects on; this entry point must not raise (recall, drift, dream and the MCP
+        # workspace probe all call it on every request), so it degrades — but audibly, so the degrade is not
+        # indistinguishable from "no config".
         _log.warning("block_store_config_malformed", reason=cfg_error, effect="degrading to the markdown backend")
         return "markdown"
     backend = bs_cfg.get("backend", "markdown")
@@ -266,7 +266,7 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
         if path is None:
             continue
         try:
-            with open(path, "rb") as fh:
+            with open_bytes(path) as fh:
                 if has_magic(fh.read(len(_MAGIC))):
                     return True
         except OSError:
@@ -336,9 +336,8 @@ def _iter_markdown_active_blocks(
     walk — same file order, same labels, same ``#429`` rule — works on a
     ciphertext corpus.
     """
-    # Lazy imports keep this module import-safe (no recall/parse cost at
-    # ``import mind_mem.storage`` time) and avoid an import cycle through
-    # the recall constants.
+    # Lazy imports keep this module import-safe (no recall/parse cost at ``import mind_mem.storage`` time) and avoid
+    # an import cycle through the recall constants.
     from ..block_parser import get_active, parse_file
     from ..content_lifecycle import _safe_source_path
     from ..corpus_registry import discover_corpus_files

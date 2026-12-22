@@ -931,7 +931,7 @@ def pass_recompaction(
             )
             proposals.append(stage_recompact_proposal(workspace, payload) if stage else payload)
         except (OSError, ValueError) as exc:
-            proposals.append({"status": "refused", "block_id": block_id, "error": str(exc), "write": "not_written"})
+            proposals.append({"status": "refused", "block_id": block_id, "error": public_cause(exc), "write": "not_written"})
     metrics.inc("dream_recompaction_proposals", len(proposals))
     return proposals
 

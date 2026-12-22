@@ -51,6 +51,7 @@ from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
 from .file_share import read_text, replace_file
 from .observability import get_logger, metrics, timed
+from .path_redact import config_value
 from .recall import (
     RecallBackend,
     date_score,
@@ -907,21 +908,21 @@ class VectorBackend(RecallBackend):
             if "/" not in self.model_name and "is not a valid model identifier" in str(exc):
                 raise EmbeddingProvidersExhausted(
                     f"every embedding provider declined and the last resort cannot "
-                    f"apply: model {self.model_name!r}, a provider tag or bare "
+                    f"apply: model {config_value(self.model_name)!r}, a provider tag or bare "
                     f"shorthand, was rejected as a model identifier. The last "
                     f"resort is deliberately cache-only and will not download. The "
                     f"likely cause is the configured provider (ollama) being "
                     f"unavailable — check it before looking at HuggingFace. "
-                    f"Underlying error: {exc}"
+                    f"Underlying error: {type(exc).__name__}"
                 ) from exc
             if _looks_like_cache_miss(exc):
                 raise EmbeddingProvidersExhausted(
                     f"every embedding provider declined, and the last resort could not "
-                    f"run offline: model {self.model_name!r} is not in the local "
+                    f"run offline: model {config_value(self.model_name)!r} is not in the local "
                     f"sentence-transformers cache. The last resort is deliberately "
                     f"cache-only, so it will not download. Check the configured "
                     f"provider (ollama) first, or pre-fetch the model. "
-                    f"Underlying error: {exc}"
+                    f"Underlying error: {type(exc).__name__}"
                 ) from exc
             raise
         finally:

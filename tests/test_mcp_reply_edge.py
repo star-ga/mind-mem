@@ -1,10 +1,9 @@
 # Copyright 2026 STARGA, Inc.
 """No diagnostic value of any MCP reply shows a folder of the server, and no data of a reply is changed.
 
-The closed test calls every registered tool and resource through the server in
-five damaged or empty workspaces, at both scopes. The names come from the
-registry and the arguments from each tool's schema, so a new tool is covered
-with no edit here. ``test_the_sweep_sees_a_path_when_the_edge_is_off`` is its
+The closed test calls every registered tool and resource through the server
+(``_reply_sweep.py``) in each damaged or empty workspace of its ``STATES``, at
+both scopes. ``test_the_sweep_sees_a_path_when_the_edge_is_off`` is its
 positive control. The other tests hold the rewrite itself: which values it
 reads, which spellings of a root it knows, where a path ends, the caller's own
 spelling, and that a reply with no root is not parsed.
@@ -20,131 +19,16 @@ import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Iterator
+from typing import Any, Iterator
 
 import pytest
-from fastmcp.exceptions import FastMCPError
-from pydantic import ValidationError
+from _reply_sweep import BLOCK_ID, FILE_MODES_COUNT, MODE_STATES, STATES, _damaged_binding, diagnostics_of, replies_of, strings_of
 
 from mind_mem import init_workspace
 from mind_mem.governance_gate import evict_gate
-from mind_mem.mcp.infra import raised_errors, rate_limit, reply_edge, server_roots
+from mind_mem.mcp.infra import raised_errors, reply_edge, server_roots
 from mind_mem.mcp.infra.replies import LOG_TAIL, log_tail
 from mind_mem.mcp.infra.server_roots import SERVER_LABEL, WORKSPACE_LABEL, ServerRoots
-
-BLOCK_ID = "D-20261221-001"
-
-
-# --- every tool and resource, through the server ------------------------------
-
-
-def _malformed_config(ws: str) -> None:
-    config = Path(ws, "mind-mem.json")
-    config.write_text(config.read_text(encoding="utf-8").rstrip().rstrip("}").rstrip() + ",\n}\n", encoding="utf-8")
-
-
-def _unreadable_corpus(ws: str) -> None:
-    for name in ("decisions/DECISIONS.md", "tasks/TASKS.md", "intelligence/SIGNALS.md"):
-        path = Path(ws, name)
-        path.unlink(missing_ok=True)
-        path.mkdir()
-
-
-def _damaged_binding(ws: str) -> None:
-    Path(ws, ".spec_binding.json").write_text("{not json", encoding="utf-8")
-
-
-STATES: dict[str, Callable[[str], None]] = {
-    "normal": lambda ws: None,
-    "malformed_config": _malformed_config,
-    "unreadable_corpus": _unreadable_corpus,
-    "damaged_binding": _damaged_binding,
-    "missing_snapshot": lambda ws: Path(ws, "intelligence", "applied", "20260101-000000").mkdir(parents=True),
-}
-
-#: A value per argument name; any other gets one by its type.
-ARGUMENTS = {
-    "proposal_id": "P-20261221-001",
-    "receipt_ts": "20260101-000000",
-    "reason": "a probe reason",
-    "rationale": "a probe rationale",
-    "entity": "alpha",
-    "limit": 3,
-    "mode": "report",
-    "metric": "modularity_q16",
-    "agent": "generic",
-}
-PATH_WORDS = ("path", "file", "root", "repo", "fixture", "rules", "dir")
-
-
-def _argument(name: str, schema: dict[str, Any]) -> Any:
-    if name in ARGUMENTS:
-        return ARGUMENTS[name]
-    kinds = [schema.get("type")] + [part.get("type") for part in schema.get("anyOf", [])]
-    if "string" in kinds:
-        if any(word in name for word in PATH_WORDS):
-            return "absent/probe.md"
-        return BLOCK_ID if name.endswith("id") else "probe"
-    for kind, value in (("integer", 1), ("number", 0.5), ("boolean", False), ("array", [BLOCK_ID]), ("object", {})):
-        if kind in kinds:
-            return value
-    return "probe"
-
-
-def _replies(ws: str) -> Iterator[tuple[str, str]]:
-    """``(name, reply text)`` of every registered tool and resource; a raised error gives its text."""
-    from mind_mem.mcp.server import mcp
-
-    async def _text(call: Any) -> list[str]:
-        try:
-            result = await call
-        except (FastMCPError, ValidationError) as exc:  # a refusal; any other error is a fault of the server
-            return [f"Error: {exc}"]
-        parts = getattr(result, "contents", None) or result.content
-        shown = [getattr(part, "text", None) or getattr(part, "content", "") for part in parts]
-        data = getattr(result, "structured_content", None)
-        return [
-            *shown,
-            *([json.dumps(data)] if data and list(data) != ["result"] else []),
-            *([data["result"]] if data and "result" in data else []),
-        ]
-
-    for tool in asyncio.run(mcp.list_tools()):
-        rate_limit._rate_limiters.clear()
-        schema = tool.parameters
-        needed = {name: _argument(name, schema["properties"][name]) for name in schema.get("required", [])}
-        given = {name: _argument(name, found) for name, found in schema["properties"].items()}
-        for arguments in (needed, needed | {"reason": given["reason"]} if "reason" in given else given):
-            for text in asyncio.run(_text(mcp.call_tool(tool.name, arguments))):
-                yield f"tool {tool.name}", str(text)
-    uris = [str(found.uri) for found in asyncio.run(mcp.list_resources())]
-    uris += [str(found.uri_template).format(entity_type="projects", query="probe") for found in asyncio.run(mcp.list_resource_templates())]
-    for uri in uris:
-        rate_limit._rate_limiters.clear()
-        for text in asyncio.run(_text(mcp.read_resource(uri))):
-            yield f"resource {uri}", str(text)
-
-
-def _strings(value: Any) -> Iterator[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            yield str(key)
-            yield from _strings(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _strings(item)
-
-
-def _diagnostics(text: str) -> list[str]:
-    try:
-        reply = json.loads(text)
-    except ValueError:
-        return [text] if text.lstrip().lower().startswith(("error", "failed")) else []
-    if not isinstance(reply, dict):
-        return []
-    return [found for key in reply if key in reply_edge.DIAGNOSTIC_KEYS for found in _strings(reply[key])]
 
 
 def _roots(ws: str) -> list[str]:
@@ -158,7 +42,7 @@ def _leaks(ws: str, replies: list[tuple[str, str]]) -> dict[str, str]:
     return {
         name: found[-300:]
         for name, text in replies
-        for found in _diagnostics(text)
+        for found in diagnostics_of(text)
         if any(root in found.replace("\\\\", "/").replace("\\", "/") for root in roots)
     }
 
@@ -181,16 +65,18 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 @pytest.mark.parametrize("scope", ["admin", "user"])
 @pytest.mark.parametrize("state", sorted(STATES))
 def test_no_diagnostic_value_of_any_reply_shows_a_server_path(ws: str, monkeypatch: pytest.MonkeyPatch, state: str, scope: str) -> None:
+    if state in MODE_STATES and not FILE_MODES_COUNT:
+        pytest.skip("this account reads a file of any mode")
     monkeypatch.setenv("MIND_MEM_SCOPE", scope)
     STATES[state](ws)
-    replies = list(_replies(ws))
+    replies = list(replies_of(ws))
     assert not any("Rate limit exceeded" in text for _name, text in replies)
     assert _leaks(ws, replies) == {}
 
 
 def test_the_sweep_sees_a_path_when_the_edge_is_off(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ServerRoots, "seen_in", lambda _self, _text: False)
-    leaks = _leaks(ws, list(_replies(ws)))
+    leaks = _leaks(ws, list(replies_of(ws)))
     assert {"tool rollback_proposal", "tool approve_apply", "tool arch_check_rules", "tool arch_session_end"} <= set(leaks), sorted(leaks)
 
 
@@ -230,7 +116,7 @@ def test_a_path_in_a_memory_is_data_and_comes_back_unchanged(ws: str, monkeypatc
     on = shown()
     for name, text in on.items():
         held = json.loads(json.loads(text)["data"].splitlines()[-1]) if name == "export_memory" else json.loads(text)
-        assert any(statement in part for part in _strings(held)), (name, text)
+        assert any(statement in part for part in strings_of(held)), (name, text)
     monkeypatch.setattr(ServerRoots, "seen_in", lambda _self, _text: False)
     off = shown()
     assert {name: on[name] for name in ("get_block", "export_memory", "resource")} == {
@@ -244,9 +130,11 @@ WS = "/srv/tenant/ws"
 @pytest.fixture(autouse=True)
 def _fresh_folders() -> Iterator[None]:
     """The folders of the server are kept per process; a test that changes how they are found leaves none behind."""
-    server_roots._own_folders.cache_clear()
+    for clear in (server_roots._own_folders.cache_clear, server_roots._found_tools.clear):
+        clear()
     yield
-    server_roots._own_folders.cache_clear()
+    for clear in (server_roots._own_folders.cache_clear, server_roots._found_tools.clear):
+        clear()
 
 
 @pytest.fixture()
@@ -388,6 +276,79 @@ def test_a_path_of_the_caller_comes_back_in_its_spelling(tmp_path: Path, monkeyp
     assert ServerRoots(ws, {"reason": f"moved to {vault}, done"}).hide(text) == f"no note in {vault}/n.md, see <workspace>/log"
     assert ServerRoots(ws, {"root": str(tmp_path)}).hide(text) == f"no note in {vault}/n.md, see <workspace>/log"
     assert vault not in ServerRoots(ws, {"root": "vault", "n": 1, "none": None}).hide(text)
+
+
+def test_the_reply_names_a_path_that_the_caller_passed_through_the_server(ws: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.mcp.server import mcp
+
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path))
+    model, key = tmp_path / "model", tmp_path / "k.sk"
+    model.mkdir()
+    (model / "config.json").write_text("{}", encoding="utf-8")
+    key.write_bytes(b"abc")
+    reply = asyncio.run(mcp.call_tool("sign_model_tool", {"path": str(model), "key_file": str(key)}))
+    assert str(key) in json.loads(reply.content[0].text)["error"], reply
+
+
+def test_a_path_after_the_limit_of_one_call_reads_as_a_server_root(tmp_path: Path) -> None:
+    ws, limit = str(tmp_path / "ws"), server_roots._MAX_CALLER_PATHS
+    many = {"roots": [f"{ws}/p{number:03}" for number in range(limit + 6)]}
+    roots = ServerRoots(ws, many)
+    assert roots.hide(f"no {ws}/p000/x") == f"no {ws}/p000/x"
+    assert roots.hide(f"no {ws}/p{limit + 5:03}/x") == f"no {WORKSPACE_LABEL}/p{limit + 5:03}/x"
+
+
+def test_one_argument_with_many_paths_is_read_up_to_the_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws, limit = str(tmp_path / "ws"), server_roots._MAX_CALLER_PATHS
+    read: list[int] = []
+    rest = server_roots._REST
+    monkeypatch.setattr(server_roots, "_REST", SimpleNamespace(match=lambda text, at: read.append(at) or rest.match(text, at)))
+    roots = ServerRoots(ws, {"text": " ".join(f"{ws}/p{number}" for number in range(20_000))})
+    assert roots.hide(f"no {ws}/p1/x {ws}/p19999/x") == f"no {ws}/p1/x {WORKSPACE_LABEL}/p19999/x"
+    assert len(read) == limit, "one step for each path of the argument that is kept"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a program file on PATH needs an execute bit here")
+def test_the_folder_of_the_arch_tool_on_path_and_the_one_above_are_hidden(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, folder in (("HOME", "home"), ("TMPDIR", "temp")):
+        (tmp_path / folder).mkdir()
+        monkeypatch.setenv(name, str(tmp_path / folder))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    monkeypatch.delenv("ARCH_MIND_BIN", raising=False)
+    real, linked = tmp_path / "kit" / "bin" / "arch-mind", tmp_path / "links" / "arch-mind"
+    for path in (real, linked):
+        path.parent.mkdir(parents=True)
+    monkeypatch.setenv("PATH", str(linked.parent))
+    text = f'File "{tmp_path}/kit/tools/arch_mind_cli.py", {linked}, {real}'
+    assert ServerRoots(WS).hide(text) == text, "control: no tool on PATH yet"
+    real.write_text("#!/bin/sh\n", encoding="utf-8")
+    real.chmod(0o755)
+    linked.symlink_to(real)
+    hidden = ServerRoots(WS).hide(text)
+    assert hidden == f'File "{SERVER_LABEL}/tools/arch_mind_cli.py", {SERVER_LABEL}/arch-mind, {SERVER_LABEL}/arch-mind'
+
+
+def test_a_reply_that_the_library_marks_as_an_error_is_one_diagnostic_value(roots: ServerRoots) -> None:
+    from fastmcp.tools import ToolResult
+
+    class Marked(ToolResult):
+        is_error: bool = False
+
+    for marked, shown in ((True, f"see {WORKSPACE_LABEL}/x"), (False, f"see {WS}/x")):
+        result = Marked(content=f"see {WS}/x")
+        object.__setattr__(result, "is_error", marked)
+        assert raised_errors._tool_reply(result, roots).content[0].text == shown
+
+
+def test_a_reply_too_deep_to_parse_is_left_as_it_is(roots: ServerRoots, monkeypatch: pytest.MonkeyPatch) -> None:
+    def too_deep(_text: str) -> list[tuple[int, int]]:
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(reply_edge, "_diagnostic_spans", too_deep)
+    text = '{"error": "no /srv/tenant/ws/x"}'
+    assert reply_edge.hide_in_text(text, roots) == text
+    assert reply_edge.hide_in_text(text, roots, failed=True) == text.replace(WS, WORKSPACE_LABEL)
 
 
 def test_a_captured_log_is_cut_between_two_lines() -> None:

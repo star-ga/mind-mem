@@ -53,6 +53,7 @@ from .graph_schema import current_version as current_schema_version
 from .graph_schema import is_schema_version
 from .knowledge_graph import KnowledgeGraph, Predicate, default_db_path, edge_id
 from .observability import get_logger
+from .path_redact import public_cause
 from .relation_review import attach_source_excerpts  # noqa: F401 — re-exported for the CLI and tests
 from .storage.corpus_files import start_reader
 
@@ -381,7 +382,7 @@ def approve_relation_signals(
             try:
                 eid = edge_id(rel["subject"], rel["predicate"], rel["object"], rel["source_block_id"])
             except ValueError as exc:
-                errors[sig_id] = str(exc)
+                errors[sig_id] = public_cause(exc)
                 continue
             if gate is None:
                 gate = get_gate(workspace)
@@ -423,14 +424,13 @@ def approve_relation_signals(
                     )
                     write_unchanged(store, approved_block, record_digest(block))  # StaleBlockError is a ValueError
             except GovernanceBypassError as exc:
-                # Refused authorisation: no edge, no status change. Reported
-                # per signal rather than raised, because this function's
-                # contract is a per-id error map and a refusal is an
-                # outcome for one id, not a crash for the batch.
-                errors[sig_id] = f"governance refused the approval: {exc}"
+                # Refused authorisation: no edge, no status change. Reported per signal rather than raised, because
+                # this function's contract is a per-id error map and a refusal is an outcome for one id, not a crash
+                # for the batch.
+                errors[sig_id] = f"governance refused the approval: {public_cause(exc)}"
                 continue
             except ValueError as exc:
-                errors[sig_id] = str(exc)
+                errors[sig_id] = public_cause(exc)
                 continue
             applied.append(sig_id)
             _log.info(

@@ -28,6 +28,7 @@ from typing import Any
 from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .path_redact import public_cause
 
 _log = get_logger("wal_legacy")
 
@@ -70,7 +71,7 @@ def replay_legacy_entry(wal: Any, entry_id: str, entry_path: str, entry: dict[st
             live = _read_text(target)
             copy = _read_text(backup) if backup else None
         except (OSError, ValueError) as exc:
-            reason = f"a file of this entry cannot be read ({exc})"
+            reason = f"a file of this entry cannot be read ({public_cause(exc)})"
         else:
             ids = differing(live, copy)
             if not ids:

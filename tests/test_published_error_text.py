@@ -104,8 +104,7 @@ def test_the_ledger_error_of_each_recall_door_holds_no_path_and_no_secret(ws: st
     monkeypatch.setattr("mind_mem.recall_attestation.derive_recall_attestation_for_workspace", _refuse)
     reply = asyncio.run(mcp.call_tool(door, RECALL_DOORS[door])).content[0].text
     assert '"served_proof": "unproven"' in reply and '"ledger_error"' in reply, reply
-    if door != "recall":  # the ranked door records its run once more, and names that error
-        assert f"attestation derivation failed: {type(cause).__name__}" in reply, reply
+    assert f"attestation derivation failed: {type(cause).__name__}" in reply, reply
     assert SERVER_PATH not in reply and SECRET not in reply, reply
 
 
@@ -127,6 +126,21 @@ def test_a_feature_that_is_off_for_one_workspace_names_only_its_folder_name(ws: 
     with pytest.raises(feature_flags.FeatureDisabledError) as caught:
         feature_flags.require_enabled_for_workspace(ws, "lint")
     assert str(caught.value).endswith("is disabled for workspace ws")
+
+
+def test_the_index_state_that_a_user_reads_names_no_folder(ws: str, monkeypatch) -> None:  # noqa: F811
+    from mind_mem.mcp.server import mcp
+
+    config = Path(ws, "mind-mem.json")
+    flags = {"hnsw_kind_index": {"enabled": True}, "pq": {"enabled": True}, "online_training": {"enabled": True}}
+    config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "v4": flags}), encoding="utf-8")
+    Path(ws, "index.db").touch()
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "user")
+    monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)
+    text = asyncio.run(mcp.call_tool("index_stats", {})).content[0].text
+    assert json.loads(text)["v4_indexes"]["hnsw_kind_index"]["workspace"] == "ws"
+    _no_path(text, ws)
 
 
 # --- the local log and the rule ------------------------------------------------
@@ -155,6 +169,16 @@ def test_the_logged_cause_is_readable_and_holds_no_secret(tmp_path: Path) -> Non
 def test_a_host_path_is_seen(text: str) -> None:
     assert holds_host_path(text)
     assert public_cause(ValueError(text)) == "ValueError"
+
+
+@pytest.mark.parametrize("convert", [int, float, lambda text: int(text, 16)])
+def test_the_text_of_a_refused_number_is_withheld(convert: Any) -> None:
+    """Python repeats the text that is no number, so a value of the wrong configuration field would come back."""
+    with pytest.raises(ValueError) as caught:
+        convert("a stored value")
+    assert "a stored value" in str(caught.value), "control: the text of the error holds it"
+    assert public_cause(caught.value) == "ValueError"
+    assert "a stored value" not in _raised_through_the_edge(caught.value)
 
 
 @pytest.mark.parametrize("text", ["memory/x.md is gone", "and/or", "https://host/x", "a / b", "ratio 1/2", "No module named 'x'"])

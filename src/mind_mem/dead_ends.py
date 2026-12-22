@@ -66,6 +66,7 @@ from .guardrail_patterns import (
 )
 from .guardrails import GuardrailTrigger, guardrail_provenance_refusal
 from .observability import get_logger
+from .path_redact import public_cause
 from .task_frames import ApproachSurface, FramePolicy, TaskFrame
 
 __all__ = [
@@ -293,7 +294,7 @@ def load_dead_ends_with_rejections(
         except GuardrailSpecError as exc:
             block_id = str(raw.get("_id", ""))
             _log.warning("dead_end_block_rejected", source=source, error=str(exc))
-            refused.setdefault(block_id, RejectedBlock(block_id, source, str(exc)))
+            refused.setdefault(block_id, RejectedBlock(block_id, source, public_cause(exc)))
             continue
         if dead_end.is_live():
             found.setdefault(dead_end.block_id, dead_end)

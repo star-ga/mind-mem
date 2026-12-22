@@ -72,6 +72,7 @@ from .frame_fields import (
 from .guardrail_patterns import GuardrailSpecError, coerce_patterns
 from .guardrails import GuardrailContext, guardrail_provenance_refusal
 from .observability import get_logger
+from .path_redact import public_cause
 
 __all__ = [
     "DEFAULT_DEAD_END_FILES",
@@ -334,7 +335,7 @@ def load_task_frames_with_rejections(
         except GuardrailSpecError as exc:
             block_id = str(raw.get("_id", ""))
             _log.warning("frame_block_rejected", source=source, error=str(exc))
-            refused.setdefault(block_id, RejectedBlock(block_id, source, str(exc)))
+            refused.setdefault(block_id, RejectedBlock(block_id, source, public_cause(exc)))
             continue
         if frame.is_live():
             found.setdefault(frame.block_id, frame)

@@ -23,6 +23,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from mind_mem.path_redact import config_value
+
 from ..infra.observability import mcp_tool_observe
 from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
@@ -67,7 +69,7 @@ def pipeline_status() -> str:
     return json.dumps(
         {
             "current_hash": digest,
-            "inputs": inputs.as_dict(),
+            "inputs": {**inputs.as_dict(), "backend": config_value(inputs.backend), "model": config_value(inputs.model)},
             "dirty_count": len(dirty),
             "dirty_ids": dirty[:25],  # head only — full list via reindex_dirty(dry_run=true)
             "truncated": len(dirty) > 25,

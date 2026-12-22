@@ -1,40 +1,26 @@
 # Copyright 2026 STARGA, Inc.
-"""Every place under ``mind_mem/mcp`` where an exception's own value can reach a reply is listed here with its reason.
+"""Every place where the value of a caught exception can reach a reply is listed here with its reason.
 
 A handler that binds an exception may log it, ask for its type, or hand it to
-one of the reply helpers (:data:`HELPERS`), which decide what the caller sees (``_page_failure``
+one of the reply helpers (``_exception_text_scan.HELPERS``), which decide what the caller sees (``_page_failure``
 names a refused entity id, every other error gets the fixed text).
 Any other use of the bound name (``str(exc)``, ``f"{exc}"``, ``exc.args``) is
-counted per function and must match :data:`KEPT`. A new use fails here, so its
-author picks a helper or writes down why the text is safe.
+counted per function. Under ``mind_mem/mcp`` it must match :data:`KEPT`. In every other module that the MCP package
+reaches it must match :data:`KEPT_BELOW`: a benchmark or a check deep below a tool returns its error in the reply too.
+A new use fails here, so its author picks a helper or writes down why the text is safe.
 """
 
 from __future__ import annotations
 
-import ast
 from collections import Counter
 from pathlib import Path
+
+import pytest
+from _exception_text_scan import reply_modules, uses_of
 
 import mind_mem.mcp
 
 ROOT = Path(mind_mem.mcp.__file__).parent
-
-#: Calls that may take the exception: the log, a type check, and the helpers that never return an unexpected text.
-LOG_METHODS = {"debug", "info", "warning", "error", "exception"}
-HELPERS = {
-    "type",
-    "isinstance",
-    "failed",
-    "governance_refusal",
-    "caller_text",
-    "public_cause",
-    "_delete_failed",
-    "_page_failure",
-    "_store_failure",
-    "_record_auth_failure",
-    "_is_db_locked",
-    "_is_db_error",
-}
 
 ARGUMENT = "the try body reads the caller's own arguments only, and the text repeats them"
 POLICY = "the text names config keys, detector names and counts, never a stored value"
@@ -86,37 +72,43 @@ KEPT: dict[str, tuple[int, str]] = {
 }
 
 
-def _allowed(call: ast.Call) -> bool:
-    func = call.func
-    if isinstance(func, ast.Attribute):
-        return func.attr in LOG_METHODS
-    return isinstance(func, ast.Name) and func.id in HELPERS
+COMMAND_LINE = "read by a command line of the operator only, no tool calls it"
+OWN_WORDS = "the text of UndoWindowBusy is written by record_undo.py from fixed words, a block id and a public cause"
+LOCAL_FILE = "names the config or the binding file and a parser position; the reply holds it below messages, where the edge acts"
 
-
-def _function_uses(function: ast.AST) -> int:
-    """How often a bound exception of *function* (nested functions excluded) is used outside an allowed call."""
-    uses = 0
-
-    def walk(node: ast.AST, names: frozenset[str], safe: bool) -> None:
-        nonlocal uses
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            inner = names | {child.name} if isinstance(child, ast.ExceptHandler) and child.name else names
-            if isinstance(child, ast.Name) and child.id in names and not safe:
-                uses += 1
-            walk(child, inner, safe or (isinstance(child, ast.Call) and _allowed(child)))
-
-    walk(function, frozenset(), False)
-    return uses
-
-
-def uses_of(source: str, name: str) -> Counter[str]:
-    found: Counter[str] = Counter()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (count := _function_uses(node)):
-            found[f"{name}::{node.name}"] += count
-    return found
+#: The same for each module below the tools: ``file::function`` -> (uses, reason).
+KEPT_BELOW: dict[str, tuple[int, str]] = {
+    "_recall_workspace.py::probe_block_count": (3, f"{COMMAND_LINE} (the note of an empty recall on stderr)"),
+    "acl_file.py::_entry_signature": (1, "the error number is part of a cache key"),
+    "apply_engine.py::_apply_proposal_locked": (1, "ApplyAborted carries the message that the apply itself wrote"),
+    "apply_undo.py::_replay_one": (1, OWN_WORDS),
+    "apply_undo.py::retry_undo": (1, OWN_WORDS),
+    "apply_undo.py::rollback_applied": (1, OWN_WORDS),
+    "apply_undo.py::undo_failed_apply": (2, OWN_WORDS),
+    "backup_restore.py::main": (1, COMMAND_LINE),
+    "block_store_encrypted.py::start_encrypted_store": (
+        1,
+        "the message of StoreRefused; a door answers with refusal_body",
+    ),
+    "block_store_postgres.py::ping": (4, "the MCP workspace check logs the status text and answers with a fixed one; mm doctor prints it"),
+    "compliance/reason_screen.py::screen_reason": (6, f"the result object, and {POLICY}"),
+    "cross_ledger.py::_archive_matches": (1, "the name of the error type"),
+    "evidence_objects.py::_read_disk_tail_hash": (2, "raised as the frozen-store error, judged where it is caught"),
+    "evidence_objects.py::_refresh_from_store": (2, "raised as the frozen-store error, judged where it is caught"),
+    "extraction_feedback.py::_load": (2, "the reason of a moved file, written to the log only"),
+    "hybrid_recall.py::_search": (1, "VectorLegError.reason is one of two fixed words"),
+    "init_workspace.py::_ensure_postgres_schema": (2, COMMAND_LINE),
+    "ledger_anchor.py::_scan": (1, "JSONDecodeError.msg, the fixed words of the parser"),
+    "rollback_window.py::restore_window": (1, OWN_WORDS),
+    "spec_binding.py::verify": (2, LOCAL_FILE),
+    "storage/corpus_files.py::corpus_blocks": (1, "handed to the skip function of the caller; each one writes a log line"),
+    "telemetry.py::wrapper": (2, "goes to the trace exporter that the operator set up"),
+    "v4/feature_flags.py::_read_v4_block": (1, "kept to write one log line per text"),
+    "v4/federation_client.py::_request": (2, "no tool builds a federation client"),
+    "verify_cli.py::check_spec_binding": (1, LOCAL_FILE),
+    "wal_resolve.py::_mm_run": (1, COMMAND_LINE),
+    "world_symbol_probe.py::probe_symbol": (2, "OSError.strerror, the fixed words of the system"),
+}
 
 
 def test_every_exception_text_that_can_reach_a_reply_is_listed() -> None:
@@ -129,8 +121,39 @@ def test_every_exception_text_that_can_reach_a_reply_is_listed() -> None:
     )
 
 
+def test_every_exception_text_below_a_tool_is_listed() -> None:
+    found: Counter[str] = Counter()
+    for name, path in sorted(reply_modules(ROOT.parent).items()):
+        found += uses_of(path.read_text(encoding="utf-8"), name, library=True)
+    assert dict(found) == {key: count for key, (count, _reason) in KEPT_BELOW.items()}, (
+        "an exception's text can reach a reply from below a tool: use path_redact.public_cause(), or add the function here with the reason"
+    )
+
+
+def test_the_modules_below_the_tools_are_found(tmp_path: Path) -> None:
+    """The control: a module that a tool reaches through another one, from inside a function, and one started as a program."""
+    below = set(reply_modules(ROOT.parent))
+    assert {"governance_bench.py", "verify_cli.py", "apply_engine.py", "validate_py.py", "intel_scan.py", "v4/health.py"} <= below
+    assert "mm_cli.py" not in below and len(below) > 250
+    planted = "def bench():\n    try:\n        work()\n    except OSError as exc:\n        return {'error': str(exc)}\n"
+    files = {
+        "mcp/__init__.py": "",
+        "mcp/tools.py": "def tool():\n    from ..middle import run\n    return run()\n",
+        "middle.py": "def run():\n    from . import deep\n    return deep.bench(), module_command('mind_mem.program')\n",
+        "deep.py": planted,
+        "program.py": planted,
+        "unrelated.py": planted,
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    found = reply_modules(tmp_path)
+    assert set(found) == {"middle.py", "deep.py", "program.py"}
+    assert uses_of(found["deep.py"].read_text(encoding="utf-8"), "deep.py", library=True) == Counter({"deep.py::bench": 1})
+
+
 def test_each_kept_use_has_a_reason() -> None:
-    assert all(reason.strip() for _count, reason in KEPT.values())
+    assert all(reason.strip() for _count, reason in (*KEPT.values(), *KEPT_BELOW.values()))
 
 
 def test_the_scan_sees_each_form_and_passes_the_helpers() -> None:
@@ -139,3 +162,22 @@ def test_the_scan_sees_each_form_and_passes_the_helpers() -> None:
         assert uses_of(body + form, "t.py") == Counter({"t.py::tool": 1}), form
     for form in ('return failed("event", "what", exc)', '_log.warning("event", error=str(exc))', "return type(exc).__name__"):
         assert uses_of(body + form, "t.py") == Counter(), form
+
+
+@pytest.mark.parametrize(
+    ("form", "count"),
+    [
+        ("return str(exc)", 1),
+        ('return {"deep": [{"error": f"no: {exc}"}]}', 1),
+        ("rows.append(repr(exc))", 1),
+        ("self.error = exc", 1),
+        ('print(f"no: {exc}")', 1),
+        ('print(f"no: {exc}", file=sys.stderr)', 0),
+        ("return public_cause(exc)", 0),
+        ('raise ValueError(f"no: {exc}") from exc', 0),
+        ('if "locked" in str(exc):\n            return "busy"', 0),
+    ],
+)
+def test_the_scan_below_a_tool_sees_a_returned_and_a_printed_text(form: str, count: int) -> None:
+    body = f"def check():\n    try:\n        work()\n    except Exception as exc:\n        {form}"
+    assert sum(uses_of(body, "x.py", library=True).values()) == count
