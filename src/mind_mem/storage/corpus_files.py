@@ -63,7 +63,12 @@ def start_backend(workspace: str) -> str:
     backend = None if error else section.get("backend", "markdown")
     if backend not in _SUPPORTED_BACKENDS:
         why = f"a malformed block_store configuration ({error})" if error else f"an unknown block_store.backend={config_value(backend)!r}"
-        raise StoreRefused(f"the store of {workspace!r} has {why}", cause="start_failed", workspace=workspace)
+        raise StoreRefused(
+            f"the store of {workspace!r} has {why}",
+            cause="start_failed",
+            workspace=workspace,
+            field="block_store" if error else "block_store.backend",
+        )
     return str(backend)
 
 

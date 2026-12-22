@@ -74,6 +74,18 @@ def test_the_mcp_door_refuses_an_unknown_backend_before_the_tool_body(tmp_path, 
     body = json.loads(answer)
     assert body.get("code") == "encrypted_store_refused" and body.get("cause") == "start_failed", answer[:300]
     assert opens == [] and ws not in answer
+    assert body["field"] == "block_store.backend" and "Encrypted" not in answer  # the field, never its value
+
+
+def test_rest_names_the_field_too(tmp_path) -> None:
+    from mind_mem.storage.refusal import refusal_body
+
+    ws = _workspace(tmp_path, "Encrypted")
+    with pytest.raises(StoreRefused) as got:
+        corpus_store(ws)
+    body = refusal_body(got.value)
+    assert body["field"] == "block_store.backend" and refusal_body(StoreRefused.of_body(body)) == body
+    assert "field" not in refusal_body(StoreRefused.of_body({**body, "field": "a value of the config"}))
 
 
 def test_mm_vault_scan_on_an_unknown_backend_refuses_and_reads_nothing(tmp_path, monkeypatch, capsys) -> None:

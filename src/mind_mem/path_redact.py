@@ -31,6 +31,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 __all__ = [
     "VALUE_NOT_SHOWN",
     "config_value",
+    "root_label",
     "holds_host_path",
     "public_cause",
     "redact_host_paths",
@@ -89,6 +90,11 @@ def config_value(value: object) -> str:
     """
     text = str(value)
     return text if _PLAIN_NAME.fullmatch(text) and not withholds(text) else VALUE_NOT_SHOWN
+
+
+def root_label(path: str) -> str:
+    """A configured folder as a reply may name it: its last part, by the rule of :func:`config_value`, never its path."""
+    return config_value(workspace_label(path))
 
 
 def redacted_cause(exc: BaseException, workspace: str) -> str:

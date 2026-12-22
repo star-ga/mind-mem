@@ -35,7 +35,7 @@ from mind_mem.mind_ffi import get_mind_dir
 from mind_mem.mind_ffi import is_available as mind_kernel_available
 from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
-from mind_mem.path_redact import public_cause, redacted_cause, workspace_label
+from mind_mem.path_redact import config_value, public_cause, redacted_cause, workspace_label
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
 from mind_mem.storage.corpus_files import pass_refusal, start_reader
@@ -112,7 +112,7 @@ def _v4_kind_index_section(ws: str) -> dict[str, Any] | None:
             name = str((_load_config(ws).get("recall") or {}).get("model") or "all-MiniLM-L6-v2")
             cb = load_codebook(ws, name)
             out["pq"] = {
-                "codebook": name,
+                "codebook": config_value(name),
                 "trained": cb is not None,
                 # Bytes per encoded vector == subvector count: one 8-bit centroid index per subvector position.
                 "bytes_per_vector": cb.cfg.subvectors if cb is not None else None,

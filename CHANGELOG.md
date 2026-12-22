@@ -94,9 +94,9 @@ All notable changes to MIND-Mem are documented in this file.
   arch tools. A check or a benchmark below a tool gives its error by the same
   rule: `governance_health_bench` showed the path of a corpus file that it could
   not read in `contradiction_detection.error`. `index_stats` names the workspace
-  of the kind index by its folder name, not its path. One exception:
-  `mind_mem_verify` names the workspace it checked in `workspace` to an admin
-  caller, also when the check fails. Recall results, block text and exports are not changed
+  of the kind index by its folder name, not its path, and so do
+  `mind_mem_verify` and `governance_health_bench` in `workspace`. Recall results,
+  block text and exports are not changed
   (`tests/test_delete_failure_reply.py`, `tests/test_mcp_failure_replies.py`,
   `tests/test_mcp_reply_edge.py`, which calls every registered tool and resource
   in seven workspace states, `tests/test_published_error_text.py`,
@@ -108,7 +108,10 @@ All notable changes to MIND-Mem are documented in this file.
   `block_store.backend` in the reply of about 55 tools, `governance_mode` in the
   log of `approve_apply`, `recall.vector_weight` and `recall.rrf_k` in
   `config_warnings`, the redaction, provenance and vocabulary settings in a
-  refusal. The reply now names the field and reads `<value not shown>`.
+  refusal, `recall.model` in the codebook of `index_stats`, and the folders of
+  `v4.world_staleness.roots` in `scan`. A refusal of the store now names the
+  field in `field`, and where a reply shows a value of the config it reads
+  `<value not shown>`. A root of the staleness check is named by its folder.
   `pipeline_status` follows the rule for `inputs.backend` and `inputs.model`, so
   a model name with a `:`, a `.` or a `/` is not shown there
   (`tests/test_config_value_replies.py`, which sets each field that

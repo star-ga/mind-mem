@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Iterable, Mapping, Sequence
 
 from .observability import get_logger
-from .path_redact import public_cause
+from .path_redact import public_cause, root_label
 from .v4.feature_flags import FeatureDisabledError
 from .world_anchors import (
     KIND_GIT_REF,
@@ -148,7 +148,7 @@ class AnchorCheck:
         if self.detail:
             out["detail"] = self.detail
         if self.root:
-            out["root"] = self.root
+            out["root"] = root_label(self.root)
         if self.probe:
             out["probe"] = self.probe
         return out
@@ -221,8 +221,8 @@ class WorldStalenessReport:
         dead = self.dead_anchors()
         invalid = self.invalid_anchors()
         return {
-            "roots": list(self.roots),
-            "missing_roots": list(self.missing_roots),
+            "roots": [root_label(r) for r in self.roots],
+            "missing_roots": [root_label(r) for r in self.missing_roots],
             "blocks_scanned": self.blocks_scanned,
             "blocks_with_anchors": len(self.anchored_blocks),
             "anchors_checked": self.anchors_checked,

@@ -358,3 +358,13 @@ def test_a_captured_log_is_cut_between_two_lines() -> None:
     assert len(tail) <= LOG_TAIL and tail.startswith("Workspace: ") and text.endswith(tail)
     assert log_tail(line) == line and log_tail("x" * LOG_TAIL) == "x" * LOG_TAIL
     assert log_tail("a\n" + "b" * (LOG_TAIL - 1) + "\n") == "b" * (LOG_TAIL - 1) + "\n"
+
+
+@pytest.mark.parametrize("tool", ["governance_health_bench", "mind_mem_verify"])
+def test_a_check_names_the_workspace_by_its_folder_to_an_admin(ws: str, monkeypatch: pytest.MonkeyPatch, tool: str) -> None:
+    from mind_mem.mcp.server import mcp
+
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    Path(ws, ".spec_binding.json").write_text("{", encoding="utf-8")  # one check fails
+    text = asyncio.run(mcp.call_tool(tool, {})).content[0].text
+    assert json.loads(text)["workspace"] == os.path.basename(ws) and ws not in text

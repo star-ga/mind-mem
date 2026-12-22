@@ -17,6 +17,7 @@ import re
 from typing import Any
 
 from mind_mem.admission import admit_read
+from mind_mem.path_redact import workspace_label
 
 from ..infra.config import _get_limits, _load_extra_categories
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -176,7 +177,7 @@ def governance_health_bench() -> str:
     except Exception as exc:
         error = failed("governance_bench_failed", "bench run failed", exc)
         return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
-    out = {"_schema_version": MCP_SCHEMA_VERSION, **report}
+    out = {"_schema_version": MCP_SCHEMA_VERSION, **report, "workspace": workspace_label(ws)}
     return json.dumps(out, indent=2, default=str)
 
 

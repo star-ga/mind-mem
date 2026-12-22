@@ -20,6 +20,8 @@ from __future__ import annotations
 import json
 import os
 
+from mind_mem.path_redact import workspace_label
+
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
 from ..infra.replies import failed
@@ -144,7 +146,7 @@ def mind_mem_verify(snapshot: str = "") -> str:
         if not resolved.startswith(os.path.realpath(ws) + os.sep):
             return json.dumps({"error": f"snapshot path escapes workspace: {snap!r}"})
     report = verify_workspace(ws, snapshot=snap)
-    envelope = report.as_dict()
+    envelope = {**report.as_dict(), "workspace": workspace_label(ws)}  # its folder name, never the server path
     envelope["_schema_version"] = "1.0"
     return _without_host_paths(json.dumps(envelope, indent=2), ws)
 

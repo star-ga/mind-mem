@@ -49,7 +49,7 @@ MORE_FIELDS = (
     "v4.slo.latency_metric",
 )
 #: Fields that take a list.
-LIST_FIELDS = ("v4.redaction.detectors", "v4.redaction.plugins", "v4.provenance.fields", "block_store.replicas")
+LIST_FIELDS = ("v4.redaction.detectors", "v4.redaction.plugins", "v4.provenance.fields", "v4.world_staleness.roots", "block_store.replicas")
 #: Fields whose bad value ends most calls: each is set alone.
 ALONE = (
     "block_store.backend",
@@ -67,10 +67,12 @@ ALONE = (
 BESIDE: dict[str, Any] = {
     "block_store.dsn": {"block_store": {"backend": "postgres"}},
     "block_store.schema": {"block_store": {"backend": "markdown"}},
+    "recall.model": {"v4": {"pq": {"enabled": True}}},
     "recall.abstention": {"recall": {"abstention": {"enabled": True}}},
     "v4.provenance": {"v4": {"provenance": {"enabled": True}}},
     "v4.redaction": {"v4": {"redaction": {"enabled": True}}},
     "v4.slo": {"v4": {"slo": {"enabled": True}}},
+    "v4.world_staleness": {"v4": {"world_staleness": {"enabled": True}}},
 }
 
 
