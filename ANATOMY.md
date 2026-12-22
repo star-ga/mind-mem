@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2060 | **Est. tokens:** ~5,784,247
-**Generated:** 2026-12-22 16:59 UTC
+**Files:** 2060 | **Est. tokens:** ~5,784,752
+**Generated:** 2026-12-22 17:05 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 998 | ~2,750,247 |
+| `tests/` | 998 | ~2,750,752 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1606,7 +1606,7 @@
 - `test_doctor_exit_status.py` (~1224 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_rebuild_cache_default_backend.py` (~893 tok, large) — ``mm doctor --rebuild-cache`` must not crash on the DEFAULT markdown backend.
 - `test_doctor_rebuild_cache.py` (~4428 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_doctor_refused_dsn.py` (~2537 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_doctor_refused_dsn.py` (~3042 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_doctor_sends_no_write.py` (~2053 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
 - `test_door_walk.py` (~2488 tok, huge) — The door walk follows every indirection a tool uses to reach a staging or approval function.

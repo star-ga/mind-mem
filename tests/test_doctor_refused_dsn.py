@@ -13,15 +13,17 @@ import json
 import logging
 import subprocess
 import sys
+import threading
+import time
 from typing import Any
 
 import pytest
 
 psycopg = pytest.importorskip("psycopg")
-pytest.importorskip("psycopg_pool")
+psycopg_pool = pytest.importorskip("psycopg_pool")
 
 from _doctor_store import doctor  # noqa: E402
-from _pg_recorder import configure  # noqa: E402
+from _pg_recorder import configure, record  # noqa: E402
 from _status_forms import new_workspace  # noqa: E402
 
 from mind_mem import block_store_postgres  # noqa: E402
@@ -189,6 +191,45 @@ def test_the_pool_log_shows_no_secret(monkeypatch: pytest.MonkeyPatch, caplog: p
     lines = [r.getMessage() for r in caplog.records if r.name == "psycopg.pool"]
     assert any("missing key/value separator" in line and '"***"' in line for line in lines), lines
     assert MARK not in caplog.text
+
+
+def test_the_pool_log_of_a_replicated_store_shows_the_secret_of_no_dsn(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The replica fails after the pool of the primary is open, so its record is written when a newer DSN is known."""
+    primary, replica = (f"postgres://u:{MARK}{n}%zz@db{n}.invalid:1/d" for n in (1, 2))
+    ws = new_workspace(tmp_path / "ws", {}, backend="sqlite")
+    configure(ws, primary, replicas=[replica])
+    record(monkeypatch, [])  # the ping is answered
+    monkeypatch.setattr(block_store_postgres, "_psycopg_pool", psycopg_pool.ConnectionPool)  # the pools are the real ones
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setenv("MIND_MEM_PG_POOL_TIMEOUT", "0.5")
+    primary_is_open = threading.Event()
+
+    def down(dsn: str, **_kw: Any) -> Any:
+        if dsn == replica:
+            primary_is_open.wait(20)
+        else:
+            primary_is_open.set()
+        raise psycopg.OperationalError(f'invalid token: "{dsn[13:22]}"')
+
+    monkeypatch.setattr(psycopg.Connection, "connect", down)
+
+    def pools_that_logged() -> set[str]:
+        return {r.getMessage().split("'")[1] for r in caplog.records if r.name == "psycopg.pool"}
+
+    try:
+        with caplog.at_level(logging.WARNING, logger="psycopg.pool"):
+            _rc, report, out = doctor(monkeypatch, capsys)
+            deadline = time.monotonic() + 20
+            while len(pools_that_logged()) < 2 and time.monotonic() < deadline:
+                time.sleep(0.02)
+    finally:
+        for pool in list(block_store_postgres._pool_registry.values()):
+            pool.close()
+    assert report["block_store_health"]["ok"] is True and "parity_error" in report, report  # control: the read was tried
+    assert len(pools_that_logged()) == 2, caplog.text  # control: both pools logged their error
+    assert '"***"' in caplog.text and MARK not in caplog.text + out
 
 
 def test_with_no_driver_to_ask_more_is_masked(monkeypatch: pytest.MonkeyPatch) -> None:
