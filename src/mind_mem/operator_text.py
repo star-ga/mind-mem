@@ -43,8 +43,9 @@ _SCHEME = r"\bpostgres(?:ql)?://"
 _USER_INFO = re.compile(rf"{_SCHEME}[^:@/]*:(?=([^/]*)@)", _FLAGS)
 # A raw slash in the password: the part before the slash has no ``@`` and does not end in a port.
 _USER_INFO_SLASH = re.compile(rf"{_SCHEME}(?![^/\s]*(?:@|:\d*/))[^:@/\s]*:(?=(\S*)@)", _FLAGS)
-_QUERY_VALUE = re.compile(rf"[?&]([^=&?]*)=(?=({_QUOTED}|[^&\s]*))", _FLAGS)
-_WHOLE_URL_QUERY_VALUE = re.compile(r"[?&]([^=&?]*)=(?=([^&]*))", _FLAGS)  # the text is one URL: a space does not end a value
+# libpq drops the spaces around a query value and refuses one inside it, but not a tab or a newline.
+_QUERY_VALUE = re.compile(rf"[?&]([^=&?]*)= *(?=((?:{_QUOTED})?[^& ]*))", _FLAGS)
+_WHOLE_URL_QUERY_VALUE = re.compile(r"[?&]([^=&?]*)= *(?=([^&]*))", _FLAGS)  # the text is one URL: a space does not end a value
 _STARTS_WITH_URL = re.compile(_SCHEME, _FLAGS)
 
 

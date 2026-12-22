@@ -53,6 +53,10 @@ FORMS = [
     ("url-question-in-user", f"postgres://u?x@h/d?pass%77ord={MARK}", "postgres://u?x@h/d?pass%77ord=***"),
     ("url-query-key-spaces", f"postgres://u@h/d?a=b& pass%77ord ={MARK}", "postgres://u@h/d?a=b& pass%77ord =***"),
     ("url-query-sslpassword", f"postgres://u@h/d?ssl%70assword={MARK}", "postgres://u@h/d?ssl%70assword=***"),
+    ("url-query-tab", f"postgres://u@h/d?pass%77ord=a\tb{MARK}&sslmode=off", "postgres://u@h/d?pass%77ord=***&sslmode=off"),
+    ("url-query-newline", f"postgres://u@h/d?password=a\n{MARK}", "postgres://u@h/d?password=***"),
+    ("url-query-value-space", f"postgres://u@h/d?pass%77ord= {MARK}&sslmode=off", "postgres://u@h/d?pass%77ord= ***&sslmode=off"),
+    ("url-query-quote-pair", f"postgres://u@h/d?pass%77ord=''{MARK}&sslmode=off", "postgres://u@h/d?pass%77ord=***&sslmode=off"),
     ("url-quoted-query", f"postgres://u@h/d?password='a b{MARK}'", "postgres://u@h/d?password=***"),
     ("url-quoted-query-encoded-key", f"postgres://u@h/d?pass%77ord='a b{MARK}'", "postgres://u@h/d?pass%77ord=***"),
 ]
