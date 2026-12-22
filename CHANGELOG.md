@@ -108,6 +108,9 @@ All notable changes to MIND-Mem are documented in this file.
 - A key folder (`.mind-mem-keys/`) that a test run wrote into the repo root
   left the tree, and `.gitignore` now covers it. The test session fails when a
   run leaves a key folder in the repo root.
+- The block parser reads a `Key: value` line with patterns that try one split
+  between the white space and the value, not every split. The parsed values are
+  the same (`tests/test_block_parser_value_space.py`).
 - A child interpreter that mind-mem starts to run a module (the auto-update
   refresh worker, both pip upgrade commands, the validator and the
   intelligence scan of a governed apply, each scheduled job) now runs as

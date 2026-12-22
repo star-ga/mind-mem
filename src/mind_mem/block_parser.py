@@ -180,7 +180,7 @@ def parse_blocks(text: str) -> list[dict]:
         # Inside ConstraintSignatures block
         if in_constraint_sigs:
             # New signature item: - id: CS-...
-            sig_start = re.match(r"^- id:\s*(.+)$", line)
+            sig_start = re.match(r"^- id:(.+)$", line)
             if sig_start:
                 if current_sig is not None:
                     _finalize_sig(current_sig)
@@ -195,7 +195,7 @@ def parse_blocks(text: str) -> list[dict]:
             # Nested list inside sig (e.g. evidence:, conditions:, exceptions:, tags:)
             if current_sig is not None:
                 # Sub-field with inline value
-                sig_kv = re.match(r"^  ([a-z_]+):\s+(.+)$", line)
+                sig_kv = re.match(r"^  ([a-z_]+):\s(.+)$", line)
                 if sig_kv:
                     key, val = sig_kv.group(1), sig_kv.group(2).strip()
                     current_sig_field = key
@@ -218,7 +218,7 @@ def parse_blocks(text: str) -> list[dict]:
                     continue
 
                 # Nested dict sub-fields at 4-space indent (scope, axis, lifecycle)
-                nested_kv = re.match(r"^    ([a-z_]+):\s+(.+)$", line)
+                nested_kv = re.match(r"^    ([a-z_]+):\s(.+)$", line)
                 if nested_kv and current_sig_field in _DICT_FIELDS:
                     parent = current_sig_field
                     if parent is None:
@@ -236,7 +236,7 @@ def parse_blocks(text: str) -> list[dict]:
                     continue
 
                 # Nested sub-sub-fields at 6-space indent (e.g. scope.time)
-                time_kv = re.match(r"^      ([a-z_]+):\s+(.+)$", line)
+                time_kv = re.match(r"^      ([a-z_]+):\s(.+)$", line)
                 if time_kv and current_sig_field in _DICT_FIELDS:
                     parent = current_sig_field
                     if parent is None:
@@ -337,7 +337,7 @@ def parse_blocks(text: str) -> list[dict]:
 
             # Op sub-fields at 2-space indent
             if current_op is not None:
-                op_kv = re.match(r"^\s{2,}([a-z_]+):\s+(.+)$", line)
+                op_kv = re.match(r"^\s{2,}([a-z_]+):\s(.+)$", line)
                 if op_kv:
                     key, val = op_kv.group(1), op_kv.group(2).strip()
                     current_op_field = key
@@ -358,7 +358,7 @@ def parse_blocks(text: str) -> list[dict]:
                     continue
 
                 # Range sub-fields at deeper indent (for replace_range)
-                range_kv = re.match(r"^\s{4,}([a-z_]+):\s+(.+)$", line)
+                range_kv = re.match(r"^\s{4,}([a-z_]+):\s(.+)$", line)
                 if range_kv and current_op_field == "range":
                     if not isinstance(current_op.get("range"), dict):
                         current_op["range"] = {}
@@ -383,7 +383,7 @@ def parse_blocks(text: str) -> list[dict]:
                 # Fall through to normal field parsing
 
         # Normal field: Key: Value
-        field_match = re.match(r"^([A-Z][A-Za-z]+):\s+(.+)$", line)
+        field_match = re.match(r"^([A-Z][A-Za-z]+):\s(.+)$", line)
         if field_match:
             key, val = field_match.group(1), field_match.group(2).strip()
             if key in current:
