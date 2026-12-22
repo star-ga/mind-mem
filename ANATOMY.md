@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2026 | **Est. tokens:** ~5,696,986
-**Generated:** 2026-12-22 05:43 UTC
+**Files:** 2026 | **Est. tokens:** ~5,697,007
+**Generated:** 2026-12-22 06:10 UTC
 
 ## Token Budget Guide
 
@@ -80,7 +80,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,005 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 312 | ~1,223,583 |
+| `src/mind_mem/` | 312 | ~1,223,604 |
 | `src/mind_mem/api/` | 5 | ~29,070 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~16,583 |
@@ -872,14 +872,14 @@
 - `chat_generators.py` (~2047 tok, huge) — Pluggable answer generators for the conversational chat layer.
 - `chat_memory.py` (~10925 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
-- `client_config_io.py` (~1128 tok, large) — # Copyright 2026 STARGA, Inc.
+- `client_config_io.py` (~1115 tok, large) — # Copyright 2026 STARGA, Inc.
 - `client_mcp.py` (~2905 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_paths.py` (~291 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `client_registry_data.py` (~6077 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_registry.py` (~347 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `client_registry_schema.py` (~2342 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_registry_schema.py` (~2375 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_restore.py` (~1500 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `client_writers.py` (~5542 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_writers.py` (~5543 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `closed_slots.py` (~6490 tok, huge) — Closed, versioned fact slots on the governed Markdown store.
 - `codepoint_sanitize.py` (~2007 tok, huge) — Invisible-Unicode codepoint sanitization for block ingestion (security).
 - `coding_schemas.py` (~2127 tok, huge) — mind-mem Coding-Native Memory Schemas.

@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""Spec type, instruction text, and path helpers for client entries.
+"""Spec type, instruction text, the refusal type and path helpers for client entries.
 
 The registry module and the client tables import this module.
 This module does not import another project module.
@@ -11,6 +11,10 @@ import os
 import sys
 from dataclasses import dataclass, field
 from typing import Any
+
+
+class UnsafeConfigError(Exception):
+    """The file exists but cannot be merged without losing user content."""
 
 
 def current_platform() -> str:

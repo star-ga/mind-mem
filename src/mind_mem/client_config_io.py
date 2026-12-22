@@ -27,13 +27,10 @@ import tempfile
 import time
 from typing import Any
 
+from mind_mem.client_registry_schema import UnsafeConfigError
 from mind_mem.file_share import replace_file
 
 BACKUP_INFIX = ".bak-mind-mem-"
-
-
-class UnsafeConfigError(Exception):
-    """The file exists but cannot be merged without losing user content."""
 
 
 def read_text_file(path: str) -> str | None:
