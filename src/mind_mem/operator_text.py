@@ -70,8 +70,9 @@ _SCHEME_END = r"[a-z0-9+.\-]://"  # any scheme; its last character is enough, so
 _USER_INFO = re.compile(rf"{_SCHEME_END}[^:@/]*:(?=([^/]*)@)", _FLAGS)
 _USER = re.compile(rf"{_SCHEME_END}[^:@/\s]*:", _FLAGS)
 # In one DSN a user name can hold an "@" (an address): redis-py splits the user info at the last "@" before the host.
-_USER_INFO_OF_ONE_DSN = re.compile(rf"{_SCHEME_END}[^:/]*:(?=([^/]*)@)", _FLAGS)
 _USER_OF_ONE_DSN = re.compile(rf"{_SCHEME_END}([^:/]*):", _FLAGS)
+_HOST = r"(?:\[[^\]@/?]*\]|[^:,@/?\[\]]*)(?::[0-9]*)?"
+_HOSTS_ONLY = re.compile(rf"{_HOST}(?:,{_HOST})*(?=[/?]|\Z)", _FLAGS)  # the whole of ``host:port,host``, to the path or the query
 _NO_SPACE = re.compile(r"\S*", _FLAGS)
 _NO_QUERY = re.compile(r"[^?\s]*", _FLAGS)
 _ALL = re.compile(r".*", _FLAGS)  # the text is one DSN: a tab or a newline is a character of the password too
@@ -126,27 +127,48 @@ def _keyword_spans(text: str, key: re.Pattern[str] = _KEY) -> Iterator[Span]:
 
 
 def _user_info_spans(text: str, one_dsn: bool) -> Iterator[Span]:
-    for match in (_USER_INFO_OF_ONE_DSN if one_dsn else _USER_INFO).finditer(text):
+    if one_dsn:
+        yield from _user_info_of_one_dsn(text)
+        return
+    for match in _USER_INFO.finditer(text):
         yield match.span(1)
     # A raw slash in the password. The text before the slash can also be a whole ``password@host`` or ``host:port``:
     # then an ``@`` of the query is not the end of a password, but one of the path is.
-    anywhere = _Run(_ALL if one_dsn else _NO_SPACE, text)
-    before_query = _Run(_ALL_NO_QUERY if one_dsn else _NO_QUERY, text)
-    for match in (_USER_OF_ONE_DSN if one_dsn else _USER).finditer(text):
+    yield from _slash_spans(text, _USER.finditer(text), _Run(_NO_SPACE, text), _Run(_NO_QUERY, text))
+
+
+def _user_info_of_one_dsn(text: str) -> Iterator[Span]:
+    """The same for a text that is one DSN. ``user@host:port`` with no password in it gives nothing."""
+    users = [m for m in _USER_OF_ONE_DSN.finditer(text) if not _names_hosts_only(text, m)]
+    for match in users:
+        slash = text.find("/", match.end())
+        yield match.end(), text.rfind("@", match.end(), slash if slash >= 0 else len(text))
+    yield from _slash_spans(text, users, _Run(_ALL, text), _Run(_ALL_NO_QUERY, text))
+
+
+def _names_hosts_only(text: str, user: re.Match[str]) -> bool:
+    at = user.group(1).rfind("@")
+    return at >= 0 and _HOSTS_ONLY.match(text, user.start(1) + at + 1) is not None
+
+
+def _slash_spans(text: str, users: Iterable[re.Match[str]], anywhere: _Run, before_query: _Run) -> Iterator[Span]:
+    for match in users:
         start = match.end()
         head = text[start : text.find("/", start)]
-        port = not head.rpartition(":")[2].strip("0123456789")
-        if one_dsn and "@" in match.group(1) and port:
-            continue  # ``user@host:port``: no password is there
-        whole = "?" not in head and ("@" in head or port)
+        whole = "?" not in head and ("@" in head or not head.rpartition(":")[2].strip("0123456789"))
         yield start, (before_query if whole else anywhere).last_at(start)
+
+
+def _query_name(key: re.Match[str]) -> str:
+    """The name that a driver reads: a URL parser drops a raw tab, CR and LF, and the escapes are decoded."""
+    return unquote(key.group(1).translate({9: None, 10: None, 13: None})).strip()
 
 
 def _query_spans(text: str) -> Iterator[Span]:
     whole = _STARTS_WITH_URL.match(text) is not None
     value = _Run(_WHOLE_URL_QUERY_VALUE if whole else _QUERY_VALUE, text)
     for match in _QUERY_KEY.finditer(text):
-        if unquote(match.group(1)).strip().lower() in SECRET_KEYS:
+        if _query_name(match).lower() in SECRET_KEYS:
             start = match.end()
             yield start, value.end(start if whole else _end(_QUOTED, text, start))
 
@@ -155,7 +177,7 @@ def _parameter_spans(url: str) -> Iterator[Span]:
     """The secret query values of *url*, a DSN that is one URL: each one ends at the ``&`` of the next parameter."""
     start = -1
     for match in _QUERY_KEY.finditer(url):
-        key = unquote(match.group(1)).strip()
+        key = _query_name(match)
         if start >= 0 and url[match.start()] == "&" and _OPTION.fullmatch(key):
             yield start, match.start()
             start = -1

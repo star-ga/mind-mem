@@ -39,6 +39,23 @@ FORMS = [
     # redis-py splits the user info at the last "@" before the host, so the user name can be an address.
     ("address-as-the-user-name", f"redis://me@corp.example:{MARK}@h/0", "redis://me@corp.example:***@h/0"),
     ("address-as-the-user-name-and-slash", f"redis://me@corp.example:a/{MARK}@h/0", "redis://me@corp.example:***@h/0"),
+    ("address-as-the-user-name-no-path", f"redis://me@corp:{MARK}@h.invalid:6379", "redis://me@corp:***@h.invalid:6379"),
+    ("raw-tab-in-a-query-key", f"rediss://h/0?ssl_pass\tword={MARK}&db=1", "rediss://h/0?ssl_pass\tword=***&db=1"),
+    ("raw-newline-in-a-query-key", f"redis://h/0?pass\nword={MARK}", "redis://h/0?pass\nword=***"),
+    # No password: each name stays, also with an "@" in the path or the query.
+    *[
+        (f"no-password-{n}", dsn, dsn)
+        for n, dsn in enumerate(
+            (
+                "postgresql://u@h.invalid:5432?application_name=a@b",
+                "postgresql://u@h1.invalid:1,h2.invalid/x@y",
+                "postgresql://u@h1.invalid:1,h2.invalid/d?application_name=a@b",
+                "postgresql://u@[::1]/x@y",
+                "postgresql://u@[::1]:5432,[::2]/x@y",
+                "redis://u@h.invalid:6379?client_name=a@b",
+            )
+        )
+    ],
     ("user-host-and-port", "postgres://u@h:5432/x@y", "postgres://u@h:5432/x@y"),
     ("user-and-two-hosts", "postgres://u@h1:1,h2:2/x@y?application_name=a@b", "postgres://u@h1:1,h2:2/x@y?application_name=a@b"),
     ("redis-client-key-password", f"rediss://h/0?ssl_password={MARK}&db=1", "rediss://h/0?ssl_password=***&db=1"),
