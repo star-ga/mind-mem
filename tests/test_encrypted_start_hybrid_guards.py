@@ -11,7 +11,7 @@ OWN READ: the search passes the shared corpus to ``_maybe_graph_expand``,
 ``_maybe_kg_expand`` and, through ``_maybe_entity_prefetch``,
 ``prefetch_entity_blocks``; each reads the corpus by itself only when it gets
 none, which is when the shared load failed with an error that is not a refusal.
-The caller search pins that each call passes the shared corpus. The guard is an
+A spy on each leg shows that the call passes the shared corpus. The guard is an
 injected load error.
 
 With each guard on, the row is reached on the plain twin; with it off, it is
@@ -20,13 +20,11 @@ not. With each guard on, recall refuses each cause case and touches nothing.
 
 from __future__ import annotations
 
-import ast
 import contextlib
 import io
 import json
 import os
 import shutil
-from pathlib import Path
 
 import pytest
 from _f6_entries import mcp_tools
@@ -37,15 +35,13 @@ from test_encrypted_start_entry_sweep import _rows_of
 from test_encrypted_start_no_entry_guards import _as_unbound
 from test_encrypted_start_refuses_doors import CASES, GOOD
 
-import mind_mem
 from mind_mem.block_store_encrypted import encrypt_workspace
 from mind_mem.encryption import EncryptionManager
 
 FUSED = ("hybrid_recall.py:_load_corpus_if_needed", "entity_prefetch.py:_load_entity_blocks")
 OWN = ("hybrid_recall.py:_maybe_graph_expand", "hybrid_recall.py:_maybe_kg_expand", "entity_prefetch.py:prefetch_entity_blocks")
-#: The legs whose call hands each one the shared corpus, and the function that calls each.
-CALLS = {"_maybe_graph_expand": "_search", "_maybe_kg_expand": "_search", "_maybe_entity_prefetch": "_search"}
-SRC = Path(mind_mem.__file__).resolve().parent
+#: The legs of the search: it hands each one the shared corpus.
+LEGS = ("_maybe_graph_expand", "_maybe_kg_expand", "_maybe_entity_prefetch")
 
 
 def _config(ws: str, *, vector: bool) -> None:
@@ -118,23 +114,37 @@ def test_each_row_is_listed_with_this_guard() -> None:
         assert "test_encrypted_start_hybrid_guards" in NO_ENTRY_PATH[row][1], row
 
 
-def test_caller_search_each_leg_gets_the_shared_corpus_of_the_search() -> None:
-    """Each call of a leg passes ``corpus=corpus``, and in ``_search`` that name comes from ``_load_corpus_if_needed``."""
-    found: dict[str, list[tuple[str, str]]] = {}
-    for path in sorted(SRC.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for fn in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
-            for call in (n for n in ast.walk(fn) if isinstance(n, ast.Call)):
-                name = getattr(call.func, "attr", getattr(call.func, "id", ""))
-                if name in CALLS or name == "prefetch_entity_blocks":
-                    corpus = next((ast.unparse(k.value) for k in call.keywords if k.arg == "corpus"), "")
-                    found.setdefault(name, []).append((fn.name, corpus))
-    assert {n: c for n, c in found.items() if n in CALLS} == {n: [(caller, "corpus")] for n, caller in CALLS.items()}, found
-    assert found["prefetch_entity_blocks"] == [("_maybe_entity_prefetch", "corpus")], found
-    tree = ast.parse((SRC / "hybrid_recall.py").read_text(encoding="utf-8"))
-    search = next(n for n in ast.walk(tree) if getattr(n, "name", "") == "_search")
-    loads = [ast.unparse(a.value) for a in ast.walk(search) if isinstance(a, ast.Assign) and ast.unparse(a.targets[0]) == "corpus"]
-    assert loads == ["self._load_corpus_if_needed(query, workspace)"], loads
+def test_each_leg_gets_the_shared_corpus_of_the_search(templates, tmp_path, monkeypatch) -> None:
+    """The one corpus of the shared load reaches each leg of the search, and the prefetch behind its leg."""
+    import mind_mem.entity_prefetch as prefetch
+    import mind_mem.hybrid_recall as hybrid
+
+    loads: list = []
+    got: dict[str, list[bool]] = {}
+
+    real_load = hybrid.HybridBackend._load_corpus_if_needed
+
+    def load(*args, **kwargs):
+        loads.append(real_load(*args, **kwargs))
+        return loads[-1]
+
+    def spy(owner, name: str) -> None:
+        real = getattr(owner, name)
+
+        def call(*args, **kwargs):
+            got.setdefault(name, []).append(any(v is loads[-1] for v in (*args, *kwargs.values())))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(owner, name, call)
+
+    monkeypatch.setattr(hybrid.HybridBackend, "_load_corpus_if_needed", load)
+    for leg in LEGS:
+        spy(hybrid.HybridBackend, leg)
+    spy(prefetch, "prefetch_entity_blocks")
+    ws = copy(templates("backend"), "unsealed", tmp_path, monkeypatch, None)
+    answer, _seen = _recall(ws)
+    assert loads and all(loads), f"the search loaded no shared corpus: {answer[:300]}"
+    assert sorted(got) == sorted([*LEGS, "prefetch_entity_blocks"]) and all(all(v) for v in got.values()), got
 
 
 @pytest.mark.parametrize("row", FUSED)

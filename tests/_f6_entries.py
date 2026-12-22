@@ -279,6 +279,8 @@ SUB_ARGV: dict[str, list[str]] = {
     "mm compliance screen": ["compliance", "screen", "--text", "a text"],
     # the viewer serves until it is stopped: a port out of range ends its body after the door, before it binds
     "mm view": ["view", "--port", "-1"],
+    # one block: each block asks the local model server, and a refused connection takes seconds on Windows
+    "mm graph-backfill": ["graph-backfill", "--limit", "1"],
 }
 _SERVER = "starts a server that waits; each request starts the store at its own door"
 _CLIENT = "writes the client config of the operator's machine, outside any workspace"

@@ -15,9 +15,11 @@ import inspect
 import json
 import os
 import shutil
+import sys
 
 import pytest
 from _f6_entries import mcp_tools
+from _f6_order import src_name
 from _f6_sites import TOKEN, build
 from _f6_sweep import copy, fill, no_leak, pinned, snapshot
 from test_encrypted_start_entry_sweep import ENTRIES
@@ -31,7 +33,24 @@ ROOT_PARAMS = ("repo", "path", "vault_root")
 DECOY = sorted(e for e, spec in ENTRIES.items() if spec[0] == "mcp" and any(str(spec[2].get(p, "")).startswith("$WS") for p in ROOT_PARAMS))
 
 
-def _call_with_server_workspace(entry: str, target: str, server_ws: str, staged: str, watch: str = "") -> tuple[str, dict]:
+#: The argument with which a tool of the both-roots list reads the server's workspace.
+READS_SERVER: dict[str, dict] = {"mcp:vault_sync": {"include_links": True}}
+_TOUCHED: dict = {"root": "", "names": set()}
+
+
+def _touch(event: str, args: tuple) -> None:
+    """Record each file or folder under the watched root that a call opens, lists or connects to (inert while the root is empty)."""
+    if _TOUCHED["root"] and event in ("open", "os.listdir", "os.scandir", "sqlite3.connect") and isinstance(args[0], (str, bytes)):
+        path = os.fsdecode(args[0]).removeprefix("file:").split("?")[0]
+        _TOUCHED["names"].add(src_name(os.path.realpath(path), _TOUCHED["root"]))
+
+
+sys.addaudithook(_touch)
+
+
+def _call_with_server_workspace(
+    entry: str, target: str, server_ws: str, staged: str, watch: str = "", options: dict | None = None
+) -> tuple[str, dict]:
     """Call the MCP tool bound to *server_ws*, with its folder argument naming *target*; the pins watch *watch* (default *target*)."""
     import contextlib
     import io
@@ -43,7 +62,7 @@ def _call_with_server_workspace(entry: str, target: str, server_ws: str, staged:
         rate_limit._rate_limiters.clear()
     with pinned(watch or target) as seen, _as_admin(server_ws), contextlib.redirect_stdout(io.StringIO()):
         try:
-            answer = str(mcp_tools()[name](**fill(kwargs, target, staged)))
+            answer = str(mcp_tools()[name](**fill(kwargs, target, staged), **(options or {})))
         except Exception as exc:  # noqa: BLE001 - recorded, then judged
             answer = f"EXC {type(exc).__name__}: {exc}"
     return answer, seen
@@ -76,13 +95,30 @@ def test_a_folder_argument_is_a_root_a_good_decoy_workspace_does_not_hide_the_ta
     assert body.get("cause") == "salt_damaged" and body.get("workspace") == os.path.basename(target), f"{entry} -> {answer[:300]}"
 
 
-def test_a_tool_with_a_folder_argument_serves_the_server_workspace_only_when_its_body_reads_it() -> None:
-    """The door's list of tools that serve both roots is the set of folder-argument tools whose body resolves the server's workspace."""
-    both = set()
-    for name, fn in mcp_tools().items():
-        if set(inspect.signature(fn).parameters) & DOOR_ROOT_PARAMS and "_workspace()" in inspect.getsource(inspect.unwrap(fn)):
-            both.add(name)
-    assert both == set(SERVER_WORKSPACE_TOOLS), both
+def test_each_tool_with_a_folder_argument_is_in_the_decoy_run() -> None:
+    folder = {f"mcp:{n}" for n, fn in mcp_tools().items() if set(inspect.signature(fn).parameters) & DOOR_ROOT_PARAMS}
+    assert folder == {e.split("#")[0] for e in DECOY} and SERVER_WORKSPACE_TOOLS == {e.split(":", 1)[1] for e in READS_SERVER}
+
+
+@pytest.mark.parametrize("entry", DECOY)
+def test_a_tool_serves_both_roots_only_when_its_body_reads_the_server_workspace(template, tmp_path, monkeypatch, entry) -> None:
+    """Measured with two good workspaces: what the call touches of the server's, past its config and the keys that the door start reads."""
+    from mind_mem.knowledge_graph import KnowledgeGraph, default_db_path
+
+    server = copy(template, "sealed", tmp_path, monkeypatch, None)
+    target = str(tmp_path / "target")
+    shutil.copytree(template["ws"], target, symlinks=True)
+    KnowledgeGraph(default_db_path(server)).close()
+    monkeypatch.setenv("MIND_MEM_VAULT_ALLOW_ANY", "true")
+    monkeypatch.chdir(server)
+    _TOUCHED.update(root=os.path.realpath(server), names=set())
+    try:
+        answer, _seen = _call_with_server_workspace(entry, target, server, template["staged"], options=READS_SERVER.get(entry))
+    finally:
+        _TOUCHED["root"] = ""
+    body = sorted(n for n in _TOUCHED["names"] if n and n != "mind-mem.json" and not n.startswith(".mind-mem-keys"))
+    assert "mind-mem.json" in _TOUCHED["names"], "the hook saw no read of the server's config: the measure is vacuous"
+    assert bool(body) is (entry.split(":", 1)[1] in SERVER_WORKSPACE_TOOLS), f"{entry}: {body} -> {answer[:300]}"
 
 
 @pytest.mark.parametrize("entry", DECOY)

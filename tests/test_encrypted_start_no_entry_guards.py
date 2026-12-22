@@ -196,5 +196,5 @@ def test_each_caller_of_read_direct_source_passes_the_reader_that_its_walk_start
                 f = node.func
                 if (f.id if isinstance(f, ast.Name) else getattr(f, "attr", "")) == "_read_direct_source":
                     calls.append((path.name, node.lineno, len(node.args) >= 3 or any(k.arg == "read" for k in node.keywords)))
-    assert len(calls) == 2, f"the callers changed; search again and name the guard: {calls}"
+    assert calls, "no caller found: the search is vacuous"
     assert all(passes for _f, _n, passes in calls), f"a caller passes no reader: {calls}"

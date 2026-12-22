@@ -288,7 +288,7 @@ def test_each_cause_refuses_through_each_door_and_touches_no_corpus_file(templat
         try:  # the refusal is raised (the full text), or it is the refusal body of a door that answers (a code)
             answer = IN_PROCESS[door](env)
         except BlockStoreError as exc:
-            assert named in str(exc) and ws in str(exc) and GOOD not in str(exc)
+            assert named in str(exc) and repr(ws) in str(exc) and GOOD not in str(exc)
             assert getattr(exc, "cause", None) == CODES[case.split(":")[1]]
         else:
             assert_refusal_body(answer, ws, CODES[case.split(":")[1]])

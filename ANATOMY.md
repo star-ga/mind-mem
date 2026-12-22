@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2040 | **Est. tokens:** ~5,740,257
-**Generated:** 2026-12-22 00:17 UTC
+**Files:** 2040 | **Est. tokens:** ~5,740,904
+**Generated:** 2026-12-22 00:55 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,774 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 981 | ~2,713,339 |
+| `tests/` | 981 | ~2,713,986 |
 | `tests/fixtures/` | 9 | ~19,872 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1308,7 +1308,7 @@
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_f6_counts.py` (~2576 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_entries.py` (~3999 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_entries.py` (~4041 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~811 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1622,19 +1622,19 @@
 - `test_encrypted_start_cli_placements.py` (~2019 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_entry_sweep.py` (~3784 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_hybrid_guards.py` (~2137 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_hybrid_guards.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_network_decoy.py` (~1584 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_no_entry_guards.py` (~2270 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_network_decoy.py` (~2057 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_no_entry_guards.py` (~2262 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_public_factories.py` (~2950 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3163 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses_doors.py` (~3882 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses.py` (~3058 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses_doors.py` (~3884 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses.py` (~3067 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses_sites.py` (~1979 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses_sites.py` (~1980 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rest_body.py` (~819 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_rows_direct.py` (~2893 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_shell_engine.py` (~943 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_rows_direct.py` (~2897 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_shell_engine.py` (~1142 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_subcommand_registry.py` (~782 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_unknown_backend.py` (~935 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_wrong_key.py` (~1430 tok, large) — # Copyright 2026 STARGA, Inc.

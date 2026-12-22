@@ -59,7 +59,7 @@ def test_site1_an_injected_start_failure_raises(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     _injected_start_failure(monkeypatch)
     exc = _refused(block_store_encrypted.get_block_store, ws)
-    assert "injected start failure" in str(exc) and ws in str(exc)
+    assert "injected start failure" in str(exc) and repr(ws) in str(exc)
     assert isinstance(exc.__cause__, RuntimeError)
 
 
@@ -83,7 +83,7 @@ def test_site2_an_injected_start_failure_raises(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     _injected_start_failure(monkeypatch)
     exc = _refused(_store_for, ws)
-    assert "injected start failure" in str(exc) and ws in str(exc)
+    assert "injected start failure" in str(exc) and repr(ws) in str(exc)
 
 
 def test_site2_the_encrypted_backend_with_no_passphrase_raises(tmp_path, monkeypatch) -> None:
@@ -115,7 +115,7 @@ def test_the_live_factory_wraps_both_encrypted_refusals(tmp_path, monkeypatch, p
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", passphrase)
     ws = _workspace(tmp_path, "encrypted")
     exc = _refused(get_block_store, ws)
-    assert ws in str(exc)
+    assert repr(ws) in str(exc)
 
 
 def test_the_corpus_reader_start_raises_block_store_error(tmp_path, monkeypatch) -> None:
@@ -139,7 +139,7 @@ def test_the_message_and_the_log_never_hold_the_passphrase(tmp_path, monkeypatch
     logged: list[tuple[str, dict]] = []
     monkeypatch.setattr(block_store_encrypted._log, "error", lambda event, **data: logged.append((event, data)))
     exc = _refused(_store_for, ws)
-    assert "salt" in str(exc) and os.path.join(keys, "salt") in str(exc)
+    assert "salt" in str(exc) and repr(os.path.join(keys, "salt")) in str(exc)
     assert [event for event, _ in logged] == ["encrypted_block_store_start_failed"]
     assert logged[0][1]["workspace"] == ws and "salt" in logged[0][1]["error"]
     for text in (str(exc), repr(exc), repr(logged)):
@@ -178,7 +178,7 @@ def test_the_passphrase_alone_refuses_a_failed_start(tmp_path, monkeypatch, back
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", SHORT)
     ws = _workspace(tmp_path, backend)
     exc = _refused(factory, ws)
-    assert "at least 8 characters" in str(exc) and ws in str(exc)
+    assert "at least 8 characters" in str(exc) and repr(ws) in str(exc)
 
 
 def test_a_passphrase_on_a_plain_never_sealed_workspace(tmp_path, monkeypatch) -> None:
@@ -248,7 +248,7 @@ def test_the_corpus_reader_refuses_before_any_read(tmp_path, monkeypatch, backen
     for call in (lambda: _corpus_parse_fn(ws, backend or "markdown", sources=["decisions/DECISIONS.md"]), lambda: iter_active_blocks(ws)):
         with pytest.raises(BlockStoreError) as caught:
             call()
-        assert not isinstance(caught.value, ValueError) and ws in str(caught.value)
+        assert not isinstance(caught.value, ValueError) and repr(ws) in str(caught.value)
     assert path not in opens
 
 

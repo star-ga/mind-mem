@@ -190,7 +190,7 @@ def _good_snapshot(ws: str) -> None:
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
         made = _mod("apply_engine").create_snapshot(ws, os.path.basename(SNAPSHOT))
-    assert os.path.isfile(os.path.join(made, "MANIFEST.json")) and made == os.path.join(ws, SNAPSHOT), made
+    assert os.path.isfile(os.path.join(made, "MANIFEST.json")) and os.path.samefile(made, os.path.join(ws, SNAPSHOT)), made
 
 
 def test_every_row_has_a_direct_call_or_a_named_helper_reason() -> None:

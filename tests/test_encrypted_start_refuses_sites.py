@@ -63,7 +63,7 @@ def test_each_site_refuses_each_cause_and_opens_no_corpus_file(pairs, tmp_path, 
     before = state(ws)
     with counting(ws) as opens, pytest.raises(BlockStoreError) as caught:
         SITES[site](ws)
-    assert named in str(caught.value) and ws in str(caught.value)
+    assert named in str(caught.value) and repr(ws) in str(caught.value)
     assert GOOD not in str(caught.value)
     assert opens == [], f"{site} opened corpus files before the refusal: {sorted(set(opens))}"
     assert state(ws) == before
