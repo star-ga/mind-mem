@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from mind_mem import apply_create
+from mind_mem.block_parser import BlockTextError, parse_blocks
 
 
 class _Recorder:
@@ -29,16 +30,23 @@ def test_an_op_that_does_not_parse_is_logged_and_left_to_the_apply(monkeypatch: 
     monkeypatch.setattr(apply_create, "_log", recorder, raising=False)
     proposal = {"Ops": [{"op": "append_block", "new_block": ["not", "text"]}, {"op": "set_field", "patch": "x"}]}
     assert apply_create.taken_new_ids(None, proposal) == []
-    assert recorder.warnings == [("taken_new_ids_unparsed", {"op": "append_block", "index": 0, "error": "AttributeError"})]
+    assert recorder.warnings == [("taken_new_ids_unparsed", {"op": "append_block", "index": 0, "error": "BlockTextError"})]
 
 
-def test_an_error_that_is_not_a_parse_failure_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("error", [KeyError, AttributeError, TypeError, ValueError, RuntimeError])
+def test_an_error_that_is_not_a_parse_failure_is_not_swallowed(monkeypatch: pytest.MonkeyPatch, error: type[Exception]) -> None:
     def boom(_text: str) -> list[dict[str, Any]]:
-        raise KeyError("not a parse failure")
+        raise error("a fault of the parser")
 
     monkeypatch.setattr("mind_mem.block_parser.parse_blocks", boom)
-    with pytest.raises(KeyError):
+    with pytest.raises(error, match="a fault of the parser"):
         apply_create.taken_new_ids(None, {"Ops": [{"op": "append_block", "patch": "[D-1]\nStatement: x"}]})
+
+
+@pytest.mark.parametrize("text", [None, ["not", "text"], b"[D-1]", "[D-1]\nConstraintSignatures:\n-\nConstraintSignatures: x\n- id: a"])
+def test_a_text_that_is_no_block_text_has_one_error_type(text: Any) -> None:
+    with pytest.raises(BlockTextError):
+        parse_blocks(text)
 
 
 def test_the_skip_names_the_real_index_and_later_ops_are_still_probed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -55,4 +63,4 @@ def test_the_skip_names_the_real_index_and_later_ops_are_still_probed(monkeypatc
         ]
     }
     assert apply_create.taken_new_ids(None, proposal) == [taken]
-    assert recorder.warnings == [("taken_new_ids_unparsed", {"op": "append_block", "index": 1, "error": "AttributeError"})]
+    assert recorder.warnings == [("taken_new_ids_unparsed", {"op": "append_block", "index": 1, "error": "BlockTextError"})]
