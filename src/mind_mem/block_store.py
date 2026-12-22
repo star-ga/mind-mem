@@ -1320,7 +1320,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 if os.path.exists(src):  # nosec — src is the resolved absolute path returned by _safe_child_path; path traversal already rejected above
                     os.makedirs(os.path.dirname(dst), exist_ok=True)  # nosec — dst validated by _safe_child_path
                     with FileLock(dst):  # an explicit rewind (OPERATOR_REWIND): no door write lands in it unnamed
-                        shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
+                        copy_corpus(src, dst)  # nosec — both src and dst validated by _safe_child_path
                     restored += 1
                 else:
                     # The snapshot no longer holds this file: what the ops left
@@ -1383,7 +1383,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     _log.warning("restore_unsafe_intel_entry", entry=item, reason=str(exc))
                     continue
                 if os.path.isfile(src):
-                    shutil.copy2(src, dst)
+                    copy_corpus(src, dst)
                 elif os.path.isdir(src):
                     tmp_dst = dst + ".rollback_tmp"
                     if os.path.islink(tmp_dst):
@@ -1404,7 +1404,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             except ValueError:
                 continue
             if os.path.isfile(src):
-                shutil.copy2(src, dst)
+                copy_corpus(src, dst)
 
         _log.info("block_store_restore_legacy", snap_dir=snap_dir, admission=receipt.entry_id)
 

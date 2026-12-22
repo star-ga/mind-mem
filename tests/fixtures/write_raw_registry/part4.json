@@ -30,9 +30,9 @@
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
  "src/mind_mem/corpus_open.py::copy_corpus::shutil.copy2": {
-  "class": "NON_CORPUS",
+  "class": "CORPUS_PRIMITIVE",
   "count": 1,
-  "reason": "copies a live corpus or ledger file to the path its caller names: a snapshot, a staged restore folder, a per-op WAL backup or a preview seed (the live file is only read)"
+  "reason": "copies through the sharing wait: out of a live corpus file to a snapshot, a staged restore folder, a WAL backup or a preview seed, and, in an operator restore under a RESTORE admission, from the snapshot onto the live corpus file"
  },
  "src/mind_mem/write_ids.py::stamp::os.replace": {
   "class": "NON_CORPUS",

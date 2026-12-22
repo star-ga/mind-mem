@@ -104,3 +104,30 @@ def test_an_apply_whose_every_read_of_the_file_is_refused_once_lands(ws: str, mo
     assert seen["refused"] >= 2 and seen["refused"] == seen["passed"], seen
     with open(os.path.join(ws, "decisions", "DECISIONS.md"), encoding="utf-8") as handle:
         assert f"[{new_id}]" in handle.read()
+
+
+def test_a_restore_whose_copy_onto_the_live_file_is_refused_two_times_ends_complete(ws: str, monkeypatch) -> None:
+    """A rewind copies the snapshot back onto DECISIONS.md, which a reader holds for a moment."""
+    import shutil
+
+    from mind_mem.apply_engine import rewind_snapshot
+    from mind_mem.rollback_rows import create_snapshot
+
+    before = _corpus_bytes(ws)
+    snap_dir = create_snapshot(ws, "20261201-120000", files_touched=None)
+    live = os.path.join(ws, "decisions", "DECISIONS.md")
+    with open(live, "a", encoding="utf-8") as handle:
+        handle.write("\n[D-20261201-009]\nStatement: written after the snapshot\nStatus: active\n")
+    real_copy, copies = shutil.copy2, {"left": 2, "refused": 0}
+
+    def copy2(src, dst, **kwargs):  # type: ignore[no-untyped-def]
+        if os.path.abspath(str(dst)) == os.path.abspath(live) and copies["left"] > 0:
+            copies["left"] -= 1
+            copies["refused"] += 1
+            raise PermissionError(errno.EACCES, "Permission denied", str(dst))
+        return real_copy(src, dst, **kwargs)
+
+    monkeypatch.setattr(shutil, "copy2", copy2)
+    rewind_snapshot(ws, snap_dir)
+    assert copies["refused"] == 2
+    assert _corpus_bytes(ws) == before

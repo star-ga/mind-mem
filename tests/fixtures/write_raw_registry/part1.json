@@ -189,11 +189,6 @@
   "count": 4,
   "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
  },
- "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.copy2": {
-  "class": "OPERATOR_REWIND",
-  "count": 3,
-  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
- },
  "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.copytree": {
   "class": "OPERATOR_REWIND",
   "count": 2,

@@ -31,6 +31,7 @@ from typing import Any
 
 from .block_provenance import PROVENANCE_FIELDS, clean_provenance_value
 from .capture_block import SignalLanding, _one_line, _signal_block, _signal_status, landing_reply  # noqa: F401
+from .corpus_open import open_corpus
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
@@ -444,15 +445,14 @@ def land_signals(
     # shortcut: the id walk under this lock reads once per stored id of the day (0.2 s at 240);
     # upgrade to one prefix query when days carry thousands.
     with FileLock(signals_path + _DERIVE_LOCK_SUFFIX, timeout=_DERIVE_LOCK_WAIT):
-        # Built before any scope opens: a store that cannot be constructed
-        # must not leave an authorisation record behind for a write that
-        # never happened.
+        # Built before any scope opens: a store that cannot be constructed must not leave
+        # an authorisation record behind for a write that never happened.
         store = get_block_store(workspace)
 
         def plan(pending: Any) -> list[tuple[dict, dict[str, Any]]]:
             # Re-read on every round: a writer that took an id since the last
             # round has also moved the counter and may have stored a repeat.
-            with open(signals_path, "r", encoding="utf-8") as f:
+            with open_corpus(signals_path) as f:  # SIGNALS.md is a corpus file
                 existing = f.read()
             today_ids = [eid for eid in re.findall(r"\[SIG-(\d{8}-\d{3})\]", existing) if eid.startswith(today_compact)]
             counter = max((int(eid[9:]) for eid in today_ids), default=0) + 1

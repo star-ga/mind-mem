@@ -62,7 +62,12 @@ def open_corpus_bytes(path: str) -> IO[bytes]:
 
 
 def copy_corpus(src: str, dst: str) -> None:
-    """``shutil.copy2(src, dst)`` of a corpus file *src* that waits through a sharing violation on Windows."""
+    """``shutil.copy2(src, dst)`` that waits through a sharing violation on Windows, on either side.
+
+    *src* is read: a live corpus file copied out to a snapshot, a staged
+    restore folder, a WAL backup or a preview seed. *dst* is written: in an
+    operator restore it is the live corpus file, which a reader can hold open.
+    """
     _through_sharing(lambda: shutil.copy2(src, dst))
 
 
