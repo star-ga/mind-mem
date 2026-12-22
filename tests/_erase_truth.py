@@ -31,7 +31,7 @@ def blocks(root: str) -> list[tuple[str, str, bool, tuple[str, ...]]]:
     out = []
     for name, data in files(root).items():
         namespace = name.rsplit("/", 2)[0] if name.count("/") > 1 else ""
-        for bid, body in _BLOCK.findall(data.decode("utf-8")):
+        for bid, body in _BLOCK.findall(data.decode("utf-8").replace("\r\n", "\n")):
             named = re.search(r"^DerivedFrom: (.*)$", body, re.M)
             out.append((namespace, bid, "Status: tombstoned" not in body, tuple(re.split(r",\s*", named[1])) if named else ()))
     return out

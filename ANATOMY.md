@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2124 | **Est. tokens:** ~5,810,639
-**Generated:** 2026-12-22 14:24 UTC
+**Files:** 2124 | **Est. tokens:** ~5,810,644
+**Generated:** 2026-12-22 14:35 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1062 | ~2,774,325 |
+| `tests/` | 1062 | ~2,774,330 |
 | `tests/fixtures/` | 9 | ~19,800 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1310,7 +1310,7 @@
 - `_create_only_callers.py` (~395 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
 - `_erase_doors.py` (~964 tok, large) — # Copyright 2026 STARGA, Inc.
-- `_erase_truth.py` (~1355 tok, large) — # Copyright 2026 STARGA, Inc.
+- `_erase_truth.py` (~1360 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
 
 - `ci_jobs_advisory_red.json` (~2657 tok, huge) — Keys: _provenance, workflow_runs, 90000000001
