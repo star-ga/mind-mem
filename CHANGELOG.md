@@ -23,7 +23,9 @@ All notable changes to MIND-Mem are documented in this file.
   `reason_preserved` only when the stored text is the supplied text, with no
   redaction and no escaped line, and its refusal carries `_schema_version`. Text that
   crash recovery writes is not screened. With the policy off (the default) the
-  reason is stored as written (`tests/test_rollback_reason_screened.py`,
+  reason is stored as written. A ledger that does not take the audit entry of the
+  screen refuses with `redaction_refused` too, with nothing changed; the error
+  left the door before (`tests/test_rollback_reason_screened.py`,
   `tests/test_reject_reason_screened.py`, `tests/test_reason_screen_adapters.py`,
   `tests/test_reason_door_registry.py`, `tests/test_reason_program_text.py`).
 - A multi-line reason whose later lines start with `-` (a PEM armour line, a
@@ -80,22 +82,47 @@ All notable changes to MIND-Mem are documented in this file.
   file, not its folder. One middleware at the edge of the server covers every
   tool and resource. An error that leaves a tool: an OS error, a refusal of the
   gate and any text with a host path or a secret-shaped value get a fixed text,
-  and a refused argument is still named. A returned reply: in its diagnostic
+  and a refused argument is still named. The text that Python writes for a value
+  that is no number is withheld as well, because it repeats the value. A returned reply: in its diagnostic
   values (`error`, `message`, `log`, `stderr` and the other keys of
   `reply_edge.DIAGNOSTIC_KEYS`) the workspace reads `<workspace>`, and the
-  package, interpreter, home and temp folders of the server read `<server>`; a
-  path that the caller passed comes back in the caller's spelling. This covers the
+  package, interpreter, home and temp folders of the server read `<server>`, and
+  so do the folder of the arch tool (`ARCH_MIND_BIN`, or `arch-mind` on `PATH`)
+  and the folder above it; a path that the caller passed comes back in the
+  caller's spelling, up to 64 paths of a call. This covers the
   printed log of `approve_apply` and `rollback_proposal` and the `stderr` of the
-  arch tools. Recall results, block text and exports are not changed
+  arch tools. A check or a benchmark below a tool gives its error by the same
+  rule: `governance_health_bench` showed the path of a corpus file that it could
+  not read in `contradiction_detection.error`. `index_stats` names the workspace
+  of the kind index by its folder name, not its path. One exception:
+  `mind_mem_verify` names the workspace it checked in `workspace` to an admin
+  caller, also when the check fails. Recall results, block text and exports are not changed
   (`tests/test_delete_failure_reply.py`, `tests/test_mcp_failure_replies.py`,
   `tests/test_mcp_reply_edge.py`, which calls every registered tool and resource
-  in five workspace states, `tests/test_published_error_text.py`,
-  `tests/test_mcp_exception_text_registry.py`).
+  in seven workspace states, `tests/test_published_error_text.py`,
+  `tests/test_mcp_exception_text_registry.py`, which lists each remaining use of
+  an exception's text in the tools and in every module below them).
+- No MCP reply shows a value of `mind-mem.json` that is no plain name (letters,
+  digits, `_` and `-`, at most 40 characters) or that has the shape of a secret.
+  A key or a DSN in the wrong field came back in an error: an unknown
+  `block_store.backend` in the reply of about 55 tools, `governance_mode` in the
+  log of `approve_apply`, `recall.vector_weight` and `recall.rrf_k` in
+  `config_warnings`, the redaction, provenance and vocabulary settings in a
+  refusal. The reply now names the field and reads `<value not shown>`.
+  `pipeline_status` follows the rule for `inputs.backend` and `inputs.model`, so
+  a model name with a `:`, a `.` or a `/` is not shown there
+  (`tests/test_config_value_replies.py`, which sets each field that
+  `docs/configuration.md` documents to a key and to a DSN and calls every tool).
+- `recall` names the cause when its attestation cannot be made. It answered
+  `ledger_error: "KeyError: 'config_hash'"`, the error of the next step
+  (`tests/test_published_error_text.py`).
 - A reason that passed the redaction screen and was then not stored leaves a
   second audit entry that says so. The entry of a `flag` or `redact` pass is
   written before the state change; when the recovery, the rollback, the rejection
-  or the model revert failed after it, that entry read as a done act
-  (`tests/test_late_refusal_recorded.py`).
+  or the model revert failed after it, that entry read as a done act. For a
+  rollback this covers every step up to its end, the checks after the undo and
+  the write of the receipt too; when the receipt or the proposal file already
+  holds the text, there is no second entry (`tests/test_late_refusal_recorded.py`).
 - On Windows a write of the store no longer fails because another process reads
   the file, and a read no longer fails because another process replaces it.
   Windows refuses `os.replace` while any handle is open on the target
@@ -109,8 +136,12 @@ All notable changes to MIND-Mem are documented in this file.
   proposal status, the two chain seals, `intel-state.json` and the evidence
   store that a recovery replaces; a refusal that
   does not end is raised, and a chain seal that cannot be read fails its check
-  instead of counting as absent. Measured on Windows with three readers in a
-  loop: 1693 of 1977 writes were refused before, none after. POSIX behaves as
+  instead of counting as absent. The encrypted store no longer takes a corpus file
+  whose open stays refused for a plaintext one: the write of a new file is refused,
+  where it could land in plaintext beside sealed files. Measured on Windows with
+  three readers in a loop: 1693 of 1977 writes were refused before, none after;
+  `test_each_write_lands_while_three_readers_loop` in
+  `tests/test_file_share_reads.py` is a short form of that run. POSIX behaves as
   before (`tests/test_file_share.py`).
 - The same wait now covers the state files outside the corpus that are replaced
   while a reader without a lock may hold them open: the config, its binding, the
@@ -122,7 +153,8 @@ All notable changes to MIND-Mem are documented in this file.
   an empty file, and the next write replaced the history. A feedback file whose
   open stays refused is no longer moved away as corrupt or overwritten: its
   history is joined at the next save. Every reader of `mind-mem.json` uses this
-  wait (`tests/test_config_read_door.py`, `tests/test_file_share_reads.py`,
+  wait, and a ranked recall whose config stays unreadable writes one log line per
+  file, not one per call (`tests/test_config_read_door.py`, `tests/test_file_share_reads.py`,
   `tests/test_file_share_state_files.py`, which also lists each other replace
   with its reason).
 - On Windows the lock of a process that exited is broken even while another
@@ -137,7 +169,9 @@ All notable changes to MIND-Mem are documented in this file.
   literal, and the neighbour query of each of the two tables comes from a
   fixed allow-list (`tests/test_lineage_kinds.py`).
 - The new-id probe of an apply (`apply_create.taken_new_ids`) no longer skips
-  an op in silence. It catches only the parse errors of `parse_blocks`, logs
+  an op in silence. It catches only `BlockTextError`, the one error type that
+  `parse_blocks` now raises for a text that is no block text (it gave
+  `AttributeError` or `RuntimeError`), logs
   `taken_new_ids_unparsed` with the op name, its index and the error type
   (never the block text), and leaves the op to the apply, which reports the
   failure. Any other error propagates (`tests/test_apply_create_unparsed_op.py`).
