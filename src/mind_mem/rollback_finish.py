@@ -90,7 +90,8 @@ def reason_kept(ws: str, snap_dir: str, reason: str) -> bool:
 
     first = _sanitize_reason_for_markdown(reason.strip()).split("\n", 1)[0]
     proposed = os.path.join(ws, "intelligence", "proposed")
-    places = [os.path.join(snap_dir, "APPLY_RECEIPT.md"), *(os.path.join(proposed, name) for name in sorted(os.listdir(proposed)))]
+    names = sorted(os.listdir(proposed)) if os.path.isdir(proposed) else []
+    places = [os.path.join(snap_dir, "APPLY_RECEIPT.md"), *(os.path.join(proposed, name) for name in names)]
     for place in places:
         try:
             if first in read_text(place):

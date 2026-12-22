@@ -16,7 +16,8 @@ workspace's ``v4.redaction`` policy decides what reaches disk:
   ledger entry. The refusal names the detectors and the count, never a value.
 
 A malformed policy and a configured detector that fails while scanning refuse
-too, with the reply keys of ``propose_update``. The proposal-status sink
+too, with the reply keys of ``propose_update``. A ledger that does not take the
+entry refuses with ``redaction_refused``: no reason is stored without its entry. The proposal-status sink
 (``_mark_proposal_status``) stays free of policy: crash recovery writes
 program text through it (fixed words, snapshot ids, record ids), and a refusal
 there would leave a journal pending with no end.
@@ -29,6 +30,7 @@ text of the first one was not stored.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import TracebackType
 from typing import NamedTuple
@@ -78,11 +80,13 @@ class LateRefusal:
     """The passes of one door whose text is not on disk yet; :meth:`refused` records that it never got there.
 
     As a context manager it also counts an exception that leaves the block as the refusal. The door calls
-    :meth:`stored` once the text is on disk.
+    :meth:`stored` once the text is on disk. A door whose last steps write the text and can still fail gives
+    :meth:`ask` the question that decides it.
     """
 
     def __init__(self) -> None:
         self._open: list[tuple[str, str, int]] = []
+        self._kept: Callable[[], bool] | None = None
 
     def screened(self, ws: str, target: str, seq: int) -> None:
         self._open.append((ws, target, seq))
@@ -90,15 +94,28 @@ class LateRefusal:
     def stored(self) -> None:
         self._open.clear()
 
+    def ask(self, kept: Callable[[], bool]) -> None:
+        """From here on a refusal first asks *kept*: when the text is on disk, there is nothing to take back."""
+        self._kept = kept
+
+    def _on_disk(self) -> bool:
+        try:
+            return self._kept is not None and self._kept()
+        except Exception as exc:  # no answer is no proof: the second entry is written
+            _log.error("late_refusal_not_decided", error=f"{type(exc).__name__}: {exc}")
+            return False
+
     def refused(self) -> None:
         from .audit import record_not_stored
 
         passes = list(self._open)
         self._open.clear()
+        if passes and self._on_disk():
+            return
         for ws, target, seq in passes:
             try:
                 record_not_stored(ws, target, seq)
-            except (OSError, ValueError, RuntimeError) as exc:  # the refusal of the door must still reach its caller
+            except Exception as exc:  # the refusal of the door must still reach its caller
                 _log.error("late_refusal_not_recorded", target=target, seq=seq, error=f"{type(exc).__name__}: {exc}")
 
     def __enter__(self) -> LateRefusal:
@@ -111,6 +128,11 @@ class LateRefusal:
 
 def _refused(key: str, message: str, counts: dict[str, int] | None = None) -> ScreenedReason:
     return ScreenedReason("", ReasonRefusal(key, message), dict(counts or {}))
+
+
+def _no_entry(target: str, exc: Exception) -> ScreenedReason:
+    _log.error("redaction_entry_not_recorded", target=target, error=f"{type(exc).__name__}: {exc}")
+    return _refused(REFUSED, f"{target}: the audit ledger did not take the entry of the screen, so the reason is not stored")
 
 
 def store_policy_folder(store_path: str) -> str:
@@ -143,13 +165,19 @@ def screen_reason(ws: str, reason: str, *, target: str, late: LateRefusal | None
             return ScreenedReason(reason, None, {})
         result = redact(reason, mode=mode, detectors=redaction_chain_for_workspace(ws))
     except RedactionRefused as exc:  # the message names the detectors and the count, never the value
-        record_redaction(ws, exc.result, target=target)
+        try:
+            record_redaction(ws, exc.result, target=target)
+        except Exception as failure:  # the finding refuses the door with or without its entry
+            return _no_entry(target, failure)
         return _refused(REFUSED, f"{target}: {exc}", exc.result.counts)
     except RedactionConfigError as exc:
         return _refused(CONFIG_INVALID, f"the redaction policy is malformed: {exc}")
     except DetectorSpecError:  # no plugin text and no input text in the reply
         return _refused(DETECTOR_FAILED, f"{target}: a configured detector could not complete valid screening")
-    entry = record_redaction(ws, result, target=target)
+    try:
+        entry = record_redaction(ws, result, target=target)
+    except Exception as exc:
+        return _no_entry(target, exc)
     if late is not None and entry is not None:
         late.screened(ws, target, entry.seq)
     return ScreenedReason(result.text, None, result.counts)

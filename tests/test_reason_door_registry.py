@@ -38,7 +38,7 @@ CLASSES = ("operator-screened", "program", "delegate", "none")
 SCREEN = "screen_reason"
 
 REGISTRY = {
-    "src/mind_mem/apply_engine.py::_rollback_outcome::finish_rollback": ("operator-screened", "R1: the operator's rollback reason"),
+    "src/mind_mem/apply_engine.py::_rollback_steps::finish_rollback": ("operator-screened", "R1: the operator's rollback reason"),
     "src/mind_mem/apply_engine.py::_apply_proposal_locked::_mark_proposal_status": ("none", "the apply's status lines"),
     "src/mind_mem/mcp/tools/governance.py::reject_proposal::_mark_proposal_status": ("operator-screened", "J1: the rejection reason"),
     "src/mind_mem/apply_undo.py::_finish::finish": ("program", "P3: fixed words and the ids of kept records"),

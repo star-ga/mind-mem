@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from _reason_screen_fixtures import CLEAN, GITHUB_CANARY, REASON, applied, files_holding, ledger_entries, rollback, set_policy, stage
+from _reply_sweep import FILE_MODES_COUNT
 from test_undo_operator_steps import ws  # noqa: F401  (a fixture)
 
 from mind_mem import apply_engine, evidence_recovery, model_gate, rollback_finish
@@ -30,6 +31,11 @@ def _told_apart(ws_path: str, target: str) -> None:
     assert "not stored" not in first["reason"]
     assert second["reason"] == f"not stored: the operation did not keep the text of entry {first['seq']}"
     assert files_holding(ws_path, GITHUB_CANARY) == []
+
+
+def tree_digest(folder: str) -> dict[str, bytes]:
+    """The bytes of each file below *folder*, lock files left out."""
+    return {str(path): path.read_bytes() for path in sorted(Path(folder).rglob("*")) if path.is_file() and path.suffix != ".lock"}
 
 
 def _damaged_store(tmp_path: Path) -> str:
@@ -127,6 +133,53 @@ def test_a_rollback_that_cannot_finish_says_whether_its_reason_was_kept(ws, monk
 
 
 @MARKDOWN
+@pytest.mark.skipif(not FILE_MODES_COUNT, reason="this account writes a file of any mode")
+def test_a_rollback_whose_receipt_cannot_be_written_records_that(ws, monkeypatch) -> None:
+    _pid, snap = applied(ws, monkeypatch)
+    set_policy(ws, "redact")
+    Path(ws, "intelligence", "applied", snap, "APPLY_RECEIPT.md").chmod(0o444)
+    with pytest.raises(PermissionError):
+        rollback(ws, snap, REASON)
+    _told_apart(ws, "rollback.reason")
+
+
+@MARKDOWN
+@pytest.mark.parametrize("step", ["check_preconditions", "finish_rollback", "after the receipt"])
+def test_a_rollback_that_raises_after_the_undo_says_whether_its_reason_was_kept(ws, monkeypatch, step) -> None:
+    _pid, snap = applied(ws, monkeypatch)
+    set_policy(ws, "redact")
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise KeyError("a later step")
+
+    if step == "after the receipt":
+        monkeypatch.setattr(rollback_finish, "_proposal_marked", fail)
+    else:
+        monkeypatch.setattr(apply_engine, step, fail)
+    with pytest.raises(KeyError, match="a later step"):
+        rollback(ws, snap, REASON)
+    if step == "after the receipt":
+        assert len(ledger_entries(ws, "rollback.reason")) == 1, "the receipt holds the text"
+    else:
+        _told_apart(ws, "rollback.reason")
+
+
+@MARKDOWN
+@pytest.mark.parametrize("mode", ["flag", "redact", "reject"])
+def test_a_ledger_that_takes_no_entry_refuses_the_reason_with_nothing_changed(ws, monkeypatch, mode) -> None:
+    _pid, snap = applied(ws, monkeypatch)
+    set_policy(ws, mode)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise LookupError("no ledger")
+
+    before = tree_digest(ws)
+    monkeypatch.setattr(audit, "record_redaction", refuse)
+    assert apply_engine.rollback_outcome(ws, snap, reason=REASON) == (False, reason_screen.REFUSED)
+    assert tree_digest(ws) == before
+
+
+@MARKDOWN
 @MODES
 def test_a_rejection_whose_status_write_fails_records_its_refusal(ws, monkeypatch, mode) -> None:
     from mind_mem.mcp.tools import governance
@@ -159,9 +212,24 @@ def test_a_model_revert_whose_ledger_write_fails_records_its_refusal(tmp_path, m
     assert len(ledger_entries(str(tmp_path), "model_revert.reason")) == 1, "the ledger holds the text of this refusal"
 
 
-def test_a_ledger_that_takes_no_second_entry_does_not_hide_the_refusal(tmp_path, monkeypatch) -> None:
+def test_a_question_that_fails_counts_as_not_kept(tmp_path, monkeypatch) -> None:
+    told: list[int] = []
+    monkeypatch.setattr(audit, "record_not_stored", lambda _ws, _target, seq: told.append(seq))
+
+    def fail() -> bool:
+        raise UnicodeDecodeError("utf-8", b"x", 0, 1, "bad")
+
+    late = reason_screen.LateRefusal()
+    late.screened(str(tmp_path), "t", 7)
+    late.ask(fail)
+    late.refused()
+    assert told == [7]
+
+
+@pytest.mark.parametrize("error", [OSError, KeyError, AttributeError])
+def test_a_ledger_that_takes_no_second_entry_does_not_hide_the_refusal(tmp_path, monkeypatch, error) -> None:
     def refuse(*_args: object) -> None:
-        raise OSError("read-only")
+        raise error("no second entry")
 
     monkeypatch.setattr(audit, "record_not_stored", refuse)
     late = reason_screen.LateRefusal()

@@ -51,6 +51,7 @@ from .mind_filelock import FileLock
 from .module_spawn import module_command
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .path_redact import config_value, public_cause, redacted_cause
 from .preimage import id_set_digest as _id_digest
 from .proposal_sink import stage_proposal_block
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
@@ -254,7 +255,7 @@ def _cleanup_orphan_files(ws, pre_apply_files):
                 # Windows-only: SQLite handle still open. Skip and let GC release the handle; the orphan will be reaped by
                 # the next workspace init. Surface as a visible warning so operators are not misled into thinking the rollback
                 # is incomplete.
-                print(f"  Deferred orphan cleanup (file locked): {orphan} — {exc}")
+                print(f"  Deferred orphan cleanup (file locked): {orphan} — {public_cause(exc)}")
 
 
 # ═══════════════════════════════════════════════ Path Safety ═══════════════════════════════════════════════
@@ -899,7 +900,7 @@ def execute_op(ws, op, *, store=None):
     try:
         filepath = _safe_resolve(ws, raw_file)
     except ValueError as e:
-        return False, f"SECURITY: {e}"
+        return False, f"SECURITY: {public_cause(e)}"
 
     if not os.path.isfile(filepath):
         return False, f"File not found: {filepath}"
@@ -925,7 +926,7 @@ def execute_op(ws, op, *, store=None):
         else:
             return False, f"Unknown op: {op_type}"
     except (OSError, IOError, ValueError, KeyError, IndexError, GovernanceBypassError) as e:
-        return False, f"Op {op_type} failed: {e}"
+        return False, f"Op {op_type} failed: {redacted_cause(e, ws)}"
 
 
 def _op_append_block(filepath, op, store, ws=None):
@@ -939,7 +940,7 @@ def _op_append_block(filepath, op, store, ws=None):
     try:
         blocks = parse_blocks(patch)
     except Exception as exc:
-        return False, f"append_block: parse failed: {exc}"
+        return False, f"append_block: parse failed: {public_cause(exc)}"
     if not blocks:
         return False, "append_block: patch did not parse as any block"
     for block in blocks:
@@ -952,7 +953,7 @@ def _op_append_block(filepath, op, store, ws=None):
             active = get_all_current(store, active_only=True)
             _validate_slot_payload(ws, blocks, active_blocks=active)
         except ClosedSlotError as exc:
-            return False, f"append_block: {exc}"
+            return False, f"append_block: {public_cause(exc)}"
     from .apply_create import create_new_blocks
 
     refusal = create_new_blocks(store, blocks, "append_block")
@@ -1285,7 +1286,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         try:
             new_blocks = parse_blocks(new_block)
         except Exception as exc:
-            return False, f"supersede_decision: parse failed: {exc}"
+            return False, f"supersede_decision: parse failed: {public_cause(exc)}"
         if not new_blocks or not all(b.get("_id") for b in new_blocks):
             return False, "supersede_decision: new_block missing or has no '_id'"
 
@@ -1295,7 +1296,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
             try:
                 _validate_slot_payload(ws, new_blocks, active_blocks=get_all_current(store, active_only=True), target=old)
             except ClosedSlotError as exc:
-                return False, f"supersede_decision: {exc}"
+                return False, f"supersede_decision: {public_cause(exc)}"
 
         successor_id = str(new_blocks[0].get("_id"))
         old["Status"] = "superseded"
@@ -1309,30 +1310,27 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         write_unchanged(store, old, seen)
         return True, f"supersede_decision: superseded {target} → {successor_id}"
 
-    # A prepared M4 proposal can outlive another approval.  Check the
-    # closed-slot target while holding this operation's transaction so a
-    # stale proposal cannot create a second active occupant.
+    # A prepared M4 proposal can outlive another approval.  Check the closed-slot target while holding this
+    # operation's transaction so a stale proposal cannot create a second active occupant.
     try:
         new_parsed = parse_blocks(new_block)
     except Exception as exc:
-        return False, f"supersede_decision: parse failed: {exc}"
+        return False, f"supersede_decision: parse failed: {public_cause(exc)}"
     if ws is not None:
         from .closed_slots import ClosedSlotError, _validate_slot_payload
 
         try:
             _validate_slot_payload(ws, new_parsed, active_blocks=blocks, target=old)
         except ClosedSlotError as exc:
-            return False, f"supersede_decision: {exc}"
+            return False, f"supersede_decision: {public_cause(exc)}"
 
     # An apply file op: read and write under the file lock, through the store's write (journaled, write ids stamped).
     with FileLock(filepath):
         with open(filepath, "r", encoding="utf-8") as fh:
             lines = fh.readlines()
 
-        # Mark the old block's Status field as superseded and point it at its
-        # successor. The whole target block is scanned (not stopped at Status)
-        # so an existing SupersededBy is updated in place rather than
-        # duplicated.
+        # Mark the old block's Status field as superseded and point it at its successor. The whole target block is
+        # scanned (not stopped at Status) so an existing SupersededBy is updated in place rather than duplicated.
         successor_id = _first_block_id(new_block)
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
@@ -1813,7 +1811,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
 
     # 0. Mode gate: detect_only blocks all apply/dry-run
     mode = _get_mode(ws)
-    print(f"Mode: {mode}")
+    print(f"Mode: {config_value(mode)}")
     if mode == "detect_only":
         print("ERROR: Cannot apply proposals in detect_only mode.")
         print("Switch to 'propose' or 'enforce' mode first.")
@@ -1910,7 +1908,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
                 print("  Contradiction blocking is DISABLED (contradiction.block_on_detect=false), continuing")
     except Exception as e:
         contra_report = None
-        print(f"  WARNING: Contradiction check failed: {e}")
+        print(f"  WARNING: Contradiction check failed: {public_cause(e)}")
 
     if dry_run:
         # Dry run: show ops without mutation (skip preconditions to avoid side effects)
@@ -2210,9 +2208,8 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     what an apply that failed its preconditions leaves behind, and it
     proves nothing was applied.
     """
-    # The lexical (unresolved) path is what the symlink checks need, so it
-    # cannot go through realpath; confine it to the applied dir by hand so a
-    # hostile *receipt_ts* ("..", absolute) never reaches a filesystem call.
+    # The lexical (unresolved) path is what the symlink checks need, so it cannot go through realpath; confine it to
+    # the applied dir by hand so a hostile *receipt_ts* ("..", absolute) never reaches a filesystem call.
     applied_root = os.path.normpath(os.path.join(ws, "intelligence", "applied"))
     literal_snap = os.path.normpath(os.path.join(applied_root, receipt_ts))
     if not literal_snap.startswith(applied_root + os.sep):
@@ -2227,7 +2224,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     try:
         receipt_path = _safe_resolve(snap_dir, "APPLY_RECEIPT.md")
     except ValueError as exc:
-        return f"receipt path escaped the snapshot dir: {exc}", None
+        return f"receipt path escaped the snapshot dir: {public_cause(exc)}", None
     if not os.path.isfile(receipt_path):
         return "APPLY_RECEIPT.md is not a regular file", None
     proposal_id = _proposal_id_from_receipt(receipt_path)
@@ -2241,7 +2238,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
             if any(line.startswith("RolledBack:") for line in fh):
                 return "the receipt records an earlier rollback", None
     except OSError as exc:
-        return f"receipt unreadable: {exc}", None
+        return f"receipt unreadable: {public_cause(exc)}", None
     proposal, _source = find_proposal(ws, proposal_id)
     if proposal is not None:
         status = str(proposal.get("Status", "")).strip()
@@ -2270,6 +2267,11 @@ def rollback(ws, receipt_ts, reason="", strict=False):
 
 def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
     """:func:`rollback` under the apply locks: ``(rolled back, the reason screen's refusal key or None)``."""
+    with LateRefusal() as late:  # an exception at any step after the screen is a late refusal
+        return _rollback_steps(ws, receipt_ts, reason, strict, late)
+
+
+def _rollback_steps(ws, receipt_ts, reason, strict, late):
     ws = os.path.realpath(ws)
     # Sanitize receipt_ts: must match YYYYMMDD-HHMMSS format (no traversal). \Z, not $: `$` also matches just before a
     # trailing newline, so "20260101-120000\n" passed this gate. No traversal followed (the class admits no separator),
@@ -2281,7 +2283,7 @@ def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
     try:
         snap_dir = _safe_resolve(ws, os.path.join("intelligence/applied", receipt_ts))
     except ValueError as e:
-        print(f"ERROR: {e}")
+        print(f"ERROR: {public_cause(e)}")
         return False, None
 
     if not os.path.isdir(snap_dir):  # nosec — snap_dir is the resolved path from _safe_resolve; traversal already rejected
@@ -2290,15 +2292,13 @@ def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
 
     # Decide BEFORE the restore: only a snapshot whose receipt proves an applied, not yet rolled-back proposal is a target.
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
-    late = LateRefusal()
     if refusal is None:  # the v4.redaction policy screens the reason after the read-only checks, before any state change
         reason, refusal, _counts = screen_reason(ws, reason, target="rollback.reason", late=late)
     if refusal is None:  # all or nothing, record by record from the apply's journal, under the undo window's locks
         rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
         print(f"Restoring from snapshot: {snap_dir}")
         metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
-        with late:
-            refusal = rollback_applied(ws, snap_dir, metadata)
+        refusal = rollback_applied(ws, snap_dir, metadata)
     if refusal is not None:
         late.refused()
         msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
@@ -2307,6 +2307,7 @@ def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
         _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
         return False, (refusal.key if isinstance(refusal, ReasonRefusal) else None)
 
+    late.ask(lambda: reason_kept(ws, snap_dir, reason))  # the steps below store the reason, and can fail before or after it
     print("\n--- Post-rollback checks ---")
     postcheck_ok, report = check_preconditions(ws)
     for r in report:
@@ -2326,10 +2327,9 @@ def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
 
     # Receipt, proposal status, then the journal: until the journal closes, a crash is named and the replay completes it.
     if not finish_rollback(ws, snap_dir, reason):
-        if not reason_kept(ws, snap_dir, reason):
-            late.refused()
+        late.refused()
         return False, None
-
+    late.stored()
     if not postcheck_ok:
         print(f"\n═══ ROLLED BACK from {receipt_ts} — POST-ROLLBACK VALIDATION FAILED ═══")
         if strict:
