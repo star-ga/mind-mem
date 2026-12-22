@@ -66,7 +66,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 from .status_cell import status_cell
 
 _log = get_logger("sqlite_index")

@@ -3,7 +3,7 @@
 SQLite reads a ``file:`` URI by its own rules, so a ``?``, ``#`` or ``%`` in
 a workspace path pasted into ``file:{path}?mode=ro`` opened another file,
 named by the part before it, to write, and created it. Every read-only
-open now takes its URI from ``mind_mem.sqlite_ro.read_only_uri``, which
+open now takes its URI from ``mind_mem.sqlite_uri.read_only_uri``, which
 percent-encodes the path, and a closed scan finds a ``file:`` URI built
 anywhere else.
 """
@@ -21,10 +21,10 @@ import pytest
 from mind_mem.hash_chain_v2 import HashChainV2
 from mind_mem.init_workspace import init as init_workspace
 from mind_mem.sqlite_index import build_index, index_status
-from mind_mem.sqlite_ro import read_only_uri
+from mind_mem.sqlite_uri import read_only_uri
 
 SRC = Path(__file__).resolve().parent.parent / "src"
-HELPER = SRC / "mind_mem" / "sqlite_ro.py"
+HELPER = SRC / "mind_mem" / "sqlite_uri.py"
 NAMES = ["a?b", "a#b", "a%41b"]
 
 
@@ -126,3 +126,15 @@ def test_the_read_only_chain_door_reads_the_chain_in_the_folder(tmp_path: Path, 
     assert chain.length == 1
     assert chain.verify_chain()[0] is True
     assert sorted(os.listdir(tmp_path)) == [name]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a folder name that is not valid UTF-8 exists on POSIX only")
+def test_the_read_only_chain_door_reads_a_chain_in_a_folder_whose_name_is_not_utf8(tmp_path: Path) -> None:
+    made = tmp_path / "made"
+    made.mkdir()
+    HashChainV2(str(made / "chain.db")).append("D-20260101-001", "create", "one")
+    folder = os.fsencode(tmp_path) + b"/a\xffb"
+    os.rename(os.fsencode(made), folder)
+    chain = HashChainV2.open_readonly(os.fsdecode(folder + b"/chain.db"))
+    assert chain.length == 1
+    assert os.listdir(os.fsencode(tmp_path)) == [b"a\xffb"]

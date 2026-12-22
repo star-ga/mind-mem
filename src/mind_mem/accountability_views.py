@@ -116,7 +116,7 @@ from .recall_digests import query_hash
 from .retention_class import PROTECTED, RETENTION_CLASSES, protected_reason, retention_class
 from .retrieval_graph import graph_db_path
 from .served_ledger import ledger_enabled, read_served_runs, run_id
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 
 _log = get_logger("accountability_views")
 

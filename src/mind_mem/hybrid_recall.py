@@ -45,7 +45,7 @@ from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 
 _log = get_logger("hybrid_recall")
 

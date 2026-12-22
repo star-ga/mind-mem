@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
-from mind_mem.sqlite_ro import read_only_uri
+from mind_mem.sqlite_uri import read_only_uri
 
 # ---------------------------------------------------------------------------
 # Workspace resolution (mirrors mcp_server._workspace)

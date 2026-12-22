@@ -60,7 +60,7 @@ from .recall import (
     get_excerpt,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 _log = get_logger("recall_vector")

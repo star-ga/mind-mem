@@ -228,8 +228,9 @@ All notable changes to MIND-Mem are documented in this file.
   read-only chain verifier, the vector and graph reads, the accountability
   views and the consolidation tools opened another file, named by the part of
   the path before it, without `mode=ro`, and created it when it was missing.
-  One helper, `mind_mem.sqlite_ro.read_only_uri`, now builds every such URI
-  with the path percent-encoded, and `tests/test_sqlite_ro_uri.py` fails on a
+  One helper, `mind_mem.sqlite_uri.read_only_uri`, now builds every such URI
+  with the bytes of the path percent-encoded, so a POSIX folder name that is
+  not valid UTF-8 opens too, and `tests/test_sqlite_ro_uri.py` fails on a
   `file:` URI built anywhere else in the package.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could

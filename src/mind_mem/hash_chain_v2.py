@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from typing import Iterator, Optional
 
 from .preimage import preimage
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 from .sqlite_wal import enable_wal
 
 # Genesis sentinel — 128 zeros (SHA3-512 produces 128 hex chars)

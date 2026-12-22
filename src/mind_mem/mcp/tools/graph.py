@@ -40,7 +40,7 @@ from mind_mem import causal_confidence as _causal
 from mind_mem.approval_identity import bound_identity, graph_approval_refusal
 from mind_mem.entity_merge_claim import readable_entity_sources as _readable_entity_sources
 
-from ...sqlite_ro import read_only_uri
+from ...sqlite_uri import read_only_uri
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace

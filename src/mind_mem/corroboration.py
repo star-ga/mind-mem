@@ -33,7 +33,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Optional
 
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .knowledge_graph import Edge

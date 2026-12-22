@@ -61,7 +61,7 @@ from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
 from .preimage import checked_join
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 
 # ---------------------------------------------------------------------------
 # Predicate registry

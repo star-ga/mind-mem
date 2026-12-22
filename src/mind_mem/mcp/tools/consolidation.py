@@ -21,7 +21,7 @@ import json
 import os
 from typing import Any
 
-from ...sqlite_ro import read_only_uri
+from ...sqlite_uri import read_only_uri
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace

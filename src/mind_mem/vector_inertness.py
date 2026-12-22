@@ -40,7 +40,7 @@ import struct
 from dataclasses import dataclass
 
 from .observability import get_logger
-from .sqlite_ro import read_only_uri
+from .sqlite_uri import read_only_uri
 
 _log = get_logger("vector_inertness")
 
