@@ -67,7 +67,7 @@ def _status(ws: str, block_id: str) -> object:
 
 
 def _failures(ws: str) -> list[str]:
-    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src"), "PYTHONUTF8": "1"}
     run = subprocess.run([sys.executable, "-m", "mind_mem.validate_py", ws], capture_output=True, text=True, encoding="utf-8", env=env)
     assert "TOTAL" in run.stdout, run.stderr[-400:]
     return [line.strip() for line in run.stdout.splitlines() if "FAIL" in line]
@@ -162,7 +162,7 @@ def test_the_scans_refuse_no_tombstone(ws: str) -> None:
     before = named()
     _erase()
     assert named() == before
-    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src"), "PYTHONUTF8": "1"}
     run = subprocess.run([sys.executable, "-m", "mind_mem.intel_scan", ws], capture_output=True, text=True, encoding="utf-8", env=env)
     total = next(line for line in run.stdout.splitlines() if "TOTAL" in line)
     assert re.search(r"\b0 critical\b", total), run.stdout[-800:]

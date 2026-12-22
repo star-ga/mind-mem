@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2116 | **Est. tokens:** ~5,797,206
-**Generated:** 2026-12-22 11:19 UTC
+**Files:** 2116 | **Est. tokens:** ~5,797,251
+**Generated:** 2026-12-22 11:58 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1054 | ~2,763,430 |
+| `tests/` | 1054 | ~2,763,475 |
 | `tests/fixtures/` | 9 | ~19,800 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1450,7 +1450,7 @@
 - `test_apply_engine_text_range_atomic.py` (~2033 tok, huge) — Text-range ops (``insert_after_block`` / ``replace_range``) must be atomic.
 - `test_apply_engine_timestamp_utc.py` (~3336 tok, huge) — Apply/rollback audit timestamps must be genuinely UTC, not local-time-with-a-Z.
 - `test_apply_rollback_rows.py` (~2078 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_apply_runs_after_an_erase.py` (~2219 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_apply_runs_after_an_erase.py` (~2228 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_approver_not_proposer.py` (~3090 tok, huge) — Separation of duties: the identity that proposed a change cannot approve it.
 - `test_approver_precedence.py` (~2058 tok, huge) — The approval identity rules: each argument-precedence rule and each comparison is pinned.
 - `test_arch_mind_argument_guards.py` (~1530 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1653,7 +1653,7 @@
 - `test_erase_edge_custody.py` (~2151 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_direction.py` (~798 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_door_scope.py` (~1024 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_erase_edges_under_byte_paths.py` (~818 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_erase_edges_under_byte_paths.py` (~855 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edges_under_uri_characters.py` (~541 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_edge_table_columns.py` (~515 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_expects_before_it_writes.py` (~1617 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1686,7 +1686,7 @@
 - `test_erase_refusals_with_empty_names.py` (~789 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_refusal_texts.py` (~832 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_release_window_bounds.py` (~1043 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_erase_replies_hold_no_path.py` (~2027 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_erase_replies_hold_no_path.py` (~2026 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_scope_attribution.py` (~1095 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_state_details.py` (~2583 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_store_write_errors.py` (~1105 tok, large) — # Copyright 2026 STARGA, Inc.

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, DOORS, SECRET, SRC, TSK, assert_no_leak, blk, make, mcp, planted, refuse_write, write
+from _erase_doors import CANARY, CLEAR, DER, DOORS, SRC, TSK, assert_no_leak, blk, make, mcp, planted, refuse_write, write
 
 from mind_mem import http_transport
 from mind_mem.block_store import MarkdownBlockStore
@@ -24,7 +24,7 @@ from mind_mem.block_store import MarkdownBlockStore
 @pytest.fixture
 def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     root = make(tmp_path, monkeypatch)
-    write(root, "intelligence/SIGNALS.md", blk("SIG-20260101-001", f"Excerpt: token {SECRET}\n"))
+    write(root, "intelligence/SIGNALS.md", blk("SIG-20260101-001", f"Excerpt: note {CANARY}\n"))
     return root
 
 
@@ -51,7 +51,7 @@ def _corpus_read(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
 def _edge_read(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
     db = Path(root, ".mind-mem-index", "recall.db")
     db.parent.mkdir(exist_ok=True)
-    db.write_bytes(f"not a database {SECRET}".encode() * 60)
+    db.write_bytes(f"not a database {CANARY}".encode() * 60)
 
 
 def _tombstone_write(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
@@ -67,7 +67,7 @@ def _source_delete(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
 
 def _store_open(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
     def get_block_store(*_args: Any, **_kwargs: Any) -> Any:
-        raise ValueError(f"cannot open postgresql://ops:{SECRET}@db/{root}")
+        raise ValueError(f"cannot open postgresql://ops:{CANARY}@db/{root}")
 
     monkeypatch.setattr("mind_mem.mcp.tools.memory_ops.get_block_store", get_block_store)  # first: its import binds the real one
     monkeypatch.setattr("mind_mem.storage.get_block_store", get_block_store)
@@ -77,13 +77,13 @@ def _gate_refusal(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
     from mind_mem.governance_gate import GovernanceBypassError, GovernanceGate
 
     def admit(self: GovernanceGate, **_kwargs: Any) -> Any:
-        raise GovernanceBypassError(f"the binding of {root} drifted {SECRET}")
+        raise GovernanceBypassError(f"the binding of {root} drifted {CANARY}")
 
     monkeypatch.setattr(GovernanceGate, "admit", admit)
 
 
 def _legacy_file(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
-    Path(root, "decisions", "LEGACY.md").write_bytes(b"[D-20260101-050]\nStatement: a \x97 " + SECRET.encode() + b"\n")
+    Path(root, "decisions", "LEGACY.md").write_bytes(b"[D-20260101-050]\nStatement: a \x97 " + CANARY.encode() + b"\n")
 
 
 STEPS: dict[str, Callable[[pytest.MonkeyPatch, str], None]] = {
@@ -118,7 +118,7 @@ def test_the_refusal_names_the_step_and_the_log_keeps_the_text(
     )
     fields = [record.__dict__ for record in caplog.records]
     logged = " ".join(f"{field.get('data', '')} {field.get('error', '')}" for field in fields)
-    assert SECRET in logged and os.path.basename(ws) in logged, "the detail is in no local log record"
+    assert CANARY in logged and os.path.basename(ws) in logged, "the detail is in no local log record"
 
 
 @pytest.mark.parametrize("door", sorted(EVERY_DOOR))
@@ -126,7 +126,7 @@ def test_a_corpus_file_that_is_not_utf8_is_named_from_the_workspace(ws: str, mon
     _legacy_file(monkeypatch, ws)
     _code, body = EVERY_DOOR[door](ws, "D-20260101-060")
     text = json.dumps(body)
-    assert "LEGACY.md" in text and "0x97" in text and SECRET not in text and ws not in text, body
+    assert "LEGACY.md" in text and "0x97" in text and CANARY not in text and ws not in text, body
     if door != "clear":
         assert (body["file"], body["code"]) == ("decisions/LEGACY.md", "corpus_encoding")
 

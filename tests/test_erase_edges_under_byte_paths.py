@@ -21,7 +21,8 @@ from mind_mem.init_workspace import init
 from mind_mem.sqlite_uri import read_only_uri
 
 SRC, DER = "D-20260101-001", "D-20260101-002"
-BYTES = os.fsdecode(b"ws\xffn")
+#: A name that is not valid UTF-8. Windows names are Unicode, so there is no such name there (its rows are skipped).
+BYTES = "ws-n" if os.name == "nt" else os.fsdecode(b"ws\xffn")
 PORTABLE = ["plain", "ws#n", "ws%23n", "ws%n", "ws n", "ws&a=b", "ws;n", "ws'n", "\u8a18\u61b6#1", "cafe\u0301"]
 POSIX_ONLY = ["ws?n", 'ws"n', "ws\\n", "ws\nn", "ws:n", "a?mode=rwc"]
 

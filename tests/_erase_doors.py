@@ -16,7 +16,7 @@ from mind_mem.init_workspace import init
 SRC, DER, TSK = "D-20260101-001", "D-20260101-002", "T-20260101-003"
 LATE = "D-20260101-004"
 #: A text shaped like an API key, and the text of a planted error: neither may reach a reply.
-SECRET = "sk-live-" + "4f9b7c21d0e84a6f93b5"
+CANARY = "sk-live-" + "4f9b7c21d0e84a6f93b5"
 CLEAR = {"confirm": "yes-i-really-want-to-clear", "rationale": "the operator clears this workspace"}
 
 
@@ -95,10 +95,10 @@ def refuse_write(monkeypatch: pytest.MonkeyPatch, root: str, *ids: str, times: i
 
 
 def planted(root: str) -> OSError:
-    return PermissionError(13, f"Permission denied by policy {SECRET}", str(Path(root, "decisions", "DECISIONS.md")))
+    return PermissionError(13, f"Permission denied by policy {CANARY}", str(Path(root, "decisions", "DECISIONS.md")))
 
 
 def assert_no_leak(root: str, body: dict[str, Any]) -> None:
     text = json.dumps(body)
-    for leaked in (root, str(Path(root).resolve()), SECRET, "Permission denied", "Errno"):
+    for leaked in (root, str(Path(root).resolve()), CANARY, "Permission denied", "Errno"):
         assert leaked not in text and json.dumps(leaked)[1:-1] not in text, f"the reply holds {leaked!r}: {text}"

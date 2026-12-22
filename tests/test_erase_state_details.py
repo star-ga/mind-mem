@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, LATE, SECRET, SRC, TSK, blk, derived, make, planted, refuse_write, rest, statuses, write
+from _erase_doors import CANARY, CLEAR, DER, LATE, SRC, TSK, blk, derived, make, planted, refuse_write, rest, statuses, write
 
 from mind_mem import block_cas, http_transport
 from mind_mem.block_cas import StaleBlockError
@@ -118,7 +118,7 @@ def test_the_ledger_answers_when_the_corpora_cannot_be_read_after_the_source_wen
     assert code == 409 and body[KEY] == {"source_removed": True, "tombstoned": [DER, TSK], "still_live": [], "verified": False}
     assert body["error"].startswith("erase incomplete: the same call again finishes the erase")
     assert body["detail"] == "shared cannot be read (PermissionError, see the server log)"
-    assert [SECRET in str(data["error"]) for data in _data(caplog, "erase_state_unread")] == [True]
+    assert [CANARY in str(data["error"]) for data in _data(caplog, "erase_state_unread")] == [True]
 
 
 @pytest.mark.parametrize("step", ["plan", "write"])

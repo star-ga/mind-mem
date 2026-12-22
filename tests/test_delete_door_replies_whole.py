@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _erase_doors import CLEAR, DER, LATE, SECRET, SRC, TSK, derived, make, mcp, planted, refuse_write, rest, write
+from _erase_doors import CANARY, CLEAR, DER, LATE, SRC, TSK, derived, make, mcp, planted, refuse_write, rest, write
 
 from mind_mem import block_cas, http_transport
 from mind_mem.block_create import WriteVerificationError
@@ -108,7 +108,7 @@ def test_the_partial_and_failed_replies_of_both_doors(ws: str, monkeypatch: pyte
         assert mcp(ws)[1] == {"_schema_version": V, "error": "internal block store error", "block_id": SRC}
         assert rest(ws) == (500, {"error": "internal block store error", "id": SRC})
     logged = _record(caplog, "delete_memory_failed")
-    assert SECRET in logged["error"] and logged["status"] == 500 and logged["exc_info"], "the traceback is in the server log"
+    assert CANARY in logged["error"] and logged["status"] == 500 and logged["exc_info"], "the traceback is in the server log"
     data = _record(caplog, "mcp_delete_memory_item_failed")["data"]
     assert data == {"block_id": SRC, "error": str(planted(ws)), "cause": ""}
 
@@ -118,7 +118,7 @@ def test_the_mcp_log_holds_the_cause_of_a_partial_erase(ws: str, monkeypatch: py
     with caplog.at_level(logging.ERROR):
         assert mcp(ws)[1]["error"] == AGAIN
     data = _record(caplog, "mcp_delete_memory_item_failed")["data"]
-    assert data["cause"] == str(planted(ws)) and data["block_id"] == SRC and SECRET not in data["error"]
+    assert data["cause"] == str(planted(ws)) and data["block_id"] == SRC and CANARY not in data["error"]
 
 
 def test_the_encoding_and_read_back_replies(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -128,7 +128,7 @@ def test_the_encoding_and_read_back_replies(ws: str, monkeypatch: pytest.MonkeyP
     _failing_delete(monkeypatch, (SRC, legacy))
     body = {"error": "corpus file is not valid UTF-8", "code": "corpus_encoding", "detail": "byte 0x97 at position 3"}
     assert rest(ws) == (500, {**body, "file": "decisions/LEGACY.md", "id": SRC})
-    _failing_delete(monkeypatch, (SRC, WriteVerificationError(f"still there {SECRET}")))
+    _failing_delete(monkeypatch, (SRC, WriteVerificationError(f"still there {CANARY}")))
     dropped = "the store reported a delete, and the block is still in the store: nothing was removed"
     assert rest(ws) == (500, {"error": dropped, "id": SRC})
     assert http_transport._handle_clear(ws, dict(CLEAR), actor="alice") == (500, {"error": dropped, "removed": []})
@@ -161,7 +161,7 @@ def test_the_whole_reply_of_a_clear_that_kept_blocks(ws: str, monkeypatch: pytes
         },
     )
     skipped = [record.__dict__ for record in caplog.records if record.getMessage() == "clear_block_skip"]
-    assert {record["block_id"] for record in skipped} == {LATE, TSK} and all(SECRET in record["error"] for record in skipped)
+    assert {record["block_id"] for record in skipped} == {LATE, TSK} and all(CANARY in record["error"] for record in skipped)
 
 
 def test_a_refused_clear_and_its_log(ws: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -175,7 +175,7 @@ def test_a_refused_clear_and_its_log(ws: str, monkeypatch: pytest.MonkeyPatch, c
         {"error": "clear refused by governance", "detail": f"{detail}; the source was not removed", "removed": []},
     )
     logged = _record(caplog, "clear_failed")
-    assert SECRET in logged["error"] and logged["exc_info"]
+    assert CANARY in logged["error"] and logged["exc_info"]
 
 
 def test_every_failed_step_of_a_compaction_is_named(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
