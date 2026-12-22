@@ -46,6 +46,8 @@ FORMS = [
     ("url-userinfo-at", f"postgres://u:p@{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-space", f"postgres://u:a b{MARK}@h/d", "postgres://u:***@h/d"),
     ("url-userinfo-slash", f"postgres://u:pa/{MARK}@h/d", "postgres://u:***@h/d"),
+    ("url-userinfo-slash-at", f"postgres://u:p/a@{MARK}@h/d", "postgres://u:***@h/d"),
+    ("url-userinfo-at-in-query", f"postgres://u:{MARK}@h/d?application_name=a@b", "postgres://u:***@h/d?application_name=a@b"),
     ("url-userinfo-key", f"postgres://u:{MARK}-password=x@h", "postgres://u:***"),
     ("url-query", f"postgres://u@h/d?sslmode=off&password={MARK}", "postgres://u@h/d?sslmode=off&password=***"),
     ("url-query-encoded-key", f"postgres://u@h/d?Pass%77ord={MARK}&sslmode=off", "postgres://u@h/d?Pass%77ord=***&sslmode=off"),
@@ -68,6 +70,7 @@ NO_PASSWORD = [
     "postgres://h:5432/d?application_name=a@b",
     "postgres://h:1,g:2/d?application_name=a@b",
     "http://h:x@y",
+    "postgres://h failed:a/b@c",
     "host=h user=u dbname=d",
     "db_password=x passwordless=y",
 ]
@@ -96,9 +99,10 @@ def test_an_unclosed_quote_is_masked_to_the_end() -> None:
         (f"x postgres://u@h/d?password='a b{MARK}' y", "x postgres://u@h/d?password=*** y"),
         (f"postgres://h:1 password='a x@y {MARK}' end", "postgres://h:*** end"),
         (f"postgres://u:{MARK}@h/d and postgres://v:{MARK}@g/d", "postgres://u:***@h/d and postgres://v:***@g/d"),
+        (f"x password='postgres://u:p@h/ {MARK}' y", "x password=*** y"),
         ("x postgres://u:p@h/d?password=&a=b y", "x postgres://u:***@h/d?password=*** y"),
     ],
-    ids=["value-longer-than-the-url", "value-longer-than-the-user-info", "two-urls", "empty-query-value"],
+    ids=["value-longer-than-the-url", "value-longer-than-the-user-info", "two-urls", "url-inside-a-value", "empty-query-value"],
 )
 def test_overlapping_values_leave_no_fragment(text: str, expected: str) -> None:
     """Two rules can see one value with two ends: the union of the two spans goes, once."""
