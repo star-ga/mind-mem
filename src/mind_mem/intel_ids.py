@@ -8,7 +8,7 @@ taken that id by the time the block is written. The write is create-only
 replacing the other record, and :func:`renumber_findings` gives the findings
 that did not land new ids from a fresh read of the store. A finding already
 recorded is written no second time: a contradiction by its unordered pair of
-signature ids, a drift signal by its name and day.
+decisions with their evidence items, a drift signal by its name and day.
 """
 
 from __future__ import annotations
@@ -17,22 +17,35 @@ from collections.abc import Sequence
 from typing import Any
 
 
+def evidence_item(side):
+    """The ``Evidence`` item that the writer records for one side of a contradiction."""
+    sig = side["sig"]
+    return f"{sig['id']}: {sig.get('domain')}/{sig.get('modality')}"
+
+
 def contradiction_pair(contradiction):
-    """The unordered pair of signature ids that a contradiction is recorded under."""
-    return frozenset(str(contradiction[side]["sig"]["id"]) for side in ("sig1", "sig2"))
+    """The unordered pair of ``(decision id, evidence item)`` that a contradiction is recorded under.
+
+    The signature ids alone are not unique across decisions, and a signature
+    that keeps its id may change its domain or modality, so both the decision
+    and the whole evidence item are in the key.
+    """
+    return frozenset((str(contradiction[s]["decision"]), evidence_item(contradiction[s])) for s in ("sig1", "sig2"))
 
 
 def recorded_pair(block):
-    """The pair of a recorded ``C-`` block, from its two ``Evidence`` items ``<signature id>: <domain>/<modality>``.
+    """The pair of a recorded ``C-`` block: its ``Objects`` and ``Evidence`` items, side by side.
 
-    Every version has written those two items in that form, the text
-    appender of earlier versions too, so a pair is recognised whichever
-    version recorded it. ``None`` for a block with no ``Evidence`` list.
+    Every version has written the two decisions and their two evidence items
+    ``<signature id>: <domain>/<modality>`` in the same order, the text
+    appender of earlier versions too. ``None`` for a block whose two lists
+    are missing or of other lengths: it is no recorded pair, so no finding
+    is skipped for it.
     """
-    evidence = block.get("Evidence")
-    if not isinstance(evidence, (list, tuple)):
+    objects, evidence = block.get("Objects"), block.get("Evidence")
+    if not all(isinstance(v, (list, tuple)) and len(v) == 2 for v in (objects, evidence)):
         return None
-    return frozenset(str(item).split(": ", 1)[0].strip() for item in evidence)
+    return frozenset((str(o).strip(), str(e).strip()) for o, e in zip(objects, evidence))
 
 
 def drift_key(signal, day):

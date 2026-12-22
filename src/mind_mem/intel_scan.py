@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from .block_create import verify_text_block
 from .block_parser import parse_file
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
-from .intel_ids import contradiction_pair, drift_key, recorded_drift, recorded_pair, renumber_findings
+from .intel_ids import contradiction_pair, drift_key, evidence_item, recorded_drift, recorded_pair, renumber_findings
 from .mind_filelock import FileLock
 from .proposal_sink import stage_proposal_block
 
@@ -1000,7 +1000,7 @@ def write_contradictions(contradictions, ws, report):
     for i, c in enumerate(contradictions):
         cid = f"C-{today}-{existing_max + i + 1:03d}"
 
-        if contradiction_pair(c) in recorded:  # one block for each unordered pair of signatures
+        if contradiction_pair(c) in recorded:  # one block for each unordered pair of decisions with their evidence
             continue
         recorded.add(contradiction_pair(c))
 
@@ -1013,8 +1013,8 @@ def write_contradictions(contradictions, ws, report):
                 "Statement": c["reason"],
                 "Objects": [c["sig1"]["decision"], c["sig2"]["decision"]],
                 "Evidence": [
-                    f"{c['sig1']['sig']['id']}: {c['sig1']['sig'].get('domain')}/{c['sig1']['sig'].get('modality')}",
-                    f"{c['sig2']['sig']['id']}: {c['sig2']['sig'].get('domain')}/{c['sig2']['sig'].get('modality')}",
+                    evidence_item(c["sig1"]),
+                    evidence_item(c["sig2"]),
                 ],
                 "ProposedFix": "manual_review",
                 "Status": _finding_status(),

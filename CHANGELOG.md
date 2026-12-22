@@ -223,10 +223,14 @@ All notable changes to MIND-Mem are documented in this file.
 - The intelligence scan writes a recorded contradiction once. It skipped a
   pair when the recorded text held `<id> vs <id>`, which no written block
   holds, so each scan wrote every open contradiction again. A pair is now the
-  unordered set of its two signature ids, read from the `Evidence` items of
-  the recorded `C-` blocks, so the pair in either order, a pair found twice in
-  one scan and a block an earlier version appended are each recognised, and a
-  new pair that shares one id is written. A drift signal is now recorded once
+  unordered set of its two sides, each a decision id with its whole evidence
+  item `<signature id>: <domain>/<modality>`, read from the `Objects` and
+  `Evidence` items of the recorded `C-` blocks. So the pair in either order, a
+  pair found twice in one scan, a block an earlier version appended and a
+  block a person closed are each recognised, while a new pair that shares one
+  id, the same signature ids in two other decisions and a side whose modality
+  changed are written. A recorded block without two matched lists matches no
+  pair. A drift signal is now recorded once
   a day by its name and the day in its `DREF-` id: before, a signal recorded
   on another day, or whose name was part of a recorded name, was skipped when
   any recorded text held today's date, and a signal found twice in one scan
