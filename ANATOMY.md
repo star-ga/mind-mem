@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2025 | **Est. tokens:** ~5,696,266
-**Generated:** 2026-12-22 04:55 UTC
+**Files:** 2025 | **Est. tokens:** ~5,696,341
+**Generated:** 2026-12-22 04:57 UTC
 
 ## Token Budget Guide
 
@@ -95,7 +95,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,738 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 964 | ~2,671,857 |
+| `tests/` | 964 | ~2,671,932 |
 | `tests/fixtures/` | 9 | ~19,817 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1587,7 +1587,7 @@
 - `test_decrypt_file_audit_trail.py` (~1282 tok, large) — Regression test for the `decrypt_file` forensic audit trail
 - `test_dedup.py` (~5670 tok, huge) — Tests for dedup.py -- 4-layer deduplication filter."""
 - `test_dedup_vector.py` (~1087 tok, large) — Tests for vector-enhanced cosine dedup (Layer 2b)."""
-- `test_delete_failure_reply.py` (~1937 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_delete_failure_reply.py` (~1939 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_dependency_audit_closure.py` (~1464 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_detection.py` (~326 tok, medium) — Tests for query detection module."""
 - `test_detector_runtime_refusal.py` (~1068 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1819,7 +1819,7 @@
 - `test_mcp_entity_merge.py` (~4741 tok, huge) — Governed RA.4 entity equivalence controls.
 - `test_mcp_exception_text_registry.py` (~1707 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_export_corpus_boundary.py` (~923 tok, large) — MCP export must use the same configured, admitted corpus as other exports.
-- `test_mcp_failure_replies.py` (~3590 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mcp_failure_replies.py` (~3663 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_graph_hitl.py` (~1868 tok, huge) — MCP-surface tests for the HITL typed-edge flow + provenance (v4.4.0 Finding 1)
 - `test_mcp_http_gate_matches_enforcement.py` (~2775 tok, huge) — The MCP HTTP startup gate must agree with what actually enforces auth.
 - `test_mcp_integration.py` (~5530 tok, huge) — MCP transport and auth integration tests (#474).

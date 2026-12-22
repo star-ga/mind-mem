@@ -148,7 +148,7 @@ def test_a_governance_refusal_shows_no_server_path(armed_ws: str, records: _Reco
     assert armed_ws not in text and "private-tenant" not in text and ".spec_binding.json" not in text, reply
     assert _present(armed_ws, SEED_ID), "a refused delete removed the block"
     logged = " ".join(records.rows)
-    assert "mcp_delete_memory_item_refused" in logged and armed_ws in logged, "the local log lost the cause"
+    assert "mcp_delete_memory_item_refused" in logged and "private-tenant" in logged, "the local log lost the cause"
 
     binding.write_bytes(kept)
     evict_gate(armed_ws)

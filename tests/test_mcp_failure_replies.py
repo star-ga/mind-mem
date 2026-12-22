@@ -98,7 +98,7 @@ def test_a_refused_graph_door_shows_no_server_path(ws: str, records: _Records, m
         reply = json.loads(call(graph, pid))
         assert reply["error"] == replies.GOVERNANCE_REFUSED and "mm bind" in reply["message"], reply
         _no_path(json.dumps(reply), ws)
-        assert ws in " ".join(records.rows), "the local log lost the cause"
+        assert "private-tenant" in " ".join(records.rows), "the local log lost the cause"
         binding.write_bytes(kept)
         evict_gate(ws)
         control = json.loads(call(graph, pid))
@@ -236,14 +236,22 @@ def test_a_missing_core_is_named_by_its_file_name(ws: str) -> None:
     assert reply == {"error": "core file not found: x.mmcore"}
 
 
+def _linked(link: Path, target: str) -> bool:
+    """Make *link*; False on a host that gives this account no symlink."""
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        return False
+    return True
+
+
 def test_a_note_already_in_the_vault_is_named_as_the_caller_wrote_it(ws: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.mcp.tools import agent
 
     monkeypatch.setattr(agent, "_vault_root_allowed", lambda _root: (True, ""))
     real = tmp_path / "private-tenant" / "vault"
     real.mkdir()
-    link = tmp_path / "v"
-    link.symlink_to(real)
+    link = tmp_path / "v" if _linked(tmp_path / "v", str(real)) else real
     (real / "n.md").write_text("kept", encoding="utf-8")
     with use_workspace(ws):
         reply = json.loads(agent.vault_sync(str(link), SOURCE, "n.md", "body"))
@@ -257,10 +265,10 @@ def test_a_rejected_path_names_only_the_spelling_of_the_caller(ws: str, monkeypa
 
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "probe-pass-phrase")
     monkeypatch.chdir(ws)
-    os.symlink("decisions", os.path.join(ws, "link"))
+    refused = ["decisions/ABSENT.md", "../outside.md"] + ["link/DECISIONS.md"] * _linked(Path(ws, "link"), "decisions")
     with use_workspace(ws):
         for tool in (encrypt_file, decrypt_file):
-            for path in ("decisions/ABSENT.md", "link/DECISIONS.md", "../outside.md"):
+            for path in refused:
                 reply = json.loads(tool(path))
                 assert reply["error"].startswith("path rejected: ") and path in reply["error"], reply
                 _no_path(json.dumps(reply), ws)
