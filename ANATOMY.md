@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2236 | **Est. tokens:** ~6,049,620
-**Generated:** 2026-12-23 09:35 UTC
+**Files:** 2236 | **Est. tokens:** ~6,049,640
+**Generated:** 2026-12-23 11:04 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1159 | ~2,980,102 |
+| `tests/` | 1159 | ~2,980,122 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2392,7 +2392,7 @@
 - `test_staging_doors_stamp.py` (~4519 tok, huge) — Every registered tool that stages a proposal records the transport-bound proposer.
 - `test_stale_write_refused.py` (~1939 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stamp_line_separators.py` (~3188 tok, huge) — A proposer stamp never holds a line separator or a control character.
-- `test_starts_once.py` (~1147 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_starts_once.py` (~1167 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_binds.py` (~1967 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_doors.py` (~1269 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_readers.py` (~2353 tok, huge) — # Copyright 2026 STARGA, Inc.
