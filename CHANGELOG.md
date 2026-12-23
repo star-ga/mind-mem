@@ -518,9 +518,12 @@ All notable changes to MIND-Mem are documented in this file.
   `recall.db.not-a-database-<UTC time>`, with its `-wal`, `-shm` and `-journal`
   files, never over a file that is there, then builds a new cache. The report
   names the kept file and the rebuilt one, and gives `removed` as unknown, since
-  the rows of the old file could not be counted. A file that opens as a database
-  is never moved, an empty file is no such file, and nothing moves without the
-  flag (`tests/test_doctor_rebuild_not_a_database.py`).
+  the rows of the old file could not be counted. Only SQLite's answer that the
+  file is not a database moves it: a lock, a permission or an I/O fault fails
+  the rebuild with the file in its place. The check and the move run under the
+  lock that an index build of the same process takes. A file that opens as a
+  database is never moved, an empty file is no such file, and nothing moves
+  without the flag (`tests/test_doctor_rebuild_not_a_database.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
   embedded with the local default model even when the index was built with

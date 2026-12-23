@@ -166,11 +166,14 @@ def is_not_a_database(db_path: str) -> bool:
         return False
     if head == SQLITE_HEADER:  # an empty file is read by SQLite as an empty database
         return False
-    conn = sqlite3.connect(f"{Path(os.path.abspath(db_path)).as_uri()}?mode=ro", uri=True)
+    # immutable: SQLite reads this file alone, so a -journal or -wal beside it cannot turn the answer into another error
+    conn = sqlite3.connect(f"{Path(os.path.abspath(db_path)).as_uri()}?mode=ro&immutable=1", uri=True)
     try:
         conn.execute("PRAGMA schema_version").fetchall()
-    except sqlite3.DatabaseError:
-        return True
+    except sqlite3.DatabaseError as exc:
+        if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) == sqlite3.SQLITE_NOTADB:
+            return True
+        raise  # a lock, a permission or an I/O fault: the file stays where it is
     finally:
         conn.close()
     return False  # pragma: no cover - SQLite reads no file without its header
@@ -200,15 +203,16 @@ def keep_aside(db_path: str) -> list[str]:
 
 def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) -> tuple[bool, dict[str, Any]]:
     """Rebuild the cache with the index builder from a store that answered with *health*; return (ok, the action entry)."""
-    from .sqlite_index import build_index
+    from .sqlite_index import _get_conn_manager, build_index
     from .storage.refusal import StoreRefused
 
     if health is not None and not health.get("ok"):
         return False, {"skipped": REBUILD_SKIPPED, "error": health.get("error")}
     kept: dict[str, Any] = {}
     try:
-        if is_not_a_database(db_path):
-            kept = {"kept_aside": keep_aside(db_path), "not_a_database": db_path}
+        with _get_conn_manager(workspace).write_lock:  # no build of this process runs over the check and the move
+            if is_not_a_database(db_path):
+                kept = {"kept_aside": keep_aside(db_path), "not_a_database": db_path}
         before = None if kept else _root_ids(db_path)
         with without_schema_step():
             summary = build_index(workspace, incremental=False)

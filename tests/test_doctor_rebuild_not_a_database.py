@@ -132,3 +132,50 @@ def test_a_failed_build_after_the_move_still_names_the_kept_file(tmp_path: Any, 
     rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
     action = _action(report)
     assert rc == 1 and action["kept_aside"] == _kept(ws) and len(_kept(ws)) == 1, report
+
+
+def test_another_open_error_leaves_the_file_where_it_is(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """Only SQLite's answer "file is not a database" moves the file; a lock, a permission or an I/O fault does not."""
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    path = _junk_cache(ws)
+    real = doctor_cache.sqlite3.connect
+
+    class Busy:
+        def execute(self, *_a: Any) -> Any:
+            exc = sqlite3.OperationalError("database is locked")
+            exc.sqlite_errorcode = sqlite3.SQLITE_BUSY  # type: ignore[attr-defined]
+            raise exc
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(doctor_cache.sqlite3, "connect", lambda target, **kw: Busy() if "mode=ro" in str(target) else real(target, **kw))
+    rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
+    action = _action(report)
+    assert rc == 1 and _kept(ws) == [] and action.get("error_class") == "OperationalError", report
+    with open(path, "rb") as fh:
+        assert fh.read() == JUNK
+
+
+def test_the_move_waits_for_a_build_of_this_process(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check and the move run under the lock that the index build takes."""
+    import threading
+
+    from mind_mem.sqlite_index import _get_conn_manager
+
+    ws, _store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
+    path = _junk_cache(ws)
+    lock = _get_conn_manager(ws).write_lock
+    lock.acquire()
+    result: dict[str, Any] = {}
+    worker = threading.Thread(target=lambda: result.update(zip(("ok", "action"), doctor_cache.rebuild(ws, path))))
+    try:
+        worker.start()
+        worker.join(0.5)
+        assert worker.is_alive() and _kept(ws) == [], "the file moved while a build held the lock"
+        with open(path, "rb") as fh:
+            assert fh.read() == JUNK
+    finally:
+        lock.release()
+    worker.join(30)
+    assert result["ok"] and len(_kept(ws)) == 1, result
