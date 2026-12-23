@@ -234,6 +234,12 @@ def _pbkdf2(passphrase: str, salt: bytes, iterations: int = _KDF_ITERATIONS) -> 
     )
 
 
+def _derive_pair(passphrase: str, salt: bytes) -> tuple[bytes, bytes]:
+    """The (mac_key, enc_key) pair of *passphrase* under *salt*."""
+    key = _pbkdf2(passphrase, salt)
+    return hmac.new(key, b"authenticate", hashlib.sha256).digest(), hmac.new(key, b"encrypt", hashlib.sha256).digest()
+
+
 def _keystream(key: bytes, nonce: bytes, length: int) -> bytes:
     """Generate a keystream using HMAC-SHA256 in counter mode.
 
@@ -420,11 +426,10 @@ class EncryptionManager:
 
         self._salt = self._get_or_create_salt()
         self._passphrase = passphrase
-        self._key = search_key.derive(self._keys_dir, passphrase, self._salt, lambda: _pbkdf2(passphrase, self._salt))  # one per search
-
-        # Derive separate keys for encryption and MAC
-        self._enc_key = hmac.new(self._key, b"encrypt", hashlib.sha256).digest()
-        self._mac_key = hmac.new(self._key, b"authenticate", hashlib.sha256).digest()
+        # One key schedule (:func:`_derive_pair`) for the parts of the key for the MAC and for encryption; one per search.
+        self._mac_key, self._enc_key = search_key.derive(
+            self._keys_dir, passphrase, self._salt, lambda: _derive_pair(passphrase, self._salt)
+        )
 
         # Opt-in KMS envelope provider. ``None`` — the default, and the only
         # value a stock install ever sees — leaves every byte of the path
@@ -516,11 +521,7 @@ class EncryptionManager:
             return None
         if len(salt) != _SALT_SIZE:
             return None
-        key = _pbkdf2(self._passphrase, salt)
-        return (
-            hmac.new(key, b"authenticate", hashlib.sha256).digest(),
-            hmac.new(key, b"encrypt", hashlib.sha256).digest(),
-        )
+        return _derive_pair(self._passphrase, salt)
 
     def decrypt(self, data: bytes) -> bytes:
         """Decrypt data.
@@ -673,9 +674,7 @@ class EncryptionManager:
         # key-rotation crash can't leave the workspace split between
         # old-salt and new-ciphertext states.
         new_salt = os.urandom(_SALT_SIZE)
-        new_key = _pbkdf2(new_passphrase, new_salt)
-        new_enc_key = hmac.new(new_key, b"encrypt", hashlib.sha256).digest()
-        new_mac_key = hmac.new(new_key, b"authenticate", hashlib.sha256).digest()
+        new_mac_key, new_enc_key = _derive_pair(new_passphrase, new_salt)
 
         # Phase 1 — decrypt everything with the current key. Abort the
         # entire rotation on the first failure; a partial rotation is
@@ -755,7 +754,6 @@ class EncryptionManager:
         # Only flip in-memory state once every on-disk artifact has
         # been committed.
         self._salt = new_salt
-        self._key = new_key
         self._enc_key = new_enc_key
         self._mac_key = new_mac_key
 

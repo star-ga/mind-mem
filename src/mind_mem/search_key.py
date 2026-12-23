@@ -4,9 +4,12 @@
 A search reads its workspace's sealed files more than once (the door start, the
 legs, the exit). Each read used to start a key manager, and each start derived
 the key again (600,000 rounds of PBKDF2). In a search scope the key is derived
-once and kept, bound to the bytes of ``salt`` and ``salt.check`` that it was
-derived from. When those bytes change during the search (a rotation), the key
-is derived once more; when they change again, the search refuses. Nothing is
+once and kept, bound to the bytes of ``salt`` that it was derived from (the key
+is a function of the passphrase and the salt; ``salt.check`` is made from the
+key). When the salt changes during the search (a rotation), the key is derived
+once more; when it changes again, the search refuses. A rotation that writes
+the salt and then the check value is one change. No seal takes its answer from
+the scope: the check of a key before a seal reads the files each time. Nothing is
 kept across searches, and a key is kept per passphrase, so two searches with
 two passphrases never share one.
 """
@@ -19,7 +22,9 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import NamedTuple
+from typing import Any, NamedTuple, TypeVar
+
+_T = TypeVar("_T")
 
 #: The refusal of a search whose key folder changed twice while it ran.
 CHANGED_TWICE = "the key of this workspace changed twice during one search: nothing was served; try again"
@@ -27,8 +32,7 @@ CHANGED_TWICE = "the key of this workspace changed twice during one search: noth
 
 class _Bound(NamedTuple):
     salt: bytes
-    check: bytes | None
-    key: bytes
+    key: Any  #: what *make* gave: the key pair of the manager
     again: bool  #: this key was derived again after a change
 
 
@@ -74,35 +78,26 @@ def carried(scope: _Scope | None) -> Iterator[None]:
         _keys.reset(token)
 
 
-def _check(keys_dir: str) -> bytes | None:
-    try:
-        with open(os.path.join(keys_dir, "salt.check"), "rb") as handle:
-            return handle.read()
-    except FileNotFoundError:
-        return None
-
-
-def derive(keys_dir: str, passphrase: str, salt: bytes, make: Callable[[], bytes]) -> bytes:
+def derive(keys_dir: str, passphrase: str, salt: bytes, make: Callable[[], _T]) -> _T:
     """The key of *keys_dir* for *passphrase*: kept in a search, derived by *make* outside one or when its files changed.
 
     Raises:
-        StoreRefused: cause ``start_failed``, when ``salt`` or ``salt.check`` changed a second time in this search.
+        StoreRefused: cause ``start_failed``, when ``salt`` changed a second time in this search.
     """
     scope = _keys.get()
     if scope is None:
         return make()
     name = (os.path.realpath(keys_dir), hashlib.sha256(passphrase.encode("utf-8")).digest())
-    check = _check(keys_dir)
     with scope.lock:
         bound = scope.keys.get(name)
-        if bound is not None and (bound.salt, bound.check) == (salt, check):
-            return bound.key
+        if bound is not None and bound.salt == salt:
+            return bound.key  # type: ignore[no-any-return]
         if bound is not None and bound.again:
             from .storage.refusal import StoreRefused
 
             raise StoreRefused(CHANGED_TWICE, cause="start_failed", workspace=os.path.dirname(keys_dir))
         key = make()
-        scope.keys[name] = _Bound(salt, check, key, again=bound is not None)
+        scope.keys[name] = _Bound(salt, key, again=bound is not None)
         return key
 
 

@@ -10,6 +10,7 @@ searches with two passphrases each derive their own key.
 
 from __future__ import annotations
 
+import os
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -109,7 +110,7 @@ def test_an_erase_of_the_key_folder_between_the_leg_and_the_exit_derives_again(t
         old.decrypt(path.read_bytes())
         shutil.rmtree(ws / ".mind-mem-keys")  # erased while the search runs
         new = EncryptionManager(str(ws), GOOD)
-        assert new._key != old._key  # a new salt: the old key is not used for it
+        assert new._mac_key != old._mac_key  # a new salt: the old key is not used for it
         with pytest.raises(ValueError):
             new.decrypt(path.read_bytes())
     assert derived == [GOOD, GOOD]
@@ -167,3 +168,77 @@ def test_a_key_is_kept_for_its_passphrase_only(tmp_path: Path, derived: list[str
             EncryptionManager(str(ws), WRONG).decrypt(path.read_bytes())
         assert b"plan nine" in EncryptionManager(str(ws), GOOD).decrypt(path.read_bytes())
     assert derived == [WRONG, GOOD]
+
+
+def test_a_manager_holds_the_pair_of_the_one_key_schedule(tmp_path: Path) -> None:
+    """The start, the retained keys and the rotation all hold what :func:`encryption._derive_pair` gives."""
+    ws, path = _sealed(tmp_path)
+    em = EncryptionManager(str(ws), GOOD)
+    salt = (ws / ".mind-mem-keys" / "salt").read_bytes()
+    assert (em._mac_key, em._enc_key) == encryption._derive_pair(GOOD, salt)
+    em.rotate_key(NEW, [str(path)])
+    assert (em._mac_key, em._enc_key) == encryption._derive_pair(NEW, em._salt)
+    assert b"plan nine" in EncryptionManager(str(ws), NEW).decrypt(path.read_bytes())
+
+
+def test_the_key_schedule_is_written_once_in_the_source() -> None:
+    """Each split of a key into its parts for encryption and for the MAC is in ``_derive_pair``: two copies drift apart."""
+    import ast
+
+    src = Path(encryption.__file__).resolve().parent
+    found = []
+    for path in sorted(src.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or fn.name == "_derive_pair":
+                continue
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Constant) and node.value in (b"encrypt", b"authenticate"):
+                    found.append(f"{path.relative_to(src)}:{fn.name}")
+    assert found == [], f"a second copy of the key schedule: {sorted(set(found))}"
+
+
+def _resealed(ws: Path, path: Path) -> bytes:
+    """The first write of a rotation that keeps the passphrase: a new salt, and the file sealed under it."""
+    plain = EncryptionManager(str(ws), GOOD).decrypt(path.read_bytes())
+    salt = os.urandom(32)
+    (ws / ".mind-mem-keys" / "salt").write_bytes(salt)
+    mac_key, enc_key = encryption._derive_pair(GOOD, salt)
+    path.write_bytes(_seal(enc_key, mac_key, plain))
+    return salt
+
+
+def _seal(enc_key: bytes, mac_key: bytes, plain: bytes) -> bytes:
+    import hashlib
+    import hmac
+
+    nonce = os.urandom(encryption._NONCE_SIZE)
+    ciphertext = encryption._xor_bytes(plain, encryption._keystream(enc_key, nonce, len(plain)))
+    return encryption._MAGIC + nonce + ciphertext + hmac.new(mac_key, nonce + ciphertext, hashlib.sha256).digest()
+
+
+def test_a_read_between_the_two_writes_of_a_rotation_answers_and_derives_once_more(tmp_path: Path, derived: list[str]) -> None:
+    """A rotation writes the salt, then the check value: one change, so the search answers and never refuses."""
+    ws, path = _sealed(tmp_path)
+    derived.clear()
+    with config_scope():
+        EncryptionManager(str(ws), GOOD).decrypt(path.read_bytes())  # the leg
+        assert derived == [GOOD]
+        _resealed(ws, path)  # the first write of the rotation (its own derivation is not the search's)
+        derived.clear()
+        assert b"plan nine" in EncryptionManager(str(ws), GOOD).decrypt(path.read_bytes())  # read between the writes
+        assert derived == [GOOD]  # one more derivation, for the new salt
+        (ws / ".mind-mem-keys" / "salt.check").write_bytes(os.urandom(32))  # the second write
+        assert b"plan nine" in EncryptionManager(str(ws), GOOD).decrypt(path.read_bytes())  # the exit: no refusal
+    assert derived == [GOOD]
+
+
+def test_the_first_start_in_a_search_derives_once(tmp_path: Path, derived: list[str]) -> None:
+    """The salt is made, the key derived, then a check value is written: the next read of the search derives nothing."""
+    ws = tmp_path / "fresh"
+    ws.mkdir()
+    with config_scope():
+        EncryptionManager(str(ws), GOOD)
+        (ws / ".mind-mem-keys" / "salt.check").write_bytes(os.urandom(32))  # what a start that writes a check value does
+        EncryptionManager(str(ws), GOOD)
+    assert derived == [GOOD]
