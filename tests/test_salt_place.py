@@ -122,3 +122,69 @@ def test_a_new_workspace_with_no_config_and_nothing_above_works_as_before(tmp_pa
     em = EncryptionManager(str(ws), GOOD)
     assert (ws / ".mind-mem-keys" / "salt").is_file()
     assert em.decrypt(em.encrypt(b"x")) == b"x"
+
+
+def _assert_named(entry: dict[str, object], kind: str, where: str) -> None:
+    assert entry["folder"] == "memory" and entry["checked"] is False, entry
+    assert entry["why"] == f"{kind} at {where}", entry
+    assert GOOD not in str(entry) and "only the second key opens" not in str(entry), entry
+
+
+def test_doctor_names_a_damaged_salt_and_runs_its_other_checks(tmp_path: Path) -> None:
+    ws, mem, _sealed = _old_second_salt(tmp_path)
+    (mem / ".mind-mem-keys" / "salt").write_bytes(b"short")
+    env = dict(os.environ, PYTHONPATH=SRC, MIND_MEM_ENCRYPTION_PASSPHRASE=GOOD, MIND_MEM_WORKSPACE=str(ws))
+    proc = subprocess.run(
+        [sys.executable, "-m", "mind_mem.mm_cli", "doctor"],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=300,
+        cwd=ws,
+    )
+    assert "Traceback" not in proc.stderr, proc.stderr
+    report = json.loads(proc.stdout[proc.stdout.index("{") :])
+    _assert_named(report["second_key_folders"][0], "ValueError", os.path.join("memory", ".mind-mem-keys"))
+    assert "sqlite_recall_db" in report and "in_sync" in report, report  # the checks after it ran
+    assert (mem / ".mind-mem-keys" / "salt").read_bytes() == b"short"  # nothing written into the old folder
+
+
+def test_doctor_names_a_short_passphrase(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.doctor_cache import second_keys
+
+    ws, _mem, _sealed = _old_second_salt(tmp_path)
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short")
+    (entry,) = second_keys(str(ws))["second_key_folders"]
+    _assert_named(entry, "ValueError", os.path.join("memory", ".mind-mem-keys"))
+    assert "short" not in str(entry)
+
+
+def test_doctor_counts_on_past_a_file_that_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A file gone between the walk and the open (here a link to nothing): it is named, and the others are counted."""
+    from mind_mem.doctor_cache import second_keys
+
+    ws, mem, _sealed = _old_second_salt(tmp_path)
+    (mem / "intelligence" / "GONE.md").symlink_to(mem / "intelligence" / "nowhere.md")
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    (entry,) = second_keys(str(ws))["second_key_folders"]
+    _assert_named(entry, "FileNotFoundError", os.path.join("memory", "intelligence", "GONE.md"))
+    assert (entry["files_only_it_opens"], entry["files_not_read"]) == (1, 1), entry
+
+
+def test_doctor_names_a_key_service_that_does_not_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stand-in for a key service set up for the folder that does not answer: the key does not start."""
+    from mind_mem import encryption
+    from mind_mem.doctor_cache import second_keys
+
+    ws, _mem, _sealed = _old_second_salt(tmp_path)
+
+    def no_answer(_keys_dir: str) -> None:
+        raise ConnectionError("the key service at kms.internal does not answer")
+
+    monkeypatch.setattr(encryption, "_kms_envelope_cipher", no_answer)
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    (entry,) = second_keys(str(ws))["second_key_folders"]
+    _assert_named(entry, "ConnectionError", os.path.join("memory", ".mind-mem-keys"))
+    assert "kms.internal" not in str(entry)
