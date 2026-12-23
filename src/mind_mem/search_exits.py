@@ -59,6 +59,7 @@ def current_rows(
         BlockStoreError: the store of the workspace refuses to start. Any other error
             withholds the rows of the source file it happened on, and is logged.
     """
+    from .bound_rows import block_of
     from .content_lifecycle import content_identity
     from .storage.corpus_files import pass_refusal
 
@@ -67,6 +68,7 @@ def current_rows(
     passed = {(row.get("_id"), _source_of(row)) for row in checked}
     served: dict[int, dict[str, Any]] = {}
     sources: dict[str, list[dict[str, Any]]] = {}
+    bound: dict[Any, Any] = {}  # identity -> the block a leg bound the row to: no second read, no second bind
     database = _is_database(workspace)
     for place, row in enumerate(rows):
         identity = content_identity(row)
@@ -75,14 +77,18 @@ def current_rows(
         elif database:
             sources.setdefault("", []).append({**row, _PLACE: place})
         elif identity is not None:
+            if (block := block_of(row)) is not None:
+                bound[(identity, place)] = block
             sources.setdefault(identity[1], []).append({**row, _PLACE: place})
     if not sources and len(served) == len(rows):
         return rows
-    live = None if database else _read_together(sources, workspace)
+    live = None if database else _live_of(sources, bound, workspace)
     for source, group in sources.items():
         try:
             served.update(
-                _served_of_source(group, workspace, source, allow, live) if not database else _served_of_database(group, workspace, allow)
+                _served_of_source(group, workspace, source, allow, live, rows)
+                if not database
+                else _served_of_database(group, workspace, allow)
             )
         except Exception as exc:  # fail closed: what cannot be checked is not shown
             pass_refusal(exc)
@@ -97,6 +103,25 @@ def current_rows(
 def _source_of(row: Mapping[str, Any]) -> Any:
     """The source file that *row* names, in the field order of ``content_identity``."""
     return row.get("_source_file") or row.get("_source") or row.get("file")
+
+
+def _live_of(sources: Mapping[str, list[dict[str, Any]]], bound: Mapping[Any, Any], workspace: str) -> dict[Any, Any] | None:
+    """The current blocks of the rows: a bound row's from its leg, the others from one read; None when that read fails."""
+    from .content_lifecycle import content_identity
+
+    places = {place for _identity, place in bound}
+    unbound = {s: [r for r in g if r[_PLACE] not in places] for s, g in sources.items()}
+    read = _read_together({s: g for s, g in unbound.items() if g}, workspace) if any(unbound.values()) else {}
+    if read is None:
+        return None
+    live: dict[Any, Any] = dict(read)
+    for group in sources.values():
+        for row in group:
+            identity = content_identity(row)
+            if (identity, row[_PLACE]) in bound:
+                live[(identity, row[_PLACE], "bound")] = bound[(identity, row[_PLACE])]
+                live.setdefault(identity, bound[(identity, row[_PLACE])])
+    return live
 
 
 def _read_together(sources: Mapping[str, list[dict[str, Any]]], workspace: str) -> Mapping[Any, dict[str, Any]] | None:
@@ -117,8 +142,12 @@ def _served_of_source(
     source: str,
     allow: frozenset[str],
     live: Mapping[Any, dict[str, Any]] | None,
+    rows: Sequence[dict[str, Any]] = (),
 ) -> dict[int, dict[str, Any]]:
-    """``place -> row`` for the rows of one source file, its text and its status from one read of the file."""
+    """``place -> row`` for the rows of one source file, its text and its status from one read of the file.
+
+    A row that its leg bound keeps its fields: it is taken as it is, with no second bind; its admission is still here.
+    """
     from .admission import admit_read
     from .content_lifecycle import content_identity, live_content_blocks
 
@@ -127,6 +156,9 @@ def _served_of_source(
     current: dict[int, dict[str, Any]] = {}
     for row in group:
         identity = content_identity(row)
+        if (identity, row[_PLACE], "bound") in live:
+            current[row[_PLACE]] = rows[row[_PLACE]]  # the leg bound it to the block it read
+            continue
         block = live.get(identity) if identity is not None else None
         if block is not None:
             current[row[_PLACE]] = _with_current_fields(row, block)

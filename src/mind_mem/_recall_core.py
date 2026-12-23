@@ -3380,6 +3380,10 @@ def main():
             generation=_snap_generation,
         )
 
+        from .vector_row_source import changed_note
+
+        if note := changed_note(results):
+            print(f"recall: {note}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
         if args.json:
             print(json.dumps(results, indent=2))
         else:
@@ -3398,7 +3402,8 @@ def main():
                     )
                 elif health.is_empty_or_unbuilt:
                     print(empty_workspace_warning(health), file=sys.stderr)
-                print("No results found.")
+                if note is None:
+                    print("No results found.")
             else:
                 for r in results:
                     graph_tag = " [graph]" if r.get("via_graph") else ""

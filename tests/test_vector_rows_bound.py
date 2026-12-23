@@ -265,7 +265,6 @@ def test_one_search_reads_the_named_file_once(tmp_path: Path, opened: list[str],
     assert len([r for r in opened if os.path.realpath(r) == os.path.realpath(os.path.join(ws, DEC))]) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="open: the hybrid door makes a plain list of the vector leg's result and drops its marker")
 @pytest.mark.parametrize("door", ["hybrid", "mcp recall"])
 def test_the_no_digest_marker_reaches_a_hybrid_reply(tmp_path: Path, door: str) -> None:
     ws = _two_blocks(tmp_path, "local index", backend="hybrid")

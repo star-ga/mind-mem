@@ -162,6 +162,8 @@ def _safe_source_path(workspace: str, source: str) -> str | None:
 
 def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str) -> dict[ContentIdentity, dict[str, Any]]:
     """Re-read the exact source files named by already ACL-selected rows, through *backend*'s reader."""
+    from . import query_reads
+    from .block_parser import _parse_content, parse_file
     from .storage import _corpus_parse_fn
 
     sources: dict[str, str] = {}
@@ -175,7 +177,8 @@ def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str)
     out: dict[ContentIdentity, dict[str, Any]] = {}
     for path, source in sources.items():
         try:
-            parsed = read(path)
+            text = query_reads.text_of(path) if read is parse_file else None  # the bytes this search's stale check read
+            parsed = _parse_content(text, path) if text is not None else read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for row in parsed:

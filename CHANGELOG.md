@@ -4,6 +4,22 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A vector row of a block that changed after the vector build is no longer
+  served with its current text and the score of its old text, as 5.0.4 did: it
+  stays out of the vector answer until the next vector build, and every door
+  says so with one sentence (in the `degraded` marker, and on stderr for the
+  two command lines), also when no row is left, which is then a partial answer
+  and not "No results found.". The hybrid search finds such a block by its
+  words, with no vector part in its score, and now keeps the marker of its
+  vector leg. Each search reads a corpus file once: the leg binds its rows to
+  the block that the file holds now, the exit takes those rows with no second
+  read and binds only the rows that no leg bound, and the read admission stays
+  at the exit for every row. An indexed search parses its hits from the bytes
+  that its stale check read, up to 32 MiB a search
+  (`tests/test_search_one_bind.py`).
+
 ### Security
 
 - While an id is contested, an index build in which no file changed since the

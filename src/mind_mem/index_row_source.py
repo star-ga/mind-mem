@@ -60,7 +60,7 @@ NAMED_ROWS = 10
 @contextmanager
 def query_scope() -> Iterator[None]:
     """Share the file reads of the row check among the legs of one query; one warning names what it withheld."""
-    token, tally = _query_sources.set({}), _query_withheld.set({"tables": {}, "named": []})
+    token, tally = _query_sources.set({}), _query_withheld.set({"tables": {}, "named": [], "kept": set()})
     try:
         yield
     finally:
@@ -265,6 +265,7 @@ def _keep_current(
         blob = json.loads(row["json_blob"]) if row["json_blob"] else {}
         if expected is not None and fields_ok(row, expected[0]) and _canonical(blob) == expected[1]:
             kept.append(row)
+            withheld.setdefault("kept", set()).add((want["_id"], want["file"]))  # bound: :func:`mark_bound` marks its hit
             continue
         _record_withheld(workspace)
         withheld["tables"][table] = withheld["tables"].get(table, 0) + 1
@@ -315,6 +316,26 @@ def _record_withheld(workspace: str) -> None:
     with _withheld_lock:
         _withheld[key] = _withheld.get(key, 0) + 1
     metrics.inc("index_rows_withheld_source_mismatch")
+
+
+def mark_bound(workspace: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """*results* of this query, each hit whose row the check kept marked as bound to its current block (no second read).
+
+    Call it inside :func:`query_scope`. A hit of a store with no file is left as it is: the exit asks the database.
+    """
+    from ._recall_core import _project_recall_carrier
+    from .bound_rows import bound
+
+    tally, shared = _query_withheld.get(), _query_sources.get()
+    if not results or tally is None or shared is None:
+        return results
+    kept, known = tally.get("kept", set()), shared.get(os.path.realpath(workspace), {})
+    out: list[dict[str, Any]] = []
+    for hit in results:
+        want = {"_id": str(hit.get("_id", "")).split("::F", 1)[0], "file": hit.get("file")}
+        block = known.get(_identity(want)) if want["file"] and (want["_id"], want["file"]) in kept else None
+        out.append(bound(hit, {**block, "_source_file": want["file"]}) if block is not None else hit)
+    return _project_recall_carrier(results, out)
 
 
 def withheld_count(workspace: str) -> int:
@@ -374,4 +395,4 @@ def _with_live_supplement(
     return list(rows) + [r for r in live_rows if r["id"] not in seen]
 
 
-__all__ = ["FTS_FIELDS", "current_rows", "fact_cards", "fetch_current", "query_scope", "withheld_count"]
+__all__ = ["FTS_FIELDS", "current_rows", "fact_cards", "fetch_current", "mark_bound", "query_scope", "withheld_count"]

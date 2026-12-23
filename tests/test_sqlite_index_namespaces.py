@@ -242,13 +242,13 @@ def test_indexed_query_reads_only_the_file_its_hits_name(tmp_path: Any, monkeypa
     import mind_mem.block_parser as block_parser
 
     read: list[str] = []
-    real = block_parser.parse_file
+    real = block_parser._parse_content
 
-    def _count(path: str, *a: Any, **k: Any) -> Any:
+    def _count(content: str, path: str, *a: Any, **k: Any) -> Any:  # a parse from a read, or from the bytes the search kept
         read.append(os.path.relpath(str(path), ws).replace(os.sep, "/"))
-        return real(path, *a, **k)
+        return real(content, path, *a, **k)
 
-    monkeypatch.setattr(block_parser, "parse_file", _count)
+    monkeypatch.setattr(block_parser, "_parse_content", _count)
     got = _ids(_q(ws, "orchid ledger"))
     assert got[:2] == ["D-20261008-001", "D-20261006-001"]
     assert read == ["decisions/DECISIONS.md"]

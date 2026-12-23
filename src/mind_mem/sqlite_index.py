@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from . import index_build_pass, index_serving
+from . import index_build_pass, index_serving, query_reads
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
@@ -55,6 +55,7 @@ from .index_row_source import (
     fact_cards,
     fetch_current,
 )
+from .index_row_source import mark_bound as mark_index_bound
 from .index_row_source import query_scope as index_row_query_scope
 from .observability import get_logger, metrics
 from .preimage import checked_join
@@ -650,13 +651,18 @@ def _file_hash(path: str) -> str:
     gate (:func:`is_stale`) passes ``False``; the build path keeps the full
     hash, unconditionally.
     """
+    kept: list[bytes] | None = [] if query_reads.active() else None
     h = hashlib.sha256()
     try:
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(_FILE_HASH_CHUNK), b""):
                 h.update(chunk)
+                if kept is not None:
+                    kept.append(chunk)
     except OSError:
         return ""
+    if kept is not None:
+        query_reads.keep(path, b"".join(kept))  # the row check of this search parses from these bytes
     return h.hexdigest()
 
 
@@ -2562,8 +2568,8 @@ def _query_index_impl(
 def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
     # Lease the workspace's manager for the whole query so an LRU eviction on
     # another thread cannot close the raw read connection under it.
-    with leased_conn_manager(workspace), index_row_query_scope(), config_scope():
-        return _query_index_impl(workspace, *args, **kwargs)
+    with leased_conn_manager(workspace), index_row_query_scope(), config_scope(), query_reads.scope():
+        return mark_index_bound(workspace, _query_index_impl(workspace, *args, **kwargs))  # the exit reads its hits no more
 
 
 #: How much wider the FTS fetch goes when the caller still holds a filter this

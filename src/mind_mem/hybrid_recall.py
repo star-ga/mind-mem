@@ -1205,9 +1205,9 @@ class HybridBackend:
                     vec_results = []
                     vector_degraded = {"leg": "vector", "reason": exc.reason}
             finally:
-                # wait=False so a hung vector leg cannot re-block the response
-                # here (the whole point of the deadline above).
+                # wait=False so a hung vector leg cannot re-block the response here (the whole point of the deadline above).
                 pool.shutdown(wait=False, cancel_futures=True)
+            leg_marker = getattr(vec_results, "degraded", None)  # the leg's own: rows of changed blocks left out
 
             # Admissibility runs HERE, before fusion, and not once after it.
             # RRF scores an item at ``sum_leg 1/(k + rank_leg(i))``; drop a
@@ -1255,6 +1255,7 @@ class HybridBackend:
                         "detail": _inert.reason,
                     }
 
+            vector_degraded = vector_degraded or leg_marker
             fused = rrf_fuse(
                 ranked_lists=[bm25_results, vec_results],
                 weights=[self.bm25_weight, vector_weight],
@@ -2248,23 +2249,16 @@ class HybridBackend:
         try:
             from . import recall_vector, search_exits
 
-            # Prefer search_batch (returns all results for RRF)
+            # Prefer search_batch (returns all results for RRF); a carrier keeps the leg's marker
             if hasattr(recall_vector, "search_batch"):
-                return list(
-                    recall_vector.search_batch(
-                        workspace,
-                        query,
-                        limit=limit,
-                        active_only=active_only,
-                        config=self._config,
-                        scoring_instant=scoring_instant,
-                    )
+                found = recall_vector.search_batch(
+                    workspace, query, limit=limit, active_only=active_only, config=self._config, scoring_instant=scoring_instant
                 )
-
-            # Fallback: VectorBackend.search
-            backend = recall_vector.VectorBackend(self._config)
-            hits = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
-            return list(search_exits.current_rows(hits, workspace))
+            else:  # Fallback: VectorBackend.search
+                backend = recall_vector.VectorBackend(self._config)
+                hits = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
+                found = search_exits.current_rows(hits, workspace)
+            return found if isinstance(found, RecallResults) else list(found)
         except ImportError as exc:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc

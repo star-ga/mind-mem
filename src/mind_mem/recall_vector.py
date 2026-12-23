@@ -69,6 +69,7 @@ from .vector_row_source import (
     DUPLICATE_KEY,
     all_withheld,
     bind_boosted,
+    changed_note,
     nearest_bound,
     no_digest_reply,
     unique_blocks,
@@ -1513,7 +1514,7 @@ class VectorBackend(RecallBackend):
                 results = self._search_postgres(workspace, query, limit, active_only)
             else:
                 raise ValueError(f"Unknown provider: {self.provider}")
-            results = all_withheld(results, withheld[0])  # rows given and none bound: the engine does not scan in their place
+            results = all_withheld(results, withheld[0], withheld[1])  # rows given and none bound: the engine does not scan instead
             metrics.inc("vector_searches")
             metrics.inc("vector_results", len(results))
             _log.info(
@@ -2127,12 +2128,13 @@ def main():
             print(f"recall_vector: search failed: {e}", file=sys.stderr)
             sys.exit(1)
 
+        if note := changed_note(results):
+            print(f"recall_vector: {note}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
         if args.json:
             print(json.dumps(results, indent=2))
         else:
             if not results:
-                # Distinguish an empty/missing store from a genuine 0-of-N miss
-                # (mirrors _recall_core.main).
+                # Distinguish an empty/missing store from a genuine 0-of-N miss (mirrors _recall_core.main).
                 from ._recall_workspace import empty_workspace_warning, probe_block_count
 
                 health = probe_block_count(workspace)
@@ -2143,7 +2145,8 @@ def main():
                     )
                 elif health.is_empty_or_unbuilt:
                     print(empty_workspace_warning(health), file=sys.stderr)
-                print("No results found.")
+                if note is None:
+                    print("No results found.")
             else:
                 for r in results:
                     print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}) — {r['excerpt'][:80]}")

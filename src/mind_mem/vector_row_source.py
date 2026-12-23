@@ -31,6 +31,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
+from .bound_rows import bound as mark_bound
 from .observability import get_logger, metrics
 
 _log = get_logger("vector_row_source")
@@ -40,6 +41,12 @@ DUPLICATE_KEY = "duplicate_ids"
 
 #: The diagnostic of a vector index in which no row holds a digest (built before rows held one).
 NO_DIGEST = "no_source_digest"
+#: The reason, and the one sentence of each door, when rows were withheld because their block changed after the build.
+CHANGED = "blocks_changed_after_vector_build"
+CHANGED_SENTENCE = (
+    "Some blocks changed after the last vector build and stay out of the vector results until the next one: "
+    "python -m mind_mem.recall_vector --index"
+)
 
 #: The largest ``k`` that a sqlite-vec ``vec0`` nearest-neighbour query takes.
 VEC0_MAX_K = 4096
@@ -54,8 +61,8 @@ NAMED_ROWS = 10
 
 @contextmanager
 def withheld_in_call() -> Iterator[list[int]]:
-    """Count, for the duration of one search call in this context, the rows that :func:`bind_rows` withholds; one warning names them."""
-    seen: list[int] = [0]
+    """Count, for one search call in this context, the rows that :func:`bind_rows` withholds, and of them those whose block changed."""
+    seen: list[int] = [0, 0]
     named: list[str] = []
     token, names = _call_withheld.set(seen), _call_named.set(named)
     try:
@@ -67,15 +74,30 @@ def withheld_in_call() -> Iterator[list[int]]:
             _log.warning("vector_rows_withheld", rows=seen[0], named=",".join(named))
 
 
-def all_withheld(results: list[dict[str, Any]], withheld: int) -> list[dict[str, Any]]:
-    """*results*, or, when they are empty because every row was withheld, an empty carrier that says so."""
-    if results or not withheld:
-        return results
+def all_withheld(results: list[dict[str, Any]], withheld: int, changed: int = 0) -> list[dict[str, Any]]:
+    """*results*, or an empty carrier that says so when every row was withheld; marked when a block changed after the build.
+
+    A row withheld because its block changed is never silent: the reply carries
+    :data:`CHANGED_SENTENCE` in its ``degraded`` marker, with no number, an empty
+    reply too, so that it is a partial answer and never "nothing found".
+    """
     from .hybrid_recall import RecallResults
 
-    marked = RecallResults([])
-    setattr(marked, "rows_withheld", withheld)  # noqa: B010 - a runtime field of this carrier only
+    if not changed and (results or not withheld):
+        return results
+    marked = results if isinstance(results, RecallResults) else RecallResults(results)
+    if withheld and not results:
+        setattr(marked, "rows_withheld", withheld)  # noqa: B010 - a runtime field of this carrier only
+    if changed and marked.degraded is None:
+        marked.degraded = {"leg": "vector", "reason": CHANGED, "message": CHANGED_SENTENCE}
     return marked
+
+
+def changed_note(results: object) -> str | None:
+    """:data:`CHANGED_SENTENCE` when *results* left out rows whose block changed after the vector build, else None."""
+    marker = getattr(results, "degraded", None)
+    reasons = str(marker.get("reason", "")).split(",") if isinstance(marker, dict) else []
+    return CHANGED_SENTENCE if CHANGED in reasons else None
 
 
 def vector_row(block: dict[str, Any], text: str | None = None) -> dict[str, Any]:
@@ -152,13 +174,14 @@ def _named_file(workspace: str, row: dict[str, Any]) -> str | None:
     return source if full.startswith(root + os.sep) else None
 
 
-def _withhold(workspace: str, row: dict[str, Any]) -> None:
+def _withhold(workspace: str, row: dict[str, Any], changed: bool = False) -> None:
     key = os.path.realpath(workspace)
     with _withheld_lock:
         _withheld[key] = _withheld.get(key, 0) + 1
     metrics.inc("vector_rows_withheld_source_mismatch")
     if (seen := _call_withheld.get()) is not None:
         seen[0] += 1
+        seen[1] += changed
     if (named := _call_named.get()) is not None and len(named) < NAMED_ROWS:
         named.append(_row_name(row))
 
@@ -209,7 +232,7 @@ def bind_rows(
         key = content_identity({**row, "file": source}) if source is not None else None
         current = known.get(key) if key is not None else None
         if current is None or source_content_digest(current) != row.get("_source_digest"):
-            _withhold(workspace, row)
+            _withhold(workspace, row, changed=current is not None)
             withheld.append(_row_name(row))
             continue
         out = dict(row)
@@ -229,7 +252,7 @@ def bind_rows(
                     out.pop(field, None)
         if active_only and out["status"] != "active":
             continue  # the current block is not active: an edited row status never lets it through
-        bound.append(out)
+        bound.append(mark_bound(out, current))  # the exit takes it with no second read
     if withheld and _call_withheld.get() is None:
         named = ",".join(withheld[:NAMED_ROWS])
         _log.warning("vector_rows_withheld", rows=len(withheld), leg=leg, named=named)  # no search call around this bind
@@ -341,12 +364,15 @@ def no_digest_reply(backend: Any, workspace: str, leg: str) -> list[dict[str, An
 
 
 __all__ = [
+    "CHANGED",
+    "CHANGED_SENTENCE",
     "DUPLICATE_KEY",
     "NO_DIGEST",
     "VEC0_MAX_K",
     "all_withheld",
     "bind_first",
     "bind_rows",
+    "changed_note",
     "nearest_bound",
     "no_digest_reply",
     "stored_duplicates",
