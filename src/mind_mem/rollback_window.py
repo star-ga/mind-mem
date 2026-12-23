@@ -81,9 +81,10 @@ def _mark(ws: str, path: str) -> str:
 
 
 @contextmanager
-def unsealed(ws: str, paths: Iterable[str]) -> Iterator[None]:
-    """Inside the undo window (its locks held and marked): each sealed file of *paths* in plaintext, sealed again at exit."""
-    em = _encryption_of(ws)
+def unsealed(ws: str, paths: Iterable[str], em: Any) -> Iterator[None]:
+    """Inside the undo window (its locks held and marked): each sealed file of *paths* in plaintext, sealed again at exit.
+
+    *em* is the key of the window (see :func:`_encryption_of`), so the window derives it one time."""
     marks = {p: _mark(ws, p) for p in paths} if em is not None else {}
     sealed = [p for p, mark in marks.items() if os.path.isfile(p) and (em.is_encrypted(p) or os.path.exists(mark))]
     try:

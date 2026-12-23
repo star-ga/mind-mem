@@ -183,7 +183,7 @@ def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
         if em is not None and key_check.holds(em):
             key_check.refuse(em)  # before a file is unsealed
         held.enter_context(held_paths(paths))
-        held.enter_context(unsealed(ws, paths))
+        held.enter_context(unsealed(ws, paths, em))
         yield
 
 

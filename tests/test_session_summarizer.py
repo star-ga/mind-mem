@@ -44,7 +44,7 @@ def _noop_lock(*_a, **_kw):
 
 
 def _fake_file_lock(path):
-    """Return a no-op context manager, matching FileLock(path) usage."""
+    """Return a no-op context manager, matching write_lock(path) usage."""
     return _noop_lock()
 
 
@@ -217,7 +217,7 @@ class TestFormatSummaryBlock:
 
 class TestWriteSummary:
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_creates_summary_file(self, mock_lock, mock_signals, tmp_path):
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
@@ -235,7 +235,7 @@ class TestWriteSummary:
         assert os.path.isfile(summary_file)
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_dedup_prevents_rewrite(self, mock_lock, mock_signals, tmp_path):
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
@@ -251,7 +251,7 @@ class TestWriteSummary:
         assert second is None  # dedup
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_dry_run_does_not_write(self, mock_lock, mock_signals, tmp_path, capsys):
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
@@ -271,7 +271,7 @@ class TestWriteSummary:
         assert "[DRY RUN]" in captured.out
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_too_short_session_skipped(self, mock_lock, mock_signals, tmp_path):
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
@@ -284,7 +284,7 @@ class TestWriteSummary:
         assert sess_id is None
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_counter_increments(self, mock_lock, mock_signals, tmp_path):
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
@@ -304,7 +304,7 @@ class TestWriteSummary:
         assert numbers == [1, 2, 3]
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_append_signals_called(self, mock_lock, mock_signals, tmp_path):
         """Verify that a linking signal is appended after writing."""
         ws = str(tmp_path / "ws")
@@ -320,7 +320,7 @@ class TestWriteSummary:
         assert signals_list[0]["type"] == "summary"
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_header_written_on_new_file(self, mock_lock, mock_signals, tmp_path):
         ws = str(tmp_path / "ws")
         os.makedirs(ws)
@@ -390,7 +390,7 @@ class TestEdgeCases:
         assert len(written) == 5 and len(set(written)) == 5, written
 
     @patch("mind_mem.session_summarizer.append_signals")
-    @patch("mind_mem.session_summarizer.FileLock", side_effect=_fake_file_lock)
+    @patch("mind_mem.session_summarizer.write_lock", side_effect=_fake_file_lock)
     def test_empty_workspace_creates_dirs(self, mock_lock, mock_signals, tmp_path):
         ws = str(tmp_path / "brand_new_workspace")
         t_path = str(tmp_path / "t.jsonl")

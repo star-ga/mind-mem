@@ -374,10 +374,10 @@ class TestTheSearchActuallyHappened:
         """Not lenient: the walk did not happen over content that may hold anything."""
         import mind_mem.anchoring as anchoring
 
-        def _explode(path: str, **kwargs):
+        def _explode(*_args, **_kwargs):
             raise OSError("permission denied")
 
-        monkeypatch.setattr("mind_mem.block_parser.parse_file", _explode)
+        monkeypatch.setattr("mind_mem.block_parser.parse_bytes", _explode)  # the parse of every reader of the seam
         assert anchoring.corpus_block_ids(ws).unreadable, "positive control: the failure was not injected"
 
         report = verify_workspace(ws)

@@ -60,8 +60,9 @@ def write_lock(path: str, **lock: Any) -> Iterator[None]:
     rotation: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
     if os.path.isdir(keys):
         rotation = key_check.rotation_lock(keys, refusal)
-    elif (key := sealed_key(path)) is not None:
-        rotation = key_check.sealing(key)
+    else:
+        with contextlib.suppress(OSError):  # a file that cannot be opened is reported by the caller's own read
+            rotation = key_check.sealing(key) if (key := sealed_key(path)) is not None else rotation
     with rotation, FileLock(path, **lock):
         yield
 

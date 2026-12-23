@@ -134,7 +134,7 @@ def test_a_writer_that_lands_first_under_the_lock_is_deduplicated(tmp_path, monk
     messages, digest = read_transcript(transcript)
     with open(transcript, "wb") as handle:  # the file changes after the parse
         handle.write(_content(1))
-    real_lock, raced, started = session_summarizer.FileLock, [], []
+    real_lock, raced, started = session_summarizer.write_lock, [], []
 
     class OtherWriterFirst:
         """Before the first lock is taken, another writer lands the same summary."""
@@ -151,7 +151,7 @@ def test_a_writer_that_lands_first_under_the_lock_is_deduplicated(tmp_path, monk
         def __exit__(self, *exc: object) -> Any:
             return self._inner.__exit__(*exc)
 
-    monkeypatch.setattr(session_summarizer, "FileLock", OtherWriterFirst)
+    monkeypatch.setattr(session_summarizer, "write_lock", OtherWriterFirst)
     late = session_summarizer.write_summary(workspace, transcript, messages, transcript_hash=digest)
     assert raced[0] is not None and late is None, (raced, late)
     assert len(_blocks(workspace)) == 1, "the dedup under the lock missed a summary of the same parsed bytes"

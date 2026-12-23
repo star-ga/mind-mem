@@ -268,9 +268,7 @@ def test_a_refused_old_write_ahead_entry_is_read_and_put_back_on_a_sealed_file(t
     assert DECISIONS in _sealed_files(sealed)
 
 
-def test_a_file_that_is_sealed_while_a_door_changes_it_stays_sealed_with_the_change(
-    twins: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:  # noqa: F811
+def test_a_file_sealed_while_a_door_changes_it_stays_sealed(twins: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
     """The door holds the rotation lock before it reads, so a seal that comes late is kept and nothing lands plain."""
     from mind_mem import apply_engine
     from mind_mem.encryption import EncryptionManager
