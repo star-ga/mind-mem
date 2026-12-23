@@ -23,6 +23,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, TypeVar, cast
 
+from . import search_key
+
 _F = TypeVar("_F", bound=Callable[..., Any])
 
 _scope: ContextVar[dict[str, tuple[bool, Any, BaseException | None]] | None] = ContextVar("mind_mem_query_config_scope", default=None)
@@ -36,7 +38,8 @@ def config_scope() -> Iterator[None]:
         return
     token = _scope.set({})
     try:
-        yield
+        with search_key.key_scope():  # and one key derivation per workspace for the search
+            yield
     finally:
         _scope.reset(token)
 

@@ -874,10 +874,9 @@ def _parse_tool_json(raw: str) -> Any:
 # ---------------------------------------------------------------------------
 
 
-# These four live above ``create_app`` rather than beside the launcher
-# they otherwise belong to: the module ends with a module-level
-# ``app = create_app()``, so anything the constructor consults must
-# already be bound by the time that line executes.
+# These four live above ``create_app`` rather than beside the launcher they otherwise belong to:
+# the module ends with a module-level ``app = create_app()``, so anything the constructor
+# consults must already be bound by the time that line executes.
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -1168,8 +1167,9 @@ def create_app(
     def recall(request: Request, body: RecallRequest, _token: Annotated[str | None, Depends(_require_auth)]) -> Any:
         from mind_mem.mcp.infra.workspace import _door_refusal
         from mind_mem.mcp.tools.recall import _recall_impl
+        from mind_mem.search_key import key_scope
 
-        with _reading_as(request):
+        with _reading_as(request), key_scope():  # one key derivation for the door start and the search
             if (refused := _door_refusal("recall")) is not None:  # the door start: before the index is opened
                 return _parse_tool_json(refused)
             raw = _recall_impl(

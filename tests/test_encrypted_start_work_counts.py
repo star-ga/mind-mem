@@ -74,7 +74,7 @@ def test_control_a_call_that_does_no_work_is_red(templates, tmp_path, monkeypatc
 
 #: The words of the cost line of the changelog for each call it names, with the rows behind the number before them.
 _CHANGELOG_COST = {
-    "derivations for an MCP `recall`": ("mcp:recall two questions", "mcp:recall two questions full"),
+    "derivation for an MCP `recall`": ("mcp:recall two questions", "mcp:recall two questions full"),
     "for a question that it does not split into parts": (
         "mcp:recall",
         "mcp:recall no index",

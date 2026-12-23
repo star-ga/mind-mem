@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional, Sequence, Tuple
 
 from mind_mem import audit_context as _audit_ctx
-from mind_mem import store_unavailable
+from mind_mem import search_key, store_unavailable
 from mind_mem.observability import get_logger
 
 _log = get_logger("grpc_server")
@@ -185,15 +185,15 @@ def _refuse_if_namespace_acl_configured() -> None:
         raise PermissionError(WORKSPACE_LEVEL_TRANSPORT_REFUSAL)
 
 
+@search_key.key_scope()  # one key derivation for the door start and the search
 def handle_recall(request: RecallRequest) -> RecallResponse:
     """Recall handler — delegates to the shared ``_recall_impl``.
 
     Pulled out of the servicer so tests and the REST / MCP / gRPC transports share it.
 
     Raises:
-        ValueError: If ``request.tenant_id`` is set. :class:`RecallResponse`
-            has no error channel, so a request this transport cannot scope
-            fails loudly rather than returning another tenant's corpus.
+        ValueError: If ``request.tenant_id`` is set. :class:`RecallResponse` has no error channel, so a
+            request this transport cannot scope fails loudly rather than returning another tenant's corpus.
     """
     import time
 

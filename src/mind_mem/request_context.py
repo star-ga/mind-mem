@@ -49,6 +49,7 @@ Neither module imports the other. Serving callers pass captured coordinates to t
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import copy
 import functools
@@ -188,13 +189,15 @@ def bind_current(func: Callable[..., T]) -> Callable[..., T]:
 
     Returns *func* unchanged when nothing is bound, so an unbound path pays no wrapper.
     """
-    context = _ACTIVE.get()
-    if context is None:
+    from . import search_key
+
+    context, keys = _ACTIVE.get(), search_key.current()  # and the key scope of the search: no worker derives a key again
+    if context is None and keys is None:
         return func
 
     @functools.wraps(func)
     def _bound(*args: Any, **kwargs: Any) -> T:
-        with bind_request_context(context):
+        with bind_request_context(context) if context is not None else contextlib.nullcontext(), search_key.carried(keys):
             return func(*args, **kwargs)
 
     return _bound

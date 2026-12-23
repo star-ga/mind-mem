@@ -6,6 +6,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- With encryption selected, one call can derive the key (600,000 rounds of
+  PBKDF2-HMAC-SHA256) only once for each workspace that it reads: a search
+  keeps the key for its door, its legs and its exit, and so do the worker
+  threads that it starts. The key is bound to the bytes of `salt` and
+  `salt.check`. When they change during the search (a rotation), the key is
+  derived once more; when they change a second time, the search refuses.
+  Nothing is kept from one search to the next, and two searches with two
+  passphrases never share a key. On the test workspaces of the suite, on calls
+  that did their work, we measured up to 1 derivation for an MCP `recall` (1
+  for a question that it does not split into parts), 1 for a `propose_update`,
+  1 for one with `supersedes`, 1 for an applied `approve_apply`, 1 for `scan`,
+  1 for one index build and 1 for `mm anchor`
+  (`tests/test_encrypted_start_work_counts.py`); 5.0.4 needed up to 21. A plain
+  workspace (no passphrase and no `encrypted` backend) derives no key.
 - A search whose store cannot be read now (a Postgres store that is down)
   serves no row of that store, because the index cannot tell whether a row was
   erased. Rows of other sources are still served, with the answer marked

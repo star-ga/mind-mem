@@ -52,6 +52,7 @@ import struct
 import tempfile
 from typing import TYPE_CHECKING
 
+from . import search_key
 from .apply_restore_record import file_lock
 from .file_share import open_bytes, replace_file
 from .mind_filelock import FileLock
@@ -409,9 +410,8 @@ class EncryptionManager:
 
         self.workspace = os.path.realpath(workspace)
         self._keys_dir = os.path.join(self.workspace, ".mind-mem-keys")
-        # Owner-only (0700): the key-material directory must not be world- or
-        # group-readable on shared hosts. exist_ok tolerates a pre-existing
-        # dir; tighten its mode below in case it was created world-readable.
+        # Owner-only (0700), not world- or group-readable on shared hosts; exist_ok tolerates a
+        # pre-existing dir, whose mode is tightened below in case it was created world-readable.
         os.makedirs(self._keys_dir, mode=0o700, exist_ok=True)
         try:
             os.chmod(self._keys_dir, 0o700)
@@ -420,7 +420,7 @@ class EncryptionManager:
 
         self._salt = self._get_or_create_salt()
         self._passphrase = passphrase
-        self._key = _pbkdf2(passphrase, self._salt)
+        self._key = search_key.derive(self._keys_dir, passphrase, self._salt, lambda: _pbkdf2(passphrase, self._salt))  # one per search
 
         # Derive separate keys for encryption and MAC
         self._enc_key = hmac.new(self._key, b"encrypt", hashlib.sha256).digest()

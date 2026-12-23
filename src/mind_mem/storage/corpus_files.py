@@ -231,23 +231,26 @@ def cli_door(*roots: str | None) -> Iterator[Reader | None]:
     import os
     import sys
 
-    first: Reader | None = None
-    try:
-        started: set[str] = set()
-        for i, path in enumerate(roots):
-            root = store_root(path) if path else None
-            if root is None or root in started:
-                continue
-            started.add(root)
-            read = start_reader(root)
-            if i == 0 and root == os.path.realpath(str(path)):
-                first = read
-        yield first
-    except BlockStoreError as exc:
-        if not is_refusal(exc):
-            raise
-        print(refusal_line(exc, next((r for r in roots if r), ".")), file=sys.stderr)
-        raise SystemExit(1) from exc
+    from ..search_key import key_scope
+
+    with key_scope():  # one key derivation per workspace for the start and the body
+        first: Reader | None = None
+        try:
+            started: set[str] = set()
+            for i, path in enumerate(roots):
+                root = store_root(path) if path else None
+                if root is None or root in started:
+                    continue
+                started.add(root)
+                read = start_reader(root)
+                if i == 0 and root == os.path.realpath(str(path)):
+                    first = read
+            yield first
+        except BlockStoreError as exc:
+            if not is_refusal(exc):
+                raise
+            print(refusal_line(exc, next((r for r in roots if r), ".")), file=sys.stderr)
+            raise SystemExit(1) from exc
 
 
 def corpus_files(workspace: str, *, root: str | None = None) -> tuple[list[str], Reader]:
