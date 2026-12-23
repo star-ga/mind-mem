@@ -43,6 +43,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -249,18 +250,9 @@ def _invoke(tool: str, kwargs: dict, workspace: str) -> str:
     module = importlib.import_module(tool_module(tool))
     fn = getattr(module, tool)
     resolved = {k: (v.replace(WS, workspace) if isinstance(v, str) else v) for k, v in kwargs.items()}
-    previous = os.environ.get("MIND_MEM_SCOPE")
-    os.environ["MIND_MEM_SCOPE"] = "admin"
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
-    try:
-        with use_workspace(workspace):
-            result = fn(**resolved)
-    finally:
-        if previous is None:
-            os.environ.pop("MIND_MEM_SCOPE", None)
-        else:
-            os.environ["MIND_MEM_SCOPE"] = previous
+    env = {"MIND_MEM_SCOPE": "admin", "MIND_MEM_WORKSPACE": workspace, "MIND_MEM_CONFIG": os.path.join(workspace, "mind-mem.json")}
+    with patch.dict(os.environ, env), use_workspace(workspace):  # the environment is as it was after the call
+        result = fn(**resolved)
     return result if isinstance(result, str) else json.dumps(result, default=str)
 
 

@@ -36,6 +36,7 @@ import os
 import shutil
 import tempfile
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from test_read_surface_classification import (
@@ -262,22 +263,14 @@ def _call(tool: str, kwargs: dict, workspace: str, scope: str) -> str:
     # workspace (the arch-mind fixture) writes it as f"{WS}/.arch-mind/..." and
     # an equality check would hand it the literal "$WS/..." instead.
     resolved = {k: (v.replace(WS, workspace) if isinstance(v, str) else v) for k, v in kwargs.items()}
-    previous = os.environ.get("MIND_MEM_SCOPE")
-    os.environ["MIND_MEM_SCOPE"] = scope
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
+    env = {"MIND_MEM_SCOPE": scope, "MIND_MEM_WORKSPACE": workspace, "MIND_MEM_CONFIG": os.path.join(workspace, "mind-mem.json")}
     try:
-        with use_workspace(workspace):
+        with patch.dict(os.environ, env), use_workspace(workspace):  # the environment is as it was after the call
             if tool == "chat_with_memory" and resolved.get("graph_seed"):
                 _seed_chat_graph(workspace)
             result = fn(**resolved)
     except Exception as exc:  # noqa: BLE001 - a raising tool still gets swept
         return f"{type(exc).__name__}: {exc}"
-    finally:
-        if previous is None:
-            os.environ.pop("MIND_MEM_SCOPE", None)
-        else:
-            os.environ["MIND_MEM_SCOPE"] = previous
     return result if isinstance(result, str) else json.dumps(result, default=str)
 
 
