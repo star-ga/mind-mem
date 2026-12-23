@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2233 | **Est. tokens:** ~6,038,719
-**Generated:** 2026-12-23 05:38 UTC
+**Files:** 2236 | **Est. tokens:** ~6,048,942
+**Generated:** 2026-12-23 05:39 UTC
 
 ## Token Budget Guide
 
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~827 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 99 | ~251,563 |
+| `docs/` | 99 | ~252,048 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -66,7 +66,7 @@
 | `mind/` | 27 | ~9,640 |
 | `.roo/` | 1 | ~22 |
 | `scripts/` | 30 | ~92,450 |
-| `sdk/go/` | 11 | ~9,920 |
+| `sdk/go/` | 11 | ~9,912 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
 | `sdk/js/src/` | 5 | ~3,113 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1156 | ~2,969,773 |
+| `tests/` | 1159 | ~2,979,519 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -422,10 +422,10 @@
 - `client-integrations.md` (~15022 tok, huge) — Client Integrations
 - `cli-reference.md` (~9163 tok, huge) — CLI Reference
 - `companion-tools.md` (~1224 tok, large) — Companion Tools
-- `comparison.md` (~599 tok, large) — Comparison with Alternatives
+- `comparison.md` (~596 tok, large) — Comparison with Alternatives
 - `competitive-analysis-persistent-memory-2026.md` (~5464 tok, huge) — Comprehensive Competitive Analysis: Persistent Memory Systems for AI Coding Agents (2025–2026)
 - `computed-abstention.md` (~2322 tok, huge) — Computed abstention
-- `configuration.md` (~18993 tok, huge) — Configuration Reference
+- `configuration.md` (~19273 tok, huge) — Configuration Reference
 - `content-lifecycle.md` (~1035 tok, large) — Content-category lifetimes
 ### `docs/decisions/`
 
@@ -468,11 +468,11 @@
 - `getting-started.md` (~493 tok, medium) — Getting Started
 - `glossary.md` (~263 tok, medium) — Glossary
 - `governance.md` (~3577 tok, huge) — MIND-Mem — governance implementation and boundaries
-- `GOVERNED_WRITES.md` (~5798 tok, huge) — Governed writes
+- `GOVERNED_WRITES.md` (~5888 tok, huge) — Governed writes
 - `guardrails.md` (~1920 tok, huge) — GUARDRAIL blocks
-- `hf-mind-mem-4b-v2-README.md` (~2438 tok, huge) — mind-mem-4b v2 (2026-04-21)
+- `hf-mind-mem-4b-v2-README.md` (~2437 tok, huge) — mind-mem-4b v2 (2026-04-21)
 - `HYPEREDGE_DESIGN_2026-06-17.md` (~1344 tok, large) — Hyperedge + temporal-anchor design
-- `install-guide.md` (~2881 tok, huge) — Installation guide — every step + every option
+- `install-guide.md` (~2876 tok, huge) — Installation guide — every step + every option
 - `integrations.md` (~2529 tok, huge) — Integrations
 - `local-viewer.md` (~665 tok, large) — Local memory viewer
 - `locomo-v3.4-conv0-results.md` (~475 tok, medium) — LoCoMo v3.4.0 conv-0 results (2026-04-22)
@@ -510,7 +510,7 @@
 - `review.md` (~1647 tok, huge) — `mm review` — batch approval for the HITL queue
 - `review-tests-v3.2.0.md` (~1300 tok, large) — Test Review — MIND-Mem v3.2.0
 - `ROADMAP-KERNEL-LIBRARY-2026-12-01.md` (~1824 tok, huge) — Native kernel library: float policy, measurement, identity and lifecycle (2026-12-01)
-- `roadmap.md` (~14494 tok, huge) — Roadmap
+- `roadmap.md` (~14477 tok, huge) — Roadmap
 - `ROADMAP-RETRIEVAL-ACCOUNTABILITY.md` (~2838 tok, huge) — Group R — Retrieval Accountability (memory as rent, not storage)
 - `roadmap-v4.md` (~11264 tok, huge) — mind-mem v4.0 — Design Rationale
 - `scoring.md` (~517 tok, large) — Scoring System
@@ -521,7 +521,7 @@
 - `bandit-v3.2.0-baseline.json` (~18974 tok, huge) — Keys: errors, generated_at, metrics, results
 ### `docs/`
 
-- `security-model.md` (~931 tok, large) — Security Model
+- `security-model.md` (~1016 tok, large) — Security Model
 - `setup.md` (~2308 tok, huge) — Setup
 - `SOTA_GAP_RULING_2026-09-03.md` (~8072 tok, huge) — mind-mem SOTA gap ruling, 2026-09-03
 ### `docs/specs/`
@@ -532,7 +532,7 @@
 ### `docs/`
 
 - `status.md` (~2163 tok, huge) — MIND-Mem — implementation status (alignment companion)
-- `storage-backends.md` (~1826 tok, huge) — Storage Backends
+- `storage-backends.md` (~1882 tok, huge) — Storage Backends
 - `storage-migration.md` (~2391 tok, huge) — Storage Backend Migration Guide
 - `supply-chain-security.md` (~1096 tok, large) — Supply-Chain Security
 - `task-frames.md` (~2945 tok, huge) — Task Frames & the Dead-End Registry
@@ -700,7 +700,7 @@
 - `.gitignore` (~5 tok, tiny) — *.test
 - `go.mod` (~198 tok, small) — // The /v5 suffix is required, not cosmetic. This is a subdirectory module in
 - `methods.go` (~632 tok, large) — recallRequest is the JSON body POST /v1/recall accepts. Field names and the
-- `README.md` (~733 tok, large) — MIND-Mem Go SDK
+- `README.md` (~725 tok, large) — MIND-Mem Go SDK
 - `response_contract_test.go` (~889 tok, large) — Copyright 2026 STARGA, Inc.
 - `routes.go` (~667 tok, large) — Route is one REST operation this client knows how to call, expressed in the
 ### `sdk/go/testdata/contract/`
@@ -1331,13 +1331,15 @@
 - `_erase_truth.py` (~1368 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_exception_text_scan.py` (~1375 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `_f6_counts.py` (~2618 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_counts.py` (~2692 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_entries.py` (~4278 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~811 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_sweep.py` (~4197 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_work.py` (~3224 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_work_rows.py` (~5356 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
 
 - `ci_jobs_advisory_red.json` (~2657 tok, huge) — Keys: _provenance, workflow_runs, 90000000001
@@ -1688,7 +1690,7 @@
 - `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_placements.py` (~2472 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_entry_sweep.py` (~3792 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_good_run.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_good_run.py` (~2235 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_hybrid_guards.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_network_decoy.py` (~2057 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1707,6 +1709,7 @@
 - `test_encrypted_start_subcommand_registry.py` (~1027 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_unknown_backend.py` (~1390 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_watch_commands.py` (~2178 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_work_counts.py` (~1280 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_wrong_key.py` (~1430 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encryption.py` (~2848 tok, huge) — Tests for mind-mem encryption at rest."""
 - `test_enrichment_output_enforcement.py` (~1491 tok, large) — # Copyright 2026 STARGA, Inc.
