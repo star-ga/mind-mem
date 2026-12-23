@@ -180,6 +180,15 @@ def test_an_old_archive_goes_back_to_the_workspace_it_came_from(ws: Path, tmp_pa
     assert got["moved_aside"] is None and _read(ws, SEALED[0]) == _text(SEALED[0], "first")
 
 
+def test_keys_that_open_the_archive_stay_as_they_are(ws: Path, tmp_path: Path) -> None:
+    """A rotation that stopped left a second salt beside the first: the restore takes neither away and moves nothing."""
+    archive = backup_workspace(str(ws), str(tmp_path / "b.tar.gz"))
+    keys = ws / ".mind-mem-keys"
+    (keys / "salt.previous").write_bytes((keys / "salt").read_bytes())
+    got = restore_workspace(str(ws), archive, force=True)
+    assert got["moved_aside"] is None and (keys / "salt.previous").exists()
+
+
 def test_with_no_passphrase_a_sealed_archive_is_not_restored(ws: Path, tmp_path: Path, monkeypatch) -> None:
     archive = backup_workspace(str(ws), str(tmp_path / "b.tar.gz"))
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")

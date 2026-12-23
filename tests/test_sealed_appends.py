@@ -118,6 +118,33 @@ def test_a_rollback_after_the_seal_keeps_the_receipt_open(folders, monkeypatch) 
     assert _status(ws, proposal_id) == "rolled_back"
 
 
+@pytest.mark.parametrize("folders", ["markdown"], indirect=True)
+def test_an_undo_says_when_the_status_of_its_proposal_is_not_written(pending, monkeypatch, capsys) -> None:
+    from mind_mem import proposal_status
+
+    ws, snap_dir, _pid = pending
+    monkeypatch.setattr(proposal_status, "_mark_proposal_status", lambda *_a, **_k: False)
+    mm_cli.main(["apply-undo", ws, os.path.basename(snap_dir)])
+    assert "the status of its proposal is not written" in capsys.readouterr().out
+
+
+def test_a_sealed_day_summary_takes_the_next_session(tmp_path: Path, monkeypatch) -> None:
+    from mind_mem.init_workspace import init
+    from mind_mem.session_summarizer import write_summary
+
+    ws = str(tmp_path / "ws")
+    os.makedirs(ws)
+    init(ws)
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    talk = [{"role": "user", "content": f"we decided to use plan {n} for the plank service"} for n in range(6)]
+    first = write_summary(ws, "one.jsonl", talk, transcript_hash="0123456789abcdef")
+    day = next(Path(ws, "summaries", "daily").glob("*.md"))
+    EncryptionManager(ws, GOOD).encrypt_file(str(day))
+    second = write_summary(ws, "two.jsonl", talk, transcript_hash="fedcba9876543210")
+    assert first and second and first != second
+    assert has_magic(day.read_bytes()[:6]) and first in text_of(str(day)) and second in text_of(str(day))
+
+
 def _sealed_twin(tmp_path: Path, monkeypatch, rel: str, text: str) -> tuple[Path, Path]:
     """Two workspaces with the file *rel* that holds *text*: one plain, one sealed."""
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)

@@ -283,7 +283,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `decrypt_file` | admin | `encryption` | `file_path` | Return plaintext bytes (base64-encoded) for an encrypted file. |
 | `delete_memory_item` | admin | `memory_ops` | `block_id`, `[rationale]` | Delete a block by ID from the workspace's blocks of record (admin-scope). |
 | `dream_cycle` | user | `consolidation` | `[auto_repair]`, `[lookback_days]`, `[stale_days]` | Run the dream cycle — autonomous memory enrichment. |
-| `encrypt_file` | admin | `encryption` | `file_path` | Encrypt a single workspace file at rest. |
+| `encrypt_file` | admin | `encryption` | `file_path` | Encrypt one Markdown file of the corpus (`decisions/`, `tasks/`, `entities/`, `intelligence/`) at rest. Any other file is refused by name. |
 | `entity_add_observation` | admin | `graph` | `entity`, `fact` | Append an accreted fact to an entity's observation list (ADMIN-scope). |
 | `entity_observations` | user | `graph` | `entity` | Return an entity's accreted observation facts (user-scope, read-only). |
 | `export_core` | admin | `core` | `name`, `[format]` | Render a .mmcore bundle into a static interchange format. |
