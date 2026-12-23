@@ -29,7 +29,9 @@ import os
 from pathlib import Path
 from typing import Final
 
+from ..file_share import read_text
 from ..observability import get_logger
+from ..path_redact import public_cause, workspace_label
 from .flag_registry import (
     FLAG_STATES,
     KILL_SWITCH,
@@ -171,9 +173,8 @@ def _config_path() -> Path:
         3. ``./mind-mem.json`` (cwd)
         4. ``~/.mind-mem/mind-mem.json`` (user-level)
 
-    Returns the first path that exists; if nothing is found, returns
-    the cwd default — which won't exist, so ``is_enabled`` falls back to
-    "OFF" cleanly.
+    Returns the first path that exists; if nothing is found, the user-level
+    path, which won't exist, so ``is_enabled`` falls back to "OFF" cleanly.
     """
     explicit = os.environ.get("MIND_MEM_CONFIG")
     if explicit:
@@ -200,8 +201,7 @@ def _read_v4_block(*, quiet: bool = False) -> tuple[dict, str]:
     the ordinary case of no config file at all) and a short description
     when it exists but could not be read or parsed. Callers need the
     difference: an unparseable config turns *every* v4 surface off at
-    once, which is indistinguishable from every flag being unset unless
-    the parse failure is carried out of here.
+    once, like every flag being unset.
 
     ``quiet=True`` is for a PROBE — a caller asking "is this surface on?"
     whose answer, when it is *no*, must leave no trace. The loud path logs
@@ -220,9 +220,9 @@ def _read_v4_block(*, quiet: bool = False) -> tuple[dict, str]:
             _last_config_warning = None
         return {}, ""
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(read_text(p))
     except (OSError, ValueError) as exc:
-        error = f"{p}: {exc}"
+        error = f"{p.name}: {public_cause(exc)}"  # published; the log line below names the path
         if not quiet and _last_config_warning != (str(p), str(exc)):
             _last_config_warning = (str(p), str(exc))
             _log.warning("v4_config_unreadable", path=str(p), error=str(exc))
@@ -353,7 +353,7 @@ def _quiet_block(path: Path, mtime_ns: int, size: int) -> dict:
     hit = _QUIET_CACHE.get(key)
     if hit is not None:
         return hit
-    block = json.loads(path.read_text(encoding="utf-8")).get("v4") or {}
+    block = json.loads(read_text(path)).get("v4") or {}
     if not isinstance(block, dict):
         block = {}
     if len(_QUIET_CACHE) >= _QUIET_CACHE_MAX:
@@ -524,7 +524,7 @@ def is_enabled_for_workspace(workspace: str, flag: str) -> bool:
         return False
     if workspace:
         try:
-            data = json.loads((Path(workspace) / "mind-mem.json").read_text(encoding="utf-8"))
+            data = json.loads(read_text(Path(workspace) / "mind-mem.json"))
         except (OSError, ValueError):
             data = None
         if isinstance(data, dict):
@@ -546,7 +546,7 @@ def require_enabled_for_workspace(workspace: str, flag: str) -> None:
     require_implemented(flag)
     if is_enabled_for_workspace(workspace, flag):
         return
-    raise FeatureDisabledError(f"mind-mem v4 surface '{flag}' is disabled for workspace {workspace}")
+    raise FeatureDisabledError(f"mind-mem v4 surface '{flag}' is disabled for workspace {workspace_label(workspace)}")
 
 
 def flag_config_for_workspace(workspace: str, flag: str) -> dict:
@@ -558,7 +558,7 @@ def flag_config_for_workspace(workspace: str, flag: str) -> dict:
         return {}
     if workspace:
         try:
-            data = json.loads((Path(workspace) / "mind-mem.json").read_text(encoding="utf-8"))
+            data = json.loads(read_text(Path(workspace) / "mind-mem.json"))
         except (OSError, ValueError):
             data = None
         if isinstance(data, dict):

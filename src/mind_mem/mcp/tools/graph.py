@@ -39,9 +39,11 @@ from typing import Any
 from mind_mem import causal_confidence as _causal
 from mind_mem.approval_identity import bound_identity, graph_approval_refusal
 from mind_mem.entity_merge_claim import readable_entity_sources as _readable_entity_sources
+from mind_mem.spec_binding import SpecBindingCorruptedError
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
+from ..infra.replies import caller_text, failed, governance_refusal
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _kg_path, _read_scope_or_denied, _workspace_view_denied, get_logger, metrics
 
@@ -125,10 +127,9 @@ def graph_add_edge(
                 metadata={"origin": EDGE_ORIGIN_DIRECT_ADMIN},
             )
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
-    except GovernanceBypassError as exc:
-        _log.error("mcp_graph_add_edge_refused", edge_id=eid, error=str(exc))
-        return json.dumps({"error": "Edge refused by governance.", "detail": str(exc), "edge_id": eid})
+        return json.dumps({"error": caller_text("mcp_graph_add_edge_failed", exc)})
+    except (GovernanceBypassError, SpecBindingCorruptedError) as exc:
+        return governance_refusal("mcp_graph_add_edge_refused", "edge", exc, edge_id=eid)
     finally:
         kg.close()
     return json.dumps({**edge.as_dict(), "_schema_version": "1.0"}, indent=2)
@@ -257,10 +258,9 @@ def approve_edge(proposal_id: str) -> str:
     except KeyError as exc:
         return json.dumps({"error": f"unknown edge proposal: {exc}"})
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
-    except GovernanceBypassError as exc:
-        _log.error("mcp_approve_edge_refused", proposal_id=pid, error=str(exc))
-        return json.dumps({"error": "Approval refused by governance.", "detail": str(exc), "proposal_id": pid})
+        return json.dumps({"error": caller_text("mcp_approve_edge_failed", exc)})
+    except (GovernanceBypassError, SpecBindingCorruptedError) as exc:
+        return governance_refusal("mcp_approve_edge_refused", "approval", exc, proposal_id=pid)
     finally:
         kg.close()
     return json.dumps(
@@ -546,8 +546,10 @@ def approve_entity_merge(proposal_id: str) -> str:
             },
         ):
             updated = kg.approve_entity_merge(pid, approver=bound_identity())
-    except (EntityMergeError, KeyError, ValueError, GovernanceBypassError) as exc:
-        return json.dumps({"error": str(exc)})
+    except (EntityMergeError, KeyError, ValueError) as exc:
+        return json.dumps({"error": caller_text("mcp_approve_entity_merge_failed", exc)})
+    except (GovernanceBypassError, SpecBindingCorruptedError) as exc:
+        return governance_refusal("mcp_approve_entity_merge_refused", "entity merge approval", exc, proposal_id=pid)
     finally:
         kg.close()
     return json.dumps({"approved": pid, **updated.as_dict(), "_schema_version": "1.0"}, indent=2)
@@ -593,8 +595,10 @@ def reverse_entity_merge(proposal_id: str) -> str:
             },
         ):
             updated = kg.reverse_entity_merge(pid)
-    except (EntityMergeError, KeyError, ValueError, GovernanceBypassError) as exc:
-        return json.dumps({"error": str(exc)})
+    except (EntityMergeError, KeyError, ValueError) as exc:
+        return json.dumps({"error": caller_text("mcp_reverse_entity_merge_failed", exc)})
+    except (GovernanceBypassError, SpecBindingCorruptedError) as exc:
+        return governance_refusal("mcp_reverse_entity_merge_refused", "entity merge reversal", exc, proposal_id=pid)
     finally:
         kg.close()
     return json.dumps({"reversed": pid, **updated.as_dict(), "_schema_version": "1.0"}, indent=2)
@@ -973,15 +977,8 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
             return _sqlite_busy_error()
         raise
     except (OSError, ValueError) as exc:
-        _log.warning("traverse_graph_failed", block_id=block_id, error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Graph traversal failed: {exc}",
-                "block_id": block_id,
-            },
-            indent=2,
-        )
+        error = failed("traverse_graph_failed", "Graph traversal failed", exc, block_id=block_id)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error, "block_id": block_id}, indent=2)
 
 
 def register(mcp) -> None:

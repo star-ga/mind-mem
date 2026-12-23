@@ -26,6 +26,7 @@ from mind_mem.path_redact import redact_host_paths, supplied_pairs
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import failed
 from ._helpers import get_logger, metrics
 
 _log = get_logger("mcp_server")
@@ -290,14 +291,8 @@ def sign_model_tool(
         try:
             _write_private_key(sk_path, sk)
         except OSError as exc:
-            return json.dumps(
-                {
-                    "_schema_version": MCP_SCHEMA_VERSION,
-                    "ok": False,
-                    "error": f"could not write private key securely: {exc}",
-                },
-                indent=2,
-            )
+            error = failed("sign_model_key_write_failed", "could not write private key securely", exc)
+            return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "ok": False, "error": error}, indent=2)
         pk_path.write_bytes(pk)
     else:
         sk_path = Path(os.path.expanduser(key_file))

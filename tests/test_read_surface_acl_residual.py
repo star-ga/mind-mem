@@ -502,9 +502,9 @@ def _source_reads(monkeypatch: pytest.MonkeyPatch, call: Callable[..., str], who
     seen: list[str] = []
     real = memory_ops._read_direct_source
 
-    def spy(ws: str, path: str) -> Any:
+    def spy(ws: str, path: str, read: Any = None) -> Any:
         seen.append(path)
-        return real(ws, path)
+        return real(ws, path, read)
 
     monkeypatch.setattr(memory_ops, "_read_direct_source", spy)
     call("get_block", who, block_id=block_id)

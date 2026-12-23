@@ -544,7 +544,6 @@ class TestAttestedAnchorStillCoversEverything:
 # until somebody says which side of the gate its numbers are on.
 # ---------------------------------------------------------------------------
 
-
 #: Every public callable ``mind_mem.sqlite_index`` exports, and the claim
 #: this file makes about the numbers it returns.
 #:
@@ -579,6 +578,7 @@ _PUBLIC_SURFACE: dict[str, str] = {
     "merkle_leaves": "attestation",
     "index_status": "egress",
     "main": "cli",
+    "build_parser": "cli",
     "leased_conn_manager": "resource",
     "close_all_conn_managers": "resource",
 }

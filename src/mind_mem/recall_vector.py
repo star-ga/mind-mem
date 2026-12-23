@@ -47,11 +47,11 @@ import threading
 from datetime import date
 from typing import Any, cast
 
-# Import helpers from recall.py
-from .block_parser import parse_file
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
+from .file_share import read_text, replace_file
 from .observability import get_logger, metrics, timed
+from .path_redact import config_value
 from .recall import (
     RecallBackend,
     date_score,
@@ -60,6 +60,9 @@ from .recall import (
     get_excerpt,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+
+# Import helpers from recall.py
+from .storage.corpus_files import cli_door, start_reader
 from .topk_order import topk_key
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 
@@ -75,8 +78,7 @@ _DEFAULT_EMBED_TIMEOUT_SECONDS = 8.0
 # each provider with the generic v4 CircuitBreaker so a repeatedly-failing
 # provider is short-circuited instead of hammered on every recall. These
 # values reproduce the previous ad-hoc breaker (trip after 3 failures, hold
-# open ~60s) and add a rolling 60s window so isolated, well-spaced failures
-# no longer accumulate into a trip.
+# open ~60s) and add a rolling 60s window so isolated, well-spaced failures no longer accumulate into a trip.
 _EMBED_CB_THRESHOLD = 3
 _EMBED_CB_RECOVERY_S = 60.0
 _EMBED_CB_WINDOW_S = 60.0
@@ -97,8 +99,7 @@ def _embed_timeout_seconds(config: dict | None) -> float:
     return max(0.5, min(val, 120.0))
 
 
-# ---------------------------------------------------------------------------
-# Local vector index — ONE canonical on-disk shape, ONE writer
+# --------------------------------------------------------------------------- Local vector index — ONE canonical on-disk shape, ONE writer
 # ---------------------------------------------------------------------------
 
 #: Tag stamped into every index written by :func:`save_local_index`, the single
@@ -908,21 +909,21 @@ class VectorBackend(RecallBackend):
             if "/" not in self.model_name and "is not a valid model identifier" in str(exc):
                 raise EmbeddingProvidersExhausted(
                     f"every embedding provider declined and the last resort cannot "
-                    f"apply: model {self.model_name!r}, a provider tag or bare "
+                    f"apply: model {config_value(self.model_name)!r}, a provider tag or bare "
                     f"shorthand, was rejected as a model identifier. The last "
                     f"resort is deliberately cache-only and will not download. The "
                     f"likely cause is the configured provider (ollama) being "
                     f"unavailable — check it before looking at HuggingFace. "
-                    f"Underlying error: {exc}"
+                    f"Underlying error: {type(exc).__name__}"
                 ) from exc
             if _looks_like_cache_miss(exc):
                 raise EmbeddingProvidersExhausted(
                     f"every embedding provider declined, and the last resort could not "
-                    f"run offline: model {self.model_name!r} is not in the local "
+                    f"run offline: model {config_value(self.model_name)!r} is not in the local "
                     f"sentence-transformers cache. The last resort is deliberately "
                     f"cache-only, so it will not download. Check the configured "
                     f"provider (ollama) first, or pre-fetch the model. "
-                    f"Underlying error: {exc}"
+                    f"Underlying error: {type(exc).__name__}"
                 ) from exc
             raise
         finally:
@@ -1096,7 +1097,7 @@ class VectorBackend(RecallBackend):
         tmp_path = meta_path + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(meta, f)
-        os.replace(tmp_path, meta_path)
+        replace_file(tmp_path, meta_path)
 
     def _search_sqlite_vec(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
         """ANN search via sqlite-vec vec0 table.
@@ -1134,8 +1135,7 @@ class VectorBackend(RecallBackend):
         meta: dict = {}
         if os.path.isfile(meta_path):
             try:
-                with open(meta_path, encoding="utf-8") as f:
-                    meta = json.load(f)
+                meta = json.loads(read_text(meta_path))
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -1237,6 +1237,7 @@ class VectorBackend(RecallBackend):
         Args:
             workspace: Path to workspace root
         """
+        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         _log.info("indexing_start", workspace=workspace, provider=self.provider)
 
         with timed("index_build"):
@@ -1254,7 +1255,7 @@ class VectorBackend(RecallBackend):
                     continue
 
                 try:
-                    blocks = parse_file(path)
+                    blocks = read(path)
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
                     _log.warning("corpus_parse_error", file=rel_path, error=str(e))
@@ -1720,8 +1721,8 @@ class VectorBackend(RecallBackend):
 
         client = QdrantClient(url=url)
 
-        # Generate query embedding
-        query_emb = self.embed([query])[0]
+        # The query goes through the same provider route that index() embedded the blocks with
+        query_emb = self._embed_for_provider([query])[0]
 
         # Build filter
         query_filter = None
@@ -1872,9 +1873,7 @@ def search_batch(
         config = {}
         if os.path.isfile(config_path):
             try:
-                with open(config_path, encoding="utf-8") as f:
-                    full = json.load(f)
-                    config = full.get("recall", {})
+                config = json.loads(read_text(config_path)).get("recall", {})
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -1897,12 +1896,11 @@ def search_batch(
         return []
 
     if not results:
-        _log.info(
-            "search_batch_empty",
-            workspace=workspace,
-            reason=getattr(backend, "last_index_diagnostic", None) or "no_matches",
-        )
-    return results
+        reason = getattr(backend, "last_index_diagnostic", None) or "no_matches"
+        _log.info("search_batch_empty", workspace=workspace, reason=reason)
+    from .search_exits import current_rows
+
+    return current_rows(results, workspace)
 
 
 # ---------------------------------------------------------------------------
@@ -2042,16 +2040,14 @@ def rebuild_index(workspace: str) -> int:
     config: dict = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                full = json.load(f)
-                config = full.get("recall", {})
+            config = json.loads(read_text(config_path)).get("recall", {})
         except (OSError, json.JSONDecodeError):
             pass
 
     backend = VectorBackend(config)
 
     # Collect all blocks from workspace
-    from .block_parser import parse_file as _parse
+    _parse = start_reader(workspace)  # a failed encrypted start refuses before any read
 
     parsed: list[dict] = []
     for subdir in CORPUS_DIRS:
@@ -2207,74 +2203,71 @@ def main():
     parser.add_argument("--force", action="store_true", help="Force reindex")
     args = parser.parse_args()
 
-    # Resolve workspace via the shared resolver so this twin CLI stops
-    # diverging from _recall_core.main (--workspace > $MIND_MEM_WORKSPACE >
-    # nearest mind-mem.json upward > cwd).
+    # The shared resolver, as in _recall_core.main (--workspace > $MIND_MEM_WORKSPACE > nearest mind-mem.json upward > cwd).
     from ._recall_workspace import resolve_workspace
+    from .search_exits import current_rows
 
     workspace = resolve_workspace(args.workspace)
+    with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        # Load config
+        config_path = os.path.join(workspace, "mind-mem.json")
+        config = {}
+        if os.path.isfile(config_path):
+            try:
+                config = json.loads(read_text(config_path)).get("recall", {})
+            except (OSError, json.JSONDecodeError) as e:
+                print(f"recall_vector: config load error: {e}", file=sys.stderr)
+                sys.exit(1)
 
-    # Load config
-    config_path = os.path.join(workspace, "mind-mem.json")
-    config = {}
-    if os.path.isfile(config_path):
+        # Initialize backend
         try:
-            with open(config_path, encoding="utf-8") as f:
-                full_config = json.load(f)
-                config = full_config.get("recall", {})
-        except (OSError, json.JSONDecodeError) as e:
-            print(f"recall_vector: config load error: {e}", file=sys.stderr)
+            backend = VectorBackend(config)
+        except ImportError as e:
+            print(f"recall_vector: {e}", file=sys.stderr)
             sys.exit(1)
 
-    # Initialize backend
-    try:
-        backend = VectorBackend(config)
-    except ImportError as e:
-        print(f"recall_vector: {e}", file=sys.stderr)
-        sys.exit(1)
+        # Index mode
+        if args.index:
+            try:
+                backend.index(workspace)
+                print(f"Index built successfully at {backend._get_index_path(workspace)}")
+            except Exception as e:
+                print(f"recall_vector: indexing failed: {e}", file=sys.stderr)
+                sys.exit(1)
+            return
 
-    # Index mode
-    if args.index:
+        # Search mode
+        if not args.query:
+            print("recall_vector: --query required for search mode", file=sys.stderr)
+            sys.exit(1)
+
         try:
-            backend.index(workspace)
-            print(f"Index built successfully at {backend._get_index_path(workspace)}")
+            results = current_rows(backend.search(workspace, args.query, args.limit, args.active_only), workspace)
         except Exception as e:
-            print(f"recall_vector: indexing failed: {e}", file=sys.stderr)
+            print(f"recall_vector: search failed: {e}", file=sys.stderr)
             sys.exit(1)
-        return
 
-    # Search mode
-    if not args.query:
-        print("recall_vector: --query required for search mode", file=sys.stderr)
-        sys.exit(1)
-
-    try:
-        results = backend.search(workspace, args.query, args.limit, args.active_only)
-    except Exception as e:
-        print(f"recall_vector: search failed: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    if args.json:
-        print(json.dumps(results, indent=2))
-    else:
-        if not results:
-            # Distinguish an empty/missing store from a genuine 0-of-N miss
-            # (mirrors _recall_core.main).
-            from ._recall_workspace import empty_workspace_warning, probe_block_count
-
-            health = probe_block_count(workspace)
-            if health.probe_error is not None:
-                print(
-                    f"recall_vector: note — could not verify workspace block count ({health.probe_error})",
-                    file=sys.stderr,
-                )
-            elif health.is_empty_or_unbuilt:
-                print(empty_workspace_warning(health), file=sys.stderr)
-            print("No results found.")
+        if args.json:
+            print(json.dumps(results, indent=2))
         else:
-            for r in results:
-                print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}) — {r['excerpt'][:80]}")
-                print(f"        {r['file']}:{r['line']}")
+            if not results:
+                # Distinguish an empty/missing store from a genuine 0-of-N miss
+                # (mirrors _recall_core.main).
+                from ._recall_workspace import empty_workspace_warning, probe_block_count
+
+                health = probe_block_count(workspace)
+                if health.probe_error is not None:
+                    print(
+                        f"recall_vector: note — could not verify workspace block count ({health.probe_error})",
+                        file=sys.stderr,
+                    )
+                elif health.is_empty_or_unbuilt:
+                    print(empty_workspace_warning(health), file=sys.stderr)
+                print("No results found.")
+            else:
+                for r in results:
+                    print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}) — {r['excerpt'][:80]}")
+                    print(f"        {r['file']}:{r['line']}")
 
 
 if __name__ == "__main__":

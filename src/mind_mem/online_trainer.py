@@ -53,6 +53,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
+from .file_share import read_text, replace_file
 from .model_gate import (
     EVENT_REVERTED,
     MIN_IMPROVEMENT_DEFAULT,
@@ -69,6 +70,7 @@ from .model_gate import (
     rollback_weights,
     set_active_weights,
 )
+from .storage.corpus_files import cli_door
 
 _DEFAULT_BUFFER_CAP: int = 100_000
 
@@ -89,8 +91,7 @@ CURSOR_FILENAME = "harvest_cursor.json"
 DEFAULT_HARVEST_LIMIT: int = 2_000
 
 
-# ---------------------------------------------------------------------------
-# Signal harvest
+# --------------------------------------------------------------------------- Signal harvest
 # ---------------------------------------------------------------------------
 
 
@@ -254,8 +255,7 @@ def read_cursor(workspace: str) -> dict[str, Any]:
     if not os.path.isfile(path):
         return default
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(read_text(path))
     except (OSError, ValueError, UnicodeDecodeError):
         return default
     if not isinstance(data, dict):
@@ -283,7 +283,7 @@ def _write_cursor(workspace: str, cursor: Mapping[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(dict(cursor), fh, indent=2, sort_keys=True)
             fh.write("\n")
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)
@@ -629,11 +629,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="mind-mem online-training signal harvest")
     parser.add_argument("workspace", help="path to the mind-mem workspace")
     parser.add_argument("--limit", type=int, default=DEFAULT_HARVEST_LIMIT)
-    args = parser.parse_args(argv)
-
-    report = run_harvest_job(args.workspace, limit=args.limit)
-    print(json.dumps(report, indent=2, sort_keys=True))  # noqa: T201 — CLI entry point
-    return 0 if report.get("enabled") else 1
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        report = run_harvest_job(args.workspace, limit=args.limit)
+        print(json.dumps(report, indent=2, sort_keys=True))  # noqa: T201 — CLI entry point
+        return 0 if report.get("enabled") else 1
 
 
 __all__ = [

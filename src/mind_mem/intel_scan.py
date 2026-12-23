@@ -21,19 +21,20 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 
-# Import block parser from same directory
-from .block_create import verify_text_block
-from .block_parser import parse_file
+from .admissibility import admit_workspace_blocks
+from .block_create import BlockStoreError, verify_text_block
+from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
+from .file_share import open_text, read_text, replace_file
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
+from .path_redact import public_cause
 from .proposal_sink import stage_proposal_block
+from .storage.corpus_files import start_reader
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
-# ═══════════════════════════════════════════════
-# Configuration
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Configuration ═══════════════════════════════════════════════
 
 VALID_DOMAINS = {
     "integrity",
@@ -103,22 +104,15 @@ class IntelReport:
 #: Where intel_scan's DERIVED artefacts live: a report ABOUT the corpus,
 #: never a file the corpus is read out of.
 #:
-#: ``IMPACT.md`` and ``BRIEFINGS.md`` used to be written into
-#: ``intelligence/``, which is a :data:`corpus_registry.CORPUS_DIRS`
-#: directory — and ``MarkdownBlockStore._discover_files`` lists **every**
-#: ``.md`` in one, whatever it is called. So these two regenerated reports
-#: sat inside the store's read set: measured on a fresh workspace,
-#: ``write_impact`` emits ``[I-YYYYMMDD-###]`` headers that the store
-#: parses, ``get_by_id('I-20260902-001')`` RESOLVES and the block is in
-#: ``get_all`` — with the evidence chain at +0 and the hash chain at +0.
-#: An ungoverned mint one ``Status:`` field away from being servable, and
-#: ``export_memory`` / ``GET /memories`` / the delete doors saw it.
+#: ``IMPACT.md`` and ``BRIEFINGS.md`` used to be written into ``intelligence/``,
+#: a :data:`corpus_registry.CORPUS_DIRS` directory, where the store lists
+#: **every** ``.md``: ``write_impact`` headers such as ``[I-20260902-001]``
+#: resolved through ``get_by_id`` and ``get_all`` with no chain record, an
+#: ungoverned mint that ``export_memory`` / ``GET /memories`` / the delete doors saw.
 #:
-#: Moving them out is the fix by construction rather than by convention:
-#: the walk cannot reach ``maintenance/`` at all, so no future report
-#: written here can re-enter the corpus by accident, and
-#: ``tests/test_governed_write_paths.py`` can assert
-#: ``PENDING_CORPUS_DIR_WRITERS`` empty instead of pinning these two.
+#: Moving them out is the fix by construction: the walk cannot reach
+#: ``maintenance/``, so no report written here re-enters the corpus, and
+#: ``tests/test_governed_write_paths.py`` asserts ``PENDING_CORPUS_DIR_WRITERS`` empty.
 #: ``maintenance/`` is also outside :data:`corpus_registry.BACKUP_DIRS`
 #: and :data:`corpus_registry.SNAPSHOT_DIRS`, which is right for an
 #: artefact every scan regenerates from the corpus.
@@ -156,6 +150,7 @@ def read_derived(ws, filename):
     a scan has written it the legacy file stops being consulted and can be
     deleted by hand without changing any result.
     """
+    start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for path in (derived_path(ws, filename), legacy_derived_path(ws, filename)):
         try:
             with open(path, "r", encoding="utf-8") as handle:
@@ -181,7 +176,11 @@ def _impact_read_path(ws):
 
 
 def load_all(ws):
-    """Load all parseable files."""
+    """Load the admitted blocks of all files through the workspace store, which starts first: a failed start raises BlockStoreError."""
+    from .storage import corpus_store
+    from .storage.corpus_files import reader_of
+
+    read = reader_of(corpus_store(ws))
     data = {}
     files = {
         "decisions": f"{ws}/decisions/DECISIONS.md",
@@ -192,15 +191,15 @@ def load_all(ws):
         "incidents": f"{ws}/entities/incidents.md",
         "contradictions": f"{ws}/intelligence/CONTRADICTIONS.md",
         "drift": f"{ws}/intelligence/DRIFT.md",
-        # DERIVED, so it is read from ``maintenance/derived/`` and falls
-        # back to the pre-5.0.2 in-corpus copy. See :data:`DERIVED_DIR`.
+        # DERIVED, so it is read from ``maintenance/derived/`` and falls back to the pre-5.0.2 in-corpus copy. See :data:`DERIVED_DIR`.
         "impact": _impact_read_path(ws),
     }
     for key, path in files.items():
         if os.path.exists(path):
             try:
-                data[key] = parse_file(path)
-            except (OSError, UnicodeDecodeError, ValueError) as e:
+                rows = [{**b, "_source_file": os.path.relpath(path, ws)} for b in read(path)]
+                data[key] = admit_workspace_blocks(rows, workspace=ws)  # the shared filter: a withheld block is not mined
+            except (OSError, UnicodeDecodeError, ValueError) as e:  # not a store refusal, which is not a ValueError
                 data[key] = []
                 print(f"WARNING: Failed to parse {path}: {e}", file=sys.stderr)
         else:
@@ -214,7 +213,7 @@ def load_intel_state(ws):
     defaults = {"governance_mode": "detect_only", "counters": {}}
     if os.path.exists(path):
         try:
-            with open(path, encoding="utf-8") as f:
+            with open_text(path) as f:
                 data = json.load(f)
             if not isinstance(data, dict):
                 print("[WARN] intel-state.json is not a dict, using defaults", file=sys.stderr)
@@ -227,17 +226,14 @@ def load_intel_state(ws):
 
 
 def save_intel_state(ws, state):
-    """Save intel-state.json atomically (write to temp, then rename).
-
-    Uses file locking to prevent concurrent scanner writes.
-    """
+    """Save intel-state.json atomically (write to temp, then rename), under a file lock: one scanner writes at a time."""
     path = f"{ws}/memory/intel-state.json"
     tmp_path = path + ".tmp"
     with FileLock(path):
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2, default=str)
             f.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
 
 
 # ═══════════════════════════════════════════════
@@ -870,11 +866,9 @@ def generate_briefing(data, contradictions, drift_signals, impacts, ws, report):
 
     briefing_text = "\n".join(briefing_lines)
 
-    # Append to maintenance/derived/BRIEFINGS.md — outside every corpus
-    # directory, so a weekly report can never be read back as memory. See
-    # :data:`DERIVED_DIR`. ``read_derived`` carries an existing workspace's
-    # briefing history over from the legacy in-corpus copy, so the
-    # already-generated check below still fires after the move.
+    # Append to maintenance/derived/BRIEFINGS.md — outside every corpus directory, so a weekly report can never be
+    # read back as memory. See :data:`DERIVED_DIR`. ``read_derived`` carries an existing workspace's briefing history
+    # over from the legacy in-corpus copy, so the already-generated check below still fires after the move.
     existing = read_derived(ws, "BRIEFINGS.md") or "# Intelligence Briefings\n\n"
 
     # Check if this week's briefing already exists
@@ -948,18 +942,15 @@ def _recorded_findings(ws, prefix, path):
 def _write_findings(ws, store, blocks, *, action, label, target_file, report, summary):
     """Land detector findings through the store under ONE batch admission.
 
-    The single governed writer for both detectors, and the reason GAP-1 is
-    closed by construction rather than by convention: neither
-    ``write_contradictions`` nor ``write_drift`` can reach a corpus file
-    any more, because neither one opens it. The scope is
+    The single governed writer for both detectors, and the reason GAP-1 is closed by construction rather
+    than by convention: neither ``write_contradictions`` nor ``write_drift`` can reach a corpus file any
+    more, because neither one opens it. Each finding names the blocks it was derived from. The scope is
     ``IngestTier.DETECTOR_FINDING``, which is confined by
-    :data:`~mind_mem.enums.TIER_ID_PREFIXES` to ``C-``/``DREF-`` ids and to
-    the one status those findings carry, so this receipt buys nothing else:
-    it cannot land a decision, and it cannot mint ``active``.
+    :data:`~mind_mem.enums.TIER_ID_PREFIXES` to ``C-``/``DREF-`` ids and to the one status those findings
+    carry, so this receipt buys nothing else: it cannot land a decision, and it cannot mint ``active``.
 
-    One chain entry per run rather than one per finding, exactly as the
-    bulk importer does: the entry names the id set, and ``write_block``
-    refuses any id it did not name.
+    One chain entry per run rather than one per finding, exactly as the bulk importer does: the entry
+    names the id set, and ``write_block`` refuses any id it did not name.
     """
     from .block_create import land_batch
     from .governance_gate import get_gate
@@ -1013,6 +1004,7 @@ def write_contradictions(contradictions, ws, report):
                 "Type": "decision_vs_decision",
                 "Statement": c["reason"],
                 "Objects": [c["sig1"]["decision"], c["sig2"]["decision"]],
+                **derived_from_field((c["sig1"]["decision"], c["sig2"]["decision"])),
                 "Evidence": [
                     f"{c['sig1']['sig']['id']}: {c['sig1']['sig'].get('domain')}/{c['sig1']['sig'].get('modality')}",
                     f"{c['sig2']['sig']['id']}: {c['sig2']['sig'].get('domain')}/{c['sig2']['sig'].get('modality')}",
@@ -1052,7 +1044,7 @@ def _run_semantic_drift_detector(ws, data, report):
         if signals:
             report.info_msg(f"DriftDetector: {len(signals)} semantic drift signal(s) stored")
     except Exception as exc:  # pragma: no cover — best-effort
-        report.info_msg(f"DriftDetector skipped: {exc}")
+        report.info_msg(f"DriftDetector skipped: {public_cause(exc)}")
 
 
 def write_drift(drift_signals, ws, report):
@@ -1081,6 +1073,7 @@ def write_drift(drift_signals, ws, report):
                 "Summary": signal["summary"],
                 "Metrics": ["see snapshot"],
                 "Evidence": list(signal.get("evidence", [])[:10]),
+                **derived_from_field(item for item in signal.get("evidence", []) if isinstance(item, str)),
                 "ProposedAction": "manual_review",
                 "Status": _finding_status(),
                 "Sources": ["maintenance/intel-report.txt"],
@@ -1154,8 +1147,7 @@ def _load_config(ws):
     """Load mind-mem.json config."""
     path = os.path.join(ws, "mind-mem.json")
     if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
+        return json.loads(read_text(path))
     return {}
 
 
@@ -1189,7 +1181,7 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
 def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     report.section("7. PROPOSAL GENERATION")
-
+    read_back = start_reader(ws)  # one start for the read-after-writes below
     config = _load_config(ws)
     budget = config.get("proposal_budget", {})
     per_run = budget.get("per_run", 3)
@@ -1368,7 +1360,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
             if new_blocks:
                 for block in new_blocks:  # one sink write per P- id, then its read-after-write, under the lock
-                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block))
+                    verify_text_block(proposed_path, stage_proposal_block(proposed_path, block), read=read_back)
                 new_blocks_total += len(new_blocks)
 
         # Update daily counter
@@ -1409,8 +1401,10 @@ def main():
     mode = intel_state.get("governance_mode", "detect_only")
     report.lines.append(f"Mode: {mode}")
 
-    # Load all data
-    data = load_all(ws)
+    try:  # the store starts before the first corpus read: a failed encrypted start exits non-zero and writes nothing
+        data = load_all(ws)
+    except BlockStoreError as exc:
+        sys.exit(f"ERROR: {exc} (cause: {getattr(exc, 'cause', 'start_failed')}; workspace: {ws})")
 
     if args.snapshot_only:
         generate_snapshot(data, ws, report)

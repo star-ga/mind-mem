@@ -36,8 +36,12 @@ from __future__ import annotations
 import statistics
 
 import pytest
+from _network_guard import model_missing
 
-pytest.importorskip("sentence_transformers", reason="vector probe needs an embedder")
+try:
+    import sentence_transformers  # noqa: F401
+except ImportError:
+    model_missing("vector probe needs an embedder")
 
 from mind_mem.recall_vector import VectorBackend  # noqa: E402
 
@@ -85,7 +89,7 @@ def backend():
         b = VectorBackend({"model": "all-MiniLM-L6-v2"})
         b.embed(["warmup"])
     except Exception as exc:  # noqa: BLE001 - no cached model / no network
-        pytest.skip(f"embedding model unavailable: {exc}")
+        model_missing(f"embedding model unavailable: {exc}")
     return b
 
 

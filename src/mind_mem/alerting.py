@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .alert_urls import AlertUrlError, assert_destination_allowed, validate_alert_url
+from .file_share import read_text
 from .observability import get_logger, metrics
 
 _log = get_logger("alerting")
@@ -288,8 +289,7 @@ def _load_alerts_config(workspace: str) -> dict:
     if not os.path.isfile(path):
         return {}
     try:
-        with open(path, "r", encoding="utf-8") as fh:
-            return (json.load(fh) or {}).get("alerts", {}) or {}
+        return (json.loads(read_text(path)) or {}).get("alerts", {}) or {}
     except (OSError, json.JSONDecodeError):
         return {}
 

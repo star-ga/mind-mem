@@ -222,10 +222,10 @@ jobs:
       #     recorded a pass for this sha; this step proves the suite still
       #     passes for the tree being packaged, so the two are independent
       #     failures rather than one shared assumption. Selector copied verbatim
-      #     from the ci.yml non-coverage row (the cov-fail-under gate stays in
-      #     CI, where it runs once).
+      #     from the ci.yml non-coverage row (the cov-fail-under gate stays in CI, where it runs once).
       - name: "Gate (e) — install the test extra"
         run: pip install -e ".[test]"
+      - uses: ./.github/actions/test-model
 
       - name: "Gate (e) — unit tests (same selector as ci.yml)"
         env:

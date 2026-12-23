@@ -24,22 +24,22 @@
   <img src="https://img.shields.io/badge/core_deps-zero-brightgreen?style=flat-square" alt="Zero Core Dependencies">
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/release.yml?style=flat-square&label=Release" alt="Release"></a>
-  <img src="https://img.shields.io/badge/test_functions-14%2C464-brightgreen?style=flat-square" alt="Test functions: 14,464">
+  <img src="https://img.shields.io/badge/test_functions-15%2C586-brightgreen?style=flat-square" alt="Test functions: 15,586">
   <img src="https://img.shields.io/badge/MCP_tools-108-blue?style=flat-square" alt="MCP Tools: 108">
   <img src="https://img.shields.io/badge/clients-69-blueviolet?style=flat-square" alt="AI Clients: 69">
   <img src="https://img.shields.io/badge/backends-markdown_%7C_postgres_%7C_encrypted-teal?style=flat-square" alt="Storage: Markdown + Postgres + Encrypted">
-  <img src="https://img.shields.io/badge/audit-cross--model_%2B_SAST_%2B_SoW-darkgreen?style=flat-square" alt="Cross-model consensus audit + SAST (CodeQL/bandit/trivy) + external-audit SoW published">
+  <img src="https://img.shields.io/badge/audit-SAST_%2B_SoW-darkgreen?style=flat-square" alt="SAST (CodeQL/bandit/trivy) + external-audit SoW published">
 </p>
 
 <p align="center"><sub>
-  <strong>Current release:</strong> <code>v5.0.4</code> (candidate; publication pending) &mdash; corrects lifecycle ranking, graph admission and release gates, and adds source-only training preparation &mdash;
+  <strong>Current source version:</strong> <code>v5.0.4</code> &mdash; corrects lifecycle ranking, graph admission and release gates, and adds source-only training preparation &mdash;
   <a href="CHANGELOG.md">see CHANGELOG</a>
   (single source of truth; per-version detail tables below may lag the changelog)
 </sub></p>
 
 ---
 
-MIND-Mem is a deterministic AI memory system: recall is defined by the **query, admitted corpus, configuration, scoring instant, and execution providers**. With those inputs held constant, its canonical audit/evidence encoding is byte-identical across replay; ranking scores themselves remain standard floating-point. The Q16.16 fixed-point audit chain is embedded in every applied decision.
+MIND-Mem is a deterministic SI memory system: recall is defined by the **query, admitted corpus, configuration, scoring instant, and execution providers**. With those inputs held constant, its canonical audit/evidence encoding is byte-identical across replay; ranking scores themselves remain standard floating-point. The Q16.16 fixed-point audit chain is embedded in every applied decision.
 
 `scoring_instant` is a UTC date and is the honest part of that claim: recency ranking is load-bearing for a coding agent, so it is not deleted, it is *named*. Omit it and it resolves to today in UTC — the one clock read on the whole path, taken once at the boundary, never inside the scoring loop. Its resolved value is bound into the recall attestation, so any attested run replays exactly by passing that date back.
 
@@ -49,7 +49,7 @@ Most memory layers ship tools. That is table-stakes. MIND-Mem ships a substrate:
 
 > **If your agent runs for weeks, it will drift. MIND-Mem prevents silent drift.**
 >
-> MIND-Mem powers the Memory Plane of the [MIND Cognitive Kernel](https://mindlang.dev/docs/cognitive-kernel) — the deterministic AI runtime architecture.
+> MIND-Mem powers the Memory Plane of the [MIND Cognitive Kernel](https://mindlang.dev/docs/cognitive-kernel) — the deterministic SI runtime architecture.
 
 ### 30-Second Demo
 
@@ -68,7 +68,7 @@ Output:
         decisions/DECISIONS.md:20
 ```
 
-<sub>Current release: **v5.0.4** (candidate; publication pending) — corrects lifecycle ranking and graph admission, strengthens release validation, and adds source-only training preparation. See [CHANGELOG.md](CHANGELOG.md) for candidate changes and published release history.</sub>
+<sub>Current source version: **v5.0.4** — corrects lifecycle ranking and graph admission, strengthens release validation, and adds source-only training preparation. See [CHANGELOG.md](CHANGELOG.md) for the changes of each version and [PyPI](https://pypi.org/project/mind-mem/#history) for the published versions.</sub>
 
 ### Substrate Properties
 
@@ -253,8 +253,8 @@ Scans Claude Code transcript files for user corrections, convention discoveries,
 ### MCP Server (108 tools, 8 resources)
 Full [Model Context Protocol](https://modelcontextprotocol.io/) server with 108 distinct tools and 8 read-only resources (6 static + 2 templated). Works with Claude Code, Claude Desktop, Cursor, Windsurf, and any MCP-compatible client. HTTP and stdio transports; HTTP requires bearer-token auth (fail-closed) — see [Token Auth (HTTP)](#token-auth-http). v3.8.11 added `mic_convert_tool` / `mic_inspect_tool` (MIC/MAP wire format); v3.9.0 added `compile_truth_walkthrough`, `recall_with_persona`, `pipeline_status`, and `reindex_dirty`; v3.11.0 added `validate_block`, `block_lineage`, and `add_block_edge` (deterministic quality gates + typed lineage edges).
 
-### Structural Validation + 14,464 Test Functions
-`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 14,464 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
+### Structural Validation + 15,586 Test Functions
+`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 15,586 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
 
 ### Audit Trail
 Every applied proposal logged with timestamp, receipt, and DIFF. Full traceability from signal → proposal → decision.
@@ -513,7 +513,7 @@ Same pipeline as Mem0 and Letta evaluations: retrieve context, generate answer w
 
 > **Canonical flagship number:** the full 10-conversation (1986-question) BM25
 > run directly below (Overall Acc>=50 **73.8%**, Mean **70.5**) — see
-> [`docs/benchmarks.md`](docs/benchmarks.md#locomo-benchmark--canonical-number)
+> [`docs/benchmarks.md`](docs/benchmarks.md#historical-locomo-benchmark)
 > for scope, evidence, and reproduction. All other LoCoMo tables on this page
 > are smaller historical subsamples, kept for their per-category detail — do
 > not treat any of them as the headline number.
@@ -561,7 +561,7 @@ Same pipeline as Mem0 and Letta evaluations: retrieve context, generate answer w
 
 Full 10-conversation (1986-question) LoCoMo, Acc>=50 — apples-to-apples scope
 and metric. Canonical MIND-Mem table + evidence:
-[`docs/benchmarks.md`](docs/benchmarks.md#locomo-benchmark--canonical-number).
+[`docs/benchmarks.md`](docs/benchmarks.md#historical-locomo-benchmark).
 On this metric **MIND-Mem is not the top score** — Memobase and Letta report
 slightly higher, both on cloud infrastructure with embedding + vector-DB
 dependencies. MIND-Mem's differentiator is not "wins every cell"; it's being
@@ -1081,7 +1081,7 @@ your-workspace/
 | Hybrid retrieval | BM25F + vector + RRF | Semantic + BM25 + entity, additive<sup>h</sup> | Vector<sup>i</sup> | Graph + BM25 + vector, RRF / cross-encoder | FTS5 only | FTS5 + vector, score fusion | Vector, optional rerank; BM25 / sparse only with hosted VikingDB |
 | Governance (propose/review/apply) | Yes | No | No | No | No | No | No |
 | Contradiction detection | Yes | Platform only<sup>j</sup> | LLM prompt only | Yes<sup>k</sup> | Agent-judged | No | LLM, at merge |
-| Test functions | 14,464 test functions | - | - | - | - | - | - |
+| Test functions | 15,586 test functions | - | - | - | - | - | - |
 | LoCoMo benchmark (full 10-conv, Acc>=50)¹ | 73.8% | 66.9%² | 74.0% | - | - | - | -³ |
 | MCP tools | 108 distinct<sup>l</sup> | Hosted<sup>m</sup> | Client only | 13 | 23 | 27 | 24 |
 | Core dependencies | 0 | Many | Many | Many | 0<sup>n</sup> | Many | Many |
@@ -1089,7 +1089,7 @@ your-workspace/
 <sub><sup>a</sup> Mem0, Local-only: OSS can run locally; defaults to a cloud LLM<br><sup>b</sup> Letta, Local-only: heavy runtime<br><sup>c</sup> Zep/Graphiti, Local-only: graph DB + LLM<br><sup>d</sup> Engram, Local-only: cloud optional<br><sup>e</sup> Basic Memory, Local-only: cloud optional<br><sup>f</sup> Mem0, Zero infrastructure: library mode; needs LLM + embedder<br><sup>g</sup> Engram, Zero infrastructure: single Go binary<br><sup>h</sup> Mem0, Hybrid retrieval: no RRF<br><sup>i</sup> Letta, Hybrid retrieval: BM25 + RRF only with Turbopuffer<br><sup>j</sup> Mem0, Contradiction detection: Dream<br><sup>k</sup> Zep/Graphiti, Contradiction detection: LLM-based<br><sup>l</sup> MIND-Mem, MCP tools: `mcp.tool` registrations; `recall` dispatcher shadows base `recall`<br><sup>m</sup> Mem0, MCP tools: Platform<br><sup>n</sup> Engram, Core dependencies: single binary</sub>
 
 ¹ Canonical MIND-Mem LoCoMo number — see
-[`docs/benchmarks.md`](docs/benchmarks.md#locomo-benchmark--canonical-number)
+[`docs/benchmarks.md`](docs/benchmarks.md#historical-locomo-benchmark)
 for scope/evidence. On this apples-to-apples metric MIND-Mem is not the top
 score of every system evaluated (see the Competitive Landscape table above);
 its differentiator is being the only local-only, zero-dependency, governed
@@ -1124,7 +1124,7 @@ Competitive Landscape table.
 | [**Memvid**](https://github.com/memvid/memvid) | Single portable `.mv2` file holding data, embeddings and index; BM25 (Tantivy) + HNSW vector search; WAL and time index (Apache-2.0) | Binary capsule format; no propose/review/apply pipeline |
 | [**SimpleMem**](https://github.com/aiming-lab/SimpleMem) | LLM-compressed memory units that cut recall tokens; text and multimodal; MCP server (MIT) | Needs an LLM API for writes; no propose/review/apply pipeline |
 | [**Engrava**](https://github.com/sovantica/engrava) | In-process memory database over one SQLite file: thought graph, hybrid search, bi-temporal valid-time, tamper-evident journal (MIT) | Very new project; no propose/review/apply pipeline |
-| **MIND-Mem** | Integrity + governance + zero core deps + hybrid search + MIND kernels + 108 MCP tools (incl. MIC/MAP, walkthrough, persona, pipeline-hash) + cross-model consensus audits (published for v3.11 and v3.12; see `audits/`) | Lexical recall by default (vector/CE optional) |
+| **MIND-Mem** | Integrity + governance + zero core deps + hybrid search + MIND kernels + 108 MCP tools (incl. MIC/MAP, walkthrough, persona, pipeline-hash) | Lexical recall by default (vector/CE optional) |
 
 ### Full Feature Matrix
 
@@ -1849,8 +1849,8 @@ a persistent connection, so a token rotation takes effect on the next request.
 | What we do NOT protect against | Why                                                            |
 | ------------------------------ | -------------------------------------------------------------- |
 | Malicious local user           | Single-user CLI tool — filesystem access = data access         |
-| Network attacks                | No network calls, no listening ports, no telemetry             |
-| Encrypted storage              | Files are plaintext Markdown — use disk encryption if needed   |
+| Network attacks                | No telemetry. The stdio server opens no port; the HTTP and gRPC servers listen only when you start them. A provider call or a model download comes only from a feature that uses one |
+| Encrypted storage              | Default files are plaintext Markdown — use disk encryption if needed. The opt-in `encrypted` backend seals no existing plaintext file: see its [known limits](docs/configuration.md#known-limits-of-the-encrypted-backend)   |
 
 ### No Network Calls
 

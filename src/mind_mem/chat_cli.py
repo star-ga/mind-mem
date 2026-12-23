@@ -22,6 +22,7 @@ from typing import Optional, Sequence
 from .chat_citations import CitationError
 from .chat_generators import GeneratorError, resolve_generator
 from .chat_memory import ChatAnswer, chat_with_memory
+from .storage.corpus_files import cli_door
 
 __all__ = ["build_parser", "main"]
 
@@ -103,7 +104,11 @@ def _render(result: ChatAnswer) -> str:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    with cli_door(args.workspace):  # a failed start of the store is the one ERROR: line and exit status 1
+        return _answer(args)
 
+
+def _answer(args: argparse.Namespace) -> int:
     try:
         generator = resolve_generator(args.generator)
         result = chat_with_memory(

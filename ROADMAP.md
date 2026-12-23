@@ -12,16 +12,15 @@
 
 ## Current source and publication
 
-**Source: v5.0.4 release candidate; publication pending.**
-The verified publication baseline is [v5.0.3](https://pypi.org/project/mind-mem/5.0.3/)
-(2026-09-14), checked on 2026-09-15 before this candidate was prepared. Its
-published tag and archives remain immutable. See `CHANGELOG.md` for the
-per-version record; the 5.0.4 section describes the pending release.
+**Source: v5.0.4.** The published versions are listed on
+[PyPI](https://pypi.org/project/mind-mem/#history). The version before it is
+[v5.0.3](https://pypi.org/project/mind-mem/5.0.3/) (2026-09-14). Published tags
+and archives remain immutable. See `CHANGELOG.md` for the per-version record.
 
-The current integration includes Qdrant collection import, admitted graph
+The 5.0.4 source includes Qdrant collection import, admitted graph
 context for chat, native top-k boundary checks, configuration-bound training
 spend approval, MCP product-version reporting and release-metadata controls.
-These additions are not part of the published 5.0.3 archives.
+These additions are not part of the 5.0.3 archives.
 
 > **5.0.0 / 5.0.1 — context for reading this roadmap.** 5.0.0 deleted 47
 > modules (14,711 LOC) plus 43 test files on the argument "nothing imports it".
@@ -2627,6 +2626,7 @@ default story is two laptops talking to each other.
 - [x] **Pluggable embedding backend with fallback** — local Ollama → API fallback chain ships in the embedding pipeline.
 - [x] **Audit headers (`X-MindMem-Request-Id`, `X-MindMem-Actor`, `X-MindMem-Purpose`)** — propagated end-to-end across REST, gRPC, the stdlib transport and outbound to peers. **SHIPPED — verified at HEAD 2026-09-07.** `src/mind_mem/audit_context.py`: the three headers at :73-75, `sanitize_header_value` (:86) strips CR/LF/NUL and length-bounds before anything echoes or persists, `supplied` records which headers the caller actually sent *before* a request id is minted. Propagated across REST, gRPC, the stdlib transport, and outbound to peers.
 - [x] **TLS 1.3 minimum + cert pinning** — an explicit `TLSv1_3` floor plus optional pinned-pubkey enforcement ship. **SHIPPED — verified at HEAD 2026-09-07.** `src/mind_mem/v4/tls_floor.py` (410 lines): `TLS_FLOOR = ssl.TLSVersion.TLSv1_3` (:68), `_apply_floor` assigns *and reads back*, raising `TlsFloorUnavailable` if the floor did not take; `client_context`/`server_context`, `spki_sha256`, `normalise_pins`, `verify_pinned_peer`, `pinned_https_handler`. Both halves of this line ship.
+- [x] **A failed encrypted-store start refuses and never opens the plain store** — when `MIND_MEM_ENCRYPTION_PASSPHRASE` is set or the `encrypted` backend is selected, and `EncryptedBlockStore` cannot start, each store factory raises `BlockStoreError` that names the cause, and no caller turns that error into a plain store; no plain read and no plain write of a corpus file happen. With no passphrase and no `encrypted` backend, the plain store opens as before. **Acceptance:** for each cause (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written, the `encrypted` backend with no passphrase), an injected start failure gives the refusal on every entry (MCP, REST, CLI, the apply engine and the rollback path) and reads and writes no corpus file; with no passphrase and no `encrypted` backend, the plain store opens and its tests pass unchanged. **Status:** Done in 5.0.4 (`tests/test_encrypted_start_refuses_doors.py`, `tests/test_encrypted_start_entry_sweep.py`, `tests/test_encrypted_start_refuses.py`).
 
 **Open capability gaps verified against source:**
 - [ ] **Discovery / WebFinger** — no `/.well-known/mind-mem` endpoint is shipped; capability and public-key discovery remain open.
@@ -5222,10 +5222,12 @@ Close this if hand-classification shows no stable separation, or if the
 distribution is so lopsided (e.g. >90% content) that a layer dimension buys
 nothing the existing signal does not already carry.
 
-## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, Proposed)
+## Computed abstention: making "no record found" a measurement, not a convention (2026-09-20, shipped in 5.0.4)
 
-**Status: PROPOSED — our-side mapping NOT audited. Do not implement
-before the audit box at the bottom is discharged.**
+**Status: shipped in 5.0.4, off by default** (`mind_mem.recall_abstention`,
+`mind_mem.abstention_store`, `mm abstention-eval`). The shipped thresholds are
+provisional. The text below is the entry as it was proposed; the audit box at the
+bottom holds the measurement.
 
 The convention for every caller that consumes this memory is: *recall first;
 if nothing comes back, say "no record found" — never guess.* That rule is enforced by
@@ -5248,22 +5250,26 @@ the ranked list.
 
 ### The change
 
-- [ ] **Derive an abstention statistic from the score distribution across recalled
+- [x] **Derive an abstention statistic from the score distribution across recalled
       blocks,** returned alongside results. Not a new score on each block — a single
       property of the *set*, describing how separated the top candidate is from the
       rest.
-- [ ] **Return abstention as a first-class field,** so "five blocks came back and none
+- [x] **Return abstention as a first-class field,** so "five blocks came back and none
       of them is a clear match" is distinguishable in the response from "five blocks
       came back and the first one is clearly right." Today both are a list of five.
-- [ ] **Three bands, not one threshold.** A common pattern — act / proceed with
+- [x] **Three bands, not one threshold.** A common pattern — act / proceed with
       caution / do not act — and the point that the boundary is not one
       number: the threshold for acting without confirmation should scale with what the
       caller intends to do with the answer. A recall feeding a governed write deserves
       a stricter band than one feeding a summary.
-- [ ] **Wire it to the existing calibration loop** rather than standing up a parallel
+- [x] **Wire it to the existing calibration loop** rather than standing up a parallel
       one. `outcome_attribution` already projects success and failure back into
       calibration; abstention is a prediction that loop can score, which makes it
       falsifiable rather than decorative.
+
+Tests, in the order of the rows: `tests/test_recall_abstention.py` (the statistic
+and the bands), `tests/test_abstention_doors.py` (the field on each door), and
+`tests/test_abstention_store.py` (the calibration loop).
 
 ### Relationship to work already on this roadmap
 
@@ -5287,11 +5293,12 @@ already have.
 ### AUDIT STATUS
 
 
-**Our side: NOT AUDITED.** No one has measured the score distributions recall actually
-produces, so we do not know whether they separate cleanly enough for a threshold to mean
-anything. That measurement is the first implementation step, not a formality — if top-1
-and top-2 scores are routinely within noise of each other, the statistic is not
-informative and this entry should be closed as declined.
+**Our side: measured on the shipped labelled fixture only.** On the FTS-indexed path the
+statistic separates the queries with an answer from the queries without one (AUC 0.92).
+On the unindexed full-scan fallback it does not (AUC 0.48). The fixture is no evidence
+about a real workspace: `mm abstention-eval --labelled FILE` measures one
+(`tests/test_abstention_separation.py`). If top-1 and top-2 scores of a workspace are
+within noise of each other, the statistic is not informative there.
 
 **Falsification condition.** Run recall over a labelled set where the right answer is
 known to be absent. If the derived statistic does not separate those queries from ones
@@ -5506,11 +5513,12 @@ form is not needed to test it
   flag off, recall output must be byte-identical to today, and the off path must add no
   parse or per-query work (the off path is silent and free). Same resolution pattern as
   `resolve_smart_chunking_config`.
-- [ ] **Scope chat citations to the retrieved set.** `chat_citations` already rejects a
+- [x] **Scope chat citations to the retrieved set** (by default;
+  `require_in_evidence=False` turns it off). `chat_citations` already rejects a
   citation that does not resolve to a real workspace block. Tighten the resolver
   `chat_with_memory` passes so a citation must also be a block *this answer retrieved*.
   An answer can then only cite what it was actually shown, by construction rather than
-  by a post-hoc corpus lookup.
+  by a post-hoc corpus lookup (`tests/test_chat_with_memory.py`).
 
 ### What is NOT taken
 
@@ -6598,8 +6606,8 @@ cover AWS keys, `gh[pousr]_` tokens, Slack, Google API keys, `sk-`/`pypi-` prefi
 private-key blocks and credit cards. They do not cover JWTs, `Authorization: Bearer` values,
 credentialed URLs or `github_pat_` tokens. The hook privacy filter (`_SECRET_PATTERNS` in
 `src/mind_mem/hook_installer.py`) misses the same shapes and applies its substitutions once,
-with no re-scan. The DSN redactors (`mm_cli._redact_dsn`, `federation_connect.redact_url`)
-cover two display paths only, not the write path.
+with no re-scan. The DSN redactor (`operator_text.redact_dsn`) covers the text shown to an operator
+and the log of the connection pool only, not the write path.
 
 ### What to build
 
@@ -6694,7 +6702,7 @@ The storage half of reversible context compaction, for agent sessions that have 
 - Each generation records source span ids and hash, summary bytes and hash, the model, prompt version and parameters, the budget decision that triggered it, order, and tenant, lane and session. Replay reads the recorded summary and never regenerates it.
 - Restore is a bounded read checked against the caller's current grant, after the same redaction a live tool result gets. A denied restore and a missing span return the same error. Each restore is logged with its grant and whether its output reached a model.
 - A generation never supersedes a canonical block. Promoting a summary into a block goes through propose -> review -> `approve_apply`.
-- Deleting or redacting a span tombstones every generation derived from it (`derived-from` edge). Restore, search and indexes never serve a tombstoned span.
+- Deleting or redacting a span tombstones every generation derived from it, by the rule block erases already follow: the same `derived_from` relation, the same closure walk (`mind_mem.derivation_closure`) and the same admission check. Restore, search and indexes never serve a tombstoned span.
 
 ### Measurement
 

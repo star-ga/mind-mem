@@ -74,10 +74,10 @@ all before 5.0.2 (``delete_block`` checked nothing in any of the five
 stores, so an ungated call removed the block and left no record):
 
 ``admit_delete``       one block, with a rationale.
-``admit_delete_batch`` a frozen id set removed as one decision — what
-                       ``POST /clear`` needs, so a corpus wipe is one
-                       authorisation and one removal record rather than
-                       N unlinked ones.
+``admit_delete_batch`` a frozen id set removed as one decision (``POST
+                       /clear``): one authorisation, one removal record.
+An erase-class delete also tombstones every block derived from its ids
+(:mod:`mind_mem.derivation_closure`), after its authorisation row.
 
 All five mint their chain entry inside ``_admit_lock``, preserving the
 evidence-then-chain ordering that lock exists to protect. A receipt
@@ -129,11 +129,16 @@ from .admission import (
     _open_admission,
 )
 from .audit_context import current_agent
+from .derivation_closure import ErasePlan, late_derivations, plan_delete, tombstone_closure
 from .enums import INITIAL_STATUS, IngestTier, mints_servable
+from .erase_door import EraseRequest
+from .erase_log import logged_text
 from .evidence_objects import EvidenceAction, EvidenceChain, EvidenceObject
+from .file_share import read_text
 from .hash_chain_v2 import HashChainV2, HashEntry
 from .merkle_tree import MerkleTree
 from .observability import get_logger
+from .path_redact import config_value
 from .spec_binding import SpecBindingManager, armed_on_record, record_arming
 
 __all__ = [
@@ -282,8 +287,7 @@ def read_governance_mode(config_path: str) -> str | None:
     so a caller may probe the mode on a path that must stay inert.
     """
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(config_path))
     except (OSError, ValueError):
         return None
     if not isinstance(config, dict):
@@ -644,10 +648,7 @@ class GovernanceGate:
             # Step 0 — a retired gate authorises nothing. Checked inside the
             # lock so it cannot race a concurrent close() into the middle of
             # the evidence-then-chain write below.
-            if self._closed:
-                raise GovernanceBypassError(
-                    f"GovernanceGate for {self._ws!r} was retired (its workspace is gone); refusing to admit {block_id!r}"
-                )
+            self._refuse_retired(block_id)
 
             # Step 1 — spec-hash check (only when a binding exists).
             spec_hash = self._check_spec_drift(block_id, action)
@@ -718,11 +719,9 @@ class GovernanceGate:
                 metadata=meta,
             )
 
-            # Step 3 — append to hash chain. If this fails after evidence
-            # was persisted, log the inconsistency loudly so operators can
-            # reconcile the two stores. A true two-phase commit is not
-            # possible across JSONL + SQLite; best-effort atomicity via the
-            # lock + ordered write is the strongest guarantee here.
+            # Step 3 — append to hash chain. If this fails after evidence was persisted, log the inconsistency loudly
+            # so operators can reconcile the two stores. A true two-phase commit is not possible across JSONL +
+            # SQLite; best-effort atomicity via the lock + ordered write is the strongest guarantee here.
             try:
                 entry = self._chain.append(block_id, action, content)
             except Exception:
@@ -829,15 +828,14 @@ class GovernanceGate:
             reason=reason,
             governance_mode=mode,
         )
-        # Record BEFORE responding, so the loudest response is not also the
-        # one that leaves the least evidence: an enforce-mode refusal used
-        # to raise and write nothing at all, leaving the tamper it caught
-        # in a log line and nowhere in the ledger.
+        # Record BEFORE responding, so the loudest response is not also the one that leaves the least evidence: an
+        # enforce-mode refusal used to raise and write nothing at all, leaving the tamper it caught in a log line and
+        # nowhere in the ledger.
         self._record_drift(reason, mode)
         if mode not in DETECT_ONLY_MODES:
             raise GovernanceBypassError(
                 f"GovernanceGate blocked write to '{block_id}': spec-hash drifted. {reason} "
-                f"governance_mode={mode!r}. Review the config change and re-attest it with "
+                f"governance_mode={config_value(mode)!r}. Review the config change and re-attest it with "
                 f"`mm bind --rebind` for this workspace; a workspace whose config is edited "
                 f"after `init` armed it stays blocked until someone says the edit was intended."
             )
@@ -1244,18 +1242,15 @@ class GovernanceGate:
         actor: str = "",
         target_file: str = "",
         metadata: Optional[dict] = None,
+        request: Optional[EraseRequest] = None,
     ) -> Iterator[AdmissionReceipt]:
         """Admit and authorise the deletion of exactly *block_id*.
 
-        The delete-side twin of :meth:`admit_block`, and the only way to
-        open a scope ``BlockStore.delete_block`` will accept. Until this
-        existed, ``delete_block`` had no admission check in any of the
-        five stores: an ungated call returned ``True``, the block was
-        gone, and neither chain held a record of it.
+        The delete-side twin of :meth:`admit_block`, and the only way to open a
+        scope ``BlockStore.delete_block`` will accept.
 
-        Two records, both under the ``DELETE`` verb, both reaching the
-        evidence chain as :attr:`EvidenceAction.ROLLBACK` (no new enum
-        member, so nothing an older reader cannot parse):
+        Two records under the ``DELETE`` verb, both reaching the evidence
+        chain as :attr:`EvidenceAction.ROLLBACK`:
 
         ``delete_phase="admitted"``
             written before the store is touched, naming who asked, what
@@ -1266,28 +1261,27 @@ class GovernanceGate:
             its payload hash. A delete of an id that was not there
             removes nothing and records no second row.
 
-        The second record exists because the first cannot carry what was
-        lost: the gate authorises before the store resolves the target,
-        so at admission time the content is still unknown. The store
-        reports it with
+        The store reports what was lost with
         :meth:`~mind_mem.admission.AdmissionReceipt.record_removal`.
 
         Args:
             block_id: The only id this scope may delete.
-            rationale: Why. Required and non-empty — an audit record that
-                cannot say why content was destroyed is most of the way
-                to no record. The doors impose their own stricter rules
-                (``POST /clear`` wants ≥16 characters); this is the floor.
+            rationale: Why. Required and non-empty. The doors impose their own
+                stricter rules (``POST /clear`` wants ≥16 characters).
             actor: Identity to attribute the deletion to. Falls back to
                 the authenticated REST agent, then ``"system"``.
+            request: The door's expectation, compared before the first row and the first tombstone.
 
         Raises:
-            GovernanceBypassError: Empty rationale, retired gate, drifted
-                spec binding.
+            GovernanceBypassError: Empty rationale, retired gate, drifted spec binding, closure over its ceiling.
+            StaleBlockError: The record no longer holds the digest *request* expects. Nothing was written.
         """
-        covers = frozenset({str(block_id)})
-        receipt = self._mint_delete(str(block_id), covers, BLOCK, rationale, actor, target_file, metadata)
-        yield from self._run_delete_scope(receipt, str(block_id), target_file)
+        self._refuse_unnamed_delete(str(block_id), rationale)  # before the plan: a bad call reads no corpus
+        plan = plan_delete(self._ws, (covers := frozenset({str(block_id)})), request and request.store)  # class, frozen closure
+        if request is not None:
+            request.admit(plan)
+        receipt = self._mint_delete(str(block_id), covers, BLOCK, rationale, actor, target_file, plan.stamp(metadata))
+        yield from self._run_delete_scope(receipt, str(block_id), target_file, plan)
 
     @contextmanager
     def admit_delete_batch(
@@ -1299,35 +1293,32 @@ class GovernanceGate:
         actor: str = "",
         target_file: str = "",
         metadata: Optional[dict] = None,
+        request: Optional[EraseRequest] = None,
     ) -> Iterator[AdmissionReceipt]:
         """Admit and authorise the deletion of a fixed set of block ids.
 
-        For the operation a per-block scope would misrepresent: ``POST
-        /clear`` wipes the corpus one ``delete_block`` call at a time, and
-        N separate receipts would leave N chain records with nothing
-        saying they were one decision. One scope, one authorisation
-        record, and one removal record carrying a Merkle root over every
-        ``(block_id, content_hash)`` actually removed.
+        ``POST /clear`` wipes the corpus one ``delete_block`` call at a time: one
+        scope, one authorisation record, and one removal record carrying a
+        Merkle root over every ``(block_id, content_hash)`` actually removed.
 
-        The id set is frozen when the scope opens, exactly as
-        :meth:`admit_batch` freezes it, so a clear cannot grow to cover a
-        block the chain entry never named — including one written *while*
-        the clear runs.
+        The id set is frozen when the scope opens, so a clear cannot
+        grow to cover a block written *while* it runs.
 
         Raises:
-            GovernanceBypassError: Empty rationale or an empty id set. An
-                empty set is refused rather than admitted as a no-op: a
-                receipt covering nothing authorises nothing, and minting
-                one would put a decision in the chain that never had a
-                subject.
+            GovernanceBypassError: Empty rationale, or an empty id set (a
+                receipt covering nothing authorises nothing).
         """
         covers = frozenset(str(bid) for bid in block_ids)
         if not covers:
             raise GovernanceBypassError(
                 f"refusing a delete batch {batch_id!r} that covers no block ids: a receipt covering nothing authorises nothing"
             )
-        receipt = self._mint_delete(str(batch_id), covers, BATCH, rationale, actor, target_file, metadata)
-        yield from self._run_delete_scope(receipt, str(batch_id), target_file)
+        self._refuse_unnamed_delete(str(batch_id), rationale)
+        plan = plan_delete(self._ws, covers, request and request.store)  # class, frozen closure, ceiling refusal
+        if request is not None:
+            request.admit(plan)
+        receipt = self._mint_delete(str(batch_id), covers, BATCH, rationale, actor, target_file, plan.stamp(metadata))
+        yield from self._run_delete_scope(receipt, str(batch_id), target_file, plan)
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -1488,42 +1479,40 @@ class GovernanceGate:
             metadata=metadata,
         )
 
-    def _run_delete_scope(self, receipt: AdmissionReceipt, subject_id: str, target_file: str) -> Iterator[AdmissionReceipt]:
-        """Publish *receipt*, then record whatever the store removed under it.
+    def _run_delete_scope(
+        self, receipt: AdmissionReceipt, subject_id: str, target_file: str, plan: ErasePlan
+    ) -> Iterator[AdmissionReceipt]:
+        """Tombstone the derived blocks of *plan*, publish *receipt*, then record what the store removed under it.
 
-        The removal record is written on the way out of **both** exits.
-        A scope that raised half-way through a clear still destroyed the
-        blocks it got to, and a chain that only records tidy deletions is
-        a chain that under-reports exactly the cases an auditor cares
-        about. On the error path the record attempt can never mask the
-        original exception; on the success path a failure to record
-        propagates, because a deletion nobody recorded is the failure
-        this whole scope exists to prevent.
-        """
+        The removal record and the late tombstone pass run on the way out of **both** exits, each one also when the other
+        fails: a scope that raised half-way through a clear still destroyed the blocks it got to. On the error path neither
+        masks the original exception; on the success path a failure of either propagates."""
+        tombstone_closure(self, plan, receipt.actor, target_file)  # after the authorisation row, before the source goes
         try:
             with _open_admission(receipt) as open_receipt:
                 yield open_receipt
         except BaseException:
+            removed = len(receipt.removals)
             try:
                 self._record_removals(receipt, subject_id, target_file, outcome="error")
-            except Exception:  # pragma: no cover - never mask the original failure
-                _log.error(
-                    "governance_gate.delete_record_failed_after_error",
-                    block_id=subject_id,
-                    removed=len(receipt.removals),
-                    actor=receipt.actor,
-                )
+            except Exception:  # never mask the original failure
+                _log.error("governance_gate.delete_record_failed_after_error", block_id=subject_id, removed=removed, actor=receipt.actor)
+            try:
+                tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)
+            except Exception as late:  # never mask the original failure
+                why = "governance_gate.late_tombstones_failed_after_error"
+                _log.error(why, block_id=subject_id, removed=removed, error=logged_text(late, self._ws))
             raise
-        self._record_removals(receipt, subject_id, target_file, outcome="ok")
+        try:
+            tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)  # a producer that raced the scope
+        finally:  # the source is gone either way
+            self._record_removals(receipt, subject_id, target_file, outcome="ok")
 
     def _record_removals(self, receipt: AdmissionReceipt, subject_id: str, target_file: str, *, outcome: str) -> None:
         """Write the one record naming what this delete scope destroyed.
 
-        Silent when the ledger is empty, which is the honest reading: a
-        delete of an id that was not in the store removed nothing, and a
-        "removed" record for it would claim content died that never
-        existed. The authorisation record is still there either way, so
-        the attempt is not lost.
+        Silent when the ledger is empty: a delete of an id that was not in
+        the store removed nothing. The authorisation record still names the attempt.
 
         The payload is the removed content itself for a single-block
         removal — so the record's ``payload_hash`` **is**
@@ -1557,6 +1546,22 @@ class GovernanceGate:
             },
         )
 
+    def _refuse_unnamed_delete(self, subject_id: str, rationale: str) -> None:
+        """Refuse a delete that a retired gate would authorise, or that gives no rationale."""
+        self._refuse_retired(subject_id)
+        if not rationale or not rationale.strip():
+            raise GovernanceBypassError(
+                f"refusing to admit a delete of {subject_id!r} with no rationale: the chain record "
+                "would say content was destroyed and not say why"
+            )
+
+    def _refuse_retired(self, subject_id: str) -> None:
+        """A retired gate authorises nothing."""
+        if self._closed:
+            raise GovernanceBypassError(
+                f"GovernanceGate for {self._ws!r} was retired (its workspace is gone); refusing to admit {subject_id!r}"
+            )
+
     def _mint_delete(
         self,
         subject_id: str,
@@ -1568,11 +1573,6 @@ class GovernanceGate:
         metadata: Optional[dict],
     ) -> AdmissionReceipt:
         """Mint the DELETE receipt for a scope over *covers*."""
-        if not rationale or not rationale.strip():
-            raise GovernanceBypassError(
-                f"refusing to admit a delete of {subject_id!r} with no rationale: the chain record "
-                "would say content was destroyed and not say why"
-            )
         content = _delete_preimage(subject_id, covers, rationale)
         meta = {
             **(metadata or {}),

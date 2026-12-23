@@ -44,7 +44,9 @@ import shutil
 import sys
 from typing import Literal
 
+from .file_share import read_text
 from .observability import get_logger
+from .path_redact import public_cause
 
 Category = Literal["tracked", "append-only"]
 
@@ -179,8 +181,7 @@ def flag_enabled(ws: str) -> bool:
     """
     config_path = os.path.join(ws, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(config_path))
     except (OSError, ValueError):
         data = None
     if isinstance(data, dict):
@@ -254,7 +255,7 @@ def migrate_for_apply(ws: str) -> None:
         # though — a silent skip here is indistinguishable from the flag
         # being off, and the operator would never learn their state files
         # are still outside the snapshot.
-        print(f"  WARNING: maintenance layout migration skipped: {exc}")
+        print(f"  WARNING: maintenance layout migration skipped: {public_cause(exc)}")
         _log.warning("maintenance_migrate_failed", workspace=ws, error=str(exc))
         return
     if counts and (counts["tracked"] or counts["append-only"]):
@@ -267,12 +268,15 @@ def main() -> int:
     if not os.path.isfile(os.path.join(ws, "mind-mem.json")):
         print(f"error: no mind-mem.json at {ws!r}", file=sys.stderr)
         return 1
-    counts = migrate_maintenance(ws, verbose=True)
-    print(
-        f"migrated: tracked={counts['tracked']} append-only={counts['append-only']}",
-        file=sys.stderr,
-    )
-    return 0
+    from .storage.corpus_files import cli_door
+
+    with cli_door(os.path.abspath(ws)):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        counts = migrate_maintenance(ws, verbose=True)
+        print(
+            f"migrated: tracked={counts['tracked']} append-only={counts['append-only']}",
+            file=sys.stderr,
+        )
+        return 0
 
 
 if __name__ == "__main__":

@@ -605,7 +605,7 @@ mm doctor [--rebuild-cache] [--migrate-recall-log]
 
 | Argument | Meaning |
 | --- | --- |
-| `--rebuild-cache` | Copy Postgres-only blocks into the SQLite recall cache. |
+| `--rebuild-cache` | Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no rebuild on Markdown). Exits 0 only when the rebuild completed and every check after it passes. |
 | `--migrate-recall-log` | Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log. |
 
 Example:
@@ -1497,11 +1497,11 @@ mm chain recover [<workspace>] [--store STORE] [--confirm] [--actor ACTOR] [--re
 
 | Argument | Meaning |
 | --- | --- |
-| `<workspace>` | Workspace path (default: current directory). |
+| `<workspace>` | Workspace (default: current directory, or that of --store). |
 | `--store` | Recover this JSONL file instead of <workspace>/memory/evidence_chain.jsonl. Rehearse on a copy first. |
 | `--confirm` | Actually seal and re-anchor. Without it nothing is archived, replaced or written. |
 | `--actor` | Identity recorded in the anchor record. |
-| `--reason` | Free text recorded in the anchor's metadata. |
+| `--reason` | Free text for the anchor's metadata; the v4.redaction policy screens it. |
 | `--expect-sha256` | Refuse unless the digest surveyed under the append lock matches this reviewed 64-hex SHA-256 pin. |
 | `--json` | Emit machine-readable JSON for the result. |
 

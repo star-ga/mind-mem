@@ -161,11 +161,11 @@ def probe_ref(
         raise ValueError("max_drift must be >= 0")
 
     if not is_git_repo(root, timeout=timeout):
-        return GitProbeResult(GIT_UNVERIFIABLE, detail=f"{root} is not a git work tree")
+        return GitProbeResult(GIT_UNVERIFIABLE, detail="the root is not a git work tree")
 
     code, sha = _run(root, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], timeout)
     if code != 0 or not sha:
-        return GitProbeResult(GIT_MISSING_REF, detail=f"ref '{ref}' does not resolve in {root}")
+        return GitProbeResult(GIT_MISSING_REF, detail=f"ref '{ref}' does not resolve in the root")
 
     head_code, head = _run(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], timeout)
     if head_code != 0 or not head:

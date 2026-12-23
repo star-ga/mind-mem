@@ -32,6 +32,7 @@ from mind_mem.mcp.infra.http_auth import (
     auth_is_configured,
     check_token_strength,
 )
+from mind_mem.mcp.infra.raised_errors import RaisedErrorText
 from mind_mem.mcp.infra.workspace import _workspace
 from mind_mem.mcp.tools import (
     agent as _tools_agent,
@@ -127,6 +128,7 @@ mcp = FastMCP(
         "Use recall to search memory. Use propose_update to suggest changes (never writes "
         "directly to source of truth). All proposals go through human review."
     ),
+    middleware=[RaisedErrorText()],
 )
 
 

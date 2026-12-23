@@ -44,6 +44,7 @@ from typing import Any, Iterator
 
 import pytest
 
+from mind_mem import block_cas
 from mind_mem.admission import UngatedDeleteError, current_admission
 from mind_mem.governance_gate import PHASE_ADMITTED, PHASE_REMOVED, evict_gate
 from mind_mem.http_transport import ANONYMOUS_ACTORS
@@ -249,24 +250,22 @@ def test_the_markdown_leg_runs_inside_an_open_delete_scope(workspace: str) -> No
     """
     _seed(workspace, SEED_ID, "the block whose splice must be covered")
     seen: dict[str, Any] = {}
-    original = memory_ops._delete_from_corpus
+    original = block_cas.delete_unchanged
 
-    def _spy(ws: str, block_id: str, filepath: str, receipt: Any) -> str:
+    def _spy(store: Any, expected: Any) -> Any:
         active = current_admission()
-        seen["receipt_is_ambient"] = active is receipt
         seen["operation"] = None if active is None else active.operation
         seen["covers"] = set() if active is None else set(active.covers)
-        return original(ws, block_id, filepath, receipt)
+        return original(store, expected)
 
     monkey = pytest.MonkeyPatch()
     try:
-        monkey.setattr(memory_ops, "_delete_from_corpus", _spy)
+        monkey.setattr(block_cas, "delete_unchanged", _spy)
         payload = _call(workspace, SEED_ID)
     finally:
         monkey.undo()
 
     assert payload["status"] == "deleted"
-    assert seen["receipt_is_ambient"] is True
     assert seen["operation"] == "delete"
     assert seen["covers"] == {SEED_ID}
 
@@ -546,7 +545,7 @@ class TestMutationTwin:
         authorisation for a death the chain never recorded — the mirror
         of the ``/clear`` receipt-for-a-death-that-never-happened defect.
         This twin proves the ``record_removal`` call in
-        ``_delete_from_corpus`` is what produces the second row.
+        the store's delete is what produces the second row.
         """
         _seed(workspace, SEED_ID, "the block whose removal goes unreported")
         assert _present(workspace, SEED_ID)

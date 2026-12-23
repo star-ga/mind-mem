@@ -43,6 +43,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStore, PrimaryCreateMixin, undo_landing_on_error
 from .block_store_postgres import PostgresBlockStore
 from .observability import get_logger, metrics
+from .schema_step import schema_step_is_off
 
 _log = get_logger("postgres_replica")
 
@@ -129,7 +130,7 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
         schema the primary created (it streams), so only the flags the DDL step
         would have set are taken over.
         """
-        if rep.store._schema_ready:
+        if rep.store._schema_ready or schema_step_is_off():
             return
         self._primary._ensure_schema()
         rep.store._has_vector = self._primary._has_vector

@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .path_redact import public_cause
+
 DANGEROUS_PICKLE_IMPORTS = {
     "os",
     "posix",
@@ -121,7 +123,7 @@ def check_remote_code_hooks(root: Path) -> CheckResult:
         try:
             data = json.loads(cfg.read_text(encoding="utf-8"))
         except Exception as exc:
-            hits.append(f"{cfg.name}: unreadable ({exc})")
+            hits.append(f"{cfg.name}: unreadable ({public_cause(exc)})")
             continue
         if not isinstance(data, dict):
             hits.append(f"{cfg.name}: not a JSON object ({type(data).__name__})")
@@ -269,14 +271,11 @@ def _scan_pickle_bytes(raw: bytes) -> set[str]:
             # *UNICODE strings. We've already flagged them above if they
             # matched DANGEROUS_PICKLE_IMPORTS.
             pass
-        # For all other opcodes, we only care about consuming the correct
-        # number of bytes. Since we don't need to interpret them, we fall
-        # through — the single-byte advance above handles most ops. This
-        # is intentionally conservative: we may skip some opcodes incorrectly
-        # and drift, but GLOBAL ops appear near the beginning of trainer-
-        # config pickles so early-stream fidelity is what matters.
-        # If drift produces garbage module names they won't match the
-        # DANGEROUS list by construction, so false positives are bounded.
+        # For all other opcodes, we only care about consuming the correct number of bytes. Since we don't need to
+        # interpret them, we fall through — the single-byte advance above handles most ops. This is intentionally
+        # conservative: we may skip some opcodes incorrectly and drift, but GLOBAL ops appear near the beginning of
+        # trainer-config pickles so early-stream fidelity is what matters. If drift produces garbage module names
+        # they won't match the DANGEROUS list by construction, so false positives are bounded.
     return bad
 
 
@@ -291,7 +290,7 @@ def check_pickle_safety(root: Path) -> CheckResult:
             raw = pkl.read_bytes()
             bad = _scan_pickle_bytes(raw)
         except Exception as exc:
-            flagged.append(f"{pkl.name}: failed to read ({exc})")
+            flagged.append(f"{pkl.name}: failed to read ({public_cause(exc)})")
             continue
         if bad:
             flagged.append(f"{pkl.name}: dangerous imports {sorted(bad)}")
@@ -345,7 +344,7 @@ def check_tokenizer_injection(root: Path) -> CheckResult:
         try:
             data = json.loads(tok_file.read_text(encoding="utf-8"))
         except Exception as exc:
-            hits.append(f"{tok_file.name}: unreadable ({exc})")
+            hits.append(f"{tok_file.name}: unreadable ({public_cause(exc)})")
             continue
         if not isinstance(data, dict):
             hits.append(f"{tok_file.name}: not a JSON object ({type(data).__name__})")
@@ -360,7 +359,7 @@ def check_tokenizer_injection(root: Path) -> CheckResult:
         try:
             data = json.loads(cfg_file.read_text(encoding="utf-8"))
         except Exception as exc:
-            hits.append(f"{cfg_file.name}: unreadable ({exc})")
+            hits.append(f"{cfg_file.name}: unreadable ({public_cause(exc)})")
             continue
         if not isinstance(data, dict):
             hits.append(f"{cfg_file.name}: not a JSON object ({type(data).__name__})")
@@ -407,7 +406,7 @@ def check_safetensors_header(root: Path) -> CheckResult:
                     if any(tok in key.lower() for tok in ("code", "script", "exec", "eval", "python")):
                         bad.append(f"{st.name}: suspicious metadata key {key}")
         except Exception as exc:
-            bad.append(f"{st.name}: header parse failed ({exc})")
+            bad.append(f"{st.name}: header parse failed ({public_cause(exc)})")
     return CheckResult(
         name="safetensors_header",
         passed=not bad,
@@ -428,9 +427,8 @@ def compute_manifest(root: Path) -> tuple[dict[str, str], int]:
             while chunk := f.read(1 << 20):
                 h.update(chunk)
                 total += len(chunk)
-        # POSIX keys, matching ``model_signing.compute_manifest_text``: a
-        # manifest is checked on a machine that is not the one that built
-        # it, so os-native separators would mismatch every nested path.
+        # POSIX keys, matching ``model_signing.compute_manifest_text``: a manifest is checked on a machine that is not
+        # the one that built it, so os-native separators would mismatch every nested path.
         manifest[p.relative_to(root).as_posix()] = h.hexdigest()
     return manifest, total
 

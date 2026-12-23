@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Final
 
+from .file_share import read_text, replace_file
 from .observability import get_logger
 
 # EMA smoothing factor — higher means slower adaptation (more history weight)
@@ -252,7 +253,7 @@ class LLMNoiseProfiler:
         tmp_path = path + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
 
     def load(self, path: str) -> None:
         """Load profiles from a JSON file, merging into current state.
@@ -265,8 +266,7 @@ class LLMNoiseProfiler:
         if not os.path.isfile(path):
             return
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(read_text(path))
         except (OSError, json.JSONDecodeError):
             return
         profiles_raw = data.get("profiles", {})

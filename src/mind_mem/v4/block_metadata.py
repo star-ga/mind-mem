@@ -56,6 +56,7 @@ from pathlib import Path
 from typing import Any
 
 from ..observability import get_logger
+from ..path_redact import public_cause
 from . import vocabulary as _vocabulary
 from .feature_flags import is_enabled_for_workspace, require_enabled, require_enabled_for_workspace
 
@@ -369,9 +370,8 @@ def validate_block(
     return ``ok=False``; flag-mode violations keep ``ok=True`` with a
     ``vocabulary_flagged: ...`` reason so callers can surface them.
     """
-    # With an explicit workspace, the metadata flag belongs to that
-    # workspace.  Direct callers must not be able to select A while this
-    # process happens to have B in its ambient environment.
+    # With an explicit workspace, the metadata flag belongs to that workspace.  Direct callers must not be able to
+    # select A while this process happens to have B in its ambient environment.
     if workspace is None:
         require_enabled(FLAG)
     else:
@@ -384,7 +384,7 @@ def validate_block(
         try:
             result = fn(payload)
         except Exception as exc:
-            return SchemaValidationResult(ok=False, reason=f"validator_raised: {exc!r}")
+            return SchemaValidationResult(ok=False, reason=f"validator_raised: {public_cause(exc)}")
         if not isinstance(result, SchemaValidationResult):
             return SchemaValidationResult(ok=False, reason="validator_returned_wrong_type")
     if not result.ok or workspace is None:

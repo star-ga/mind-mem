@@ -54,6 +54,7 @@ from datetime import datetime, timezone
 
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
+from .storage.corpus_files import cli_door
 
 _log = get_logger("compiled_truth")
 
@@ -69,8 +70,7 @@ _log = get_logger("compiled_truth")
 #: ``tests/test_governed_artifact_writes.py``.
 PAGE_ID_PREFIX = "CT-"
 
-# ---------------------------------------------------------------------------
-# Valid entity types and confidence levels
+# --------------------------------------------------------------------------- Valid entity types and confidence levels
 # ---------------------------------------------------------------------------
 
 VALID_ENTITY_TYPES: frozenset[str] = frozenset(
@@ -874,18 +874,12 @@ def scan_for_promotable_facts(
     return promotable
 
 
-# ---------------------------------------------------------------------------
-# CLI entry point
-# ---------------------------------------------------------------------------
-
-
-if __name__ == "__main__":
+def main() -> None:
+    """The CLI: load, scan and contradictions, each on a workspace."""
     import argparse
     import sys
 
-    parser = argparse.ArgumentParser(
-        description="mind-mem compiled truth page manager",
-    )
+    parser = argparse.ArgumentParser(description="mind-mem compiled truth page manager")
     sub = parser.add_subparsers(dest="command")
 
     # load
@@ -911,40 +905,43 @@ if __name__ == "__main__":
     p_contra.add_argument("workspace", help="Workspace directory")
     p_contra.add_argument("entity_id", help="Entity ID to analyse")
 
-    args = parser.parse_args()
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        if args.command == "load":
+            page = load_truth_page(args.workspace, args.entity_id)
+            if page is None:
+                print(f"No truth page found for {args.entity_id}", file=sys.stderr)
+                sys.exit(1)
+            print(format_truth_page(page))
 
-    if args.command == "load":
-        page = load_truth_page(args.workspace, args.entity_id)
-        if page is None:
-            print(f"No truth page found for {args.entity_id}", file=sys.stderr)
-            sys.exit(1)
-        print(format_truth_page(page))
+        elif args.command == "scan":
+            facts = scan_for_promotable_facts(args.workspace, args.min_mentions)
+            if not facts:
+                print("No promotable facts found.")
+            else:
+                for f in facts:
+                    print(f"[{f['mentions']}x] {f['fact']}")
+                    print(f"    sources: {', '.join(f['sources'])}")
+                    print()
 
-    elif args.command == "scan":
-        facts = scan_for_promotable_facts(args.workspace, args.min_mentions)
-        if not facts:
-            print("No promotable facts found.")
+        elif args.command == "contradictions":
+            page = load_truth_page(args.workspace, args.entity_id)
+            if page is None:
+                print(f"No truth page found for {args.entity_id}", file=sys.stderr)
+                sys.exit(1)
+            conflicts = detect_contradictions(page)
+            if not conflicts:
+                print("No contradictions detected.")
+            else:
+                for a, b, reason in conflicts:
+                    print(f"CONTRADICTION: {reason}")
+                    print(f"  A [{a.timestamp}]: {a.observation[:80]}")
+                    print(f"  B [{b.timestamp}]: {b.observation[:80]}")
+                    print()
+
         else:
-            for f in facts:
-                print(f"[{f['mentions']}x] {f['fact']}")
-                print(f"    sources: {', '.join(f['sources'])}")
-                print()
-
-    elif args.command == "contradictions":
-        page = load_truth_page(args.workspace, args.entity_id)
-        if page is None:
-            print(f"No truth page found for {args.entity_id}", file=sys.stderr)
+            parser.print_help()
             sys.exit(1)
-        conflicts = detect_contradictions(page)
-        if not conflicts:
-            print("No contradictions detected.")
-        else:
-            for a, b, reason in conflicts:
-                print(f"CONTRADICTION: {reason}")
-                print(f"  A [{a.timestamp}]: {a.observation[:80]}")
-                print(f"  B [{b.timestamp}]: {b.observation[:80]}")
-                print()
 
-    else:
-        parser.print_help()
-        sys.exit(1)
+
+if __name__ == "__main__":
+    main()

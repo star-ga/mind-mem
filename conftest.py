@@ -46,6 +46,12 @@ if SRC not in sys.path:
 
 from mind_mem.init_workspace import init as init_workspace  # noqa: E402
 
+# No test of the default run reaches the network: tests/_network_guard.py.
+TESTS = os.path.join(ROOT, "tests")
+if TESTS not in sys.path:
+    sys.path.append(TESTS)
+pytest_plugins = ["_network_guard"]
+
 
 def _sqlite_has_load_extension() -> bool:
     """Some Python builds (notably the python.org macOS installer) omit the
@@ -97,6 +103,23 @@ def pytest_collection_modifyitems(config, items):
         needs_vector = "sqlite_vec" in source or "niah" in lowered_id or "_vector" in lowered_id or "semantic" in lowered_id
         if needs_vector:
             item.add_marker(skip_marker)
+
+
+#: Folders a test run must never leave in the repo root: a key folder there is
+#: the salt of a store started on a relative or default workspace.
+_ROOT_ARTIFACTS = (".mind-mem-keys",)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Fail the run when a test left a key folder in the repo root (fail-closed, no tunable)."""
+    found = [name for name in _ROOT_ARTIFACTS if os.path.lexists(os.path.join(ROOT, name))]
+    if not found:
+        return
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        reporter.write_line(f"ERROR: the test run left {', '.join(found)} in {ROOT}: start the store in a temp workspace")
+    if session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.fixture

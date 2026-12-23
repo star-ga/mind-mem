@@ -33,37 +33,39 @@ from .apply_writes import with_kept_note, with_pending_note
 from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
 from .backup_restore import WAL
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
-from .block_parser import get_by_id, parse_blocks, parse_file
+from .block_parser import get_by_id, parse_blocks
 from .block_store import (
     SNAPSHOT_FILES,
-    MarkdownBlockStore,
     _atomic_write,
     _is_in_excluded_dir,
     _read_manifest,  # noqa: F401 — re-exported; tests import from apply_engine
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
 )
+from .compliance.reason_screen import LateRefusal, ReasonRefusal, screen_reason
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
+from .file_share import open_text, read_text, replace_file
 from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .module_spawn import module_command
 from .namespaces import NamespaceManager
 from .observability import get_logger
+from .path_redact import config_value, public_cause, redacted_cause
 from .preimage import id_set_digest as _id_digest
 from .proposal_sink import stage_proposal_block
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .read_own_write import get_all_current
 from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
+from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
+from .storage.corpus_files import start_reader
 from .undo_journal import begin_op, end_op, note_proposal
 
 _log = get_logger("apply_engine")
 
-# ═══════════════════════════════════════════════
-# Audit-trail clock
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Audit-trail clock ═══════════════════════════════════════════════
 
 #: Wire format for every timestamp this module writes into a durable,
 #: auditable artifact (apply state, proposal status blocks, receipts).
@@ -97,9 +99,7 @@ def _parse_audit_ts(raw: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
-# ═══════════════════════════════════════════════
-# Configuration
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Configuration ═══════════════════════════════════════════════
 
 VALID_OPS = {
     "append_block",
@@ -180,8 +180,7 @@ PROPOSED_FILES = [
     "intelligence/proposed/EDITS_PROPOSED.md",
 ]
 
-# SNAPSHOT_FILES imported from block_store (moved in v3.2.0 §1.4 PR-3)
-# SNAPSHOT_DIRS imported from corpus_registry
+# SNAPSHOT_FILES imported from block_store (moved in v3.2.0 §1.4 PR-3) SNAPSHOT_DIRS imported from corpus_registry
 
 
 def _list_workspace_files(ws):
@@ -253,17 +252,13 @@ def _cleanup_orphan_files(ws, pre_apply_files):
                 os.remove(path)
                 print(f"  Cleaned orphan: {orphan}")
             except PermissionError as exc:
-                # Windows-only: SQLite handle still open. Skip and let
-                # GC release the handle; the orphan will be reaped by
-                # the next workspace init. Surface as a visible warning
-                # so operators are not misled into thinking the rollback
+                # Windows-only: SQLite handle still open. Skip and let GC release the handle; the orphan will be reaped by
+                # the next workspace init. Surface as a visible warning so operators are not misled into thinking the rollback
                 # is incomplete.
-                print(f"  Deferred orphan cleanup (file locked): {orphan} — {exc}")
+                print(f"  Deferred orphan cleanup (file locked): {orphan} — {public_cause(exc)}")
 
 
-# ═══════════════════════════════════════════════
-# Path Safety
-# ═══════════════════════════════════════════════
+# ═══════════════════════════════════════════════ Path Safety ═══════════════════════════════════════════════
 
 
 def _safe_resolve(ws, rel_path):
@@ -288,12 +283,13 @@ def _safe_resolve(ws, rel_path):
 
 def find_proposal(ws, proposal_id):
     """Find a proposal block by ProposalId across all proposed files."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for b in blocks:
@@ -498,16 +494,12 @@ def _store_for(ws):
     v3.2.0 §1.4 PR-6 — routes through ``mind_mem.storage.get_block_store``
     which reads ``mind-mem.json`` ``block_store.backend`` and returns
     the matching implementation (Markdown default, Postgres opt-in,
-    Encrypted wrapper when passphrase is set). Falls back to a direct
-    :class:`MarkdownBlockStore` construction when the factory raises —
-    keeps apply_engine resilient on first-run / misconfigured workspaces.
+    Encrypted wrapper when passphrase is set). A factory error propagates
+    unchanged: a store that cannot start never becomes the plain Markdown store.
     """
-    try:
-        from .storage import get_block_store
+    from .storage import get_block_store
 
-        return get_block_store(ws)
-    except Exception:
-        return MarkdownBlockStore(ws)
+    return get_block_store(ws)
 
 
 #: Verb every whole-corpus restore records. Classified by
@@ -564,7 +556,7 @@ def _manifest_digest(snap_dir, files, source):
     return hashlib.sha256(canonical).hexdigest()
 
 
-def _block_ids_in_snapshot(snap_dir, files):
+def _block_ids_in_snapshot(snap_dir, files, read):
     """Block ids the snapshot will put back, parsed from its own copies.
 
     The ids come from the snapshot, not from the live workspace: the
@@ -599,7 +591,7 @@ def _block_ids_in_snapshot(snap_dir, files):
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for block in blocks:
@@ -625,13 +617,14 @@ def _live_block_ids(ws):
     Uses the same file listing the orphan sweep is driven from, so the two
     agree about what a restore reaches.
     """
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     ids = []
     seen = set()
     for rel in sorted(_list_workspace_files(ws)):
         if not rel.endswith(".md"):
             continue
         try:
-            blocks = parse_file(os.path.join(ws, rel))
+            blocks = read(os.path.join(ws, rel))
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for block in blocks:
@@ -710,7 +703,7 @@ def _live_config_kept(ws, *, fill_missing=False):
                 tmp = path + ".restore_tmp"
                 with open(tmp, "wb") as handle:
                     handle.write(data)
-                os.replace(tmp, path)
+                replace_file(tmp, path)
             elif keep_absent and os.path.lexists(path):
                 os.remove(path)
 
@@ -733,20 +726,20 @@ def restore_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine",
 def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", metadata=None):
     """The explicit rewind (``OPERATOR_REWIND``): put the whole snapshot back with ``store.restore`` inside a RESTORE record.
 
-    It withdraws every block written since the snapshot; the record names the
-    snapshot's manifest digest, the ids it reinstates and, spelled out, the
-    ids it withdraws. A restore rewinds memory, never configuration. No apply
-    undo calls this (the undo is record by record, ``apply_undo``).
+    It withdraws every block written since the snapshot; the record names the snapshot's manifest digest,
+    the ids it reinstates and, spelled out, the ids it withdraws. A restore rewinds memory, never
+    configuration. No apply undo calls this (the undo is record by record, ``apply_undo``).
 
     Raises:
         GovernanceBypassError: the gate refused; nothing was restored.
     """
     from .governance_gate import get_gate
 
+    read = start_reader(ws)  # the store starts first: a failed start refuses before MANIFEST.json or a copy is read
     active_receipt = current_admission()
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    reinstated = _block_ids_in_snapshot(snap_dir, list(files))
+    reinstated = _block_ids_in_snapshot(snap_dir, list(files), read)
     withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
     snap_name = os.path.basename(os.path.normpath(snap_dir))
     record = {"snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
@@ -907,7 +900,7 @@ def execute_op(ws, op, *, store=None):
     try:
         filepath = _safe_resolve(ws, raw_file)
     except ValueError as e:
-        return False, f"SECURITY: {e}"
+        return False, f"SECURITY: {public_cause(e)}"
 
     if not os.path.isfile(filepath):
         return False, f"File not found: {filepath}"
@@ -933,7 +926,7 @@ def execute_op(ws, op, *, store=None):
         else:
             return False, f"Unknown op: {op_type}"
     except (OSError, IOError, ValueError, KeyError, IndexError, GovernanceBypassError) as e:
-        return False, f"Op {op_type} failed: {e}"
+        return False, f"Op {op_type} failed: {redacted_cause(e, ws)}"
 
 
 def _op_append_block(filepath, op, store, ws=None):
@@ -947,7 +940,7 @@ def _op_append_block(filepath, op, store, ws=None):
     try:
         blocks = parse_blocks(patch)
     except Exception as exc:
-        return False, f"append_block: parse failed: {exc}"
+        return False, f"append_block: parse failed: {public_cause(exc)}"
     if not blocks:
         return False, "append_block: patch did not parse as any block"
     for block in blocks:
@@ -960,7 +953,7 @@ def _op_append_block(filepath, op, store, ws=None):
             active = get_all_current(store, active_only=True)
             _validate_slot_payload(ws, blocks, active_blocks=active)
         except ClosedSlotError as exc:
-            return False, f"append_block: {exc}"
+            return False, f"append_block: {public_cause(exc)}"
     from .apply_create import create_new_blocks
 
     refusal = create_new_blocks(store, blocks, "append_block")
@@ -1275,7 +1268,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
     if store is not None:
         old, seen = read_for_write(store, target)
     else:
-        blocks = parse_file(filepath)
+        blocks = start_reader(ws or os.path.dirname(os.path.dirname(os.path.abspath(filepath))))(filepath)  # ws/decisions/X.md
         old = get_by_id(blocks, target)
     if not old:
         return False, f"supersede_decision: target {target} not found"
@@ -1293,7 +1286,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         try:
             new_blocks = parse_blocks(new_block)
         except Exception as exc:
-            return False, f"supersede_decision: parse failed: {exc}"
+            return False, f"supersede_decision: parse failed: {public_cause(exc)}"
         if not new_blocks or not all(b.get("_id") for b in new_blocks):
             return False, "supersede_decision: new_block missing or has no '_id'"
 
@@ -1303,7 +1296,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
             try:
                 _validate_slot_payload(ws, new_blocks, active_blocks=get_all_current(store, active_only=True), target=old)
             except ClosedSlotError as exc:
-                return False, f"supersede_decision: {exc}"
+                return False, f"supersede_decision: {public_cause(exc)}"
 
         successor_id = str(new_blocks[0].get("_id"))
         old["Status"] = "superseded"
@@ -1317,30 +1310,27 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         write_unchanged(store, old, seen)
         return True, f"supersede_decision: superseded {target} → {successor_id}"
 
-    # A prepared M4 proposal can outlive another approval.  Check the
-    # closed-slot target while holding this operation's transaction so a
-    # stale proposal cannot create a second active occupant.
+    # A prepared M4 proposal can outlive another approval.  Check the closed-slot target while holding this
+    # operation's transaction so a stale proposal cannot create a second active occupant.
     try:
         new_parsed = parse_blocks(new_block)
     except Exception as exc:
-        return False, f"supersede_decision: parse failed: {exc}"
+        return False, f"supersede_decision: parse failed: {public_cause(exc)}"
     if ws is not None:
         from .closed_slots import ClosedSlotError, _validate_slot_payload
 
         try:
             _validate_slot_payload(ws, new_parsed, active_blocks=blocks, target=old)
         except ClosedSlotError as exc:
-            return False, f"supersede_decision: {exc}"
+            return False, f"supersede_decision: {public_cause(exc)}"
 
     # An apply file op: read and write under the file lock, through the store's write (journaled, write ids stamped).
     with FileLock(filepath):
         with open(filepath, "r", encoding="utf-8") as fh:
             lines = fh.readlines()
 
-        # Mark the old block's Status field as superseded and point it at its
-        # successor. The whole target block is scanned (not stopped at Status)
-        # so an existing SupersededBy is updated in place rather than
-        # duplicated.
+        # Mark the old block's Status field as superseded and point it at its successor. The whole target block is
+        # scanned (not stopped at Status) so an existing SupersededBy is updated in place rather than duplicated.
         successor_id = _first_block_id(new_block)
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
@@ -1500,11 +1490,12 @@ def build_supersede_proposal(
 
 def _staged_supersede_of(ws: str, target: str) -> str:
     """ProposalId of a staged ``supersede_decision`` of *target*, or ``""``."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        for proposal in parse_file(path):
+        for proposal in read(path):
             if proposal.get("Status") != "staged":
                 continue
             ops = proposal.get("Ops")
@@ -1536,6 +1527,7 @@ def stage_supersede_decision(
     """
     from .closed_slots import ClosedSlotError, _next_block_id, _next_proposal_id
 
+    start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     stamp = now or datetime.now(timezone.utc)
     date_iso = stamp.astimezone(timezone.utc).strftime("%Y-%m-%d")
     date_compact = date_iso.replace("-", "")
@@ -1582,7 +1574,7 @@ def stage_supersede_decision(
         written = stage_proposal_block(path, _render_supersede_proposal(proposal))
         from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock
 
-        proposal["_record_digest"] = verify_text_block(path, written)
+        proposal["_record_digest"] = verify_text_block(path, written, read=start_reader(ws))
     return proposal
 
 
@@ -1620,13 +1612,14 @@ def compute_fingerprint(proposal):
 
 def check_fingerprint_dedup(ws, proposal):
     """Check if a different proposal with same fingerprint already exists (staged or deferred)."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     fp = compute_fingerprint(proposal)
     my_id = proposal.get("ProposalId", proposal.get("_id", ""))
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        blocks = parse_file(path)
+        blocks = read(path)
         for b in blocks:
             if b.get("Status") in ("staged", "deferred"):
                 bid = b.get("ProposalId", b.get("_id", ""))
@@ -1641,10 +1634,10 @@ def check_fingerprint_dedup(ws, proposal):
 def check_backlog_limit(ws):
     """Count staged proposals. Returns (count, limit_exceeded)."""
     # Read limit from mind-mem.json (source of truth for config), not intel-state.json
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     config_path = os.path.join(ws, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as f:
-            config = json.load(f)
+        config = json.loads(read_text(config_path))
     except (OSError, json.JSONDecodeError, ValueError):
         config = {}
     limit = config.get("proposal_budget", {}).get("backlog_limit", 30)
@@ -1653,7 +1646,7 @@ def check_backlog_limit(ws):
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        blocks = parse_file(path)
+        blocks = read(path)
         count += sum(1 for b in blocks if b.get("Status") == "staged")
     return count, count >= limit
 
@@ -1680,6 +1673,7 @@ def check_no_touch_window(ws):
 
 def check_deferred_cooldown(ws, proposal):
     """Check if a rejected/deferred proposal for same target is still in cooldown."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     state = _load_intel_state(ws)
     cooldown_days = state.get("defer_cooldown_days", 7)
     target = proposal.get("TargetBlock", "")
@@ -1698,7 +1692,7 @@ def check_deferred_cooldown(ws, proposal):
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
             continue
-        blocks = parse_file(path)
+        blocks = read(path)
         for b in blocks:
             if b.get("Status") in ("rejected", "deferred") and b.get("TargetBlock") == target:
                 created = b.get("Created", "")
@@ -1763,7 +1757,7 @@ def _load_intel_state(ws):
     """Load intel-state.json."""
     path = os.path.join(ws, "memory/intel-state.json")
     try:
-        with open(path, encoding="utf-8") as f:
+        with open_text(path) as f:
             return json.load(f)
     except (OSError, json.JSONDecodeError):
         return {}
@@ -1772,8 +1766,7 @@ def _load_intel_state(ws):
 def _save_intel_state(ws, state):
     """Save intel-state.json atomically (write to temp, then rename).
 
-    Uses FileLock to prevent race conditions with intel_scan.py's
-    save_intel_state which locks the same file.
+    Uses FileLock to prevent race conditions with intel_scan.py's save_intel_state which locks the same file.
     """
     path = os.path.join(ws, "memory/intel-state.json")
     tmp_path = path + ".tmp"
@@ -1781,7 +1774,7 @@ def _save_intel_state(ws, state):
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2)
             f.write("\n")
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
 
 
 # ═══════════════════════════════════════════════
@@ -1818,11 +1811,13 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
 
     # 0. Mode gate: detect_only blocks all apply/dry-run
     mode = _get_mode(ws)
-    print(f"Mode: {mode}")
+    print(f"Mode: {config_value(mode)}")
     if mode == "detect_only":
         print("ERROR: Cannot apply proposals in detect_only mode.")
         print("Switch to 'propose' or 'enforce' mode first.")
         return False, "Blocked: detect_only mode does not allow apply"
+
+    _store_for(ws)  # a store that cannot start raises here, before any check reads a corpus file
 
     # 1. Find proposal
     proposal, source_file = find_proposal(ws, proposal_id)
@@ -1901,8 +1896,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
             block_on_detect = True
             try:
                 config_path = os.path.join(ws, "mind-mem.json")
-                with open(config_path, encoding="utf-8") as f:
-                    cfg = json.load(f)
+                cfg = json.loads(read_text(config_path))
                 block_on_detect = cfg.get("contradiction", {}).get("block_on_detect", True)
             except Exception as exc:
                 _log.debug("contradiction_config_read_failed", error=str(exc))  # default to blocking
@@ -1914,7 +1908,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
                 print("  Contradiction blocking is DISABLED (contradiction.block_on_detect=false), continuing")
     except Exception as e:
         contra_report = None
-        print(f"  WARNING: Contradiction check failed: {e}")
+        print(f"  WARNING: Contradiction check failed: {public_cause(e)}")
 
     if dry_run:
         # Dry run: show ops without mutation (skip preconditions to avoid side effects)
@@ -2214,9 +2208,8 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     what an apply that failed its preconditions leaves behind, and it
     proves nothing was applied.
     """
-    # The lexical (unresolved) path is what the symlink checks need, so it
-    # cannot go through realpath; confine it to the applied dir by hand so a
-    # hostile *receipt_ts* ("..", absolute) never reaches a filesystem call.
+    # The lexical (unresolved) path is what the symlink checks need, so it cannot go through realpath; confine it to
+    # the applied dir by hand so a hostile *receipt_ts* ("..", absolute) never reaches a filesystem call.
     applied_root = os.path.normpath(os.path.join(ws, "intelligence", "applied"))
     literal_snap = os.path.normpath(os.path.join(applied_root, receipt_ts))
     if not literal_snap.startswith(applied_root + os.sep):
@@ -2231,7 +2224,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     try:
         receipt_path = _safe_resolve(snap_dir, "APPLY_RECEIPT.md")
     except ValueError as exc:
-        return f"receipt path escaped the snapshot dir: {exc}", None
+        return f"receipt path escaped the snapshot dir: {public_cause(exc)}", None
     if not os.path.isfile(receipt_path):
         return "APPLY_RECEIPT.md is not a regular file", None
     proposal_id = _proposal_id_from_receipt(receipt_path)
@@ -2245,7 +2238,7 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
             if any(line.startswith("RolledBack:") for line in fh):
                 return "the receipt records an earlier rollback", None
     except OSError as exc:
-        return f"receipt unreadable: {exc}", None
+        return f"receipt unreadable: {public_cause(exc)}", None
     proposal, _source = find_proposal(ws, proposal_id)
     if proposal is not None:
         status = str(proposal.get("Status", "")).strip()
@@ -2254,78 +2247,76 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     return None, receipt_path
 
 
-@holding_apply_locks
 def rollback(ws, receipt_ts, reason="", strict=False):
-    """Rollback from a receipt timestamp.
+    """Rollback from a receipt timestamp; ``True`` when it rolled back (see :func:`rollback_outcome` for the refusal key).
 
     Args:
         ws: Workspace path.
         receipt_ts: Receipt timestamp in YYYYMMDD-HHMMSS format.
-        reason: Human-written rationale for the rollback. Required by the
-            MCP-tool layer (``rollback_proposal``); empty strings are
-            permitted here so internal callers (tests, snapshots) keep
-            working without the discipline gate.
-        strict: when ``True``, a restored workspace that fails the
-            post-rollback precondition checks makes this return ``False``.
-            Default ``False`` keeps the return value meaning "the restore
-            happened" for the MCP layer, which uses it to decide whether to
-            flush the recall cache — a stale cache over a restored tree is
-            worse than a validation warning. The CLI opts in, so an
-            automated caller reading only the exit code is never told a
-            workspace that fails validation is sound.
+        reason: Human-written rationale for the rollback. Required by the MCP-tool layer (``rollback_proposal``);
+            empty strings are permitted here so internal callers (tests, snapshots) keep working without the
+            discipline gate.
+        strict: when ``True``, a restored workspace that fails the post-rollback precondition checks makes this
+            return ``False``. Default ``False`` keeps the return value meaning "the restore happened" for the MCP
+            layer, which uses it to decide whether to flush the recall cache — a stale cache over a restored tree
+            is worse than a validation warning. The CLI opts in, so an automated caller reading only the exit code
+            is never told a workspace that fails validation is sound.
     """
+    return rollback_outcome(ws, receipt_ts, reason=reason, strict=strict)[0]
+
+
+def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
+    """:func:`rollback` under the apply locks: ``(rolled back, the reason screen's refusal key or None)``."""
+    with LateRefusal() as late:  # an exception at any step after the screen is a late refusal
+        return _rollback_steps(ws, receipt_ts, reason, strict, late)
+
+
+def _rollback_steps(ws, receipt_ts, reason, strict, late):
     ws = os.path.realpath(ws)
-    # Sanitize receipt_ts: must match YYYYMMDD-HHMMSS format (no traversal)
-    # \Z, not $: `$` also matches just before a trailing newline, so
-    # "20260101-120000\n" passed this gate. No traversal followed (the class
-    # admits no separator), but the gate is the stated reason the snapshot
-    # path is safe, so it states exactly what it accepts.
+    # Sanitize receipt_ts: must match YYYYMMDD-HHMMSS format (no traversal). \Z, not $: `$` also matches just before a
+    # trailing newline, so "20260101-120000\n" passed this gate. No traversal followed (the class admits no separator),
+    # but the gate is the stated reason the snapshot path is safe, so it states exactly what it accepts.
     if not re.match(r"^\d{8}-\d{6}(?:-\d{1,2})?\Z", receipt_ts):
         print(f"ERROR: Invalid receipt timestamp format: {receipt_ts} (expected YYYYMMDD-HHMMSS)")
-        return False
+        return False, None
 
     try:
         snap_dir = _safe_resolve(ws, os.path.join("intelligence/applied", receipt_ts))
     except ValueError as e:
-        print(f"ERROR: {e}")
-        return False
+        print(f"ERROR: {public_cause(e)}")
+        return False, None
 
     if not os.path.isdir(snap_dir):  # nosec — snap_dir is the resolved path from _safe_resolve; traversal already rejected
         print(f"ERROR: Snapshot directory not found: {snap_dir}")
-        return False
+        return False, None
 
-    # Decide whether this snapshot may be rolled back at all — BEFORE the
-    # restore. Only a snapshot whose receipt proves an applied, not yet
-    # rolled-back proposal is a rollback target. Each check below closes a
-    # path that used to rewind every write made after the snapshot:
-    # a receipt-less snapshot dir (left by an apply that failed its
-    # preconditions), a deleted receipt on an already rolled-back snapshot,
-    # and a symlinked receipt (whose state check was skipped while the
-    # restore still ran, so the caller heard "refused" after the rewind).
+    # Decide BEFORE the restore: only a snapshot whose receipt proves an applied, not yet rolled-back proposal is a target.
     refusal, _pre_receipt = _rollback_refusal(ws, snap_dir, receipt_ts)
+    if refusal is None:  # the v4.redaction policy screens the reason after the read-only checks, before any state change
+        reason, refusal, _counts = screen_reason(ws, reason, target="rollback.reason", late=late)
     if refusal is None:  # all or nothing, record by record from the apply's journal, under the undo window's locks
         rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
         print(f"Restoring from snapshot: {snap_dir}")
         metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
         refusal = rollback_applied(ws, snap_dir, metadata)
     if refusal is not None:
+        late.refused()
         msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"
         print(msg)
         print(msg, file=sys.stderr)
         _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
-        return False
+        return False, (refusal.key if isinstance(refusal, ReasonRefusal) else None)
 
-    # Re-run checks
+    late.ask(lambda: reason_kept(ws, snap_dir, reason))  # the steps below store the reason, and can fail before or after it
     print("\n--- Post-rollback checks ---")
     postcheck_ok, report = check_preconditions(ws)
     for r in report:
         print(f"  {r}")
     if not postcheck_ok:
-        # check_preconditions shells out to the validator and the intel scan;
-        # discarding its verdict here meant a rollback whose restored corpus
-        # fails validation reported exactly like a clean one. Announced on
-        # stdout (the MCP layer captures stdout into its `log`) and on stderr
-        # (for the operator), and carried into the closing banner below.
+        # check_preconditions shells out to the validator and the intel scan; discarding its verdict here meant a
+        # rollback whose restored corpus fails validation reported exactly like a clean one. Announced on stdout (the
+        # MCP layer captures stdout into its `log`) and on stderr (for the operator), and carried into the closing
+        # banner below.
         warning = (
             "WARNING: post-rollback validation FAILED — the workspace was restored, "
             "but the restored corpus does not pass the precondition checks above."
@@ -2336,15 +2327,19 @@ def rollback(ws, receipt_ts, reason="", strict=False):
 
     # Receipt, proposal status, then the journal: until the journal closes, a crash is named and the replay completes it.
     if not finish_rollback(ws, snap_dir, reason):
-        return False
-
+        late.refused()
+        return False, None
+    late.stored()
     if not postcheck_ok:
         print(f"\n═══ ROLLED BACK from {receipt_ts} — POST-ROLLBACK VALIDATION FAILED ═══")
         if strict:
-            return False
+            return False, None
     else:
         print(f"\n═══ ROLLED BACK from {receipt_ts} ═══")
-    return True
+    return True, None
+
+
+rollback_outcome = holding_apply_locks(_rollback_outcome, refused=(False, None))
 
 
 # ═══════════════════════════════════════════════
@@ -2362,19 +2357,20 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
-    os.chdir(ws)
+    from .storage.corpus_files import cli_door
 
-    if args.rollback:
-        # strict: exit non-zero when the restored workspace fails validation,
-        # so a CI step that reads only the exit code cannot mistake a corpus
-        # that still fails its checks for a sound one.
-        ok = rollback(ws, args.rollback, strict=True)
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        os.chdir(ws)
+
+        if args.rollback:
+            # strict: a restored workspace that fails validation exits non-zero, so a CI step that reads only the exit code sees it.
+            ok = rollback(ws, args.rollback, strict=True)
+            sys.exit(0 if ok else 1)
+
+        if not args.proposal_id:
+            parser.error("proposal_id is required (or use --rollback)")
+
+        with approving_as(local_operator()):  # the operator at this terminal is the operator door
+            ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
+        print(f"\n{msg}")
         sys.exit(0 if ok else 1)
-
-    if not args.proposal_id:
-        parser.error("proposal_id is required (or use --rollback)")
-
-    with approving_as(local_operator()):  # the operator at this terminal is the operator door
-        ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
-    print(f"\n{msg}")
-    sys.exit(0 if ok else 1)

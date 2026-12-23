@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""mind-mem Automated Conflict Resolution Pipeline. Zero external deps.
-
-Goes beyond contradiction detection to graduated resolution:
+"""mind-mem Automated Conflict Resolution Pipeline. Zero external deps. Goes beyond contradiction detection to graduated resolution:
 1. Detection (already in intel_scan.py)
 2. Strategy selection (timestamp, confidence, scope priority)
 3. Proposal generation (supersede proposals for high-confidence resolutions)
@@ -32,16 +30,17 @@ import re
 from datetime import datetime
 
 from .admissibility import admit_corpus
-from .block_parser import get_by_id, parse_file
+from .block_parser import get_by_id
 from .consensus_vote import Vote, reach_consensus, resolve_consensus_config
+from .file_share import read_text
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .storage.corpus_files import start_reader
 
 _log = get_logger("conflict_resolver")
 
 
-# ---------------------------------------------------------------------------
-# Resolution strategies
+# --------------------------------------------------------------------------- Resolution strategies
 # ---------------------------------------------------------------------------
 
 
@@ -73,8 +72,7 @@ def _load_workspace_config(ws: str) -> dict:
     :func:`consensus_vote.resolve_consensus_config`, the tested incumbent.
     """
     try:
-        with open(os.path.join(ws, "mind-mem.json"), "r", encoding="utf-8") as fh:
-            cfg = json.load(fh)
+        cfg = json.loads(read_text(os.path.join(ws, "mind-mem.json")))
     except (OSError, ValueError, UnicodeDecodeError):
         return {}
     return cfg if isinstance(cfg, dict) else {}
@@ -96,11 +94,12 @@ def _load_consensus_votes(ws: str) -> dict[str, list[Vote]]:
     Only reached when the consensus flag is ON; the flag-off path never opens
     this file.
     """
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(ws, VOTES_FILE)
     if not os.path.isfile(path):
         return {}
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except (OSError, ValueError) as exc:
         _log.warning("consensus_votes_unreadable", path=path, error=str(exc))
         return {}
@@ -116,8 +115,7 @@ def _load_consensus_votes(ws: str) -> dict[str, list[Vote]]:
             Vote(
                 agent_id=agent,
                 choice=choice,
-                # Left UNSPECIFIED on purpose: the weight comes from
-                # ``namespaces.<agent>.trust_weight``, so a vote file cannot
+                # Left UNSPECIFIED on purpose: the weight comes from ``namespaces.<agent>.trust_weight``, so a vote file cannot
                 # award itself trust the operator did not configure.
                 trust_weight=None,
                 rationale=_vote_field(block, "Rationale") or None,
@@ -184,8 +182,7 @@ def _block_hash(block: dict) -> str:
     return hashlib.sha256(content.encode()).hexdigest()[:12]
 
 
-# ---------------------------------------------------------------------------
-# Core resolution logic
+# --------------------------------------------------------------------------- Core resolution logic
 # ---------------------------------------------------------------------------
 
 
@@ -327,6 +324,7 @@ def resolve_contradictions(workspace: str) -> list[dict]:
     Returns:
         List of resolution dicts with strategy, confidence, block IDs, and rationale.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     ws = os.path.abspath(workspace)
     contradictions_path = os.path.join(ws, "intelligence", "CONTRADICTIONS.md")
     decisions_path = os.path.join(ws, "decisions", "DECISIONS.md")
@@ -335,8 +333,8 @@ def resolve_contradictions(workspace: str) -> list[dict]:
         return []
 
     # Parse contradiction entries
-    contra_blocks = parse_file(contradictions_path)
-    decision_blocks = parse_file(decisions_path)
+    contra_blocks = read(contradictions_path)
+    decision_blocks = read(decisions_path)
 
     # Opt-in consensus leg (``governance.consensus.enabled``, default OFF).
     # Flag off: no votes file is opened, no namespace map is resolved, and
@@ -507,37 +505,38 @@ def main() -> None:
     parser.add_argument("--propose", action="store_true", help="Generate resolution proposals")
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     args = parser.parse_args()
-
     ws = os.path.abspath(args.workspace)
+    from .storage.corpus_files import cli_door
 
-    if args.analyze or not args.propose:
-        resolutions = resolve_contradictions(ws)
-        if not resolutions:
-            print("No contradictions found to resolve.")
-            return
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        if args.analyze or not args.propose:
+            resolutions = resolve_contradictions(ws)
+            if not resolutions:
+                print("No contradictions found to resolve.")
+                return
 
-        if args.json:
-            print(json.dumps(resolutions, indent=2, default=str))
-        else:
-            print(f"Found {len(resolutions)} contradiction(s):\n")
-            for r in resolutions:
-                status = "AUTO-RESOLVABLE" if r["strategy"] != ResolutionStrategy.MANUAL else "NEEDS HUMAN REVIEW"
-                print(f"  [{r['contradiction_id']}] {r['block_a']} vs {r['block_b']}")
-                print(f"    Strategy: {r['strategy']}")
-                print(f"    Confidence: {r['confidence']}")
-                print(f"    Status: {status}")
-                if r.get("winner_id"):
-                    print(f"    Winner: {r['winner_id']}")
-                print(f"    Rationale: {r['rationale']}")
-                print()
+            if args.json:
+                print(json.dumps(resolutions, indent=2, default=str))
+            else:
+                print(f"Found {len(resolutions)} contradiction(s):\n")
+                for r in resolutions:
+                    status = "AUTO-RESOLVABLE" if r["strategy"] != ResolutionStrategy.MANUAL else "NEEDS HUMAN REVIEW"
+                    print(f"  [{r['contradiction_id']}] {r['block_a']} vs {r['block_b']}")
+                    print(f"    Strategy: {r['strategy']}")
+                    print(f"    Confidence: {r['confidence']}")
+                    print(f"    Status: {status}")
+                    if r.get("winner_id"):
+                        print(f"    Winner: {r['winner_id']}")
+                    print(f"    Rationale: {r['rationale']}")
+                    print()
 
-        if args.propose:
-            count = generate_resolution_proposals(ws, resolutions)
-            print(f"\nGenerated {count} resolution proposal(s) → intelligence/proposed/RESOLUTIONS_PROPOSED.md")
+            if args.propose:
+                count = generate_resolution_proposals(ws, resolutions)
+                print(f"\nGenerated {count} resolution proposal(s) → intelligence/proposed/RESOLUTIONS_PROPOSED.md")
 
-    elif args.propose:
-        count = generate_resolution_proposals(ws)
-        print(f"Generated {count} resolution proposal(s)")
+        elif args.propose:
+            count = generate_resolution_proposals(ws)
+            print(f"Generated {count} resolution proposal(s)")
 
 
 if __name__ == "__main__":

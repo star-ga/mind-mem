@@ -677,7 +677,7 @@ Controls which storage backend is used for Markdown block I/O. Added in v3.2.0.
 | Value | Description | Requirements |
 | --- | --- | --- |
 | `"markdown"` | Default. Reads and writes plain Markdown files under the workspace corpus directories. Zero dependencies. | None |
-| `"encrypted"` | Transparent authenticated encryption at rest (HMAC-SHA256 keystream + encrypt-then-MAC; **not** AES/SQLCipher — the recall index is not encrypted) via `EncryptedBlockStore`. Wraps the markdown backend. | `MIND_MEM_ENCRYPTION_PASSPHRASE` env var must be set to a non-empty string. |
+| `"encrypted"` | Transparent authenticated encryption at rest (HMAC-SHA256 keystream + encrypt-then-MAC; **not** AES/SQLCipher — the recall index is not encrypted) via `EncryptedBlockStore`. Wraps the markdown backend. It seals no existing plaintext file: see [Known limits](#known-limits-of-the-encrypted-backend). | `MIND_MEM_ENCRYPTION_PASSPHRASE` env var must be set to a non-empty string. |
 | `"postgres"` | Postgres-backed block store with atomic snapshot/restore, upsert writes, FTS search, and read-replica routing. Ships in v3.2.0. | `block_store.dsn` required; `pip install "mind-mem[postgres]"`. |
 
 ### Encrypted Backend
@@ -698,7 +698,17 @@ Then set the backend in `mind-mem.json`:
 }
 ```
 
-The factory raises `ValueError` immediately if `backend` is `"encrypted"` and the environment variable is absent or empty, preventing silent plaintext fallback.
+The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the environment variable is absent or empty, or if the encrypted store cannot start (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written). The error names the cause and the workspace, never the passphrase. No caller opens the plain store in its place. The passphrase set on its own (backend `"markdown"` or no `block_store` section) selects the encrypted store too, with the same refusal: on a workspace that was never sealed that store reads and writes plaintext and creates `.mind-mem-keys/`. With no passphrase and no `"encrypted"` backend the plain Markdown store opens.
+
+#### Known limits of the encrypted backend
+
+Known limits of release 5.0.4:
+
+- No command seals the files of an existing workspace, and the backend leaves a plaintext file in plaintext when it writes it. With the setup above, the corpus files of a new workspace are plaintext. The backend seals a new file only when the corpus already holds a sealed one.
+- Two ways seal a file: the library call `mind_mem.block_store_encrypted.encrypt_workspace(workspace)` and the admin tool `encrypt_file` (one named file). After either one, recall finds nothing in the sealed files and `propose_update` refuses with an error. An index built before the seal still answers a recall, from its own plaintext copy, until the next build.
+- The text of a sealed file can be in the clear in other files of the workspace. What was written before the seal stays: the recall index and its vectors, the category files, the graph, and the records of an apply. After the seal, `mm index` writes the text to `index.md` and `log.md`, and an apply writes it to its undo records. Use disk encryption for the whole workspace folder.
+- When a proposal file is sealed, each door that stages a proposal refuses with an error and writes nothing.
+- `mind-mem-compact` adds an old daily log in plaintext to `memory/archive-<year>.md`. Do not seal that file with `encrypt_file`: after the next compaction, `decrypt_file` can no longer open it.
 
 ### Postgres Backend (v3.2.0+)
 
@@ -750,7 +760,7 @@ Environment variables take precedence over config file values where applicable.
 | `MIND_MEM_VLLM_URL` | Base URL for a local vLLM OpenAI-compatible server. Default: `http://127.0.0.1:8000/v1`. Used only when `extraction.backend` is `"vllm"` or `"auto"`. |
 | `MIND_MEM_LLM_BASE_URL` | Base URL for any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI, etc.). No default. Used only when `extraction.backend` is `"openai-compatible"` or `"auto"`. |
 | `MIND_MEM_LLM_API_KEY` | Optional API key for the `openai-compatible` backend. Sent as `Authorization: Bearer <key>`. Not required for local endpoints. |
-| `MIND_MEM_ENCRYPTION_PASSPHRASE` | Passphrase for the `encrypted` block store backend. Required when `block_store.backend` is `"encrypted"`. Never put this value in the config file — always use an environment variable or a secret manager. |
+| `MIND_MEM_ENCRYPTION_PASSPHRASE` | Passphrase for the `encrypted` block store backend. Required when `block_store.backend` is `"encrypted"`; set on its own, it selects the encrypted store for the Markdown corpus too. Spaces at its ends are removed. Never put this value in the config file — always use an environment variable or a secret manager. |
 
 ---
 

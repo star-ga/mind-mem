@@ -28,6 +28,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .mind_filelock import FileLock
+from .path_redact import public_cause
 
 
 def _locked(ws: str, step: Callable[[], Any]) -> tuple[bool, Any]:
@@ -106,7 +107,7 @@ def wal_status(ws: str) -> list[dict[str, Any]]:
             a, b = record_segments(live or ""), record_segments(copy or "")
             row["records"] = [{"id": bid, "live": _digest(a.get(bid)), "copy": _digest(b.get(bid))} for bid in differing(live, copy)]
         except (OSError, ValueError) as exc:
-            row["error"] = str(exc)
+            row["error"] = public_cause(exc)
         rows.append(row)
     for path in pending(ws):
         journal = load(path)
@@ -127,7 +128,7 @@ def _plan(ws: str, journal: Any) -> dict[str, str]:
         full, outside, _files = resolved(ws, _with_rows(ws, journal))
         return {**{bid: d for (_w, bid), d in plan(ws, full, _target(ws)).items()}, **outside}
     except Exception as exc:  # shown, never hidden: wal-status reads only
-        return {"error": f"{exc.__class__.__name__}: {exc}"}
+        return {"error": public_cause(exc)}
 
 
 def _resolved(entry_path: str, entry: dict[str, Any]) -> None:

@@ -40,7 +40,7 @@ import os
 
 import _write_path_scan
 import pytest
-from _create_only_callers import CREATE_ONLY_CALLERS
+from _create_only_callers import SCOPED_WRITE_CALLERS
 from _write_path_scan import (
     ADMIT_OPENERS,
     CORPUS_BASENAMES,
@@ -217,7 +217,7 @@ SANCTIONED_WRITE_BLOCK_CALLERS: dict[tuple[str, str], str] = {
     # it unseals the target file, then forwards to the inner store (which
     # enforces again); it mints nothing and opens no scope of its own.
     ("src/mind_mem/block_store_encrypted.py", "EncryptedBlockStore.write_block"): IMPLEMENTATION,
-} | CREATE_ONLY_CALLERS
+} | SCOPED_WRITE_CALLERS
 
 #: ``write_block`` definitions exempt from the ``require_admission`` rule.
 #: Only the Protocol declaration, whose body is ``...``.

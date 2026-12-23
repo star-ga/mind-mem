@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
 from .data_marking import DATA_PREAMBLE, mark, strip_markers
+from .file_share import read_text, replace_file
 from .observability import get_logger
 
 _log = get_logger("agent_bridge")
@@ -386,21 +387,20 @@ class VaultBridge:
         """Walk the vault and return :class:`VaultBlock` records.
 
         Args:
-            sync_dirs: Optional list of vault subdirectories to include.
-                When None, the entire vault (minus :attr:`excludes`) is
-                scanned. An EMPTY list selects nothing, and a name that
-                is not a directory in the vault is an error — a silently
-                dropped sync_dir (a case typo, say) makes a sync of zero
-                notes look exactly like an empty vault.
+            sync_dirs: Optional list of vault subdirectories to include. When None, the entire vault (minus :attr:`excludes`) is
+                scanned. An EMPTY list selects nothing, and a name that is not a directory in the vault is an error — a silently
+                dropped sync_dir (a case typo, say) makes a sync of zero notes look exactly like an empty vault.
 
         Raises:
-            FileNotFoundError: vault root missing, or a requested
-                ``sync_dirs`` entry is not a directory in the vault.
+            FileNotFoundError: vault root missing, or a requested ``sync_dirs`` entry is not a directory in the vault.
             ValueError: a ``sync_dirs`` entry escapes the vault root.
         """
+        from .storage.corpus_files import start_root
+
         root = os.path.realpath(self.vault_root)
         if not os.path.isdir(root):
             raise FileNotFoundError(f"vault root not found: {root}")
+        start_root(root)  # a vault in a workspace: its store starts before the walk opens a note
 
         roots: list[str] = []
         if sync_dirs is not None:
@@ -428,8 +428,7 @@ class VaultBridge:
                     # against hardcoded "foo/bar.md" regardless of platform.
                     rel = os.path.relpath(full, root).replace(os.sep, "/")
                     try:
-                        with open(full, "r", encoding="utf-8", errors="replace") as _fh:
-                            text = _fh.read()
+                        text = read_text(full, errors="replace")
                     except OSError as exc:
                         # Skipping is right (one bad note must not abort a
                         # vault walk) but silence is not: the note would
@@ -522,7 +521,7 @@ class VaultBridge:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, target)
+        replace_file(tmp, target)
         return target
 
 

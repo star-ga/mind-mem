@@ -31,10 +31,11 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
+from mind_mem.file_share import read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
+from mind_mem.operator_text import redact_dsn, redact_one_dsn
 
-# ---------------------------------------------------------------------------
-# Workspace resolution (mirrors mcp_server._workspace)
+# --------------------------------------------------------------------------- Workspace resolution (mirrors mcp_server._workspace)
 # ---------------------------------------------------------------------------
 
 
@@ -45,8 +46,7 @@ def _workspace() -> str:
     return os.path.realpath(ws)
 
 
-# ---------------------------------------------------------------------------
-# Subcommand implementations
+# --------------------------------------------------------------------------- Subcommand implementations
 # ---------------------------------------------------------------------------
 
 
@@ -130,8 +130,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
             servable = admissible(iter_blocks(ws, active_only=False))
             kept = [h for h in result.hits if h.block_id in servable]
     except (FeatureDisabledError, ValueError, KeyError) as exc:
-        # FeatureDisabledError: flag off. ValueError: no such kernel name.
-        # KeyError: a real kind with no strategy bound (``recent_first``).
+        # FeatureDisabledError: flag off. ValueError: no such kernel name. KeyError: a real kind with no strategy bound (``recent_first``).
         # All three are operator input errors, all three name the fix.
         print(f"mm recall --kernel: {exc}", file=sys.stderr)
         return 64
@@ -150,8 +149,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
     # the core leg, so carrying the base marker would overstate what ran.
     execution_backend = result.execution_backend or "unknown"
     if result.degraded is not None:
-        # This kernel adapter cannot express a degraded backend in the
-        # existing attestation leg contract.  Refuse proof rather than
+        # This kernel adapter cannot express a degraded backend in the existing attestation leg contract.  Refuse proof rather than
         # certifying the fallback as a clean backend run.
         execution_backend = "degraded_kernel_result"
     if result.kernel is not KernelKind.DEFAULT:
@@ -167,8 +165,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
         index_anchor=snap_anchor,
         generation=_derive_generation(snap_config),
         # The core result stamps this from the backend dispatch seam.  An
-        # absent/unknown marker must become an explicit unproven result rather
-        # than silently inheriting the old BM25 claim.
+        # absent/unknown marker must become an explicit unproven result rather than silently inheriting the old BM25 claim.
         execution_backend=execution_backend,
     )
     payload = {
@@ -543,8 +540,7 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
         return 64
     import subprocess  # nosec B404 — the command is the operator/agent's own argv
 
-    # The command is intentionally caller-supplied (that is the feature); argv list,
-    # shell=False, so there is no shell-injection surface.
+    # The command is intentionally caller-supplied (that is the feature); argv list, shell=False, so there is no shell-injection surface.
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")  # nosec B603 — no shell, argv list
     combined = (proc.stdout or "") + (proc.stderr or "")
     r = ToolOutputStore().store_and_summarize(combined, source=" ".join(cmd), exit_code=proc.returncode)
@@ -609,38 +605,6 @@ def _extract_embed_text(block: dict) -> str:
     return " | ".join(fallback)
 
 
-def _redact_dsn(dsn: str) -> str:
-    """Redact password fields from a Postgres DSN before logging it.
-
-    Handles BOTH formats psycopg accepts:
-      * URL form:        postgresql://user:secret@host:5432/db
-      * Keyword form:    host=localhost password=secret dbname=db
-
-    The URL parser misses the keyword form entirely (urlparse returns
-    no scheme + no .password), so v3.8.13's receipt JSON leaked the
-    password verbatim for any operator using the keyword DSN style.
-    Both formats now route through the same redaction.
-    """
-    import re
-
-    if not dsn:
-        return dsn
-    # URL form first.
-    try:
-        from urllib.parse import urlparse, urlunparse
-
-        u = urlparse(dsn)
-        if u.scheme and u.password:
-            new_netloc = f"{u.username or ''}:***@{u.hostname or ''}"
-            if u.port:
-                new_netloc += f":{u.port}"
-            return urlunparse(u._replace(netloc=new_netloc))
-    except Exception:  # nosec B110 — intentional: on any parse error fall through to the regex redaction below; must NOT log the exception (it can carry the DSN whose password is being redacted)
-        pass
-    # Keyword form (postgresql://… without password OR plain key=value).
-    return re.sub(r"(?i)\bpassword\s*=\s*\S+", "password=***", dsn)
-
-
 def _embed_via_ollama(texts: list[str], model: str = "mxbai-embed-large") -> list[list[float]]:
     """Minimal Ollama embedder for migrate-store --with-embeddings.
 
@@ -698,7 +662,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     import datetime
     import time
 
-    from mind_mem.block_store import MarkdownBlockStore
+    from mind_mem.storage import corpus_store
 
     if args.from_backend != "markdown" or args.to_backend != "postgres":
         print(
@@ -734,9 +698,9 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         return 2
 
     ws = _workspace()
-    redacted_dsn = _redact_dsn(args.dsn)
+    redacted_dsn = redact_one_dsn(args.dsn)
 
-    src = MarkdownBlockStore(ws)
+    src = corpus_store(ws)
     blocks = src.get_all()
     with_id = [b for b in blocks if b.get("_id")]
 
@@ -765,8 +729,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     t0 = time.monotonic()
     # Copying an already-governed corpus between backends. The blocks were
     # admitted when they were first written; this records the bulk move itself
-    # in the chain so a backend migration is not an unexplained appearance of
-    # every block in a new store.
+    # in the chain so a backend migration is not an unexplained appearance of every block in a new store.
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .migrate_copy import copy_blocks
@@ -807,8 +770,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
                     embed_errors.append({"id": bid, "error": str(exc)[:200]})
             duration += round(time.monotonic() - embed_t0, 2)
 
-    # Verify via the existing pool — keeps connection counts honest and
-    # avoids a second psycopg.connect that would bypass the pool's
+    # Verify via the existing pool — keeps connection counts honest and avoids a second psycopg.connect that would bypass the pool's
     # health-check + replay logic.
     from psycopg import sql as _pgsql
 
@@ -882,12 +844,11 @@ def _cmd_lineage_flag(args: argparse.Namespace) -> int:
         propagate_lineage_staleness(ws, source_id=args.src)
     """
     import json
-    import os
 
     from mind_mem.block_lineage import add_block_edge
     from mind_mem.lineage_staleness import propagate_lineage_staleness
 
-    ws = os.environ.get("MIND_MEM_WORKSPACE", os.getcwd())
+    ws = _workspace()
     add_block_edge(ws, args.src, args.dst, args.kind, weight=float(args.weight))
     affected = propagate_lineage_staleness(ws, source_id=args.src)
 
@@ -939,16 +900,14 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     if parsed.scheme != "https" or parsed.hostname != "huggingface.co":
         print(json.dumps({"error": "internal: refusing to fetch from non-HF URL"}, indent=2))
         return 1
-    # Reject control characters in --dest (Modelfile injection: a newline
-    # in the path would let the user inject extra `PARAMETER` lines).
+    # Reject control characters in --dest (Modelfile injection: a newline in the path would let the user inject extra `PARAMETER` lines).
     if any(ord(c) < 0x20 for c in args.dest):
         print(json.dumps({"error": "--dest contains control characters"}, indent=2))
         return 1
     dest = os.path.realpath(os.path.expanduser(args.dest))
     # Refuse writes to canonical system paths. We allow $HOME-symlinked-to-/data
     # (common on workstations with a separate SSD for ~/.cache); narrowed
-    # /var/* to known system subdirs so macOS $TMPDIR (/var/folders/...) is
-    # still usable as a legitimate dest.
+    # /var/* to known system subdirs so macOS $TMPDIR (/var/folders/...) is still usable as a legitimate dest.
     _SYSTEM_PREFIXES = (
         "/etc/",
         "/usr/",
@@ -1017,8 +976,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
         output["downloaded"] = False
         output["reason"] = "dest already present with matching size"
     else:
-        # Stream into a sibling tmp file then atomic-rename → no partial-write
-        # that masquerades as the real GGUF; no symlink-target race; no
+        # Stream into a sibling tmp file then atomic-rename → no partial-write that masquerades as the real GGUF; no symlink-target race; no
         # half-baked file picked up on the next run.
         tmp = dest + ".part"
         try:
@@ -1045,8 +1003,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
             print(json.dumps(output, indent=2))
             return 4
 
-    # 3. Build Modelfile next to the GGUF (idempotent + atomic).
-    # Quote the FROM path so a dest containing a space is unambiguous to
+    # 3. Build Modelfile next to the GGUF (idempotent + atomic). Quote the FROM path so a dest containing a space is unambiguous to
     # Ollama's Modelfile parser.
     modelfile = os.path.join(os.path.dirname(dest), "Modelfile")
     modelfile_body = (
@@ -1607,9 +1564,9 @@ def _render_inspect_text(block: dict[str, Any], provenance: dict[str, Any]) -> s
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
     ws = _workspace()
-    from mind_mem.block_store import MarkdownBlockStore
+    from mind_mem.storage import corpus_store
 
-    store = MarkdownBlockStore(ws)
+    store = corpus_store(ws)
     block = store.get_by_id(args.block_id)
     if block is None:
         print(json.dumps({"error": f"Block not found: {args.block_id}"}, indent=2), file=sys.stderr)
@@ -1647,8 +1604,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
             cfg: dict[str, Any] = {}
             cfg_path = os.path.join(ws, "mind-mem.json")
             if os.path.isfile(cfg_path):
-                with open(cfg_path, encoding="utf-8") as fh:
-                    cfg = json.load(fh).get("recall", {})
+                cfg = json.loads(read_text(cfg_path)).get("recall", {})
             # HybridBackend.search is (query, workspace, ...) -- these were
             # swapped, and the call sits inside a bare `except Exception`
             # that falls back to plain recall, so the hybrid leg failed
@@ -3096,8 +3052,7 @@ def config_set(config_path: str, key: str, value: Any) -> dict[str, Any]:
     if not os.path.isfile(abs_path):
         raise ConfigSetError(f"no config to set at {abs_path}")
     try:
-        with open(abs_path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(abs_path))
     except ValueError as exc:
         raise ConfigSetError(f"config at {abs_path} is not valid JSON: {exc}") from exc
     except OSError as exc:
@@ -3128,14 +3083,14 @@ def config_set(config_path: str, key: str, value: Any) -> dict[str, Any]:
 
     previous = _get_in(config, path)
     updated = _set_in(config, path, value)
+    from mind_mem.file_share import replace_file
 
     tmp_path = abs_path + ".tmp"
     with open(tmp_path, "w", encoding="utf-8") as handle:
-        json.dump(updated, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+        handle.write(json.dumps(updated, indent=2, sort_keys=True) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(tmp_path, abs_path)
+    replace_file(tmp_path, abs_path)
 
     spec_hash: Optional[str] = None
     rebound = False
@@ -3186,87 +3141,73 @@ def _cmd_config_set(args: argparse.Namespace) -> int:
 def _cmd_doctor(args: argparse.Namespace) -> int:
     """Diagnose + repair common workspace drifts.
 
-    `mm doctor` (no flag) → read-only check; reports drift but does
-    not modify state. Add a flag to actually repair.
+    `mm doctor` (no flag) → reports drift and repairs none of it: no DDL
+    and no write go to Postgres (no schema step), and no row of the cache
+    changes. Add a flag to actually repair.
 
-    --rebuild-cache: copy any Postgres-only blocks into the SQLite
-    recall cache so both stores carry the same id set. Safe; does
-    not touch Postgres.
+    --rebuild-cache: on a block-store (Postgres) workspace, rebuild the
+    SQLite recall cache from the store with the index builder reindex runs.
+    A full rebuild: a cache row with no admitted store row goes. A rebuild
+    that fails, or that is not started because the store ping is not ok,
+    keeps the cache it had. Does not write to Postgres. No rebuild on a
+    Markdown workspace. The exit status is 0 only when the rebuild
+    completed and every check after it passes, else 1. `failed_checks` in
+    the report names what failed.
 
     --migrate-recall-log: add the v2-schema columns (`intent_type`,
     `stage_counts`) to the SQLite `retrieval_log` table for
     workspaces created before 2026-04 where the auto-migrate fired
     and silently skipped. No-op on fresh DBs.
     """
-    import json as _json
     import os as _os
     import sqlite3 as _sqlite3
+
+    from .doctor_cache import failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": []}
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
-    sq_exists = _os.path.exists(sq_path)
-    report["sqlite_recall_db"] = {"path": sq_path, "exists": sq_exists}
-
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:
         from mind_mem.storage import get_block_store
 
         bs = get_block_store(ws)
-        store_class = type(bs).__name__
-        report["block_store_class"] = store_class
+        report["block_store_class"] = type(bs).__name__
     except ModuleNotFoundError as exc:
-        # Most common cause: backend=postgres configured in mind-mem.json
-        # but the optional psycopg dependency is not installed (it is
-        # gated behind the ``[postgres]`` extra to keep the default
-        # install lean). Emit a clear one-line hint so users don't have
-        # to interpret a bare ImportError trace.
-        report["block_store_error"] = str(exc)
+        # Most common cause: backend=postgres but the optional psycopg is not installed (the ``[postgres]`` extra keeps
+        # the default install lean). Emit a clear one-line hint so users don't have to read a bare ImportError trace.
+        report["block_store_error"] = redact_dsn(str(exc), ws)
         if "psycopg" in str(exc):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
-        store_class = ""
         bs = None
     except Exception as exc:
-        report["block_store_error"] = str(exc)
-        store_class = ""
+        from mind_mem.storage.corpus_files import pass_refusal
+
+        pass_refusal(exc)  # a refused start is the answer of the door, never a report line
+        report["block_store_error"] = redact_dsn(str(exc), ws)
         bs = None
 
     # Backend health: actively probe Postgres so a configured-but-down
     # backend surfaces loudly here instead of failing quietly per-call
     # (regression guard for the 2026-06-05 silent-auth-failure incident,
     # where a broken DSN was masked by the SQLite recall cache for days).
-    if store_class == "PostgresBlockStore" and bs is not None and hasattr(bs, "ping"):
-        try:
-            report["block_store_health"] = bs.ping(timeout=5.0)
-        except Exception as exc:  # defensive — ping() is documented non-raising
-            report["block_store_health"] = {"backend": "postgres", "ok": False, "error": str(exc)}
+    # Nothing else is sent to a store whose ping is not ok.
+    health = store_health(bs, ws) if bs is not None and is_store_workspace(ws) else None
+    if health is not None:
+        report["block_store_health"] = health
+        # The store was made, and its first call needs the driver. A host name in another error can hold "psycopg" too.
+        if any(text in str(health.get("error")) for text in ("requires psycopg", "No module named 'psycopg")):
+            report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
 
-    pg_ids: set[str] = set()
-    if store_class == "PostgresBlockStore" and bs is not None:
-        try:
-            import psycopg
-            from psycopg import sql as _sql
-
-            # ``BlockStore`` doesn't declare these attrs on the abstract
-            # base; the runtime class-name check above narrows the type
-            # but mypy doesn't follow the string check, so reach for the
-            # attrs explicitly here.
-            pg_schema: str = getattr(bs, "_schema", "public")
-            pg_dsn: str = getattr(bs, "_dsn", "")
-            blocks_id = _sql.Identifier(pg_schema, "blocks")
-            with psycopg.connect(pg_dsn) as conn, conn.cursor() as cur:
-                cur.execute(_sql.SQL("SELECT id FROM {tbl} WHERE active").format(tbl=blocks_id))
-                pg_ids = {r[0] for r in cur.fetchall()}
-            report["postgres_active_blocks"] = len(pg_ids)
-        except ModuleNotFoundError as exc:
-            # psycopg gates behind the [postgres] extra; emit the same
-            # actionable hint we use upstream so the user doesn't get
-            # a bare ImportError trace (audit v4.0.13).
-            report["postgres_count_error"] = str(exc)
-            if "psycopg" in str(exc):
-                report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
-        except Exception as exc:
-            report["postgres_count_error"] = str(exc)
+    # --rebuild-cache runs before the checks, so the report gives the state after it. The index builder, the one
+    # writer of the index tables, rebuilds the cache (#524/#525: it creates a missing recall.db).
+    rebuild_failed = False
+    if args.rebuild_cache and is_store_workspace(ws):
+        ok, action = rebuild(ws, sq_path, health)
+        rebuild_failed = not ok
+        report["actions"].append({"rebuild_cache": action})
+    sq_exists = _os.path.exists(sq_path)
+    report["sqlite_recall_db"] = {"path": sq_path, "exists": sq_exists}
 
     sq_ids: set[str] = set()
     if sq_exists:
@@ -3281,22 +3222,14 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     # Parity is a Postgres-vs-cache question. On the markdown/SQLite
     # default there is no second store to disagree with, and diffing
-    # against an empty ``pg_ids`` reported every indexed block as
+    # against an empty store set reported every indexed block as
     # sqlite-only -- so ``in_sync`` went false (and, via the ``healthy``
     # verdict below, the whole doctor call) the moment the default
     # backend had any content at all.
-    # Bound BEFORE the branch, because it is read again ~130 lines below in the
-    # `--rebuild-cache` block. Binding it only inside the Postgres arm made
-    # `mm doctor --rebuild-cache` raise UnboundLocalError on the DEFAULT
-    # markdown/SQLite backend -- the common case, and the one least likely to be
-    # exercised by a Postgres-focused test.
-    pg_only: set = set()
-    if store_class == "PostgresBlockStore":
-        pg_only = pg_ids - sq_ids
-        sq_only = sq_ids - pg_ids
-        report["pg_only_count"] = len(pg_only)
-        report["sqlite_only_count"] = len(sq_only)
-        report["in_sync"] = len(pg_only) == 0 and len(sq_only) == 0
+    # The expected set is what the index builder writes (the admitted store rows); the cache set is the root
+    # rows. See ``doctor_cache.store_parity``: one store read gives the parity and ``postgres_active_blocks``.
+    if is_store_workspace(ws):
+        report.update(store_parity(ws, sq_path, health))
     else:
         report["parity"] = "not applicable — single-store backend"
         report["in_sync"] = True
@@ -3310,7 +3243,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     fts_rows: int | None = None
     if sq_exists:
         try:
-            sqf = _sqlite3.connect(f"file:{sq_path}?mode=ro", uri=True)
+            sqf = _sqlite3.connect(f"{Path(_os.path.abspath(sq_path)).as_uri()}?mode=ro", uri=True)  # keeps a '#' or '%' of the path
             frow = sqf.execute("SELECT count(*) FROM blocks_fts").fetchone()
             fts_rows = int(frow[0]) if frow else 0
             sqf.close()
@@ -3318,7 +3251,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             report["sqlite_fts_error"] = str(exc)
             fts_rows = None  # table/schema missing == structurally empty
     report["sqlite_fts_rows"] = fts_rows
-    store_active = len(pg_ids) if pg_ids else len(sq_ids)
+    # On a store workspace the builder writes the admitted rows only: a store whose every row is withheld has an empty FTS.
+    store_active = report.get("store_admitted_count", len(sq_ids))
     fts_empty = (not sq_exists) or (fts_rows in (None, 0))
     if fts_empty and store_active > 0:
         report["fts_index_empty"] = True
@@ -3329,9 +3263,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
                     "fts_rows": fts_rows or 0,
                     "store_active_blocks": store_active,
                     "advice": (
-                        "BM25 FTS index empty/missing while the store has blocks — hybrid "
-                        "recall degrades to the 1/(k+1) single-arm noise floor. Run "
-                        "`mm doctor --rebuild-cache` (or reindex) to populate blocks_fts."
+                        "BM25 FTS index empty/missing while the store has blocks — hybrid recall degrades "
+                        f"to the 1/(k+1) single-arm noise floor. Rebuild the index: `{index_build_command(ws)}`."
                     ),
                 }
             }
@@ -3420,109 +3353,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         except Exception as exc:
             report["actions"].append({"migrate_recall_log": {"error": str(exc)}})
 
-    # --rebuild-cache: copy PG-only blocks into SQLite.  Fix for #524 +
-    # #525: create the recall.db + initialise the canonical `blocks`
-    # schema if neither exists yet (this is the normal state for
-    # PG-backed workspaces where the SQLite recall cache was never
-    # created lazily).  Without this, --rebuild-cache silently no-ops
-    # because of the `sq_exists` gate.
-    if args.rebuild_cache and pg_only and bs is not None:
-        try:
-            import psycopg
-            from psycopg import sql as _sql
-
-            from .sqlite_index import _init_schema
-
-            written = 0
-            errors = 0
-            _os.makedirs(_os.path.dirname(sq_path), exist_ok=True)
-            sq = _sqlite3.connect(sq_path)
-            _init_schema(sq)
-            sq.commit()
-            pg_schema = getattr(bs, "_schema", "public")
-            pg_dsn = getattr(bs, "_dsn", "")
-            blocks_id = _sql.Identifier(pg_schema, "blocks")
-            with psycopg.connect(pg_dsn) as conn, conn.cursor() as cur:
-                cur.execute(
-                    _sql.SQL("SELECT id, file_path, content, metadata, created_at FROM {tbl} WHERE active AND id = ANY(%s)").format(
-                        tbl=blocks_id
-                    ),
-                    (list(pg_only),),
-                )
-                for bid, fpath, content, metadata, created_at in cur.fetchall():
-                    md = metadata or {}
-                    if isinstance(md, str):
-                        try:
-                            md = _json.loads(md)
-                        except _json.JSONDecodeError:
-                            md = {}
-                    btype_raw = md.get("type") or md.get("Type") or (bid.split("-")[0] if "-" in bid else "block")
-                    btype = {"D": "decision", "I": "incident", "C": "code", "A": "adr", "P": "perf"}.get(
-                        btype_raw[:1].upper(), btype_raw.lower() or "block"
-                    )
-                    json_blob = _json.dumps(
-                        {
-                            "id": bid,
-                            "content": content or "",
-                            "metadata": md,
-                            "created_at": created_at.isoformat() if created_at else "",
-                        }
-                    )
-                    try:
-                        sq.execute(
-                            "INSERT OR REPLACE INTO blocks "
-                            "(id, type, file, line, status, date, speaker, tags, dia_id, parent_id, json_blob) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            (
-                                bid,
-                                btype,
-                                fpath or "",
-                                0,
-                                md.get("Status", md.get("status", "active")) or "active",
-                                created_at.strftime("%Y-%m-%d") if created_at else "",
-                                md.get("Speaker", "") or "",
-                                _json.dumps(md.get("Tags", md.get("tags", []))) or "",
-                                md.get("DiaId", "") or "",
-                                md.get("ParentId", "") or "",
-                                json_blob,
-                            ),
-                        )
-                        # Fix for #525: also populate blocks_fts so `mm recall`
-                        # finds these rows via FTS5 (the recall path queries the
-                        # virtual table, not `blocks`).  Statement is the primary
-                        # search field; fall back to content for blocks whose
-                        # metadata only carries unstructured prose.
-                        statement = md.get("Statement") or md.get("statement") or content or ""
-                        title = md.get("Title") or md.get("Name") or ""
-                        description = md.get("Description") or md.get("Summary") or ""
-                        tags_str_fts = _json.dumps(md.get("Tags") or md.get("Keywords") or md.get("tags") or [])
-                        context = md.get("Context") or md.get("Rationale") or ""
-                        all_text = " ".join(str(v) for v in (statement, title, description, tags_str_fts, context) if v)
-                        # idempotent: clear any prior FTS row for this bid first
-                        sq.execute("DELETE FROM blocks_fts WHERE block_id = ?", (bid,))
-                        sq.execute(
-                            "INSERT INTO blocks_fts (block_id, statement, title, name, "
-                            "description, tags, context, all_text) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (bid, statement, title, title, description, tags_str_fts, context, all_text),
-                        )
-                        written += 1
-                    except _sqlite3.OperationalError:
-                        errors += 1
-            sq.commit()
-            sq.close()
-            report["actions"].append({"rebuild_cache": {"written": written, "errors": errors}})
-        except Exception as exc:
-            report["actions"].append({"rebuild_cache": {"error": str(exc)}})
-
+    # The rebuild completed and every later check passes, or the exit status is 1. ``--migrate-recall-log`` alone repairs
+    # another table, so it exits 0 as before.
+    failed = failed_checks(report, rebuild_failed=rebuild_failed)
+    if failed:
+        report["failed_checks"] = failed
     print(json.dumps(report, indent=2, default=str))
-    # A malformed vocabulary declaration counts against health: the write path
-    # skips it silently, so the affected field stops being enforced and nothing
-    # else in the product will ever say so. Absent key (flag off) reads as
-    # ``True`` here, so the exit code is unchanged for every workspace that has
-    # not opted in.
-    healthy = report.get("in_sync", False) and not report.get("fts_index_empty", False) and report.get("vocabularies", {}).get("ok", True)
-    return 0 if healthy or args.rebuild_cache or args.migrate_recall_log else 1
+    return 1 if failed and (args.rebuild_cache or not args.migrate_recall_log) else 0
 
 
 def _cmd_token_rotate(args: argparse.Namespace) -> int:
@@ -4079,15 +3916,13 @@ def _cmd_chain_witness(args: argparse.Namespace) -> int:
 def _cmd_chain_recover(args: argparse.Namespace) -> int:
     """``mm chain recover`` — seal a damaged chain and re-anchor it.
 
-    Prints the damage census first, every time, including on the run that
-    acts: an operator retiring a governance ledger sees what is being
-    retired before it happens, not in a summary afterwards.
+    Prints the damage census first, every time, including on the run that acts: an operator retiring a
+    governance ledger sees what is being retired before it happens, not in a summary afterwards.
 
-    Without ``--confirm`` this is a report and nothing else. With it, the
-    damaged file is archived byte-for-byte and the store is replaced by a
-    single anchor record naming that archive and its sha256. No stored
-    hash is rewritten, no record is dropped, and the archive keeps failing
-    to verify — the break is made permanent, not repaired.
+    Without ``--confirm`` this is a report and nothing else. With it, the damaged file is archived byte-for-byte
+    and the store is replaced by a single anchor record naming that archive and its sha256. No stored hash is
+    rewritten, no record is dropped, and the archive keeps failing to verify — the break is made permanent, not
+    repaired. The workspace's ``v4.redaction`` policy screens ``--reason`` before the archive is made.
     """
     from mind_mem.evidence_recovery import ChainRecoveryRefused, recover_chain, survey_chain_file
     from mind_mem.mind_filelock import LockTimeout
@@ -4122,6 +3957,7 @@ def _cmd_chain_recover(args: argparse.Namespace) -> int:
             reason=args.reason,
             confirm=True,
             expected_sha256=args.expect_sha256,
+            workspace=os.path.realpath(os.path.expanduser(args.workspace)) if args.workspace else None,  # None: the store's own
         )
     except ChainRecoveryRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -5005,7 +4841,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.add_argument(
         "--rebuild-cache",
         action="store_true",
-        help="Copy Postgres-only blocks into the SQLite recall cache.",
+        help=(
+            "Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; "
+            "no rebuild on Markdown). Exits 0 only when the rebuild completed and every check after it passes."
+        ),
     )
     p_doctor.add_argument(
         "--migrate-recall-log",
@@ -5824,7 +5663,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Refuses on a chain that verifies clean, and writes nothing without --confirm."
         ),
     )
-    ch_recover.add_argument("workspace", nargs="?", default=".", help="Workspace path (default: current directory).")
+    ch_recover.add_argument("workspace", nargs="?", default=None, help="Workspace (default: current directory, or that of --store).")
     ch_recover.add_argument(
         "--store",
         default="",
@@ -5836,7 +5675,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Actually seal and re-anchor. Without it nothing is archived, replaced or written.",
     )
     ch_recover.add_argument("--actor", default="operator", help="Identity recorded in the anchor record.")
-    ch_recover.add_argument("--reason", default="", help="Free text recorded in the anchor's metadata.")
+    ch_recover.add_argument("--reason", default="", help="Free text for the anchor's metadata; the v4.redaction policy screens it.")
     ch_recover.add_argument(
         "--expect-sha256",
         default=None,
@@ -6095,18 +5934,28 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
         cfg_path = os.path.join(_workspace(), "mind-mem.json")
         config: dict[str, Any] = {}
         if os.path.isfile(cfg_path):
-            with open(cfg_path, encoding="utf-8") as fh:
-                config = json.load(fh)
+            config = json.loads(read_text(cfg_path))
         self_update.maybe_auto_check(config, getattr(args, "cmd", None))
     except Exception as exc:
         logging.getLogger("mind_mem.mm_cli").debug("auto-update hook skipped: %s", exc)
 
 
+#: Verbs that do not start the workspace store at the door: they serve no workspace content (client detection and
+#: removal, models, MIC files, the release channel), or they are a server (each request starts the store at its own door).
+_NO_STORE_VERBS: Final = frozenset(
+    {"uninstall-all", "install-model", "detect", "self-update"}
+    | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
+)
+
+
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    _run_auto_update_hook(args)
-    return int(args.func(args))
+    from .storage.corpus_files import cli_door
+
+    args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
+    named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
+    with cli_door(*([] if args.cmd in _NO_STORE_VERBS else named or [_workspace()])):  # a failed start refuses first
+        _run_auto_update_hook(args)
+        return int(args.func(args))
 
 
 if __name__ == "__main__":  # pragma: no cover

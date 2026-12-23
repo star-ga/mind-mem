@@ -44,9 +44,10 @@ import shutil
 from datetime import datetime, timedelta
 
 from .block_cas import record_digest
-from .block_parser import parse_blocks, parse_file
+from .block_parser import parse_blocks
 from .block_store import _atomic_write
 from .enums import IngestTier, TaskStatus
+from .file_share import read_text
 
 # Aliased: this module already defines its own ARCHIVE_VERB ("MIGRATE") for
 # the governance scope at line 75, and an unaliased import is silently
@@ -57,6 +58,7 @@ from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .storage.corpus_files import start_reader
 
 _log = get_logger("compaction")
 
@@ -99,8 +101,7 @@ def _load_config(ws: str) -> dict:
     """Load compaction config from mind-mem.json."""
     config_path = os.path.join(ws, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as f:
-            cfg = json.load(f)
+        cfg = json.loads(read_text(config_path))
         return dict(cfg.get("compaction", {}))
     except (OSError, json.JSONDecodeError):
         return {}
@@ -148,6 +149,7 @@ def archive_completed_blocks(ws: str, days: int = 90, dry_run: bool = False) -> 
     that plus a change of file. The record names every id moved; a
     ``dry_run`` moves nothing and opens no scope.
     """
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     archived: list[str] = []
     cutoff = datetime.now() - timedelta(days=days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
@@ -169,9 +171,7 @@ def archive_completed_blocks(ws: str, days: int = 90, dry_run: bool = False) -> 
         if not os.path.isfile(path):
             continue
         to_archive = [
-            block
-            for block in parse_file(path)
-            if block.get("Status", "") in archive_statuses and block.get("Date", "9999-99-99") < cutoff_str
+            block for block in read(path) if block.get("Status", "") in archive_statuses and block.get("Date", "9999-99-99") < cutoff_str
         ]
         if to_archive:
             plan.append((rel_path, path, rel_path.replace(".md", "_ARCHIVE.md"), to_archive))
@@ -395,16 +395,11 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     Only removes signals with Status: resolved or Status: rejected.
     Pending signals are never removed.
 
-    **The fourth door that killed content with no record**, found while
-    closing the third. Measured on a workspace built by
-    ``mind-mem-init``: a sweep returned ``["Removed signal SIG-…
-    (resolved)"]``, the blocks left ``intelligence/SIGNALS.md`` — a file
-    in ``CORPUS_FILES``, so recall had been serving them — and
-    ``memory/evidence_chain.jsonl`` gained **zero** rows while
-    ``memory/deleted_blocks.jsonl`` gained no entry either. Same defect
-    class as the MCP tool's Markdown leg, for the same reason: this
-    function never called a block store, it spliced the corpus file
-    itself, so the store's ``delete_block`` gate could not see it.
+    **The fourth door that killed content with no record**: a sweep once
+    spliced ``intelligence/SIGNALS.md`` itself, so the store's
+    ``delete_block`` gate, ``memory/evidence_chain.jsonl`` and
+    ``memory/deleted_blocks.jsonl`` saw nothing. It goes through the store
+    of :func:`~mind_mem.storage.corpus_store`, started before the first read: a failed encrypted start refuses with no file opened.
 
     **A compaction is a batch.** One
     :meth:`~mind_mem.governance_gate.GovernanceGate.admit_delete_batch`
@@ -435,7 +430,11 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     if not os.path.isfile(signals_path):
         return cleaned
 
-    blocks = parse_file(signals_path)
+    from .storage import corpus_store
+    from .storage.corpus_files import reader_of
+
+    store = corpus_store(ws)
+    blocks = reader_of(store)(signals_path)
     cutoff = datetime.now() - timedelta(days=days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
 
@@ -455,7 +454,6 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     # the governance layer and the block store are dependencies of
     # *running* a sweep, not of importing this module.
     from .block_cas import delete_unchanged, record_digest
-    from .block_store import MarkdownBlockStore
     from .governance_gate import get_gate
 
     status = {str(b["_id"]): b.get("Status") for b in removable}
@@ -473,7 +471,7 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     ) as receipt:
         # Through the store's delete (journal, removal record, file lock), compare-and-set against what this sweep read:
         # a signal another door changed since the read is kept and named, never removed under a stale decision.
-        outcome = delete_unchanged(MarkdownBlockStore(ws), {str(b["_id"]): record_digest(b) for b in removable})
+        outcome = delete_unchanged(store, {str(b["_id"]): record_digest(b) for b in removable})
         cleaned.extend(f"Removed signal {bid} ({status[bid]})" for bid in outcome.removed)
         cleaned.extend(f"Kept signal {bid}: it changed after the sweep read it" for bid in outcome.refused)
         removed = outcome.removed
@@ -520,75 +518,77 @@ def main() -> None:
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
+    from .storage.corpus_files import cli_door
 
-    # Override from config
-    cfg = _load_config(ws)
-    archive_days = cfg.get("archive_days", args.archive_days)
-    snapshot_days = cfg.get("snapshot_days", args.snapshot_days)
-    log_days = cfg.get("log_days", args.log_days)
-    signal_days = cfg.get("signal_days", args.signal_days)
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        # Override from config
+        cfg = _load_config(ws)
+        archive_days = cfg.get("archive_days", args.archive_days)
+        snapshot_days = cfg.get("snapshot_days", args.snapshot_days)
+        log_days = cfg.get("log_days", args.log_days)
+        signal_days = cfg.get("signal_days", args.signal_days)
 
-    print(f"mind-mem compaction: {ws}")
-    if args.dry_run:
-        print("  (dry-run mode — no changes will be made)")
-    print()
+        print(f"mind-mem compaction: {ws}")
+        if args.dry_run:
+            print("  (dry-run mode — no changes will be made)")
+        print()
 
-    all_actions = []
+        all_actions = []
 
-    # 1. Archive completed blocks
-    actions = archive_completed_blocks(ws, archive_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"Block archival ({archive_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Block archival: nothing to archive (threshold: {archive_days}d)")
-
-    # 2. Cleanup snapshots
-    actions = cleanup_snapshots(ws, snapshot_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"\nSnapshot cleanup ({snapshot_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Snapshot cleanup: nothing to remove (threshold: {snapshot_days}d)")
-
-    # 3. Archive daily logs
-    actions = cleanup_daily_logs(ws, log_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"\nDaily log archival ({log_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Daily log archival: nothing to archive (threshold: {log_days}d)")
-
-    # 4. Compact signals
-    actions = compact_signals(ws, signal_days, args.dry_run)
-    all_actions.extend(actions)
-    if actions:
-        print(f"\nSignal compaction ({signal_days}d threshold):")
-        for a in actions:
-            print(f"  {a}")
-    else:
-        print(f"Signal compaction: nothing to remove (threshold: {signal_days}d)")
-
-    # 5. Tier promotion cycle — moves blocks through WORKING → SHARED →
-    # LONG_TERM → VERIFIED based on access frequency + age. Best-effort
-    # so compaction keeps working when the tier DB is unavailable.
-    if not args.dry_run:
-        promoted = _run_tier_promotion(ws)
-        if promoted:
-            all_actions.append(f"Promoted {promoted} block(s) through tiers")
-            print(f"\nTier promotion: {promoted} block(s) moved up a tier")
+        # 1. Archive completed blocks
+        actions = archive_completed_blocks(ws, archive_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"Block archival ({archive_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
         else:
-            print("\nTier promotion: no blocks eligible for promotion")
+            print(f"Block archival: nothing to archive (threshold: {archive_days}d)")
 
-    _log.info("compaction_complete", actions=len(all_actions), dry_run=args.dry_run)
-    metrics.inc("compaction_actions", len(all_actions))
-    print(f"\nTotal: {len(all_actions)} action(s)")
+        # 2. Cleanup snapshots
+        actions = cleanup_snapshots(ws, snapshot_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"\nSnapshot cleanup ({snapshot_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
+        else:
+            print(f"Snapshot cleanup: nothing to remove (threshold: {snapshot_days}d)")
+
+        # 3. Archive daily logs
+        actions = cleanup_daily_logs(ws, log_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"\nDaily log archival ({log_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
+        else:
+            print(f"Daily log archival: nothing to archive (threshold: {log_days}d)")
+
+        # 4. Compact signals
+        actions = compact_signals(ws, signal_days, args.dry_run)
+        all_actions.extend(actions)
+        if actions:
+            print(f"\nSignal compaction ({signal_days}d threshold):")
+            for a in actions:
+                print(f"  {a}")
+        else:
+            print(f"Signal compaction: nothing to remove (threshold: {signal_days}d)")
+
+        # 5. Tier promotion cycle — moves blocks through WORKING → SHARED →
+        # LONG_TERM → VERIFIED based on access frequency + age. Best-effort
+        # so compaction keeps working when the tier DB is unavailable.
+        if not args.dry_run:
+            promoted = _run_tier_promotion(ws)
+            if promoted:
+                all_actions.append(f"Promoted {promoted} block(s) through tiers")
+                print(f"\nTier promotion: {promoted} block(s) moved up a tier")
+            else:
+                print("\nTier promotion: no blocks eligible for promotion")
+
+        _log.info("compaction_complete", actions=len(all_actions), dry_run=args.dry_run)
+        metrics.inc("compaction_actions", len(all_actions))
+        print(f"\nTotal: {len(all_actions)} action(s)")
 
 
 if __name__ == "__main__":

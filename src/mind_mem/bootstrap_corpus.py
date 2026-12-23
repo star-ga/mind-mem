@@ -62,6 +62,7 @@ from .entity_ingest import entities_to_signals, extract_entities, filter_new_ent
 from .enums import IngestTier
 from .observability import get_logger
 from .session_summarizer import write_summary
+from .storage.corpus_files import cli_door
 from .transcript_capture import encodable_text, find_recent_transcripts, read_transcript, scan_messages
 
 __all__ = [
@@ -388,16 +389,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("workspace", help="Path to mind-mem workspace")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be written without writing")
     parser.add_argument("--max-transcripts", type=int, default=0, help="Limit number of transcripts to process (0 = unlimited)")
-    args = parser.parse_args(argv)
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        # The flag check comes BEFORE anything is read, so an OFF run touches no transcript, opens no workspace, and creates no gate.
+        if not flag_enabled():
+            print(FLAG_OFF_MESSAGE, file=sys.stderr)
+            return 2
 
-    # The flag check comes BEFORE anything is read, so an OFF run touches no
-    # transcript, opens no workspace, and creates no gate.
-    if not flag_enabled():
-        print(FLAG_OFF_MESSAGE, file=sys.stderr)
-        return 2
-
-    run_bootstrap(args.workspace, dry_run=args.dry_run, max_transcripts=args.max_transcripts)
-    return 0
+        run_bootstrap(args.workspace, dry_run=args.dry_run, max_transcripts=args.max_transcripts)
+        return 0
 
 
 if __name__ == "__main__":

@@ -95,6 +95,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping, Optional, Union
 
 from .evidence_objects import EvidenceAction
+from .file_share import read_text
 from .observability import get_logger, metrics
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -195,8 +196,7 @@ def lifecycle_evidence_enabled(workspace: Union[str, Path]) -> bool:
     """
     path = os.path.join(str(workspace), "mind-mem.json")
     try:
-        with open(path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return False
     if not isinstance(config, dict):
