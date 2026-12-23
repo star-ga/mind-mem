@@ -53,8 +53,6 @@ def second_key_folders(workspace: str) -> dict[str, list[dict[str, object]]]:
     files there, and ``checked`` is False. Nothing is changed or
     deleted: the files may hold the only copy of what they say.
     """
-    from .encryption import EncryptionManager, has_magic
-
     root = os.path.realpath(workspace)
     found = []
     for here, dirs, _files in os.walk(root):
@@ -68,31 +66,47 @@ def second_key_folders(workspace: str) -> dict[str, list[dict[str, object]]]:
     if not found:
         return {}
     passphrase = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    entries: list[dict[str, object]] = []
-    for folder in found:
-        second = EncryptionManager(folder, passphrase) if passphrase else None
-        only = 0
-        for here, dirs, files in os.walk(folder):
-            dirs[:] = sorted(d for d in dirs if d not in _SKIP and d != ".mind-mem-keys")
-            for name in sorted(files):
-                with open(os.path.join(here, name), "rb") as handle:
+    return {"second_key_folders": [_entry(root, folder, passphrase) for folder in found]}
+
+
+def _entry(root: str, folder: str, passphrase: str) -> dict[str, object]:
+    """One second key folder. A key that does not start, or a file that cannot be read, is named in ``why``, never fatal.
+
+    ``why`` holds the class of the error and the name of the file, never the key, the passphrase or bytes of a file.
+    """
+    from .encryption import EncryptionManager, has_magic
+    from .file_share import open_bytes
+
+    rel = os.path.relpath(folder, root)
+    second, why, only, unread = None, "", 0, 0
+    if passphrase:
+        try:
+            second = EncryptionManager(folder, passphrase)
+        except Exception as exc:  # a damaged salt, a short passphrase, a key service that does not answer
+            why = f"{type(exc).__name__} at {os.path.join(rel, '.mind-mem-keys')}"
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d not in _SKIP and d != ".mind-mem-keys")
+        for name in sorted(files):
+            try:
+                with open_bytes(os.path.join(here, name)) as handle:
                     data = handle.read()
-                if not has_magic(data[:6]):
-                    continue
-                if second is None:
-                    only += 1
-                elif _opens(second, data):
-                    only += 1
-        rel = os.path.relpath(folder, root)
-        entries.append(
-            {
-                "folder": rel,
-                "note": f"a second key folder in {rel}, made by an older version",
-                "files_only_it_opens": only,
-                "checked": second is not None,
-            }
-        )
-    return {"second_key_folders": entries}
+            except OSError as exc:  # gone since the walk, or held by another process: the count goes on
+                unread += 1
+                why = why or f"{type(exc).__name__} at {os.path.relpath(os.path.join(here, name), root)}"
+                continue
+            if has_magic(data[:6]) and (second is None or _opens(second, data)):
+                only += 1
+    entry: dict[str, object] = {
+        "folder": rel,
+        "note": f"a second key folder in {rel}, made by an older version",
+        "files_only_it_opens": only,
+        "checked": second is not None and not unread,
+    }
+    if why:
+        entry["why"] = why
+    if unread:
+        entry["files_not_read"] = unread
+    return entry
 
 
 def _opens(manager: object, data: bytes) -> bool:
