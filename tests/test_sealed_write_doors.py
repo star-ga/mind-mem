@@ -291,6 +291,24 @@ def test_a_file_sealed_while_a_door_changes_it_stays_sealed(twins: tuple[Path, P
     assert _BLOCK.strip().splitlines()[0] in manager.decrypt_file(str(path)).decode("utf-8")
 
 
+def test_a_delete_of_an_id_whose_prefix_names_no_file_keeps_its_file_sealed(twins: tuple[Path, Path]) -> None:  # noqa: F811
+    """The store unseals no file for such an id: the walk finds the block in a sealed file, and takes the locks there."""
+    from mind_mem.encryption import EncryptionManager
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    sealed, gone = twins[0], "NOTE-20200101-001"
+    path = sealed / "entities" / "notes.md"
+    path.write_text(f"[{gone}]\nStatus: active\nStatement: goes\n\n---\n[NOTE-20200101-002]\nStatement: stays\n", encoding="utf-8")
+    manager = EncryptionManager(str(sealed), PASSPHRASE)
+    manager.encrypt_file(str(path))
+    with get_gate(str(sealed)).admit_delete(gone, actor="test", rationale="test"):
+        assert get_block_store(str(sealed)).delete_block(gone) is True
+    assert "entities/notes.md" in _sealed_files(sealed)
+    text = manager.decrypt_file(str(path)).decode("utf-8")
+    assert gone not in text and "NOTE-20200101-002" in text
+
+
 def test_a_sealed_file_is_not_written_under_its_file_lock_alone(twins: tuple[Path, Path]) -> None:  # noqa: F811
     from mind_mem.block_store import _atomic_write
     from mind_mem.key_check import WorkspaceKeyError
