@@ -1330,12 +1330,12 @@ class HybridBackend:
             if not _skip_validity:
                 result = self._apply_validity(result, workspace, scoring_instant)
 
-            # A retired block the VECTOR leg alone surfaced carries no chain
-            # marker from the BM25 leg, so the fused pool is resolved against
-            # the index's supersede edges once, for this caller.
+            # A retired block of the VECTOR leg carries no chain marker, so the pool is resolved
+            # against the index's supersede edges once; a head pulled out of the index is checked.
+            from .search_exits import current_rows
             from .sqlite_index import _supersession_view
 
-            result = _supersession_view(workspace, result, agent_id)
+            result = current_rows(_supersession_view(workspace, result, agent_id), workspace, checked=result)
 
             # Final slice so callers never receive more than they asked for.
             # Validity must sort the full fused pool first; otherwise a stale
@@ -2142,6 +2142,7 @@ class HybridBackend:
         """
         agent_id = kwargs.pop("agent_id", None)
         try:
+            from .search_exits import current_rows
             from .sqlite_index import _index_present, ensure_index, query_index
 
             # Flag first, deliberately: with ``auto_build_index`` off this is
@@ -2155,7 +2156,8 @@ class HybridBackend:
             # file with no ``blocks_fts`` would divert every later recall into
             # query_index's fallback instead of the scan below.
             if _index_present(workspace):
-                return query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs)
+                hits = query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs)
+                return current_rows(hits, workspace)  # the scan below reads the corpus itself
         except ImportError:
             _log.debug("sqlite_index_not_available")
         except Exception as exc:
@@ -2168,15 +2170,7 @@ class HybridBackend:
             # This fallback is a hybrid leg, not an independent public recall;
             # letting the core apply its gate here would demote these hits once
             # before RRF/finalisation and again at the serving boundary.
-            return recall(
-                workspace,
-                query,
-                limit=limit,
-                scoring_instant=scoring_instant,
-                agent_id=agent_id,
-                _skip_validity=True,
-                **kwargs,
-            )
+            return recall(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, _skip_validity=True, **kwargs)
         except Exception as exc:
             _log.error("bm25_search_failed", error=str(exc))
             return []
@@ -2250,7 +2244,7 @@ class HybridBackend:
     ) -> list[dict]:
         """Vector search via recall_vector.search_batch (for RRF) or .search."""
         try:
-            from . import recall_vector
+            from . import recall_vector, search_exits
 
             # Prefer search_batch (returns all results for RRF)
             if hasattr(recall_vector, "search_batch"):
@@ -2267,7 +2261,8 @@ class HybridBackend:
 
             # Fallback: VectorBackend.search
             backend = recall_vector.VectorBackend(self._config)
-            return list(backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant))
+            hits = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
+            return list(search_exits.current_rows(hits, workspace))
         except ImportError as exc:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc

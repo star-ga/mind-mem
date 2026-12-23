@@ -1544,6 +1544,7 @@ def recall(
     _wide_pool_k = max(retrieve_wide_k, limit) if _filters_on or _validity_on or _namespace_on else None
 
     if _cfg_backend == "sqlite":
+        from .search_exits import current_rows
         from .sqlite_index import query_index
 
         hits = query_index(
@@ -1573,6 +1574,7 @@ def recall(
             agent_id=agent_id,
             namespace_manager=ns_manager,
         )
+        hits = current_rows(hits, workspace, allow=_admission_allow)
         hits = filter_search_hits(hits, _get_config(workspace))
         hits = _apply_validity_and_resort(
             hits,
@@ -1651,6 +1653,10 @@ def recall(
                     execution_backend=_execution_backend,
                 )
             if backend_hits:
+                if _execution_backend == "vector":
+                    from .search_exits import current_rows
+
+                    backend_hits = current_rows(backend_hits, workspace, allow=_admission_allow)
                 backend_hits = filter_search_hits(backend_hits, _get_config(workspace))
                 backend_hits = _apply_validity_and_resort(
                     backend_hits,
@@ -3378,30 +3384,19 @@ def main():
                 else:
                     backend = "scan"
 
+            ranking = {"retrieve_wide_k": args.retrieve_wide_k, "rerank": not args.no_rerank, "rerank_debug": args.rerank_debug}
             if backend == "sqlite":
                 from .sqlite_index import query_index
 
                 results = query_index(
-                    workspace,
-                    args.query,
-                    limit=args.limit,
-                    active_only=args.active_only,
-                    graph_boost=args.graph,
-                    retrieve_wide_k=args.retrieve_wide_k,
-                    rerank=not args.no_rerank,
-                    rerank_debug=args.rerank_debug,
+                    workspace, args.query, limit=args.limit, active_only=args.active_only, graph_boost=args.graph, **ranking
                 )
             elif backend == "scan":
-                results = recall(
-                    workspace,
-                    args.query,
-                    args.limit,
-                    args.active_only,
-                    args.graph,
-                    retrieve_wide_k=args.retrieve_wide_k,
-                    rerank=not args.no_rerank,
-                    rerank_debug=args.rerank_debug,
-                )
+                results = recall(workspace, args.query, args.limit, args.active_only, args.graph, **ranking)
+            if backend != "scan":  # rows of an index or a custom backend: ``recall()`` did not check them
+                from .search_exits import current_rows
+
+                results = current_rows(results, workspace)
 
         # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
         from .mcp.infra.constants import MCP_SCHEMA_VERSION

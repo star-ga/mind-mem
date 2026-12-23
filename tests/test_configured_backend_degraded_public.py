@@ -124,7 +124,7 @@ def test_direct_bm25_surface_keeps_configured_backend_marker_through_filter(tmp_
 
 
 def test_canonical_known_active_status_does_not_mark(tmp_path: Path, monkeypatch, deterministic_model) -> None:
-    records = [{"_id": "D-1", "status": "active", "excerpt": "retrieval carrier protocol shipped"}]
+    records = [{"_id": "D-1", "status": "active", "excerpt": "retrieval carrier protocol shipped", "file": "decisions/DECISIONS.md"}]
     workspace = _workspace(tmp_path / "canonical", records, canonical=True)
     envelope = _public_recall(workspace, monkeypatch, "retrieval carrier protocol canonical")
     assert envelope["count"] > 0

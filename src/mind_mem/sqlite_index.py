@@ -3251,16 +3251,12 @@ def main():
             print(f"  Elapsed: {result['elapsed_ms']:.0f}ms")
 
         elif args.command == "query":
+            from .search_exits import current_rows
+
             ws = os.path.abspath(args.workspace)
-            results = query_index(
-                ws,
-                args.query,
-                limit=args.limit,
-                active_only=args.active_only,
-                graph_boost=args.graph,
-                rerank=not args.no_rerank,
-                rerank_debug=args.rerank_debug,
-            )
+            ranking = {"graph_boost": args.graph, "rerank": not args.no_rerank, "rerank_debug": args.rerank_debug}
+            results = query_index(ws, args.query, limit=args.limit, active_only=args.active_only, **ranking)
+            results = current_rows(results, ws)
             if args.json:
                 print(json.dumps(results, indent=2))
             else:
