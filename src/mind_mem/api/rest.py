@@ -39,6 +39,7 @@ from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verif
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.schema_version import CURRENT_SCHEMA_VERSION
+from mind_mem.storage.refusal import REFUSAL_CODE, StoreRefused
 
 # ---------------------------------------------------------------------------
 # Agent-ID context variable (set by auth dependencies, read by audit chain)
@@ -140,8 +141,7 @@ def _verify_oidc_token(token: str) -> tuple[str, tuple[str, ...]] | None:
     if not issuer or not audience:
         return None
     if token.count(".") != 2:
-        # Fast reject: JWTs have exactly two dots. Avoids the cost of
-        # importing the optional JWT stack for every bearer token.
+        # Fast reject: JWTs have exactly two dots. Avoids the cost of importing the optional JWT stack for every bearer token.
         return None
     try:
         from mind_mem.api.auth import AuthError  # noqa: PLC0415
@@ -162,8 +162,7 @@ def _verify_oidc_token(token: str) -> tuple[str, tuple[str, ...]] | None:
     return agent_id, scopes
 
 
-# ---------------------------------------------------------------------------
-# Auth helpers
+# --------------------------------------------------------------------------- Auth helpers
 # ---------------------------------------------------------------------------
 
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -242,10 +241,8 @@ def _verify_bearer(
         agent_id, scopes = oidc
         return True, agent_id, scopes
     if oidc_configured and token.count(".") == 2:
-        # OIDC is configured and the token looks like a JWT (two dots)
-        # but validation failed. Reject — don't silently fall through
-        # to the static-token path which would accept any token when
-        # MIND_MEM_TOKEN is unset.
+        # OIDC is configured and the token looks like a JWT (two dots) but validation failed. Reject — don't silently fall through
+        # to the static-token path which would accept any token when MIND_MEM_TOKEN is unset.
         return False, "anonymous", ()
 
     # 4. User bearer token
@@ -390,15 +387,13 @@ def _api_key_has_admin_scope(token: str | None) -> bool:
         return False
     scopes: list[str] = record.get("scopes", [])
     # One definition, no fallback: mind_mem.scopes has no dependencies, so a
-    # REST-only install resolves it without the MCP extra. A duplicated literal
-    # here would silently diverge the day either copy changes.
+    # REST-only install resolves it without the MCP extra. A duplicated literal here would silently diverge the day either copy changes.
     from ..scopes import ADMIN_SCOPES
 
     return bool(set(scopes) & ADMIN_SCOPES)
 
 
-# ---------------------------------------------------------------------------
-# FastAPI dependencies
+# --------------------------------------------------------------------------- FastAPI dependencies
 # ---------------------------------------------------------------------------
 
 
@@ -421,8 +416,7 @@ def _require_auth(
             allow_unauthenticated=_request_allows_local_anonymous(request),
         )
     except APIKeyStoreUnavailable as exc:
-        # The credential may well be valid; we cannot tell. 401 would
-        # blame the caller for an operator-side failure (and send them
+        # The credential may well be valid; we cannot tell. 401 would blame the caller for an operator-side failure (and send them
         # off rotating a working key).
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -440,20 +434,15 @@ def _require_auth(
     # A valid bearer must never inherit an ambient process-wide admin scope;
     # the admin dependency upgrades this state only after its own decision.
     request.state.mindmem_authenticated_scope = "user"
-    # The ``.set`` above does not reach the endpoint: FastAPI runs this
-    # sync dependency in a threadpool worker under a *copy* of the
-    # request context, so the assignment dies with the worker frame.
-    # That is why every REST-driven governed write recorded its actor as
-    # "system" no matter who called. Record it on the two objects both
-    # frames genuinely share instead — the Request, and the audit
-    # context the middleware bound — and let ``_acting_as`` re-establish
-    # the ContextVar inside the endpoint's own frame, where the write
+    # The ``.set`` above does not reach the endpoint: FastAPI runs this sync dependency in a threadpool worker under a *copy* of the
+    # request context, so the assignment dies with the worker frame. That is why every REST-driven governed write recorded its actor as
+    # "system" no matter who called. Record it on the two objects both frames genuinely share instead — the Request, and the audit
+    # context the middleware bound — and let ``_acting_as`` re-establish the ContextVar inside the endpoint's own frame, where the write
     # actually happens.
     request.state.mindmem_authenticated_agent = agent_id
     # No bearer was presented and the deployment explicitly allowed that
     # (loopback opt-in). Recorded as a flag, never inferred from the agent
-    # NAME, so an API key whose agent_id happens to be "anonymous" is still a
-    # bound principal.
+    # NAME, so an API key whose agent_id happens to be "anonymous" is still a bound principal.
     request.state.mindmem_unauthenticated = token is None
     _audit_ctx.record_authenticated_agent(agent_id)
     return token
@@ -554,15 +543,13 @@ def _acting_as(request: Request):  # type: ignore[no-untyped-def]
         agent = ctx.agent_authenticated if ctx is not None else None
     if not agent or agent == _UNIDENTIFIED:
         # Nothing identified the caller, so leave the ContextVar exactly as
-        # it was: an unauthenticated deployment keeps attributing writes the
-        # way it did before this existed.
+        # it was: an unauthenticated deployment keeps attributing writes the way it did before this existed.
         yield None
         return
     # The middleware's log bindings were snapshotted before auth ran, so the
     # resolved identity is pushed here rather than backfilled into a frame
     # that has already been copied.  Carry the authenticated REST decision
-    # alongside it so an ambient MIND_MEM_SCOPE cannot elevate or deny this
-    # request inside the observed MCP callable.
+    # alongside it so an ambient MIND_MEM_SCOPE cannot elevate or deny this request inside the observed MCP callable.
     scope = getattr(request.state, "mindmem_authenticated_scope", None)
     from mind_mem.mcp.infra.acl import bind_transport_auth
 
@@ -608,8 +595,7 @@ def _reading_as(request: Request):  # type: ignore[no-untyped-def]
         # per-agent namespace ACL exists; once one does, serving the read would
         # return what the namespace ACL denies. Refuse, as the stdlib HTTP and
         # gRPC transports do. This is deliberately NOT an operator override:
-        # configure authentication (a token or API key maps to a principal) to
-        # read under an ACL.
+        # configure authentication (a token or API key maps to a principal) to read under an ACL.
         from mind_mem.mcp.infra.workspace import _workspace
         from mind_mem.read_authz import WORKSPACE_LEVEL_TRANSPORT_REFUSAL, namespace_acl_configured
 
@@ -651,8 +637,7 @@ def _request_provenance(request: Request) -> dict[str, str]:
     if not authenticated and ctx is not None:
         authenticated = ctx.agent_authenticated
     if authenticated == _UNIDENTIFIED:
-        # ``_verify_bearer`` answers "anonymous" for the loopback opt-in
-        # deployment, where nobody was identified. Stamping that string on
+        # ``_verify_bearer`` answers "anonymous" for the loopback opt-in deployment, where nobody was identified. Stamping that string on
         # a block would read like an identity; it is the absence of one, so
         # an unauthenticated server keeps writing the block it always wrote.
         authenticated = None
@@ -719,8 +704,7 @@ def _public_rate_limit(
     _enforce_rate_limit(_rate_limit_bucket(request, token))
 
 
-# ---------------------------------------------------------------------------
-# Request models
+# --------------------------------------------------------------------------- Request models
 # ---------------------------------------------------------------------------
 
 _BACKEND_CHOICES = ("auto", "bm25", "hybrid")
@@ -827,8 +811,7 @@ class RollbackProposalRequest(BaseModel):
     )
 
 
-# ---------------------------------------------------------------------------
-# Workspace helper
+# --------------------------------------------------------------------------- Workspace helper
 # ---------------------------------------------------------------------------
 
 
@@ -882,11 +865,12 @@ def _parse_tool_json(raw: str) -> Any:
 
         _get_logger("rest").warning("tool_output_not_json", output=str(raw)[:2000])
         return {"error": "tool returned an unreadable response; see the server log"}
+    if isinstance(parsed, dict) and parsed.get("code") == REFUSAL_CODE:  # the tool's refusal body: answered as a 500
+        raise StoreRefused.of_body(parsed)
     return _strip_sensitive_fields(parsed)
 
 
-# ---------------------------------------------------------------------------
-# App factory
+# --------------------------------------------------------------------------- App factory
 # ---------------------------------------------------------------------------
 
 
@@ -1063,16 +1047,28 @@ def create_app(
         return response
 
     # ------------------------------------------------------------------
-    # Global exception handler — prevent stack-trace-exposure
-    # (CodeQL py/stack-trace-exposure): unhandled exceptions must never
-    # leak server-side tracebacks to REST callers.  FastAPI's default
-    # 500 handler already omits stack traces in non-debug mode, but we
-    # add an explicit handler here so CodeQL's taint analysis sees a
-    # sanitisation point that breaks the data-flow from tool calls to
-    # the HTTP response body.
+    # Global exception handler — prevent stack-trace-exposure (CodeQL py/stack-trace-exposure): unhandled
+    # exceptions must never leak server-side tracebacks to REST callers. FastAPI's default 500 handler already
+    # omits stack traces in non-debug mode, but we add an explicit handler here so CodeQL's taint analysis sees
+    # a sanitisation point that breaks the data-flow from tool calls to the HTTP response body.
     # ------------------------------------------------------------------
 
     from fastapi.responses import JSONResponse as _JSONResponse
+
+    from mind_mem.block_store import BlockStoreError as _BlockStoreError
+
+    @application.exception_handler(_BlockStoreError)
+    async def _answer_refusal(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
+        """A refusal of the store: the code and the cause (never the path or the error text); any other store error: generic."""
+        from mind_mem.storage.corpus_files import is_refusal
+        from mind_mem.storage.refusal import refusal_body
+
+        if not is_refusal(exc):
+            return await _sanitise_unhandled(request, exc)
+        from mind_mem.observability import get_logger as _get_logger
+
+        _get_logger("rest").error("store_refused", path=str(request.url.path), error=str(exc))
+        return _JSONResponse(status_code=500, content=refusal_body(exc))
 
     @application.exception_handler(Exception)
     async def _sanitise_unhandled(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
@@ -1170,9 +1166,12 @@ def create_app(
         dependencies=[Depends(_rate_limit)],
     )
     def recall(request: Request, body: RecallRequest, _token: Annotated[str | None, Depends(_require_auth)]) -> Any:
+        from mind_mem.mcp.infra.workspace import _door_refusal
         from mind_mem.mcp.tools.recall import _recall_impl
 
         with _reading_as(request):
+            if (refused := _door_refusal("recall")) is not None:  # the door start: before the index is opened
+                return _parse_tool_json(refused)
             raw = _recall_impl(
                 query=body.query,
                 limit=body.limit,

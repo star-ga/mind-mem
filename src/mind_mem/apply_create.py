@@ -15,7 +15,10 @@ from collections.abc import Sequence
 from typing import Any
 
 from .block_create import BlockExistsError, create_verified
+from .observability import get_logger
 from .read_own_write import get_by_id_current
+
+_log = get_logger("apply_create")
 
 
 def create_new_blocks(store: Any, blocks: Sequence[dict[str, Any]], op_name: str) -> str | None:
@@ -47,15 +50,16 @@ def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
     Read before the apply takes its snapshot, so a refusal costs no rollback.
     The create itself still decides at the moment of the write.
     """
-    from .block_parser import parse_blocks
+    from .block_parser import BlockTextError, parse_blocks
 
     taken: list[str] = []
-    for op in proposal.get("Ops", []):
+    for index, op in enumerate(proposal.get("Ops", [])):
         if op.get("op") not in ("append_block", "supersede_decision"):
             continue
         try:
             blocks = parse_blocks(op.get("new_block") or op.get("patch") or "")
-        except Exception:  # the op reports its own parse failure when it runs
+        except BlockTextError as exc:  # the op reports its own parse failure when it runs; the probe names the skip
+            _log.warning("taken_new_ids_unparsed", op=str(op.get("op")), index=index, error=type(exc).__name__)
             continue
         taken.extend(str(b["_id"]) for b in blocks if b.get("_id") and get_by_id_current(store, str(b["_id"])) is not None)
     return taken

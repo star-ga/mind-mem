@@ -184,10 +184,20 @@
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
+ "src/mind_mem/derivation_closure.py::tombstone_closure::write_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "compare-and-set against the read_for_write digest of each derived block, under the erase RESTAMP batch admission"
+ },
  "src/mind_mem/dream_cycle.py::_create_entity_block::create_or_none": {
   "class": "CREATE",
   "count": 1,
   "reason": "create-only primitive"
+ },
+ "src/mind_mem/erase_door.py::erase_block::delete_unchanged": {
+  "class": "CAS",
+  "count": 1,
+  "reason": "both single-block delete doors (MCP, HTTP): compare-and-set against the caller's digest or the door's own read, which the gate compared before the first tombstone"
  },
  "src/mind_mem/event_fanout.py::LoggingPublisher.publish::getattr(?)": {
   "class": "NON_CORPUS",
@@ -208,11 +218,6 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
- },
- "src/mind_mem/http_transport.py::_handle_delete_memory::delete_unchanged": {
-  "class": "CAS",
-  "count": 1,
-  "reason": "compare-and-set against the door read"
  },
  "src/mind_mem/importers/engine.py::_write_batch::create_or_none": {
   "class": "CREATE",
@@ -239,20 +244,15 @@
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
- "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_corpus::delete_unchanged": {
-  "class": "CAS",
-  "count": 1,
-  "reason": "MCP delete_memory_item, Markdown leg: delete_unchanged with the door own read; the store checks it under the file lock"
- },
- "src/mind_mem/mcp/tools/memory_ops.py::_delete_from_store::delete_unchanged": {
-  "class": "CAS",
-  "count": 1,
-  "reason": "compare-and-set against the door read"
- },
  "src/mind_mem/mind_ffi.py::MindMemKernel.__init__::getattr(?)": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
+ "src/mind_mem/mm_cli.py::main::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a parsed argument (the folder arguments of a verb), never a store door"
  },
  "src/mind_mem/observability.py::StructuredLogger.__init__::getattr(?)": {
   "class": "NON_CORPUS",

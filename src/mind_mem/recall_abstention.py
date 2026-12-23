@@ -61,9 +61,8 @@ let the outcome loop score the predictions
 
 What this is not
 ----------------
-No model, no network, no clock, no randomness and no I/O: a pure function of
-the score list and the policy, so recall stays reproducible. Not a second
-memory subsystem and not a per-block score. It never filters, reorders or
+No model, no network, no clock, no randomness and no I/O: a pure function of the score list and the policy, so
+recall stays reproducible. Not a second memory subsystem and not a per-block score. It never filters, reorders or
 rescores the served set -- it describes it.
 
 Off by default and invisible when off
@@ -83,6 +82,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
+
+from .path_redact import config_value
 
 __all__ = [
     "BANDS",
@@ -249,7 +250,7 @@ def _merged_thresholds(bands: Mapping[Any, Any], warnings: list[str]) -> dict[st
     ok = True
     for use, edges in bands.items():
         if use not in INTENDED_USES:
-            warnings.append(f"abstention.bands: unknown intended use {use!r} ignored (valid: {list(INTENDED_USES)})")
+            warnings.append(f"abstention.bands: unknown intended use {config_value(use)!r} ignored (valid: {list(INTENDED_USES)})")
             continue
         if not isinstance(edges, Mapping):
             warnings.append(f"abstention.bands.{use} must be an object with 'act' and/or 'caution'")
@@ -260,7 +261,7 @@ def _merged_thresholds(bands: Mapping[Any, Any], warnings: list[str]) -> dict[st
             if name not in edges:
                 continue
             if not _is_real_fraction(edges[name]):
-                warnings.append(f"abstention.bands.{use}.{name} must be a number in [0, 1], got {edges[name]!r}")
+                warnings.append(f"abstention.bands.{use}.{name} must be a number in [0, 1], got {config_value(edges[name])!r}")
                 ok = False
             elif name == "act":
                 act_min = float(edges[name])
@@ -312,8 +313,8 @@ def resolve_policy(recall_cfg: Mapping[str, Any] | None) -> AbstentionPolicy:
     if raw_default is not None:
         try:
             default_use = validate_intended_use(raw_default) or DEFAULT_USE
-        except ValueError as exc:
-            warnings.append(f"abstention.default_use: {exc}")
+        except ValueError:
+            warnings.append(f"abstention.default_use must be one of {list(INTENDED_USES)}, got {config_value(raw_default)!r}")
 
     thresholds: Mapping[str, tuple[float, float]] = DEFAULT_THRESHOLDS
     bands = section.get("bands")
@@ -379,9 +380,8 @@ def _evidence_scores(results: Iterable[Any] | None) -> tuple[list[float], bool]:
 
 
 def _band_for(separation: float, usable: bool, edges: tuple[float, float]) -> str:
-    # ``usable`` is an explicit guard, not an accident of the thresholds: a
-    # policy may legally set caution to 0.0, and a set with no positive
-    # evidence must still never read as anything but "do not act".
+    # ``usable`` is an explicit guard, not an accident of the thresholds: a policy may legally set caution to 0.0, and
+    # a set with no positive evidence must still never read as anything but "do not act".
     if not usable:
         return BAND_DO_NOT_ACT
     act_min, caution_min = edges

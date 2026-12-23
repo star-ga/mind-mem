@@ -1,0 +1,21 @@
+name: Pinned test embedding model
+description: >
+  Restore the pinned embedding model from the action cache, or fetch it once,
+  and require it in the test run. The cache key holds the pinned revision, so
+  a new pin fetches anew and a slow model hub stops no job that has the cache.
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      run: echo "revision=$(python3 scripts/fetch_test_model.py --print-revision)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2
+        key: test-model-${{ runner.os }}-all-MiniLM-L6-v2-${{ steps.pin.outputs.revision }}
+    - name: Fetch the model if the cache does not hold it, then load it offline
+      shell: bash
+      run: python3 scripts/fetch_test_model.py
+    - name: Make a missing model an error in the test run
+      shell: bash
+      run: echo "MIND_MEM_REQUIRE_TEST_MODEL=1" >> "$GITHUB_ENV"

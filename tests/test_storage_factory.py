@@ -47,10 +47,12 @@ def test_explicit_markdown(tmp_path):
 
 
 def test_encrypted_without_passphrase_raises(tmp_path, monkeypatch):
-    """backend='encrypted' without env var → ValueError."""
+    """backend='encrypted' without env var → BlockStoreError (a whole-workspace refusal, not ValueError)."""
+    from mind_mem.block_store import BlockStoreError
+
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
     ws = _make_workspace(tmp_path)
-    with pytest.raises(ValueError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
+    with pytest.raises(BlockStoreError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
         get_block_store(ws, config={"block_store": {"backend": "encrypted"}})
 
 

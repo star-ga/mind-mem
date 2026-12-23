@@ -20,7 +20,7 @@ import re
 from functools import partial
 from typing import Any, Callable
 
-from mind_mem.client_config_io import UnsafeConfigError
+from mind_mem.client_registry_schema import UnsafeConfigError
 
 SERVER = "mind-mem"
 

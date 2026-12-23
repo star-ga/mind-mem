@@ -120,7 +120,7 @@ Mitigations:
 ### Dependencies
 
 - **Zero external dependencies in core** — the recall engine, governance
-  pipeline, and all core modules use only Python 3.10+ stdlib.
+  pipeline, and all core modules use only Python 3.11+ stdlib.
 - **Optional dependencies** are clearly documented and isolated:
   `sentence-transformers` (vector search), `onnxruntime` (ONNX
   embeddings), `fastmcp` (MCP server). None are required for core

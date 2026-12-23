@@ -119,7 +119,7 @@ class TestUnparseableConfigIsReported:
         def _boom(*_args: object, **_kwargs: object) -> str:
             raise OSError("permission denied")
 
-        monkeypatch.setattr(Path, "read_text", _boom)
+        monkeypatch.setattr("mind_mem.v4.feature_flags.read_text", _boom)
 
         assert config_error()
         with pytest.raises(FeatureDisabledError, match="could not be read"):

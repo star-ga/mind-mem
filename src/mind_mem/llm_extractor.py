@@ -40,6 +40,8 @@ import time
 import unicodedata
 from typing import Any, NamedTuple
 
+from .path_redact import config_value
+
 _log = logging.getLogger("mind_mem.llm_extractor")
 
 #: Ledger tag for calls made through this module. Mirrors
@@ -299,11 +301,9 @@ def _openai_compatible_available(base_url: str) -> bool:
         with urllib.request.urlopen(req, timeout=2) as resp:  # nosec B310 — scheme validated above to http/https only
             if resp.status != 200:
                 return False
-            # A bare 200 is not proof of an OpenAI-compatible server. The
-            # default vLLM port (8000) is a popular port generally, and any
-            # unrelated web app there answers /v1/models with 200 and HTML --
-            # which used to select this backend under `backend: "auto"` and
-            # POST prompts carrying memory content to whatever was listening.
+            # A bare 200 is not proof of an OpenAI-compatible server. The default vLLM port (8000) is a popular port
+            # generally, and any unrelated web app there answers /v1/models with 200 and HTML -- which used to select
+            # this backend under `backend: "auto"` and POST prompts carrying memory content to whatever was listening.
             # Require the documented shape instead: JSON with a "data" list.
             body = resp.read(_PROBE_READ_LIMIT)
         payload = json.loads(body)
@@ -423,7 +423,7 @@ def _openai_compatible_call(prompt: str, model: str, base_url: str) -> _ModelRes
     import urllib.request
 
     if not base_url.startswith(("http://", "https://")):
-        raise ValueError(f"Invalid URL scheme for LLM base_url: {base_url!r}")
+        raise ValueError(f"Invalid URL scheme for LLM base_url: {config_value(base_url)!r}")
 
     payload = json.dumps(
         {
@@ -487,10 +487,9 @@ def _gate_check_local(model: str, *, label: str = "transformers") -> None:
 
     p = Path(model).expanduser()
     if not p.exists():
-        # Hub ID or otherwise non-local — gate doesn't apply. The
-        # backend will resolve via the HF cache; first-time fetches
-        # are trusted to the existing transformers cache (if a future
-        # release wants to gate post-fetch, that's a separate change).
+        # Hub ID or otherwise non-local — gate doesn't apply. The backend will resolve via the HF cache; first-time
+        # fetches are trusted to the existing transformers cache (if a future release wants to gate post-fetch, that's
+        # a separate change).
         return
     if not p.is_dir():
         # Single-file binaries (.gguf, .bin) — not in scope for the
@@ -503,7 +502,7 @@ def _gate_check_local(model: str, *, label: str = "transformers") -> None:
     decision = gate_check(p, trust_without_audit=trust)
     if not decision.passed:
         raise RuntimeError(
-            f"mind-mem gate refused load of {label} checkpoint at {model!r}: "
+            f"mind-mem gate refused load of {label} checkpoint at {config_value(model)!r}: "
             f"reason={decision.reason}; "
             f"set MIND_MEM_TRUST_WITHOUT_AUDIT=1 to override "
             f"(records an auditable entry in the gate ledger), "

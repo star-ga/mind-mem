@@ -1,9 +1,9 @@
 """Storage factory for mind-mem block stores (v3.2.0).
 
-Provides a single entry point for constructing a BlockStore from
-workspace config. Callers should migrate from direct
-``MarkdownBlockStore(workspace)`` construction to ``get_block_store(workspace)``
-at their own pace. The Postgres adapter ships in v3.2.0 PR-5.
+Provides the single entry point for constructing a BlockStore from
+workspace config: :func:`get_block_store`, and :func:`corpus_store` for a
+reader of the local corpus files. Nothing else in the package constructs
+``MarkdownBlockStore`` (a test pins it).
 
 Usage::
 
@@ -20,24 +20,21 @@ from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from ..block_store import BlockStore, MarkdownBlockStore
+from ..file_share import open_bytes
 from ..observability import get_logger
+from ..path_redact import config_value
+from .refusal import config_refused
 
-__all__ = ["get_block_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
+__all__ = ["get_block_store", "corpus_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
 
 _SUPPORTED_BACKENDS = ("markdown", "encrypted", "postgres")
 
-# Backends whose blocks of record live on the local Markdown corpus
-# (decisions/DECISIONS.md, …). For these we enumerate via the
-# ``CORPUS_FILES`` registry; for every other backend (e.g. ``postgres``)
-# the blocks live in the store and must be read through
-# ``get_block_store(ws).get_all(active_only=True)``.
-#
-# ``encrypted`` belongs here — it wraps the markdown backend and its
-# blocks of record are those same corpus files — but the two do NOT
-# share a *reader*: an encrypted corpus holds ciphertext, so the file
-# is opened through :func:`_corpus_parse_fn`, never ``parse_file``
-# directly. Membership in this set means "corpus-resident", not
-# "plaintext".
+# Backends whose blocks of record live on the local Markdown corpus (decisions/DECISIONS.md, …): enumerated via the
+# ``CORPUS_FILES`` registry; for every other backend (e.g. ``postgres``) the blocks live in the store and are read
+# through ``get_block_store(ws).get_all(active_only=True)``. ``encrypted`` belongs here (it wraps the markdown backend
+# and its blocks of record are those same corpus files), but the two do NOT share a *reader*: an encrypted corpus
+# holds ciphertext, so the file is opened through :func:`_corpus_parse_fn`, never ``parse_file`` directly.
+# Membership in this set means "corpus-resident", not "plaintext".
 _MARKDOWN_BACKENDS: frozenset[str] = frozenset({"markdown", "encrypted"})
 
 _log = get_logger("storage")
@@ -46,15 +43,10 @@ _log = get_logger("storage")
 def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, Any]:
     """Load ``mind-mem.json`` from *workspace*, read once for each query (:mod:`mind_mem.query_config_scope`); empty dict on failure.
 
-    The empty dict is a *degrade*, and the degrade is load-bearing: with
-    no config, :func:`get_block_store` builds a ``MarkdownBlockStore``
-    and the corpus walk reads ``decisions/DECISIONS.md``. So a workspace
-    configured for Postgres whose config file is corrupt or unreadable
-    silently starts reading and writing the local Markdown corpus
-    instead of the database — a data-destination change, reported as
-    success. The failure used to be swallowed by a bare ``pass``; it is
-    now logged with the path and the reason, which is the difference
-    between a diagnosable downgrade and an invisible one.
+    The empty dict is a load-bearing *degrade*: with no config the store is
+    the local Markdown corpus, so a Postgres workspace with a corrupt config
+    reads and writes local files. It is logged with the path and the reason,
+    so the downgrade is diagnosable, never invisible.
 
     Never raises: every caller (including the never-raising
     :func:`_backend_name`) depends on that.
@@ -93,20 +85,11 @@ def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, 
 def _block_store_section(config: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """Validate ``config["block_store"]``; return ``(section, error)``.
 
-    One predicate for both entry points. They used to enforce different
-    ones on the same value: :func:`_backend_name` checked
-    ``isinstance(bs_cfg, dict)`` and degraded, while
-    :func:`get_block_store` called ``.get`` on whatever was there — so
-    ``{"block_store": "postgres"}`` made the router answer "markdown"
-    (quietly reading the wrong store) and the constructor raise
-    ``AttributeError: 'str' object has no attribute 'get'``, which is not
-    the ``ValueError`` its docstring promises. Two entry points, one
-    config, two different and both-wrong answers.
-
-    *error* is the empty string when the section is usable. The two
-    callers dispose of it differently — the constructor raises, the
-    never-raising router logs and degrades — but they now agree on
-    *whether* the config is malformed.
+    One predicate for both entry points, so :func:`_backend_name` and
+    :func:`get_block_store` agree on *whether* the config is malformed
+    (``{"block_store": "postgres"}`` once made one read the wrong store and
+    the other raise ``AttributeError``). *error* is empty when the section is
+    usable; the constructor raises on it, the never-raising router logs and degrades.
     """
     section = config.get("block_store", {})
     if section is None:
@@ -133,44 +116,27 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
     Returns:
         A :class:`~mind_mem.block_store.BlockStore` instance ready for use.
 
+    With ``MIND_MEM_ENCRYPTION_PASSPHRASE`` set, the ``markdown`` backend (and a
+    workspace with no backend set) returns the encrypted store as well.
+
     Raises:
-        ValueError: The ``block_store.backend`` value is not recognised, or
-                    the ``encrypted`` backend is requested but
+        BlockStoreError: The ``encrypted`` backend is requested and
                     ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is not set, or the
-                    ``postgres`` backend is selected but ``dsn`` is absent.
+                    encrypted store cannot start (the cause is named).
+        ValueError: The ``block_store.backend`` value is not recognised (a refusal too),
+                    or the ``postgres`` backend is selected but ``dsn`` is absent.
         ImportError: The ``postgres`` backend is requested but
                      ``psycopg[binary]`` is not installed.
     """
     if config is None:
-        # A serving request may already have captured one policy mapping and
-        # bound it to the current context.  Consume that snapshot here too:
-        # this factory is used below the recall engine, and re-reading the
-        # workspace file would let a backend constructor select a different
-        # store than the bound metadata path selected.  Outside a request
-        # context this remains the historical disk-loaded behavior.
-        from ..request_context import context_config_for
-
-        bound = context_config_for(workspace)
-        config = dict(bound) if bound is not None else _load_workspace_config(workspace)
-
+        config = _config_of(workspace)
     bs_cfg, cfg_error = _block_store_section(config)
     if cfg_error:
-        raise ValueError(f"Malformed block_store configuration: {cfg_error}")
+        raise config_refused(workspace, "block_store", f"Malformed block_store configuration: {cfg_error}")
     backend: str = bs_cfg.get("backend", "markdown")
 
-    if backend == "markdown":
-        return MarkdownBlockStore(workspace)
-
-    if backend == "encrypted":
-        passphrase = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-        if not passphrase:
-            raise ValueError("block_store.backend='encrypted' requires the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set")
-        from ..block_store_encrypted import EncryptedBlockStore
-
-        inner = MarkdownBlockStore(workspace)
-        # cast: EncryptedBlockStore satisfies BlockStore structurally;
-        # mypy can't prove it without Protocol membership (PR-4 will add it).
-        return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase, inner=inner))
+    if backend in _MARKDOWN_BACKENDS:
+        return _local_store(workspace, backend)
 
     if backend == "postgres":
         dsn: str = bs_cfg.get("dsn", "")
@@ -181,9 +147,8 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
         except ImportError as exc:
             raise ImportError('The PostgreSQL backend requires psycopg. Install it with: pip install "mind-mem[postgres]"') from exc
 
-        # v3.9: route through ReplicatedPostgresBlockStore when
-        # block_store.replicas is a non-empty list. Reads round-robin
-        # to replicas; writes always go to the primary.
+        # v3.9: route through ReplicatedPostgresBlockStore when block_store.replicas is a non-empty list. Reads
+        # round-robin to replicas; writes always go to the primary.
         replicas = bs_cfg.get("replicas") or []
         if not isinstance(replicas, list):
             raise ValueError("block_store.replicas must be a list of DSN strings")
@@ -203,21 +168,61 @@ def get_block_store(workspace: str, config: dict[str, Any] | None = None) -> Blo
             )
         return cast(BlockStore, PostgresBlockStore(dsn=dsn, schema=schema, workspace=workspace))
 
-    raise ValueError(f"Unknown block_store.backend={backend!r}. Supported values: {', '.join(repr(b) for b in _SUPPORTED_BACKENDS)}")
+    known = ", ".join(repr(b) for b in _SUPPORTED_BACKENDS)
+    raise config_refused(workspace, "block_store.backend", f"Unknown block_store.backend={config_value(backend)!r}. Supported: {known}")
+
+
+def _config_of(workspace: str) -> dict[str, Any]:
+    """The config a request bound to its context, else ``mind-mem.json`` on disk.
+
+    This factory runs below the recall engine; re-reading the file would let a
+    store constructor choose another store than the bound request chose.
+    """
+    from ..request_context import context_config_for
+
+    bound = context_config_for(workspace)
+    return dict(bound) if bound is not None else _load_workspace_config(workspace)
+
+
+def _local_store(workspace: str, backend: str, *, root: str | None = None) -> BlockStore:
+    """The factory branch for a corpus on local files, with the keys of *root* (default: *workspace*).
+
+    The passphrase alone selects the encrypted store too. No passphrase on the ``encrypted``
+    backend, or a failed start, raises ``BlockStoreError``; never the plain store.
+    """
+    from ..block_store_encrypted import _passphrase, start_encrypted_store
+    from .corpus_files import encryption_selected
+
+    if encryption_selected(backend):
+        return start_encrypted_store(workspace, _passphrase(), key_root=root)
+    return MarkdownBlockStore(workspace)
+
+
+def corpus_store(workspace: str, *, root: str | None = None) -> BlockStore:
+    """The store of the local corpus files under *workspace*, from the branch of :func:`get_block_store`.
+
+    A sub-root (a namespace folder, a preview sandbox) passes its workspace *root*: the root's config and keys
+    decide, and no key folder or salt is made under the sub-root. On ``postgres`` (its blocks are elsewhere) it
+    is the plain store of the local files, as before. A malformed ``block_store`` section or a backend name the factory
+    does not know refuses (see :func:`~mind_mem.storage.corpus_files.start_backend`).
+
+    Raises:
+        BlockStoreError: the encrypted store is selected and cannot start, or the section is malformed or names an
+            unknown backend (the cause is named).
+    """
+    from .corpus_files import start_backend  # a malformed section or an unknown name refuses: never the plain store
+
+    backend = start_backend(root or workspace)
+    return MarkdownBlockStore(workspace) if backend == "postgres" else _local_store(workspace, backend, root=root)
 
 
 def _backend_name(workspace: str, config: dict[str, Any] | None = None) -> str:
     """Return the configured ``block_store.backend`` for *workspace*.
 
-    Defaults to ``"markdown"`` when no config or no ``block_store``
-    section is present — matching :func:`get_block_store`. Never raises;
-    a malformed config degrades to the markdown default so the SQLite /
-    Markdown zero-config path is unaffected — but the degrade is
-    **logged**, and the malformed-ness is decided by
-    :func:`_block_store_section`, the same predicate
-    :func:`get_block_store` rejects on. The two disagreeing about what
-    counts as malformed is what let one silently read the local corpus
-    while the other raised ``AttributeError``.
+    Defaults to ``"markdown"`` when no config or no ``block_store`` section
+    is present, as :func:`get_block_store` does. Never raises: a malformed
+    config degrades to the markdown default, **logged**, decided by
+    :func:`_block_store_section`, the predicate the factory rejects on.
     """
     if config is None:
         config = _load_workspace_config(workspace)
@@ -230,10 +235,9 @@ def _backend_name(workspace: str, config: dict[str, Any] | None = None) -> str:
         return "markdown"
     bs_cfg, cfg_error = _block_store_section(config)
     if cfg_error:
-        # Same predicate get_block_store rejects on; this entry point must
-        # not raise (recall, drift, dream and the MCP workspace probe all
-        # call it on every request), so it degrades — but audibly, so the
-        # degrade is not indistinguishable from "no config".
+        # Same predicate get_block_store rejects on; this entry point must not raise (recall, drift, dream and the MCP
+        # workspace probe all call it on every request), so it degrades — but audibly, so the degrade is not
+        # indistinguishable from "no config".
         _log.warning("block_store_config_malformed", reason=cfg_error, effect="degrading to the markdown backend")
         return "markdown"
     backend = bs_cfg.get("backend", "markdown")
@@ -263,7 +267,7 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
         if path is None:
             continue
         try:
-            with open(path, "rb") as fh:
+            with open_bytes(path) as fh:
                 if has_magic(fh.read(len(_MAGIC))):
                     return True
         except OSError:
@@ -274,56 +278,31 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
 def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | None = None) -> Callable[[str], list[dict[str, Any]]]:
     """Return the reader the corpus walk must use for *backend*.
 
-    ``markdown`` reads its corpus files straight off disk. ``encrypted``
-    keeps the blocks of record in those same files, but
-    ``encrypt_workspace`` / the ``encrypt_file`` tool rewrite them in
-    place as ciphertext — and ``parse_file`` would decode that ciphertext
-    with ``errors="replace"``, find no ``[ID]`` header, and return zero
-    blocks *without raising*. Every consumer of
-    :func:`iter_active_blocks` (reindex, scan, drift, dream, export,
-    workspace health) would then run on an empty corpus and report
-    success on a workspace that is full of blocks. So the encrypted
-    backend reads through :class:`~mind_mem.block_store_encrypted.EncryptedBlockStore`,
-    which decrypts a file carrying the magic header and passes a plain
-    one through untouched — a partially-migrated workspace stays
-    readable either way.
+    With no passphrase, ``markdown`` reads its corpus files straight off disk.
+    The ``encrypted`` backend, or a set ``MIND_MEM_ENCRYPTION_PASSPHRASE``, reads
+    through :class:`~mind_mem.block_store_encrypted.EncryptedBlockStore`, which
+    decrypts a file that carries the magic header and passes a plain one through:
+    ``parse_file`` on ciphertext finds no block, and every consumer of
+    :func:`iter_active_blocks` would report success on an empty corpus.
 
-    The decrypting reader is built only once ciphertext is actually on
-    disk: constructing it derives a PBKDF2 key (600k iterations) and
-    mints ``.mind-mem-keys/salt``, neither of which a not-yet-migrated
-    workspace should pay for on a read.
+    The store starts here, before the walk reads any corpus file, also when no
+    ciphertext is on disk yet. *sources* is accepted for the callers; the choice
+    of reader no longer depends on what the files hold.
 
     Raises:
-        ValueError: *backend* is ``encrypted``, the corpus is ciphertext,
-            and ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is unset — the blocks
-            exist but cannot be read, and reporting an empty corpus would
-            hide them from governance. Raised here, before the walk, so
-            it cannot be swallowed by the walk's per-file
-            ``except ValueError`` (which exists to skip one unreadable
-            file, not to mask an unreadable workspace).
+        BlockStoreError: the store cannot start (a passphrase under 8 characters,
+            a damaged salt, a key directory that cannot be written, or the
+            ``encrypted`` backend with no passphrase). Not ``ValueError``: the
+            walk skips one file on ``ValueError``, and this is the whole workspace.
     """
     from ..block_parser import parse_file
 
-    if backend != "encrypted":
+    if backend not in _MARKDOWN_BACKENDS:
         return parse_file
-    if not _corpus_has_ciphertext(workspace, sources=sources):
-        # Configured for encryption but not migrated yet: the corpus is
-        # still plaintext, so the plain reader is the correct one.
-        return parse_file
+    from .corpus_files import encryption_selected, reader_of, start_backend
 
-    passphrase = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    if not passphrase:
-        raise ValueError(
-            "block_store.backend='encrypted' with an encrypted corpus on disk requires "
-            "the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
-        )
-
-    from ..block_store_encrypted import EncryptedBlockStore
-
-    # Reuse the store's own per-file read primitive (magic-header sniff →
-    # decrypt → parse) instead of duplicating it here; a second copy of
-    # that dance is a second thing to keep in sync with the envelope.
-    return EncryptedBlockStore(workspace, passphrase=passphrase)._parse_maybe_encrypted
+    start_backend(workspace)  # a malformed section of the workspace refuses here too, also on the plain path
+    return reader_of(_local_store(workspace, backend)) if encryption_selected(backend) else parse_file
 
 
 def _iter_markdown_active_blocks(
@@ -358,9 +337,8 @@ def _iter_markdown_active_blocks(
     walk — same file order, same labels, same ``#429`` rule — works on a
     ciphertext corpus.
     """
-    # Lazy imports keep this module import-safe (no recall/parse cost at
-    # ``import mind_mem.storage`` time) and avoid an import cycle through
-    # the recall constants.
+    # Lazy imports keep this module import-safe (no recall/parse cost at ``import mind_mem.storage`` time) and avoid
+    # an import cycle through the recall constants.
     from ..block_parser import get_active, parse_file
     from ..content_lifecycle import _safe_source_path
     from ..corpus_registry import discover_corpus_files
@@ -447,20 +425,11 @@ def iter_blocks(workspace: str, config: dict[str, Any] | None = None, *, active_
     if backend in _MARKDOWN_BACKENDS:
         return _iter_markdown_active_blocks(workspace, active_only=active_only, parse=_corpus_parse_fn(workspace, backend))
     store = get_block_store(workspace, config=config)
-    # Every row, then the admission function — never the store's own
-    # ``active_only`` filter. Two reasons, and both are load-bearing:
-    #
-    # 1. A store's notion of "active" is a *column*, and a column is a
-    #    cache of a governance fact that can be stale, hand-edited, or
-    #    (as ``blocks.active`` was up to 5.0.1) a constant. Asking
-    #    ``admit_corpus`` is asking the authority.
-    # 2. Admission is not a per-row predicate: an active release decision
-    #    in ``decisions/DECISIONS.md`` readmits ids a status alone
-    #    withholds, and ``admit_corpus`` can only see that decision if the
-    #    row it admits is still in the list. Filtering in the store first
-    #    would drop the released block before the release could apply.
-    #
-    # Same shape, and for the same reasons, as
+    # Every row, then the admission function, never the store's ``active_only``:
+    # (1) "active" is a column, a cache of a governance fact that can be stale or
+    # (as ``blocks.active`` was up to 5.0.1) a constant; ``admit_corpus`` is the
+    # authority. (2) Admission is not per row: a release decision readmits ids a
+    # status withholds, and only a full list lets it apply. Same shape as
     # ``online_trainer.workspace_admitted_ids``.
     blocks = store.get_all(active_only=False)
     if not active_only:

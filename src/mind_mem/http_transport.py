@@ -98,6 +98,8 @@ from .block_cas import record_digest
 from .mcp.infra.http_auth import static_principal
 from .preimage import checked_join
 from .protection import AUTH_HEADER
+from .storage.corpus_files import is_refusal
+from .storage.refusal import refusal_body
 from .token_expiry import active_token_values
 
 
@@ -168,18 +170,15 @@ def _safe_log(value: Any, max_len: int = 200) -> str:
 
 _log = logging.getLogger("mind_mem.http_transport")
 
-# ---------------------------------------------------------------------------
-# Constants
+# --------------------------------------------------------------------------- Constants
 # ---------------------------------------------------------------------------
 
 MAX_BODY_BYTES = 1_048_576  # 1 MiB cap on POST/DELETE bodies
 DEFAULT_PORT = 8765
 DEFAULT_HOST = "127.0.0.1"
 
-# Per-IP sliding-window rate limit (audit S-2). The HTTP transport exposes
-# expensive paths (POST /consolidate triggers a full dream cycle,
-# POST /query runs vector search) so a single authenticated caller could
-# rack up CPU + LLM cost in a tight loop. Defaults are intentionally
+# Per-IP sliding-window rate limit (audit S-2). The HTTP transport exposes expensive paths (POST /consolidate triggers a full dream cycle,
+# POST /query runs vector search) so a single authenticated caller could rack up CPU + LLM cost in a tight loop. Defaults are intentionally
 # generous; operators can tune via MIND_MEM_HTTP_RATE_*.
 DEFAULT_RATE_MAX_CALLS = 120
 DEFAULT_RATE_WINDOW_SECS = 60
@@ -192,8 +191,7 @@ _AUTH_ENV_UNSET = object()
 # a grace window during rotation. Old single-token deployments keep using
 # ``MIND_MEM_TOKEN``; setting ``MIND_MEM_TOKENS`` overrides + extends.
 #
-# Rotation flow: operator runs ``mm token rotate`` and applies its
-# expiry-bearing export to the server process environment. The new token is
+# Rotation flow: operator runs ``mm token rotate`` and applies its expiry-bearing export to the server process environment. The new token is
 # canonical; old tokens remain valid until their recorded deadlines. The
 # server rereads that process environment on every request after it changes.
 @dataclass(frozen=True, slots=True)
@@ -224,12 +222,10 @@ def _read_admin_auth_state() -> _AdminAuthState:
 
     raw = os.environ.get("MIND_MEM_ADMIN_TOKEN")
     if raw is None:
-        # UNSET: this deployment has no privilege separation. Legacy
-        # single-token full access, which stays supported.
+        # UNSET: this deployment has no privilege separation. Legacy single-token full access, which stays supported.
         return _AdminAuthState((), False)
     toks = tuple(t for t in (part.strip() for part in raw.split(",")) if t)
-    # SET BUT EMPTY OR MALFORMED: configured remains true, so admin routes
-    # deny, while the empty value is never inserted into a bearer set.
+    # SET BUT EMPTY OR MALFORMED: configured remains true, so admin routes deny, while the empty value is never inserted into a bearer set.
     return _AdminAuthState(toks, True)
 
 
@@ -297,8 +293,7 @@ def _active_tokens_with_admin(
     if raw_multi is not None and not isinstance(raw_multi, str):
         raise TypeError("raw_multi must be a string or None")
     if raw_multi is not None and raw_multi.strip():
-        # A configured list is authoritative even when every entry has
-        # expired. Falling through here would resurrect a retired token.
+        # A configured list is authoritative even when every entry has expired. Falling through here would resurrect a retired token.
         user_tokens = active_token_values(raw_multi, now=observed_at)
         return _merge_admin(user_tokens, admin, now=observed_at)
 
@@ -315,8 +310,7 @@ def _active_tokens_with_admin(
     if fallback:
         return _merge_admin(active_token_values(fallback, now=observed_at), admin, now=observed_at)
     # No user credential configured. An admin credential alone is still a
-    # credential, and refusing it here would make an admin-only deployment
-    # unauthenticable.
+    # credential, and refusing it here would make an admin-only deployment unauthenticable.
     return _merge_admin([], admin, now=observed_at)
 
 
@@ -335,8 +329,7 @@ def _capture_auth_snapshot(*, fallback: str | None) -> _RequestAuthSnapshot:
         raw_single=raw_single,
     )
     admin = active_token_values(",".join(admin_state.tokens), now=observed_at)
-    # The admin subset is derived from the same raw read and timestamp as the
-    # general bearer set. It remains a separate authorization input.
+    # The admin subset is derived from the same raw read and timestamp as the general bearer set. It remains a separate authorization input.
     auth_configured = (
         bool(fallback) or bool(raw_multi and raw_multi.strip()) or bool(raw_single and raw_single.strip()) or admin_state.configured
     )
@@ -397,16 +390,14 @@ _LOOPBACK_ADDRS = frozenset({"127.0.0.1", "::1", "localhost"})
 AUDIT_TRANSPORT = "http"
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
+# --------------------------------------------------------------------------- Internal helpers
 # ---------------------------------------------------------------------------
 
 
 class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-    # Bound the per-request handler thread join at shutdown so stop() is
-    # deterministic and never blocks on a stuck client connection.
+    # Bound the per-request handler thread join at shutdown so stop() is deterministic and never blocks on a stuck client connection.
     block_on_close = True
 
 
@@ -445,8 +436,7 @@ class _TlsThreadingHTTPServer(_ThreadingHTTPServer):
         try:
             tls_sock = self._ssl_context.wrap_socket(sock, server_side=True)
         except OSError:
-            # A refused handshake (no client certificate, TLS 1.2 peer, a
-            # port scanner) is an expected outcome, not a server fault.
+            # A refused handshake (no client certificate, TLS 1.2 peer, a port scanner) is an expected outcome, not a server fault.
             # Close our end and let the accept loop's OSError guard drop it.
             sock.close()
             raise
@@ -474,8 +464,7 @@ def _wait_until_accepting(host: str, port: int, *, deadline: float) -> None:
     closed; it does not issue an HTTP request, so it does not perturb the
     rate limiter or any application state.
     """
-    # 0.0.0.0 / :: are bind-all sentinels that are not necessarily
-    # connectable as destinations; probe loopback instead.
+    # 0.0.0.0 / :: are bind-all sentinels that are not necessarily connectable as destinations; probe loopback instead.
     connect_host = host
     if host in ("", "0.0.0.0", "::"):  # nosec B104 — not a bind; remaps bind-all sentinels to loopback for the readiness probe
         connect_host = "127.0.0.1"
@@ -558,22 +547,16 @@ def _read_body(handler: BaseHTTPRequestHandler) -> tuple[bytes | None, int]:
     return (handler.rfile.read(length), 0)
 
 
-# ---------------------------------------------------------------------------
-# Audit-header propagation (roadmap v4.0.0 Group D)
+# --------------------------------------------------------------------------- Audit-header propagation (roadmap v4.0.0 Group D)
 # ---------------------------------------------------------------------------
 #
-# The REST and gRPC legs carry ``X-MindMem-Request-Id`` /
-# ``X-MindMem-Actor`` / ``X-MindMem-Purpose`` through
+# The REST and gRPC legs carry ``X-MindMem-Request-Id`` / ``X-MindMem-Actor`` / ``X-MindMem-Purpose`` through
 # :mod:`mind_mem.audit_context`; this transport carried none of them, so a
-# request served by ``mm serve`` correlated with nothing and the chain row
-# a ``DELETE`` left named the door credential and no request.
+# request served by ``mm serve`` correlated with nothing and the chain row a ``DELETE`` left named the door credential and no request.
 #
-# All three are OPTIONAL and stay optional. The only thing a caller who
-# sends nothing gets that they did not get before is a minted
-# ``X-MindMem-Request-Id`` on the response — a correlation token is
-# useless if only well-behaved callers have one. Nothing else changes for
-# them: no echoed actor or purpose is invented, and
-# :func:`_request_audit_metadata` returns ``None``, which the gate reads
+# All three are OPTIONAL and stay optional. The only thing a caller who sends nothing gets that they did not get before is a minted
+# ``X-MindMem-Request-Id`` on the response — a correlation token is useless if only well-behaved callers have one. Nothing else changes for
+# them: no echoed actor or purpose is invented, and :func:`_request_audit_metadata` returns ``None``, which the gate reads
 # as ``metadata or {}`` — the same chain entry as before, key for key.
 
 
@@ -765,10 +748,8 @@ def _summarise(block: dict[str, Any]) -> dict[str, Any]:
         "id": block.get("_id"),
         "etag": record_digest(block),  # send it back as If-Match on DELETE /memories/{id} (compare-and-set)
         "type": _first_field(block, _SUMMARY_TYPE_FIELDS),
-        # No store emits a category field; the category *distiller* files
-        # blocks into ``categories/<name>.md`` without stamping the block.
-        # Kept as a declared null rather than dropped: removing a key is a
-        # breaking change for a client that reads it, and inventing a
+        # No store emits a category field; the category *distiller* files blocks into ``categories/<name>.md`` without stamping the block.
+        # Kept as a declared null rather than dropped: removing a key is a breaking change for a client that reads it, and inventing a
         # value from the id prefix would be reporting a guess as data.
         "category": block.get("Category"),
         "subject": _first_field(block, _SUMMARY_SUBJECT_FIELDS),
@@ -779,6 +760,25 @@ def _summarise(block: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Endpoint handlers — pure functions of (workspace, body, params)
 # ---------------------------------------------------------------------------
+
+
+def _door_start(handler: Any) -> Any:
+    """The door start of a route that reaches the store only past its own checks: a refusal is the answer, first."""
+
+    @functools.wraps(handler)
+    def door(workspace: str, *args: Any, **kwargs: Any) -> tuple[int, dict[str, Any]]:
+        from .storage import corpus_store
+
+        try:
+            corpus_store(workspace)
+        except Exception as exc:
+            if is_refusal(exc):
+                return 500, refusal_body(exc)
+            raise
+        answer: tuple[int, dict[str, Any]] = handler(workspace, *args, **kwargs)
+        return answer
+
+    return door
 
 
 def _refuse_under_namespace_acl(handler: Any) -> Any:
@@ -834,17 +834,15 @@ def _handle_status(workspace: str) -> tuple[int, dict[str, Any]]:
 
     try:
         store = get_block_store(workspace)
-        # deferred: this is the count of block-containing *artifacts*, not
-        # of memories — the same list_blocks type confusion that made
-        # POST /clear delete nothing (see _corpus_block_ids). Measured: a
-        # 7-block corpus in one file reports memory_count 1. Not corrected
-        # here because the honest count costs a full corpus parse on a
-        # polled, rate-limited health endpoint, which is a cost decision
-        # rather than a bug fix. Upgrade path: read the count off the
-        # recall index (sqlite_index) instead of parsing the corpus.
+        # deferred: this is the count of block-containing *artifacts*, not of memories — the same list_blocks type confusion that made
+        # POST /clear delete nothing (see _corpus_block_ids). Measured: a 7-block corpus in one file reports memory_count 1. Not corrected
+        # here because the honest count costs a full corpus parse on a polled, rate-limited health endpoint, which is a cost decision
+        # rather than a bug fix. Upgrade path: read the count off the recall index (sqlite_index) instead of parsing the corpus.
         block_ids = store.list_blocks()
         memory_count = len(block_ids)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, {"ok": False, **refusal_body(exc)}
         _log.warning("status_block_store_unavailable", extra={"error": str(exc)})
         memory_count = -1
 
@@ -861,12 +859,9 @@ def _handle_status(workspace: str) -> tuple[int, dict[str, Any]]:
         200,
         {
             "ok": True,
-            # Audit S-4: return the workspace basename only. The absolute
-            # filesystem path was visible to every authenticated caller
-            # (and to unauthenticated-localhost callers) — useful operator
-            # info but also a free filesystem-layout disclosure for any
-            # caller who reaches the endpoint. Basename keeps the
-            # human-readable signal without leaking the layout.
+            # Audit S-4: return the workspace basename only. The absolute filesystem path was visible to every authenticated caller
+            # (and to unauthenticated-localhost callers) — useful operator info but also a free filesystem-layout disclosure for any
+            # caller who reaches the endpoint. Basename keeps the human-readable signal without leaking the layout.
             "workspace": os.path.basename(os.path.abspath(workspace)),
             "memory_count": memory_count,
             "last_scan_timestamp": last_scan_ts,
@@ -908,8 +903,7 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
     # Computed abstention is opt-in PER REQUEST on this route. The workspace-wide
     # ``recall.abstention.enabled`` switch applies to the envelope doors (MCP /
     # REST / gRPC) where the config is already in hand; honouring it here would
-    # cost a config stat on every request that never asked, and this route's
-    # payload is a fixed shape clients already parse.
+    # cost a config stat on every request that never asked, and this route's payload is a fixed shape clients already parse.
     from .recall_abstention import validate_intended_use
 
     try:
@@ -938,6 +932,8 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("query_failed", extra={"error": str(exc)})
         return (500, {"error": "internal recall error"})
 
@@ -954,17 +950,14 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
         # directly until 5.0.2 and served block content that nothing recorded:
         # the attestation was bound on one caller (the MCP recall handler), so
         # "mind-mem can prove what it served" was a property of that handler
-        # rather than of the product. It now calls the serving entry, which
-        # derives the record and appends the served-ledger row before
-        # returning, and the record is surfaced here so an HTTP client can
-        # replay the run from its ``scoring_instant`` and check the served
+        # rather than of the product. It now calls the serving entry, which derives the record and appends the served-ledger row before
+        # returning, and the record is surfaced here so an HTTP client can replay the run from its ``scoring_instant`` and check the served
         # digest against what it received.
         #
         # ``persona`` is a PROJECTION applied after the fact — it rewrites the
         # per-hit fields a client sees, never the set or the order — so the
         # record still commits to exactly the ids in ``results``. Deriving it
-        # from the projected list instead would bind a shape rather than a
-        # ranking.
+        # from the projected list instead would bind a shape rather than a ranking.
         "attestation": getattr(results, "attestation", None),
     }
     if persona is not None:
@@ -1040,6 +1033,8 @@ def _handle_list_memories(workspace: str, params: dict[str, str]) -> tuple[int, 
     try:
         blocks, withheld = _admitted_blocks(workspace, active_only=active_only, surface="http:GET /memories")
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("list_memories_failed", extra={"error": _safe_log(exc)})
         return (500, {"error": "internal block store error"})
 
@@ -1056,6 +1051,7 @@ def _handle_list_memories(workspace: str, params: dict[str, str]) -> tuple[int, 
 
 
 @_refuse_under_namespace_acl
+@_door_start
 def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     """``POST /walkthrough`` — dependency-ordered walkthrough.
 
@@ -1091,6 +1087,8 @@ def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("walkthrough_failed", extra={"error": str(exc)})
         return (500, {"error": "internal walkthrough error"})
 
@@ -1109,14 +1107,10 @@ def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> 
     dry_run = bool(body.get("dry_run", False))
     auto_repair = bool(body.get("auto_repair", False))
 
-    # Attribution reaches the server log even where it cannot yet reach
-    # the chain: ``auto_repair`` rewrites blocks through writers this
-    # module does not own.
-    # deferred: would pass ``actor`` into ``run_dream_cycle`` so the gate
-    # scopes it opens carry the door identity rather than the contextvar
-    # fallback; stubbed because ``dream_cycle`` is outside this module's
-    # change — upgrade path: an ``actor`` keyword on ``run_dream_cycle``
-    # threaded to every ``admit_*`` call it makes.
+    # Attribution reaches the server log even where it cannot yet reach the chain: ``auto_repair`` rewrites blocks through writers this
+    # module does not own. deferred: would pass ``actor`` into ``run_dream_cycle`` so the gate
+    # scopes it opens carry the door identity rather than the contextvar fallback; stubbed because ``dream_cycle`` is outside this module's
+    # change — upgrade path: an ``actor`` keyword on ``run_dream_cycle`` threaded to every ``admit_*`` call it makes.
     _log.info(
         "consolidate_requested",
         extra={"actor": _safe_log(actor), "dry_run": dry_run, "auto_repair": auto_repair},
@@ -1127,6 +1121,8 @@ def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> 
     try:
         report = run_dream_cycle(workspace, dry_run=dry_run, auto_repair=auto_repair)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("consolidate_failed", extra={"error": str(exc)})
         return (500, {"error": "internal dream cycle error"})
 
@@ -1279,6 +1275,17 @@ def _valid_block_id(block_id: str) -> bool:
     return True
 
 
+def _log_delete_fault(event: str, exc: Exception, workspace: str, *, level: int = logging.ERROR, trace: bool = True, **fields: Any) -> None:
+    """Log what stopped a delete door, with secrets replaced and paths relative to *workspace*.
+
+    The stdlib formatter drops ``extra``, so the cause is in the *trace* too: the frames of *exc* with the redacted texts.
+    """
+    from .erase_log import logged_cause, logged_trace
+
+    cause = {key: _safe_log(text, max_len=2000) for key, text in logged_cause(exc, workspace).items()}
+    _log.log(level, event, exc_info=logged_trace(exc, workspace) if trace else None, extra={**cause, **fields})
+
+
 def _handle_delete_memory(
     workspace: str,
     block_id: str,
@@ -1308,12 +1315,12 @@ def _handle_delete_memory(
     none — and ``None`` is what the gate already spreads as ``metadata or
     {}``, so an unattributed delete writes the entry it always wrote.
 
-    There is **no existence pre-check**: inside a covering scope the store
-    returns ``False`` for an absent id, the same 404 with an authorisation
-    row behind it (:func:`~mind_mem.admission.require_delete_admission`).
+    There is **no existence pre-check** at this door: an id that no corpus holds
+    answers 404 with an authorisation row behind it, and an id that only a
+    namespace holds is refused by the gate before that row, with the same 404.
     The delete is compare-and-set: its expectation is the request's
     ``If-Match`` (the ``etag`` of ``GET /memories``), else this door's own
-    read. A record that does not hold it answers 409 and names the id.
+    read. A record that does not hold it answers 409, names the id, and changes nothing.
 
     Args:
         actor: Identity to attribute the deletion to. The dispatcher
@@ -1325,78 +1332,46 @@ def _handle_delete_memory(
         rationale: Overrides :data:`DEFAULT_DELETE_RATIONALE`.
 
     Returns 403 when governance refuses the scope: the block is still
-    there, which is the fail-closed direction — a refused authorisation
-    must never be reported as a completed deletion.
+    there. An erase that stopped after its first write answers 409 with
+    ``erase_incomplete`` (:mod:`mind_mem.erase_door`).
     """
     if not _valid_block_id(block_id):
         return (400, {"error": "invalid block id"})
     if not _is_named_actor(actor):
-        # Fail closed: nothing is removed, and no record is minted
-        # claiming a deletion nobody can be held to.
+        # Fail closed: nothing is removed, and no record is minted claiming a deletion nobody can be held to.
         _log.error("delete_memory_unnamed_actor", extra={"block_id": _safe_log(block_id)})
         return (500, {"error": "delete requires a named actor"})
 
-    from .block_cas import delete_unchanged, door_read
-    from .block_store import CorpusEncodingError
-    from .governance_gate import GovernanceBypassError, get_gate
+    from .block_cas import StaleBlockError
+    from .erase_door import AbsentBlockError, EraseRequest, erase_block, failure_reply
     from .storage import get_block_store
 
     try:
-        store = get_block_store(workspace)
+        request = EraseRequest(get_block_store(workspace), {block_id: (_IF_MATCH.get() or "").strip().strip('"') or None})
     except Exception as exc:
-        _log.error(
-            "delete_memory_store_init_failed",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (500, {"error": "internal block store error"})
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
+        _log_delete_fault("delete_memory_store_init_failed", exc, workspace, block_id=_safe_log(block_id))
+        return (500, {**failure_reply(exc, workspace)[1], "id": block_id})
 
-    admission_id = ""
     try:
-        gate = get_gate(workspace)
-        with gate.admit_delete(
-            block_id,
+        done = erase_block(
+            workspace,
+            request,
             rationale=rationale or DEFAULT_DELETE_RATIONALE,
             actor=actor,
             metadata=_request_audit_metadata(),
-        ) as receipt:
-            admission_id = receipt.entry_id
-            seen = (_IF_MATCH.get() or "").strip().strip('"') or door_read(store, block_id)
-            outcome = delete_unchanged(store, {block_id: seen})  # removes only what the client or this door read
-        if outcome.refused:
-            return (409, {"error": "block changed after it was read; nothing was removed, read it again", "id": block_id})
-        removed = bool(outcome.removed)
-    except (FileNotFoundError, KeyError):
-        return (404, {"error": "block not found", "id": block_id})
-    except CorpusEncodingError as exc:
-        # Anticipated and answered by name: a decode error used to fall through to the generic 500 below
-        # (a Windows fixture wrote an em dash through the locale codepage, and `delete_block` scans the corpus).
-        _log.error(
-            "delete_memory_corpus_encoding",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id), "file": _safe_log(exc.path)},
         )
-        return _corpus_encoding_response(exc, workspace, id=block_id)
-    except GovernanceBypassError as exc:
-        # The block is still there. Reporting this as anything but a
-        # refusal would tell a caller their content is gone when it is
-        # not, which is the one answer a memory product must never give.
-        _log.error(
-            "delete_memory_refused",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (403, {"error": "delete refused by governance", "id": block_id})
     except Exception as exc:
-        # ``exc_info`` on purpose: the one branch that answers 500 for a reason not anticipated; the stdlib
-        # formatter drops ``extra``. The traceback goes to the server log only; the body names nothing.
-        _log.error(
-            "delete_memory_failed",
-            exc_info=True,
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (500, {"error": "internal block store error"})
+        # The cause goes to the server log only. An absent or a changed block is no fault of the server: no trace.
+        status, body = failure_reply(exc, workspace, request)
+        fault = not isinstance(exc, (AbsentBlockError, StaleBlockError))
+        _log_delete_fault("delete_memory_failed", exc, workspace, trace=fault, block_id=_safe_log(block_id), status=status)
+        return (status, {**body, "id": block_id})
 
-    if not removed:
-        return (404, {"error": "block not found", "id": block_id})
-    return (200, {"ok": True, "id": block_id, "admission": admission_id})
+    if not done.removed and not done.tombstoned:
+        return (404, {"error": "block not found", "id": block_id, **done.others})
+    return (200, {"ok": True, "id": block_id, "admission": done.receipt.entry_id, **done.finished()})
 
 
 def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_CALL_ACTOR) -> tuple[int, dict[str, Any]]:
@@ -1454,8 +1429,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     rationale = body.get("rationale")
     confirm = body.get("confirm")
     if not _is_named_actor(actor):
-        # Fail closed, before the corpus is even enumerated: a wipe is
-        # the largest act this surface offers and the least defensible
+        # Fail closed, before the corpus is even enumerated: a wipe is the largest act this surface offers and the least defensible
         # one to record against nobody.
         _log.error("clear_unnamed_actor", extra={"workspace": _safe_log(workspace)})
         return (500, {"error": "clear requires a named actor"})
@@ -1470,9 +1444,11 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             },
         )
 
+    from .admission import AdmissionReceipt
     from .block_cas import delete_unchanged, door_read
     from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
+    from .erase_door import INTERNAL_ERROR, REFUSED_ERROR, EraseRequest, batch_failure, batch_kept
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
 
@@ -1480,8 +1456,10 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         store = get_block_store(workspace)
         block_ids, unidentified = _corpus_block_ids(store)
     except Exception as exc:
-        _log.error("clear_failed", extra={"error": str(exc)})
-        return (500, {"error": "internal block store error"})
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
+        _log_delete_fault("clear_failed", exc, workspace)
+        return (500, {"error": INTERNAL_ERROR, "verified": False})
 
     if unidentified:
         _log.warning(
@@ -1490,8 +1468,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         )
 
     if not block_ids:
-        # No scope: a receipt covering nothing authorises nothing, and
-        # minting one would put a decision in the chain that never had a
+        # No scope: a receipt covering nothing authorises nothing, and minting one would put a decision in the chain that never had a
         # subject. Nothing died, so there is nothing to record.
         empty: dict[str, Any] = {"ok": True, "deleted": 0, "rationale": rationale, "admission": None}
         if unidentified:
@@ -1499,12 +1476,12 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         return (200, empty)
 
     batch_id = _clear_batch_id(block_ids)
-    deleted = 0
-    removed_ids: list[str] = []
-    admission_id = ""
     #: block id -> the CorpusEncodingError that stopped its removal.
-    undecodable: dict[str, Exception] = {}
+    undecodable: dict[str, CorpusEncodingError] = {}
     refused: list[str] = []
+    failed: list[str] = []
+    request = EraseRequest(store, dict.fromkeys(block_ids))  # each digest is read right before its removal, so none is expected here
+    receipt: AdmissionReceipt | None = None
     try:
         gate = get_gate(workspace)
         with gate.admit_delete_batch(
@@ -1513,33 +1490,22 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             rationale=rationale,
             actor=actor,
             metadata=_request_audit_metadata(),
+            request=request,
         ) as receipt:
-            admission_id = receipt.entry_id
             # deferred: O(n²) on one Markdown file (each delete rewrites it; 800 blocks 1.43 s); upgrade path in block_cas.delete_unchanged.
             for bid in block_ids:
                 try:  # compare-and-set: a record changed after this read is refused and named, never removed
-                    outcome = delete_unchanged(store, {bid: door_read(store, bid)})
-                    deleted += len(outcome.removed)
-                    removed_ids.extend(outcome.removed)
-                    refused.extend(outcome.refused)
-                except GovernanceBypassError:
+                    refused.extend(delete_unchanged(store, {bid: door_read(store, bid)}).refused)
+                except (GovernanceBypassError, WriteVerificationError):
                     # Never swallowed. A store refusing a block this
                     # scope was supposed to cover means the receipt and
-                    # the loop disagree about what was authorised, which
-                    # is exactly the failure the scope exists to catch.
+                    # the loop disagree about what was authorised, and a
+                    # delete the read-back does not show is not a purge.
                     raise
-                except WriteVerificationError as verify_exc:
-                    # Never skipped: a delete the store reported and the read-back does not show is not a purge.
-                    raise WriteVerificationError(
-                        f"{verify_exc}; removed by this clear before it stopped: {removed_ids or 'none'}"
-                    ) from verify_exc
                 except CorpusEncodingError as enc_exc:
-                    # NOT a debug-level skip. The block may be sitting in
-                    # the very file that could not be decoded, so counting
-                    # this as "handled" and answering `ok` is a partial
-                    # purge reported as a whole one. It is named in the
-                    # response instead, beside the ids that resolved to no
-                    # file at all.
+                    # NOT a debug-level skip. The block may be sitting in the very file that could not be decoded, so counting
+                    # this as "handled" and answering `ok` is a partial purge reported as a whole one. It is named in the
+                    # response instead, beside the ids that resolved to no file at all.
                     undecodable[bid] = enc_exc
                     _log.warning(
                         "clear_block_corpus_encoding",
@@ -1547,22 +1513,18 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                     )
                     continue
                 except Exception as block_exc:
-                    # One bad block must not abort the wipe; recorded at debug for the operator.
-                    _log.debug(
-                        "clear_block_skip",
-                        extra={"block_id": _safe_log(bid), "error": _safe_log(block_exc)},
-                    )
+                    # One bad block must not abort the wipe; it is named in the reply.
+                    failed.append(bid)
+                    _log_delete_fault("clear_block_skip", block_exc, workspace, level=logging.WARNING, block_id=_safe_log(bid))
                     continue
-    except GovernanceBypassError as exc:
-        _log.error("clear_refused", extra={"error": _safe_log(exc)})
-        return (403, {"error": "clear refused by governance"})
-    except WriteVerificationError as exc:
-        _log.error("clear_verification_failed", extra={"error": _safe_log(exc), "removed": len(removed_ids)})
-        return (500, {"error": f"clear stopped: {exc}", "removed": removed_ids})
     except Exception as exc:
-        _log.error("clear_failed", extra={"error": str(exc)})
-        return (500, {"error": "internal block store error"})
+        _log_delete_fault("clear_failed", exc, workspace)
+        status, body = batch_failure(exc, request, receipt, workspace)
+        if body["error"] == REFUSED_ERROR:
+            body["error"] = "clear refused by governance"
+        return (status, body)
 
+    deleted = len(receipt.removals)
     _log.warning(
         "workspace_cleared",
         extra={
@@ -1571,25 +1533,29 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             "rationale": _safe_log(rationale, max_len=120),
         },
     )
-    out: dict[str, Any] = {"ok": not (undecodable or refused), "deleted": deleted, "rationale": rationale, "admission": admission_id}
+    kept = bool(undecodable or refused or failed)
+    out: dict[str, Any] = {"ok": not kept, "deleted": deleted, "rationale": rationale, "admission": receipt.entry_id}
     if refused:
         out["refused"] = sorted(refused)  # changed after the clear read them: kept, named
+    if failed:
+        out["failed"] = sorted(failed)  # an error stopped the removal: kept, named; the server log holds the cause
     if unidentified:
         out["unreachable"] = unidentified
     if undecodable:
         out["undecodable"] = [
-            {"id": bid, "file": os.path.basename(getattr(exc, "path", "")), "detail": getattr(exc, "reason", str(exc))}
-            for bid, exc in sorted(undecodable.items())
+            {"id": bid, "file": os.path.basename(exc.path), "detail": exc.reason} for bid, exc in sorted(undecodable.items())
         ]
-    return (200, out)
+    if kept and (partial := batch_kept(request, receipt, workspace)) is not None:  # a derived block is withheld while a source stays
+        return (409, {**partial, **out})
+    return (200, {**out, **request.others()})
 
 
-# ---------------------------------------------------------------------------
-# Request dispatcher — single class, all endpoints
+# --------------------------------------------------------------------------- Request dispatcher — single class, all endpoints
 # ---------------------------------------------------------------------------
 
 
 @_refuse_under_namespace_acl
+@_door_start
 def _handle_fed_vclock(workspace: str, block_id: str) -> tuple[int, dict[str, Any]]:
     """GET /federation/vclock/<block_id> — read per-agent version vector.
 
@@ -1606,10 +1572,10 @@ def _handle_fed_vclock(workspace: str, block_id: str) -> tuple[int, dict[str, An
     try:
         vec = fed.get_version_vector(workspace, block_id)
     except Exception as exc:
-        # Audit S-3: separate feature-flag-off from internal failure.
-        # FeatureDisabledError remains 503 + a stable string; any other
-        # exception is logged with detail server-side, surfaced as a
-        # generic "federation unavailable" so paths/schema/IO errors
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
+        # Audit S-3: separate feature-flag-off from internal failure. FeatureDisabledError remains 503 + a stable string; any other
+        # exception is logged with detail server-side, surfaced as a generic "federation unavailable" so paths/schema/IO errors
         # don't leak in the wire response.
         return _fed_error_response(exc, "vclock")
     return (200, {"ok": True, "block_id": block_id, "version_vector": vec})
@@ -1632,6 +1598,7 @@ def _fed_error_response(exc: Exception, endpoint: str) -> tuple[int, dict[str, A
 
 
 @_refuse_under_namespace_acl
+@_door_start
 def _handle_fed_conflicts(workspace: str, params: dict[str, str]) -> tuple[int, dict[str, Any]]:
     """GET /federation/conflicts?limit=N — list outstanding (unresolved) conflicts."""
     try:
@@ -1646,6 +1613,8 @@ def _handle_fed_conflicts(workspace: str, params: dict[str, str]) -> tuple[int, 
     try:
         reports = fed.list_conflicts(workspace, limit=limit)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         return _fed_error_response(exc, "conflicts")
     return (
         200,
@@ -1665,6 +1634,7 @@ def _handle_fed_conflicts(workspace: str, params: dict[str, str]) -> tuple[int, 
     )
 
 
+@_door_start
 def _handle_fed_write(workspace: str, body: dict[str, Any], *, actor: str) -> tuple[int, dict[str, Any]]:
     """POST /federation/write {block_id, agent_id} — record agent write.
 
@@ -1698,6 +1668,8 @@ def _handle_fed_write(workspace: str, body: dict[str, Any], *, actor: str) -> tu
         new_version = fed.record_agent_write(workspace, block_id, agent_id)
         report = fed.detect_conflict(workspace, block_id)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         return _fed_error_response(exc, "write")
     out: dict[str, Any] = {
         "ok": True,
@@ -1715,6 +1687,7 @@ def _handle_fed_write(workspace: str, body: dict[str, Any], *, actor: str) -> tu
     return (200, out)
 
 
+@_door_start
 def _handle_fed_resolve(workspace: str, body: dict[str, Any], *, actor: str) -> tuple[int, dict[str, Any]]:
     """POST /federation/resolve {block_id, strategy, merged_payload?}.
 
@@ -1755,11 +1728,12 @@ def _handle_fed_resolve(workspace: str, body: dict[str, Any], *, actor: str) -> 
     try:
         resolution = fed.resolve_conflict(workspace, block_id, strategy, merger=merger)
     except ValueError as exc:
-        # FP-4: THREE_WAY_MERGE without merger now raises ValueError. Map
-        # caller-facing programming errors to 400 (not 503) so the
+        # FP-4: THREE_WAY_MERGE without merger now raises ValueError. Map caller-facing programming errors to 400 (not 503) so the
         # operator sees a configuration bug, not a transient outage.
         return (400, {"ok": False, "error": str(exc)})
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         return _fed_error_response(exc, "resolve")
     if resolution is None:
         return (404, {"ok": False, "error": "no open conflict for block_id"})
@@ -1856,23 +1830,20 @@ class Route:
     scope_reason: str = ""
 
     def __post_init__(self) -> None:
-        # Import-time, not test-time: a malformed route cannot be loaded,
-        # so the module refuses to serve rather than serving something
+        # Import-time, not test-time: a malformed route cannot be loaded, so the module refuses to serve rather than serving something
         # nobody classified.
         if self.verdict not in _VERDICTS:
             raise ValueError(f"route {self.method} {self.path} has verdict {self.verdict!r}; must be one of {sorted(_VERDICTS)}")
         if self.takes not in _TAKES:
             raise ValueError(f"route {self.method} {self.path} takes {self.takes!r}; must be one of {sorted(_TAKES)}")
-        # Scope, in the same idiom and for the same reason. Mandatory
-        # constructor syntax is not validation: `scope="admn"` type-checks,
+        # Scope, in the same idiom and for the same reason. Mandatory constructor syntax is not validation: `scope="admn"` type-checks,
         # constructs, and then silently fails every `route.scope == "admin"`
         # test in the dispatcher -- the route becomes user-reachable through a
         # typo. Rejected at import so a malformed route cannot be loaded.
         if self.scope not in _SCOPES:
             raise ValueError(f"route {self.method} {self.path} has scope {self.scope!r}; must be one of {sorted(_SCOPES)}")
         # A route that changes governed state is admin. Enforced here rather
-        # than only in a test, so the rule cannot be violated by a route added
-        # in a module a test does not sweep.
+        # than only in a test, so the rule cannot be violated by a route added in a module a test does not sweep.
         if self.mutates and self.scope != _SCOPE_ADMIN:
             raise ValueError(
                 f"route {self.method} {self.path} mutates but is declared {self.scope!r}; a door that changes governed state is admin"

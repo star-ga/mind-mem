@@ -36,6 +36,7 @@ import os
 from dataclasses import dataclass
 from typing import Optional
 
+from .file_share import read_text
 from .hash_chain_v2 import GENESIS_HASH, HashChainV2
 from .preimage import preimage
 
@@ -356,8 +357,7 @@ def governed_witness_pin(workspace: str, anchor_id: str) -> str:
     if os.path.basename(directory) == "memory":
         directory = os.path.dirname(directory)
     try:
-        with open(os.path.join(directory, "mind-mem.json"), encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(os.path.join(directory, "mind-mem.json")))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return ""
     if not isinstance(config, dict):

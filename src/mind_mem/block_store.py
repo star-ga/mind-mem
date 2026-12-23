@@ -43,6 +43,7 @@ from .corpus_registry import (
     is_ledger_path,
     is_ledger_target,
 )
+from .file_share import open_text, replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
 
@@ -571,10 +572,8 @@ def _render_block(block: dict[str, Any]) -> str:
 
 
 def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
-    """Write ``text`` to ``path`` via a same-directory temp file + ``os.replace`` (atomic on POSIX and NTFS).
-
-    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`).
-    """
+    """Write ``text`` to ``path`` via a same-directory temp file + :func:`replace_file` (atomic on POSIX and NTFS).
+    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`)."""
     note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
     os.makedirs(dir_name, exist_ok=True)
@@ -582,7 +581,7 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
         fire("after_replace")
     except Exception:
         try:
@@ -658,7 +657,7 @@ def _read_corpus_for_edit(path: str) -> str:
             arrives as the single byte 0x97 under cp1252).
     """
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open_text(path) as fh:
             return fh.read()
     except UnicodeDecodeError as exc:
         raise CorpusEncodingError(

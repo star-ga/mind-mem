@@ -120,6 +120,186 @@ close record carries a Merkle root over those removals. A delete that removed no
 writes no removal record — there is nothing to claim — while the admission row that opened
 the scope stays in the chain, so "asked and found nothing" is still auditable.
 
+**An erase reaches every block derived from what it erases.** Before the authorisation row
+is written, the scope computes the reverse derivation closure of its ids: every block whose
+`DerivedFrom` field names one of them, united with typed `derived_from` lineage edges, at any
+depth (iterative, with a visited set, so a cycle ends; no depth cap). The authorisation row
+names the frozen closure ids and the relation that reached each. Each block in the closure is
+then written `Status: tombstoned` under one `RESTAMP` batch scope, and only then does the door
+remove its source. The shared admission predicate refuses a tombstone ahead of the per-call
+allow-list and the release set, so neither `include_pending` nor a release decision serves it.
+A closure larger than `derivation_closure.max_closure` in `mind-mem.json` (default 1000)
+refuses the whole delete and removes nothing; a ceiling of 0 refuses any erase that reaches a
+derived block, and a missing or malformed setting is the default, never unlimited. A batch's
+own ids are sources, never derived blocks. Gate-owned code sets the class per door, keyed on
+the code object of the door that entered the scope: `compaction.compact_signals` (the expiry
+sweep) retires and does not propagate; every other door erases. No caller argument, metadata
+key or function name sets the class. The tombstones are written before the door body runs,
+so a door body that raises leaves them in place; when the door body is done, on either exit, a
+block derived from the sources after the plan was frozen is tombstoned under its own row. The SQLite index refuses a tombstone at each
+seam that admits by id (searchable rows, released withheld rows, the served block count).
+A door delete has no undo; a new derivation (a new id) or an admin governed status write
+lifts a tombstone. No apply op removes a block today, so no apply reaches the delete scope
+and there is no apply erase-then-rollback path. A tombstone write made inside an apply's op
+span goes into its undo journal like any other store write. An undo withdraws the records
+that an apply created, and it does not reach their derived blocks yet: no rollback reaches
+a derived block.
+
+**A withheld block is not a removed block.** An erase removes its source and withholds each
+derived block. The text of a tombstoned block stays in its corpus file, in the index and in
+earlier snapshots and backups, and no recall, export or read surface serves it. A delete of the
+derived block by its own id removes its text from the corpus too. The store keeps the removed
+source in its local recovery journal, `memory/deleted_blocks.jsonl`.
+
+**The expected record is compared before the first write.** A single-block delete carries the
+digest that its caller expects (`If-Match`), else the digest of the door's own read. The gate
+compares it before the authorisation row and before the first tombstone, so a mismatch changes
+nothing: no row, no tombstone, no removal. The compare under the lock of the removal stays. A
+clear reads each digest right before each removal. A call with no rationale, or to a retired
+gate, is refused before any corpus is read.
+
+**A partial erase is told, not undone.** A written tombstone is not rolled back: a withheld
+derived block is the safe side. An erase that stops after its first write answers with the key
+`erase_incomplete`, on the MCP door and on the HTTP door (status 409):
+
+```json
+{
+  "error": "erase incomplete: the same call again finishes the erase (...)",
+  "detail": "derived block T-20260101-003 in the workspace root cannot be tombstoned (PermissionError, see the server log)",
+  "erase_incomplete": {
+    "source_removed": false,
+    "tombstoned": ["D-20260101-002"],
+    "still_live": ["T-20260101-003"],
+    "verified": true
+  }
+}
+```
+
+`source_removed` is true when the workspace store no longer holds the source. `tombstoned` and
+`still_live` name every derived block of the source, as a new read of each corpus finds them.
+`verified` is false when a corpus could not be read again: the lists then hold what the writes
+reported. The same call again, with the same `If-Match`, finishes the erase, unless `error` names
+other steps (see below). When the source was already gone, that call answers with
+`source_removed`, the ids it `tombstoned` and an empty `still_live`. A call that a lasting cause
+stops again, with no new write, gives the same key and the same state in place of a plain server
+error. A refusal (403) keeps its own reply. "Nothing was removed" is said only when no block was
+written. `POST /clear` adds `removed` and `sources_left`, and names a block that an error kept in
+`failed`. A second clear does not find a removed source again, so its reply says to delete each id
+of `removed` when a derived block is still live.
+
+**A delete removes the block of the workspace store only.** A namespace (`shared/`,
+`agents/<id>/`, a declared custom one) can hold another block under the same id, and no delete
+door removes that one. The reply names it:
+
+```json
+{"ok": true, "id": "D-20260101-001", "admission": "...", "other_copies": {"D-20260101-001": ["agents/bob", "shared"]}}
+```
+
+`other_copies` maps an id of the call (and, in a partial erase, an id of `still_live`) to the
+namespaces that still serve a live block of that id. A tombstoned copy does not count. The key is
+left out when there is none. A delete that stops with no plan of the erase (the corpora were not
+read, or the plan was refused) says `"verified": false` and makes no statement about copies. A store
+that refuses to start answers with its refusal body and nothing else.
+
+| The source is held by | Reply of a single-block delete |
+| --- | --- |
+| the root corpus | erased, derived blocks withheld |
+| the root corpus and a namespace | the same, with `other_copies` |
+| a namespace only | not found (404) with `other_copies`; no row, no tombstone, no removal |
+| no corpus, a derived block is live | the erase is finished: `source_removed` is true |
+| no corpus, no derived block is live | not found (404) |
+
+When a partial erase removed the root block and a namespace holds that id, the same call finds no
+block to start from. Then `error` says to delete each id of `still_live`. A block of `still_live`
+that `other_copies` names is in a file of that namespace: the operator removes it there by hand.
+
+**A reply names no server path and no error text.** It holds block ids, namespace names, file
+names from the workspace root and the class of an error. The text of the error, and of the errors
+behind it, goes to the server log. The log line of the delete door has each secret-shaped value
+replaced and the paths of the workspace relative to it. Other log lines, such as the failed start
+of an encrypted store, can name the workspace folder.
+
+**Two failures have fixed words at each door.** The facts above (`detail`, `verified`,
+`other_copies`) stand beside them as far as the erase knows them; a refusal before the plan of the
+erase holds `detail` only:
+
+| A single-block delete | `DELETE /memories/{id}` | MCP `delete_memory_item` |
+| --- | --- | --- |
+| refused by the gate before its first write | 403, `error`: `delete refused by governance` | `error`: `governance_refused`, and `message` says what the operator does |
+| stopped by an error that the door does not expect, before its first write | 500, `error`: `internal block store error` | `error`: `delete_failed`, and `message` names the place (Markdown corpus or block store) |
+
+Every other failure has the same words at both doors, with two exceptions: the MCP door names the
+file or the store that does not hold a block, and a Postgres store that does not start answers over
+MCP that the store is not ready and over HTTP with `internal block store error`.
+
+**A tombstone is a valid status in every corpus.** The validators accept it, so a governed apply
+runs after an erase. What a tombstoned block still names (its erased source) is not a reference
+that must resolve; the same name in a served block is.
+
+**An edge reaches the closure whatever kind its pair held first.** The edge table keeps one
+row per `(src, dst)` pair and its `kind` is set once, so a `derived_from` call on a pair that
+already held `supports`, `cites` or `contradicts` kept the first kind. A set-once `derives`
+column now records each `derived_from` call, and the first kind stays. The closure reads the
+row `kind`, every kind the `lineage_kinds` table kept for the pair, and `derives = 1`, so a
+`derived_from` call made before the `derives` column is still read from `lineage_kinds`.
+
+**Limit: an old edge whose kind was never stored.** A `derived_from` call made before
+`lineage_kinds` existed, on a pair that held another typed kind, is in neither table, so an erase
+of the source does not reach that derived block. Its admission row in the chain holds the triple.
+Remedy: record the edge again (`add_block_edge` with kind `derived_from`), before the erase.
+
+**The erase reads what the primary holds.** With read replicas configured, the plan and the
+late pass read the corpus from the primary, so a derived block a replica has not received
+yet is still tombstoned. The late pass also tombstones a new copy of a planned id that a
+writer made in any namespace while the delete scope was open. A released withheld row is
+matched with tombstones excluded in the query itself, so tombstones never fill the result
+window and hide a released match.
+
+**The closure reads every served corpus and fails closed.** The walk reads the root corpus
+and, on a Markdown-family backend, `shared/`, each `agents/<id>/` and each declared custom
+namespace: the corpora a user tool or resource serves. Each tombstone is written through
+the store of the namespace that holds the block, and the authorisation row names that
+namespace. A corpus that cannot be read, or a held copy that cannot be tombstoned
+(ciphertext under a namespace root, a copy outside the canonical file a write reaches, two
+copies in one corpus), refuses the whole delete before the authorisation row: nothing is
+written or removed, and the refusal names the block and the reason. A copy that can no
+longer be read or written when the tombstones are written stops the scope before the
+source delete. An id that only an edge reaches and no corpus holds is not a block: the row
+names it apart from the tombstones, so every tombstone it names was written. A late
+tombstone pass that fails after the source went still records the removal.
+
+Every producer that writes a block from corpus text names its sources in `DerivedFrom`, inside
+the governed write of that block: recompaction proposals, relation signals, contradiction and
+drift findings, dream-cycle entity stubs and entity-ingest signals. A producer that mines raw
+Markdown reads admitted blocks only (`mind_mem.derivation_sources`), so the text of a
+tombstoned block is never derived again under a new id. Mined text can also be prose outside every
+block. A stub or signal made from it names no source, no erase of a block reaches it, and the
+producer logs `entity_without_source_block` with the entity and the file.
+
+**Edge writers.** The MCP door `add_block_edge` is admin scope (`ADMIN_TOOLS`); a USER-scope
+call is denied and writes nothing. The other writers are the operator CLI and the importer's
+wikilink pass (kind `cites` only), so no USER-scope caller can change a closure. The caller
+that writes edges and the caller that erases are one trust class, so the fail-closed refusal
+stays, with no override: an admin edge from a block that cannot be tombstoned (for example
+an id with no canonical file) stops the erase of its source, and the refusal names that block.
+
+**Remedy for each refusal.** The operator acts, then runs the erase again:
+
+| refusal | operator remedy |
+|---|---|
+| closure above the ceiling (names the count) | raise `derivation_closure.max_closure` in `mind-mem.json` |
+| a corpus or the edge table cannot be read | repair the named file or index, so that it reads |
+| a copy outside its canonical file, or two copies in one corpus (names the block) | repair the named copy: move it to its canonical file, or remove the second copy |
+| a copy that vanished or cannot be written at tombstone time (names the block) | repair the named copy, so that it can be read and written |
+| a copy under a ciphertext namespace root (names the block) | no remedy exists yet; the erase of that source stays refused |
+
+**Cost.** An erase reads the served corpora two times (the plan and the late pass), and three
+times when it reaches a derived block: the third read checks the tombstone writes, in the
+corpora that hold them. A late pass that finds a new derived block adds one such read, and the
+reply of a partial erase adds one read. A batch pays these reads one time for all its ids, and a
+retire delete reads none. No time is given here: a time is stated only with the command and the
+corpus size that gave it.
+
 ## Restores
 
 **A restore is the third door, and it is admitted at the seam too.** A restore withdraws

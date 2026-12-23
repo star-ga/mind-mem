@@ -23,10 +23,14 @@ import re
 import sys
 from datetime import datetime, timezone
 
-# Allow importing block_parser from same directory
-from .block_parser import parse_file
 from .corpus_registry import VALIDATE_DIRS
+from .derivation_closure import is_tombstoned
+from .derivation_sources import lines_without_tombstones
 from .enums import TaskStatus
+from .path_redact import public_cause
+
+# Allow importing block_parser from same directory
+from .storage.corpus_files import cli_door, start_reader
 
 _log = logging.getLogger("mind_mem.validate_py")
 
@@ -80,11 +84,12 @@ REQUIRED_FIELDS_BY_PREFIX = {
 class Validator:
     def __init__(self, workspace):
         self.ws = os.path.abspath(workspace)
+        self._read = start_reader(self.ws)  # the validator starts its own root, one time for the run
         self.checks = 0
         self.passed = 0
         self.issues = 0
         self.warnings = 0
-        self.lines = []
+        self.lines: list[str] = []
 
     def log(self, msg):
         self.lines.append(msg)
@@ -199,7 +204,7 @@ class Validator:
             return []
 
         try:
-            blocks = parse_file(path)
+            blocks = self._read(path)
         except Exception:
             self.fail(f"Failed to parse {rel_path}")
             return []
@@ -232,9 +237,9 @@ class Validator:
             else:
                 self.fail(f"{label}: {field}: missing in {missing}/{len(blocks)} blocks")
 
-        # Status values
+        # Status values (an erase can write its tombstone in every corpus)
         if status_values:
-            bad = [b["_id"] for b in blocks if b.get("Status") and b["Status"] not in status_values]
+            bad = [b["_id"] for b in blocks if b.get("Status") and not is_tombstoned(b["Status"]) and b["Status"] not in status_values]
             if not bad:
                 self.pass_(f"{label}: all Status values valid ({len(blocks)})")
             else:
@@ -329,7 +334,7 @@ class Validator:
             if not os.path.isfile(path):
                 continue
             try:
-                blocks = parse_file(path)
+                blocks = self._read(path)
             except Exception as exc:
                 _log.debug("provenance_parse_skipped path=%s: %s", path, exc)
                 continue
@@ -367,7 +372,7 @@ class Validator:
             if not os.path.isfile(path):
                 continue
             try:
-                blocks = parse_file(path)
+                blocks = self._read(path)
                 for b in blocks:
                     if b.get("_id"):
                         defined.add(b["_id"])
@@ -388,7 +393,7 @@ class Validator:
                     fpath = os.path.join(root, fname)
                     try:
                         with open(fpath, "r", encoding="utf-8") as f:
-                            for line in f:
+                            for line in lines_without_tombstones(f.read()):
                                 # Skip template/comment lines
                                 if line.lstrip().startswith(">"):
                                     continue
@@ -399,11 +404,9 @@ class Validator:
 
         dangling = referenced - defined
         if not referenced:
-            # Same vacuity as the block checks above: `dangling` is
-            # `referenced - defined`, so with nothing referenced it is empty
-            # for the one reason that proves nothing, and the section
-            # reported "All cross-references resolve to defined IDs" over a
-            # corpus it never found a single reference in. A wiped corpus
+            # Same vacuity as the block checks above: with nothing referenced,
+            # `dangling` is empty for the one reason that proves nothing, and the
+            # section reported a pass over no reference at all. A wiped corpus
             # scored the same PASS as a healthy one. Warn (not fail) — a
             # workspace can legitimately hold no cross-references — but
             # never claim an integrity property that was not tested.
@@ -432,15 +435,14 @@ class Validator:
             self.warn("decisions/DECISIONS.md missing — skipping signature checks")
             return
         try:
-            blocks = parse_file(dec_path)
+            blocks = self._read(dec_path)
         except Exception as e:
-            self.fail(f"Failed to parse decisions/DECISIONS.md: {e}")
+            self.fail(f"Failed to parse decisions/DECISIONS.md: {public_cause(e)}")
             return
 
         if not blocks:
-            # Same vacuity as _check_blocks: with no decisions, all four
-            # V2.x lists stay empty and the section would claim four
-            # passes about coverage it never examined.
+            # Same vacuity as _check_blocks: with no decisions, all four V2.x lists stay empty and the section would
+            # claim four passes about coverage it never examined.
             self.warn("decisions/DECISIONS.md declares 0 blocks - signature checks skipped (nothing to assert)")
             return
 
@@ -545,7 +547,7 @@ class Validator:
                 with open(path, encoding="utf-8") as f:
                     content = f.read()
             except OSError as e:
-                self.warn(f"V2.9: {fname} read error: {e}")
+                self.warn(f"V2.9: {fname} read error: {public_cause(e)}")
                 continue
             staged = len(re.findall(r"^Status: staged", content, re.MULTILINE))
             fingerprints = len(re.findall(r"^Fingerprint: ", content, re.MULTILINE))
@@ -578,14 +580,11 @@ class Validator:
 
 
 def main(argv: list[str] | None = None):
-    parser = argparse.ArgumentParser(
-        prog="mind-mem-validate",
-        description="Validate a mind-mem workspace's structure and block files.",
-    )
+    parser = argparse.ArgumentParser(prog="mind-mem-validate", description="Validate a mind-mem workspace's structure and block files.")
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
     workspace = parser.parse_args(argv).workspace
-    validator = Validator(workspace)
-    sys.exit(validator.run())
+    with cli_door(workspace):  # a failed encrypted start refuses before any corpus file is opened
+        sys.exit(Validator(workspace).run())
 
 
 if __name__ == "__main__":

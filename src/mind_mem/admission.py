@@ -954,6 +954,7 @@ def admit_read(
     allow: frozenset[str] = frozenset(),
     surface: Optional[str] = None,
     source_file: Optional[str] = None,
+    live: Optional[Mapping[Any, Mapping[str, Any]]] = None,
 ) -> ReadAdmission:
     """The subset of *items* a read surface may serve, and how many it may not.
 
@@ -993,6 +994,8 @@ def admit_read(
         source_file: Optional canonical source for a namespace-selected
             row. When present, status is refreshed from that source identity
             and releases are resolved from that namespace's decisions file.
+        live: The current blocks of *source_file*, when the caller read them
+            just now with ``live_content_blocks``: no second read of the file.
 
     Returns:
         A :class:`ReadAdmission`. ``withheld`` is the number of items
@@ -1019,16 +1022,13 @@ def admit_read(
         if source_file is None:
             rows = list(with_live_statuses([dict(r) for r in rows], live_statuses(workspace), status_key=status_key))
         else:
-            # A namespace-selected row has an explicit source identity.  The
-            # workspace-wide ``id -> status`` map is unsafe here: two
-            # namespaces may legitimately reuse an id, and an active row in
-            # one source must never refresh a quarantined row in another.
-            # Re-read the claimed source through the same source-bound
-            # lifecycle helper used for credential revocation.  An unresolved
+            # A row with a source identity never takes the workspace-wide ``id -> status`` map: two namespaces may
+            # reuse an id, and an active row of one must not refresh a quarantined row of the other. An unresolved
             # source is withheld rather than falling back to the cached status.
             from .content_lifecycle import content_identity, live_content_blocks
 
-            live = live_content_blocks(workspace, blocks=rows)
+            if live is None:
+                live = live_content_blocks(workspace, blocks=rows)
             source_rows: list[dict[str, Any]] = []
             for row in rows:
                 identity = content_identity(row)

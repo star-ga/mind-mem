@@ -12,8 +12,12 @@ the scan leg serves while it stands.
 from __future__ import annotations
 
 import sqlite3
+from typing import TYPE_CHECKING
 
 from . import index_serving
+
+if TYPE_CHECKING:
+    from .storage.corpus_files import Reader
 
 
 def clear_for_rebuild(conn: sqlite3.Connection) -> None:
@@ -51,9 +55,16 @@ def set_line(conn: sqlite3.Connection, bid: str, rel_path: str, line: object) ->
 
 
 def visit_files(
-    conn: sqlite3.Connection, workspace: str, changed: list, all_block_ids: set, force: bool, releases: frozenset[str]
+    conn: sqlite3.Connection,
+    workspace: str,
+    changed: list,
+    all_block_ids: set,
+    force: bool,
+    releases: frozenset[str],
+    *,
+    read: Reader | None = None,
 ) -> tuple[int, int, int, int, int]:
-    """Index each of *changed*, then retry the files whose skipped id is free; return the five block totals."""
+    """Index each of *changed* with *read*, then retry the files whose skipped id is free; return the five block totals."""
     from .sqlite_index import _index_file, _index_namespace_file, _log, _namespace_of
 
     total_blocks = 0
@@ -63,9 +74,9 @@ def visit_files(
     total_unchanged = 0
     for label, rel_path in changed:
         if _namespace_of(rel_path) is not None:
-            counts = _index_namespace_file(conn, workspace, rel_path, releases)
+            counts = _index_namespace_file(conn, workspace, rel_path, releases, read=read)
         else:
-            counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases)
+            counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases, read=read)
         total_blocks += counts["total"]
         total_new += counts["new"]
         total_modified += counts["modified"]
@@ -84,7 +95,7 @@ def visit_files(
 
     # A root block or card left out for a duplicate id is indexed once the id is free (the whole file, cards included).
     for rel_path in index_serving.files_to_retry(conn):
-        _index_file(conn, workspace, "", rel_path, all_block_ids, force=True, releases=releases)
+        _index_file(conn, workspace, "", rel_path, all_block_ids, force=True, releases=releases, read=read)
     return total_blocks, total_new, total_modified, total_deleted, total_unchanged
 
 

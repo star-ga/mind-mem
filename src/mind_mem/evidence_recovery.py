@@ -58,6 +58,7 @@ import stat
 from datetime import datetime, timezone
 from typing import Mapping
 
+from .compliance.reason_screen import LateRefusal, screen_reason, store_policy_folder
 from .evidence_objects import (
     _GENESIS_HASH,
     EVIDENCE_SCHEMA_VERSION,
@@ -65,8 +66,10 @@ from .evidence_objects import (
     EvidenceChain,
     EvidenceObject,
 )
+from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .path_redact import public_cause
 
 _log = get_logger("evidence_recovery")
 
@@ -648,60 +651,54 @@ def recover_chain(
     reason: str = "",
     confirm: bool = False,
     expected_sha256: str | None = None,
+    workspace: str | None = None,
 ) -> RecoveryResult:
     """Seal a damaged evidence store and re-anchor it into a new segment.
 
-    Archives *store_path* byte-for-byte to a timestamped sibling, then
-    replaces it with a single record — the anchor — that names the archive
-    and its sha256 and links from ``_GENESIS_HASH``. Nothing in the
-    archived history is edited, dropped or reordered, and the archive
-    still fails to verify afterwards. That is the design: the break is
-    made permanent and citable rather than made to go away.
+    Archives *store_path* byte-for-byte to a timestamped sibling, then replaces it with a single record — the anchor —
+    that names the archive and its sha256 and links from ``_GENESIS_HASH``. Nothing in the archived history is edited,
+    dropped or reordered, and the archive still fails to verify afterwards. That is the design: the break is made
+    permanent and citable rather than made to go away.
 
-    The whole operation runs under the store's cross-process append lock
-    and re-surveys the file inside it, so a writer that appended between a
-    caller's report and this call cannot have its record silently archived
-    on the strength of a stale census. The store's digest is re-checked
-    after the copy and again immediately before the replace.
+    The whole operation runs under the store's cross-process append lock and re-surveys the file inside it, so a
+    writer that appended between a caller's report and this call cannot have its record silently archived on the
+    strength of a stale census. The store's digest is re-checked after the copy and again immediately before the
+    replace.
 
-    **Residual race, stated rather than papered over.** The release that
-    causes this damage, 3.8.3, takes no lock, so on a workspace where one
-    is still installed the two digest checks narrow the window but cannot
-    close it: a record appended in the instant between the final digest and
-    the rename is destroyed with no trace. Stop every writer on the
-    workspace before recovering.
+    **Residual race, stated rather than papered over.** The release that causes this damage, 3.8.3, takes no lock, so
+    on a workspace where one is still installed the two digest checks narrow the window but cannot close it: a record
+    appended in the instant between the final digest and the rename is destroyed with no trace. Stop every writer on
+    the workspace before recovering.
 
     Args:
         store_path: The damaged JSONL evidence store.
         actor: Who is performing the recovery; recorded in the anchor.
-        reason: Free text recorded in the anchor's metadata.
-        confirm: Must be ``True``. Without it nothing is read, copied or
-            written — recovery is an operator decision, so the default
-            has to be refusal rather than a convenience.
-        expected_sha256: Optional reviewed digest of the damaged store.
-            It is compared with the in-lock survey before any archive or
-            pending segment is created.
+        reason: Free text recorded in the anchor's metadata as the ``v4.redaction`` policy of *workspace*
+            lets it reach disk (``off``, the default, and ``flag``: as written; ``redact``: ``[REDACTED:<name>]``).
+        confirm: Must be ``True``. Without it nothing is read, copied or written — recovery is an operator
+            decision, so the default has to be refusal rather than a convenience.
+        expected_sha256: Optional reviewed digest of the damaged store. It is compared with the in-lock survey
+            before any archive or pending segment is created.
+        workspace: The workspace whose policy screens *reason* before the archive; ``None``: :func:`store_policy_folder`.
 
     Returns:
         A :class:`RecoveryResult` describing the archive and the anchor.
 
     Raises:
-        ChainRecoveryRefused: If *confirm* is not ``True``, if the store is
-            absent or holds no record, if the stored chain verifies clean,
-            if the archive path is already taken, or if the store changed
-            mid-operation. Nothing on disk has changed in any of those
-            cases — the last one unwinds its own partial archive.
+        ChainRecoveryRefused: If *confirm* is not ``True``, if the store is absent or holds no record, if the stored
+            chain verifies clean, if the archive path is already taken, if the policy refuses the reason (``reject``, a
+            malformed policy, a failing detector), or if the store changed mid-operation. Nothing on disk has changed
+            in any of those cases — the last one unwinds its own partial archive.
         LockTimeout: If the store's append lock could not be taken.
         OSError: If the archive could not be written or verified.
     """
     if not confirm:
         raise ChainRecoveryRefused(
-            f"refusing to re-anchor {store_path!r}: recovery seals a governance history and "
-            "starts a new segment, so it is never implicit — pass confirm=True (mm chain "
-            "recover --confirm) once the damage census has been read"
+            f"refusing to re-anchor {store_path!r}: recovery seals a governance history and starts a new segment, "
+            "so it is never implicit — pass confirm=True (mm chain recover --confirm) once the damage census has been read"
         )
 
-    with FileLock(store_path, timeout=_RECOVERY_LOCK_TIMEOUT_SECONDS):
+    with FileLock(store_path, timeout=_RECOVERY_LOCK_TIMEOUT_SECONDS), LateRefusal() as late:
         if not os.path.isfile(store_path):
             raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: there is no stored chain at that path")
 
@@ -719,10 +716,9 @@ def recover_chain(
             raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: the store holds no evidence record to archive")
         if not survey.is_damaged:
             raise ChainRecoveryRefused(
-                f"refusing to re-anchor {store_path!r}: the stored chain verifies clean over "
-                f"{survey.records} record(s). Recovery seals a broken history; it is not a "
-                "tidy-up, and running it on an intact chain would retire a verifiable ledger "
-                "for nothing"
+                f"refusing to re-anchor {store_path!r}: the stored chain verifies clean over {survey.records} record(s). "
+                "Recovery seals a broken history; it is not a tidy-up, and running it on an intact chain would retire "
+                "a verifiable ledger for nothing"
             )
 
         companion = _companion_baseline(store_path)
@@ -741,6 +737,11 @@ def recover_chain(
                 "would have to be overwritten — that file is archived governance history"
             )
 
+        # The v4.redaction policy screens the reason after the read-only checks, before the first state change.
+        policy_root = workspace or store_policy_folder(store_path)
+        screened = screen_reason(policy_root, reason, target="chain_recover.reason", late=late)
+        if screened.refusal is not None:
+            raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: {screened.refusal}; nothing was written")
         _copy_file(store_path, archive_path)
 
         # Prove the copy is faithful, and that the source did not move under
@@ -776,13 +777,12 @@ def recover_chain(
             # The payload being attested to IS the archived history, so its
             # digest is the payload hash — not a value carried alongside one.
             payload_hash=archive_sha256,
-            metadata=_anchor_metadata(survey, archive_path, archive_sha256, reason, companion),
+            metadata=_anchor_metadata(survey, archive_path, archive_sha256, screened.text, companion),
             confidence=1.0,
         )
 
-        # Write the new segment beside the store and rename it into place, so
-        # the store is never observed half-replaced: a reader sees either the
-        # damaged history or the anchored new one.
+        # Write the new segment beside the store and rename it into place: a
+        # reader sees either the damaged history or the anchored new one.
         line = json.dumps(anchor.to_dict(), separators=(",", ":")) + "\n"
         try:
             with open(pending, "x", encoding="utf-8") as handle:
@@ -823,15 +823,15 @@ def recover_chain(
             os.unlink(pending)
             _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes)
             raise ChainRecoveryRefused(
-                f"refusing to re-anchor {store_path!r}: the store changed while the recovery "
-                f"ran (evidence sha256 {survey.sha256} -> {final_sha256}; companion "
-                f"{companion!r} -> {final_companion!r}) — another writer appended, "
-                "and replacing the store now would destroy a record the archive does not hold. "
-                "Nothing was kept: the store is untouched and the partial archive was removed. "
-                "Stop every writer on this workspace and re-run"
+                f"refusing to re-anchor {store_path!r}: the store changed while the recovery ran (evidence sha256 "
+                f"{survey.sha256} -> {final_sha256}; companion {companion!r} -> {final_companion!r}) — another writer "
+                "appended, and replacing the store now would destroy a record the archive does not hold. Nothing was "
+                "kept: the store is untouched and the partial archive was removed. Stop every writer on this workspace "
+                "and re-run"
             )
 
-        os.replace(pending, store_path)
+        replace_file(pending, store_path)
+        late.stored()
         _fsync_directory(store_path)
 
     _log.warning(
@@ -999,7 +999,7 @@ def verify_archives(store_path: str) -> tuple[ArchiveCheck, ...]:
                     actual_sha256="",
                     expected_bytes=expected_bytes,
                     actual_bytes=0,
-                    detail=str(exc),
+                    detail=public_cause(exc),
                 )
             )
             continue

@@ -129,6 +129,7 @@ from .guardrails import (
     load_guardrails,
     match_guardrails,
 )
+from .path_redact import public_cause
 from .request_context import RequestContext, bind_request_context
 from .scoring_instant import (
     as_utc_datetime,
@@ -493,10 +494,9 @@ def attest_and_record(
         )
         record = attestation.to_dict()
     except Exception as exc:  # pragma: no cover — defensive; recall must not fail on attestation
-        # AN EXPLICIT UNPROVEN RECORD, not None. Returning None lost the reason entirely: the
-        # axis and prefetch doors answered with "attestation": null and nothing said why, while
-        # ranked MCP emitted a marker. Same serve-but-say-so rule, now on every door.
-        reason = f"attestation derivation failed: {type(exc).__name__}: {exc}"
+        # AN EXPLICIT UNPROVEN RECORD, not None: the axis and prefetch doors answered with
+        # "attestation": null and nothing said why. The record is published, the log has the full text.
+        reason = f"attestation derivation failed: {public_cause(exc)}"
         _serving_log().warning("recall_attestation_apply_failed", error=str(exc))
         from .served_ledger import (
             LEDGER_ERROR_KEY,
@@ -576,11 +576,12 @@ def recall(
         served_leg = ServedResults(raw_leg)
         _carry_degraded(raw_leg, served_leg)
         return served_leg
-    # SNAPSHOT BEFORE THE ENGINE RUNS. This capture was placed AFTER _engine_recall, so a policy
-    # change landing between ranking and the capture was recorded as if it had governed the
-    # retrieval — an independent probe reproduced it: retrieval under
-    # hash 4b586a38…, row and attestation carrying 734aaf80…, served_proof="recorded", no refusal.
-    # Threading the values was correct; taking them late made the threading meaningless.
+    from .storage import corpus_store
+    from .storage.corpus_files import starts_once
+
+    corpus_store(workspace)  # the serving door: a failed encrypted start refuses before the engine opens a corpus file
+    # SNAPSHOT BEFORE THE ENGINE RUNS. Captured after _engine_recall, a policy change between ranking and
+    # capture was recorded as if it had governed the retrieval (hash 4b586a38… ranked, 734aaf80… recorded).
     _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
     # AND BIND IT SO THE ENGINE READS IT. Capturing early is necessary and not sufficient: the
     # engine loads policy on its own at eight `_get_config` sites plus `sqlite_index.query_index`,
@@ -596,7 +597,7 @@ def recall(
         index_anchor=_snap_anchor,
         scoring_instant=kwargs.get("scoring_instant"),
     )
-    with bind_request_context(_request_context), serving_scope():
+    with bind_request_context(_request_context), serving_scope(), starts_once(workspace):
         raw = _engine_recall(workspace, query, *args, **kwargs)
         served = ServedResults(raw)
         # ``derive_legs`` reads the ``.degraded`` marker off the results object;

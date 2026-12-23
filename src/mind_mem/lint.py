@@ -44,7 +44,8 @@ import re
 from dataclasses import dataclass
 from typing import Final, Mapping, Sequence
 
-from .block_parser import parse_file
+from .file_share import read_text
+from .storage.corpus_files import start_reader
 from .v4.feature_flags import FeatureDisabledError
 from .validate_py import REQUIRED_FIELDS_BY_PREFIX
 
@@ -188,8 +189,7 @@ def _scan_stale_date(blocks: Sequence[dict], rel_path: str) -> list[Finding]:
         current = block.get("Date")
         if not isinstance(current, str) or not current.strip():
             continue  # absent/empty Date is a missing_metadata defect
-        # deferred: age-based staleness (a Date far in the past) is not
-        # reported here because there is no content-free repair for it
+        # deferred: age-based staleness (a Date far in the past) is not reported here because there is no content-free repair for it
         # - upgrade path: report it with ``autofixable=False`` once the
         # age threshold is a workspace config knob.
         if current.strip() == anchor:
@@ -319,7 +319,7 @@ def _ambient_flag_enabled() -> bool:
         path = _config_path()
         if not path.is_file():
             return False
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text(path))
         block = data.get("v4") if isinstance(data, dict) else None
         sub = block.get("lint") if isinstance(block, dict) else None
         return isinstance(sub, dict) and sub.get("enabled") is True
@@ -341,8 +341,7 @@ def flag_enabled(workspace: str) -> bool:
     """
     config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(config_path))
     except (OSError, ValueError):
         return _ambient_flag_enabled()
     block = data.get("v4") if isinstance(data, dict) else None
@@ -376,6 +375,7 @@ def lint(workspace: str, *, rules: Sequence[str] | None = None) -> tuple[Finding
         LintError: the workspace is missing, or an unknown rule is named.
         FeatureDisabledError: the ``v4.lint`` flag is OFF.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     if not workspace or not isinstance(workspace, str):
         raise LintError("workspace must be a non-empty path string")
     ws = os.path.abspath(workspace)
@@ -394,9 +394,9 @@ def lint(workspace: str, *, rules: Sequence[str] | None = None) -> tuple[Finding
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
-            raise LintError(f"failed to parse {rel_path}: {exc}") from exc
+            raise LintError(f"failed to parse {rel_path} ({type(exc).__name__})") from exc
         if RULE_STALE_DATE in selected:
             findings.extend(_scan_stale_date(blocks, rel_path))
         if RULE_MISSING_METADATA in selected:

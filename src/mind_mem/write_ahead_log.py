@@ -18,6 +18,7 @@ import os
 import shutil
 from datetime import datetime
 
+from .file_share import read_text
 from .observability import get_logger
 from .write_ids import ensure_wal_dir
 
@@ -133,8 +134,7 @@ class WAL:
                 continue
             entry_path = os.path.join(self.wal_dir, fname)
             try:
-                with open(entry_path, "r", encoding="utf-8") as f:
-                    entry = json.load(f)
+                entry = json.loads(read_text(entry_path))
             except (json.JSONDecodeError, OSError) as exc:
                 # A WAL record truncated by the very crash this log exists to recover from must not vanish silently.
                 failed += 1
@@ -173,8 +173,7 @@ class WAL:
             if not fname.endswith(".json"):
                 continue
             try:
-                with open(os.path.join(self.wal_dir, fname), "r", encoding="utf-8") as f:
-                    entry = json.load(f)
+                entry = json.loads(read_text(os.path.join(self.wal_dir, fname)))
             except (json.JSONDecodeError, OSError, UnicodeDecodeError):
                 unreadable += 1
                 continue

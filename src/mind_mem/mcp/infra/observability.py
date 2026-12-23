@@ -192,6 +192,10 @@ def mcp_tool_observe(fn):
                     if write_error:
                         return write_error
 
+        from .workspace import _door_refusal, root_arguments
+
+        if (refused := _door_refusal(tool_name, root_arguments(_signature, args, kwargs))) is not None:
+            return refused
         start = time.monotonic()
         error_type = None
         success = True
@@ -210,6 +214,14 @@ def mcp_tool_observe(fn):
             # errors. Full detail is logged server-side; the client gets the
             # error class only, never raw paths/DSN. Non-DB exceptions still
             # propagate, preserving the decorator's error-surfacing contract.
+            from ...storage.corpus_files import is_refusal
+
+            if is_refusal(exc):  # a failed encrypted start: the code and the cause, never the path or the error text
+                from ...storage.refusal import refusal_body
+
+                _log.error("mcp_tool_store_refused", tool_name=tool_name, error=str(exc))
+                result = json.dumps({**refusal_body(exc), "tool": tool_name, "_schema_version": "1.0"})
+                return result
             if _is_db_error(exc):
                 _log.error("mcp_tool_db_error", tool_name=tool_name, error_type=error_type, error=str(exc))
                 result = json.dumps(

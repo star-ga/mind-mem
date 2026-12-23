@@ -50,8 +50,9 @@ def _read(path: str) -> tuple[bool, Any, BaseException | None]:
     if not os.path.isfile(path):
         return False, None, None
     try:
-        with open(path, encoding="utf-8") as fh:
-            return True, json.load(fh), None
+        from .file_share import read_watched  # a refusal that stays is one log line, not one per query
+
+        return True, json.loads(read_watched(path)), None
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return True, None, exc
 

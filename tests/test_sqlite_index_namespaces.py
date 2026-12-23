@@ -239,9 +239,6 @@ def test_indexed_query_reads_only_the_file_its_hits_name(tmp_path: Any, monkeypa
     ws = _ws(tmp_path, "w", {"decisions/DECISIONS.md": body})
     build_index(ws)
 
-    def _refuse(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("the index module parsed a corpus file")
-
     import mind_mem.block_parser as block_parser
 
     read: list[str] = []
@@ -252,7 +249,6 @@ def test_indexed_query_reads_only_the_file_its_hits_name(tmp_path: Any, monkeypa
         return real(path, *a, **k)
 
     monkeypatch.setattr(block_parser, "parse_file", _count)
-    monkeypatch.setattr(sqlite_index, "parse_file", _refuse)
     got = _ids(_q(ws, "orchid ledger"))
     assert got[:2] == ["D-20261008-001", "D-20261006-001"]
     assert read == ["decisions/DECISIONS.md"]

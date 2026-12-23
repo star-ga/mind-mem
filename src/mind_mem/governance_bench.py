@@ -25,10 +25,11 @@ import time
 from datetime import datetime
 
 from .audit_chain import AuditChain
-from .block_parser import parse_file
 from .conflict_resolver import resolve_contradictions as _resolve
 from .drift_detector import DriftDetector
 from .observability import get_logger
+from .path_redact import public_cause
+from .storage.corpus_files import start_reader
 
 _log = get_logger("governance_bench")
 
@@ -70,7 +71,7 @@ class GovernanceBench:
         try:
             contradictions = _resolve(self.workspace)
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": public_cause(e)}
         elapsed = time.monotonic() - start
 
         unique_pairs = set()
@@ -133,7 +134,7 @@ class GovernanceBench:
         try:
             signals = detector.scan()
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": public_cause(e)}
         elapsed = time.monotonic() - start
 
         by_type: dict[str, int] = {}
@@ -159,6 +160,7 @@ class GovernanceBench:
         - Audit chain verification
         - Full scan cycle
         """
+        read = start_reader(self.workspace)  # the store starts first: a failed encrypted start refuses before any read
         results: dict[str, int | float] = {}
 
         # Count blocks
@@ -168,7 +170,7 @@ class GovernanceBench:
                 if fname.endswith(".md"):
                     path = os.path.join(dirpath, fname)
                     try:
-                        blocks = parse_file(path)
+                        blocks = read(path)
                         block_count += len(blocks)
                     except (OSError, ValueError):
                         pass
@@ -181,7 +183,7 @@ class GovernanceBench:
             for fname in filenames:
                 if fname.endswith(".md"):
                     try:
-                        parse_file(os.path.join(dirpath, fname))
+                        read(os.path.join(dirpath, fname))
                     except (OSError, ValueError):
                         pass
         results["parse_time_ms"] = round((time.monotonic() - start) * 1000, 2)

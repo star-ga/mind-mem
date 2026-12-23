@@ -266,6 +266,7 @@ def released_withheld_rows(
     carries withheld blocks in ``blocks_fts``, where the release path
     worked without any help from this function.
     """
+    from .derivation_closure import is_tombstoned
     from .index_row_source import fetch_current
     from .sqlite_index import _release_set
 
@@ -277,6 +278,7 @@ def released_withheld_rows(
             return []
         ids = sorted(released)
         placeholders = ",".join("?" for _ in ids)
+        conn.create_function("mm_is_tombstoned", 1, is_tombstoned, deterministic=True)  # the one predicate, ahead of LIMIT
         return fetch_current(
             conn,
             workspace,
@@ -285,12 +287,12 @@ def released_withheld_rows(
                        -bm25(blocks_fts_withheld, {weights}) as bm25_score
                 FROM blocks_fts_withheld f
                 JOIN blocks b ON b.id = f.block_id
-                WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}){date_sql}
+                WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}) AND NOT mm_is_tombstoned(b.status){date_sql}
                 ORDER BY bm25_score DESC
                 LIMIT ?""",  # nosec B608 — `weights` is floats from the static FTS5_COLUMNS; `placeholders` is `? * N` with every id bound; `date_sql` is a fixed fragment whose bounds are bound parameters
             [fts_query, *ids, *date_params],
             limit,
-        )
+        )  # a release never readmits an erase's tombstone, and a tombstone never takes a place in the window
     except sqlite3.OperationalError as exc:
         _log.debug("withheld_release_probe_skipped", error=str(exc))
         return []

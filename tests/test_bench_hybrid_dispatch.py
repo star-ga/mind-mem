@@ -254,7 +254,7 @@ def test_query_expansion_makes_the_lexical_arms_diverge_and_that_is_recorded() -
     finally:
         adapter_a.teardown(state_a)
 
-    adapter_b, state_b = _adapter_state(_HYBRID_CFG)
+    adapter_b, state_b = _adapter_state({"recall": {**_HYBRID_CFG["recall"], "cross_encoder": {"auto_enable": False}}})  # lexical arms only
     try:
         hybrid_fp = ranking_fingerprint(adapter_b.query(_QUERY_EXPANDING, state_b, 5), id_field="doc_id")
     finally:

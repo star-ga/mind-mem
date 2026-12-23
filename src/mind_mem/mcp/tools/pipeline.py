@@ -23,7 +23,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from mind_mem.path_redact import config_value
+
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, get_logger
 
@@ -66,7 +69,7 @@ def pipeline_status() -> str:
     return json.dumps(
         {
             "current_hash": digest,
-            "inputs": inputs.as_dict(),
+            "inputs": {**inputs.as_dict(), "backend": config_value(inputs.backend), "model": config_value(inputs.model)},
             "dirty_count": len(dirty),
             "dirty_ids": dirty[:25],  # head only — full list via reindex_dirty(dry_run=true)
             "truncated": len(dirty) > 25,
@@ -123,7 +126,7 @@ def reindex_dirty(
             dry_run=bool(dry_run),
         )
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("reindex_dirty_refused", exc)})
     if scoped_dry_run:
         visible = scope.keep(result.get("ids", []))
         result = {**result, "ids": visible[:limit] if limit > 0 else visible}

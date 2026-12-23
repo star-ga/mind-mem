@@ -17,10 +17,12 @@ import re
 from typing import Any
 
 from mind_mem.admission import admit_read
+from mind_mem.path_redact import workspace_label
 
 from ..infra.config import _get_limits, _load_extra_categories
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import failed
 from ..infra.workspace import _workspace
 from ._helpers import _read_scope_or_denied, get_logger, metrics
 
@@ -173,13 +175,9 @@ def governance_health_bench() -> str:
 
         report = GovernanceBench(ws).run_all()
     except Exception as exc:
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"bench run failed: {exc}",
-            }
-        )
-    out = {"_schema_version": MCP_SCHEMA_VERSION, **report}
+        error = failed("governance_bench_failed", "bench run failed", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
+    out = {"_schema_version": MCP_SCHEMA_VERSION, **report, "workspace": workspace_label(ws)}
     return json.dumps(out, indent=2, default=str)
 
 

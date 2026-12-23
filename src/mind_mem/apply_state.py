@@ -18,7 +18,11 @@ import hashlib
 import os
 from collections.abc import Callable
 from contextlib import ExitStack
-from typing import Any
+from typing import Any, TypeVar, cast
+
+from .path_redact import redacted_cause
+
+T = TypeVar("T")
 
 #: Seconds a rollback waits for the workspace apply lock.
 ROLLBACK_LOCK_WAIT = 30.0
@@ -42,22 +46,29 @@ def _reader(ws: str) -> tuple[Any, bool]:
     return (target if target is not None else store), target is not None
 
 
-def holding_apply_locks(fn: Callable[..., bool]) -> Callable[..., bool]:
-    """Run ``fn(ws, ...)`` under the workspace apply lock and the database apply lock; ``False`` when either is held."""
+def holding_apply_locks(fn: Callable[..., T], refused: Any = False) -> Callable[..., T]:
+    """Run ``fn(ws, ...)`` under the workspace apply lock and the database apply lock; *refused* when either is held.
+
+    The store starts first: a failed encrypted start raises its cause, and is never reported as a lock.
+    """
 
     @functools.wraps(fn)
-    def wrapper(ws: str, *args: Any, **kwargs: Any) -> bool:
+    def wrapper(ws: str, *args: Any, **kwargs: Any) -> T:
         from .apply_engine import _get_workspace_lock_path, _store_for
         from .mind_filelock import FileLock, LockTimeout
         from .rollback_rows import APPLY_LOCK_WAIT, _database_apply_lock
 
+        store = _store_for(os.path.realpath(ws))
         with ExitStack() as held:
             try:
                 held.enter_context(FileLock(_get_workspace_lock_path(os.path.realpath(ws)), timeout=ROLLBACK_LOCK_WAIT))
-                held.enter_context(_database_apply_lock(_store_for(os.path.realpath(ws)), APPLY_LOCK_WAIT))
-            except (LockTimeout, OSError) as exc:
-                print(f"ERROR: refusing rollback: an apply holds the lock ({exc})")
-                return False
+                held.enter_context(_database_apply_lock(store, APPLY_LOCK_WAIT))
+            except LockTimeout as exc:
+                print(f"ERROR: refusing rollback: an apply holds the lock ({redacted_cause(exc, ws)})")
+                return cast(T, refused)
+            except OSError as exc:
+                print(f"ERROR: refusing rollback: the apply lock cannot be taken ({redacted_cause(exc, ws)})")
+                return cast(T, refused)
             return fn(ws, *args, **kwargs)
 
     return wrapper

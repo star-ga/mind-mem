@@ -165,14 +165,14 @@ jobs:
           # interpreter without it.
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[test]"
+      - uses: ./.github/actions/test-model
       - name: Unit tests with coverage (ubuntu-3.12 only)
         # v4.0.9: coverage instrumentation across 5000+ tests is the
         # single biggest contributor to runner memory pressure. The
         # cov-fail-under=70 gate matters once per CI run, not 12×
         # across the matrix. Run --cov only on the canonical
         # ubuntu-3.12 row; other rows run the same test set without
-        # the instrumentation overhead so they fit in the 7 GB
-        # GitHub-hosted runner budget.
+        # the instrumentation overhead so they fit in the 7 GB GitHub-hosted runner budget.
         # v4.0.6: -m "not stress" excludes stress-marked tests that
         # OOM-killed ubuntu runners (test_niah and the 5 files
         # marked file-level in v4.0.8). Stress tests still run via

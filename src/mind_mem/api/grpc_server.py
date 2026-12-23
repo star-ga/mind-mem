@@ -65,8 +65,7 @@ def _reject_unsupported_tenant(tenant_id: str | None) -> None:
         raise ValueError(TENANT_UNSUPPORTED)
 
 
-# ---------------------------------------------------------------------------
-# Audit-header propagation (roadmap v4.0.0 Group D)
+# --------------------------------------------------------------------------- Audit-header propagation (roadmap v4.0.0 Group D)
 # ---------------------------------------------------------------------------
 
 
@@ -201,9 +200,10 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
     _reject_unsupported_tenant(request.tenant_id)
     _refuse_if_namespace_acl_configured()
     t0 = time.perf_counter()
+    from mind_mem.mcp.infra.workspace import _door_refusal
     from mind_mem.mcp.tools.recall import _recall_impl
 
-    payload = _recall_impl(
+    payload = _door_refusal("recall") or _recall_impl(
         query=request.query,
         limit=request.limit,
         active_only=request.active_only,

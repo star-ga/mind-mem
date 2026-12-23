@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from .observability import get_logger
+from .path_redact import public_cause
 
 _log = get_logger("ledger_anchor")
 
@@ -149,7 +150,7 @@ class AnchorHistory:
                         )
                     )
                 except (KeyError, ValueError, TypeError) as exc:
-                    problems.append(f"line {lineno}: malformed anchor record ({type(exc).__name__}: {exc})")
+                    problems.append(f"line {lineno}: malformed anchor record ({public_cause(exc)})")
         if problems:
             _log.warning(
                 "anchor_history_damaged",

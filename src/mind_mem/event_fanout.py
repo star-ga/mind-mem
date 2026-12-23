@@ -50,6 +50,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, runtime_checkable
 
+from .file_share import read_text
 from .observability import get_logger
 
 _log = get_logger("event_fanout")
@@ -429,8 +430,7 @@ def _read_enabled_config(workspace: str) -> dict[str, Any] | None:
     malformed config means "off", which is the same answer as no config at all.
     """
     try:
-        with open(os.path.join(workspace, "mind-mem.json"), encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(os.path.join(workspace, "mind-mem.json")))
     except Exception:
         return None
     if not isinstance(config, dict):

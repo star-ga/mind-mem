@@ -222,6 +222,22 @@ def test_index_transport_search_retain_source_digest(tmp_path, monkeypatch, prov
     assert result[0]["excerpt"] == "canonical source"
 
 
+def test_the_qdrant_search_embeds_the_query_as_the_index_embedded_the_blocks(tmp_path, monkeypatch):
+    """The search took the local model's embed(), not the provider route that index() used: another vector space,
+    and with sentence-transformers installed a model download from the network."""
+    workspace, _ = _workspace(tmp_path, provider="qdrant")
+    from mind_mem.recall_vector import VectorBackend
+
+    _install_qdrant(monkeypatch)
+    routed: list[list[str]] = []
+    monkeypatch.setattr(VectorBackend, "_embed_for_provider", lambda self, texts: routed.append(list(texts)) or [[0.1, 0.2] for _ in texts])
+    monkeypatch.setattr(VectorBackend, "embed", lambda self, texts: pytest.fail("the qdrant search embedded with the local model"))
+    backend = VectorBackend({"provider": "qdrant", "dimension": 2})
+    backend.index(str(workspace))
+    backend.search(str(workspace), "canonical source", limit=5)
+    assert routed[-1] == ["canonical source"]
+
+
 @pytest.mark.parametrize("provider", ["qdrant", "pinecone"])
 def test_remote_payload_cannot_override_quarantined_current_source(tmp_path, monkeypatch, provider):
     workspace, payload = _workspace(tmp_path, status="quarantined", provider=provider)
