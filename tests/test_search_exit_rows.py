@@ -15,6 +15,7 @@ from mind_mem.block_store import BlockStoreError
 from mind_mem.hybrid_recall import HybridBackend, RecallResults
 from mind_mem.recall import recall
 from mind_mem.recall_vector import VectorBackend
+from mind_mem.request_context import RequestContext, bind_request_context
 from mind_mem.search_exits import current_rows
 
 
@@ -247,6 +248,58 @@ def test_content_categories_keep_a_database_row_with_no_file(tmp_path, monkeypat
     gate = {"enabled": True, "content_categories": {"enabled": True, "ttl_days": {"infra": 30, "status": 30}}}
     _database(root, monkeypatch, [{"_id": SRC, "Statement": NEW, "Status": "active"}], validity_gate=gate)
     assert _shown([_row(SRC, "?")], root) == [(SRC, NEW)]
+
+
+ALICE, BOB = "agents/alice/decisions/DECISIONS.md", "agents/bob/decisions/DECISIONS.md"
+
+
+@pytest.mark.parametrize(
+    ("old", "now", "file"),
+    [
+        (ALICE, BOB, None),
+        (ALICE, "", None),
+        ("?", BOB, None),
+        (DECISIONS, BOB, None),
+        ("../x.md", "../x.md", None),
+        (ALICE, "agents/alice/tasks/TASKS.md", "agents/alice/tasks/TASKS.md"),
+        ("?", DECISIONS, DECISIONS),
+        (DECISIONS, "", DECISIONS),
+    ],
+)
+def test_a_database_row_is_shown_only_in_the_namespace_that_let_it_through(tmp_path, monkeypatch, old, now, file) -> None:
+    """The access check read the file in the index. A block that moved to another namespace is not shown under the old one."""
+    root = make(tmp_path, monkeypatch, "sqlite")
+    _database(root, monkeypatch, [{"_id": SRC, "_source_file": now, "Statement": NEW, "Status": "active"}])
+    shown_rows = search_exits.current_rows([_row(SRC, old)], root)
+    assert [(r["excerpt"], r["file"]) for r in shown_rows] == ([(NEW, file)] if file else [])
+
+
+def test_a_revoked_credential_of_the_database_is_dropped(tmp_path, monkeypatch) -> None:
+    root = make(tmp_path, monkeypatch, "sqlite")
+    gate = {"enabled": True, "content_categories": {"enabled": True, "ttl_days": {"infra": 30, "status": 30}}}
+    both = {"_source_file": DECISIONS, "Statement": NEW, "ContentCategory": "credential"}
+    _database(root, monkeypatch, [{"_id": SRC, "Status": "revoked", **both}, {"_id": KEPT, "Status": "active", **both}], validity_gate=gate)
+    assert _shown([_row(SRC), _row(KEPT)], root, allow=frozenset({"revoked"})) == [(KEPT, NEW)]
+
+
+def test_the_store_that_the_request_chose_is_asked(tmp_path, monkeypatch) -> None:
+    """A request binds its config: the check asks that store and not the one that ``mind-mem.json`` names by now."""
+    root = make(tmp_path, monkeypatch, "sqlite")
+    config = Path(root, "mind-mem.json")
+    disk = config.read_text(encoding="utf-8")
+    _database(root, monkeypatch, [])
+    bound = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(disk, encoding="utf-8")
+    asked: list[Any] = []
+
+    def read(_ws: str, config: Any = None, **_k: Any) -> list[dict[str, Any]]:
+        asked.append(config["block_store"]["backend"] if config and "block_store" in config else None)
+        return [{"_id": SRC, "Statement": NEW, "Status": "active"}]
+
+    monkeypatch.setattr("mind_mem.storage.iter_blocks", read)
+    with bind_request_context(RequestContext(workspace=root, config=bound, config_hash="h", index_anchor="a")):
+        assert _shown([_row(SRC, "?")], root) == [(SRC, NEW)]
+    assert asked == ["postgres"]
 
 
 def test_a_database_that_cannot_be_read_shows_nothing(tmp_path, monkeypatch) -> None:
