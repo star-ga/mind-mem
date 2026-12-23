@@ -6,6 +6,26 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A search no longer shows the text of a block that was erased, tombstoned or
+  quarantined after the index was built. The rows of an index are copies, and
+  `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
+  `python -m mind_mem.sqlite_index query`,
+  `python -m mind_mem.recall_vector --query`, `HybridBackend.search` and
+  `recall_vector.search_batch` gave them out as stored. With a vector index this
+  was so after a rebuild of the text index too. Now each of them keeps a row only
+  while its source file holds the block and the read admission serves it, and
+  takes the id, type, excerpt, file, line, date, status, tags and speaker from the
+  block as it is now. A row that names no source file, or whose file no longer
+  holds the block, is not shown; an error on one file withholds the rows of that
+  file and is logged. An edited block is shown with its current text and the score
+  of the index, and `recall()` with `recall.backend` `sqlite` or `vector` does the
+  same: it withheld erased and quarantined blocks before, but showed the old text of
+  an edited one. A withheld row is dropped after the index applied the limit, so a
+  command can print fewer rows than `--limit` until the index is built again. A
+  search over an index reads the source files of its hits again; the default scan
+  reads no more files than before and gives the same results
+  (`tests/test_search_exits_serve_current_blocks.py`,
+  `tests/test_search_exit_rows.py`).
 - The reason of a rollback and of a rejection passes the workspace's
   `v4.redaction` policy before any state change. `apply_engine.rollback` (and
   `rollback_proposal` over MCP, REST, gRPC and `staged_change`) wrote the

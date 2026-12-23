@@ -1896,12 +1896,11 @@ def search_batch(
         return []
 
     if not results:
-        _log.info(
-            "search_batch_empty",
-            workspace=workspace,
-            reason=getattr(backend, "last_index_diagnostic", None) or "no_matches",
-        )
-    return results
+        reason = getattr(backend, "last_index_diagnostic", None) or "no_matches"
+        _log.info("search_batch_empty", workspace=workspace, reason=reason)
+    from .search_exits import current_rows
+
+    return current_rows(results, workspace)
 
 
 # ---------------------------------------------------------------------------
@@ -2206,6 +2205,7 @@ def main():
 
     # The shared resolver, as in _recall_core.main (--workspace > $MIND_MEM_WORKSPACE > nearest mind-mem.json upward > cwd).
     from ._recall_workspace import resolve_workspace
+    from .search_exits import current_rows
 
     workspace = resolve_workspace(args.workspace)
     with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
@@ -2242,7 +2242,7 @@ def main():
             sys.exit(1)
 
         try:
-            results = backend.search(workspace, args.query, args.limit, args.active_only)
+            results = current_rows(backend.search(workspace, args.query, args.limit, args.active_only), workspace)
         except Exception as e:
             print(f"recall_vector: search failed: {e}", file=sys.stderr)
             sys.exit(1)
