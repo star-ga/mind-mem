@@ -76,6 +76,38 @@ def test_a_command_on_a_workspace_with_keys_and_no_config_runs_and_keeps_its_fil
     assert not (ws / "memory" / ".mind-mem-keys").exists()
 
 
+def test_a_log_of_the_second_key_folder_is_read_with_its_key_and_the_logs_beside_it_with_theirs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mind_mem.sealed_text import tail_by, text_by
+    from mind_mem.storage.corpus_files import start_reader
+
+    ws = _no_config(tmp_path)
+    second, note = _second_key(ws)
+    foreign = ws / "memory" / "FOREIGN.md"
+    (tmp_path / "other").mkdir()
+    foreign.write_bytes(EncryptionManager(str(tmp_path / "other"), THIRD).encrypt(b"no key of this workspace opens this"))
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    read = start_reader(str(ws))
+    assert text_by(read, str(note)) == "only the second key opens this"
+    assert tail_by(read, str(note), 5) == (" this", True)
+    assert "plan nine" in text_by(read, str(ws / "memory" / "2026-12-23.md"))
+    with pytest.raises(StoreRefused, match=r"\(2 tried\)"):
+        text_by(read, str(foreign))
+
+
+def test_with_a_config_a_file_of_a_second_key_folder_refuses_as_before(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.sealed_text import text_by
+    from mind_mem.storage.corpus_files import start_reader
+
+    ws = _no_config(tmp_path)
+    _second, note = _second_key(ws)
+    (ws / "mind-mem.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    with pytest.raises(StoreRefused, match="cannot decrypt 'NOTE.md'"):
+        text_by(start_reader(str(ws)), str(note))
+
+
 def test_with_one_key_folder_the_file_is_not_opened_to_decide(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = _no_config(tmp_path)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)

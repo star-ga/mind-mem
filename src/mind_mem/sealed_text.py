@@ -162,9 +162,11 @@ def _decoded(path: str, data: bytes, errors: str = "strict") -> str:
 def _read_by(read: Any, path: str) -> tuple[bytes, bool]:
     """The bytes that *path* holds and whether it is sealed, from one open: a sealed file is opened with the key of the
     store that *read* came from (see :func:`mind_mem.storage.corpus_files.reader_of`), and refuses when that has none.
+    A file that this key does not open can belong to a second key folder below the workspace (:func:`key_root`).
     """
     from .encryption import has_magic
     from .file_share import open_bytes
+    from .storage.refusal import StoreRefused
 
     with open_bytes(path) as handle:
         data = handle.read()
@@ -175,7 +177,13 @@ def _read_by(read: Any, path: str) -> tuple[bytes, bool]:
         from .storage.refusal import refuse_sealed
 
         refuse_sealed(path)
-    return _opened(path, key, data), True
+    try:
+        return _opened(path, key, data), True
+    except StoreRefused:
+        root = key_root(path)
+        if root is None or os.path.realpath(root) == os.path.dirname(os.path.realpath(key._keys_dir)):
+            raise
+        return _opened(path, _store_key(path), data), True
 
 
 def text_by(read: Any, path: str, *, errors: str = "strict") -> str:
