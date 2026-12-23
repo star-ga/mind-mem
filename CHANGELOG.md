@@ -10,7 +10,9 @@ All notable changes to MIND-Mem are documented in this file.
   workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
   passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,
   locks, ledgers and any other file are now refused by name and nothing is written.
-  `decrypt_file` takes the same files. `encrypt_workspace` no longer seals through a link a file
+  `decrypt_file` takes the same files. A file outside of them that 5.0.4 sealed, such as a daily
+  log in `memory/`, is opened by the library call
+  `EncryptionManager(workspace, passphrase).decrypt_file_in_place(path)`. `encrypt_workspace` no longer seals through a link a file
   that is outside of the corpus, and counts such a link as failed
   (`tests/test_sealed_set.py`).
 - A backup of a sealed workspace can be restored. `mind-mem-backup backup` left the key folder
@@ -23,7 +25,10 @@ All notable changes to MIND-Mem are documented in this file.
   `.mind-mem-aside/restore-<time>/` and names that folder. A restore of a sealed archive now needs
   `MIND_MEM_ENCRYPTION_PASSPHRASE`. The result has two new fields, `moved_aside` and
   `left_in_archive` ([details](docs/configuration.md#backup-of-a-sealed-workspace),
-  `tests/test_backup_keys.py`).
+  `tests/test_backup_keys.py`). `mm doctor` names each folder below `.mind-mem-aside/` with its
+  date, its file count and its size, and the reply of a delete or a clear names in
+  `copy_may_be_in` the folders in which a copy of the block can be. Nothing deletes them
+  (`tests/test_aside_is_named.py`).
 - `mm apply-undo`, a rollback and the replay of either keep a sealed `APPLY_RECEIPT.md` sealed.
   They wrote plain lines after its sealed bytes and said "done", and no passphrase opened the
   receipt any more. The receipt is now opened with its key and written back whole, and the

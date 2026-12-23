@@ -38,6 +38,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from .aside import aside_report  # noqa: F401  (mm doctor names the folders that a restore moved aside)
 from .operator_text import index_build_hint, redact_dsn
 from .schema_step import without_schema_step
 

@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
+from .aside import ASIDE_DIR
 from .backup_members import LEDGER_ARCHIVE_PREFIX, is_safe_tar_member
 from .corpus_registry import BACKUP_DIRS, is_ledger_target
 from .file_share import open_bytes, replace_file
@@ -51,8 +52,6 @@ _log = get_logger("backup_keys")
 
 #: The member that says what a backup of a sealed workspace holds. A restore reads it and never writes it.
 MANIFEST = "backup-manifest.json"
-#: Where a forced restore moves the present files when the archive has other keys than the workspace.
-ASIDE_DIR = ".mind-mem-aside"
 _NOTE = "The key folder opens nothing without the passphrase, and the passphrase is not in this archive: keep it somewhere else."
 _MAX_KEY_FILE = 64 * 1024
 
