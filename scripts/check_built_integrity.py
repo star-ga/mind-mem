@@ -261,7 +261,7 @@ def _verify_archive(
     entries = _archive_entries(archive)
     compiled = sorted(name for name, data in entries.items() if is_native(name, data[:HEAD]))
     if compiled:
-        raise IntegrityGateError(f"{archive.name}: compiled code in the archive: {compiled}")
+        raise IntegrityGateError(f"{archive.name}: compiled code or a nested archive: {compiled}")
     package_prefix, raw_manifest = _manifest_location(entries, archive)
     manifest = _manifest_bytes(raw_manifest, archive=archive)
     if set(manifest) != set(expected):

@@ -178,10 +178,17 @@ def test_missing_manifest_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("name", "data"),
-    [("mind_mem/lib/libx.so", b"text"), ("mind_mem/data.json", b"\x7fELF\x02\x01"), ("mind_mem/x.dll", b""), ("x.a", b"!<arch>\n")],
+    [
+        ("mind_mem/lib/libx.so", b"text"),
+        ("mind_mem/data.json", b"\x7fELF\x02\x01"),
+        ("mind_mem/x.dll", b""),
+        ("x.a", b"!<arch>\n"),
+        ("mind_mem/x.pyc", b""),
+        ("mind_mem/t", b"PK\x03\x04"),
+    ],
 )
 def test_compiled_code_in_an_archive_is_refused(tmp_path: Path, name: str, data: bytes) -> None:
     source_root, digests = _source(tmp_path)
     dist = _archives(tmp_path, digests, wheel_files={name: data})
-    with pytest.raises(gate.IntegrityGateError, match="compiled code in the archive"):
+    with pytest.raises(gate.IntegrityGateError, match="compiled code or a nested archive"):
         gate.verify_dist(dist, source_root, critical_modules=tuple(digests))

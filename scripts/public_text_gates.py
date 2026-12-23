@@ -19,8 +19,9 @@ hand before (rules in ``public_text_rules.py``), and also checks:
 * **G-8, file names.** A tracked file name that holds an assistant or tool name.
 * **G-12, tracked data.** A tracked ``.db``, ``.sqlite``, ``.so``, ``.log`` file
   or a run ledger.
-* **G-13, compiled code.** A tracked file that is a library, an object file or a
-  program, by its name or by its first bytes. No pin can allow one.
+* **G-13, compiled code.** A tracked file that is a library, an object file, a
+  program, byte code or an archive, by its name or by its first bytes. No pin can
+  allow one.
 
 ``ALLOW`` pins a rule on a path pattern with a maximum hit count and a reason.
 A pin whose hits drop to 0 is stale and fails: pins only go down.
@@ -165,20 +166,22 @@ def name_findings(files: list[str]) -> list[Finding]:
 
 
 def native_findings(root: Path, files: list[str]) -> list[Finding]:
-    """Each tracked file that is compiled code; a file that can not be read is one too, so the gate fails closed."""
+    """Each tracked file that is compiled code or an archive; one that can not be read counts too, so the gate fails closed."""
     rows: list[Finding] = []
     for p in files:
         full = root / p
-        if full.is_symlink() or not full.exists():
-            continue  # a link holds a path, and a file that a change removed holds nothing
+        if not full.is_symlink() and not full.exists():
+            continue  # a file that a change removed holds nothing
         try:
-            with open(full, "rb") as fh:
-                head = fh.read(HEAD)
+            head = b""  # a link holds only a path: its name decides
+            if not full.is_symlink():
+                with open(full, "rb") as fh:
+                    head = fh.read(HEAD)
         except OSError:
             rows.append((p, 0, NATIVE, "a tracked file that can not be read", p))
             continue
         if is_native(p, head):
-            rows.append((p, 0, NATIVE, "a tracked file that is compiled code", p))
+            rows.append((p, 0, NATIVE, "a tracked file that is compiled code or an archive", p))
     return rows
 
 
@@ -204,7 +207,8 @@ def apply_allow(rows: list[Finding], list_loaded: bool = True) -> tuple[list[Fin
     for _, table in tables:
         for (glob, rid), (limit, reason) in table.items():
             assert reason.strip(), f"pin {glob} {rid} has no reason"
-            assert rid != NATIVE, f"pin {glob}: compiled code has no pin"
+            if rid == NATIVE:
+                raise ValueError(f"pin {glob}: compiled code has no pin")
             hit = [r for r in rows if r[2] == rid and fnmatch.fnmatchcase(r[0], glob)]
             used[(glob, rid)] = len(hit)
             if len(hit) <= limit:

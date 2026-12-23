@@ -8,9 +8,10 @@ All notable changes to MIND-Mem are documented in this file.
 
 - The repository holds no compiled file any more. `libmindmem.so` lay in its root, where the
   loader never looks (it reads `lib/`), so nothing changes for a user. No wheel and no sdist on
-  PyPI held a compiled file. `scripts/public_text_gates.py` now refuses each tracked library,
-  object file or program, by its name or by its first bytes and with no exception list, and
-  `scripts/check_built_integrity.py` refuses a wheel or an sdist that holds one.
+  PyPI held a compiled file. `scripts/public_text_gates.py` now refuses a tracked
+  library, object file, program, byte code file or archive, by its name or by its first bytes and
+  with no exception list, and `scripts/check_built_integrity.py` refuses a wheel or an sdist that
+  holds one. `scripts/native_code.py` lists the formats.
 - A search no longer shows the text of a block that was erased, tombstoned or
   quarantined after the index was built. The rows of an index are copies, and
   `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
