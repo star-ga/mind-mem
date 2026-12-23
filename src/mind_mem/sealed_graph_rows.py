@@ -151,12 +151,15 @@ def _refuse_outgoing_key(em: Any) -> None:
 
 
 def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tuple[int, dict[str, Any]]]], em: Any) -> None:
-    """Append one line that holds the moved rows sealed to *record_rel*, and flush it to disk.
+    """Append one line that holds the moved rows sealed to *record_rel*, flush it, and read it back.
 
     The rows are sealed under the file's lock, which a passphrase rotation holds
     from its first read to its last swap. *em* seals with the key it holds, so
     under that lock its salt and its key check value must be the workspace's
-    now: any other manager is refused, and nothing is written.
+    now: any other manager is refused, and nothing is written. A file that ends
+    in the middle of a line (an append that stopped) gets a line break first, so
+    the new line is whole. Only a line that reads back byte-equal and opens to the
+    rows returns, and only then may the caller delete the rows from the graph.
     """
     from .mind_filelock import FileLock
 
@@ -167,7 +170,8 @@ def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tup
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with FileLock(path):
         _refuse_outgoing_key(em)
-        sealed = em.encrypt(json.dumps(plain, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        payload = json.dumps(plain, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        sealed = em.encrypt(payload)
         line = {
             "time": datetime.now(timezone.utc).isoformat(),
             "file": rel,
@@ -175,10 +179,26 @@ def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tup
             "sha256": hashlib.sha256(sealed).hexdigest(),
             "rows": base64.b64encode(sealed).decode("ascii"),
         }
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(line, sort_keys=True) + "\n")
+        text = (json.dumps(line, sort_keys=True) + "\n").encode("utf-8")
+        with open(path, "ab") as fh:
+            if fh.tell() and _ends_mid_line(path):
+                fh.write(b"\n")
+            at = fh.tell()
+            fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
+        with open(path, "rb") as fh:
+            fh.seek(at)
+            back = fh.read(len(text) + 1)
+        if back != text or em.decrypt(base64.b64decode(json.loads(back)["rows"])) != payload:
+            raise SealedRecordError(f"the line appended to {record_rel} did not read back as written: the graph rows stay")
+
+
+def _ends_mid_line(path: str) -> bool:
+    """True when the last byte of *path* is not a line break: the append before this one stopped part way."""
+    with open(path, "rb") as fh:
+        fh.seek(-1, os.SEEK_END)
+        return fh.read(1) != b"\n"
 
 
 def _delete_rows(conn: sqlite3.Connection, moved: dict[str, list[tuple[int, dict[str, Any]]]]) -> None:
@@ -225,11 +245,12 @@ def move_graph_rows(workspace: str, rel: str, ids: list[str], em: Any) -> dict[s
     return counts
 
 
-def read_records(workspace: str, passphrase: str | None) -> list[dict[str, Any]]:
-    """Each line of the sealed record with its rows opened: ``time``, ``file``, ``counts``, ``rows``.
+def read_records(workspace: str, passphrase: str | None, *, broken: list[int] | None = None) -> list[dict[str, Any]]:
+    """Each whole line of the sealed record with its rows opened: ``time``, ``file``, ``counts``, ``rows``.
 
-    With no passphrase, a wrong one, or a damaged line, it raises
-    :class:`SealedRecordError` with the cause and writes nothing.
+    A line that does not parse (an append that stopped part way, later or last) is left out and its number goes to
+    *broken* and to the log. With no passphrase, a wrong one, or a line whose digest does not match, it raises
+    :class:`SealedRecordError` with the cause. It writes nothing.
     """
     root = os.path.abspath(workspace)
     path = os.path.join(root, RECORD_REL)
@@ -251,10 +272,11 @@ def read_records(workspace: str, passphrase: str | None) -> list[dict[str, Any]]
         try:
             line = json.loads(raw)
             sealed = base64.b64decode(line["rows"], validate=True)
-        except (ValueError, KeyError, TypeError) as exc:
-            if n == len(lines) and not raw.endswith("\n"):
-                break  # a torn last line: the append that wrote it did not finish
-            raise SealedRecordError(f"line {n} of the sealed graph record is damaged") from exc
+        except (ValueError, KeyError, TypeError):
+            _log.warning("sealed_record_line_broken", line=n)  # an append that stopped: the line holds no whole entry
+            if broken is not None:
+                broken.append(n)
+            continue
         if hashlib.sha256(sealed).hexdigest() != line.get("sha256"):
             raise SealedRecordError(f"line {n} of the sealed graph record does not match its digest")
         try:
@@ -285,16 +307,19 @@ def reseal_lines(data: bytes, label: str, open_old: Any, open_new: Any, seal_new
     *open_old* and *open_new* return the plaintext of sealed bytes under the
     outgoing or the incoming key, or None; *seal_new* seals under the incoming
     key. A field under the outgoing key is re-sealed and its digest recomputed;
-    a field already under the incoming key, a plain line and a torn last line
-    are kept byte-equal. A full line that opens under neither key, or whose
-    digest does not match, raises naming *label* and the line number, so the
-    caller writes nothing. No key is derived here.
+    a field already under the incoming key, a blank line and a torn last line
+    (no line break) are kept byte-equal. A whole line that does not parse to a
+    sealed field, that opens under neither key, or whose digest does not match,
+    raises naming *label* and the line number, so the caller writes nothing. No
+    key is derived here.
     """
     lines = data.splitlines(keepends=True)
     out, resealed = [], 0
     for n, raw in enumerate(lines, start=1):
-        sealed = sealed_entry(raw)  # None for a plain line and for a torn last line, which does not parse
+        sealed = sealed_entry(raw)  # None for a blank line and for a line that does not parse
         if sealed is None:
+            if raw.strip() and raw.endswith(b"\n"):
+                raise SealedRecordError(f"line {n} of {label} is damaged: it is whole and holds no sealed field")
             out.append(raw)
             continue
         line = json.loads(raw)
