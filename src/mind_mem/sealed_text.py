@@ -100,17 +100,16 @@ def key_root(path: str) -> str | None:
         if not inside and os.path.basename(child) in CORPUS_DIRS and _keyed_or_configured(up):
             inside, outer = os.path.basename(child), up
         child, up = up, os.path.dirname(up)
-    sealed = bool(_sealed(path))
     if configured:
         if keys or not inside:
-            return root
-        if not (sealed or os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()):
+            return root  # rules 1 and 2: the file is not opened for them
+        if not (_sealed(path) or os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()):
             return root  # rule 4: a plain write, no key is in question
         why = (
             f"{os.path.basename(folder)!r} is a workspace and also the {inside!r} folder of the corpus of the workspace "
             f"{os.path.basename(outer)!r} above it"
         )
-    elif config_above or not (sealed or keys or above) or (root is not None and keys):
+    elif config_above or (root is not None and keys) or not (keys or above or _sealed(path)):
         return root  # rule 5 does not hold: a config above, no key in question, or a workspace with its own key folder
     else:
         why = "no folder above it holds mind-mem.json"
