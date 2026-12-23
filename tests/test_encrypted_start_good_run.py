@@ -6,7 +6,9 @@ block of a sealed file. For each entry of the sweep:
 
 * COUNT: the key derivations of the call (PBKDF2, 600,000 rounds each) are at
   or below the entry's row of the ceiling table ``_f6_counts.COUNTS`` (measured;
-  a row only goes down), and 0 on the plain path (no encryption selected).
+  a row only goes down), and 0 on the plain path (no encryption selected). The
+  answer of each entry of ``_f6_work_rows.SEALED_DONE`` is checked too; an entry
+  that does no work here has its row in ``test_encrypted_start_work_counts.py``.
 * LIFETIME: every store built during an in-process call is collected after the
   call returns and one full collection: no store, and so no key, outlives it.
 * PLAINTEXT: no file under the workspace outside the set, and no file of the
@@ -26,6 +28,8 @@ import pytest
 from _f6_counts import COUNTS
 from _f6_sites import TOKEN, build, watched
 from _f6_sweep import copy
+from _f6_work import missing_words, recorded
+from _f6_work_rows import SEALED_DONE
 from test_encrypted_start_entry_sweep import _SKIP, ENTRIES, run
 from test_encrypted_start_refuses_doors import GOOD
 
@@ -37,7 +41,7 @@ PLAINTEXT_AT_BASE: dict[tuple[str, str], tuple[str, str, str]] = {
         "the delete journal: it keeps each deleted block as written, by its contract; its sealing at rest is its own change",
     ),
 }
-#: The reading entries named in the cost line of the changelog, and each entry whose count is 3 or more: no start for each file.
+#: Reading entries that the cost line of the changelog names, and each entry whose count is 3 or more: no start for each file.
 PER_FILE = sorted(
     {"mcp:recall", "mcp:approve_apply#1", "mcp:scan", "sub:sqlite_index build", "mcp:propose_update#1", "sub:mm anchor"}
     | {e for e, n in COUNTS.items() if n >= 3}
@@ -81,15 +85,8 @@ def _hits(ws: str, tmp: str) -> list[str]:
 def _good_run(entry: str, template, tmp_path, monkeypatch) -> tuple[dict, list[str]]:
     ws = copy(template, "sealed", tmp_path, monkeypatch, None)
     tmp = _own_tmp(tmp_path, monkeypatch)
-    _answer, seen = run(entry, ws, template["staged"], tmp_path)
-    return seen, _hits(ws, tmp)
-
-
-def _recorded(entry: str, n: int) -> None:
-    path = os.environ.get("F6_RECORD_COUNTS")
-    if path:  # the measurement that writes the ceiling table
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(f"{entry}\t{n}\n")
+    answer, seen = run(entry, ws, template["staged"], tmp_path)
+    return {**seen, "answer": answer}, _hits(ws, tmp)
 
 
 @pytest.mark.parametrize("entry", CALLED)
@@ -97,9 +94,10 @@ def test_each_entry_with_the_good_passphrase_stays_under_its_count_keeps_no_stor
     sealed_first, tmp_path, monkeypatch, entry
 ) -> None:
     seen, hits = _good_run(entry, sealed_first, tmp_path, monkeypatch)
-    _recorded(entry, seen["kdf"])
+    recorded(entry, seen["kdf"])
     assert entry in COUNTS, f"{entry} has no row in the ceiling table (measured {seen['kdf']})"
     assert seen["kdf"] <= COUNTS[entry], f"{entry} derived the key {seen['kdf']} times, above its ceiling {COUNTS[entry]}"
+    assert missing_words(SEALED_DONE.get(entry, ()), seen["answer"]) == [], f"{entry} did not do its work: {seen['answer'][:600]}"
     stores = seen.get("stores", [])
     gc.collect()
     alive = [type(ref()).__name__ for ref in stores if ref() is not None]
@@ -192,21 +190,3 @@ def test_control_a_store_kept_in_a_module_dict_outlives_its_entry(sealed_first, 
     seen, _hits_seen = _good_run("mcp:scan", sealed_first, tmp_path, monkeypatch)
     gc.collect()
     assert [ref for ref in seen["stores"] if ref() is not None], "the planted cache should keep a store alive"
-
-
-#: The words of the cost line of the changelog for each entry it names; the number before each is that entry's row.
-_CHANGELOG_COST = {
-    "mcp:recall": "an MCP `recall`",
-    "mcp:approve_apply": "one governed apply (`approve_apply`)",
-    "sub:sqlite_index build": "one index build",
-    "sub:mm anchor": "`mm anchor`",
-}
-
-
-def test_the_changelog_cost_line_gives_the_row_of_each_entry_it_names() -> None:
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CHANGELOG.md")
-    with open(path, encoding="utf-8") as fh:
-        text = " ".join(fh.read().split())
-    assert "On the test workspace of the suite (`tests/_f6_sites.py`) the measured ceilings are" in text
-    wrong = {e: COUNTS[e] for e, words in _CHANGELOG_COST.items() if f"{COUNTS[e]} for {words}" not in text}
-    assert wrong == {}, f"the changelog cost line differs from the ceiling table: {wrong}"

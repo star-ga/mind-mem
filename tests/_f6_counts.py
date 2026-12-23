@@ -1,5 +1,10 @@
 # Copyright 2026 STARGA, Inc.
-"""The ceiling table of key derivations: entry -> the count of one good-passphrase call, measured on a sealed workspace.
+"""The ceiling table of key derivations on a sealed workspace: entry -> the count of one good-passphrase call.
+
+Every file of that workspace is sealed, so many of these calls end early: a
+recall finds nothing, ``approve_apply`` answers "Proposal not found" and
+``propose_update`` raises. Such a row says what the call costs there, not what a
+call that does its work costs: ``tests/_f6_work_rows.py`` has that count.
 
 One derivation is 600,000 rounds of PBKDF2-HMAC-SHA256. A count above its row
 fails the run of tests/test_encrypted_start_good_run.py; a row only goes down.
