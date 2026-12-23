@@ -1005,22 +1005,22 @@ def enrich_results(
         results: List of recall result dicts.
         workspace: Workspace root path for config loading.
 
-    Returns:
-        The same list, potentially with LLM metadata added to each block.
+    Returns the same list, potentially with LLM metadata added to each block.
     """
     config = load_config(workspace)
     if not config.get("enabled", False):
         return results
     if not config.get("enrich_on_recall", False):
         return results
+    from . import usage_cap_batch
     from .compliance.redaction import screen_policy
     from .ollama_host import ollama_base_url
 
     policy = screen_policy(workspace)  # one resolve for the whole batch: the off path reads no file for each block
     model = config.get("model", "qwen3.5:9b")
     backend = config.get("backend", "auto")
-    # Fully resolved here (extraction.ollama_url > OLLAMA_HOST > default) so every per-block call hits one endpoint.
-    ollama_url = ollama_base_url(config)
-    for block in results:
-        enrich_block(block, model=model, backend=backend, enabled=True, workspace=workspace, ollama_url=ollama_url, policy=policy)
+    ollama_url = ollama_base_url(config)  # resolved once (extraction.ollama_url > OLLAMA_HOST > default): one endpoint
+    with usage_cap_batch.one_cap_read():  # the cap is read once; the ledger is still read at each call, so it stops a batch
+        for block in results:
+            enrich_block(block, model=model, backend=backend, enabled=True, workspace=workspace, ollama_url=ollama_url, policy=policy)
     return results

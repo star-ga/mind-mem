@@ -61,6 +61,7 @@ from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Any, Optional
 
+from . import usage_cap_batch
 from .cognitive_forget import estimate_tokens
 
 # Re-exported, not defined here: the recall scoring path catches this and
@@ -293,17 +294,16 @@ def _write_ledger(workspace: str, days: Mapping[str, DayUsage]) -> str:
     return path
 
 
-# ---------------------------------------------------------------------------
-# Cap configuration
-# ---------------------------------------------------------------------------
+# --- Cap configuration -----------------------------------------------------
 
 
 def load_daily_cap(workspace: str) -> Optional[int]:
-    """Read ``mind-mem.json`` -> ``{"usage": {"daily_token_cap": N}}``.
+    """Read ``mind-mem.json`` -> ``{"usage": {"daily_token_cap": N}}``; ``None`` when unset or unreadable (the default)."""
+    return usage_cap_batch.cached(_require_workspace(workspace), _read_daily_cap)
 
-    Returns ``None`` when unset or unreadable: no cap is the default.
-    """
-    cfg_path = os.path.join(_require_workspace(workspace), "mind-mem.json")
+
+def _read_daily_cap(ws: str) -> Optional[int]:
+    cfg_path = os.path.join(ws, "mind-mem.json")
     if not os.path.isfile(cfg_path):
         return None
     try:

@@ -152,7 +152,7 @@ def test_mm_compliance_screen_refuses_and_names_the_file(ws, monkeypatch, capsys
 
 @pytest.mark.parametrize("blocks", [1, 10])
 def test_an_enrichment_resolves_the_policy_once_and_reads_the_file_a_fixed_number_of_times(ws, monkeypatch, blocks) -> None:
-    """The opens of ``mind-mem.json`` outside the usage meter (its daily cap, read per model call) do not grow with the blocks."""
+    """The opens of ``mind-mem.json`` do not grow with the blocks, the daily cap's included; each model call is still recorded."""
     import os
     import sys
     import traceback
@@ -173,8 +173,7 @@ def test_an_enrichment_resolves_the_policy_once_and_reads_the_file_a_fixed_numbe
 
     def hook(event: str, args: tuple) -> None:
         if event == "open" and isinstance(args[0], str) and args[0] == path:
-            if not any("usage_meter" in frame.filename for frame in traceback.extract_stack()):
-                opens.append(1)
+            opens.append(any("usage_meter" in frame.filename for frame in traceback.extract_stack()))
 
     sys.addaudithook(hook)
     results = [{"_id": f"D-{i}", "excerpt": f"block {i} says the plan moved"} for i in range(blocks)]
@@ -182,4 +181,47 @@ def test_an_enrichment_resolves_the_policy_once_and_reads_the_file_a_fixed_numbe
         llm_extractor.enrich_results(results, workspace=str(folder))
     finally:
         path = os.devnull  # an audit hook stays for the life of the process: it counts nothing more
-    assert (len(resolved), len(opens)) == (1, 3), (resolved, opens)  # the extraction section, the file check, the flag
+    assert (len(resolved), opens.count(False), opens.count(True)) == (1, 3, 1), (resolved, opens)  # the cap is read once
+    from mind_mem import usage_meter
+
+    assert usage_meter.report(str(folder)).today_calls == 2 * blocks  # entities and facts for each block, each one recorded
+
+
+def test_the_daily_cap_still_stops_an_enrichment_in_the_middle(ws, monkeypatch) -> None:
+    """The cap is read once for the batch, and the ledger at each call: the call that reaches the cap is the last one made."""
+    from mind_mem import llm_extractor, usage_meter
+    from mind_mem.error_codes import DailyTokenCapExceeded
+
+    folder, _ = ws
+    config = {"extraction": {"enabled": True, "enrich_on_recall": True, "backend": "ollama"}, "usage": {"daily_token_cap": 25}}
+    (folder / "mind-mem.json").write_text(json.dumps(config), encoding="utf-8")
+    calls: list[str] = []
+    monkeypatch.setattr(llm_extractor, "is_available", lambda *a, **k: True)
+    monkeypatch.setattr(
+        llm_extractor, "_ollama_call", lambda prompt, model, base_url=None: calls.append(prompt) or llm_extractor._ModelResponse("[]", 5, 5)
+    )
+    results = [{"_id": f"D-{i}", "excerpt": f"block {i} says the plan moved"} for i in range(10)]
+    with pytest.raises(DailyTokenCapExceeded):
+        llm_extractor.enrich_results(results, workspace=str(folder))
+    assert (len(calls), usage_meter.report(str(folder)).today_calls) == (3, 3)  # 10 tokens a call: the third reaches 30 >= 25
+
+
+def test_the_next_enrichment_reads_the_cap_again(ws, monkeypatch) -> None:
+    """The cap read for one batch ends with it: a cap written between two recalls holds for the next one."""
+    from mind_mem import llm_extractor
+    from mind_mem.error_codes import DailyTokenCapExceeded
+
+    folder, _ = ws
+    config: dict = {"extraction": {"enabled": True, "enrich_on_recall": True, "backend": "ollama"}}
+    (folder / "mind-mem.json").write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(llm_extractor, "is_available", lambda *a, **k: True)
+    monkeypatch.setattr(llm_extractor, "_ollama_call", lambda prompt, model, base_url=None: llm_extractor._ModelResponse("[]", 5, 5))
+    llm_extractor.enrich_results([{"_id": "D-1", "excerpt": "the plan moved"}], workspace=str(folder))  # 20 tokens, no cap
+    (folder / "mind-mem.json").write_text(json.dumps({**config, "usage": {"daily_token_cap": 15}}), encoding="utf-8")
+    with pytest.raises(DailyTokenCapExceeded):
+        llm_extractor.enrich_results([{"_id": "D-2", "excerpt": "the plan moved again"}], workspace=str(folder))
+    from mind_mem import usage_meter
+
+    assert usage_meter.load_daily_cap(str(folder)) == 15  # outside a batch, each call reads the file
+    (folder / "mind-mem.json").write_text(json.dumps(config), encoding="utf-8")
+    assert usage_meter.load_daily_cap(str(folder)) is None

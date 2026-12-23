@@ -527,8 +527,10 @@ All notable changes to MIND-Mem are documented in this file.
   believes the control is on. `false` and `null` say off and stay off, and no
   file at all is the default of off. The refusal names the file and the kind of
   fault, never its content. The enrichment of a recall's results resolves the
-  redaction policy once for the batch, so the off path reads the file a fixed
-  number of times, not once for each block
+  redaction policy once for the batch, and reads the daily token cap once for
+  the batch too, so it reads the file a fixed number of times, not once for
+  each block. Each model call is still recorded in the ledger, and the cap still
+  stops a batch at the call that reaches it
   (`tests/test_compliance_config_unusable.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
