@@ -47,20 +47,6 @@ All notable changes to MIND-Mem are documented in this file.
   at the exit for every row. An indexed search parses its hits from the bytes
   that its stale check read, up to 32 MiB a search
   (`tests/test_search_one_bind.py`).
-
-### Security
-
-- While an id is contested, an index build in which no file changed since the
-  last build does nothing, where it built every file again; a build with an
-  edit stays a full one. The build summary names each contested id once, with
-  the file that holds it and the files that were skipped (`contested_ids`), so
-  that a person can end the state. A block that only moved in its file gets its
-  new line in the index and is not counted as changed. A query whose engine
-  cache of `mind-mem.json` is cold, or whose file is broken, and
-  `search_batch` inside a query, read the file once with the rest of the query.
-
-### Changed
-
 - The FTS5 index serves an indexed hit only while the file that the hit names
   still holds the matched text. Before ranking, each indexed leg (root blocks,
   fact cards, namespaces, the live-row supplement and released withheld rows)
@@ -174,10 +160,27 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_vector_rows_bound.py`, `tests/test_vector_rows_bound_doors.py`,
   `tests/test_vector_rows_serve_current_text.py`).
 
+### Security
+
+- While an id is contested, an index build in which no file changed since the
+  last build does nothing, where it built every file again; a build with an
+  edit stays a full one. The build summary names each contested id once, with
+  the file that holds it and the files that were skipped (`contested_ids`), so
+  that a person can end the state. A block that only moved in its file gets its
+  new line in the index and is not counted as changed. A query whose engine
+  cache of `mind-mem.json` is cold, or whose file is broken, and
+  `search_batch` inside a query, read the file once with the rest of the query.
+
 ## [5.0.4] - 2026-12-23
 
 ### Security
 
+- The repository holds no compiled file any more. `libmindmem.so` lay in its root, where the
+  loader never looks (it reads `lib/`), so nothing changes for a user. No wheel and no sdist on
+  PyPI held a compiled file. `scripts/public_text_gates.py` now refuses a tracked
+  library, object file, program, byte code file or archive, by its name or by its first bytes and
+  with no exception list, and `scripts/check_built_integrity.py` refuses a wheel or an sdist that
+  holds one. `scripts/native_code.py` lists the formats.
 - A search no longer shows the text of a block that was erased, tombstoned or
   quarantined after the index was built. The rows of an index are copies, and
   `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
@@ -839,6 +842,11 @@ All notable changes to MIND-Mem are documented in this file.
   blocks for two-step questions, and the offered options of a choice question verbatim. A choice
   answer that names none of the options is regenerated once with that constraint. Off by default;
   off is byte-identical.
+- Chat over the knowledge graph: `chat_with_memory` takes a `graph_seed` (Python, the MCP tool, and
+  `mind-mem-chat --graph-seed NAME`). The answer then rests on the edges around that entity and may
+  cite only the source documents of those edges. When there is no graph, no edge, or one source
+  document that the caller may not read, the answer is withheld and the result says `unproven`.
+  Off by default.
 - Session expansion (`mind_mem.session_expansion`, opt-in `chat_with_memory(session_expansion_chars=N)`):
   answer from the whole sessions the hits belong to, plus other sessions ranked by whole-session
   BM25, within a character budget, from the admitted corpus only. Off by default.

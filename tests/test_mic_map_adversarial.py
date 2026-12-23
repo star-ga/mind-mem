@@ -34,9 +34,8 @@ they actually fire.
 
 from __future__ import annotations
 
-import time
-
 import pytest
+from _measured import within
 
 from mind_mem.mic_map import (
     MAX_DIM_COUNT,
@@ -62,15 +61,18 @@ TIME_BUDGET_S = 0.5
 
 
 def _bounded_call(fn, *args, **kwargs):
-    """Call ``fn`` and assert wall-clock time stays under
-    ``TIME_BUDGET_S``. Returns either the result or raises the same
-    exception ``fn`` raised."""
-    t0 = time.perf_counter()
-    try:
-        result = fn(*args, **kwargs)
-    finally:
-        elapsed = time.perf_counter() - t0
-        assert elapsed < TIME_BUDGET_S, f"parse took {elapsed * 1000:.1f}ms (budget {TIME_BUDGET_S * 1000:.0f}ms)"
+    """Call ``fn`` and assert that it stays under ``TIME_BUDGET_S``.
+    Returns either the result or raises the same exception ``fn`` raised."""
+
+    def run():
+        try:
+            return fn(*args, **kwargs), None
+        except Exception as exc:  # noqa: BLE001 - the time counts for a refusal too, the caller gets the exception
+            return None, exc
+
+    result, raised = within(TIME_BUDGET_S, run, "the parse")
+    if raised is not None:
+        raise raised
     return result
 
 
