@@ -29,6 +29,8 @@ from dataclasses import dataclass, replace
 from typing import Any, Sequence
 
 from .review_queue import ReviewItem
+from .sealed_text import text_by
+from .storage.corpus_files import Reader, reader_of, starts_once
 
 __all__ = ["PreviewResult", "preview_diff"]
 
@@ -112,11 +114,12 @@ def preview_diff(workspace: str, item: ReviewItem, *, max_lines: int = MAX_DIFF_
 
         store = corpus_store(sandbox, root=root)
         _seed(root, sandbox, seedable)
-        failure = _replay(sandbox, item, store)
+        with starts_once(os.path.realpath(sandbox), read=reader_of(store)):  # the sandbox holds no key: the ops use the store's
+            failure = _replay(sandbox, item, store)
         if failure:
             result = PreviewResult(item.proposal_id, False, reason=failure)
         else:
-            text, elided = _render(root, sandbox, targets, max_lines=max_lines)
+            text, elided = _render(root, sandbox, targets, read=reader_of(store), max_lines=max_lines)
             if not text:
                 result = PreviewResult(item.proposal_id, False, reason="proposal would change nothing", files=targets)
             else:
@@ -373,12 +376,12 @@ def _ops_digest_input(item: ReviewItem) -> str:
     return json.dumps([dict(op) for op in item.ops], default=str)
 
 
-def _render(root: str, sandbox: str, targets: Sequence[str], *, max_lines: int) -> tuple[str, int]:
+def _render(root: str, sandbox: str, targets: Sequence[str], *, read: Reader, max_lines: int) -> tuple[str, int]:
     """Unified diff of workspace vs sandbox, truncated to *max_lines*."""
     chunks: list[str] = []
     for rel in targets:
-        before = _lines(os.path.join(root, rel))
-        after = _lines(os.path.join(sandbox, rel))
+        before = _lines(read, os.path.join(root, rel))
+        after = _lines(read, os.path.join(sandbox, rel))
         diff = list(difflib.unified_diff(before, after, fromfile=f"a/{rel}", tofile=f"b/{rel}", lineterm=""))
         if diff:
             chunks.append("\n".join(diff))
@@ -392,8 +395,6 @@ def _render(root: str, sandbox: str, targets: Sequence[str], *, max_lines: int) 
     return "\n".join(lines[:max_lines]) + f"\n... {elided} more diff line(s) elided", elided
 
 
-def _lines(path: str) -> list[str]:
-    if not os.path.isfile(path):
-        return []
-    with open(path, encoding="utf-8", errors="replace") as handle:
-        return handle.read().splitlines()
+def _lines(read: Reader, path: str) -> list[str]:
+    """The lines of *path*, a sealed file opened with the key of the store of *read*; none when it does not exist."""
+    return text_by(read, path, errors="replace").splitlines() if os.path.isfile(path) else []

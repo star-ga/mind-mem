@@ -54,6 +54,7 @@ READERS: dict[Any, set[str]] = {
 }
 _PATH_MODULES = (session_summarizer, transcript_capture, bootstrap_corpus)
 _PRIMITIVES = {"open", "stat", "lstat", "listdir", "scandir", "walk", "getmtime", "getsize", "isfile", "isdir", "exists", "lexists"}
+_PRIMITIVES |= {"text_of", "text_by"}  # the reads of a file that may be sealed (sealed_text)
 _SWALLOWING = {"isfile", "isdir", "exists", "lexists"}  # os.path forms that turn every OSError into False
 
 

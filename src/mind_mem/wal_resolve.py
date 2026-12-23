@@ -149,11 +149,12 @@ def _restore_named(ws: str, entry_path: str, entry: dict[str, Any], want: dict[s
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .record_restore import _splice
+    from .sealed_text import no_rotation
     from .wal_legacy import _read_text, backup_of
 
     target = _target(ws, entry)
     copy = record_segments(_read_text(backup_of(os.path.dirname(entry_path), entry)) or "")
-    with FileLock(target):
+    with no_rotation(target), FileLock(target):  # a sealed file is written back sealed
         live_text = _read_text(target) or ""
         live = record_segments(live_text)
         moved = sorted(bid for bid, digest in want.items() if _digest(live.get(bid)) != digest)

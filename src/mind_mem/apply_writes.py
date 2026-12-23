@@ -76,16 +76,19 @@ def _digest(segment: str | None) -> str:
     return hashlib.sha256("\n".join(line.rstrip() for line in lines).encode("utf-8")).hexdigest()[:32]
 
 
-def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
-    """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): journal the changed records, then stamp ids."""
-    if not path.endswith(".md"):
-        return
-    from . import undo_journal, write_ids
+def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> Any:
+    """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): journal the changed records, then stamp ids.
 
-    real = os.path.realpath(path)
+    Returns the key of *path* when it is sealed now, so the caller writes *text* sealed too; ``None`` for a plain file.
+    """
+    if not path.endswith(".md"):
+        return None
+    from . import undo_journal, write_ids
+    from .sealed_text import text_and_key
+
+    real, key = os.path.realpath(path), None
     try:
-        with open(real, encoding="utf-8") as handle:
-            before_text, existed = handle.read(), True
+        (before_text, key), existed = text_and_key(real), True
     except FileNotFoundError:
         before_text, existed = "", False
     except (OSError, ValueError) as exc:
@@ -98,7 +101,7 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
     changed = {bid for bid in before.keys() | after.keys() if before.get(bid) != after.get(bid)} | (set(stamp) & after.keys())
     moved = {key for key in gaps_before.keys() | gaps_after.keys() if gaps_before.get(key) != gaps_after.get(key)}
     if not changed and not moved and existed:
-        return
+        return key
     new_wids = {bid: write_ids.new_id() for bid in sorted(changed & after.keys())}
     trail = len(before_text) - len(before_text.rstrip("\n"))
     journaled = {**new_wids, **{key: "" for key in moved}}
@@ -107,6 +110,7 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
     fire("after_journal")
     write_ids.stamp(real, new_wids, changed - after.keys())  # (2) write ids; (3) the caller replaces the file
     fire("after_stamp")
+    return key
 
 
 def note_kept(ids: Iterable[str]) -> list[str]:

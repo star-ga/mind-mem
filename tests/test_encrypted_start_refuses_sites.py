@@ -26,12 +26,6 @@ from test_encrypted_start_refuses_doors import CASES, CAUSES, GOOD
 from mind_mem import encryption
 from mind_mem.block_store import BlockStoreError, MarkdownBlockStore
 
-#: Sites whose good-passphrase result on a sealed corpus is not yet the plain twin's: each reads a sealed
-#: file as text elsewhere in its function (a reader outside the store), which the sealed-workspace row owns.
-NOT_YET_EQUAL = {
-    "review_preview.py:349": "the diff reads the sealed bytes as text",
-}
-
 
 @pytest.fixture(scope="module")
 def pairs(tmp_path_factory):
@@ -68,20 +62,11 @@ def test_each_site_refuses_each_cause_and_opens_no_corpus_file(pairs, tmp_path, 
     assert state(ws) == before
 
 
-@pytest.mark.parametrize("site", sorted(set(SITES) - set(NOT_YET_EQUAL)))
+@pytest.mark.parametrize("site", sorted(SITES))
 def test_with_the_good_passphrase_each_site_gives_the_result_of_the_plain_twin(pairs, tmp_path, monkeypatch, site) -> None:
-    """The sites of :data:`NOT_YET_EQUAL` are not here: the strict test below asserts that they still differ."""
     sealed = SITES[site](_copy(pairs, tmp_path, monkeypatch, "backend"))
     plain = SITES[site](_copy(pairs, tmp_path, monkeypatch, "backend", "plain"))
     assert sealed == plain
-
-
-@pytest.mark.parametrize("site", sorted(NOT_YET_EQUAL))
-def test_the_sites_named_for_the_sealed_workspace_row_still_differ(pairs, tmp_path, monkeypatch, site) -> None:
-    """Strict: when one of them starts to give the twin's result, its name leaves the list above."""
-    sealed = SITES[site](_copy(pairs, tmp_path, monkeypatch, "backend"))
-    plain = SITES[site](_copy(pairs, tmp_path, monkeypatch, "backend", "plain"))
-    assert sealed != plain
 
 
 @pytest.mark.parametrize("site", sorted(SITES))
@@ -152,7 +137,8 @@ def test_control_a_direct_plain_store_reads_the_corpus_on_a_failed_start(pairs, 
     ws = _copy(pairs, tmp_path, monkeypatch, "backend")
     CAUSES["short-passphrase"](ws, monkeypatch)
     with counting(ws) as opens:
-        MarkdownBlockStore(ws).get_all()
+        with pytest.raises(BlockStoreError):  # the first sealed file, never an answer without its blocks
+            MarkdownBlockStore(ws).get_all()
     assert opens
 
 

@@ -34,11 +34,10 @@ _log = get_logger("wal_legacy")
 
 
 def _read_text(path: str) -> str | None:
-    """The text of *path* (``None`` when absent); raises on an undecodable file."""
-    if not os.path.isfile(path):
-        return None
-    with open(path, encoding="utf-8") as handle:
-        return handle.read()
+    """The text of *path* (``None`` when absent), a sealed file opened with its key; raises on an undecodable file."""
+    from .sealed_text import text_of
+
+    return text_of(path) if os.path.isfile(path) else None
 
 
 def backup_of(wal_dir: str, entry: dict[str, Any]) -> str:

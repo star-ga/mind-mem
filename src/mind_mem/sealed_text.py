@@ -13,20 +13,27 @@ the cause, and the file is left as it is.
 
 from __future__ import annotations
 
+import contextlib
 import os
+from collections.abc import Iterator
 from typing import Any
+
+from . import key_check
 
 __all__ = [
     "append_text",
     "blocks_reader",
+    "no_rotation",
     "open_sealed",
     "rewrite_text",
     "seal_of",
     "sealed_by",
     "sealed_key",
     "tail_by",
+    "text_and_key",
     "text_by",
     "text_of",
+    "write_fd",
     "write_text",
 ]
 
@@ -39,29 +46,35 @@ def sealed_key(path: str) -> Any:
     Raises:
         StoreRefused: *path* is sealed and that store has no key (no passphrase), or it cannot start.
     """
-    from .encryption import _MAGIC, has_magic
-
     try:
-        with open(path, "rb") as handle:
-            head = handle.read(len(_MAGIC))
+        return _store_key(path) if _is_sealed(path) else None
     except FileNotFoundError:
         return None
-    if not has_magic(head):
-        return None
-    from .block_store_encrypted import EncryptedBlockStore
-    from .storage import corpus_store
-    from .storage.corpus_files import store_root
+
+
+def _is_sealed(path: str) -> bool:
+    """Whether *path* opens with a ciphertext magic. A file that cannot be read raises: it is not called plain."""
+    from .encryption import _MAGIC, has_magic
+    from .file_share import open_bytes
+
+    with open_bytes(path) as handle:
+        return bool(has_magic(handle.read(len(_MAGIC))))
+
+
+def _store_key(path: str) -> Any:
+    """The key of the store of the workspace that holds the sealed file *path*; refuses as :func:`sealed_key` says."""
+    from .storage.corpus_files import start_reader, store_root
     from .storage.refusal import StoreRefused
 
     root = store_root(os.path.dirname(os.path.abspath(path))) or os.path.dirname(os.path.abspath(path))
-    store = corpus_store(root)
-    if not isinstance(store, EncryptedBlockStore):
+    key = getattr(getattr(start_reader(root), "__self__", None), "_em", None)  # inside starts_once: the key that is there
+    if key is None:
         raise StoreRefused(
             f"{os.path.basename(path)!r} is sealed and the store of its workspace has no key: set MIND_MEM_ENCRYPTION_PASSPHRASE",
             cause="passphrase_missing",
             workspace=root,
         )
-    return store._em
+    return key
 
 
 def sealed_by(read: Any, path: str) -> Any:
@@ -70,12 +83,7 @@ def sealed_by(read: Any, path: str) -> Any:
     *read* is the reader of a started store (see :func:`mind_mem.storage.corpus_files.reader_of`) that has just read
     *path*: on a sealed file only the encrypted store's reader gives blocks, so its key is there.
     """
-    from .encryption import _MAGIC, has_magic
-
-    with open(path, "rb") as handle:
-        if not has_magic(handle.read(len(_MAGIC))):
-            return None
-    return getattr(getattr(read, "__self__", None), "_em", None)
+    return getattr(getattr(read, "__self__", None), "_em", None) if _is_sealed(path) else None
 
 
 def open_sealed(path: str, key: Any, *, universal: bool = False) -> str:
@@ -174,11 +182,57 @@ def seal_of(read: Any, *paths: str) -> Any:
 
 def text_of(path: str) -> str:
     """The text of *path*: a sealed file opened with its key, a plain file read as UTF-8 as before."""
-    key = sealed_key(path)
+    return text_and_key(path)[0]
+
+
+def text_and_key(path: str) -> tuple[str, Any]:
+    """The text of *path* as :func:`text_of` gives it, and its key (``None`` for a plain file), from one open.
+
+    For a writer: a file that was sealed is written back sealed with that key (see :func:`write_fd`).
+    """
+    from .encryption import has_magic
+    from .file_share import open_bytes
+
+    with open_bytes(path) as handle:
+        data = handle.read()
+    key = _store_key(path) if has_magic(data) else None
+    text = data.decode("utf-8") if key is None else _decoded(path, _opened(path, key, data))
+    return text.replace("\r\n", "\n").replace("\r", "\n"), key
+
+
+@contextlib.contextmanager
+def no_rotation(*paths: str) -> Iterator[Any]:
+    """Keep a rotation of the key out while the caller changes *paths*, and give the key of the first sealed one (or ``None``).
+
+    Taken BEFORE the first file lock: the order is the rotation lock, then the file locks. With no sealed file among
+    *paths* nothing is locked.
+
+    Raises:
+        WorkspaceKeyError: the key does not seal in this workspace now. Nothing was written.
+    """
+    key = next((key for path in paths if (key := sealed_key(path)) is not None), None)
     if key is None:
-        with open(path, encoding="utf-8") as handle:
-            return handle.read()
-    return open_sealed(path, key, universal=True)
+        yield None
+        return
+    with key_check.sealing(key):
+        key_check.refuse(key)
+        yield key
+
+
+def write_fd(fd: int, text: str, key: Any = None) -> None:
+    """Write *text* to the open file *fd* and close it: in text mode, or sealed with *key*. An empty text stays plain.
+
+    The caller of a sealed write is inside :func:`no_rotation`: asking for the rotation lock here, under the file lock
+    of the caller, is the wrong order, so a write outside it raises and the file stays as it is.
+    """
+    if key is None or not text:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return
+    with os.fdopen(fd, "wb") as sealed:
+        if not key_check.held(key):
+            raise key_check.WorkspaceKeyError("the file was sealed while it was changed: try again; nothing was written")
+        sealed.write(_checked_seal(text, key))
 
 
 def blocks_reader(read: Any) -> Any:
@@ -200,12 +254,17 @@ def rewrite_text(path: str, text: str, key: Any) -> None:
     """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it."""
     from .encryption import _replace_corpus_file
 
-    data = key.encrypt(text.encode("utf-8"))
-    if bytes(key.decrypt(data)) != text.encode("utf-8"):  # before the replace: a failed check leaves the file as it is
-        raise ValueError(f"the sealed bytes for {os.path.basename(path)!r} do not open to the text: nothing was written")
-    _replace_corpus_file(path, data)
+    _replace_corpus_file(path, _checked_seal(text, key))
     if open_sealed(path, key) != text:
         raise ValueError(f"the sealed write of {os.path.basename(path)!r} did not read back as written")
+
+
+def _checked_seal(text: str, key: Any) -> bytes:
+    """*text* sealed with *key*, opened again in memory before any file is replaced."""
+    data = bytes(key.encrypt(text.encode("utf-8")))
+    if bytes(key.decrypt(data)) != text.encode("utf-8"):
+        raise ValueError("the sealed bytes do not open to the text: nothing was written")
+    return data
 
 
 def append_text(path: str, text: str, *, seal_with: Any = None) -> None:

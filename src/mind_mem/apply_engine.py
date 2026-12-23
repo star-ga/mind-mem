@@ -17,6 +17,7 @@ import contextlib
 import difflib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -38,6 +39,7 @@ from .block_store import (
     SNAPSHOT_FILES,
     _atomic_write,
     _is_in_excluded_dir,
+    _read_corpus_for_edit,
     _read_manifest,  # noqa: F401 — re-exported; tests import from apply_engine
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
@@ -60,7 +62,8 @@ from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
-from .sealed_text import blocks_reader, text_of
+from .sealed_index import is_sealed
+from .sealed_text import blocks_reader, no_rotation, text_of
 from .storage.corpus_files import start_reader, starts_once
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -978,9 +981,8 @@ def _op_insert_after_block(filepath, op):
     if not target or not patch:
         return False, "insert_after_block: missing target or patch"
 
-    with FileLock(filepath):
-        with open(filepath, "r", encoding="utf-8") as f:
-            lines = f.readlines()
+    with no_rotation(filepath), FileLock(filepath):
+        lines = io.StringIO(_read_corpus_for_edit(filepath)).readlines()
 
         # Find end of target block (next block header or EOF)
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
@@ -1146,9 +1148,8 @@ def _op_replace_range(filepath, op):
     if not target or not start_marker or not end_marker:
         return False, "replace_range: missing target, range.start, or range.end"
 
-    with FileLock(filepath):
-        with open(filepath, "r", encoding="utf-8") as f:
-            lines = f.readlines()
+    with no_rotation(filepath), FileLock(filepath):
+        lines = io.StringIO(_read_corpus_for_edit(filepath)).readlines()
 
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
@@ -1325,9 +1326,8 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
             return False, f"supersede_decision: {public_cause(exc)}"
 
     # An apply file op: read and write under the file lock, through the store's write (journaled, write ids stamped).
-    with FileLock(filepath):
-        with open(filepath, "r", encoding="utf-8") as fh:
-            lines = fh.readlines()
+    with no_rotation(filepath), FileLock(filepath):
+        lines = io.StringIO(_read_corpus_for_edit(filepath)).readlines()
 
         # Mark the old block's Status field as superseded and point it at its successor. The whole target block is
         # scanned (not stopped at Status) so an existing SupersededBy is updated in place rather than duplicated.
@@ -1733,14 +1733,12 @@ def generate_diff_text(ws, snap_dir, files_touched):
         except ValueError:
             continue  # a FilesTouched entry escaping the workspace reads nothing
 
-        old_lines = []
-        new_lines = []
-        if os.path.isfile(old_path):
-            with open(old_path, "r", encoding="utf-8", errors="replace") as f:
-                old_lines = f.readlines()
-        if os.path.isfile(new_path):
-            with open(new_path, "r", encoding="utf-8", errors="replace") as f:
-                new_lines = f.readlines()
+        if is_sealed(old_path) or is_sealed(new_path):
+            diff_lines.append(f"({rel_path} is sealed: its text is not copied into this plain receipt)")
+            continue
+        old_lines, new_lines = (
+            io.StringIO(read_text(p, errors="replace") if os.path.isfile(p) else "").readlines() for p in (old_path, new_path)
+        )
 
         diff = difflib.unified_diff(old_lines, new_lines, fromfile=f"a/{rel_path}", tofile=f"b/{rel_path}", lineterm="")
         diff_text = "\n".join(diff)

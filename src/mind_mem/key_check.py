@@ -113,6 +113,11 @@ def sealing(em: Any) -> contextlib.AbstractContextManager[None]:
     return rotation_lock(em._keys_dir, "a passphrase rotation of this workspace is still running: try again later; nothing was sealed")
 
 
+def held(em: Any) -> bool:
+    """Whether this context holds the rotation lock of the workspace of the manager *em* (inside :func:`sealing`)."""
+    return os.path.realpath(os.path.join(em._keys_dir, ROTATION_LOCK)) in _HELD.get()
+
+
 def refuse(em: Any) -> None:
     """Raise :class:`WorkspaceKeyError` when the manager *em* does not hold the workspace's key now."""
     message = problem(em)
@@ -120,4 +125,4 @@ def refuse(em: Any) -> None:
         raise WorkspaceKeyError(message)
 
 
-__all__ = ["CHECK_NAME", "ROTATION_LOCK", "WorkspaceKeyError", "problem", "refuse", "rotation_lock", "sealing", "value", "write"]
+__all__ = ["CHECK_NAME", "ROTATION_LOCK", "WorkspaceKeyError", "held", "problem", "refuse", "rotation_lock", "sealing", "value", "write"]

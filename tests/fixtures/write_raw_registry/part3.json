@@ -209,11 +209,6 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/session_summarizer.py::write_summary::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "derived session summary file"
- },
  "src/mind_mem/skill_bundle.py::install_skill::.unlink": {
   "class": "NON_CORPUS",
   "count": 1,

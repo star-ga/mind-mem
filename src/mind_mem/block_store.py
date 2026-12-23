@@ -43,9 +43,10 @@ from .corpus_registry import (
     is_ledger_path,
     is_ledger_target,
 )
-from .file_share import open_text, replace_file
+from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .sealed_text import no_rotation, text_of, write_fd
 
 
 def _safe_child_path(root: str, relative: str) -> str:
@@ -571,16 +572,16 @@ def _render_block(block: dict[str, Any]) -> str:
     return "\n".join(out) + "\n"
 
 
-def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
+def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = (), key: Any = None) -> None:
     """Write ``text`` to ``path`` via a same-directory temp file + :func:`replace_file` (atomic on POSIX and NTFS).
-    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`)."""
-    note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
+    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`).
+    A sealed file stays sealed; *key* seals a file made from the text of a sealed one."""
+    key = note_file_write(path, text, stamp) or key  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
     os.makedirs(dir_name, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        write_fd(fd, text, key)
         replace_file(tmp_path, path)
         fire("after_replace")
     except Exception:
@@ -657,8 +658,7 @@ def _read_corpus_for_edit(path: str) -> str:
             arrives as the single byte 0x97 under cp1252).
     """
     try:
-        with open_text(path) as fh:
-            return fh.read()
+        return text_of(path)  # a sealed file is opened with its key
     except UnicodeDecodeError as exc:
         raise CorpusEncodingError(
             path,
@@ -1089,7 +1089,7 @@ class MarkdownBlockStore(CorpusFileReads, MarkdownCreateMixin):
         """
         receipt = require_delete_admission(str(block_id))
         for target in self._delete_candidates(str(block_id)):
-            with FileLock(target):
+            with no_rotation(target), FileLock(target):
                 text = _read_corpus_for_edit(target)
                 loc = _locate_block_in_text(text, block_id)
                 if loc is None:

@@ -58,7 +58,7 @@ from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .preimage import checked_join
-from .sealed_text import append_text, sealed_key, text_of
+from .sealed_text import append_text, no_rotation, sealed_key, text_of
 from .storage.corpus_files import start_reader
 
 _log = get_logger("compaction")
@@ -250,10 +250,9 @@ def _archive_one_file(
     relocated: list[str] = []
     archive_path = os.path.join(ws, archive_rel)
 
-    with FileLock(path):
+    with no_rotation(path, archive_path) as key, FileLock(path):  # a sealed file stays sealed, and seals the archive too
         # Re-read to avoid TOCTOU
-        with open(path, "r", encoding="utf-8") as f:
-            content = f.read()
+        content = text_of(path)
 
         # Archive only a block still as the sweep read it (compare-and-set under this lock); a changed one is kept, named.
         current = {str(c.get("_id")): record_digest(c) for c in parse_blocks(content)}
@@ -273,8 +272,8 @@ def _archive_one_file(
 
         os.makedirs(os.path.dirname(archive_path), exist_ok=True)
         with FileLock(archive_path):  # both corpus files through the store's write: write ids stamped, apply journal fed
-            prior = open(archive_path, encoding="utf-8").read() if os.path.isfile(archive_path) else ""
-            _atomic_write(archive_path, prior + "".join(f"\n{text}\n---\n" for text in archive_lines))
+            prior = text_of(archive_path) if os.path.isfile(archive_path) else ""
+            _atomic_write(archive_path, prior + "".join(f"\n{text}\n---\n" for text in archive_lines), key=key)
 
         # Remove archived blocks from source
         new_content = content

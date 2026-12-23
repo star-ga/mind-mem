@@ -12,8 +12,8 @@ on ``AttributeError`` — and a later ``write_block`` would have escaped
 mid-transaction, past the rollback.
 
 The other half of the fix is that the missing methods cannot simply
-forward: the inner store's read-modify-write reads the target as UTF-8
-text, which ciphertext is not. ``test_unsealing_is_what_makes_the_write_work``
+forward: the inner store's read-modify-write writes a sealed target only
+inside the rotation lock. ``test_unsealing_is_what_makes_the_write_work``
 is the mechanism probe — it disables the unseal and shows the delegated
 write failing, so nothing here can be passing for some other reason.
 """
@@ -30,11 +30,12 @@ import pytest
 from _restore_scope import restoring
 
 from mind_mem.admission import UngatedWriteError
-from mind_mem.block_store import BlockStore, BlockStoreError, CorpusEncodingError, MarkdownBlockStore
+from mind_mem.block_store import BlockStore, BlockStoreError, MarkdownBlockStore
 from mind_mem.block_store_encrypted import EncryptedBlockStore, encrypt_workspace
 from mind_mem.encryption import _MAGIC
 from mind_mem.enums import IngestTier
 from mind_mem.governance_gate import get_gate
+from mind_mem.key_check import WorkspaceKeyError
 from mind_mem.mind_filelock import LockTimeout
 
 _PASS = "test-passphrase-for-unit-tests"
@@ -151,17 +152,11 @@ class TestWriteSurface:
 
         A passing ``test_write_block_keeps_the_file_encrypted_and_readable``
         would prove nothing if the inner store could write through
-        ciphertext on its own. It cannot — it reads the target with a
-        strict UTF-8 decode — and this pins that, so the first test can
-        only be passing because of ``_decrypted_target``.
-
-        The decode is unchanged; only its report is. It used to surface as a
-        bare ``UnicodeDecodeError``, which named neither the file nor the
-        cause, and 5.0.2 gives it a name and a path (``CorpusEncodingError``)
-        so an operator with one legacy-encoded file is told which one. The
-        error is still a ``ValueError``, so ``execute_op``'s mid-transaction
-        rollback still catches it — asserted below rather than assumed,
-        because that is what the rename could have broken.
+        ciphertext on its own. It opens the sealed text with the key of the
+        workspace, but it writes only inside the rotation lock, which
+        ``_decrypted_target`` takes: outside it the write stops and the file
+        stays as it is. The error is a ``ValueError``, so ``execute_op``'s
+        mid-transaction rollback catches it.
         """
 
         @contextlib.contextmanager
@@ -170,14 +165,9 @@ class TestWriteSurface:
 
         before = _decisions(workspace).read_bytes()
         object.__setattr__(store, "_decrypted_target", _no_unseal)
-        with _admitted(workspace), pytest.raises(CorpusEncodingError) as excinfo:
+        with _admitted(workspace), pytest.raises(WorkspaceKeyError, match="nothing was written") as excinfo:
             store.write_block({"_id": "D-20260410-002", "Date": "2026-04-13", "Status": "active", "Rationale": "second"})
         assert _decisions(workspace).read_bytes() == before
-        # It failed on the corpus file it was handed, not somewhere else.
-        assert excinfo.value.path == str(_decisions(workspace))
-        # And it is still a ValueError, which is what every existing handler
-        # of the old UnicodeDecodeError catches — `execute_op`'s rollback
-        # among them.
         assert isinstance(excinfo.value, ValueError)
 
     def test_file_is_resealed_when_the_inner_write_raises(self, workspace: Path, store: EncryptedBlockStore) -> None:

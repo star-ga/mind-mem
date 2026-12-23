@@ -184,7 +184,7 @@ def test_a_summary_append_error_reaches_the_caller(tmp_path, monkeypatch) -> Non
             raise OSError(errno.ENOSPC, "No space left on device")
         return real_open(file, mode, *args, **kwargs)
 
-    monkeypatch.setattr(session_summarizer, "open", failing_open, raising=False)
+    monkeypatch.setattr("mind_mem.sealed_text.open", failing_open, raising=False)
     with pytest.raises(OSError) as caught:
         _bootstrap(workspace, transcript, monkeypatch)
     assert caught.value.errno == errno.ENOSPC
