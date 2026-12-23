@@ -9,6 +9,8 @@ reads sealed files: its scan leg decrypts them through a store of its own, and i
 in one pass, through one more (each decrypting store starts for itself). The approve, reject and contradiction doors
 went up when the seam's reader began to read sealed proposal files: on a sealed workspace they now find the proposal and
 do their work (an apply runs two contradiction checks, each with a recall), where before they answered "not found".
+The staging of a signal went up by one when its window of recent signals began to read a sealed file: it now runs to its
+end, contradiction check included, where before it stopped with an error at that read.
 """
 
 COUNTS: dict[str, int] = {
@@ -119,7 +121,7 @@ COUNTS: dict[str, int] = {
     "mcp:propose_entity_merge": 2,
     "mcp:propose_slot_update": 1,
     "mcp:propose_update": 1,
-    "mcp:propose_update#1": 3,
+    "mcp:propose_update#1": 4,
     "mcp:recall": 5,
     "mcp:recall_with_axis": 5,
     "mcp:recall_with_guardrails": 3,
@@ -139,7 +141,7 @@ COUNTS: dict[str, int] = {
     "mcp:signal_stats": 1,
     "mcp:similar_trajectories": 1,
     "mcp:staged_change": 1,
-    "mcp:staged_change#1": 3,
+    "mcp:staged_change#1": 4,
     "mcp:stale_blocks": 2,
     "mcp:stream_status": 1,
     "mcp:traverse_graph": 2,
@@ -196,7 +198,7 @@ COUNTS: dict[str, int] = {
     "rest:POST /v1/approve_apply": 8,
     "rest:POST /v1/auth/oidc/callback": 0,
     "rest:POST /v1/propose_update": 1,
-    "rest:POST /v1/propose_update#1": 3,
+    "rest:POST /v1/propose_update#1": 4,
     "rest:POST /v1/recall": 5,
     "rest:POST /v1/rollback_proposal": 2,
     "script:mind-mem-asyncapi": 0,

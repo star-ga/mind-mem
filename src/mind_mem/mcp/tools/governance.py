@@ -191,6 +191,7 @@ def _recent_statements(ws: str, *, now: _dt.datetime | None = None) -> list[tupl
 
 @mcp_tool_observe
 @_traced("propose_update")
+@starts_once()  # the screens, the write and the contradiction check share one key
 def propose_update(
     block_type: str,
     statement: str,

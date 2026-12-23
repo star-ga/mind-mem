@@ -31,7 +31,7 @@ STARTERS: dict[str, str] = {
     "proposal_sink.py:write_proposal_status": "store",  # under the proposal's lock, after the find of the proposal started
     "sqlite_index.py:_index_file": "sqlite_index.py:build_index",
     "sqlite_index.py:_file_hash": "sqlite_index.py:build_index",
-    "capture.py:plan": "capture.py:land_signals",
+    "capture.py:plan": "store",  # the store that land_signals starts, or the one that the open call holds
     "apply_writes.py:note_file_write": "store",
     "block_lookup.py:_content": "store",
     "block_lookup.py:_of_sealed": "store",

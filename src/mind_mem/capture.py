@@ -35,7 +35,7 @@ from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .sealed_text import text_by, text_of
-from .storage.corpus_files import Reader, cli_door, reader_of, start_reader, starts_once
+from .storage.corpus_files import Reader, cli_door, held_store, reader_of, start_reader, starts_once
 
 _log = get_logger("capture")
 
@@ -447,7 +447,7 @@ def land_signals(
         # Built before any scope opens: a store that cannot be constructed
         # must not leave an authorisation record behind for a write that
         # never happened.
-        store = get_block_store(workspace)
+        store = held_store(workspace) or get_block_store(workspace)  # an open block's store: no new key
 
         def plan(pending: Any) -> list[tuple[dict, dict[str, Any]]]:
             # Re-read on every round: a writer that took an id since the last

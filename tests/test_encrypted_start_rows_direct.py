@@ -142,7 +142,7 @@ HELPERS: dict[str, str] = {
     "block_lookup.py:_of_sealed": "a helper of a store: a block read of a sealed file in MarkdownBlockStore",
     "entity_ingest.py:main": "a door: it answers a refusal with exit 1, which the entry sweep runs for each failed start",
     "sqlite_index.py:_file_hash": "a helper of build_index: it hashes one path that the started build gives it",
-    "capture.py:plan": "a nested function of land_signals: its starter is the store that land_signals starts first",
+    "capture.py:plan": "a nested function of land_signals: it reads with the store that land_signals starts, or that the open call holds",
     "admissibility.py:_parse_statuses": "a helper of live_statuses: it reads the paths with the reader that live_statuses started",
     "sqlite_index.py:_index_file": "a helper of build_index: it reads one path with the reader that the started build gives it",
     "derivation_corpora.py:_files": "a helper of an erase plan: it reads with the reader of the store that the plan's corpus started",
