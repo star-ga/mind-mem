@@ -673,6 +673,11 @@ All notable changes to MIND-Mem are documented in this file.
   blocks for two-step questions, and the offered options of a choice question verbatim. A choice
   answer that names none of the options is regenerated once with that constraint. Off by default;
   off is byte-identical.
+- Chat over the knowledge graph: `chat_with_memory` takes a `graph_seed` (Python, the MCP tool, and
+  `mind-mem-chat --graph-seed NAME`). The answer then rests on the edges around that entity and may
+  cite only the source documents of those edges. When there is no graph, no edge, or one source
+  document that the caller may not read, the answer is withheld and the result says `unproven`.
+  Off by default.
 - Session expansion (`mind_mem.session_expansion`, opt-in `chat_with_memory(session_expansion_chars=N)`):
   answer from the whole sessions the hits belong to, plus other sessions ranked by whole-session
   BM25, within a character budget, from the admitted corpus only. Off by default.
