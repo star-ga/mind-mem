@@ -2170,21 +2170,14 @@ def _query_index_impl(
        ``admissibility.live_statuses`` first), exactly as the legs before
        fusion in ``hybrid_recall`` and the recall funnels do.
     """
-    # Re-entrancy guard: if this thread is already inside query_index for the
-    # same workspace (can happen when the index-missing fallback calls recall()
-    # which — with backend="sqlite" — would immediately call query_index again),
-    # return an empty list instead of recursing infinitely.
+    # Re-entrancy guard: the fallback below asks recall() for the scan itself (``_scan_only``), so a second
+    # entry for the same workspace on this thread is a defect: it raises, and never answers an empty list.
     _active: set | None = getattr(_query_index_active, "workspaces", None)
     if _active is None:
         _active = set()
         _query_index_active.workspaces = _active
     if workspace in _active:
-        _log.error(
-            "query_index_reentrant_call_blocked",
-            workspace=workspace,
-            hint="sqlite index missing and recall() re-entered query_index; returning []",
-        )
-        return []
+        raise RuntimeError(f"query_index re-entered itself for {os.path.basename(workspace)!r}: the scan fallback must not dispatch again")
 
     db_path = _db_path(workspace)
     if not os.path.isfile(db_path) or index_sealed_count(workspace):  # a sealed file is not in the index
@@ -2212,6 +2205,7 @@ def _query_index_impl(
                 since=since,
                 until=until,
                 agent_id=agent_id,
+                _scan_only=True,  # the scan itself: no dispatch back to this backend
             )
         finally:
             _active.discard(workspace)

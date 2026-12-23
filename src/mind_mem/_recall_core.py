@@ -217,8 +217,7 @@ def _filter_indexed_hits_for_agent(
 
 
 # ---------------------------------------------------------------------------
-# Config cache — mtime-based invalidation avoids re-reading mind-mem.json
-# on every recall() call (#473).
+# Config cache — mtime-based invalidation avoids re-reading mind-mem.json on every recall() call (#473).
 # ---------------------------------------------------------------------------
 _config_cache: dict[str, dict[str, Any]] = {}
 _config_mtime: dict[str, float] = {}
@@ -465,8 +464,7 @@ class PostgresRecallBackend(RecallBackend):
 
     # PostgreSQL may serve BM25 or server-side hybrid depending on the actual
     # returned provenance.  Keep this intentionally unbound here; the result
-    # carrier is stamped at the dispatch seam only when a concrete leg can be
-    # established.
+    # carrier is stamped at the dispatch seam only when a concrete leg can be established.
     execution_backend: str | None = None
 
     def __init__(self, workspace: str, config: dict[str, Any] | None = None) -> None:
@@ -1379,6 +1377,7 @@ def recall(
     guardrail_context: Mapping[str, Any] | GuardrailContext | None = None,
     _allow_decompose: bool = True,
     _skip_validity: bool = False,
+    _scan_only: bool = False,
 ) -> list[dict]:
     """Search across all memory files using BM25 scoring. Returns ranked results.
 
@@ -1512,7 +1511,7 @@ def recall(
     # same dispatch the `python3 -m mind_mem.recall` CLI does at line 1400
     # — without it, callers of mind_mem.recall.recall() (including the
     # `mm recall` CLI in mm_cli.py) always get the scan-only behaviour.
-    _cfg_backend = _load_backend(workspace)
+    _cfg_backend = None if _scan_only else _load_backend(workspace)  # the index's fallback asks for the scan itself
 
     # Filter push-down. A post-filter that receives an already-``limit``-sized
     # list can only subtract from the top-k, so a query whose in-range matches
@@ -1845,6 +1844,7 @@ def recall(
                         min_maturity=min_maturity,
                         _allow_decompose=False,
                         _skip_validity=_skip_validity,
+                        _scan_only=_scan_only,
                     )
                 except RecursionError:
                     # Never swallow RecursionError silently — it indicates a
