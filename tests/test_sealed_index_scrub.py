@@ -76,9 +76,8 @@ def test_a_scrub_that_a_reader_blocks_is_not_complete_and_says_to_run_it_again(t
     assert [f for f in files_holding(ws, SEALED_SECRET) if f.startswith(".mind-mem-index/")] == []
 
 
-def test_a_build_reads_each_file_header_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_build_opens_each_corpus_file_once_for_its_header_and_its_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import collections
-    import sys
 
     from mind_mem import file_share
 
@@ -92,7 +91,7 @@ def test_a_build_reads_each_file_header_once(tmp_path: Path, monkeypatch: pytest
     real = file_share.open_bytes
 
     def counted(path, *args, **kwargs):  # type: ignore[no-untyped-def]
-        if sys._getframe(1).f_code.co_name == "is_sealed":
+        if str(path).endswith(".md"):  # a look at the header and the read of the whole file both count
             reads[str(path)] += 1
         return real(path, *args, **kwargs)
 
