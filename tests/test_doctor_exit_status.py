@@ -113,3 +113,16 @@ def test_the_flag_on_a_markdown_workspace_reports_a_failed_check(
     _bad_vocabulary(ws, None)
     rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")
     assert (rc, report["actions"], report["failed_checks"]) == (1, [], ["vocabularies"]), report
+
+
+def test_a_config_variable_that_another_test_left_does_not_decide_the_checks(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``MIND_MEM_CONFIG`` names the config whose flags count, so one left behind switched the vocabulary check off."""
+    ws = new_workspace(tmp_path / "ws", {}, backend="sqlite")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setenv("MIND_MEM_CONFIG", str(tmp_path / "gone" / "mind-mem.json"))
+    monkeypatch.chdir(ws)
+    _bad_vocabulary(ws, None)
+    rc, report, _out = doctor(monkeypatch, capsys)
+    assert (rc, report["failed_checks"]) == (1, ["vocabularies"]), report

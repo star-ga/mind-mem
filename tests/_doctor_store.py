@@ -152,7 +152,8 @@ def store_ws(
 
 
 def doctor(monkeypatch: Any, capsys: Any, *flags: str) -> tuple[int, dict[str, Any], str]:
-    """Run ``mm doctor`` as the CLI runs it; return (exit status, report, all output)."""
+    """Run ``mm doctor`` as the CLI runs it, on the config of its workspace; return (exit status, report, all output)."""
+    monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)  # one that another test left would decide the vocabulary check
     capsys.readouterr()
     monkeypatch.setattr("sys.argv", ["mm", "doctor", *flags])
     rc = mm_cli.main()

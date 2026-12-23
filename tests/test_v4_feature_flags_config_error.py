@@ -129,7 +129,11 @@ class TestUnparseableConfigIsReported:
 
 class TestHealthyConfigIsUnchanged:
     def test_no_config_file_is_not_an_error(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("MIND_MEM_CONFIG", str(tmp_path / "absent.json"))
+        """No variable and no file on the search order. A variable that names a missing file is an error (test_config_variable)."""
+        monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)
+        monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        monkeypatch.chdir(tmp_path)
         assert config_error() == ""
         assert is_enabled(_FLAG) is False
 
@@ -158,8 +162,8 @@ class TestHealthyConfigIsUnchanged:
         assert config_error() == ""
         assert is_enabled(_FLAG) is True
 
-    def test_non_object_config_is_not_a_parse_error(self, config) -> None:
-        """Valid JSON that is not an object: readable, just has no flags."""
+    def test_a_named_config_with_no_object_is_an_error(self, config) -> None:
+        """Valid JSON that is not an object holds no switch: the variable names no usable config."""
         config("[1, 2, 3]")
-        assert config_error() == ""
+        assert "holds no JSON object" in config_error()
         assert is_enabled(_FLAG) is False

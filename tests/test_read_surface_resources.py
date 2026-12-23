@@ -65,6 +65,7 @@ import json
 import os
 import shutil
 import tempfile
+from unittest.mock import patch
 
 import pytest
 
@@ -268,9 +269,8 @@ def _read(name: str, workspace: str) -> str:
     from mind_mem.mcp.infra.workspace import use_workspace
 
     args = INVOCATIONS[name][0]
-    os.environ["MIND_MEM_WORKSPACE"] = workspace
-    os.environ["MIND_MEM_CONFIG"] = os.path.join(workspace, "mind-mem.json")
-    with use_workspace(workspace):
+    env = {"MIND_MEM_WORKSPACE": workspace, "MIND_MEM_CONFIG": os.path.join(workspace, "mind-mem.json")}
+    with patch.dict(os.environ, env), use_workspace(workspace):  # the environment is as it was after the call
         try:
             result = getattr(resources, name)(*args)
         except Exception as exc:  # noqa: BLE001 - a raising resource is still an answer
