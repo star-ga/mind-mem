@@ -80,3 +80,22 @@ def test_a_manager_without_the_workspace_key_seals_nothing(tmp_path: Path, monke
         seal_one(str(ws), EncryptionManager(str(ws), "not-the-passphrase-of-it"), str(ws / SEALED_REL), SEALED_REL)
     assert (ws / SEALED_REL).read_bytes() == before
     assert rows_of(ws) != {}  # the key is checked before any derived row goes: a refused seal removes nothing
+
+
+def test_a_recall_file_with_side_tables_only_is_left_as_it_is(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sqlite3
+
+    from _sealed_workspace import make_workspace
+
+    ws = make_workspace(tmp_path, backend="encrypted")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(ws))
+    index = ws / ".mind-mem-index" / "recall.db"
+    index.parent.mkdir(exist_ok=True)
+    with sqlite3.connect(index) as conn:  # a calibration log and nothing of the index: no index was built here
+        conn.execute("CREATE TABLE calibration (query TEXT, score REAL)")
+        conn.execute("INSERT INTO calibration VALUES ('q', 0.5)")
+    before = index.read_bytes()
+    reply = _tool(ws / SEALED_REL, monkeypatch)
+    assert reply.get("encrypted") is True, reply
+    assert has_magic((ws / SEALED_REL).read_bytes())
+    assert index.read_bytes() == before  # no table made, no row written, no count stored

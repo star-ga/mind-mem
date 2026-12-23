@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 from _sealed_workspace import SEALED_ID, SEALED_SECRET, make_workspace
 
+from mind_mem.sqlite_uri import read_only_uri
+
 SEALED_REL = "tasks/TASKS.md"
 #: Held only by a field that no FTS column takes, so only ``json_blob`` holds it.
 JSON_TOKEN = "kestrelvaultjson"
@@ -61,7 +63,7 @@ def rows_of(ws: Path, rel: str = SEALED_REL, ids: tuple[str, ...] = (SEALED_ID,)
     keys = {rel, *ids}
     db = ws / ".mind-mem-index" / "recall.db"
     if db.is_file():
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        conn = sqlite3.connect(read_only_uri(str(db)), uri=True)
         try:
             tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
             for table in tables:

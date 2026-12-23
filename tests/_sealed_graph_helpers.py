@@ -14,6 +14,8 @@ import pytest
 from _sealed_purge_helpers import indexed_workspace
 from _sealed_workspace import SEALED_ID
 
+from mind_mem.sqlite_uri import read_only_uri
+
 #: The subject of the approved edge of the sealed file: lowercase letters only.
 GRAPH_TOKEN = "quillbarrowgraph"
 #: The object of that edge, also the subject of the edge that stays.
@@ -59,7 +61,7 @@ def graph_tables(ws: Path) -> dict[str, list[dict[str, Any]]]:
     db = ws / "memory" / "knowledge_graph.db"
     if not db.is_file():
         return {}
-    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    conn = sqlite3.connect(read_only_uri(str(db)), uri=True)
     try:
         out = {}
         for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"):

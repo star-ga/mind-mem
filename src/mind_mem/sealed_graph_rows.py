@@ -39,6 +39,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
+from .file_share import open_append, open_bytes, open_text
 from .observability import get_logger
 
 _log = get_logger("sealed_graph_rows")
@@ -180,14 +181,14 @@ def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tup
             "rows": base64.b64encode(sealed).decode("ascii"),
         }
         text = (json.dumps(line, sort_keys=True) + "\n").encode("utf-8")
-        with open(path, "ab") as fh:
+        with open_append(path) as fh:  # the rotation replaces this file: each open waits out a replace
             if fh.tell() and _ends_mid_line(path):
                 fh.write(b"\n")
             at = fh.tell()
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        with open(path, "rb") as fh:
+        with open_bytes(path) as fh:
             fh.seek(at)
             back = fh.read(len(text) + 1)
         if back != text or em.decrypt(base64.b64decode(json.loads(back)["rows"])) != payload:
@@ -196,7 +197,7 @@ def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tup
 
 def _ends_mid_line(path: str) -> bool:
     """True when the last byte of *path* is not a line break: the append before this one stopped part way."""
-    with open(path, "rb") as fh:
+    with open_bytes(path) as fh:
         fh.seek(-1, os.SEEK_END)
         return fh.read(1) != b"\n"
 
@@ -265,7 +266,7 @@ def read_records(workspace: str, passphrase: str | None, *, broken: list[int] | 
 
     em = EncryptionManager(root, passphrase)
     out = []
-    with open(path, encoding="utf-8") as fh:
+    with open_text(path) as fh:
         lines = fh.readlines()
     for n, raw in enumerate(lines, start=1):
         if not raw.strip():

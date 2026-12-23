@@ -43,9 +43,9 @@ import os
 from contextlib import contextmanager, nullcontext
 from typing import Any, Iterator, Optional, cast
 
-from . import block_parser, key_check
+from . import key_check
 from .admission import require_admission, require_delete_admission, require_restore_admission
-from .block_parser import get_active, get_by_id, parse_file
+from .block_parser import get_active, get_by_id
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .file_share import open_bytes
@@ -376,25 +376,26 @@ class EncryptedBlockStore(InnerCreateMixin):
     def _parse_maybe_encrypted(self, fpath: str) -> list[dict[str, Any]]:
         """Parse *fpath*, transparently decrypting on the fly.
 
-        A plain file takes the inner store's ``parse_file`` call. Ciphertext is
+        One open: a plain file gives the ``parse_file`` blocks of the bytes read. Ciphertext is
         decrypted and parsed in memory: no plaintext copy touches the disk.
         """
-        from .encryption import _MAGIC, has_magic
+        from .encryption import _ENVELOPE_SIZE, _MAX_PAYLOAD_BYTES, has_magic
+        from .sealed_index import parse_bytes, read_bytes
 
         try:
-            with open_bytes(fpath) as fh:
-                head = fh.read(len(_MAGIC))
+            data = read_bytes(fpath)  # one open: the bytes looked at are the bytes parsed or decrypted
         except FileNotFoundError:
             # Raced with a delete between list_blocks and here — the file
             # genuinely holds no blocks. Any other OSError (permissions,
             # I/O) propagates: a file we cannot read is not a file with
             # nothing in it.
             return []
-        if not has_magic(head):
-            return parse_file(fpath)
-
+        if not has_magic(data):
+            return parse_bytes(data, fpath)
         try:
-            plaintext = self._em.decrypt_file(fpath)
+            if len(data) > _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE:
+                raise ValueError(f"{len(data)} bytes exceeds the {_MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE} byte cap")
+            plaintext = self._em.decrypt(data)
         except (OSError, ValueError) as exc:
             # Never report an unreadable file as an empty one. A wrong or
             # rotated passphrase fails the MAC check here; swallowing it
@@ -412,10 +413,7 @@ class EncryptedBlockStore(InnerCreateMixin):
                 workspace=self._workspace,
             ) from exc
 
-        # Decode as parse_file reads a file (UTF-8, errors="replace", universal
-        # newlines) and parse under the corpus path, so the blocks are the same.
-        text = plaintext.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-        return block_parser._parse_content(text, fpath)
+        return parse_bytes(plaintext, fpath)  # decoded as parse_file reads a file, so the blocks are the same
 
 
 # ---------------------------------------------------------------------------

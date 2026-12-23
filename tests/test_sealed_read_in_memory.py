@@ -53,15 +53,17 @@ def test_a_sealed_read_leaves_the_temp_directory_empty(sealed_ws: Path, tmp_path
     assert blocks == expected
 
 
-def test_a_plain_file_takes_the_same_parse_file_call(sealed_ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_plain_file_gives_the_parse_file_blocks_from_its_one_read(sealed_ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import mind_mem.block_store_encrypted as bse
+    from mind_mem.block_parser import parse_file
 
-    calls: list[str] = []
-    real = bse.parse_file
-    monkeypatch.setattr(bse, "parse_file", lambda p, *a, **k: calls.append(p) or real(p, *a, **k))
     plain = str(sealed_ws / "decisions" / "DECISIONS.md")
-    EncryptedBlockStore(str(sealed_ws), passphrase=PASSPHRASE)._parse_maybe_encrypted(plain)
-    assert calls == [plain]
+    expected = parse_file(plain)
+    from mind_mem import block_parser
+
+    for module in (bse, block_parser):  # wherever a parse of the path itself would come from
+        monkeypatch.setattr(module, "parse_file", lambda *a, **k: pytest.fail("a second open of the file to parse it"), raising=False)
+    assert EncryptedBlockStore(str(sealed_ws), passphrase=PASSPHRASE)._parse_maybe_encrypted(plain) == expected
 
 
 _CRASH = textwrap.dedent(

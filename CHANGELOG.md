@@ -22,7 +22,13 @@ All notable changes to MIND-Mem are documented in this file.
   blocks now says that the run is not complete and to run it again. A vector
   build with no block left writes an empty index, and the sqlite-vec builder drops
   the cached embedding of a block it no longer indexes. A build reads each file's
-  header once. `prefetch` now refuses a sealed file it cannot open, as recall
+  header once. A reader that looks at the start of a corpus file to see whether
+  it is sealed now parses the bytes it looked at, so a file sealed between the
+  look and a second open is no longer read as a file with no block, and a plain
+  file costs one open again. The sealed graph record is opened through the same
+  share rules as the corpus, so an append or a read waits out a replace by the
+  rotation where the platform refuses the open. `prefetch` now refuses a sealed
+  file it cannot open, as recall
   does, where it answered with no result; and the sentence that names the count
   of sealed files carries no count for a bound agent.
 - A passphrase rotation no longer leaves sealed data under a key that no

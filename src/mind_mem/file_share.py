@@ -88,3 +88,8 @@ def read_watched(path: str) -> str:
 def open_bytes(path: str | os.PathLike[str]) -> BinaryIO:
     """``open(path, "rb")``, waiting for a replace of *path* where it can refuse the open."""
     return _until_free(lambda: open(path, "rb"), OPEN_WAIT_SECONDS)
+
+
+def open_append(path: str | os.PathLike[str]) -> BinaryIO:
+    """``open(path, "ab")``, waiting for a replace of *path* where it can refuse the open."""
+    return _until_free(lambda: open(path, "ab"), OPEN_WAIT_SECONDS)

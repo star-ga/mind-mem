@@ -242,6 +242,8 @@ def live_of_groups(workspace: str, groups: Mapping[str, list[dict[str, Any]]]) -
 
     For a caller that admits group by group: a sealed corpus then derives its key once, not once per file. None when
     there is no group or the read fails, so each group reads its own; a refusal of the store is raised.
+
+    One search answers from this one read: a status that changes after it is served by the next search, not this one.
     """
     from .storage.corpus_files import pass_refusal
 
