@@ -531,6 +531,17 @@ All notable changes to MIND-Mem are documented in this file.
   query expansion test of an unknown provider points at a closed local port,
   the hybrid dispatch expansion test turns the automatic cross-encoder off,
   and the cross-encoder test of an empty candidate list uses a stand-in model.
+- The test network guard is tighter in five points. The model hub is set
+  offline when the guard is imported, and the root `conftest.py` imports it
+  before any package, so a plugin or a lower `conftest.py` that imports the hub
+  sees it offline too; before, the switch was set at configure time, after
+  those had run. Only an IPv4 or IPv6 address is judged: a socket of another
+  family (netlink, Unix) is local. For the alert URL tests an address written
+  as such (`10.0.0.1`, `169.254.169.254`) is no lookup and stays what it is;
+  only a name gets the fixed public address. A test that connects and also
+  fails or skips keeps its own failure or skip beside the address, where the
+  report only said that it connected. A connection from a thread that a test
+  before this one started is named as late (`tests/test_network_guard.py`).
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now

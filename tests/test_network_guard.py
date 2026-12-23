@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from _network_guard import _own_names, is_local
+from _network_guard import PUBLIC_ADDRESS, _own_names, is_local, resolve_names_publicly
 
 TESTS = Path(__file__).resolve().parent
 
@@ -96,7 +96,7 @@ def test_a_local_connection_and_a_setup_connection_are_judged(tmp_path: Path) ->
         "def test_no_proxy_variables():\n    assert 'HTTPS_PROXY' not in os.environ and os.environ['HF_HUB_OFFLINE'] == '1'\n"
     )
     code, out = _inner(tmp_path, body)
-    assert "1 failed, 2 passed" in out or "2 passed, 1 error" in out or "1 error" in out, out
+    assert code == 1 and out.strip().splitlines()[-1].startswith("2 passed, 1 error in "), out
     assert "test_in_setup opened a connection to an address that is not local in setup" in out
 
 
@@ -154,10 +154,67 @@ def test_the_embedding_probe_skips_without_its_model_unless_the_job_requires_it(
         (socket.AF_INET, ("192.0.2.1", 80), False),
         (socket.AF_INET6, ("2001:db8::1", 80, 0, 0), False),
         (socket.AF_INET, ("huggingface.co", 443), False),
+        (999, ("203.0.113.5", 80), True),  # only an IPv4 or IPv6 address can be elsewhere
+        (getattr(socket, "AF_NETLINK", 16), (0, 0), True),
+        (getattr(socket, "AF_UNIX", 1), "/tmp/a.sock", True),
     ],
 )
 def test_what_counts_as_local(family: int, address: tuple, local: bool) -> None:
     assert is_local(family, address) is local
+
+
+@pytest.mark.parametrize("literal", ["10.0.0.1", "169.254.169.254", "2001:db8::1"])
+def test_resolving_names_publicly_leaves_an_address_as_it_is(monkeypatch: pytest.MonkeyPatch, literal: str) -> None:
+    import _network_guard
+
+    asked = resolve_names_publicly(monkeypatch)
+    family = socket.AF_INET6 if ":" in literal else socket.AF_INET
+    assert {info[4][0] for info in socket.getaddrinfo(literal, 80, family)} == {literal}
+    assert socket.getaddrinfo("alerts.example.org", 443)[0][4][0] == PUBLIC_ADDRESS
+    assert asked == ["alerts.example.org"] and _network_guard._tried == []
+
+
+@pytest.mark.parametrize(
+    ("outcome", "named"),
+    [
+        ("assert 1 == 2, 'the own failure of the test'", "the test itself failed too: AssertionError: the own failure of the test"),
+        ("pytest.skip('no model here')", "the test itself skipped: no model here"),
+    ],
+)
+def test_the_test_s_own_failure_or_skip_is_named_beside_the_address(tmp_path: Path, outcome: str, named: str) -> None:
+    body = "def test_one():\n    try:\n        socket.create_connection(('192.0.2.1', 9), timeout=1)\n    except OSError:\n"
+    code, out = _inner(tmp_path, body + f"        pass\n    {outcome}\n")
+    assert code == 1 and "1 failed in " in out and named in out.split("short test summary info")[0], out
+
+
+def test_a_connection_of_a_thread_that_outlives_its_test_is_named_late(tmp_path: Path) -> None:
+    body = (
+        "import threading, time\n\n\ndef test_starts():\n    def late():\n        time.sleep(0.3)\n        try:\n"
+        "            socket.socket().connect(('192.0.2.1', 9))\n        except OSError:\n            pass\n"
+        "    threading.Thread(target=late, name='late-one', daemon=True).start()\n\n\n"
+        "def test_next():\n    time.sleep(0.6)\n"
+    )
+    code, out = _inner(tmp_path, body)
+    assert code == 1 and "(late: from the thread 'late-one', started before this test)" in out, out
+
+
+def test_the_hub_is_offline_for_a_plugin_that_the_root_conftest_runs_before(tmp_path: Path) -> None:
+    """A conftest below the root is a plugin loaded before any configure hook: the hub it imports is offline."""
+    root = TESTS.parent
+    for name in ("src", "tests"):
+        (tmp_path / name).symlink_to(root / name, target_is_directory=True)
+    (tmp_path / "conftest.py").write_text((root / "conftest.py").read_text(encoding="utf-8"), encoding="utf-8")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    plugin = "import huggingface_hub.constants as hub\nimport pytest\n\nOFFLINE = hub.HF_HUB_OFFLINE  # read at import\n\n\n"
+    (sub / "conftest.py").write_text(plugin + "@pytest.fixture\ndef offline():\n    return OFFLINE\n", encoding="utf-8")
+    (sub / "test_hub.py").write_text("def test_offline(offline):\n    assert offline is True\n", encoding="utf-8")
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")}
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    run = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-c", str(tmp_path / "pytest.ini"), str(sub)]
+    done = subprocess.run(run, cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=200)
+    assert done.returncode == 0 and "1 passed" in done.stdout, (done.stdout + done.stderr)[-1500:]
 
 
 def test_this_run_has_the_guard() -> None:
@@ -175,3 +232,40 @@ def test_the_guard_starts_without_a_reverse_lookup(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(socket, "getfqdn", refuse)
     monkeypatch.setattr(socket, "gethostname", lambda: "Runner-1.example.org")
     assert _own_names() == {"runner-1.example.org", "runner-1", "runner-1.local"}
+
+
+def test_a_thread_of_the_test_itself_is_not_named_late(tmp_path: Path) -> None:
+    """A thread started in the setup of the test that connects in its body belongs to the test: no late mark."""
+    body = (
+        "import threading, time\n\n\n@pytest.fixture\ndef worker():\n    def run():\n        time.sleep(0.2)\n        try:\n"
+        "            socket.socket().connect(('192.0.2.1', 9))\n        except OSError:\n            pass\n"
+        "    thread = threading.Thread(target=run, name='own-one', daemon=True)\n    thread.start()\n    yield thread\n\n\n"
+        "def test_body(worker):\n    worker.join()\n"
+    )
+    code, out = _inner(tmp_path, body)
+    assert code == 1 and "test_body opened a connection to an address that is not local in the test" in out and "late" not in out, out
+
+
+def test_the_root_conftest_imports_the_guard_before_any_package() -> None:
+    import ast
+
+    tree = ast.parse((TESTS.parent / "conftest.py").read_text(encoding="utf-8"))
+    names = [
+        a.name if isinstance(n, ast.Import) else n.module for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names
+    ]
+    first = next(n for n in names if n not in {"os", "shutil", "sqlite3", "stat", "sys"})
+    assert first == "_network_guard", names
+
+
+def test_uninstall_puts_the_offline_variables_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    import _network_guard as guard
+
+    real = dict(guard._saved["offline"])
+    guard._saved["offline"] = {"HF_HUB_OFFLINE": None, "TRANSFORMERS_OFFLINE": "0"}
+    guard.uninstall()
+    try:
+        assert (os.environ.get("HF_HUB_OFFLINE"), os.environ.get("TRANSFORMERS_OFFLINE")) == (None, "0")
+    finally:
+        guard.install()
+        guard._saved["offline"] = real
+    assert os.environ["HF_HUB_OFFLINE"] == "1" and "connect" in guard._saved, "the guard is on again"

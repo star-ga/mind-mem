@@ -6,21 +6,23 @@ import sqlite3
 import stat
 import sys
 
-import pytest
+# The network guard comes before every other import of a package (tests/_network_guard.py): it sets the model hub
+# offline at its own import, and the hub reads that switch once, at its first import, also when a plugin imports it.
+TESTS = os.path.join(os.path.dirname(__file__), "tests")
+if TESTS not in sys.path:
+    sys.path.append(TESTS)
+import _network_guard  # noqa: E402,F401
+import pytest  # noqa: E402
 
-# On Windows, pytest's `tmp_path` / `tmp_path_factory` fixtures use
-# `shutil.rmtree` for teardown. When a test has opened a SQLite
-# connection inside the temp dir (every mind-mem recall / indexing
-# path does), the connection handle keeps the `.db` file locked —
-# Windows then returns WinError 32 on the delete, `shutil.rmtree`
-# raises `PermissionError`, and the whole test is marked failed
-# even when the test assertions themselves passed. Linux and macOS
-# unlink open FDs silently so the same code works there.
+# On Windows, pytest's `tmp_path` / `tmp_path_factory` fixtures use `shutil.rmtree` for teardown. When a test
+# has opened a SQLite connection inside the temp dir (every mind-mem recall / indexing path does), the connection
+# handle keeps the `.db` file locked — Windows then returns WinError 32 on the delete, `shutil.rmtree` raises
+# `PermissionError`, and the whole test is marked failed even when the test assertions themselves passed. Linux and
+# macOS unlink open FDs silently so the same code works there.
 #
-# We monkey-patch `shutil.rmtree` to always pass an `onerror` handler
-# that clears the read-only bit and retries once; if the retry still
-# fails (connection still held), we swallow the error and move on.
-# The orphan gets reaped by the OS on process exit.
+# We monkey-patch `shutil.rmtree` to always pass an `onerror` handler that clears the read-only bit and retries
+# once; if the retry still fails (connection still held), we swallow the error and move on. The orphan gets reaped
+# by the OS on process exit.
 if sys.platform == "win32":
     _orig_rmtree = shutil.rmtree
 
@@ -46,11 +48,7 @@ if SRC not in sys.path:
 
 from mind_mem.init_workspace import init as init_workspace  # noqa: E402
 
-# No test of the default run reaches the network: tests/_network_guard.py.
-TESTS = os.path.join(ROOT, "tests")
-if TESTS not in sys.path:
-    sys.path.append(TESTS)
-pytest_plugins = ["_network_guard"]
+pytest_plugins = ["_network_guard"]  # no test of the default run reaches the network
 
 
 def _sqlite_has_load_extension() -> bool:

@@ -12,6 +12,10 @@ are taken out for the run, because through a proxy on loopback the address
 that a library connects to is local while the request goes out. The model
 hub is set offline for the run (``HF_HUB_OFFLINE``), so a model is read from
 the local cache only; CI fetches the model in its install step before the run.
+The hub reads that switch once, when it is first imported, so it is set when
+this module is imported, which the root ``conftest.py`` does before any other
+import. A connection from a thread that a test before this one started is
+named as late, and the test's own failure or skip is kept beside the address.
 
 What this does not see: a child process the test starts, and a socket that C
 code opens without Python's ``socket`` module.
@@ -23,6 +27,7 @@ import errno
 import ipaddress
 import os
 import socket
+import threading
 from collections.abc import Callable, Iterator
 from typing import Any, NoReturn
 
@@ -35,6 +40,17 @@ REQUIRE_MODEL_VARIABLE = "MIND_MEM_REQUIRE_TEST_MODEL"  # set by the CI jobs tha
 
 _tried: list[str] = []
 _saved: dict[str, Any] = {}
+_older: set[int | None] = set()  # the threads alive when the setup of the test in progress began
+
+
+def go_offline() -> None:
+    """Set the model hub offline (:data:`OFFLINE_VARIABLES`); :func:`uninstall` puts the old values back."""
+    if "offline" not in _saved:
+        _saved["offline"] = {k: os.environ.get(k) for k in OFFLINE_VARIABLES}
+        os.environ.update(OFFLINE_VARIABLES)
+
+
+go_offline()  # at import: the hub reads the variables once, at its own first import
 
 
 class NonLocalConnection(OSError):
@@ -42,8 +58,8 @@ class NonLocalConnection(OSError):
 
 
 def is_local(family: int, address: object) -> bool:
-    """Whether a socket address of *family* is on this machine."""
-    if family == getattr(socket, "AF_UNIX", None) or not isinstance(address, tuple) or not address:
+    """Whether a socket address of *family* is on this machine. Only an IPv4 or IPv6 address can be elsewhere."""
+    if family not in (socket.AF_INET, socket.AF_INET6) or not isinstance(address, tuple) or not address:
         return True
     host = address[0]
     if isinstance(host, bytes):
@@ -60,9 +76,17 @@ def is_local(family: int, address: object) -> bool:
     return ip.is_loopback or ip.is_unspecified
 
 
+def _record(what: str) -> None:
+    """Note one refused address; one from a thread that a test before this one started is named as late."""
+    thread = threading.current_thread()
+    if thread is not threading.main_thread() and thread.ident in _older:
+        what += f" (late: from the thread {thread.name!r}, started before this test)"
+    _tried.append(what)
+
+
 def _refuse(sock: socket.socket, address: object) -> None:
     if not is_local(sock.family, address):
-        _tried.append(repr(address))
+        _record(repr(address))
         raise NonLocalConnection(errno.ENETUNREACH, f"the test network guard refuses a connection to {address!r}")
 
 
@@ -100,7 +124,7 @@ def _wrap_lookup(real: Callable[..., Any], own: frozenset[str]) -> Callable[...,
     def lookup(host: Any, *rest: Any, **kwargs: Any) -> Any:
         text = host.decode("ascii", "replace") if isinstance(host, bytes) else str(host or "")
         if text.lower().rstrip(".") not in own and not is_local(socket.AF_INET, (text, 0)):
-            _tried.append(repr(text))
+            _record(repr(text))
             raise socket.gaierror(socket.EAI_NONAME, f"the test network guard refuses to look up {text!r}")
         return real(host, *rest, **kwargs)
 
@@ -114,14 +138,22 @@ def resolve_names_publicly(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """For one test, give every name that is not local the fixed :data:`PUBLIC_ADDRESS` in place of a lookup.
 
     For code that only judges where a name resolves, such as the alert URL
-    policy. Returns the list of names that were looked up, in order.
+    policy. An address written as such (``10.0.0.1``) is no lookup: it goes to
+    the real ``getaddrinfo`` and stays what it is. Returns the list of names
+    that were looked up, in order.
     """
-    real, asked = socket.getaddrinfo, []
+    real, unguarded, asked = socket.getaddrinfo, _saved.get("getaddrinfo", socket.getaddrinfo), []
 
     def lookup(host: Any, port: Any, *rest: Any, **kwargs: Any) -> Any:
         text = host.decode("ascii", "replace") if isinstance(host, bytes) else str(host or "")
         if is_local(socket.AF_INET, (text, 0)):
             return real(host, port, *rest, **kwargs)
+        try:
+            ipaddress.ip_address(text.split("%", 1)[0])
+        except ValueError:
+            pass  # a name: it gets the public address
+        else:
+            return unguarded(host, port, *rest, **kwargs)
         asked.append(text)
         return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (PUBLIC_ADDRESS, int(port or 0)))]
 
@@ -151,7 +183,7 @@ LOOKUPS = ("getaddrinfo", "gethostbyname", "gethostbyname_ex")
 
 def install() -> None:
     """Refuse non-local connections and take the proxy variables out; :func:`uninstall` puts both back."""
-    if _saved:
+    if "connect" in _saved:
         return
     for name, wrap in SOCKET_METHODS.items():
         real = getattr(socket.socket, name, None)
@@ -164,8 +196,7 @@ def install() -> None:
         _saved[name] = getattr(socket, name)
         setattr(socket, name, _wrap_lookup(_saved[name], own))
     _saved["environ"] = {k: os.environ.pop(k) for k in PROXY_VARIABLES if k in os.environ}
-    _saved["offline"] = {k: os.environ.get(k) for k in OFFLINE_VARIABLES}
-    os.environ.update(OFFLINE_VARIABLES)
+    go_offline()
 
 
 def uninstall() -> None:
@@ -192,13 +223,30 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 
 
 def _checked(item: pytest.Item, phase: str) -> Iterator[None]:
-    _tried.clear()
+    if phase == "setup":
+        _older.clear()
+        _older.update(t.ident for t in threading.enumerate() if t is not threading.main_thread())
+    _tried[:] = [a if "(late" in a else f"{a} (late: after the phase before this one ended)" for a in _tried]
     try:
         yield
-    finally:
-        if _tried:
-            tried, _tried[:] = sorted(set(_tried)), []
-            pytest.fail(f"{item.nodeid} opened a connection to an address that is not local in {phase}: {', '.join(tried)}", pytrace=False)
+    except BaseException as exc:
+        _fail_if_tried(item, phase, exc)
+        raise
+    _fail_if_tried(item, phase, None)
+
+
+def _fail_if_tried(item: pytest.Item, phase: str, exc: BaseException | None) -> None:
+    """Fail the phase that tried, with the test's own failure or skip named beside the addresses."""
+    if not _tried:
+        return
+    tried, _tried[:] = sorted(set(_tried)), []
+    own = "" if exc is None or "the test network guard" in str(exc) else f"{type(exc).__name__}: {exc}"
+    if isinstance(exc, pytest.skip.Exception):
+        own = f"; the test itself skipped: {exc}"
+    elif own:
+        own = f"; the test itself failed too: {own}"
+    message = f"{item.nodeid} opened a connection to an address that is not local in {phase}: {', '.join(tried)}{own}"
+    raise pytest.fail.Exception(message, pytrace=False) from exc
 
 
 @pytest.hookimpl(wrapper=True)
