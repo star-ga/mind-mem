@@ -57,16 +57,14 @@ def current_rows(
 
     if not rows:
         return rows
-    passed = {content_identity(row) for row in checked}
+    passed = {(row.get("_id"), _source_of(row)) for row in checked}
     served: dict[int, dict[str, Any]] = {}
     sources: dict[str, list[dict[str, Any]]] = {}
     for place, row in enumerate(rows):
         identity = content_identity(row)
-        if identity is None:
-            continue
-        if identity in passed:
+        if (row.get("_id"), _source_of(row)) in passed:
             served[place] = row
-        else:
+        elif identity is not None:
             sources.setdefault(identity[1], []).append({**row, _PLACE: place})
     if not sources and len(served) == len(rows):
         return rows
@@ -81,6 +79,11 @@ def current_rows(
     from ._recall_core import _project_recall_carrier
 
     return _project_recall_carrier(rows, [served[place] for place in sorted(served)])
+
+
+def _source_of(row: Mapping[str, Any]) -> Any:
+    """The source file that *row* names, in the field order of ``content_identity``."""
+    return row.get("_source_file") or row.get("_source") or row.get("file")
 
 
 def _served_of_source(group: list[dict[str, Any]], workspace: str, source: str, allow: frozenset[str]) -> dict[int, dict[str, Any]]:
@@ -110,7 +113,7 @@ def _with_current_fields(row: Mapping[str, Any], block: Mapping[str, Any]) -> di
     now: dict[str, Any] = {
         "type": get_block_type(str(block["_id"])),
         "excerpt": get_excerpt(dict(block)),
-        "file": row.get("_source_file") or row.get("_source") or row.get("file"),
+        "file": _source_of(row),
         "line": block.get("_line", 0),
         "status": status_cell(block.get("Status", "")),
         "speaker": _parse_speaker_from_tags(tags),
