@@ -262,8 +262,10 @@ All notable changes to MIND-Mem are documented in this file.
   every `mm` verb that serves a workspace (`mm anchor` read the corpus before),
   and `python -m mind_mem.sqlite_index` (`build` copied a plaintext corpus into
   the index before). An index or vector builder refuses before it makes or
-  changes its file. A walk into a derived file still gets no block from a
-  sealed file, so no text of a sealed file reaches a derived file in the clear.
+  changes its file. The index build, the vector build and `reindex` still get no
+  block from a sealed file. `mm index` and the undo records of an apply do write
+  its text in the clear: see the known limits of the encrypted backend in
+  `docs/configuration.md`.
   `category_distiller` lost its fallback reader, which reported an empty corpus.
   `apply_engine.rewind_snapshot` starts the store before it reads the
   snapshot's `MANIFEST.json` or a copy in the snapshot.
