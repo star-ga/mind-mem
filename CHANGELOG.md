@@ -20,6 +20,40 @@ All notable changes to MIND-Mem are documented in this file.
   few more times than before (an apply runs two contradiction checks, each with a
   recall); their lookups share the store of the call.
 
+- On a workspace with sealed files, every command, tool and route now gives the
+  answer that it gives on a plain copy of the workspace. What still differs: a
+  search says that the scan leg served it, and a door that counts or ships the rows
+  of the index, or lists the category files, finds none of a sealed file there.
+  These doors opened a corpus file or a daily log as
+  text and stopped with `UnicodeDecodeError`, or counted the file as broken: the
+  capture of signals and the scan of logs, the bootstrap of the logs,
+  `mind-mem-scan`, `mind-mem-validate`, the dream cycle, the entity ingest, the
+  scan for compiled truth, the vault scan of a workspace, the window of recent
+  signals of `propose_update`, and the release of an import. Doors that change a
+  file did the same: the `insert_after_block`, `replace_range` and
+  `supersede_decision` ops of an apply, the preview of a proposal, the session
+  summaries, `mind-mem-compact`, and `mm wal-status` and `mm wal-resolve` on an
+  entry of an older release. They now open a sealed file with the key of the
+  workspace in memory and write it back sealed
+  (`tests/test_sealed_doors_match_plain.py`, `tests/test_sealed_read_doors.py`,
+  `tests/test_sealed_write_doors.py`).
+
+- A file that is made from the text of a sealed file is sealed with the key of the
+  workspace: the intelligence briefing and report, the dream cycle report, a
+  compiled-truth page and the archive of `mind-mem-compact`. The receipt of an
+  apply names a sealed file and no longer copies lines of it.
+
+- The `markdown` backend with no passphrase refuses a sealed file with
+  `passphrase_missing` at every read. `get_all`, `get_by_id` and the search of the
+  plain store left the file out and answered "not found", and a search over an old
+  index dropped its rows with no message. `verify_chain`, `memory_verify` and
+  `governance_health_bench` named only the type of that error, and now answer the
+  refusal with its cause.
+
+- The encrypted store refuses to create a block whose id another sealed file holds.
+  It looked for the id in the sealed bytes, did not find it, and wrote a second
+  block with the same id (`tests/test_plain_store_refuses_sealed.py`).
+
 - A search no longer shows the text of a block that was erased, tombstoned or
   quarantined after the index was built. The rows of an index are copies, and
   `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
