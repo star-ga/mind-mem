@@ -23,7 +23,7 @@ from mind_mem.path_redact import withholds
 
 from .constants import MCP_SCHEMA_VERSION
 
-__all__ = ["GOVERNANCE_REFUSED", "caller_text", "failed", "governance_advice", "governance_refusal", "log_tail"]
+__all__ = ["GOVERNANCE_REFUSED", "caller_text", "failed", "governance_advice", "governance_refusal", "log_tail", "logged"]
 
 _log = get_logger("mcp_server")
 
@@ -32,7 +32,18 @@ GOVERNANCE_REFUSED = "governance_refused"
 
 
 def failed(event: str, what: str, exc: BaseException, **context: object) -> str:
-    """Log *exc* under *event*; return *what* with the error type and a pointer to the log, never the text of *exc*."""
+    """Log *exc* under *event*; return *what* with the error type and a pointer to the log, never the text of *exc*.
+
+    For the broad handler of a tool: a refusal of the store is raised again, so the door answers its code and its cause.
+    """
+    from ...storage.corpus_files import pass_refusal
+
+    pass_refusal(exc)
+    return logged(event, what, exc, **context)
+
+
+def logged(event: str, what: str, exc: BaseException, **context: object) -> str:
+    """:func:`failed` for a caller outside the door of a tool: any error is logged, a refusal of the store too."""
     _log.warning(event, error_type=type(exc).__name__, error=str(exc), **context)
     return f"{what} ({type(exc).__name__}); the server log holds the cause"
 

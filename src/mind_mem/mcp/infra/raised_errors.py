@@ -20,7 +20,7 @@ from fastmcp.server.middleware import Middleware
 
 from mind_mem.path_redact import withholds
 
-from .replies import GOVERNANCE_REFUSED, failed, governance_advice
+from .replies import GOVERNANCE_REFUSED, governance_advice, logged
 from .reply_edge import hide_in_data, hide_in_text
 from .server_roots import ServerRoots
 from .workspace import _workspace
@@ -33,10 +33,10 @@ def _public_text(what: str, error: FastMCPError) -> str | None:
 
     cause = error.__cause__ or error
     if isinstance(cause, (GovernanceBypassError, SpecBindingCorruptedError)):
-        failed("mcp_call_refused", what, cause)
+        logged("mcp_call_refused", what, cause)
         return f"{GOVERNANCE_REFUSED}: {governance_advice(what)}"
     if isinstance(cause, OSError) or withholds(str(error)):
-        return failed("mcp_call_failed", f"{what} failed", cause)
+        return logged("mcp_call_failed", f"{what} failed", cause)
     return None
 
 
