@@ -14,7 +14,11 @@ All notable changes to MIND-Mem are documented in this file.
   counts the files that only it opens. A workspace with its own
   `mind-mem.json` inside a corpus folder of another workspace writes as
   before, and refuses only where a key is in question and it has no keys of
-  its own.
+  its own. A workspace with no `mind-mem.json` of its own or above follows its
+  keys: a sealed file opens with the nearest key folder above it whose key opens
+  it, and a new file goes to the one key folder above it. With two key folders
+  above a new file, or none that opens a sealed one, the write refuses and says
+  why.
 - An undo window that would have to seal a file again at its end without the
   rotation lock refuses before it opens the file, so the file stays sealed and
   no marker is left. A record of graph rows sealed with a passphrase that is

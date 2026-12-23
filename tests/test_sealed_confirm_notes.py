@@ -103,10 +103,11 @@ def test_the_look_at_a_sealed_file_waits_out_a_refused_open(tmp_path: Path, monk
     assert len(opened) == 2
 
 
-def test_a_sealed_file_of_a_workspace_with_no_config_refuses_by_name_and_makes_no_key_folder(
+def test_a_sealed_log_of_a_workspace_with_no_config_opens_under_its_keys_and_makes_no_key_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mind_mem.sealed_text import append_text
+    """No config anywhere, one key folder above: the log is a file of that workspace (the keys decide)."""
+    from mind_mem.sealed_text import append_text, write_lock
 
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     ws = tmp_path / "ws"
@@ -114,11 +115,9 @@ def test_a_sealed_file_of_a_workspace_with_no_config_refuses_by_name_and_makes_n
     log = ws / "memory" / "2026-12-23.md"
     log.write_text("# 2026-12-23\n", encoding="utf-8")
     _seal(str(ws), str(log))
-    before = _sealed_bytes(str(log))
-    with pytest.raises(StoreRefused, match="2026-12-23.md") as info:
+    with write_lock(str(log)):
         append_text(str(log), NEW)
-    assert "no folder above it holds mind-mem.json" in str(info.value)
-    assert _sealed_bytes(str(log)) == before
+    assert EncryptionManager(str(ws), GOOD).decrypt_file(str(log)).decode("utf-8") == "# 2026-12-23\n" + NEW
     assert not os.path.exists(ws / "memory" / ".mind-mem-keys")
     assert sorted(os.listdir(ws)) == [".mind-mem-keys", "memory"]
 
