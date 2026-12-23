@@ -23,6 +23,7 @@ import json
 import os
 
 import pytest
+from _broken_config import BROKEN, break_config, mend_config
 from _reason_screen_fixtures import (
     AWS_CANARY,
     CLEAN,
@@ -146,6 +147,23 @@ def test_a_malformed_policy_refuses_the_rollback_and_changes_nothing(ws, door, m
     assert "compliance_config_invalid" in out
     if door == "mcp":
         assert reply["error"] == "compliance_config_invalid", reply
+    assert ledger_bytes(ws) == ledger_before
+
+
+@MARKDOWN
+@DOORS
+@pytest.mark.parametrize("how", BROKEN)
+def test_a_config_that_cannot_be_used_refuses_the_rollback(ws, door, how, monkeypatch) -> None:
+    pid, snap = applied(ws, monkeypatch)
+    set_policy(ws, "reject")
+    corpus_before, ledger_before = text(ws, CORPUS), ledger_bytes(ws)
+    path = break_config(ws, how)
+    try:
+        ok, out, _reply = _door(door, ws, snap, REASON, monkeypatch)
+    finally:
+        mend_config(path)
+    assert not ok and "compliance_config_invalid" in out, out
+    _unchanged(ws, pid, snap, corpus_before)
     assert ledger_bytes(ws) == ledger_before
 
 

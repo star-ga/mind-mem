@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 
 import pytest
+from _broken_config import BROKEN, break_config, mend_config
 from _census_reason_fixtures import AWS, CANARIES, CLEAN, GITHUB, REASON, entries, holders, set_policy, snapshot
 from _reason_screen_fixtures import plant_plugin
 from test_mm_cli_chain_recover import _restart_at_genesis, _seed
@@ -123,6 +124,21 @@ def test_reject_refuses_before_the_archive_and_changes_nothing(ws, capsys) -> No
     rc, out = _recover(ws, CLEAN, capsys)
     assert rc == 0, out
     assert _anchor_reason(ws) == CLEAN
+
+
+@pytest.mark.parametrize("how", BROKEN)
+def test_a_config_that_cannot_be_used_refuses_and_changes_nothing(ws, capsys, how) -> None:
+    set_policy(ws, "reject")
+    before = snapshot(ws)
+    path = break_config(store_policy_folder(_store(ws)), how)
+    try:
+        rc, out = _recover(ws, REASON, capsys)
+    finally:
+        mend_config(path)
+    assert rc == 3 and "compliance_config_invalid" in out, out
+    _no_value_in(out)
+    assert snapshot(ws) == before  # the policy file is left out of the census
+    assert entries(ws, TARGET) == []
 
 
 def test_a_malformed_policy_refuses_and_changes_nothing(ws, capsys) -> None:

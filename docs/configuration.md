@@ -999,6 +999,17 @@ audit provenance. A scan exception or malformed finding returns
 adapter, without writing the proposal or returning the plugin exception text.
 A missing or invalid plugin configuration returns `compliance_config_invalid`.
 
+A `mind-mem.json` that is there and cannot be used is no answer of off. When
+the file does not parse, cannot be read (mode 000) or is a folder, every door
+that screens a text (a proposal, the reason of a rejection, a rollback, a chain
+recovery or a model revert, the export bundle, the enrichment of a recall
+result by a model, `mm compliance`) refuses with `compliance_config_invalid`,
+and nothing is written. The workspace's own file is judged first; when it is
+absent or says nothing about `v4.redaction`, the active configuration
+(`MIND_MEM_CONFIG`, then the usual search) is judged the same way. No file at
+all is the default of off. The refusal names the file and the kind of fault,
+never its content.
+
 Plugins execute operator-selected Python code with the hosting process's
 permissions; the loader is not a sandbox. Canonical ordering does not prove an
 external detector is deterministic or that it detects every sensitive value.
@@ -1037,7 +1048,8 @@ The governed `propose_update` door recognizes five provenance fields: `ActorId`,
 `recommended` admits a write and reports missing fields, while `required`
 refuses a write before persistence when any configured field is absent. The
 required list defaults to all five and may be narrowed to known field names;
-unknown names or malformed policy configuration are refusals. Existing blocks
+unknown names or malformed policy configuration are refusals, and so is a
+`mind-mem.json` that cannot be used, as for redaction above. Existing blocks
 can be inspected with `mm compliance provenance --json`, which reports the
 admitted corpus and blocks missing required provenance.
 

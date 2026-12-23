@@ -43,6 +43,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from ..path_redact import config_value
 from ..v4.feature_flags import flag_config_for_workspace, is_enabled_for_workspace
+from .config_file import unusable_config
 
 __all__ = [
     "POLICY_OFF",
@@ -121,13 +122,20 @@ class ProvenanceDecision:
         }
 
 
+def _require_usable(workspace: str) -> None:
+    if (why := unusable_config(workspace, PROVENANCE_FLAG)) is not None:
+        raise ProvenanceConfigError(f"{why}: the provenance policy cannot be read, so nothing is written")
+
+
 def resolve_policy(workspace: str) -> str:
     """This workspace's policy, or :data:`POLICY_OFF`.
 
     One probe. Resolve it once per command and pass the answer down: the
     probe reads a file, and re-reading it per block would make the OFF
-    path cost a syscall per item that the unwired build never paid.
+    path cost a syscall per item that the unwired build never paid. A
+    configuration that is there and cannot be used raises: it is no answer of off.
     """
+    _require_usable(workspace)
     if not is_enabled_for_workspace(workspace, PROVENANCE_FLAG):
         return POLICY_OFF
     raw = flag_config_for_workspace(workspace, PROVENANCE_FLAG).get("policy", POLICY_RECOMMENDED)
@@ -143,6 +151,7 @@ def resolve_required_fields(workspace: str) -> tuple[str, ...]:
     put a field in the policy that no check can ever satisfy or fail,
     which is a policy that looks enforced and is not.
     """
+    _require_usable(workspace)
     raw = flag_config_for_workspace(workspace, PROVENANCE_FLAG).get("fields")
     if raw is None:
         return PROVENANCE_FIELDS

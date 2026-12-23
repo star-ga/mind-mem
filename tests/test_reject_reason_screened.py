@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from _broken_config import BROKEN, break_config, mend_config
 from _reason_screen_fixtures import (
     AWS_CANARY,
     CLEAN,
@@ -145,6 +146,24 @@ def test_a_malformed_policy_refuses_the_rejection(ws, door, monkeypatch) -> None
     set_policy(ws, "bogus")
     before, ledger_before = text(ws, PROPOSED), ledger_bytes(ws)
     ok, out, _reply = _reject(door, ws, pid, CLEAN, monkeypatch)
+    assert not ok
+    _refused_unchanged(ws, pid, before, out, "compliance_config_invalid")
+    assert ledger_bytes(ws) == ledger_before
+
+
+@MARKDOWN
+@DOORS
+@pytest.mark.parametrize("how", BROKEN)
+def test_a_config_that_cannot_be_used_refuses_the_rejection(ws, door, how, monkeypatch) -> None:
+    """A strict policy in a file that no longer reads: off would store the key, so the door refuses."""
+    pid = stage(ws)
+    set_policy(ws, "reject")
+    before, ledger_before = text(ws, PROPOSED), ledger_bytes(ws)
+    path = break_config(ws, how)
+    try:
+        ok, out, _reply = _reject(door, ws, pid, REASON, monkeypatch)
+    finally:
+        mend_config(path)
     assert not ok
     _refused_unchanged(ws, pid, before, out, "compliance_config_invalid")
     assert ledger_bytes(ws) == ledger_before

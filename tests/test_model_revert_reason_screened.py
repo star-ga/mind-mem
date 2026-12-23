@@ -24,6 +24,7 @@ import os
 from pathlib import Path
 
 import pytest
+from _broken_config import BROKEN, break_config, mend_config
 from _census_reason_fixtures import AWS, CANARIES, CLEAN, GITHUB, REASON, entries, holders, set_policy, snapshot
 from _reason_screen_fixtures import plant_plugin
 
@@ -119,6 +120,20 @@ def test_reject_refuses_and_leaves_the_promotion_ledger_as_it_was(ledger) -> Non
     assert len(entries(str(ledger.parent), TARGET)) == 2
     assert _revert(ledger, CLEAN) is True
     assert _events(ledger)[0]["detail"] == CLEAN
+
+
+@pytest.mark.parametrize("how", BROKEN)
+def test_a_config_that_cannot_be_used_refuses_and_changes_nothing(ledger, how) -> None:
+    set_policy(str(ledger.parent), "reject")
+    before = ledger.read_bytes()
+    path = break_config(ledger.parent, how)
+    try:
+        decision = model_gate.revert_weights("emb", reason=REASON, ledger_path=ledger)
+    finally:
+        mend_config(path)
+    assert decision.ok is False and decision.reason == "compliance_config_invalid", decision
+    assert ledger.read_bytes() == before
+    assert entries(str(ledger.parent), TARGET) == []
 
 
 def test_a_malformed_policy_refuses_and_changes_nothing(ledger) -> None:

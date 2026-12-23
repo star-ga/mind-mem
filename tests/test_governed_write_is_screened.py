@@ -30,6 +30,7 @@ import os
 from pathlib import Path
 
 import pytest
+from _broken_config import BROKEN, break_config, mend_config
 
 from mind_mem.init_workspace import init
 
@@ -81,6 +82,24 @@ class TestTheGovernedWritePathIsScreened:
         """Fails CLOSED: a policy that cannot be read is not a policy of 'off'."""
         _ws(tmp_path, monkeypatch, enabled=True, policy="off")
         assert _propose(statement="We ship on Tuesday.", actor_id="alice")["error"] == "compliance_config_invalid"
+
+    @pytest.mark.parametrize("how", BROKEN)
+    @pytest.mark.parametrize("control", ["redaction", "provenance"])
+    def test_a_config_that_cannot_be_used_refuses_the_write(self, tmp_path, monkeypatch, control, how):
+        """A strict policy in a file that no longer reads: off would store the text, so the door refuses."""
+        ws = _ws(tmp_path, monkeypatch, enabled=True, policy="required", fields=["ActorId"])
+        if control == "redaction":
+            data = json.loads(Path(ws, "mind-mem.json").read_text(encoding="utf-8"))
+            data["v4"]["provenance"], data["v4"]["redaction"] = {"enabled": False}, {"enabled": True, "mode": "reject"}
+            Path(ws, "mind-mem.json").write_text(json.dumps(data), encoding="utf-8")
+        before = Path(ws, "intelligence", "SIGNALS.md").read_bytes()
+        path = break_config(ws, how)
+        try:
+            reply = _propose(statement="We ship on Tuesday.")
+        finally:
+            mend_config(path)
+        assert reply.get("error") == "compliance_config_invalid", reply
+        assert Path(ws, "intelligence", "SIGNALS.md").read_bytes() == before
 
     def test_an_unknown_required_field_is_refused_rather_than_ignored(self, tmp_path, monkeypatch):
         """A field name outside the five is unenforceable, so it is an error."""

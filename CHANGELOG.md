@@ -510,6 +510,21 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A `mind-mem.json` that does not parse, cannot be read or is a folder no longer
+  turns the redaction and provenance policies off. Before, such a file read as
+  "off" with no word, so a reason or a proposal holding a key was stored as it
+  was written although the operator had asked for `redact` or `reject`. Now the
+  four resolvers of the two policies raise when the file is there and cannot be
+  used, and every door that screens a text refuses with
+  `compliance_config_invalid` and writes nothing: `propose_update`, the reason
+  of a rejection, a rollback, a chain recovery and a model revert, the export
+  bundle, the enrichment of a recall result by a model, and `mm compliance`
+  (which now exits 2 with the config error, where it said the control was
+  disabled). The workspace's own file is judged first, then the active
+  configuration when the workspace's file is absent or silent. No file at all is
+  the default of off, and a file that parses keeps its rules. The refusal names
+  the file and the kind of fault, never its content
+  (`tests/test_compliance_config_unusable.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
   embedded with the local default model even when the index was built with

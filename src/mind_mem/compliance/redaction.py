@@ -45,6 +45,7 @@ from typing import Sequence
 
 from ..path_redact import config_value
 from ..v4.feature_flags import flag_config_for_workspace, is_enabled_for_workspace
+from .config_file import unusable_config
 from .detectors import Detector, DetectorSpecError, Finding, load_external_detector, resolve_detectors, scan_text
 
 __all__ = [
@@ -147,14 +148,21 @@ def resolve_mode(workspace: str) -> str:
 
     One probe, resolved by the caller **once per command** rather than
     once per block: the probe reads a config file, and a per-item read on
-    an off path is a cost the unwired build never paid.
+    an off path is a cost the unwired build never paid. A configuration that is
+    there and cannot be used raises: it is no answer of off.
     """
+    _require_usable(workspace)
     if not is_enabled_for_workspace(workspace, REDACTION_FLAG):
         return MODE_OFF
     raw = flag_config_for_workspace(workspace, REDACTION_FLAG).get("mode", MODE_REDACT)
     if raw not in _SETTABLE_MODES:
         raise RedactionConfigError(f"v4.redaction.mode is {config_value(raw)!r}; expected one of {list(_SETTABLE_MODES)}")
     return str(raw)
+
+
+def _require_usable(workspace: str) -> None:
+    if (why := unusable_config(workspace, REDACTION_FLAG)) is not None:
+        raise RedactionConfigError(f"{why}: the redaction policy cannot be read, so nothing is written")
 
 
 def redaction_chain_for_workspace(workspace: str) -> tuple[Detector, ...]:
@@ -164,6 +172,7 @@ def redaction_chain_for_workspace(workspace: str) -> tuple[Detector, ...]:
     shorter chain — the failure mode this whole module exists to prevent
     is a detector that is not running while everyone believes it is.
     """
+    _require_usable(workspace)
     config = flag_config_for_workspace(workspace, REDACTION_FLAG)
     raw = config.get("detectors")
     if raw is None:
