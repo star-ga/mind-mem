@@ -122,7 +122,7 @@ def test_a_sealed_file_of_a_workspace_with_no_config_refuses_by_name_and_makes_n
     before = _sealed_bytes(str(log))
     with pytest.raises(StoreRefused, match="2026-12-23.md") as info:
         append_text(str(log), NEW)
-    assert "workspace" in str(info.value) and "mind-mem.json" in str(info.value)
+    assert "no folder above it holds mind-mem.json" in str(info.value)
     assert _sealed_bytes(str(log)) == before
     assert not os.path.exists(ws / "memory" / ".mind-mem-keys")
     assert sorted(os.listdir(ws)) == [".mind-mem-keys", "memory"]
@@ -138,3 +138,98 @@ def test_a_plain_file_of_a_workspace_with_no_config_is_written_as_before(tmp_pat
     log.write_text("# 2026-12-23\n", encoding="utf-8")
     append_text(str(log), NEW)
     assert log.read_text(encoding="utf-8") == "# 2026-12-23\n" + NEW
+
+
+def _nested(tmp_path: Path, *, above: str, own_keys: bool, folder: str) -> Path:
+    """``notes/<folder>/`` (a corpus folder of ``notes/``) is a workspace with its own ``mind-mem.json``.
+
+    *above* is what makes ``notes/`` a workspace: ``"config"``, ``"keys"``, or ``""`` (a plain folder).
+    """
+    outer = tmp_path / "notes"
+    inner = outer / folder
+    (inner / "memory").mkdir(parents=True)
+    (inner / "mind-mem.json").write_text("{}", encoding="utf-8")
+    if above == "config":
+        (outer / "mind-mem.json").write_text("{}", encoding="utf-8")
+    if above == "keys":
+        (outer / ".mind-mem-keys").mkdir(mode=0o700)
+    if own_keys:
+        EncryptionManager(str(inner), GOOD)
+    log = inner / "memory" / "2026-12-23.md"
+    log.write_text("# 2026-12-23\n", encoding="utf-8")
+    return log
+
+
+FOLDERS = pytest.mark.parametrize("folder", ["decisions", "tasks"])
+
+
+@FOLDERS
+def test_rule_1_a_workspace_with_its_own_config_and_keys_is_the_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+) -> None:
+    from mind_mem.sealed_text import key_root
+
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    log = _nested(tmp_path, above="config", own_keys=True, folder=folder)
+    _seal(str(log.parent.parent), str(log))
+    assert key_root(str(log)) == os.path.realpath(log.parent.parent)
+
+
+def test_rule_2_a_workspace_with_nothing_above_it_is_the_workspace_and_may_make_its_first_salt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mind_mem.sealed_text import key_root
+
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    ws = tmp_path / "ws"
+    (ws / "memory").mkdir(parents=True)
+    (ws / "mind-mem.json").write_text("{}", encoding="utf-8")
+    log = ws / "memory" / "2026-12-23.md"
+    log.write_text("# 2026-12-23\n", encoding="utf-8")
+    assert key_root(str(log)) == os.path.realpath(ws)
+    EncryptionManager(str(ws), GOOD)
+    assert (ws / ".mind-mem-keys" / "salt").is_file()
+
+
+@FOLDERS
+@pytest.mark.parametrize("above", ["config", "keys"])
+def test_rule_3_a_workspace_in_a_corpus_folder_with_a_key_in_question_refuses_and_names_both_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str, above: str
+) -> None:
+    from mind_mem.sealed_text import key_root
+
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    log = _nested(tmp_path, above=above, own_keys=False, folder=folder)
+    with pytest.raises(
+        StoreRefused, match=f"'{folder}' is a workspace and also the '{folder}' folder of the corpus of the workspace 'notes'"
+    ):
+        key_root(str(log))
+    assert not (log.parent.parent / ".mind-mem-keys").exists()
+
+
+@FOLDERS
+def test_rule_4_the_same_workspace_with_no_key_in_question_is_a_plain_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+) -> None:
+    from mind_mem.sealed_text import append_text, key_root
+
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
+    log = _nested(tmp_path, above="keys", own_keys=False, folder=folder)
+    append_text(str(log), NEW)
+    assert log.read_text(encoding="utf-8") == "# 2026-12-23\n" + NEW
+    assert key_root(str(log)) == os.path.realpath(log.parent.parent)
+
+
+def test_a_folder_name_above_never_makes_a_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``work/tasks/team/ws`` beside a plain ``work/decisions``: ``work`` has no config and no keys, so ``ws`` writes."""
+    from mind_mem.sealed_text import key_root
+
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    work = tmp_path / "work"
+    (work / "decisions").mkdir(parents=True)
+    ws = work / "tasks" / "team" / "ws"
+    (ws / "memory").mkdir(parents=True)
+    (ws / "mind-mem.json").write_text("{}", encoding="utf-8")
+    log = ws / "memory" / "2026-12-23.md"
+    log.write_text("# 2026-12-23\n", encoding="utf-8")
+    assert key_root(str(log)) == os.path.realpath(ws)

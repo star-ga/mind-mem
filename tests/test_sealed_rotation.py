@@ -1,5 +1,11 @@
 """A passphrase rotation that stops at any point loses nothing, and a second
-run with the same new passphrase finishes it; another passphrase is refused."""
+run with the same new passphrase finishes it; another passphrase is refused.
+
+The children of this module keep each derived key (the pair of a passphrase and
+a salt is derived one time), so a cell does not wait for the same 600,000 rounds
+again in each child. One cell, the whole rotation, runs without that and makes
+its two real derivations. The product's rounds are not changed.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +17,7 @@ from pathlib import Path
 
 import pytest
 from _rotation_helpers import (
+    KDF_CACHE_ENV,
     KILL_POINTS,
     NEW_PASSPHRASE,
     THIRD_PASSPHRASE,
@@ -30,9 +37,15 @@ from mind_mem.sealed_graph_rows import RECORD_REL, SealedRecordError, read_recor
 from mind_mem.sealed_index import index_sealed_count
 
 
+@pytest.fixture(scope="module")
+def _keys(tmp_path_factory: pytest.TempPathFactory) -> str:
+    return str(tmp_path_factory.mktemp("derived-keys"))
+
+
 @pytest.fixture(autouse=True)
-def _passphrase(monkeypatch: pytest.MonkeyPatch) -> None:
+def _passphrase(monkeypatch: pytest.MonkeyPatch, _keys: str) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
+    monkeypatch.setenv(KDF_CACHE_ENV, _keys)
 
 
 def _sealed_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, indexed: bool = True) -> tuple[Path, list[str]]:
@@ -113,6 +126,8 @@ def test_a_stop_at_any_point_loses_nothing_and_a_second_run_finishes(
 
 
 def test_a_whole_rotation_reaches_the_end_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no kept key: the rotation makes its two real derivations."""
+    monkeypatch.delenv(KDF_CACHE_ENV)
     ws, corpus = _sealed_corpus(tmp_path, monkeypatch)
     plain, rows, before = open_all(ws, PASSPHRASE, corpus), open_record(ws, PASSPHRASE, RECORD_REL), _lines(ws)
     proc = rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus)

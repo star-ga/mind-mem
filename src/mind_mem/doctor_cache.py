@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from .operator_text import index_build_hint, redact_dsn
+from .salt_place import second_key_folders as second_keys  # noqa: F401  (mm doctor names an old second key folder)
 from .schema_step import without_schema_step
 
 REBUILD_ADVICE = "run `mm doctor --rebuild-cache` to rebuild the recall cache from the block store"

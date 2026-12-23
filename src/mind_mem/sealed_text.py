@@ -67,34 +67,55 @@ def write_lock(path: str, **lock: Any) -> Iterator[None]:
         yield
 
 
+def _keyed_or_configured(folder: str) -> bool:
+    """A folder is a workspace here only by its ``mind-mem.json`` or its key folder, never by the names of its folders."""
+    return os.path.isfile(os.path.join(folder, "mind-mem.json")) or os.path.isdir(os.path.join(folder, ".mind-mem-keys"))
+
+
 def key_root(path: str) -> str | None:
     """The workspace whose keys seal *path*: the one place that decides where the key folder of a file is.
 
-    None for a plain file with no workspace and no key folder above it. A sealed file, or a file with a key folder
-    above it, whose workspace is not known (no ``mind-mem.json`` above it), or whose workspace would be a folder of
-    the corpus of another one, refuses by name: no key folder and no second salt is made in a folder of the corpus.
+    1. A workspace with its own ``mind-mem.json`` and its own key folder: it is the workspace.
+    2. Its own ``mind-mem.json``, no key folder, and nothing above it with ``mind-mem.json`` or a key folder: the same.
+    3. Its own ``mind-mem.json``, no key folder, inside a corpus folder of a workspace above it, and a key in question
+       (a sealed file, or a store that seals): refused, and the text names both folders.
+    4. As 3 with no key in question: a plain write, as before.
+    5. No ``mind-mem.json`` of its own or above, and a sealed file or a key folder in question: refused. A workspace that
+       holds its own key folder (one that an older start made with no config) keeps it: its sealed files still open.
     """
     from .corpus_registry import CORPUS_DIRS
-    from .storage.corpus_files import is_workspace, store_root
+    from .storage.corpus_files import store_root
     from .storage.refusal import StoreRefused
 
     where = os.path.dirname(os.path.abspath(path))
     root = store_root(where)
-    child, up = os.path.realpath(root or where), os.path.dirname(os.path.realpath(root or where))
-    inside = keys_above = False
+    folder = os.path.realpath(root or where)
+    configured = os.path.isfile(os.path.join(folder, "mind-mem.json"))
+    keys = os.path.isdir(os.path.join(folder, ".mind-mem-keys"))
+    child, up = folder, os.path.dirname(folder)
+    above, config_above, inside, outer = False, False, "", ""
     while up != child:
-        keyed = os.path.isdir(os.path.join(up, ".mind-mem-keys"))
-        keys_above = keys_above or keyed
-        inside = inside or (os.path.basename(child) in CORPUS_DIRS and (keyed or is_workspace(up)))
+        above = above or _keyed_or_configured(up)
+        config_above = config_above or os.path.isfile(os.path.join(up, "mind-mem.json"))
+        if not inside and os.path.basename(child) in CORPUS_DIRS and _keyed_or_configured(up):
+            inside, outer = os.path.basename(child), up
         child, up = up, os.path.dirname(up)
-    if root is not None and not inside:
-        return root
-    if root is None and not keys_above and not os.path.isdir(os.path.join(where, ".mind-mem-keys")) and not _sealed(path):
-        return None
+    sealed = bool(_sealed(path))
+    if configured:
+        if keys or not inside:
+            return root
+        if not (sealed or os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()):
+            return root  # rule 4: a plain write, no key is in question
+        why = (
+            f"{os.path.basename(folder)!r} is a workspace and also the {inside!r} folder of the corpus of the workspace "
+            f"{os.path.basename(outer)!r} above it"
+        )
+    elif config_above or not (sealed or keys or above) or (root is not None and keys):
+        return root  # rule 5 does not hold: a config above, no key in question, or a workspace with its own key folder
+    else:
+        why = "no folder above it holds mind-mem.json"
     raise StoreRefused(
-        f"the workspace of {os.path.basename(path)!r} is not known: no folder above it holds mind-mem.json; nothing was written",
-        cause="start_failed",
-        workspace=where,
+        f"the keys of {os.path.basename(path)!r} are not known: {why}; nothing was written", cause="start_failed", workspace=where
     )
 
 

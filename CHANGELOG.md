@@ -64,6 +64,15 @@ All notable changes to MIND-Mem are documented in this file.
   now stays sealed and takes the change; the door stopped with "try again" before
   (`tests/test_rotation_writer_order.py`, `tests/test_sealed_write_doors.py`).
 
+- A command run on a folder inside a workspace (a folder with no
+  `mind-mem.json` of its own, such as `ws/memory`) no longer makes a second
+  key there: it refuses, names the workspace that was meant, and exits 1.
+  This stops a command that ran in 5.0.4. A second key folder that an older
+  version made is kept and still opens its files; `mm doctor` names it and
+  counts the files that only it opens. A workspace with its own
+  `mind-mem.json` inside a corpus folder of another workspace writes as
+  before, and refuses only where a key is in question and it has no keys of
+  its own.
 - An undo window that would have to seal a file again at its end without the
   rotation lock refuses before it opens the file, so the file stays sealed and
   no marker is left. A record of graph rows sealed with a passphrase that is
