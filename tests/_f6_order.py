@@ -33,7 +33,8 @@ STARTERS: dict[str, str] = {
     "sqlite_index.py:_file_hash": "sqlite_index.py:build_index",
     "capture.py:plan": "capture.py:land_signals",
     "apply_writes.py:note_file_write": "store",
-    "block_lookup.py:get_by_id_in_file": "store",
+    "block_lookup.py:_content": "store",
+    "block_lookup.py:_of_sealed": "store",
     # get_block's walk: its callers pass the reader that ``_direct_reader`` started for the walk, one start for all files.
     "mcp/tools/memory_ops.py:_read_direct_source": "mcp/tools/memory_ops.py:_direct_reader",
     "derivation_corpora.py:_files": "store",  # the reader of the store that the corpus of the erase plan started

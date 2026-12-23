@@ -189,11 +189,6 @@
   "count": 2,
   "reason": "init scaffold of a workspace: templates copied only where no file exists, config"
  },
- "src/mind_mem/intel_scan.py::_finalize_report::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "intelligence reports, state and derived snapshot files"
- },
  "src/mind_mem/intel_scan.py::generate_snapshot::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -205,11 +200,6 @@
   "reason": "intelligence reports, state and derived snapshot files"
  },
  "src/mind_mem/intel_scan.py::save_intel_state::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "intelligence reports, state and derived snapshot files"
- },
- "src/mind_mem/intel_scan.py::write_derived::open": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "intelligence reports, state and derived snapshot files"

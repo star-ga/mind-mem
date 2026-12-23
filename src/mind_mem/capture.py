@@ -34,7 +34,8 @@ from .capture_block import SignalLanding, _one_line, _signal_block, _signal_stat
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .storage.corpus_files import cli_door
+from .sealed_text import text_by, text_of
+from .storage.corpus_files import Reader, cli_door, reader_of, start_reader, starts_once
 
 _log = get_logger("capture")
 
@@ -216,11 +217,10 @@ def find_all_logs(workspace: str, days: int = 7) -> list[tuple[str, str]]:
     return logs
 
 
-def scan_log(log_path: str) -> list[dict]:
-    """Scan a daily log for uncaptured decisions/tasks with structured extraction."""
+def scan_log(log_path: str, read: Reader | None = None) -> list[dict]:
+    """Scan a daily log for uncaptured decisions/tasks. *read* (a started store's reader) opens a sealed log; else its own store does."""
     signals = []
-    with open(log_path, "r", encoding="utf-8") as f:
-        lines = f.readlines()
+    lines = (text_of(log_path) if read is None else text_by(read, log_path)).split("\n")
 
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
@@ -452,8 +452,7 @@ def land_signals(
         def plan(pending: Any) -> list[tuple[dict, dict[str, Any]]]:
             # Re-read on every round: a writer that took an id since the last
             # round has also moved the counter and may have stored a repeat.
-            with open(signals_path, "r", encoding="utf-8") as f:
-                existing = f.read()
+            existing = text_by(reader_of(store), signals_path)  # a sealed file is opened with the store's key
             today_ids = [eid for eid in re.findall(r"\[SIG-(\d{8}-\d{3})\]", existing) if eid.startswith(today_compact)]
             counter = max((int(eid[9:]) for eid in today_ids), default=0) + 1
             held = _hash_index(existing)
@@ -529,8 +528,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None):
-    with cli_door((args := _parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
-        workspace = os.path.abspath(args.workspace)
+    workspace = os.path.abspath((args := _parse_args(argv)).workspace)
+    with cli_door(args.workspace) as started, starts_once(workspace, read=started):  # a failed start: ERROR and the cause, exit 1
+        read = start_reader(workspace)
 
         scan_all = args.scan_all
 
@@ -542,7 +542,7 @@ def main(argv: list[str] | None = None):
             total_detected = 0
             total_written = 0
             for log_path, date_str in logs:
-                signals = scan_log(log_path)
+                signals = scan_log(log_path, read)
                 if signals:
                     written = append_signals(workspace, signals, date_str)
                     total_detected += len(signals)
@@ -557,7 +557,7 @@ def main(argv: list[str] | None = None):
                 print(f"capture: no daily log for {date_str}, nothing to scan")
                 return
 
-            signals = scan_log(log_path)
+            signals = scan_log(log_path, read)
             if not signals:
                 print(f"capture: {date_str} — 0 uncaptured items")
                 return

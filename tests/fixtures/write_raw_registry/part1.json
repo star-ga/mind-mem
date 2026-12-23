@@ -294,11 +294,6 @@
   "count": 1,
   "reason": "removes old snapshot folders under intelligence/applied"
  },
- "src/mind_mem/compiled_truth.py::_write_compiled_page::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "derived compiled-truth page under entities/compiled, rebuilt from evidence"
- },
  "src/mind_mem/context_core.py::build_core::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -313,11 +308,6 @@
   "class": "NON_CORPUS",
   "count": 3,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/dream_cycle.py::pass_integrity_summary::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "dream-cycle integrity report file"
  },
  "src/mind_mem/encryption.py::_discard_previous_salt::os.remove": {
   "class": "NON_CORPUS",
@@ -357,6 +347,6 @@
  "src/mind_mem/sealed_text.py::write_text::open": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "writes a file that its caller names outside the corpus (a JSONL export), in text mode, when no sealed source fed it; with a sealed source it goes to rewrite_text"
+  "reason": "writes a file that its caller names (a JSONL export, a compiled-truth page, an intelligence or dream-cycle report), in text mode, when no sealed source fed it; with a sealed source it goes to rewrite_text"
  }
 }

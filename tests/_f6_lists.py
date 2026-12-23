@@ -209,22 +209,26 @@ NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
 }
 
 #: The first ``src/mind_mem`` frame of each open of a corpus file outside the stores and the seam, with the good passphrase.
-_R = "a raw open after the start of its entry; the decode of sealed bytes here is row R"
+_R = "a read of the text of one file after the start of its row, with the key of that store when the file is sealed (sealed_text)"
 RAW_OPEN_ROWS: dict[str, str] = {
     "apply_writes.py:note_file_write": "the write receipt of a store: it hashes the bytes the store just wrote",
-    "block_lookup.py:get_by_id_in_file": "the block lookup of MarkdownBlockStore.get_by_id (a store)",
+    "block_lookup.py:_content": "the block lookup of MarkdownBlockStore.get_by_id (a store): the text of a plain file",
+    "block_lookup.py:_of_sealed": "the block reads of MarkdownBlockStore (a store): a sealed file, with the reader of the store above it",
     "capture.py:plan": _R,
     "proposal_sink.py:write_proposal_status": "the status rewrite of a staged proposal (a plain file; a sealed one goes to sealed_text)",
     "mcp/tools/governance.py:_recent_statements": _R,
     "sqlite_index.py:_file_hash": "the change hash of a corpus file for the incremental index, after the build's start",
     "dream_cycle.py:_collect_defined_ids": _R,
     "dream_cycle.py:_load_tracked_slugs": _R,
+    "dream_cycle.py:pass_citation_repair": _R,
     "dream_cycle.py:pass_stale_detection": _R,
+    "intel_scan.py:_seal_for": "the header of each source of a report: a report made from a sealed file is sealed",
     "intel_scan.py:read_derived": _R,
     "validate_py.py:_check_cross_refs": _R,
     "validate_py.py:_check_file_structure": _R,
     "validate_py.py:_check_proposed_fingerprints": _R,
     "entity_ingest.py:load_existing_entities": _R,
-    "agent_bridge.py:scan": "mm vault scan with the workspace as the vault: a raw read after the mm door start",
+    "entity_ingest.py:main": _R,
+    "agent_bridge.py:scan": _R,
     "backup_restore.py:backup_workspace": "a backup member: the archive copies the bytes as they are, after the start",
 }

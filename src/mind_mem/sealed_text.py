@@ -16,7 +16,19 @@ from __future__ import annotations
 import os
 from typing import Any
 
-__all__ = ["append_text", "blocks_reader", "open_sealed", "rewrite_text", "sealed_key", "sealed_by", "text_of", "write_text"]
+__all__ = [
+    "append_text",
+    "blocks_reader",
+    "open_sealed",
+    "rewrite_text",
+    "seal_of",
+    "sealed_by",
+    "sealed_key",
+    "tail_by",
+    "text_by",
+    "text_of",
+    "write_text",
+]
 
 
 def sealed_key(path: str) -> Any:
@@ -71,27 +83,93 @@ def open_sealed(path: str, key: Any, *, universal: bool = False) -> str:
 
     With *universal* its line ends read as a plain file's do in text mode (``\r\n`` and ``\r`` as ``\n``).
     """
+    text = _decoded(path, _opened(path, key))
+    return text.replace("\r\n", "\n").replace("\r", "\n") if universal else text
+
+
+def _opened(path: str, key: Any, sealed: bytes | None = None) -> bytes:
+    """The bytes that the sealed file *path* holds, opened with *key*; *sealed* are its bytes when they are read already."""
     from .path_redact import public_cause
     from .storage.refusal import StoreRefused
 
-    name, where = os.path.basename(path), os.path.dirname(os.path.abspath(path))
     try:
-        data = bytes(key.decrypt_file(path))
+        return bytes(key.decrypt_file(path) if sealed is None else key.decrypt(sealed))
     except (OSError, ValueError) as exc:  # a wrong or rotated key fails the MAC check
         raise StoreRefused(
-            f"cannot decrypt {name!r}: {public_cause(exc)}. The workspace passphrase may be wrong or rotated.",
+            f"cannot decrypt {os.path.basename(path)!r}: {public_cause(exc)}. The workspace passphrase may be wrong or rotated.",
             cause="decrypt_failed",
-            workspace=where,
+            workspace=os.path.dirname(os.path.abspath(path)),
         ) from exc
+
+
+def _decoded(path: str, data: bytes, errors: str = "strict") -> str:
+    """The text of *data*, which the sealed file *path* held. Raises ``StoreRefused`` when it is not UTF-8 (a damaged file)."""
+    from .storage.refusal import StoreRefused
+
     try:
-        text = data.decode("utf-8")
+        return data.decode("utf-8", errors=errors)
     except UnicodeDecodeError as exc:
         raise StoreRefused(
-            f"{name!r} decrypts, but what it holds is not UTF-8 text: the file is damaged, not the passphrase.",
+            f"{os.path.basename(path)!r} decrypts, but what it holds is not UTF-8 text: the file is damaged, not the passphrase.",
             cause="decrypt_failed",
-            workspace=where,
+            workspace=os.path.dirname(os.path.abspath(path)),
         ) from exc
-    return text.replace("\r\n", "\n").replace("\r", "\n") if universal else text
+
+
+def _read_by(read: Any, path: str) -> tuple[bytes, bool]:
+    """The bytes that *path* holds and whether it is sealed, from one open: a sealed file is opened with the key of the
+    store that *read* came from (see :func:`mind_mem.storage.corpus_files.reader_of`), and refuses when that has none.
+    """
+    from .encryption import has_magic
+    from .file_share import open_bytes
+
+    with open_bytes(path) as handle:
+        data = handle.read()
+    if not has_magic(data):
+        return data, False
+    key = getattr(getattr(read, "__self__", None), "_em", None)
+    if key is None:
+        from .storage.refusal import refuse_sealed
+
+        refuse_sealed(path)
+    return _opened(path, key, data), True
+
+
+def text_by(read: Any, path: str, *, errors: str = "strict") -> str:
+    """The text of *path* as a text-mode read gives it (UTF-8, line ends as ``\\n``), plain or sealed, from one open.
+
+    *read* is the seam's reader of a started store: no store starts here. A plain file raises what ``open`` and a read
+    raise on it.
+
+    Raises:
+        StoreRefused: *path* is sealed and the store of *read* has no key, or its key does not open it.
+    """
+    data, sealed = _read_by(read, path)
+    text = _decoded(path, data, errors) if sealed else data.decode("utf-8", errors=errors)
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def tail_by(read: Any, path: str, limit: int) -> tuple[str, bool]:
+    """The last *limit* bytes of what *path* holds, as text (a broken byte becomes U+FFFD), and whether bytes came before
+    them. A plain file is read from there on; a sealed file is opened whole, with the key of the store of *read*.
+    """
+    from .encryption import _MAGIC, has_magic
+    from .file_share import open_bytes
+
+    with open_bytes(path) as handle:
+        if not has_magic(handle.read(len(_MAGIC))):
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - limit))
+            return handle.read().decode("utf-8", errors="replace"), size > limit
+    data = _read_by(read, path)[0]
+    return data[-limit:].decode("utf-8", errors="replace"), len(data) > limit
+
+
+def seal_of(read: Any, *paths: str) -> Any:
+    """The key for a file that is made from the text of *paths*: the store key of *read* when one of them is sealed, else
+    ``None``. A missing path has no say. With it, :func:`write_text` keeps the text of a sealed source sealed on disk.
+    """
+    return next((key for path in paths if os.path.isfile(path) and (key := sealed_by(read, path)) is not None), None)
 
 
 def text_of(path: str) -> str:

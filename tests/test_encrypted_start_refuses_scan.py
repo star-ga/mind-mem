@@ -70,14 +70,10 @@ def test_the_scan_refuses_each_cause_and_writes_nothing(pairs, tmp_path, monkeyp
 
 
 def test_control_with_the_good_passphrase_the_scan_starts_the_store_and_reads_the_corpus(pairs, tmp_path, monkeypatch) -> None:
-    """The store starts and the scan opens corpus files, so 0 opens above is the refusal.
-
-    The rest of a scan of a sealed corpus is the sealed-workspace row: today the scan
-    stops at a text read of the sealed ``BRIEFINGS.md``. Strict, so that row updates this line.
-    """
+    """The store starts, the scan opens corpus files and ends well on a sealed corpus, so 0 opens above is the refusal."""
     ws = str(tmp_path / "ws")
     shutil.copytree(pairs("backend")["ws"], ws, symlinks=True)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     rc, opens, err = _scan(ws, tmp_path)
     assert opens, err
-    assert rc != 0 and "UnicodeDecodeError" in err
+    assert rc == 0, err

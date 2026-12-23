@@ -30,7 +30,8 @@ from .enums import TaskStatus
 from .path_redact import public_cause
 
 # Allow importing block_parser from same directory
-from .storage.corpus_files import cli_door, start_reader
+from .sealed_text import text_by
+from .storage.corpus_files import cli_door, pass_refusal, start_reader
 
 _log = logging.getLogger("mind_mem.validate_py")
 
@@ -189,9 +190,7 @@ class Validator:
         mem_path = os.path.join(self.ws, "MEMORY.md")
         if os.path.isfile(mem_path):
             self.pass_("MEMORY.md exists")
-            with open(mem_path, "r", encoding="utf-8") as fh:
-                content = fh.read()
-            if "Memory Protocol v1.0" in content:
+            if "Memory Protocol v1.0" in text_by(self._read, mem_path):
                 self.pass_("MEMORY.md has Protocol v1.0 header")
             else:
                 self.fail("MEMORY.md missing Protocol v1.0 header")
@@ -205,7 +204,8 @@ class Validator:
 
         try:
             blocks = self._read(path)
-        except Exception:
+        except Exception as exc:
+            pass_refusal(exc)
             self.fail(f"Failed to parse {rel_path}")
             return []
 
@@ -336,6 +336,7 @@ class Validator:
             try:
                 blocks = self._read(path)
             except Exception as exc:
+                pass_refusal(exc)
                 _log.debug("provenance_parse_skipped path=%s: %s", path, exc)
                 continue
             fname = os.path.basename(rel)
@@ -377,6 +378,7 @@ class Validator:
                     if b.get("_id"):
                         defined.add(b["_id"])
             except Exception as exc:
+                pass_refusal(exc)
                 _log.debug("id_collection_skipped path=%s: %s", path, exc)
 
         # Scan for references
@@ -392,14 +394,14 @@ class Validator:
                         continue
                     fpath = os.path.join(root, fname)
                     try:
-                        with open(fpath, "r", encoding="utf-8") as f:
-                            for line in lines_without_tombstones(f.read()):
-                                # Skip template/comment lines
-                                if line.lstrip().startswith(">"):
-                                    continue
-                                for match in ref_re.finditer(line):
-                                    referenced.add(match.group(1))
+                        for line in lines_without_tombstones(text_by(self._read, fpath)):
+                            # Skip template/comment lines
+                            if line.lstrip().startswith(">"):
+                                continue
+                            for match in ref_re.finditer(line):
+                                referenced.add(match.group(1))
                     except Exception as exc:
+                        pass_refusal(exc)
                         _log.debug("cross_ref_scan_skipped path=%s: %s", fpath, exc)
 
         dangling = referenced - defined
@@ -408,8 +410,7 @@ class Validator:
             # `dangling` is empty for the one reason that proves nothing, and the
             # section reported a pass over no reference at all. A wiped corpus
             # scored the same PASS as a healthy one. Warn (not fail) — a
-            # workspace can legitimately hold no cross-references — but
-            # never claim an integrity property that was not tested.
+            # workspace can legitimately hold none — but never claim an integrity property that was not tested.
             self.warn("0 cross-references found in the scanned corpus - nothing to resolve (no integrity claim made)")
         elif not dangling:
             self.pass_(f"All {len(referenced)} cross-references resolve to defined IDs")
@@ -418,16 +419,14 @@ class Validator:
                 self.fail(f"MISSING: {d} (referenced but not defined)")
 
     def _check_signatures_v11(self):
-        """v1.1 ConstraintSignature checks — ports V2.1 / V2.2 / V2.6 / V2.7
-        from the legacy bash engine.
+        """v1.1 ConstraintSignature checks — ports V2.1 / V2.2 / V2.6 / V2.7 from the legacy bash engine. Covered signals:
 
-        Covered signals:
-          V2.1 — decisions tagged integrity|security|memory|retrieval
-                 must carry at least one ConstraintSignature.
-          V2.2 — every signature carries the nine required fields.
-          V2.6 — signature.axis.key, signature.relation, signature.enforcement
-                 are present and drawn from the legal enums.
-          V2.7 — signature.lifecycle.created_by is present.
+        V2.1 — decisions tagged integrity|security|memory|retrieval
+               must carry at least one ConstraintSignature.
+        V2.2 — every signature carries the nine required fields.
+        V2.6 — signature.axis.key, signature.relation, signature.enforcement
+               are present and drawn from the legal enums.
+        V2.7 — signature.lifecycle.created_by is present.
         """
         self.section("7. CONSTRAINT SIGNATURES (v1.1)")
         dec_path = os.path.join(self.ws, "decisions", "DECISIONS.md")
@@ -437,6 +436,7 @@ class Validator:
         try:
             blocks = self._read(dec_path)
         except Exception as e:
+            pass_refusal(e)
             self.fail(f"Failed to parse decisions/DECISIONS.md: {public_cause(e)}")
             return
 
@@ -544,8 +544,7 @@ class Validator:
             any_files = True
             path = os.path.join(proposed_dir, fname)
             try:
-                with open(path, encoding="utf-8") as f:
-                    content = f.read()
+                content = text_by(self._read, path)
             except OSError as e:
                 self.warn(f"V2.9: {fname} read error: {public_cause(e)}")
                 continue

@@ -118,8 +118,8 @@ def test_an_unreadable_log_reaches_the_bootstrap_caller(tmp_path, monkeypatch) -
     entity_text: list[str] = []
     bootstrap_corpus._phase_logs(workspace, dry_run=True, entity_text=entity_text, out=io.StringIO())
     assert entity_text == ["We decided to keep the log.\n"], "the positive control"
-    monkeypatch.setattr(bootstrap_corpus, "scan_log", lambda path: [])
-    monkeypatch.setattr(bootstrap_corpus, "open", _refuse(log), raising=False)
+    monkeypatch.setattr(bootstrap_corpus, "scan_log", lambda path, read: [])
+    monkeypatch.setattr("mind_mem.file_share.open", _refuse(log), raising=False)
     with pytest.raises(PermissionError):
         bootstrap_corpus._phase_logs(workspace, dry_run=True, entity_text=[], out=io.StringIO())
 

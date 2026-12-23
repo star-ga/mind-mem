@@ -51,10 +51,12 @@ import dataclasses
 import os
 import re
 from datetime import datetime, timezone
+from typing import Any
 
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
-from .storage.corpus_files import cli_door
+from .sealed_text import sealed_key, text_by, text_of, write_text
+from .storage.corpus_files import cli_door, start_reader, starts_once
 
 _log = get_logger("compiled_truth")
 
@@ -380,10 +382,7 @@ def load_truth_page(workspace: str, entity_id: str) -> CompiledTruthPage | None:
         _log.debug("truth_page_not_found", entity_id=entity_id, path=path)
         return None
 
-    with open(path, "r", encoding="utf-8") as fh:
-        content = fh.read()
-
-    page = parse_truth_page(content)
+    page = parse_truth_page(text_of(path))  # a sealed page is opened with its key
     _log.info("truth_page_loaded", entity_id=entity_id, version=page.version)
     metrics.inc("truth_pages_loaded")
     return page
@@ -403,7 +402,7 @@ def compiled_page_id(entity_id: str) -> str:
     return f"{PAGE_ID_PREFIX}{entity_id}"
 
 
-def _write_compiled_page(file_path: str, page_id: str, content: str) -> None:
+def _write_compiled_page(file_path: str, page_id: str, content: str, key: Any = None) -> None:
     """Write one compiled page — the seam, and the only place bytes land.
 
     Calls :func:`~mind_mem.admission.require_admission` **before** the
@@ -424,11 +423,10 @@ def _write_compiled_page(file_path: str, page_id: str, content: str) -> None:
             open. Nothing is written.
     """
     require_admission(page_id, status=None, operation=OP_WRITE)
-    with open(file_path, "w", encoding="utf-8") as fh:
-        fh.write(content)
+    write_text(file_path, content, key)
 
 
-def save_truth_page(workspace: str, page: CompiledTruthPage) -> str:
+def save_truth_page(workspace: str, page: CompiledTruthPage, *, seal_with: Any = None) -> str:
     """Save a compiled truth page to disk, under a governance admission.
 
     Writes to ``{workspace}/entities/compiled/{entity_id}.md``.
@@ -459,6 +457,7 @@ def save_truth_page(workspace: str, page: CompiledTruthPage) -> str:
     Args:
         workspace: Root workspace directory.
         page: The page to persist.
+        seal_with: The key of a sealed file that the page's text came from: the page is then sealed. A sealed page stays sealed.
 
     Returns:
         The absolute path of the written file.
@@ -492,7 +491,7 @@ def save_truth_page(workspace: str, page: CompiledTruthPage) -> str:
             "evidence_count": len(page.evidence_entries),
         },
     ):
-        _write_compiled_page(file_path, page_id, content)
+        _write_compiled_page(file_path, page_id, content, seal_with or sealed_key(file_path))
 
     _log.info(
         "truth_page_saved",
@@ -809,6 +808,7 @@ def scan_for_promotable_facts(
         A list of dicts, each with keys ``fact``, ``mentions``, and
         ``sources`` (list of filenames where the fact appeared).
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     memory_dir = os.path.join(workspace, "memory")
     if not os.path.isdir(memory_dir):
         _log.debug("no_memory_dir", workspace=workspace)
@@ -822,8 +822,7 @@ def scan_for_promotable_facts(
             continue
         fpath = os.path.join(memory_dir, fname)
         try:
-            with open(fpath, "r", encoding="utf-8") as fh:
-                content = fh.read()
+            content = text_by(read, fpath)  # a sealed log is opened with the store's key
         except OSError:
             continue
 
@@ -905,7 +904,8 @@ def main() -> None:
     p_contra.add_argument("workspace", help="Workspace directory")
     p_contra.add_argument("entity_id", help="Entity ID to analyse")
 
-    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+    ws = (args := parser.parse_args()).workspace
+    with cli_door(ws) as read, starts_once(ws, read=read):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
         if args.command == "load":
             page = load_truth_page(args.workspace, args.entity_id)
             if page is None:

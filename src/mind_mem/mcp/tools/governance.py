@@ -30,8 +30,9 @@ from mind_mem.event_fanout import (
     EVENT_ROLLBACK_EXECUTED,
     emit_event,
 )
+from mind_mem.sealed_text import tail_by
 from mind_mem.storage import iter_active_blocks
-from mind_mem.storage.corpus_files import start_reader, starts_once
+from mind_mem.storage.corpus_files import pass_refusal, start_reader, starts_once
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
 from mind_mem.v4.feature_flags import FeatureDisabledError as _V4FeatureDisabledError
 from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
@@ -112,19 +113,14 @@ def _recent_statements(ws: str, *, now: _dt.datetime | None = None) -> list[tupl
     dedupe already in ``append_signals``: that one catches byte-identical
     re-runs, this one catches the near misses it lets through.
 
-    Never raises — a missing, unreadable or malformed SIGNALS.md yields an
+    Never raises, except a refusal of the store — a missing, unreadable or malformed SIGNALS.md yields an
     empty window, and an empty window is reported by the gate as a *skipped*
     rule, not a passed one.
     """
     path = os.path.join(ws, "intelligence", "SIGNALS.md")
-    start_reader(ws)  # outside the handlers below, which give an empty window: a failed encrypted start refuses
+    read = start_reader(ws)  # outside the handlers below, which give an empty window: a failed encrypted start refuses
     try:
-        size = os.path.getsize(path)
-        with open(path, "rb") as fh:
-            truncated = size > _RECENT_TAIL_BYTES
-            if truncated:
-                fh.seek(size - _RECENT_TAIL_BYTES)
-            raw = fh.read().decode("utf-8", errors="replace")
+        raw, truncated = tail_by(read, path, _RECENT_TAIL_BYTES)  # a sealed file is opened with the store's key
         if truncated:
             # A byte-offset seek can land mid-block; drop everything before
             # the first block header so no half-parsed block enters the
@@ -141,6 +137,7 @@ def _recent_statements(ws: str, *, now: _dt.datetime | None = None) -> list[tupl
         _log.debug("quality_gate_recent_window_unavailable", path=path, error=str(exc))
         return []
     except Exception as exc:  # noqa: BLE001 — see below
+        pass_refusal(exc)  # a sealed file with no key is no empty window
         # This runs on the write path, ahead of the gate. If building the
         # window can raise, a malformed SIGNALS.md stops every proposal —
         # strictly worse than the missing rule this function exists to

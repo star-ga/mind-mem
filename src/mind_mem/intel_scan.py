@@ -31,8 +31,8 @@ from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .proposal_sink import stage_proposal_block
-from .sealed_text import blocks_reader, text_of
-from .storage.corpus_files import start_reader
+from .sealed_text import blocks_reader, seal_of, text_by, text_of, write_text
+from .storage.corpus_files import reader_of, start_reader, starts_once
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
@@ -115,23 +115,29 @@ class IntelReport:
 #: Moving them out is the fix by construction: the walk cannot reach
 #: ``maintenance/``, so no report written here re-enters the corpus, and
 #: ``tests/test_governed_write_paths.py`` asserts ``PENDING_CORPUS_DIR_WRITERS`` empty.
-#: ``maintenance/`` is also outside :data:`corpus_registry.BACKUP_DIRS`
-#: and :data:`corpus_registry.SNAPSHOT_DIRS`, which is right for an
-#: artefact every scan regenerates from the corpus.
+#: ``maintenance/`` is also outside :data:`corpus_registry.BACKUP_DIRS` and :data:`corpus_registry.SNAPSHOT_DIRS`,
+#: which is right for an artefact every scan regenerates from the corpus.
 DERIVED_DIR = "maintenance/derived"
 
-#: Legacy in-corpus locations, READ for continuity and never written.
-#:
-#: An existing workspace has its briefing history and its last impact
-#: graph in ``intelligence/``. The reader falls back to these so the move
-#: loses nothing; the writer never names them, so the ungoverned mint
-#: stops growing and the old file goes inert. Removing the stale file is
-#: an operator's call, not this scanner's — deleting corpus content on a
-#: read-only scan is exactly the kind of unasked-for destruction this
-#: codebase has paid for before.
+#: Legacy in-corpus locations, READ for continuity and never written. An existing workspace has its briefing history and
+#: its last impact graph in ``intelligence/``: the reader falls back to these, so the move loses nothing, and the writer
+#: never names them. Removing the stale file is an operator's call: a read-only scan deletes no corpus content.
 LEGACY_DERIVED = {
     "IMPACT.md": "intelligence/IMPACT.md",
     "BRIEFINGS.md": "intelligence/BRIEFINGS.md",
+}
+
+
+#: The corpus files that :func:`load_all` reads.
+SOURCES = {
+    "decisions": "decisions/DECISIONS.md",
+    "tasks": "tasks/TASKS.md",
+    "projects": "entities/projects.md",
+    "people": "entities/people.md",
+    "tools": "entities/tools.md",
+    "incidents": "entities/incidents.md",
+    "contradictions": "intelligence/CONTRADICTIONS.md",
+    "drift": "intelligence/DRIFT.md",
 }
 
 
@@ -152,22 +158,25 @@ def read_derived(ws, filename):
     a scan has written it the legacy file stops being consulted and can be
     deleted by hand without changing any result.
     """
-    start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for path in (derived_path(ws, filename), legacy_derived_path(ws, filename)):
         try:
-            with open(path, "r", encoding="utf-8") as handle:
-                return handle.read()
+            return text_by(read, path)  # a sealed file is opened with the store's key
         except OSError:
             continue
     return ""
 
 
-def write_derived(ws, filename, text):
-    """Replace a derived artefact at its non-corpus location."""
+def _seal_for(ws, *more):
+    """The key for a file made from block text: set when a file of :data:`SOURCES`, or one of *more*, is sealed."""
+    return seal_of(start_reader(ws), *(os.path.join(ws, rel) for rel in SOURCES.values()), *more)
+
+
+def write_derived(ws, filename, text, key=None):
+    """Replace a derived artefact at its non-corpus location, sealed with *key* when there is one."""
     path = derived_path(ws, filename)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(text)
+    write_text(path, text, key)
     return path
 
 
@@ -180,19 +189,11 @@ def _impact_read_path(ws):
 def load_all(ws):
     """Load the admitted blocks of all files through the workspace store, which starts first: a failed start raises BlockStoreError."""
     from .storage import corpus_store
-    from .storage.corpus_files import reader_of
 
     read = reader_of(corpus_store(ws))
     data = {}
     files = {
-        "decisions": f"{ws}/decisions/DECISIONS.md",
-        "tasks": f"{ws}/tasks/TASKS.md",
-        "projects": f"{ws}/entities/projects.md",
-        "people": f"{ws}/entities/people.md",
-        "tools": f"{ws}/entities/tools.md",
-        "incidents": f"{ws}/entities/incidents.md",
-        "contradictions": f"{ws}/intelligence/CONTRADICTIONS.md",
-        "drift": f"{ws}/intelligence/DRIFT.md",
+        **{key: f"{ws}/{rel}" for key, rel in SOURCES.items()},
         # DERIVED, so it is read from ``maintenance/derived/`` and falls back to the pre-5.0.2 in-corpus copy. See :data:`DERIVED_DIR`.
         "impact": _impact_read_path(ws),
     }
@@ -872,16 +873,16 @@ def generate_briefing(data, contradictions, drift_signals, impacts, ws, report):
     # read back as memory. See :data:`DERIVED_DIR`. ``read_derived`` carries an existing workspace's briefing history
     # over from the legacy in-corpus copy, so the already-generated check below still fires after the move.
     existing = read_derived(ws, "BRIEFINGS.md") or "# Intelligence Briefings\n\n"
+    key = _seal_for(ws, derived_path(ws, "BRIEFINGS.md"), legacy_derived_path(ws, "BRIEFINGS.md"))
 
     # Check if this week's briefing already exists
     if week_id in existing:
         report.info_msg(f"Briefing {week_id} already exists, skipping.")
         if not os.path.isfile(derived_path(ws, "BRIEFINGS.md")):
-            # One-time carry-over of a legacy workspace's history. Guarded
-            # on absence so a repeat scan is a genuine no-op, not a rewrite.
-            write_derived(ws, "BRIEFINGS.md", existing)
+            # One-time carry-over of a legacy workspace's history, guarded on absence so a repeat scan is a genuine no-op.
+            write_derived(ws, "BRIEFINGS.md", existing, key)
     else:
-        write_derived(ws, "BRIEFINGS.md", f"{existing}\n{briefing_text}\n")
+        write_derived(ws, "BRIEFINGS.md", f"{existing}\n{briefing_text}\n", key)
         report.ok(f"Briefing {week_id} generated and appended.")
 
     return briefing_text
@@ -922,8 +923,7 @@ def _recorded_findings(ws, prefix, path):
 
     store = get_block_store(ws)
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            text = handle.read()
+        text = text_by(reader_of(store), path)  # a sealed file is opened with the store's key
     except FileNotFoundError:
         text = ""
 
@@ -1379,6 +1379,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 # ═══════════════════════════════════════════════
 
 
+@starts_once()  # the reads after the load share one store: one key
 def main():
     import argparse
 
@@ -1494,8 +1495,7 @@ def _finalize_report(ws, report) -> None:
     report.lines.append("=" * 50)
 
     report_path = f"{ws}/maintenance/intel-report.txt"
-    with open(report_path, "w", encoding="utf-8") as f:
-        f.write(report.text() + "\n")
+    write_text(report_path, report.text() + "\n", _seal_for(ws))  # it names titles of tasks and incidents
 
     print(report.text())
     sys.exit(1 if report.critical > 0 else 0)

@@ -558,9 +558,9 @@ def scan_contextvar_references(files: tuple[str, ...], symbol: str) -> tuple[tup
 
 
 def _write_target(node: ast.Call) -> ast.expr | None:
-    """Path argument of a write-mode ``open`` / ``_atomic_write`` call."""
+    """Path argument of a write-mode ``open`` / ``_atomic_write`` call, or of a write helper of ``sealed_text``."""
     name = called_name(node)
-    if name == "_atomic_write":
+    if name == "_atomic_write" or (isinstance(node.func, ast.Name) and name in {"append_text", "rewrite_text", "write_text"}):
         return node.args[0] if node.args else None
     if name != "open":
         return None

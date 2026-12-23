@@ -309,7 +309,7 @@ class TestConsolidation:
 
         monkeypatch.setattr(compiled_truth, "add_evidence", capture_entry)
         monkeypatch.setattr(compiled_truth, "recompile_truth", lambda page: page)
-        monkeypatch.setattr(compiled_truth, "save_truth_page", lambda _ws, page: captured.setdefault("page", page))
+        monkeypatch.setattr(compiled_truth, "save_truth_page", lambda _ws, page, seal_with: captured.setdefault("page", page))
 
         candidate = ConsolidationCandidate(
             "Compiler promotion timestamps are durable UTC facts.",

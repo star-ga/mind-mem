@@ -31,7 +31,8 @@ from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .path_redact import public_cause
 from .recompaction import RecompactionConfig
-from .storage import corpus_store
+from .sealed_text import seal_of, text_by, write_text
+from .storage.corpus_files import pass_refusal, start_reader, starts_once
 
 _log = get_logger("dream_cycle")
 
@@ -339,7 +340,7 @@ def _load_tracked_slugs(workspace: str) -> set[str]:
     derived from the active block IDs via
     :func:`mind_mem.storage.iter_active_blocks`.
     """
-    corpus_store(workspace)  # the store starts first: a failed encrypted start refuses before any read
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     tracked: set[str] = set()
 
     if not _is_markdown_backend(workspace):
@@ -360,8 +361,7 @@ def _load_tracked_slugs(workspace: str) -> set[str]:
             continue
         fpath = os.path.join(entities_dir, fname)
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                content = f.read()
+            content = text_by(read, fpath)  # a sealed file is opened with the store's key
         except OSError:
             continue
         for m in re.finditer(r"\[(PRJ|TOOL|PER)-([\w-]+)\]", content):
@@ -425,6 +425,7 @@ def pass_entity_discovery(
         _log.info("entity_discovery_skip", reason="no memory/ dir")
         return []
 
+    read = start_reader(workspace)
     cutoff = datetime.now() - timedelta(days=lookback_days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
 
@@ -441,8 +442,7 @@ def pass_entity_discovery(
 
         fpath = os.path.join(memory_dir, fname)
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                content = f.read()
+            content = text_by(read, fpath)  # a sealed file is opened with the store's key
         except OSError:
             continue
 
@@ -495,7 +495,7 @@ def _collect_defined_ids(workspace: str) -> set[str]:
     non-Markdown backend (e.g. Postgres) the defined IDs are the active block
     IDs in the store, read via :func:`mind_mem.storage.iter_active_blocks`.
     """
-    corpus_store(workspace)  # the store starts first: a failed encrypted start refuses before any read
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     if not _is_markdown_backend(workspace):
         from .storage import iter_active_blocks
 
@@ -504,8 +504,7 @@ def _collect_defined_ids(workspace: str) -> set[str]:
     defined: set[str] = set()
     for fpath in _scan_workspace_md_files(workspace):
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                content = f.read()
+            content = text_by(read, fpath)  # a sealed file is opened with the store's key
         except OSError:
             continue
         for m in _BLOCK_HEADER_RE.finditer(content):
@@ -556,11 +555,10 @@ def pass_citation_repair(workspace: str) -> list[BrokenCitation]:
         return _pass_citation_repair_store(workspace, defined_ids)
 
     broken: list[BrokenCitation] = []
-
+    read = start_reader(workspace)
     for fpath in _scan_workspace_md_files(workspace):
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                content = f.read()
+            content = text_by(read, fpath)  # a sealed file is opened with the store's key
         except OSError:
             continue
 
@@ -671,7 +669,7 @@ def pass_stale_detection(
     """Find blocks not updated in >stale_days (file mtime + embedded date)."""
     from .content_lifecycle import workspace_policy
 
-    corpus_store(workspace)  # the store starts first: a failed encrypted start refuses before any read
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     content_policy = workspace_policy(workspace)
     if content_policy is not None:
@@ -698,8 +696,7 @@ def pass_stale_detection(
         file_is_old = file_mtime < cutoff_ts
 
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                content = f.read()
+            content = text_by(read, fpath)  # a sealed file is opened with the store's key
         except OSError:
             continue
 
@@ -796,6 +793,7 @@ def pass_consolidation(
     min_occurrences: int = 3,
 ) -> list[ConsolidationCandidate]:
     """Find facts repeated in min_occurrences+ daily logs (promotion candidates)."""
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     memory_dir = os.path.join(workspace, "memory")
     if not os.path.isdir(memory_dir):
         _log.info("consolidation_skip", reason="no memory/ dir")
@@ -822,8 +820,7 @@ def pass_consolidation(
 
         fpath = os.path.join(memory_dir, fname)
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                content = f.read()
+            content = text_by(read, fpath)  # a sealed file is opened with the store's key
         except OSError:
             continue
 
@@ -989,7 +986,7 @@ def pass_integrity_summary(
     report: DreamCycleReport,
     dry_run: bool = False,
 ) -> str:
-    """Write dream cycle summary to memory/dream-cycle-YYYY-MM-DD.md."""
+    """Write dream cycle summary to memory/dream-cycle-YYYY-MM-DD.md, sealed when it holds text of a sealed daily log."""
     content = _format_report_markdown(report)
 
     if not dry_run:
@@ -997,8 +994,8 @@ def pass_integrity_summary(
         os.makedirs(memory_dir, exist_ok=True)
         today = datetime.now().strftime("%Y-%m-%d")
         report_path = os.path.join(memory_dir, f"dream-cycle-{today}.md")
-        with open(report_path, "w", encoding="utf-8") as f:
-            f.write(content)
+        logs = {n for c in report.consolidation_candidates for n in c.source_files} | {e.source_file for e in report.entity_proposals}
+        write_text(report_path, content, seal_of(start_reader(workspace), *(os.path.join(memory_dir, n) for n in sorted(logs))))
         _log.info("integrity_summary_written", path=report_path)
 
     return content
@@ -1218,7 +1215,8 @@ def _promote_to_compiled_truth(
     )
     page = add_evidence(page, entry)
     page = recompile_truth(page)
-    save_truth_page(workspace, page)
+    logs = [os.path.join(workspace, "memory", name) for name in candidate.source_files]
+    save_truth_page(workspace, page, seal_with=seal_of(start_reader(workspace), *logs))
 
     _log.info(
         "fact_promoted_to_truth",
@@ -1339,11 +1337,13 @@ def _read_report_instant() -> datetime:
 
 
 def _pass_failed(name: str, exc: Exception) -> str:
-    """Log *exc*; return the line of the report, which reaches tool callers, so it holds no host path."""
+    """Log *exc*; return the line of the report, which reaches tool callers, so it holds no host path. A store refusal is raised."""
+    pass_refusal(exc)  # a sealed file with no key: the cycle refuses with the cause, never a pass that found nothing
     _log.error(f"{name} failed: {exc}")
     return f"{name} failed: {public_cause(exc)}"
 
 
+@starts_once()  # the passes share the store that the cycle starts: one key
 def run_dream_cycle(
     workspace: str,
     dry_run: bool = False,
@@ -1365,7 +1365,7 @@ def run_dream_cycle(
     The store starts first, so a failed encrypted start raises ``BlockStoreError``.
     """
     ws = os.path.abspath(workspace)
-    corpus_store(ws)  # before any pass: a failed encrypted start refuses with no corpus file opened
+    start_reader(ws)  # before any pass: a failed encrypted start refuses with no corpus file opened
     timestamp = (instant if instant is not None else _read_report_instant()).strftime("%Y-%m-%dT%H:%M:%S")
     errors: list[str] = []
 
@@ -1570,7 +1570,7 @@ def main() -> None:
     ws = os.path.abspath(args.workspace)
     from .storage.corpus_files import cli_door
 
-    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(ws) as read, starts_once(ws, read=read):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
         print(f"mind-mem dream cycle: {ws}")
         if args.dry_run:
             print("  (dry-run mode)")

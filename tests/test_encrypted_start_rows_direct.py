@@ -128,16 +128,19 @@ DIRECT: dict[str, Callable[[str], Any]] = {
     "session_summarizer.py:write_summary": lambda ws: _f("session_summarizer.py:write_summary")(ws, _transcript(ws), []),
     "validate_py.py:__init__": lambda ws: _mod("validate_py").Validator(ws),
     "dream_cycle.py:pass_stale_detection": _ws_only("dream_cycle.py:pass_stale_detection"),
+    "intel_scan.py:_seal_for": _ws_only("intel_scan.py:_seal_for"),
     "intel_scan.py:read_derived": lambda ws: _f("intel_scan.py:read_derived")(ws, "BRIEFINGS.md"),
     "validate_py.py:_check_cross_refs": lambda ws: _mod("validate_py").Validator(ws)._check_cross_refs(),
     "validate_py.py:_check_file_structure": lambda ws: _mod("validate_py").Validator(ws)._check_file_structure(),
     "validate_py.py:_check_proposed_fingerprints": lambda ws: _mod("validate_py").Validator(ws)._check_proposed_fingerprints(),
     "agent_bridge.py:scan": lambda ws: _mod("agent_bridge").VaultBridge(vault_root=ws).scan(),
 }
-#: Rows with no direct call of their own: a helper of a store, or a nested function whose starter is named.
+#: Rows with no direct call of their own: a helper of a store, a door, or a nested function whose starter is named.
 HELPERS: dict[str, str] = {
     "apply_writes.py:note_file_write": "a helper of a store: the write receipt hashes the bytes the store just wrote",
-    "block_lookup.py:get_by_id_in_file": "a helper of a store: the block lookup of MarkdownBlockStore.get_by_id",
+    "block_lookup.py:_content": "a helper of a store: the block lookup of MarkdownBlockStore.get_by_id",
+    "block_lookup.py:_of_sealed": "a helper of a store: a block read of a sealed file in MarkdownBlockStore",
+    "entity_ingest.py:main": "a door: it answers a refusal with exit 1, which the entry sweep runs for each failed start",
     "sqlite_index.py:_file_hash": "a helper of build_index: it hashes one path that the started build gives it",
     "capture.py:plan": "a nested function of land_signals: its starter is the store that land_signals starts first",
     "admissibility.py:_parse_statuses": "a helper of live_statuses: it reads the paths with the reader that live_statuses started",

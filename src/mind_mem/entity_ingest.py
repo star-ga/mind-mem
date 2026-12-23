@@ -25,7 +25,8 @@ from .capture import append_signals
 from .codepoint_sanitize import sanitize_text_for_ingest
 from .derivation_sources import admitted_text, workspace_path
 from .observability import get_logger, metrics
-from .storage.corpus_files import start_reader
+from .sealed_text import text_by
+from .storage.corpus_files import start_reader, starts_once
 
 _log = get_logger("entity_ingest")
 
@@ -126,7 +127,7 @@ TOOL_IGNORE = frozenset(
 
 def load_existing_entities(workspace: str) -> dict[str, set[str]]:
     """Load existing entity IDs from entities/*.md: a dict of entity type to the set of lowercase slugs."""
-    start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any raw read
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     entities: dict[str, set[str]] = {"projects": set(), "tools": set(), "people": set()}
 
     entities_dir = os.path.join(workspace, "entities")
@@ -138,8 +139,7 @@ def load_existing_entities(workspace: str) -> dict[str, set[str]]:
         if not fname.endswith(".md"):
             continue
         fpath = os.path.join(entities_dir, fname)
-        with open(fpath, "r", encoding="utf-8") as f:
-            content = f.read()
+        content = text_by(read, fpath)  # a sealed file is opened with the store's key
 
         # Extract all entity IDs: [PRJ-xxx], [TOOL-xxx], [PER-xxx]
         for m in re.finditer(r"\[(PRJ|TOOL|PER)-([\w-]+)\]", content):
@@ -321,7 +321,8 @@ def main() -> None:
     ws = os.path.abspath(args.workspace)
     from .storage.corpus_files import cli_door
 
-    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(ws) as started, starts_once(ws, read=started):  # a failed start: ERROR, the cause and the workspace, exit 1
+        read = start_reader(ws)
         existing = load_existing_entities(ws)
         _log.info(
             "registry_loaded",
@@ -334,14 +335,12 @@ def main() -> None:
         texts: list[tuple[str, str, str]] = []  # (source_name, path from the workspace root, content)
 
         if args.source:
-            with open(args.source, "r", encoding="utf-8") as f:
-                texts.append((args.source, workspace_path(ws, args.source) or args.source, f.read()))
+            texts.append((args.source, workspace_path(ws, args.source) or args.source, text_by(read, args.source)))
         else:
             # Scan SIGNALS.md
             signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
             if os.path.isfile(signals_path):
-                with open(signals_path, "r", encoding="utf-8") as f:
-                    texts.append(("SIGNALS.md", "intelligence/SIGNALS.md", f.read()))
+                texts.append(("SIGNALS.md", "intelligence/SIGNALS.md", text_by(read, signals_path)))
 
             # Scan recent daily logs
             memory_dir = os.path.join(ws, "memory")
@@ -349,8 +348,7 @@ def main() -> None:
                 for fname in sorted(os.listdir(memory_dir), reverse=True)[:7]:
                     if fname.endswith(".md"):
                         fpath = os.path.join(memory_dir, fname)
-                        with open(fpath, "r", encoding="utf-8") as f:
-                            texts.append((fname, f"memory/{fname}", f.read()))
+                        texts.append((fname, f"memory/{fname}", text_by(read, fpath)))
 
         # Extract and filter. Scanned text is sanitized first (invisible Unicode is a prompt-injection channel; gated by
         # ingest.sanitize_codepoints, default ON) so hidden codepoints cannot ride into entity slugs / signal excerpts.

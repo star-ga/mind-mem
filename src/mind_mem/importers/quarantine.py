@@ -62,7 +62,8 @@ from ..admissibility import DECISIONS_FILE as _DECISIONS_FILE
 from ..admissibility import RELEASE_FIELD as _RELEASE_FIELD
 from ..enums import INITIAL_STATUS, IngestTier, Status
 from ..provenance_class import EXTERNAL_INGEST
-from ..storage.corpus_files import start_reader
+from ..sealed_text import text_by, text_of
+from ..storage.corpus_files import start_reader, starts_once
 
 __all__ = [
     "DECISIONS_FILE",
@@ -449,6 +450,7 @@ def render_release_proposal_block(proposal: Mapping[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
+@starts_once()  # its reads share one store: one key
 def propose_import_release(
     workspace: str,
     block_ids: Sequence[str],
@@ -524,13 +526,11 @@ def propose_import_release(
     decisions_text = ""
     decisions_path = os.path.join(ws, DECISIONS_FILE)
     if os.path.isfile(decisions_path):
-        with open(decisions_path, "r", encoding="utf-8") as handle:
-            decisions_text = handle.read()
+        decisions_text = text_by(start_reader(ws), decisions_path)  # a sealed file is opened with the store's key
 
     from ..mind_filelock import FileLock
     from ..observability import get_logger, metrics
     from ..proposal_sink import stage_proposal_block
-    from ..sealed_text import text_of
 
     log = get_logger("import_quarantine")
 

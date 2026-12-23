@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
 from .data_marking import DATA_PREAMBLE, mark, strip_markers
-from .file_share import read_text, replace_file
+from .file_share import replace_file
 from .observability import get_logger
 
 _log = get_logger("agent_bridge")
@@ -395,12 +395,13 @@ class VaultBridge:
             FileNotFoundError: vault root missing, or a requested ``sync_dirs`` entry is not a directory in the vault.
             ValueError: a ``sync_dirs`` entry escapes the vault root.
         """
-        from .storage.corpus_files import start_root
+        from .sealed_text import text_by
+        from .storage.corpus_files import start_reader, store_root
 
         root = os.path.realpath(self.vault_root)
         if not os.path.isdir(root):
             raise FileNotFoundError(f"vault root not found: {root}")
-        start_root(root)  # a vault in a workspace: its store starts before the walk opens a note
+        read = start_reader(owner) if (owner := store_root(root)) else None  # a vault in a workspace: its store starts before the walk
 
         roots: list[str] = []
         if sync_dirs is not None:
@@ -428,17 +429,12 @@ class VaultBridge:
                     # against hardcoded "foo/bar.md" regardless of platform.
                     rel = os.path.relpath(full, root).replace(os.sep, "/")
                     try:
-                        text = read_text(full, errors="replace")
+                        text = text_by(read, full, errors="replace")  # a sealed note is opened with the key of that store
                     except OSError as exc:
                         # Skipping is right (one bad note must not abort a
                         # vault walk) but silence is not: the note would
                         # simply never appear in the sync.
-                        _log.warning(
-                            "vault_note_unreadable",
-                            path=rel,
-                            error_type=type(exc).__name__,
-                            error=str(exc),
-                        )
+                        _log.warning("vault_note_unreadable", path=rel, error_type=type(exc).__name__, error=str(exc))
                         continue
                     fm, body = _parse_frontmatter(text)
                     block_id = fm.get("id") or _id_from_filename(full)

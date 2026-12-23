@@ -61,8 +61,9 @@ from .capture import append_signals, find_all_logs, scan_log
 from .entity_ingest import entities_to_signals, extract_entities, filter_new_entities, load_existing_entities
 from .enums import IngestTier
 from .observability import get_logger
+from .sealed_text import text_by
 from .session_summarizer import write_summary
-from .storage.corpus_files import cli_door
+from .storage.corpus_files import cli_door, start_reader, starts_once
 from .transcript_capture import encodable_text, find_recent_transcripts, read_transcript, scan_messages
 
 __all__ = [
@@ -119,10 +120,7 @@ class BootstrapReport:
 
 
 def scan_markdown_file(file_path: str) -> list[dict]:
-    """Scan a markdown file (CLAUDE.md, MEMORY.md) for decision/task patterns with ``scan_log``.
-
-    A missing file has no signals; every other read error reaches the caller.
-    """
+    """The decision/task patterns of a markdown file (``scan_log``); a missing file has none, every other read error is raised."""
     try:
         return scan_log(file_path)
     except FileNotFoundError:
@@ -210,17 +208,17 @@ def _phase_logs(
 ) -> tuple[int, int, int]:
     """Phase 2 — mine every daily log. Returns (found, detected, written)."""
     print("Phase 2: Scanning daily logs...", file=out)
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     logs = find_all_logs(workspace, days=_ALL_TIME_DAYS)
     print(f"  Found {len(logs)} daily log(s)", file=out)
 
     detected = written = 0
     for log_path, date_str in logs:
-        signals = scan_log(log_path)
+        signals = scan_log(log_path, read)
         detected += len(signals)
         if signals and not dry_run:
             written += append_signals(workspace, signals, date_str)
-        with open(log_path, "r", encoding="utf-8") as f:  # a read error reaches the caller
-            entity_text.append(f.read())
+        entity_text.append(text_by(read, log_path))  # a read error reaches the caller
 
     print(f"  Logs done: {detected} signals detected, {written} written", file=out)
     print(file=out)
@@ -301,6 +299,7 @@ def _phase_entities(
     return len(unique_entities), written
 
 
+@starts_once()  # the phases share the store that the first one starts
 def run_bootstrap(
     workspace: str,
     *,
