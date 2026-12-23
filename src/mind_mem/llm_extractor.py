@@ -127,14 +127,11 @@ _DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": False,
     "model": "qwen3.5:9b",
     "backend": "auto",
-    # Optional ollama endpoint override for this section; empty string
-    # falls through to the OLLAMA_HOST env var, then localhost:11434
-    # (precedence documented in ollama_host.ollama_base_url).
+    # Optional ollama endpoint override for this section; empty string falls through to the OLLAMA_HOST env var,
+    # then localhost:11434 (precedence documented in ollama_host.ollama_base_url).
     "ollama_url": "",
-    # Read-path gate: even with extraction enabled, per-recall
-    # enrichment stays off unless explicitly requested — the
-    # extraction budget funds the write-path backfill instead of
-    # per-query calls whose output the recall caller discards.
+    # Read-path gate: even with extraction enabled, per-recall enrichment stays off unless explicitly requested —
+    # the extraction budget funds the write-path backfill instead of per-query calls whose output the caller discards.
     "enrich_on_recall": False,
 }
 
@@ -926,6 +923,7 @@ def enrich_block(
     *,
     workspace: str | None = None,
     ollama_url: str | None = None,
+    policy: tuple[str, tuple] | None = None,
 ) -> dict:
     """Add LLM-extracted metadata to a memory block.
 
@@ -939,6 +937,7 @@ def enrich_block(
         backend: Backend to use.
         enabled: Whether LLM extraction is enabled.
         workspace: Workspace root — anchors extraction-feedback telemetry.
+        policy: The redaction mode and chain of *workspace* (``screen_policy``), resolved once by a batch caller.
 
     Returns:
         The block dict, potentially with added "llm_entities" and "llm_facts" keys.
@@ -952,10 +951,9 @@ def enrich_block(
     # failed/refused model call cannot retain a previous unvalidated answer.
     for field in ("llm_entities", "llm_facts", "llm_enrichment"):
         block.pop(field, None)
-    from .compliance.redaction import MODE_OFF, redact, redaction_chain_for_workspace, resolve_mode
+    from .compliance.redaction import redact, screen_policy
 
-    mode = resolve_mode(workspace) if workspace is not None else MODE_OFF
-    detectors = redaction_chain_for_workspace(workspace) if workspace is not None and mode != MODE_OFF else ()
+    mode, detectors = policy if policy is not None else screen_policy(workspace)
     # The source supplied to the optional model is screened as well as its
     # returned annotations. This does not alter the ranked excerpt itself.
     text = redact(text[:2000], mode=mode, detectors=detectors).text
@@ -1015,13 +1013,14 @@ def enrich_results(
         return results
     if not config.get("enrich_on_recall", False):
         return results
+    from .compliance.redaction import screen_policy
     from .ollama_host import ollama_base_url
 
+    policy = screen_policy(workspace)  # one resolve for the whole batch: the off path reads no file for each block
     model = config.get("model", "qwen3.5:9b")
     backend = config.get("backend", "auto")
-    # Fully resolved here (extraction.ollama_url > OLLAMA_HOST > default)
-    # so every per-block call below hits one consistent endpoint.
+    # Fully resolved here (extraction.ollama_url > OLLAMA_HOST > default) so every per-block call hits one endpoint.
     ollama_url = ollama_base_url(config)
     for block in results:
-        enrich_block(block, model=model, backend=backend, enabled=True, workspace=workspace, ollama_url=ollama_url)
+        enrich_block(block, model=model, backend=backend, enabled=True, workspace=workspace, ollama_url=ollama_url, policy=policy)
     return results

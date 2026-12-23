@@ -91,7 +91,9 @@ class TestPolicyResolution:
         assert resolve_policy(_workspace(tmp_path, provenance={"enabled": True, "policy": POLICY_REQUIRED})) == POLICY_REQUIRED
 
     def test_a_bare_true_cannot_switch_it_on(self, tmp_path: Path) -> None:
-        assert resolve_policy(_workspace(tmp_path, provenance=True)) == POLICY_OFF
+        """It refuses: an operator who wrote a bare ``true`` believes the policy is on, so off would be wrong."""
+        with pytest.raises(ProvenanceConfigError, match=r"v4\.provenance is no object"):
+            resolve_policy(_workspace(tmp_path, provenance=True))
 
     def test_an_unknown_policy_value_refuses(self, tmp_path: Path) -> None:
         with pytest.raises(ProvenanceConfigError):

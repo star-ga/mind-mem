@@ -521,9 +521,14 @@ All notable changes to MIND-Mem are documented in this file.
   bundle, the enrichment of a recall result by a model, and `mm compliance`
   (which now exits 2 with the config error, where it said the control was
   disabled). The workspace's own file is judged first, then the active
-  configuration when the workspace's file is absent or silent. No file at all is
-  the default of off, and a file that parses keeps its rules. The refusal names
-  the file and the kind of fault, never its content
+  configuration when the workspace's file is absent or silent. A top level, a
+  `v4` or a section that is there and is no object refuses too: a bare
+  `"redaction": true` no longer reads as off, since the operator who wrote it
+  believes the control is on. `false` and `null` say off and stay off, and no
+  file at all is the default of off. The refusal names the file and the kind of
+  fault, never its content. The enrichment of a recall's results resolves the
+  redaction policy once for the batch, so the off path reads the file a fixed
+  number of times, not once for each block
   (`tests/test_compliance_config_unusable.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was

@@ -186,8 +186,7 @@ class TestThePackageHasNoUnregisteredDetector:
     def test_every_detector_class_in_the_package_is_registered(self) -> None:
         package = Path(det.__file__).parent
         classes = _detector_classes(package)
-        # Positive control: a walker that found nothing would pass the
-        # assertion below for the wrong reason.
+        # Positive control: a walker that found nothing would pass the assertion below for the wrong reason.
         assert len(classes) >= len(SHIPPED_DETECTORS), f"the walker found only {classes}"
         registered = {type(d).__name__ for d in registered_detectors()}
         abstract = {"RegexDetector"}
@@ -338,7 +337,8 @@ class TestFlagWiring:
         assert resolve_mode(ws) == MODE_REJECT
 
     def test_a_bare_true_cannot_switch_it_on(self, tmp_path: Path) -> None:
-        assert resolve_mode(_workspace(tmp_path, redaction=True)) == MODE_OFF
+        with pytest.raises(RedactionConfigError, match=r"v4\.redaction is no object"):
+            resolve_mode(_workspace(tmp_path, redaction=True))
 
     def test_an_unknown_mode_in_config_refuses(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path, redaction={"enabled": True, "mode": "sometimes"})

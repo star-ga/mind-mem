@@ -1000,15 +1000,19 @@ adapter, without writing the proposal or returning the plugin exception text.
 A missing or invalid plugin configuration returns `compliance_config_invalid`.
 
 A `mind-mem.json` that is there and cannot be used is no answer of off. When
-the file does not parse, cannot be read (mode 000) or is a folder, every door
+the file does not parse, cannot be read (mode 000) or is a folder, or when its
+top level, its `v4` or the `redaction` section is there and is no object (a
+bare `"redaction": true` or `"redaction": "reject"`), every door
 that screens a text (a proposal, the reason of a rejection, a rollback, a chain
 recovery or a model revert, the export bundle, the enrichment of a recall
 result by a model, `mm compliance`) refuses with `compliance_config_invalid`,
 and nothing is written. The workspace's own file is judged first; when it is
 absent or says nothing about `v4.redaction`, the active configuration
 (`MIND_MEM_CONFIG`, then the usual search) is judged the same way. No file at
-all is the default of off. The refusal names the file and the kind of fault,
-never its content.
+all is the default of off, and `false` or `null` say off and stay off. The
+refusal names the file and the kind of fault, never its content. A batch, such
+as the enrichment of a recall's results, resolves the policy once and does not
+read the file again for each block.
 
 Plugins execute operator-selected Python code with the hosting process's
 permissions; the loader is not a sandbox. Canonical ordering does not prove an

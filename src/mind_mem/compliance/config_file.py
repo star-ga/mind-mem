@@ -4,11 +4,11 @@
 The redaction and provenance policies are read workspace-first: the workspace's own ``mind-mem.json`` answers,
 and when it says nothing about the control, the active configuration does (``MIND_MEM_CONFIG``, then the
 resolver of :mod:`mind_mem.v4.feature_flags`). A file that is there and cannot be used — it cannot be read (a
-folder in its place, mode 000, a dangling link) or it does not parse — used to read as "off", with no word. The
-operator may have asked for ``redact`` or ``reject`` in it, so off is the one answer that is surely wrong: the
-doors that screen a text refuse with ``compliance_config_invalid`` instead, and nothing is written. No file at all
-is the default, as before: off. A file that parses keeps its rules as they were: a section that is no object (a
-bare ``true``) is off, and a malformed value in a section refuses in the resolver that reads it.
+folder in its place, mode 000, a dangling link), it does not parse, or its top level, its ``v4`` or the control's
+section is there and is no object (``"redaction": true``) — used to read as "off", with no word. The operator may
+have asked for ``redact`` or ``reject`` in it, or believes a bare ``true`` turned the control on, so off is the one
+answer that is surely wrong: the doors that screen a text refuse with ``compliance_config_invalid`` instead, and
+nothing is written. ``false`` and ``null`` say off and stay off. No file at all is the default, as before: off.
 """
 
 from __future__ import annotations
@@ -29,12 +29,24 @@ def _judge(path: str, section: str) -> tuple[str | None, bool]:
     """``(why it cannot be used, whether it answers for the section)`` of the file at *path*, present or not."""
     if not os.path.lexists(path):
         return None, False
+    name = os.path.basename(path)
     try:
         data = json.loads(read_text(Path(path)))
     except (OSError, ValueError) as exc:  # the type only: the text of a parse error can quote the file
-        return f"{os.path.basename(path)} cannot be used ({public_cause(exc).split(':', 1)[0]})", False
-    block = data.get("v4") if isinstance(data, dict) else None
-    return None, isinstance(block, dict) and section in block
+        return f"{name} cannot be used ({public_cause(exc).split(':', 1)[0]})", False
+    if not isinstance(data, dict):
+        return f"{name} cannot be used (its top level is no object)", False
+    block = data.get("v4")
+    if block is None or block is False:  # says that no v4 control is on
+        return None, False
+    if not isinstance(block, dict):
+        return f"{name} cannot be used (v4 is no object)", False
+    if section not in block:
+        return None, False
+    value = block[section]
+    return (
+        None if value is None or value is False or isinstance(value, dict) else f"{name} cannot be used (v4.{section} is no object)"
+    ), True
 
 
 def unusable_config(workspace: str, section: str) -> str | None:

@@ -61,9 +61,30 @@ def test_no_file_at_all_is_the_default_of_off(ws) -> None:
     assert (resolve_mode(str(folder)), resolve_policy(str(folder))) == (MODE_OFF, POLICY_OFF)
 
 
-@pytest.mark.parametrize("text", ["[]", '{"v4": 5}', '{"v4": {"redaction": true, "provenance": true}}'])
-def test_control_a_file_that_parses_keeps_its_rules(ws, text: str) -> None:
-    """A file that reads and parses is judged as before: no object where a section belongs is off."""
+NO_OBJECT = {
+    "a list at the top": ("[]", "its top level is no object"),
+    "v4 a number": ('{"v4": 5}', "v4 is no object"),
+    "v4 a list": ('{"v4": []}', "v4 is no object"),
+    "a bare true": ('{"v4": {"redaction": true, "provenance": true}}', "is no object"),
+    "a bare word": ('{"v4": {"redaction": "reject", "provenance": "required"}}', "is no object"),
+    "a zero": ('{"v4": {"redaction": 0, "provenance": 0}}', "is no object"),
+}
+
+
+@pytest.mark.parametrize("case", NO_OBJECT)
+@pytest.mark.parametrize("resolver", RESOLVERS)
+def test_a_section_that_is_there_and_no_object_refuses(ws, resolver: str, case: str) -> None:
+    folder, _ = ws
+    text, why = NO_OBJECT[case]
+    (folder / "mind-mem.json").write_text(text, encoding="utf-8")
+    fn, error = RESOLVERS[resolver]
+    with pytest.raises(error, match=why):
+        fn(str(folder))
+
+
+@pytest.mark.parametrize("text", ["{}", '{"v4": null}', '{"v4": false}', '{"v4": {"redaction": false, "provenance": null}}'])
+def test_control_false_and_null_say_off(ws, tmp_path, monkeypatch, text: str) -> None:
+    """They say it, and the workspace file answers: a broken active configuration is not read for a named section."""
     folder, _ = ws
     (folder / "mind-mem.json").write_text(text, encoding="utf-8")
     assert (resolve_mode(str(folder)), resolve_policy(str(folder))) == (MODE_OFF, POLICY_OFF)
@@ -127,3 +148,38 @@ def test_mm_compliance_screen_refuses_and_names_the_file(ws, monkeypatch, capsys
     captured = capsys.readouterr()
     assert code == _COMPLIANCE_BAD_REQUEST and "mind-mem.json cannot be used" in captured.err, captured
     assert GITHUB not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("blocks", [1, 10])
+def test_an_enrichment_resolves_the_policy_once_and_reads_the_file_a_fixed_number_of_times(ws, monkeypatch, blocks) -> None:
+    """The opens of ``mind-mem.json`` outside the usage meter (its daily cap, read per model call) do not grow with the blocks."""
+    import os
+    import sys
+    import traceback
+
+    from mind_mem import llm_extractor
+    from mind_mem.compliance import redaction
+
+    folder, _ = ws
+    (folder / "mind-mem.json").write_text(
+        json.dumps({"extraction": {"enabled": True, "enrich_on_recall": True, "backend": "ollama"}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(llm_extractor, "is_available", lambda *a, **k: True)
+    monkeypatch.setattr(llm_extractor, "_ollama_call", lambda prompt, model, base_url=None: llm_extractor._ModelResponse("[]", None, None))
+    resolved: list[str] = []
+    real = redaction.resolve_mode
+    monkeypatch.setattr(redaction, "resolve_mode", lambda w: resolved.append(w) or real(w))
+    path, opens = str(folder / "mind-mem.json"), []
+
+    def hook(event: str, args: tuple) -> None:
+        if event == "open" and isinstance(args[0], str) and args[0] == path:
+            if not any("usage_meter" in frame.filename for frame in traceback.extract_stack()):
+                opens.append(1)
+
+    sys.addaudithook(hook)
+    results = [{"_id": f"D-{i}", "excerpt": f"block {i} says the plan moved"} for i in range(blocks)]
+    try:
+        llm_extractor.enrich_results(results, workspace=str(folder))
+    finally:
+        path = os.devnull  # an audit hook stays for the life of the process: it counts nothing more
+    assert (len(resolved), len(opens)) == (1, 3), (resolved, opens)  # the extraction section, the file check, the flag

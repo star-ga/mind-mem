@@ -204,6 +204,14 @@ def redaction_chain_for_workspace(workspace: str) -> tuple[Detector, ...]:
     return tuple(sorted((*builtins, *plugins), key=lambda detector: detector.name))
 
 
+def screen_policy(workspace: str | None) -> tuple[str, tuple[Detector, ...]]:
+    """The mode and the chain of *workspace*, resolved once for a batch (off with no chain for no workspace)."""
+    if workspace is None:
+        return MODE_OFF, ()
+    mode = resolve_mode(workspace)
+    return mode, (redaction_chain_for_workspace(workspace) if mode != MODE_OFF else ())
+
+
 def redact(text: str, *, mode: str, detectors: Sequence[Detector] | None = None) -> RedactionResult:
     """Run the chain over *text* under *mode*.
 
