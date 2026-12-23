@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import gc
+import os
 import threading
 import weakref
 from pathlib import Path
@@ -120,12 +121,12 @@ def test_a_store_that_stops_opening_refuses_the_next_search(tmp_path, monkeypatc
 
 
 def test_the_order_pin_takes_a_shared_start_only_when_the_run_made_that_start() -> None:
-    row = "_recall_core.py:recall"
-    opened, shared = ["open", "/ws/decisions/DECISIONS.md", row], ["shared", "/ws", row]
-    assert pin_problems({"events": [["start", "/ws", "admissibility.py:live_statuses"], shared, opened]}) == []
+    row, root = "_recall_core.py:recall", os.path.join(os.sep, "ws")
+    opened, shared = ["open", os.path.join(root, "decisions", "DECISIONS.md"), row], ["shared", root, row]
+    assert pin_problems({"events": [["start", root, "admissibility.py:live_statuses"], shared, opened]}) == []
     for events in (
         [shared, opened],  # no start at all
-        [["start", "/other", row], shared, opened],  # the start of another root
-        [["start", "/ws", "admissibility.py:live_statuses"], opened],  # the row asked for no store
+        [["start", os.path.join(os.sep, "other"), row], shared, opened],  # the start of another root
+        [["start", root, "admissibility.py:live_statuses"], opened],  # the row asked for no store
     ):
         assert [p.split(":")[0] for p in pin_problems({"events": events})] == ["order"]
