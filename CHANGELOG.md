@@ -592,6 +592,11 @@ All notable changes to MIND-Mem are documented in this file.
   damaged, not the passphrase; a read error names no full path; and a sealed
   file with Windows line ends reads as its plain twin does
   (`tests/test_sealed_proposal_append.py`, `tests/test_sealed_text_moves.py`).
+- With encryption selected, one search asks one time if the store of the workspace can
+  open. Each step of a recall started the store again only to learn that, and each
+  start derives the key. A start that fails is not remembered, so a store that cannot
+  open still refuses, and no store and no key is kept between the steps
+  (`tests/test_starts_once.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
   embedded with the local default model even when the index was built with

@@ -69,7 +69,7 @@ from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .sealed_index import index_sealed_count, parse_unless_sealed, purge_sealed, stored_count
 from .status_cell import status_cell
-from .storage.corpus_files import Reader, cli_door, start_reader
+from .storage.corpus_files import Reader, cli_door, start_reader, starts_once
 
 _log = get_logger("sqlite_index")
 
@@ -3234,7 +3234,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main():
     args = build_parser().parse_args()
-    with cli_door(os.path.abspath(args.workspace) if args.command else None):  # every verb serves the workspace
+    with cli_door(os.path.abspath(args.workspace) if args.command else None) as read:  # every verb serves the workspace
         if args.command == "build":
             ws = os.path.abspath(args.workspace)
             result = build_index(ws, incremental=not args.full)
@@ -3253,8 +3253,8 @@ def main():
 
             ws = os.path.abspath(args.workspace)
             ranking = {"graph_boost": args.graph, "rerank": not args.no_rerank, "rerank_debug": args.rerank_debug}
-            results = query_index(ws, args.query, limit=args.limit, active_only=args.active_only, **ranking)
-            results = current_rows(results, ws)
+            with starts_once(ws if read else None):
+                results = current_rows(query_index(ws, args.query, limit=args.limit, active_only=args.active_only, **ranking), ws)
             if args.json:
                 print(json.dumps(results, indent=2))
             else:

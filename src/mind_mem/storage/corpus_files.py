@@ -10,6 +10,7 @@ path of the store, not ``parse_file``.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import os
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -35,8 +36,35 @@ __all__ = [
     "start_backend",
     "start_reader",
     "start_root",
+    "starts_once",
     "store_root",
 ]
+
+
+#: The stores that :func:`start_reader` started in the open :func:`starts_once`; None outside one.
+_STARTED: contextvars.ContextVar[set[tuple[str, str | None]] | None] = contextvars.ContextVar("corpus_starts", default=None)
+
+
+@contextlib.contextmanager
+def starts_once(started: str | None = None) -> Iterator[None]:
+    """In this block :func:`start_reader` starts the store of a workspace one time: one search asks one time if it can open.
+
+    It keeps the name of a workspace whose store started, and no store and no key. A start that fails is not kept, so
+    each later one refuses too. A block inside another shares its starts. A store that decrypts always starts for itself.
+
+    Args:
+        started: A workspace whose store the caller started right before the block.
+    """
+    seen = _STARTED.get()
+    mine: set[tuple[str, str | None]] = set() if seen is None else seen
+    token = _STARTED.set(mine) if seen is None else None
+    try:
+        if started is not None:
+            mine.add((started, None))
+        yield
+    finally:
+        if token is not None:
+            _STARTED.reset(token)
 
 
 def encryption_selected(backend: str) -> bool:
@@ -144,6 +172,7 @@ def start_reader(workspace: str, *, root: str | None = None) -> Reader:
     A failed encrypted start refuses here, before the walk opens a file. A sealed
     file still gives no block (as before): its text never reaches a derived file
     in the clear. A walk takes this reader one time and gives it to its helpers.
+    Inside :func:`starts_once` a store that started is not started again.
 
     Raises:
         BlockStoreError: the encrypted store is selected and cannot start.
@@ -151,7 +180,11 @@ def start_reader(workspace: str, *, root: str | None = None) -> Reader:
     from ..block_parser import parse_file
     from . import corpus_store
 
-    corpus_store(workspace, root=root)
+    started = _STARTED.get()
+    if started is None or (workspace, root) not in started:
+        corpus_store(workspace, root=root)
+        if started is not None:
+            started.add((workspace, root))
     return parse_file
 
 
