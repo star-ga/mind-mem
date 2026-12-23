@@ -79,7 +79,7 @@ def _by_the_keys(path: str, where: str, root: str | None) -> str | None:
 
     holders, here = [], os.path.realpath(where)
     while True:
-        if os.path.isdir(os.path.join(here, ".mind-mem-keys")):
+        if os.path.isfile(os.path.join(here, ".mind-mem-keys", "salt")):  # a holder has a salt; an empty folder has no key
             holders.append(here)
         if os.path.dirname(here) == here:
             break
@@ -89,18 +89,24 @@ def _by_the_keys(path: str, where: str, root: str | None) -> str | None:
     if _sealed(path):
         if len(holders) == 1 or (holders and not passphrase):  # one key, or no passphrase: the start answers for it
             return holders[0]
-        from .encryption import EncryptionManager
         from .file_share import open_bytes
+        from .salt_place import SaltUnusable, try_key
 
         with open_bytes(path) as handle:
             data = handle.read()
+        unusable = []
         for holder in holders:
             try:
-                EncryptionManager(holder, passphrase).decrypt(data)
+                manager = try_key(holder, passphrase)  # writes nothing in the folder it tries
+            except SaltUnusable as exc:
+                unusable.append(str(exc))
+                continue
+            try:
+                manager.decrypt(data)  # type: ignore[attr-defined]
             except ValueError:  # the MAC of another key: not this folder
                 continue
             return holder
-        why = f"no key folder above it opens the file ({len(holders)} tried)"
+        why = "; ".join([f"no key folder above it opens the file ({len(holders)} tried)", *unusable])
     elif len(holders) <= 1:
         return holders[0] if holders else root
     else:
