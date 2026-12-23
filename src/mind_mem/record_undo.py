@@ -162,12 +162,17 @@ def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
 
     On an encrypted workspace each sealed file is unsealed after its lock is held, and sealed again at exit.
     """
+    from . import key_check
     from .apply_restore_record import held_paths
     from .mind_filelock import FileLock, LockTimeout
-    from .rollback_window import _write_gate, unsealed
+    from .rollback_window import _encryption_of, _write_gate, unsealed
 
     paths = sorted({where for where, _bid in journal.records if where} | set(journal.created_files))
+    em = _encryption_of(ws)
     with ExitStack() as held:
+        if em is not None:  # the rotation lock first, then the file locks; the key is checked before a file is unsealed
+            held.enter_context(key_check.sealing(em))
+            key_check.refuse(em)
         try:
             for path in paths:
                 if os.path.isdir(os.path.dirname(path)):

@@ -31,7 +31,7 @@ from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .proposal_sink import stage_proposal_block
-from .sealed_text import blocks_reader, text_of
+from .sealed_text import blocks_reader, text_of, write_lock
 from .storage.corpus_files import start_reader
 
 _log = logging.getLogger("mind_mem.intel_scan")
@@ -1176,7 +1176,7 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     """
     proposed_dir = os.path.join(ws, "intelligence/proposed")
     os.makedirs(proposed_dir, exist_ok=True)
-    with FileLock(os.path.join(proposed_dir, "EDITS_PROPOSED.md")):
+    with write_lock(os.path.join(proposed_dir, "EDITS_PROPOSED.md")):  # the rotation lock first, then the file's
         return _generate_proposals(contradictions, drift_signals, ws, intel_state, report)
 
 

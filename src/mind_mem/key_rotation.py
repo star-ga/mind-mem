@@ -115,8 +115,10 @@ def _unique(paths: list[str]) -> list[str]:
     return list(seen)
 
 
-def _stage_caller_files(em: EncryptionManager, paths: list[str], keys: tuple[bytes, bytes]) -> dict[str, bytes]:
-    """The new payload of each caller file that is under the outgoing key."""
+def _stage_caller_files(
+    em: EncryptionManager, paths: list[str], keys: tuple[bytes, bytes], read: dict[str, bytes] | None = None
+) -> dict[str, bytes]:
+    """The new payload of each caller file that is under the outgoing key; *read* gets the bytes that each was made from."""
     staged: dict[str, bytes] = {}
     for path in paths:
         try:
@@ -124,11 +126,13 @@ def _stage_caller_files(em: EncryptionManager, paths: list[str], keys: tuple[byt
                 data = fh.read()
             if _open_with(keys, data) is not None:
                 continue  # already under the incoming key: a resumed rotation
-            plain = em.decrypt_file(path)
+            plain = em.decrypt(data) if has_magic(data) else data
         except (OSError, ValueError) as exc:
             _log.error("key_rotation_decrypt_failed", path=path, error=str(exc))
             raise RuntimeError(f"key rotation aborted: decrypt failed for {path!r}") from exc
         staged[path] = _seal_with(keys, plain)
+        if read is not None:
+            read[path] = data
     return staged
 
 
@@ -204,6 +208,8 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
     """Re-seal the workspace of *em* under *new_passphrase*; return the count of caller files re-sealed."""
     from .sealed_graph_rows import SEALED_LINE_FILES
 
+    if new_passphrase != new_passphrase.strip():
+        raise ValueError("key rotation refused: the new passphrase has blanks at its ends, which no store would use; nothing was written")
     keys_dir = em._keys_dir
     callers = _unique(file_paths)
     line_files = sorted(os.path.realpath(os.path.join(em.workspace, rel)) for rel in SEALED_LINE_FILES)
@@ -221,8 +227,12 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
             if os.path.isdir(os.path.dirname(path)):
                 held.enter_context(FileLock(path))
         salt, keys, resumed, stale = _incoming(em, new_passphrase)
+        clean = not resumed and not os.path.exists(os.path.join(keys_dir, "salt.previous"))
+        if clean and (why := key_check.problem(em)) is not None:  # the old passphrase is the workspace's, unless resumed
+            raise RuntimeError(f"key rotation refused: {why}")
         # Phase 1: open everything, then check the tree; nothing is written yet.
-        staged = _stage_caller_files(em, callers, keys)
+        sources: dict[str, bytes] = {}
+        staged = _stage_caller_files(em, callers, keys, sources)
         callers_staged = len(staged)
         line_staged, lines = _stage_line_files(em, line_files, keys)
         staged.update(line_staged)
@@ -243,16 +253,23 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
             if not resumed:
                 _write_key_material(os.path.join(keys_dir, _PENDING), salt + _check_value(keys))
                 created_pending = True
-            # Phase 3: swap, in sorted path order.
+            # Phase 3: swap, in sorted path order. Under its lock a caller file must still hold the bytes that it was staged
+            # from: a write that came after the staging (a plain file has no seal to wait on) is staged again, not lost.
             for path in sorted(temps):
                 lock = FileLock(path) if path not in line_files else contextlib.nullcontext()
                 with lock:
+                    if path in sources:
+                        with open_bytes(path) as fh:
+                            now = fh.read()
+                        if now != sources[path]:
+                            _write_staged(_stage_caller_files(em, [path], keys))
                     replace_file(temps[path], path)
                 swapped += 1
             # Phase 4: the check value of the new key, the new salt, then the pending and the outgoing salt go.
             if salt != em._salt:
-                key_check.write(keys_dir, salt, keys[0])
-                _write_key_material(os.path.join(keys_dir, "salt"), salt)
+                with FileLock(os.path.join(keys_dir, "salt")):  # the check value and the salt under the salt's lock
+                    _write_key_material(os.path.join(keys_dir, key_check.CHECK_NAME), key_check.value(salt, keys[0]))
+                    _write_key_material(os.path.join(keys_dir, "salt"), salt)
             _discard_previous_salt(keys_dir, _PENDING)
             _discard_previous_salt(keys_dir)
         except Exception as exc:

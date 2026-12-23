@@ -238,7 +238,8 @@ class EncryptedBlockStore(InnerCreateMixin):
         and restored byte-identically. The snapshot needs no separate
         protection because it never holds plaintext the corpus did not.
         """
-        return self._inner.snapshot(snap_dir, snap_id=snap_id, files_touched=files_touched)
+        with key_check.sealing(self._em):  # no rotation runs while the sealed bytes are copied: they open under one key
+            return self._inner.snapshot(snap_dir, snap_id=snap_id, files_touched=files_touched)
 
     def restore(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> None:
         """Restore the workspace from a snapshot directory (see :meth:`snapshot`).
@@ -256,7 +257,9 @@ class EncryptedBlockStore(InnerCreateMixin):
             UngatedRestoreError: No RESTORE admission is open.
         """
         require_restore_admission(snap_dir if snap_dir is not None else str(snap_id))
-        self._inner.restore(snap_dir, snap_id=snap_id)
+        with key_check.sealing(self._em):  # the rotation lock first, then the inner store's file locks
+            key_check.refuse(self._em)
+            self._inner.restore(snap_dir, snap_id=snap_id)
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Per-file diff vs. a snapshot — a SHA-256 compare of raw bytes.
@@ -396,10 +399,8 @@ class EncryptedBlockStore(InnerCreateMixin):
             # Never report an unreadable file as an empty one. A wrong or
             # rotated passphrase fails the MAC check here; swallowing it
             # made the whole corpus look empty, which reads to every
-            # consumer (recall, scan, governance, export) as "there is
-            # nothing here" instead of "you cannot read this" — and a
-            # governance pass over a corpus it believes is empty is far
-            # worse than one that refuses to run.
+            # consumer (recall, scan, governance, export) as "there is nothing here" instead of "you cannot read this" — and a
+            # governance pass over a corpus it believes is empty is far worse than one that refuses to run.
             #
             # The refusal deliberately does not subclass ValueError: the corpus walk skips a single
             # unreadable file on OSError/ValueError, and a passphrase failure is the whole workspace.
@@ -464,8 +465,7 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
     from .encryption import EncryptionManager
     from .sealed_purge import seal_workspace
 
-    # Each file's derived rows go first, then the file is sealed; a last pass
-    # covers files that are already sealed.
+    # Each file's derived rows go first, then the file is sealed; a last pass covers files that are already sealed.
     return seal_workspace(workspace, EncryptionManager(workspace, passphrase))
 
 

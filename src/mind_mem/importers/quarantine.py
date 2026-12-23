@@ -527,14 +527,13 @@ def propose_import_release(
         with open(decisions_path, "r", encoding="utf-8") as handle:
             decisions_text = handle.read()
 
-    from ..mind_filelock import FileLock
     from ..observability import get_logger, metrics
     from ..proposal_sink import stage_proposal_block
-    from ..sealed_text import text_of
+    from ..sealed_text import text_of, write_lock
 
     log = get_logger("import_quarantine")
 
-    with FileLock(proposal_path):
+    with write_lock(proposal_path):  # the rotation lock first, then the file's lock
         existing = text_of(proposal_path)  # a sealed file is opened with its key
         proposal_id = _next_id(existing, "P", date_compact)
         # Decision ids must not collide with an id already staged in a

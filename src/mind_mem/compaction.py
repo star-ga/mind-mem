@@ -58,7 +58,7 @@ from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .preimage import checked_join
-from .sealed_text import append_text, sealed_key, text_of
+from .sealed_text import append_text, sealed_key, text_of, write_lock
 from .storage.corpus_files import start_reader
 
 _log = get_logger("compaction")
@@ -250,7 +250,7 @@ def _archive_one_file(
     relocated: list[str] = []
     archive_path = os.path.join(ws, archive_rel)
 
-    with FileLock(path):
+    with write_lock(path):  # the rotation lock first, then the file locks
         # Re-read to avoid TOCTOU
         with open(path, "r", encoding="utf-8") as f:
             content = f.read()
@@ -377,7 +377,7 @@ def cleanup_daily_logs(ws: str, days: int = 180, dry_run: bool = False) -> list[
             continue
 
         # Append to yearly archive (under lock to prevent races)
-        with FileLock(log_path):  # a sealed log or archive is opened with its key; a sealed log seals the archive too
+        with write_lock(log_path):  # a sealed log or archive is opened with its key; a sealed log seals the archive too
             log_key = sealed_key(log_path)
             content = text_of(log_path)
             append_text(archive_path, f"\n# {date_str}\n\n{content}\n---\n", seal_with=log_key)

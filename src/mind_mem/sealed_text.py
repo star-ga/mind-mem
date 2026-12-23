@@ -9,14 +9,39 @@ the key of its workspace's store, changed in memory and written back whole,
 sealed, through a temp file and a replace in its folder. A plain file is read
 and appended exactly as before. A sealed file with no usable key refuses with
 the cause, and the file is left as it is.
+
+The order of the locks is the one of :mod:`mind_mem.key_check`: the rotation
+lock of the workspace first, then the file's lock (:func:`write_lock`). A
+sealed write that runs without the rotation lock refuses, and so does a key
+that is not the workspace's key now; nothing is written.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
+from collections.abc import Iterator
 from typing import Any
 
-__all__ = ["append_text", "blocks_reader", "open_sealed", "rewrite_text", "sealed_key", "text_of"]
+__all__ = ["append_text", "blocks_reader", "open_sealed", "rewrite_text", "sealed_key", "text_of", "write_lock"]
+
+
+@contextlib.contextmanager
+def write_lock(path: str, **lock: Any) -> Iterator[None]:
+    """The rotation lock of the workspace of *path* when it has keys, then ``FileLock(path, **lock)``: the one order.
+
+    A writer of a file that may be sealed takes this in place of the file's own lock, so a rotation never waits on
+    the writer while the writer waits on the rotation.
+    """
+    from . import key_check
+    from .mind_filelock import FileLock
+    from .storage.corpus_files import store_root
+
+    where = os.path.dirname(os.path.abspath(path))
+    keys = os.path.join(store_root(where) or where, ".mind-mem-keys")
+    refusal = "a passphrase rotation of this workspace is still running: try again later; nothing was written"
+    with key_check.rotation_lock(keys, refusal) if os.path.isdir(keys) else contextlib.nullcontext(), FileLock(path, **lock):
+        yield
 
 
 def sealed_key(path: str) -> Any:
@@ -105,9 +130,19 @@ def blocks_reader(read: Any) -> Any:
 
 
 def rewrite_text(path: str, text: str, key: Any) -> None:
-    """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it."""
+    """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it.
+
+    The caller holds the rotation lock (:func:`write_lock`); *key* must be the workspace's key now. Either refusal
+    is raised before the first byte is written.
+    """
+    from . import key_check
     from .encryption import _replace_corpus_file
 
+    if not key_check.holds(key):
+        raise key_check.WorkspaceKeyError(
+            f"a sealed write of {os.path.basename(path)!r} must hold the rotation lock before the file's lock; nothing was written"
+        )
+    key_check.refuse(key)
     data = key.encrypt(text.encode("utf-8"))
     if bytes(key.decrypt(data)) != text.encode("utf-8"):  # before the replace: a failed check leaves the file as it is
         raise ValueError(f"the sealed bytes for {os.path.basename(path)!r} do not open to the text: nothing was written")
@@ -122,12 +157,12 @@ def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
     *seal_with* is the key of the source when *text* came from a sealed file: the target is then sealed too, a missing
     or plain one in the same write (its old text and *text*), so sealed text never lands plain on disk.
     """
-    key = sealed_key(path)
+    key = seal_with if seal_with is not None else sealed_key(path)
     if key is None and seal_with is None:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(text)
         return
-    if key is None:
+    if not _sealed(path):
         try:
             with open(path, encoding="utf-8", newline="") as handle:
                 old = handle.read()
@@ -136,3 +171,14 @@ def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
         rewrite_text(path, old + text, seal_with)
         return
     rewrite_text(path, open_sealed(path, key) + text, key)
+
+
+def _sealed(path: str) -> bool | None:
+    """True when *path* opens with the ciphertext magic, False when it is plain, None when it is missing."""
+    from .encryption import _MAGIC, has_magic
+
+    try:
+        with open(path, "rb") as handle:
+            return has_magic(handle.read(len(_MAGIC)))
+    except FileNotFoundError:
+        return None

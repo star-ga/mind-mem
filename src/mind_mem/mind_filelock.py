@@ -191,6 +191,14 @@ class LockTimeout(Exception):
     pass
 
 
+_HELD = threading.local()
+
+
+def held_paths() -> frozenset[str]:
+    """The paths whose :class:`FileLock` this thread holds now (the order check of a sealed write reads it)."""
+    return frozenset(getattr(_HELD, "paths", ()))
+
+
 class FileLock:
     """Cross-platform advisory file lock.
 
@@ -253,6 +261,7 @@ class FileLock:
             self._owns_thread_lock = False
             tlock.release()
             raise
+        _HELD.paths = getattr(_HELD, "paths", frozenset()) | {self.path}
 
     def _acquire_file_lock(self, start: float) -> None:
         """Acquire the filesystem-level lock."""
@@ -462,6 +471,7 @@ class FileLock:
         # Release thread lock
         if self._owns_thread_lock:
             self._owns_thread_lock = False
+            _HELD.paths = getattr(_HELD, "paths", frozenset()) - {self.path}
             with self._thread_lock_guard:
                 tlock = self._thread_locks.get(self.lock_path)
             if tlock is not None:
@@ -683,8 +693,7 @@ class FileLock:
             held = self._try_os_lock(fd)
             if held is None:
                 # No OS locking here, so nothing can arbitrate. Close first:
-                # the unlink below is the one this module is not allowed to
-                # issue while it holds a descriptor on the file.
+                # the unlink below is the one this module is not allowed to issue while it holds a descriptor on the file.
                 os.close(fd)
                 fd = -1
                 self._unlink_if_ours(identity)
@@ -697,8 +706,7 @@ class FileLock:
                 return _BREAK_NOTHING  # already unlinked by its owner
             if (on_path.st_dev, on_path.st_ino) != identity:
                 return _BREAK_NOTHING  # the path names somebody else's claim
-            # Adopt. From here the file is ours: same inode, our pid, our
-            # descriptor, our OS lock. release() unwinds it like any other.
+            # Adopt. From here the file is ours: same inode, our pid, our descriptor, our OS lock. release() unwinds it like any other.
             try:
                 os.ftruncate(fd, 0)
                 os.lseek(fd, 0, os.SEEK_SET)
@@ -706,21 +714,15 @@ class FileLock:
             except OSError as exc:
                 if not _is_lock_contention(exc):
                     raise
-                # The rewrite that MAKES the adoption could not land, so no
-                # adoption happened: report the break as not taken and let
-                # the acquire poll on with its deadline still running. The
-                # ``finally`` below releases the OS lock and closes the
-                # descriptor, and nothing was unlinked, so the corpse is
-                # left exactly as it was for the next waiter to try.
+                # The rewrite that MAKES the adoption could not land, so no adoption happened: report the break as not taken and let
+                # the acquire poll on with its deadline still running. The ``finally`` below releases the OS lock and closes the
+                # descriptor, and nothing was unlinked, so the corpse is left exactly as it was for the next waiter to try.
                 #
                 # Reachable on Windows for the same reason the create arm is:
                 # ``ftruncate`` is ``_chsize_s`` and ``write`` is ``_write``,
-                # both CRT calls that answer EACCES where the platform means
-                # ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION. Truncating a
-                # file whose byte range someone still has locked is precisely
-                # the second of those. A hard error here -- EIO, ENOSPC --
-                # still propagates: an adoption that failed because the disk
-                # failed must not be reported as a lost race.
+                # both CRT calls that answer EACCES where the platform means ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION. Truncating a
+                # file whose byte range someone still has locked is precisely the second of those. A hard error here -- EIO, ENOSPC --
+                # still propagates: an adoption that failed because the disk failed must not be reported as a lost race.
                 return _BREAK_NOTHING
             self._lock_identity = identity
             self._lock_fd = fd
@@ -766,8 +768,7 @@ class FileLock:
             return True
         except OSError as e:
             # An lseek failure lands here too. Its errno is not in the
-            # unsupported set, so it reads as "somebody else holds it" —
-            # which is the conservative answer: wait, never break.
+            # unsupported set, so it reads as "somebody else holds it" — which is the conservative answer: wait, never break.
             return None if e.errno in _UNSUPPORTED_LOCK_ERRNOS else False
 
     @staticmethod
@@ -854,7 +855,6 @@ class FileLock:
         return f"FileLock({self.path!r})"
 
 
-# Aliases for compatibility with huggingface_hub and other packages
-# that import BaseFileLock / SoftFileLock from filelock.
+# Aliases for compatibility with huggingface_hub and other packages that import BaseFileLock / SoftFileLock from filelock.
 BaseFileLock = FileLock
 SoftFileLock = FileLock

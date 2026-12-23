@@ -15,7 +15,8 @@ import json
 import re
 import sys
 
-from .mind_filelock import FileLock, LockTimeout
+from .mind_filelock import LockTimeout
+from .sealed_text import write_lock
 
 
 def _sanitize_reason_for_markdown(reason: str) -> str:
@@ -93,7 +94,7 @@ def _mark_proposal_status(source_file, proposal_id, new_status, *, reason=""):
     if reason:
         first, *continuation = _sanitize_reason_for_markdown(reason.strip()).split("\n")
         annotations = [("".join(part.capitalize() for part in new_status.split("_")), _utc_stamp()), ("Reason", first)]
-    lock = FileLock(source_file, timeout=5.0)  # the lock staging takes (FileLock(path)), never "<file>.lock.lock"
+    lock = write_lock(source_file, timeout=5.0)  # the rotation lock, then the lock staging takes (FileLock(path))
     try:
         with lock:
             # The one rewrite of a proposal file: it refuses a CR or LF in a value and any change

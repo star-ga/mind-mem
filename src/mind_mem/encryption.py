@@ -451,7 +451,7 @@ class EncryptionManager:
         self._enc_key = hmac.new(self._key, b"encrypt", hashlib.sha256).digest()  # separate keys for encryption and MAC
         self._mac_key = hmac.new(self._key, b"authenticate", hashlib.sha256).digest()
         if self._minted:  # a new salt gets the check value of this key
-            key_check.write(self._keys_dir, self._salt, self._mac_key)
+            key_check.write(self._keys_dir, self._salt, self._mac_key, only_new=True)
 
         # Opt-in KMS envelope provider. ``None`` — the default, and the only value a stock
         # install ever sees — leaves every byte of the path below untouched.

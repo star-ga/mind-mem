@@ -6,6 +6,22 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A write that ran while the passphrase of an encrypted workspace was rotated is
+  no longer lost or left under the old key. Every writer of a file that may be
+  sealed (the proposal sink and the status rewrite, closed slots, lint fixes,
+  the import release, the intelligence scan, the conflict resolver, the daily
+  log and block archives, the snapshot, the restore and the undo window) now
+  takes the rotation lock first and the file's lock after it, and checks the key
+  before its first byte; a sealed rewrite that holds only the file's lock writes
+  nothing, and asking for the rotation lock while holding the lock of a workspace
+  file is refused. A plain file that the rotation was given and that was written
+  after it was read is read again under its lock and sealed with that write. The
+  rotation checks the outgoing passphrase before it stages anything, and refuses
+  a new passphrase with blanks at its ends. The key check value is written under
+  the lock of the salt; one of the wrong length is refused as damaged; one that
+  names another salt is accepted only while a rotation is pending; and a missing
+  one is made only after the passphrase opens a sealed file of the workspace, or
+  at the first seal of a workspace that has none.
 - A block whose file has two names in one namespace (a link) is no longer
   withheld under the second name. The live read of a search kept the rows of the
   first name only, so a row served under the other name found no current row and

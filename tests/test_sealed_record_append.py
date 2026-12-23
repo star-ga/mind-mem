@@ -43,9 +43,7 @@ def test_an_append_after_a_torn_line_starts_a_new_line_and_the_reader_names_the_
     assert records[-1]["rows"] == {"edges": [MOVED["edges"][0][1]]}
 
 
-def test_an_append_that_does_not_read_back_raises_and_the_rows_stay_in_the_graph(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_append_that_does_not_read_back_raises_and_the_rows_stay_in_the_graph(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
     made = graph_workspace(tmp_path, monkeypatch)
     em = EncryptionManager(str(made), PASSPHRASE)

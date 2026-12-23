@@ -34,6 +34,7 @@ from _sealed_workspace import PASSPHRASE
 
 from mind_mem.block_store_encrypted import encrypt_workspace
 from mind_mem.encryption import EncryptionManager
+from mind_mem.key_check import WorkspaceKeyError
 from mind_mem.sealed_graph_rows import RECORD_REL, SealedRecordError, _append
 
 MOVED = {"edges": [(1, {"src": "D-20260601-001", "dst": "T-20260601-001", "rel": "supports"})]}
@@ -191,13 +192,47 @@ def test_a_rotation_stopped_between_its_two_key_writes_finishes_with_a_matching_
     assert None not in open_record(ws, NEW_PASSPHRASE, RECORD_REL)
 
 
-def test_limit_a_workspace_with_no_check_value_compares_the_salt_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_with_no_check_value_and_no_sealed_file_the_first_seal_makes_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = graph_workspace(tmp_path, monkeypatch, with_graph=False)
     EncryptionManager(str(ws), PASSPHRASE)
     (ws / ".mind-mem-keys" / "salt.check").unlink()  # the keys of a workspace made before the check value existed
-    other = EncryptionManager(str(ws), OTHER_PASSPHRASE)
-    other.encrypt_file(str(ws / DECISIONS))  # not refused: the salt is the workspace's salt and no check value exists
-    assert not (ws / ".mind-mem-keys" / "salt.check").exists()
+    first = EncryptionManager(str(ws), OTHER_PASSPHRASE)
+    first.encrypt_file(str(ws / DECISIONS))  # no sealed file: the first seal names the key
+    assert (ws / ".mind-mem-keys" / "salt.check").exists()
+    with pytest.raises(WorkspaceKeyError):
+        EncryptionManager(str(ws), PASSPHRASE).encrypt_file(str(ws / SEALED_REL))
+
+
+def test_with_no_check_value_a_seal_needs_a_sealed_file_that_opens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = graph_workspace(tmp_path, monkeypatch, with_graph=False)
+    EncryptionManager(str(ws), PASSPHRASE).encrypt_file(str(ws / DECISIONS))
+    (ws / ".mind-mem-keys" / "salt.check").unlink()
+    plain = (ws / SEALED_REL).read_bytes()
+    with pytest.raises(WorkspaceKeyError, match="does not open"):  # the outgoing or a mistyped passphrase seals nothing
+        EncryptionManager(str(ws), OTHER_PASSPHRASE).encrypt_file(str(ws / SEALED_REL))
+    assert (ws / SEALED_REL).read_bytes() == plain and not (ws / ".mind-mem-keys" / "salt.check").exists()
+    EncryptionManager(str(ws), PASSPHRASE).encrypt_file(str(ws / SEALED_REL))  # it opens the sealed file: the value is made
+    assert (ws / ".mind-mem-keys" / "salt.check").exists()
+
+
+@pytest.mark.parametrize("size", [0, 10, 63])
+def test_a_check_value_of_the_wrong_length_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, size: int) -> None:
+    ws = graph_workspace(tmp_path, monkeypatch, with_graph=False)
+    em = EncryptionManager(str(ws), PASSPHRASE)
+    (ws / ".mind-mem-keys" / "salt.check").write_bytes(b"x" * size)
+    with pytest.raises(WorkspaceKeyError, match="damaged"):
+        em.encrypt_file(str(ws / DECISIONS))
+
+
+def test_a_check_value_of_another_salt_passes_only_while_a_rotation_is_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = graph_workspace(tmp_path, monkeypatch, with_graph=False)
+    em = EncryptionManager(str(ws), PASSPHRASE)
+    check = ws / ".mind-mem-keys" / "salt.check"
+    check.write_bytes(bytes(32) + check.read_bytes()[32:])
+    with pytest.raises(WorkspaceKeyError, match="another salt"):
+        em.encrypt_file(str(ws / DECISIONS))
+    (ws / ".mind-mem-keys" / "salt.next").write_bytes(bytes(64))
+    em.encrypt_file(str(ws / DECISIONS))  # what a rotation that stopped between its two key writes leaves
 
 
 def test_the_check_value_is_an_hmac_of_the_label_and_the_salt() -> None:

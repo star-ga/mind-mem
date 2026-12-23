@@ -45,7 +45,7 @@ def test_a_read_error_names_no_full_path(sealed, monkeypatch: pytest.MonkeyPatch
 
 def test_a_sealed_crlf_file_rewrites_like_its_plain_twin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.proposal_sink import write_proposal_status
-    from mind_mem.sealed_text import text_of
+    from mind_mem.sealed_text import text_of, write_lock
 
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     body = "# Proposed\r\n\r\n[P-20261223-001]\r\nProposalId: P-20261223-001\r\nProposedBy: anonymous\r\nType: edit\r\nStatus: staged\r\n"
@@ -59,7 +59,8 @@ def test_a_sealed_crlf_file_rewrites_like_its_plain_twin(tmp_path: Path, monkeyp
         if side == "sealed":
             _seal(str(ws), str(path))
         first.append(text_of(str(path)))  # what the id scan and the backlog count read
-        write_proposal_status(str(path), "P-20261223-001", "rejected", [("Reason", "a reason here")])
+        with write_lock(str(path)):  # the caller holds the locks: the rotation lock, then the file's
+            write_proposal_status(str(path), "P-20261223-001", "rejected", [("Reason", "a reason here")])
         texts.append(_opened(str(ws), str(path)) if side == "sealed" else path.read_bytes().decode())
         assert text_of(str(path)).count("ProposalId: P-20261223-001\n") == 1
     assert first[0] == first[1] and "\r" not in first[1]

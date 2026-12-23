@@ -60,7 +60,7 @@ from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
-from .sealed_text import blocks_reader, text_of
+from .sealed_text import blocks_reader, text_of, write_lock
 from .storage.corpus_files import start_reader
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -1534,7 +1534,7 @@ def stage_supersede_decision(
     date_compact = date_iso.replace("-", "")
     path = os.path.join(ws, SUPERSEDE_PROPOSAL_FILE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with FileLock(path):
+    with write_lock(path):  # the rotation lock first, then the file's lock (a sealed file is written back sealed)
         staged_text = ""
         for pfile in PROPOSED_FILES:
             ppath = os.path.join(ws, pfile)
