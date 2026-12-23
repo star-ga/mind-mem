@@ -32,6 +32,7 @@ from .file_share import open_bytes, replace_file
 from .observability import get_logger
 from .path_redact import public_cause
 from .sealed_set import KEYS_DIR
+from .storage.corpus_files import has_seal
 
 __all__ = [
     "ASIDE_DIR",
@@ -67,16 +68,6 @@ def holds_keys(name: str) -> bool:
     return KEYS_DIR in name.replace("\\", "/").split("/")
 
 
-def _is_sealed(path: str) -> bool:
-    from .encryption import has_magic
-
-    try:
-        with open_bytes(path) as handle:
-            return has_magic(handle.read(6))
-    except OSError:
-        return False
-
-
 def _key_files(folder: str) -> dict[str, bytes]:
     """The files of the key folder of *folder* as they stand: no lock and no temp file. Empty when it has none."""
     where, out = os.path.join(folder, KEYS_DIR), {}
@@ -98,7 +89,7 @@ class KeyRecorder:
 
     def saw(self, info: tarfile.TarInfo) -> tarfile.TarInfo:
         """Count the member *info* when its file is sealed."""
-        self.sealed += info.isfile() and not holds_keys(info.name) and _is_sealed(os.path.join(self._workspace, info.name))
+        self.sealed += info.isfile() and not holds_keys(info.name) and has_seal(os.path.join(self._workspace, info.name))
         return info
 
     def finish(self, tar: tarfile.TarFile) -> None:
@@ -299,7 +290,7 @@ class RestorePlan:
         assert self.aside is not None  # nosec B101 — put_keys sets it right before
         for rel in _present(self.workspace):
             path = os.path.join(self.workspace, rel)
-            if rel in members or _is_sealed(path):
+            if rel in members or has_seal(path):
                 os.makedirs(os.path.dirname(os.path.join(self.aside, rel)), exist_ok=True)
                 replace_file(path, os.path.join(self.aside, rel))
         acl = os.path.join(self.workspace, "mind-mem-acl.json")
@@ -375,7 +366,7 @@ def plan_restore(ws: str, backup_path: str, force: bool) -> RestorePlan:
             return plan
         plan.keys = keys
         plan.replaced = {folder: files for folder, files in live.items() if folder in keys and files != keys[folder]}
-        if plan.replaced and not force and any(_is_sealed(os.path.join(ws, rel)) for rel in _present(ws)):
+        if plan.replaced and not force and any(has_seal(os.path.join(ws, rel)) for rel in _present(ws)):
             raise ArchiveRefused(
                 f"the archive has other keys than this workspace, whose sealed files would not open any more: restore into an empty "
                 f"folder, or use --force, which moves the present files to {ASIDE_DIR}/ first"

@@ -25,6 +25,7 @@ __all__ = [
     "corpus_blocks",
     "corpus_files",
     "encryption_selected",
+    "has_seal",
     "is_refusal",
     "is_workspace",
     "pass_refusal",
@@ -270,3 +271,15 @@ def corpus_blocks(workspace: str, *, skip: Callable[[Exception], None]) -> list[
                 raise
             skip(exc)
     return blocks
+
+
+def has_seal(path: str) -> bool:
+    """True when the file at *path* opens with the ciphertext header. No text is read, so no store starts for it."""
+    from ..encryption import has_magic
+    from ..file_share import open_bytes
+
+    try:
+        with open_bytes(path) as handle:
+            return bool(has_magic(handle.read(6)))
+    except OSError:
+        return False
