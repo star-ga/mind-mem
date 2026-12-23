@@ -257,10 +257,10 @@ def _xor_bytes(data: bytes, keystream: bytes) -> bytes:
 
 
 def _discard_previous_salt(keys_dir: str, name: str = "salt.previous") -> None:
-    """Remove a retained rotation salt (*name* in *keys_dir*). Safe when it is absent."""
+    """Remove a retained rotation salt (*name* in *keys_dir*). Safe when it is absent; any other failure raises."""
     try:
         os.remove(os.path.join(keys_dir, name))
-    except OSError:
+    except FileNotFoundError:
         pass
 
 

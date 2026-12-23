@@ -6,6 +6,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A passphrase rotation no longer leaves sealed data under a key that no
+  passphrase opens, and the seal run no longer seals data that the rotation does
+  not reach. The rotation now refuses when a sealed file that it was not given is
+  reached through a link (to a file or a folder), and when a file or folder of the
+  workspace cannot be read or listed, and names each one. The seal run leaves out
+  a link and a file whose real path is outside the workspace, and names them in
+  its report under `left_out`. A staged file keeps the mode of the file it
+  replaces and is made new, so a planted link is never written through; each
+  folder that was swapped is flushed to the disk before the new salt is written;
+  the temporary key files of a run that stopped in a key write are removed; a
+  failed removal of the outgoing salt is an error; and the key folder that an
+  older release leaves after it stopped part way is named, with the files to
+  restore from a backup.
 - A write that ran while the passphrase of an encrypted workspace was rotated is
   no longer lost or left under the old key. Every writer of a file that may be
   sealed (the proposal sink and the status rewrite, closed slots, lint fixes,

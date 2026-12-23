@@ -83,15 +83,15 @@ def test_a_listed_file_that_does_not_open_aborts_with_the_tree_unchanged(tmp_pat
     assert data_tree(ws) == before
 
 
-def test_the_guard_follows_no_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_guard_writes_through_no_link_and_refuses_an_unlisted_sealed_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws, corpus = _sealed(tmp_path, monkeypatch)
     outside = tmp_path / "outside.bin"
     outside.write_bytes(EncryptionManager(str(ws), PASSPHRASE).encrypt(b"held elsewhere"))
     os.symlink(outside, ws / "linked.bin")
-    held = outside.read_bytes()
+    held, before = outside.read_bytes(), data_tree(ws)
     proc = rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert outside.read_bytes() == held
+    _refused(proc, "linked.bin (a link to")  # its target would be left under a key that no passphrase opens
+    assert outside.read_bytes() == held and data_tree(ws) == before
 
 
 def test_a_failure_at_the_first_swap_leaves_the_tree_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

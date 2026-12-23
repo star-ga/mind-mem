@@ -54,6 +54,7 @@ from .encryption import (
     _SALT_SIZE,
     _derive_pair,
     _discard_previous_salt,
+    _fsync_dir,
     _open_with,
     _pbkdf2,
     _seal_with,
@@ -108,6 +109,15 @@ def _incoming(em: EncryptionManager, new_passphrase: str) -> tuple[bytes, tuple[
     return salt, _derive_pair(new_passphrase, salt), False, pending is not None
 
 
+def _older_release_stop(keys_dir: str) -> bool:
+    """True when the key folder is as an older release leaves a rotation that stopped after a swap."""
+    try:
+        with open_bytes(os.path.join(keys_dir, "salt.previous")) as fh, open_bytes(os.path.join(keys_dir, "salt")) as cur:
+            return fh.read() == cur.read() and not os.path.exists(os.path.join(keys_dir, _PENDING))
+    except OSError:
+        return False
+
+
 def _unique(paths: list[str]) -> list[str]:
     seen: dict[str, None] = {}
     for path in paths:
@@ -129,6 +139,12 @@ def _stage_caller_files(
             plain = em.decrypt(data) if has_magic(data) else data
         except (OSError, ValueError) as exc:
             _log.error("key_rotation_decrypt_failed", path=path, error=str(exc))
+            if _older_release_stop(em._keys_dir):
+                raise RuntimeError(
+                    f"key rotation aborted: {path!r} opens under no key. A rotation by an older release stopped part way here and "
+                    "did not keep the new salt (salt.previous equals salt and there is no salt.next): restore the files that "
+                    "do not open from a backup, then remove salt.previous"
+                ) from exc
             raise RuntimeError(f"key rotation aborted: decrypt failed for {path!r}") from exc
         staged[path] = _seal_with(keys, plain)
         if read is not None:
@@ -164,25 +180,40 @@ def _stage_line_files(em: EncryptionManager, files: list[str], keys: tuple[bytes
     return staged, total
 
 
-def _unlisted_sealed_files(root: str, listed: set[str]) -> list[str]:
-    """Each regular file under *root* that holds sealed bytes and is not in *listed*."""
+def _unlisted_sealed_files(root: str, listed: set[str]) -> tuple[list[str], list[str]]:
+    """Each file reached from *root* that holds sealed bytes and whose real path is not in *listed*, and each path that
+    could not be read or listed. A link is followed, once, and named with its target: its target is sealed data too."""
     from .sealed_graph_rows import sealed_entry
 
-    found = []
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames[:] = sorted(d for d in dirnames if d != ".mind-mem-keys" and not os.path.islink(os.path.join(dirpath, d)))
+    found: list[str] = []
+    unreadable: list[str] = []
+    seen: set[str] = set()
+
+    def failed(exc: OSError) -> None:
+        unreadable.append(f"{os.path.relpath(str(exc.filename or root), root)} ({type(exc).__name__})")
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=failed, followlinks=True):
+        real_dir = os.path.realpath(dirpath)
+        if real_dir in seen:
+            dirnames[:] = []
+            continue
+        seen.add(real_dir)
+        dirnames[:] = sorted(d for d in dirnames if d != ".mind-mem-keys")
         for name in sorted(filenames):
             path = os.path.join(dirpath, name)
-            if name.endswith(_TMP_SUFFIX) or os.path.islink(path) or not os.path.isfile(path) or path in listed:
+            real = os.path.realpath(path)
+            if name.endswith(_TMP_SUFFIX) or real in listed or not os.path.isfile(real):
                 continue
             try:
-                with open_bytes(path) as fh:
+                with open_bytes(real) as fh:
                     data = fh.read()
-            except OSError:
+            except OSError as exc:
+                unreadable.append(f"{os.path.relpath(path, root)} ({type(exc).__name__})")
                 continue
             if has_magic(data) or any(sealed_entry(raw) is not None for raw in data.splitlines()):
-                found.append(os.path.relpath(path, root))
-    return found
+                named = os.path.relpath(path, root)
+                found.append(named if real == os.path.abspath(path) else f"{named} (a link to {real})")
+    return found, unreadable
 
 
 def _write_staged(staged: dict[str, bytes]) -> dict[str, str]:
@@ -191,8 +222,14 @@ def _write_staged(staged: dict[str, bytes]) -> dict[str, str]:
     try:
         for path, data in sorted(staged.items()):
             tmp = path + _TMP_SUFFIX
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp)  # a stopped run's file, or a planted link: the link goes, never its target
+            mode = os.stat(path).st_mode & 0o777
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), mode)
             temps[path] = tmp
-            with open(tmp, "wb") as fh:
+            with os.fdopen(fd, "wb") as fh:
+                if hasattr(os, "fchmod"):
+                    os.fchmod(fh.fileno(), mode)  # the mode of the file it replaces, whatever the umask
                 fh.write(data)
                 fh.flush()
                 os.fsync(fh.fileno())
@@ -236,13 +273,21 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
         callers_staged = len(staged)
         line_staged, lines = _stage_line_files(em, line_files, keys)
         staged.update(line_staged)
-        unlisted = _unlisted_sealed_files(em.workspace, set(callers) | set(line_files))
+        unlisted, unreadable = _unlisted_sealed_files(em.workspace, set(callers) | set(line_files))
+        if unreadable:
+            raise RuntimeError(
+                "key rotation refused: these paths could not be checked for sealed data, which would be left under a key "
+                "that no passphrase opens: " + ", ".join(unreadable)
+            )
         if unlisted:
             raise RuntimeError(
                 "key rotation refused: these files hold sealed data that the rotation was not given, "
                 "and would be left under a key that no passphrase opens: " + ", ".join(unlisted)
             )
         try:
+            for name in os.listdir(keys_dir):  # the temp key files of a run that stopped in a key write: each holds a salt
+                if name.startswith(".salt-"):
+                    os.remove(os.path.join(keys_dir, name))
             if stale:
                 _discard_previous_salt(keys_dir, _PENDING)
             # Phase 2: stage, keep the outgoing salt, write the pending salt.
@@ -265,6 +310,8 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
                             _write_staged(_stage_caller_files(em, [path], keys))
                     replace_file(temps[path], path)
                 swapped += 1
+            for folder in sorted({os.path.dirname(path) for path in temps}):  # each swap is on the disk before the new salt
+                _fsync_dir(folder)
             # Phase 4: the check value of the new key, the new salt, then the pending and the outgoing salt go.
             if salt != em._salt:
                 with FileLock(os.path.join(keys_dir, "salt")):  # the check value and the salt under the salt's lock
@@ -278,9 +325,10 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
                     if os.path.exists(tmp):
                         os.remove(tmp)
             if swapped == 0 and created_pending:
-                _discard_previous_salt(keys_dir, _PENDING)
-                if created_previous:
-                    _discard_previous_salt(keys_dir)
+                with contextlib.suppress(OSError):  # the error that stopped the run is the one raised
+                    _discard_previous_salt(keys_dir, _PENDING)
+                    if created_previous:
+                        _discard_previous_salt(keys_dir)
                 raise
             if swapped or resumed:
                 raise RuntimeError("key rotation stopped part way: run the rotation again with the same new passphrase") from exc

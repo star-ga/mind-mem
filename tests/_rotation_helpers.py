@@ -71,6 +71,16 @@ _ROTATE = textwrap.dedent(
             return real_open(file, *args, **kwargs)
 
         builtins.open = deny
+        real_os_open = os.open
+
+        def deny_os(file, *args, **kwargs):  # the staging file is made with os.open (exclusive, no link followed)
+            if str(file).endswith(".rotate.tmp"):
+                made[0] += 1
+                if made[0] == after:
+                    raise PermissionError(13, "Permission denied (injected)", str(file))
+            return real_os_open(file, *args, **kwargs)
+
+        os.open = deny_os
     encryption._write_key_material = hooked(encryption._write_key_material)
     try:
         from mind_mem import key_rotation

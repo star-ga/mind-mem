@@ -141,19 +141,35 @@ def _record_sealed(workspace: str, sealed: list[str]) -> None:
         conn.close()
 
 
-def _corpus_files(workspace: str) -> list[tuple[str, str]]:
-    """``(absolute path, workspace-relative path)`` of each ``.md`` corpus file."""
+def _corpus_files(workspace: str, left_out: list[str] | None = None) -> list[tuple[str, str]]:
+    """``(absolute path, workspace-relative path)`` of each ``.md`` corpus file.
+
+    A link, to a folder or to a file, and a file whose real path is outside the workspace are left out and named in
+    *left_out*: sealing one would seal data that the workspace's rotation does not reach.
+    """
     root = os.path.abspath(workspace)
-    out = []
+    real_root = os.path.realpath(root)
+    out: list[tuple[str, str]] = []
+    skipped = left_out if left_out is not None else []
     for d in CORPUS_DIRS:
         dir_path = os.path.join(root, d)
+        if os.path.islink(dir_path):
+            skipped.append(d)
+            continue
         if not os.path.isdir(dir_path):
             continue
-        for base, _dirs, files in os.walk(dir_path):
+        for base, dirs, files in os.walk(dir_path):
+            skipped.extend(
+                os.path.relpath(os.path.join(base, x), root).replace(os.sep, "/") for x in dirs if os.path.islink(os.path.join(base, x))
+            )
             for fname in sorted(files):
                 if fname.endswith(".md"):
                     path = os.path.join(base, fname)
-                    out.append((path, os.path.relpath(path, root).replace(os.sep, "/")))
+                    rel = os.path.relpath(path, root).replace(os.sep, "/")
+                    if os.path.islink(path) or not os.path.realpath(path).startswith(real_root + os.sep):
+                        skipped.append(rel)
+                        continue
+                    out.append((path, rel))
     return out
 
 
@@ -178,7 +194,7 @@ def last_pass(workspace: str, em: Any) -> tuple[list[str], int]:
     return sealed, failed
 
 
-def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
+def seal_workspace(workspace: str, em: Any) -> dict[str, Any]:
     """Remove, then seal, each plain corpus file; then the last pass, the record and the scrub.
 
     The run holds the workspace's rotation lock, and the key of *em* is checked
@@ -193,7 +209,8 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
             skipped = sum(1 for path, _rel in files if sealed_index.is_sealed(path))
             _log.warning("encrypt_workspace_refused", reason=refused)
             return {"encrypted": 0, "skipped": skipped, "failed": len(files) - skipped}
-        for path, rel in _corpus_files(workspace):
+        left_out: list[str] = []
+        for path, rel in _corpus_files(workspace, left_out):
             try:
                 if sealed_index.is_sealed(path):
                     skipped += 1
@@ -207,7 +224,11 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
         sealed, late = last_pass(workspace, em)
         _record_sealed(workspace, sealed)
         scrub(workspace)
-    return {"encrypted": encrypted, "skipped": skipped, "failed": failed + late}
+    report: dict[str, Any] = {"encrypted": encrypted, "skipped": skipped, "failed": failed + late}
+    if left_out:  # named, never sealed: a link, or a file outside the workspace
+        _log.warning("encrypt_workspace_left_out", paths=sorted(left_out))
+        report["left_out"] = sorted(left_out)
+    return report
 
 
 __all__ = ["block_ids", "last_pass", "remove_derived", "scrub", "seal_workspace"]
