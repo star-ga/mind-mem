@@ -17,7 +17,9 @@ All notable changes to MIND-Mem are documented in this file.
   cannot read, it refuses with the cause `salt_missing`, names the salt file and
   what it found, says to restore it from a backup, and changes nothing. A key
   folder that is gone entirely gets the same refusal before anything is made.
-  With nothing sealed, a salt is made as before; when the salt file is present
+  The walk stops after 1,000,000 entries; past that bound the refusal also says
+  that, if nothing was ever encrypted there, the other files can be moved out of
+  the workspace, for a first start in a very large folder. With nothing sealed, a salt is made as before; when the salt file is present
   nothing is walked. The mode of a key folder that exists is no longer changed
   (a new one is made 0700), and a folder that cannot be written gives its own
   error. Every door answers the new cause as it answers the others.

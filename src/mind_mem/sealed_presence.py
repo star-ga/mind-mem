@@ -99,7 +99,8 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
             if seen > limit:
                 raise SaltMissing(
                     f"the salt file in {keys_dir!r} is missing and the workspace has more than {limit} entries, "
-                    "too many to prove that nothing in it is sealed: restore the salt file from a backup"
+                    "too many to prove that nothing in it is sealed: restore the salt file from a backup or, if nothing "
+                    "was ever encrypted here, move the other files out of the workspace"
                 )
             try:
                 if entry.is_dir(follow_symlinks=False):

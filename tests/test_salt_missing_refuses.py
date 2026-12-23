@@ -201,8 +201,9 @@ def test_the_walk_is_bounded_and_refuses_past_its_bound(tmp_path, monkeypatch: p
     for i in range(30):
         (ws / "decisions" / f"F{i}.md").write_text("plain", encoding="utf-8")
     assert sealed_presence.find_sealed(str(ws), str(ws / ".mind-mem-keys"), limit=1000) is None
-    with pytest.raises(SaltMissing, match="too many to prove"):
+    with pytest.raises(SaltMissing, match="too many to prove") as refused:
         sealed_presence.find_sealed(str(ws), str(ws / ".mind-mem-keys"), limit=10)
+    assert "or, if nothing was ever encrypted here, move the other files out of the workspace" in str(refused.value)
 
 
 def test_the_walk_does_not_follow_a_link_out_of_the_workspace(tmp_path) -> None:
