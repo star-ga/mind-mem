@@ -40,7 +40,8 @@ _SEAM_FILES = ("storage/corpus_files.py", "storage/__init__.py")
 #: ``file_share.py`` is one: it opens the path of its caller and waits for a replace of it.
 #: ``sealed_index.py`` is one: it sniffs the header of the path of its caller, or reads it with its caller's reader.
 #: ``sealed_text.py`` is one: it reads the path of its caller with the key of that path's store.
-PASS_FILES = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py", "sealed_text.py")
+#: ``sealed_root.py`` is one: it opens the path of its caller to learn which key folder above it holds its key.
+PASS_FILES = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py", "sealed_text.py", "sealed_root.py")
 _PIN: dict[str, Any] = {"watch": set(), "index": "", "opens": [], "built": [], "readers": [], "kdf": 0, "stores": [], "events": []}
 
 
