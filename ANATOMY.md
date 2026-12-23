@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2232 | **Est. tokens:** ~6,036,049
-**Generated:** 2026-12-23 04:29 UTC
+**Files:** 2232 | **Est. tokens:** ~6,036,992
+**Generated:** 2026-12-23 04:37 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 322 | ~1,253,082 |
+| `src/mind_mem/` | 322 | ~1,253,347 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1155 | ~2,967,940 |
+| `tests/` | 1155 | ~2,968,618 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1162,7 +1162,7 @@
 - `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
-- `search_exits.py` (~1907 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `search_exits.py` (~2172 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `self_update.py` (~5247 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `semantic_capability.py` (~219 tok, medium) — Explicit capability boundary for semantic answer verification.
 - `served_ledger.py` (~13343 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2331,7 +2331,7 @@
 - `test_sdk_release_versioning.py` (~1752 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_response_contract.py` (~1235 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_route_conformance.py` (~1778 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_search_exit_rows.py` (~3570 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_search_exit_rows.py` (~4248 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_search_exits_serve_current_blocks.py` (~658 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_live_request_parity.py` (~5192 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_route_scope_parity.py` (~2288 tok, huge) — # Copyright 2026 STARGA, Inc.
