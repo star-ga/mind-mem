@@ -15,7 +15,9 @@ All notable changes to MIND-Mem are documented in this file.
   vocabulary check by the config of the workspace. `mind-mem-init` warns, because
   it can be the command that makes the file. Code that reads a switch gets the
   warning `v4_config_unreadable` for a missing file too. An empty variable is the
-  same as no variable (`tests/test_config_variable.py`).
+  same as no variable (`tests/test_config_variable.py`). Upgrade note: when a later
+  step writes the file that the variable names, 5.0.4 started with the defaults and
+  this version stops with an error; make the file first, or unset the variable.
 
 ## [5.0.4] - 2026-12-23
 
