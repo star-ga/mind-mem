@@ -207,14 +207,15 @@ def refusal_line(exc: BaseException, workspace: str) -> str:
 
 
 @contextlib.contextmanager
-def cli_door(*roots: str | None) -> Iterator[Reader | None]:
+def cli_door(*roots: str | None, any_config: bool = False) -> Iterator[Reader | None]:
     """The door of a CLI entry, a wrapper: start the store of EACH root, run the body, and answer a refusal from any depth.
 
     *roots* are the folders that the entry serves, in order: each argument that names a folder, then the
     program's one environment-or-current-folder resolver when the entry uses it (``mm``: only for a verb that names
     no folder, so a named workspace never starts the current folder). A refusal, at the door or late
     in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. Gives the reader of the
-    first root when that root is a workspace itself, else None::
+    first root when that root is a workspace itself, else None. A ``MIND_MEM_CONFIG`` that names no usable config refuses
+    first, the same way; *any_config* is for an entry that works without it (:mod:`mind_mem.v4.config_variable`)::
 
         with cli_door(args.workspace) as read:
             ...
@@ -222,6 +223,10 @@ def cli_door(*roots: str | None) -> Iterator[Reader | None]:
     import os
     import sys
 
+    from ..v4.config_variable import exit_unless_usable
+
+    if not any_config:
+        exit_unless_usable()
     first: Reader | None = None
     try:
         started: set[str] = set()

@@ -236,7 +236,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
     ws = os.path.abspath(parser.parse_args(argv).workspace)
+    from .v4.config_variable import exit_unless_usable
 
+    exit_unless_usable()
     version = get_workspace_version(ws)
     print(f"Workspace: {ws}")
     print(f"Current version: {version}")

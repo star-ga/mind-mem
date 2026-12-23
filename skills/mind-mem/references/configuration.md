@@ -72,7 +72,7 @@ a scan in `propose` mode reports `Mode: detect_only`.
 | Variable | Used for |
 | --- | --- |
 | `MIND_MEM_WORKSPACE` | Workspace directory for `mm` and the MCP server. Defaults to the current directory. |
-| `MIND_MEM_CONFIG` | Explicit path to the `mind-mem.json` used for `v4` feature switches. |
+| `MIND_MEM_CONFIG` | Explicit path to the `mind-mem.json` used for `v4` feature switches. When it names no usable file, commands and servers refuse to start and `mm doctor` reports the failed check `config_variable`. An empty value is the same as no variable. |
 | `MIND_MEM_SCOPE` | `admin` grants approval rights to `mm review` and admin MCP tools. Defaults to `user`. Set it only when the operator intends it. |
 | `MIND_MEM_BACKEND`, `MIND_MEM_DSN` | Default backend and Postgres DSN for `mind-mem-init`. |
 | `MIND_MEM_ENCRYPTION_PASSPHRASE` | Required by the `encrypted` block-store backend. |

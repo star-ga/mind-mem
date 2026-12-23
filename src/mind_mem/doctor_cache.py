@@ -180,6 +180,7 @@ def failed_checks(report: dict[str, Any], *, rebuild_failed: bool = False) -> li
     nothing else says that its field is no longer enforced.
     """
     checks = {
+        "config_variable": "config_variable" in report,
         "rebuild_cache": rebuild_failed,
         "in_sync": not report.get("in_sync", False),
         "fts_index_empty": report.get("fts_index_empty", False),

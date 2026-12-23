@@ -556,13 +556,13 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = _build_arg_parser()
-    args = parser.parse_args(argv)
-
-    ws = args.workspace
+    ws = (args := parser.parse_args(argv)).workspace
     from .storage.corpus_files import cli_door
+    from .v4.config_variable import warn_unless_usable
 
+    warn_unless_usable()  # init can be the command that makes the file
     exists = os.path.isfile(os.path.join(ws, "mind-mem.json"))  # an existing workspace: its store starts first
-    with cli_door(os.path.abspath(ws) if exists else None):
+    with cli_door(os.path.abspath(ws) if exists else None, any_config=True):
         print(f"mind-mem init: {os.path.abspath(ws)} (backend={args.backend})")
         print()
 

@@ -44,6 +44,7 @@ from typing import Any, Callable, Iterator, Optional, Sequence, Tuple
 
 from mind_mem import audit_context as _audit_ctx
 from mind_mem.observability import get_logger
+from mind_mem.v4.config_variable import require_usable
 
 _log = get_logger("grpc_server")
 
@@ -379,6 +380,7 @@ def serve(port: int = 50051) -> None:
     There is no ``mm`` subcommand that calls this; see the module
     docstring for how to launch it.
     """
+    require_usable()  # MIND_MEM_CONFIG: a server does not start with every switch off
     servicer = _build_servicer()
     # Actual .serve-and-block happens in the operator's
     # grpc_generated adapter; we surface the servicer as the mount
@@ -393,10 +395,8 @@ def serve(port: int = 50051) -> None:
     import grpc  # type: ignore
 
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
-    # Real gRPC needs generated servicer classes. Since those are
-    # operator-provided, a missing package is logged (not swallowed) and
-    # the server still starts, so an operator running their own registration
-    # against this process is unaffected.
+    # Real gRPC needs generated servicer classes, which the operator provides: a missing
+    # package is logged and the server still starts, for an operator's own registration.
     _register_generated_services(server, servicer)
     # Bind loopback by default, NOT [::] (all interfaces). This gRPC surface
     # has no TLS and no auth interceptor and drives governance mutations

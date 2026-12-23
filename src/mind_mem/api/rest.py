@@ -40,6 +40,7 @@ from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.schema_version import CURRENT_SCHEMA_VERSION
 from mind_mem.storage.refusal import REFUSAL_CODE, StoreRefused
+from mind_mem.v4.config_variable import require_usable
 
 # ---------------------------------------------------------------------------
 # Agent-ID context variable (set by auth dependencies, read by audit chain)
@@ -957,12 +958,11 @@ def create_app(
         Absolute path to the mind-mem workspace.  When *None* the
         ``MIND_MEM_WORKSPACE`` environment variable (or cwd) is used.
 
-    A directly constructed application is fail-closed when no authentication
-    is configured. The private capability is supplied only by :func:`run`
-    after it validates an explicitly requested loopback-only deployment.
+    An application built directly is fail-closed when no authentication is configured. Only :func:`run`
+    supplies the private capability, after it validates an explicitly requested loopback-only deployment.
     """
+    require_usable()  # MIND_MEM_CONFIG: a server does not start with every switch off
     resolved_ws = _active_workspace(workspace)
-
     # Persist into env so tool functions see it even if called without context
     _set_workspace_env(resolved_ws)
 

@@ -101,6 +101,7 @@ from .protection import AUTH_HEADER
 from .storage.corpus_files import is_refusal
 from .storage.refusal import refusal_body
 from .token_expiry import active_token_values
+from .v4.config_variable import require_usable
 
 
 def _corpus_encoding_response(exc: Any, workspace: str, **extra: Any) -> tuple[int, dict[str, Any]]:
@@ -2441,19 +2442,18 @@ def serve_http(
             :func:`mind_mem.v4.tls_floor.server_context`, so its context
             carries the TLS 1.3 floor *before* the socket is wrapped and
             a TLS 1.2 peer cannot complete a handshake (roadmap v4.0.0
-            Group D). Omitting them leaves the plain-HTTP transport
-            exactly as it was — nothing here is imported or read.
+            Group D). Without them the transport is plain HTTP.
         tls_client_ca: require client certificates signed by this CA
             (mutual TLS). Requires ``tls_certfile``.
 
     Raises:
         ValueError: workspace missing, auth not configured, or a
-            half-configured TLS listener (a key with no certificate, or a
-            client CA with no listener certificate).
+            half-configured TLS listener (a key or a client CA alone).
         mind_mem.v4.tls_floor.TlsFloorUnavailable: TLS was asked for on
             an interpreter that cannot enforce the floor. The socket is
             never wrapped, so no floorless listener starts.
     """
+    require_usable()  # MIND_MEM_CONFIG: a server does not start with every switch off
     if not workspace:
         raise ValueError("workspace must be a non-empty path")
     if tls_keyfile and not tls_certfile:

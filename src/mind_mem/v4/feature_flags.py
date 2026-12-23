@@ -197,11 +197,9 @@ def _config_path() -> Path:
 def _read_v4_block(*, quiet: bool = False) -> tuple[dict, str]:
     """Return ``(v4 block, error)`` for the active config.
 
-    ``error`` is ``""`` when the config was read successfully (including
-    the ordinary case of no config file at all) and a short description
-    when it exists but could not be read or parsed. Callers need the
-    difference: an unparseable config turns *every* v4 surface off at
-    once, like every flag being unset.
+    ``error`` is ``""`` when the config was read (or there is none) and a short
+    description when it could not be read or parsed. Callers need the difference:
+    such a config turns *every* v4 surface off, like every flag being unset.
 
     ``quiet=True`` is for a PROBE — a caller asking "is this surface on?"
     whose answer, when it is *no*, must leave no trace. The loud path logs
@@ -215,12 +213,14 @@ def _read_v4_block(*, quiet: bool = False) -> tuple[dict, str]:
     """
     global _last_config_warning
     p = _config_path()
-    if not p.is_file():
-        if not quiet:
-            _last_config_warning = None
+    named = bool(os.environ.get("MIND_MEM_CONFIG"))  # an explicit order: a file that is not there is an error, not "no config"
+    if not named and not p.is_file():
+        _last_config_warning = _last_config_warning if quiet else None
         return {}, ""
     try:
         data = json.loads(read_text(p))
+        if named and not isinstance(data, dict):
+            raise ValueError("holds no JSON object")
     except (OSError, ValueError) as exc:
         error = f"{p.name}: {public_cause(exc)}"  # published; the log line below names the path
         if not quiet and _last_config_warning != (str(p), str(exc)):

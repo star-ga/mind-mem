@@ -3163,6 +3163,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import sqlite3 as _sqlite3
 
     from .doctor_cache import failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
+    from .doctor_config import config_variable_check, exit_status, vocabulary_is_on
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": []}
@@ -3297,18 +3298,11 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # re-loads the SAME declarations in strict mode and reports what ingest is
     # silently dropping, plus which fields are actually being enforced.
     #
-    # Probed once, quietly, with `is_enabled_quiet` — the AMBIENT resolver, and
-    # deliberately not the workspace-first one. `load_vocabularies` gates itself
-    # on `require_enabled`, which reads the ambient config, so a probe that
-    # resolved the flag any other way could answer "on" for a surface the callee
-    # then refuses: workspace-first here raised FeatureDisabledError straight out
-    # of `mm doctor` the moment MIND_MEM_CONFIG named a different file. A probe
-    # must ask the same question its callee will. With the flag off doctor
-    # reports nothing about vocabularies: the key is simply absent, exactly as
-    # before the surface existed.
-    from .v4.feature_flags import is_enabled_quiet as _v4_quiet
-
-    if _v4_quiet("vocabulary"):
+    # Probed once, quietly, by the active config; by that of the workspace when
+    # MIND_MEM_CONFIG names no usable one, which is a failed check of its own.
+    # With the flag off doctor reports nothing about vocabularies: the key is absent.
+    report.update(config_variable_check())
+    if vocabulary_is_on(ws, report):
         from .v4.vocabulary import WORKSPACE_FILE, VocabularyConfigError, load_vocabularies
 
         try:
@@ -3353,13 +3347,12 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         except Exception as exc:
             report["actions"].append({"migrate_recall_log": {"error": str(exc)}})
 
-    # The rebuild completed and every later check passes, or the exit status is 1. ``--migrate-recall-log`` alone repairs
-    # another table, so it exits 0 as before.
+    # The rebuild completed and every later check passes, or the exit status is 1.
     failed = failed_checks(report, rebuild_failed=rebuild_failed)
     if failed:
         report["failed_checks"] = failed
     print(json.dumps(report, indent=2, default=str))
-    return 1 if failed and (args.rebuild_cache or not args.migrate_recall_log) else 0
+    return exit_status(failed, rebuild=args.rebuild_cache, migrate=args.migrate_recall_log)
 
 
 def _cmd_token_rotate(args: argparse.Namespace) -> int:
@@ -5947,6 +5940,8 @@ _NO_STORE_VERBS: Final = frozenset(
     {"uninstall-all", "install-model", "detect", "self-update"}
     | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
+#: Verbs that run with a MIND_MEM_CONFIG that names no usable config: the doctor reports it, the others read no switch.
+_ANY_CONFIG_VERBS: Final = (_NO_STORE_VERBS - {"serve", "http-serve"}) | {"doctor"}
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -5954,7 +5949,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
     named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
-    with cli_door(*([] if args.cmd in _NO_STORE_VERBS else named or [_workspace()])):  # a failed start refuses first
+    roots = [] if args.cmd in _NO_STORE_VERBS else named or [_workspace()]
+    with cli_door(*roots, any_config=args.cmd in _ANY_CONFIG_VERBS):  # a failed start refuses first
         _run_auto_update_hook(args)
         return int(args.func(args))
 

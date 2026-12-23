@@ -276,6 +276,8 @@ def main() -> None:
     import os
     import warnings
 
+    from mind_mem.v4.config_variable import exit_unless_usable
+
     parser = argparse.ArgumentParser(description="Mind-Mem MCP Server")
     parser.add_argument("--transport", choices=list(TRANSPORTS), default="stdio", help="Transport protocol (default: stdio)")
     parser.add_argument("--host", default="127.0.0.1", help="HTTP bind host (default: 127.0.0.1; only used with --transport http)")
@@ -307,6 +309,7 @@ def main() -> None:
         help="File watch polling interval in seconds (default: 5.0)",
     )
     args = parser.parse_args()
+    exit_unless_usable()  # MIND_MEM_CONFIG names no usable config: every switch would be off for as long as the server runs
 
     if args.token is not None:
         parser.error(

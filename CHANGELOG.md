@@ -2,6 +2,21 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- A `MIND_MEM_CONFIG` that names a missing file, a folder, a file that cannot be
+  read or one that holds no JSON object no longer turns every `v4` switch off in
+  silence, redaction and the tenant key included. The MCP server, the REST
+  application, the HTTP transport, the gRPC server and the commands of the package
+  refuse to start and name the variable, the path and the cause. `mm doctor` runs,
+  reports the failed check `config_variable` with exit status 1, and does its
+  vocabulary check by the config of the workspace. `mind-mem-init` warns, because
+  it can be the command that makes the file. Code that reads a switch gets the
+  warning `v4_config_unreadable` for a missing file too. An empty variable is the
+  same as no variable (`tests/test_config_variable.py`).
+
 ## [5.0.4] - 2026-12-23
 
 ### Security

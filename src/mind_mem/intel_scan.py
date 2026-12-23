@@ -1383,15 +1383,15 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 def main():
     import argparse
 
+    from .v4.config_variable import exit_unless_usable
+
     parser = argparse.ArgumentParser(description="Mind Mem Intelligence Scanner v2.0")
     parser.add_argument("workspace", nargs="?", default=".")
     parser.add_argument("--snapshot-only", action="store_true")
     parser.add_argument("--briefing", action="store_true")
     args = parser.parse_args()
-
-    ws = args.workspace
-    report = IntelReport()
-
+    exit_unless_usable()
+    ws, report = args.workspace, IntelReport()
     report.lines.append("Mind Mem Intelligence Scan Report v2.0")
     report.lines.append(f"Date: {datetime.now(timezone.utc).isoformat()}")
     report.lines.append(f"Workspace: {ws}")
