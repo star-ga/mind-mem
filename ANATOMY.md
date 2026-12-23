@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2228 | **Est. tokens:** ~6,027,627
-**Generated:** 2026-12-22 23:56 UTC
+**Files:** 2228 | **Est. tokens:** ~6,027,973
+**Generated:** 2026-12-23 00:07 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 321 | ~1,251,071 |
+| `src/mind_mem/` | 321 | ~1,251,146 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1152 | ~2,961,529 |
+| `tests/` | 1152 | ~2,961,800 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -938,7 +938,7 @@
 - `entity_prefetch.py` (~3151 tok, huge) — Entity-graph prefetch for recall (v3.3.0 Tier 3 #8).
 - `enums.py` (~3698 tok, huge) — Centralised enum definitions for mind-mem.
 - `erase_door.py` (~4891 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `erase_log.py` (~488 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `erase_log.py` (~563 tok, large) — # Copyright 2026 STARGA, Inc.
 - `error_codes.py` (~1918 tok, huge) — mind-mem Error Codes — structured error classification.
 - `event_fanout.py` (~4866 tok, huge) — Governance event fan-out (v4.0 prep).
 - `evidence_bundle.py` (~2205 tok, huge) — Structured evidence bundle for answerer co-design (v3.3.0 Tier 3 #7).
@@ -1635,7 +1635,7 @@
 - `test_dedup_vector.py` (~1087 tok, large) — Tests for vector-enhanced cosine dedup (Layer 2b)."""
 - `test_delete_door_replies_whole.py` (~2857 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_delete_failure_reply.py` (~1969 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_delete_log_texts.py` (~1347 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_delete_log_texts.py` (~1618 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_delete_receipt_fields.py` (~710 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_delete_scope_steps.py` (~1950 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_dependency_audit_closure.py` (~1464 tok, large) — # Copyright 2026 STARGA, Inc.
