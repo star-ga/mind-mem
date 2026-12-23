@@ -12,7 +12,7 @@
 ## Current source status — v5.0.4
 
 The current source version is 5.0.4. The published versions are listed on
-[PyPI](https://pypi.org/project/mind-mem/#history). The [5.0.4 changelog](../CHANGELOG.md#504---2026-12-22)
+[PyPI](https://pypi.org/project/mind-mem/#history). The [5.0.4 changelog](../CHANGELOG.md#504---2026-12-23)
 records its changes; they are not included in the archives of
 **[v5.0.3](https://pypi.org/project/mind-mem/5.0.3/)**. The published `mind-mem-4b`
 checkpoint remains **v4.1.1**, with a reported **133/133** result (111 main and

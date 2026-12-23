@@ -2,7 +2,7 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
-## [5.0.4] - 2026-12-22
+## [5.0.4] - 2026-12-23
 
 ### Security
 
