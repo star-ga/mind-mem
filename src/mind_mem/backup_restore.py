@@ -21,10 +21,12 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import tarfile
 from datetime import datetime
 
-from .block_parser import parse_blocks
+from .backup_keys import ArchiveRefused, KeyRecorder, plan_restore, unopened, what_it_holds
+from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive, is_safe_tar_member
 from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
 from .observability import get_logger, metrics
@@ -37,27 +39,6 @@ _log = get_logger("backup_restore")
 # BACKUP_DIRS imported from corpus_registry
 
 BACKUP_FILES = ["mind-mem.json", "mind-mem-acl.json"]
-
-#: Where the append-only ledgers ride in the archive.
-#:
-#: Not their live path, and that is the whole point. ``BACKUP_DIRS``
-#: includes ``memory/``, so before 5.0.2 an archive held
-#: ``memory/hash_chain_v2.db`` under its real name and ``restore --force``
-#: wrote it straight back over the live chain: measured evidence −1,
-#: hash_chain −1, and a block written after the backup gone with no record
-#: it had existed.
-#:
-#: Excluding the ledgers outright would have closed the rewind by throwing
-#: away a real capability — a backup is how an audit chain survives a lost
-#: machine. Relocating closes it instead: the live path is *absent from the
-#: archive*, so no restore can write it however hard it tries, while the
-#: bytes are still there for an operator to take out by hand::
-#:
-#:     tar -xzf backup.tar.gz ledger-archive/
-#:
-#: :func:`restore_workspace` never extracts this prefix; it names it in the
-#: result so the operator knows the chain is in the archive and where.
-LEDGER_ARCHIVE_PREFIX = "ledger-archive"
 
 #: Verb the recorded restore writes. Classified by
 #: ``governance_gate._ACTION_MAP`` onto the EXISTING ``ROLLBACK`` evidence
@@ -95,9 +76,10 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False) 
 
     Raises:
         FileNotFoundError: *workspace* is not a directory.
-        ValueError: nothing matched and ``allow_empty`` is False. The
-            partial archive is removed so it cannot be mistaken for a
-            real backup.
+        ValueError: nothing matched and ``allow_empty`` is False, or a passphrase rotation ran meanwhile.
+            The partial archive is removed so it cannot be mistaken for a real backup.
+
+    A backup that holds a sealed file holds the key folder too, and a manifest that says so (see :mod:`mind_mem.backup_keys`).
     """
     start_reader(workspace)  # the archive reads every corpus file: a failed encrypted start refuses first
     ws = os.path.abspath(workspace)
@@ -113,11 +95,17 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False) 
     #: and letting a ledger satisfy the non-empty guard would turn the
     #: mistyped-path check into a no-op.
     ledgers = iter_ledger_paths(ws)
+    keys = KeyRecorder(ws)
+
+    def member(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
+        kept = _exclude_ledger_targets(info, ws)
+        return kept and keys.saw(kept)
+
     with tarfile.open(output, "w:gz") as tar:
         for d in BACKUP_DIRS:
             path = os.path.join(ws, d)
             if os.path.isdir(path):
-                tar.add(path, arcname=d, filter=lambda info: _exclude_ledger_targets(info, ws))
+                tar.add(path, arcname=d, filter=member)
                 archived.append(d)
 
         for f in BACKUP_FILES:
@@ -128,7 +116,17 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False) 
 
         for rel in ledgers:
             tar.add(os.path.join(ws, rel), arcname=f"{LEDGER_ARCHIVE_PREFIX}/{rel}")
+        try:
+            keys.finish(tar)
+        except ValueError:
+            tar.close()
+            os.unlink(output)
+            raise
 
+    if keys.sealed:
+        os.chmod(output, 0o600)  # it holds key material, as the 0700 key folder does
+        if closed := unopened(output):
+            _log.error("backup_holds_files_that_do_not_open", count=len(closed), first=closed[:5])
     if not archived and not allow_empty:
         _log.error("backup_empty", workspace=ws, output=output)
         try:
@@ -197,78 +195,6 @@ def export_jsonl(workspace: str, output: str) -> int:
     return count
 
 
-def _is_safe_tar_member(member: tarfile.TarInfo, ws: str) -> bool:
-    """Validate a tar member is safe to extract into workspace.
-
-    Rejects: absolute paths, traversal via .., symlinks, hardlinks,
-    device files, and any path that resolves outside the workspace.
-    """
-    # Reject absolute paths
-    if os.path.isabs(member.name) or member.name.startswith("/"):
-        return False
-    # Reject .. components
-    if ".." in member.name.split(os.sep) or ".." in member.name.split("/"):
-        return False
-    # Reject symlinks and hardlinks (can point outside workspace)
-    if member.issym() or member.islnk():
-        return False
-    # Reject device files
-    if member.isdev():
-        return False
-    # Final check: resolved path must be inside workspace
-    dest = os.path.realpath(os.path.join(ws, member.name))
-    ws_real = os.path.realpath(ws)
-    try:
-        if os.path.commonpath([ws_real, dest]) != ws_real:
-            return False
-    except ValueError:
-        # Different drives on Windows
-        return False
-    return True
-
-
-#: Members this restore parses to name the blocks it is putting back.
-#: Bounded so a crafted archive cannot make the pre-scan read an arbitrary
-#: amount into memory before a single byte has been written.
-_MAX_PRESCAN_MEMBER_BYTES = 8 * 1024 * 1024
-
-
-def _block_ids_in_archive(tar: tarfile.TarFile, ws: str) -> list[str]:
-    """Block ids the archive will reinstate, read from the archive itself.
-
-    Read *before* extraction, because the scope has to be open before the
-    workspace changes and afterwards the archive's version and the live
-    version are the same thing.
-    """
-    ids: list[str] = []
-    seen: set[str] = set()
-    for member in tar.getmembers():
-        if not member.isfile() or not member.name.endswith(".md"):
-            continue
-        if member.name.startswith(LEDGER_ARCHIVE_PREFIX + "/") or is_ledger_path(member.name):
-            continue
-        if not _is_safe_tar_member(member, ws) or member.size > _MAX_PRESCAN_MEMBER_BYTES:
-            continue
-        handle = tar.extractfile(member)
-        if handle is None:
-            continue
-        with handle:
-            try:
-                text = handle.read().decode("utf-8")
-            except (UnicodeDecodeError, OSError):
-                continue
-        try:
-            blocks = parse_blocks(text)
-        except (ValueError, TypeError):
-            continue
-        for block in blocks:
-            bid = str(block.get("_id", "") or "")
-            if bid and bid not in seen:
-                seen.add(bid)
-                ids.append(bid)
-    return ids
-
-
 #: See ``apply_engine._MAX_IDS_IN_RECORD`` — same reasoning, same cap.
 _MAX_IDS_IN_RECORD = 500
 
@@ -327,8 +253,13 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
         their destination was a ledger; ``ledger_archive`` counts the
         relocated copies left in the archive for the operator.
 
+    **It never closes a sealed file.** Each sealed file of the archive is opened in memory first (see
+    :mod:`mind_mem.backup_keys`). ``moved_aside`` names the folder that holds the present files when the archive has other
+    keys; ``left_in_archive`` names the members that do not open, which are never written.
+
     Raises:
         GovernanceBypassError: the gate refused; nothing was extracted.
+        ArchiveRefused: sealed files would not open after the restore; nothing was written.
     """
     from .apply_engine import _live_config_kept
     from .governance_gate import get_gate
@@ -345,8 +276,9 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
     with open(backup_path, "rb") as fh:
         archive_digest = hashlib.sha256(fh.read()).hexdigest()
 
+    plan = plan_restore(ws, backup_path, force)  # before the first write: each sealed file of the archive opens, or this refuses
     with tarfile.open(backup_path, "r:gz") as prescan:
-        reinstated = _block_ids_in_archive(prescan, ws)
+        reinstated = block_ids_in_archive(prescan, ws)
 
     # A ``force`` restore overwrites the live corpus with the archive's
     # version, so anything live and absent from the archive dies here. Only
@@ -393,7 +325,11 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
         # protect, so the archive's config lands there as it always did.
         _live_config_kept(ws, fill_missing=True),
     ):
-        for member in tar.getmembers():
+        members = tar.getmembers()
+        plan.put_keys({m.name for m in members if m.isfile() and not plan.skips(m.name)} if force else set())
+        for member in members:
+            if plan.skips(member.name):
+                continue
             # The ledgers ride under a prefix no restore extracts: they are
             # in the archive for the operator, not for this loop.
             if member.name == LEDGER_ARCHIVE_PREFIX or member.name.startswith(LEDGER_ARCHIVE_PREFIX + "/"):
@@ -406,7 +342,7 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
                 refused_ledgers += 1
                 continue
             # Security: validate every member before extraction
-            if not _is_safe_tar_member(member, ws):
+            if not is_safe_tar_member(member, ws):
                 _log.warning("tar_member_blocked", member=member.name, reason="path traversal or unsafe member type")
                 metrics.inc("restore_workspace_blocked_members")
                 blocked += 1
@@ -443,6 +379,8 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
         "refused_ledgers": refused_ledgers,
         "ledger_archive": ledger_archive,
         "admission": admission,
+        "moved_aside": plan.aside,
+        "left_in_archive": plan.left,
     }
     _log.info(
         "restore_complete",
@@ -453,6 +391,8 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
         refused_ledgers=refused_ledgers,
         ledger_archive=ledger_archive,
         admission=admission,
+        moved_aside=plan.aside,
+        left_in_archive=len(plan.left),
     )
     return result
 
@@ -503,6 +443,8 @@ def main() -> None:
             with tarfile.open(path, "r:gz") as tar:
                 members = len(tar.getnames())
             print(f"Backup created: {path} ({os.path.getsize(path)} bytes, {members} entr{'y' if members == 1 else 'ies'})")
+            for line in what_it_holds(path):
+                print(line, file=sys.stderr if line.startswith("WARNING") else sys.stdout)
 
         elif args.command == "export":
             ws = os.path.abspath(args.workspace)
@@ -512,7 +454,11 @@ def main() -> None:
 
         elif args.command == "restore":
             ws = os.path.abspath(args.workspace)
-            result = restore_workspace(ws, args.input, args.force)
+            try:
+                result = restore_workspace(ws, args.input, args.force)
+            except ArchiveRefused as exc:
+                print(f"Restore refused, nothing was written: {exc}", file=sys.stderr)
+                raise SystemExit(1) from exc
             print(f"Restored: {result['restored']} file(s)")
             if result["skipped"]:
                 print(f"Skipped: {result['skipped']} (existing files)")
@@ -520,6 +466,12 @@ def main() -> None:
                 print("Conflicts (use --force to overwrite):")
                 for c in result["conflicts"][:10]:
                     print(f"  {c}")
+            if result["moved_aside"]:
+                print(f"The archive has other keys: the files that were here are in {result['moved_aside']}")
+            if result["left_in_archive"]:
+                print(f"WARNING: {len(result['left_in_archive'])} sealed file(s) do not open and stay in the archive:", file=sys.stderr)
+                for name in result["left_in_archive"]:
+                    print(f"  {name}", file=sys.stderr)
 
         elif not run_command(args):
             parser.print_help()
