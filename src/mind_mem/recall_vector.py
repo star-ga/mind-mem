@@ -44,6 +44,7 @@ import os
 import struct
 import sys
 import threading
+from collections.abc import Callable
 from datetime import date
 from typing import Any, cast
 
@@ -60,11 +61,11 @@ from .recall import (
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
+from .vector_remote_rows import _pinecone_row, _qdrant_row, remote_bound
 from .vector_row_source import (
     DUPLICATE_KEY,
     all_withheld,
-    bind_first,
-    bind_rows,
+    bind_boosted,
     nearest_bound,
     no_digest_reply,
     unique_blocks,
@@ -73,6 +74,14 @@ from .vector_row_source import (
 )
 
 _log = get_logger("recall_vector")
+
+
+def _status_boost(status: Any) -> float:
+    """The score factor of a current block's status: 1.2 active, 1.1 an open task; a list or other shape is 1.0."""
+    if status == "active":
+        return 1.2
+    return 1.1 if status in (TaskStatus.TODO, TaskStatus.DOING) else 1.0
+
 
 # Default hard bound (seconds) on a single embedding HTTP round-trip. Recall
 # must degrade to BM25 on a cold/slow/unreachable embedder rather than block
@@ -1496,9 +1505,9 @@ class VectorBackend(RecallBackend):
                 results = self._search_sqlite_vec(workspace, query, limit, active_only)
             elif self.provider in ("local", "llama_cpp"):
                 results = self._search_local(workspace, query, limit, active_only, scoring_instant=scoring_instant)
-            elif self.provider in ("qdrant", "pinecone"):  # a remote row is bound to its file below the door
+            elif self.provider in ("qdrant", "pinecone"):  # a remote row is bound to its file below the door; no status filter is sent
                 remote = self._search_qdrant if self.provider == "qdrant" else self._search_pinecone
-                results = bind_rows(workspace, remote(workspace, query, limit, active_only), self.provider, active_only=active_only)
+                results = remote_bound(workspace, remote(workspace, query), limit, self.provider, active_only=active_only)
             elif self.provider == "postgres":
                 results = self._search_postgres(workspace, query, limit, active_only)
             else:
@@ -1620,17 +1629,11 @@ class VectorBackend(RecallBackend):
                 recency = date_score({"Date": date_str}, now=_scoring_moment)
                 score *= 0.7 + 0.3 * recency
 
-            # Status boost
-            status = block.get("status", "")
-            if status == "active":
-                score *= 1.2
-            elif status in {TaskStatus.TODO, TaskStatus.DOING}:
-                score *= 1.1
-
+            status = block.get("status", "")  # the status boost comes from the current block, once bound
             result_item = {
                 "_id": block.get("_id", "?"),
                 "type": block.get("type", "unknown"),
-                "score": round(score, 4),
+                "score": score,
                 "excerpt": block.get("excerpt", ""),
                 "file": block.get("file", "?"),
                 "line": block.get("line", 0),
@@ -1645,26 +1648,22 @@ class VectorBackend(RecallBackend):
                 result_item["Date"] = block.get("Date") or block.get("date")
             results.append(result_item)
 
-        # Sort by score descending; each row is bound to the file it names before the cut.
+        # Sort with no status boost; each row is bound to the file it names, then boosted by its current block.
         results.sort(key=lambda r: r["score"], reverse=True)
-        results = bind_first(workspace, results, limit, "local", active_only=active_only)
-        return results[:limit]
+        return bind_boosted(workspace, results, limit, "local", _status_boost, 1.2, active_only=active_only)
 
-    def _search_qdrant(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
-        """Search Qdrant vector database.
+    def _search_qdrant(self, workspace: str, query: str) -> Callable[[int], list[dict]]:
+        """The fetch of the first *k* Qdrant rows for *query*, nearest first, with no status filter.
 
         Args:
             workspace: Workspace path
             query: Search query
-            limit: Max results
-            active_only: Filter to active blocks only
 
         Returns:
-            Ranked list of results
+            A function of *k* that returns the ranked rows
         """
         try:
             from qdrant_client import QdrantClient
-            from qdrant_client.models import FieldCondition, Filter, MatchValue
         except ImportError as e:
             raise ImportError("qdrant-client not installed") from e
 
@@ -1676,42 +1675,14 @@ class VectorBackend(RecallBackend):
         # Generate query embedding
         query_emb = self.embed([query])[0]
 
-        # Build filter
-        query_filter = None
-        if active_only:
-            query_filter = Filter(must=[FieldCondition(key="status", match=MatchValue(value="active"))])
+        def fetch(k: int) -> list[dict]:
+            # No status filter: the current block decides active_only once a row is bound
+            return [_qdrant_row(hit) for hit in client.search(collection_name=collection, query_vector=query_emb, limit=k)]
 
-        # Search
-        search_results = client.search(
-            collection_name=collection,
-            query_vector=query_emb,
-            limit=limit,
-            query_filter=query_filter,
-        )
+        return fetch
 
-        # Convert to standard format
-        results = []
-        for hit in search_results:
-            payload = hit.payload
-            results.append(
-                {
-                    "_id": payload.get("_id", "?"),
-                    "type": payload.get("type", "unknown"),
-                    "score": round(hit.score, 4),
-                    "excerpt": payload.get("excerpt", ""),
-                    "file": payload.get("file", "?"),
-                    "line": payload.get("line", 0),
-                    "status": payload.get("status", ""),
-                    "_source_file": payload.get("_source_file") or payload.get("file"),
-                    "_source_digest": payload.get("source_digest"),
-                    "_remote_vector": True,
-                }
-            )
-
-        return results
-
-    def _search_pinecone(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
-        """Search Pinecone using integrated inference (server-side embeddings).
+    def _search_pinecone(self, workspace: str, query: str) -> Callable[[int], list[dict]]:
+        """The fetch of the first *k* Pinecone rows for *query* (server-side embeddings), with no status filter.
 
         Sends text query directly — Pinecone generates the query embedding
         server-side and returns ranked results. No local embedding required.
@@ -1719,11 +1690,9 @@ class VectorBackend(RecallBackend):
         Args:
             workspace: Workspace path
             query: Search query text
-            limit: Max results
-            active_only: Filter to active blocks only
 
         Returns:
-            Ranked list of results
+            A function of *k* that returns the ranked rows
         """
         try:
             from pinecone import Pinecone
@@ -1749,37 +1718,12 @@ class VectorBackend(RecallBackend):
         pc = Pinecone(api_key=api_key)
         index = pc.Index(self.pinecone_index_name)
 
-        # Build filter
-        filter_dict = None
-        if active_only:
-            filter_dict = {"status": {"$eq": "active"}}
+        def fetch(k: int) -> list[dict]:
+            # Integrated inference (text query, no local embedding); no status filter: the bound block decides
+            found = index.search_records(namespace=self.pinecone_namespace, query={"inputs": {"text": query}, "top_k": k})  # type: ignore[arg-type]
+            return [_pinecone_row(hit) for hit in found.get("result", {}).get("hits", [])]
 
-        # Search using integrated inference (text query, no local embedding)
-        search_results = index.search_records(
-            namespace=self.pinecone_namespace,
-            query={"inputs": {"text": query}, "top_k": limit, "filter": filter_dict or {}},  # type: ignore[arg-type]
-        )
-
-        # Convert to standard format
-        results = []
-        for hit in search_results.get("result", {}).get("hits", []):
-            fields = hit.get("fields", {})
-            results.append(
-                {
-                    "_id": hit.get("_id", "?"),
-                    "type": fields.get("block_type", "unknown"),
-                    "score": round(hit.get("_score", 0.0), 4),
-                    "excerpt": fields.get("excerpt", ""),
-                    "file": fields.get("file", "?"),
-                    "line": fields.get("line", 0),
-                    "status": fields.get("status", ""),
-                    "_source_file": fields.get("_source_file") or fields.get("file"),
-                    "_source_digest": fields.get("source_digest"),
-                    "_remote_vector": True,
-                }
-            )
-
-        return results
+        return fetch
 
 
 # ---------------------------------------------------------------------------
@@ -1820,16 +1764,11 @@ def search_batch(
     if not query or not query.strip():
         return []
 
-    if config is None:
-        config_path = os.path.join(workspace, "mind-mem.json")
-        config = {}
-        if os.path.isfile(config_path):
-            try:
-                with open(config_path, encoding="utf-8") as f:
-                    full = json.load(f)
-                    config = full.get("recall", {})
-            except (OSError, json.JSONDecodeError):
-                pass
+    if config is None:  # the query's one read of mind-mem.json: a missing or broken file is no recall config
+        from .query_config_scope import read_config
+
+        _exists, full, _error = read_config(workspace)
+        config = full.get("recall", {}) if isinstance(full, dict) else {}
 
     # The serving path must answer even when the dense leg cannot: a raise
     # here takes down a recall that BM25 could still have served. But an

@@ -26,7 +26,7 @@ import json
 import os
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -246,6 +246,33 @@ def bind_first(workspace: str, rows: list[dict[str, Any]], limit: int, leg: str,
         start += len(take)
         kept += bind_rows(workspace, take, leg, sources, active_only=active_only)
     return kept
+
+
+def bind_boosted(
+    workspace: str, rows: list[dict[str, Any]], limit: int, leg: str, boost: Callable[[str], float], top: float, *, active_only: bool
+) -> list[dict[str, Any]]:
+    """The first *limit* rows of *rows* (ranked by score with no status boost) once bound and boosted by their current block.
+
+    Rows are bound in rank order until *limit* are bound and the next row,
+    boosted by the largest factor *top*, could not reach the *limit*-th boosted
+    score. Each bound row's score is then multiplied by ``boost(status)`` of its
+    current block, never the row's own status, and the rows are sorted again.
+    """
+    kept: list[dict[str, Any]] = []
+    sources: dict[Any, Any] = {}
+    start = 0
+    while start < len(rows):
+        if len(kept) >= limit:
+            edge = sorted((row["score"] * boost(row["status"]) for row in kept), reverse=True)[limit - 1]
+            if rows[start]["score"] * top < edge:  # no unbound row can still enter the first *limit*
+                break
+        take = rows[start : start + max(limit - len(kept), 1)]
+        start += len(take)
+        kept += bind_rows(workspace, take, leg, sources, active_only=active_only)
+    for row in kept:
+        row["score"] = round(row["score"] * boost(row["status"]), 4)
+    kept.sort(key=lambda row: row["score"], reverse=True)
+    return kept[:limit]
 
 
 def _vec_rows(found: list[tuple[str, float]], meta: dict[str, Any], seen: set[str]) -> list[dict[str, Any]]:

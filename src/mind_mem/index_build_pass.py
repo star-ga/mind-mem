@@ -44,6 +44,12 @@ def clear_for_rebuild(conn: sqlite3.Connection) -> None:
     _clear_namespace_index(conn)
 
 
+def set_line(conn: sqlite3.Connection, bid: str, rel_path: str, line: object) -> None:
+    """The stored line of an unchanged block, in its column and its ``json_blob``, as a full build writes it."""
+    sql = "UPDATE blocks SET line = ?, json_blob = json_set(json_blob, '$._line', ?) WHERE id = ? AND file = ? AND line IS NOT ?"
+    conn.execute(sql, (line, line, bid, rel_path, line))
+
+
 def visit_files(
     conn: sqlite3.Connection, workspace: str, changed: list, all_block_ids: set, force: bool, releases: frozenset[str]
 ) -> tuple[int, int, int, int, int]:

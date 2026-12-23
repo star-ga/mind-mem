@@ -41,6 +41,11 @@ def config_scope() -> Iterator[None]:
         _scope.reset(token)
 
 
+def in_scope() -> bool:
+    """True inside a :func:`config_scope`: a read then gives the query's kept outcome."""
+    return _scope.get() is not None
+
+
 def _read(path: str) -> tuple[bool, Any, BaseException | None]:
     if not os.path.isfile(path):
         return False, None, None
@@ -85,4 +90,4 @@ def query_traced(span_name: str) -> Callable[[_F], _F]:
     return decorate
 
 
-__all__ = ["config_scope", "per_query", "query_traced", "read_config"]
+__all__ = ["config_scope", "in_scope", "per_query", "query_traced", "read_config"]

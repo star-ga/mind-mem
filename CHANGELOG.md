@@ -6,6 +6,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- While an id is contested, an index build in which no file changed since the
+  last build does nothing, where it built every file again; a build with an
+  edit stays a full one. The build summary names each contested id once, with
+  the file that holds it and the files that were skipped (`contested_ids`), so
+  that a person can end the state. A block that only moved in its file gets its
+  new line in the index and is not counted as changed. A query whose engine
+  cache of `mind-mem.json` is cold, or whose file is broken, and
+  `search_batch` inside a query, read the file once with the rest of the query.
 - The block parser reads a `Key: value` line with patterns that try one split
   between the white space and the value, not every split. The parsed values are
   the same (`tests/test_block_parser_value_space.py`).
@@ -214,11 +222,17 @@ All notable changes to MIND-Mem are documented in this file.
   the workspace is withheld, counted (`vector_rows_withheld_source_mismatch`
   in `index_status`) and logged in one warning `vector_rows_withheld` for each
   search, with the count and the file and id of the first ten, never the text. Before, a local row served its build-time excerpt after an
-  edit. A withheld row leaves its slot to the next one (sqlite-vec widens its
+  edit. A withheld row leaves its slot to the next one: sqlite-vec widens its
   fetch up to the 4,096 rows that one `vec0` query takes, then ranks the rows
-  past them by the same L2 distance, nearest first; with `active_only` a row is
-  kept when its current block is active, and the row's own status decides
-  nothing (`tests/test_vector_rows_status_and_tail.py`). An index in which no row holds a digest (one built before rows held
+  past them by the same L2 distance, nearest first; Qdrant and Pinecone are
+  asked with no status filter and fetch further, up to five times the limit,
+  and a reply that ends there with fewer rows says so (`rows_withheld`). With
+  `active_only` a row is kept when its current block is active, and the row's
+  own status decides nothing (`tests/test_vector_rows_status_and_tail.py`,
+  `tests/test_remote_vector_no_status_filter.py`). The status boost of the
+  local index (1.2 active, 1.1 an open task) comes from the current block too:
+  rows are bound before the boost, so a row below the cut that its block lifts
+  in is served. An index in which no row holds a digest (one built before rows held
   one, or a legacy list file) serves nothing from the leg until the next
   vector build: the leg sets `last_index_diagnostic` to `no_source_digest`,
   logs a warning with the remedy on each query and marks the reply `degraded` with that

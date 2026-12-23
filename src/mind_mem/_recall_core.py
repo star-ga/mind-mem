@@ -244,18 +244,16 @@ def _get_config(workspace: str) -> dict[str, Any]:
     if bound is not None:
         return bound  # type: ignore[return-value]
 
+    from .query_config_scope import in_scope, read_config
+
     global _config_cache, _config_mtime
-    cfg_path = os.path.join(workspace, "mind-mem.json")
     try:
-        mtime = os.path.getmtime(cfg_path)
+        mtime = os.path.getmtime(os.path.join(workspace, "mind-mem.json"))
     except OSError:
         return {}
-    if mtime != _config_mtime.get(workspace):
-        try:
-            with open(cfg_path, encoding="utf-8") as f:
-                _config_cache[workspace] = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            _config_cache[workspace] = {}
+    if in_scope() or mtime != _config_mtime.get(workspace):  # one read per query: the scope's, cold cache or broken file
+        exists, value, error = read_config(workspace)
+        _config_cache[workspace] = value if exists and error is None and isinstance(value, dict) else {}
         _config_mtime[workspace] = mtime
     return _config_cache[workspace]
 

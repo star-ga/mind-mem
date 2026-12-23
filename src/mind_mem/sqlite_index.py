@@ -999,8 +999,8 @@ def _index_file(
             (rel_path, bid, content_hash, 1 if bid in admitted_ids else 0),
         )
 
-    # Update index_meta for unchanged blocks (keep existing entries)
-    # No-op — they're already correct in index_meta
+    for bid in sorted(unchanged_ids):  # same content, maybe a new place in the file: the row takes the new line, not a change
+        index_build_pass.set_line(conn, bid, rel_path, current_blocks[bid][0].get("_line", 0))
 
     # Clean up index_meta for deleted blocks
     if deleted_ids:
@@ -1592,13 +1592,13 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             else:
                 changed = list(corpus_rows) + ns_rows
             with index_serving.known_skips(conn):
-                if incremental and index_serving.has_skips(conn):
+                if incremental and changed and index_serving.has_skips(conn):  # no file changed: no build, contested or not
                     incremental = False  # a contested id: the full build decides its holder, whatever the history
                     changed = list(corpus_rows) + ns_rows
                 if not incremental:
                     index_build_pass.clear_for_rebuild(conn)
                 totals = index_build_pass.visit_files(conn, workspace, changed, all_block_ids, force, releases)
-                if incremental and index_serving.has_skips(conn):
+                if incremental and changed and index_serving.has_skips(conn):
                     incremental = False  # this pass contested an id: build it again in full, so no history decides
                     changed = list(corpus_rows) + ns_rows
                     index_build_pass.clear_for_rebuild(conn)
@@ -1639,6 +1639,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 "blocks_unchanged": total_unchanged,
                 "elapsed_ms": round(elapsed, 1),
                 "duplicate_root_ids": duplicates,
+                "contested_ids": index_serving.contested(conn),  # each once, so that a person can end the state
             }
 
             # Count the blocks in the index, and SAY WHICH SET each number
@@ -2987,8 +2988,7 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
         conn = _connect(workspace, readonly=True)
         # Do NOT call _init_schema here — the connection is read-only.
         # When recall.db exists but the index schema has not been built
-        # (only side-tables present), report "built but empty" without
-        # attempting any DDL.
+        # (only side-tables present), report "built but empty" without attempting any DDL.
         if not _index_schema_present(conn):
             return {
                 "exists": True,

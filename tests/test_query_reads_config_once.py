@@ -69,10 +69,27 @@ def _index(ws: str) -> object:
     return lambda: sqlite_index.query_index(ws, "kestrelvault", limit=5)
 
 
-DOORS: dict[str, Callable[[str], object]] = {"core recall": _core, "mcp recall": _mcp, "hybrid": _hybrid, "query_index": _index}
+def _batch(ws: str) -> object:
+    from mind_mem.recall_vector import search_batch
+
+    def run() -> object:
+        with config_scope():  # inside a query: the batch takes the query's read, not one of its own
+            read_config(ws)
+            return search_batch(ws, "kestrelvault", limit=5)
+
+    return run
 
 
-@pytest.mark.parametrize("state", ["fresh", "stale"])
+DOORS: dict[str, Callable[[str], object]] = {
+    "core recall": _core,
+    "mcp recall": _mcp,
+    "hybrid": _hybrid,
+    "query_index": _index,
+    "search_batch": _batch,
+}
+
+
+@pytest.mark.parametrize("state", ["fresh", "stale", "cold", "broken"])
 @pytest.mark.parametrize("door", sorted(DOORS))
 def test_one_query_opens_the_configuration_once_at_each_door(tmp_path: Path, door: str, state: str) -> None:
     global _OPENED
@@ -83,6 +100,13 @@ def test_one_query_opens_the_configuration_once_at_each_door(tmp_path: Path, doo
     if state == "stale":
         with open(Path(ws) / DEC, "a", encoding="utf-8") as fh:
             fh.write(_block("D-20261201-002", "kestrelvault other"))
+    if state in ("cold", "broken"):  # the engine's own cache of the file is empty, as in a new process
+        from mind_mem import _recall_core
+
+        _recall_core._config_cache.clear()
+        _recall_core._config_mtime.clear()
+    if state == "broken":
+        (Path(ws) / "mind-mem.json").write_text("{ not json", encoding="utf-8")
     _OPENED = []
     try:
         run()

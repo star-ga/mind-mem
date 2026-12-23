@@ -43,6 +43,17 @@ def _workspace(tmp_path: Path, *, status: str = "active", credential: bool = Fal
     }
 
 
+SENT: list[dict] = []  # each search request the stubs got, as the server would read it
+
+
+def _status_of(must) -> str | None:
+    """The status that a Qdrant filter keeps, or None for no filter."""
+    for condition in getattr(must, "kwargs", {}).get("must", []):
+        if condition.kwargs.get("key") == "status":
+            return condition.kwargs["match"].kwargs["value"]
+    return None
+
+
 def _install_qdrant(monkeypatch, payload: dict | None = None):
     stored_points = []
 
@@ -66,12 +77,15 @@ def _install_qdrant(monkeypatch, payload: dict | None = None):
             del collection_name
             stored_points[:] = points
 
-        def search(self, **kwargs):
+        def search(self, *, limit, query_filter=None, **kwargs):
             del kwargs
+            SENT.append({"limit": limit, "filter": query_filter})
             rows = [point.payload for point in stored_points]
             if payload is not None:
-                rows = [payload]
-            return [Hit(row) for row in rows]
+                rows = payload if isinstance(payload, list) else [payload]
+            keep = _status_of(query_filter)  # the stub applies the filter it gets, as the server does
+            rows = [row for row in rows if keep is None or row.get("status") == keep]
+            return [Hit(row) for row in rows[:limit]]
 
     qdrant = types.ModuleType("qdrant_client")
     qdrant.QdrantClient = Client
@@ -117,8 +131,11 @@ def _install_pinecone(monkeypatch, payload: dict | None = None):
             records[:] = rows
 
         def search_records(self, *, namespace, query):
-            del namespace, query
-            rows = records or ([payload] if payload is not None else [])
+            del namespace
+            SENT.append({"limit": query["top_k"], "filter": query.get("filter") or None})
+            rows = records or ((payload if isinstance(payload, list) else [payload]) if payload is not None else [])
+            keep = (query.get("filter") or {}).get("status", {}).get("$eq")  # the stub applies the filter it gets
+            rows = [row for row in rows if keep is None or row.get("status") == keep][: query["top_k"]]
             return {
                 "result": {
                     "hits": [

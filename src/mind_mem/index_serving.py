@@ -133,6 +133,17 @@ def has_skips(conn: sqlite3.Connection) -> bool:
     return conn.execute("SELECT 1 FROM root_id_skips LIMIT 1").fetchone() is not None
 
 
+def contested(conn: sqlite3.Connection) -> list[dict[str, object]]:
+    """Each contested id once, with the file that holds it and the files whose block or card was skipped."""
+    ensure_skip_table(conn)
+    kept_of: dict[str, str] = {}
+    skipped: dict[str, list[str]] = {}
+    for file_path, bid, kept in conn.execute("SELECT file_path, block_id, kept_file FROM root_id_skips ORDER BY block_id, file_path"):
+        kept_of.setdefault(str(bid), str(kept))
+        skipped.setdefault(str(bid), []).append(str(file_path))
+    return [{"id": bid, "kept_file": kept_of[bid], "skipped_files": files} for bid, files in skipped.items()]
+
+
 def clear_skips(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM root_id_skips")
 
