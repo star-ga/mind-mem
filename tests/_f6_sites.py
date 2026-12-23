@@ -64,10 +64,11 @@ def state(ws: str) -> dict[str, tuple[bytes, int, int]]:
     return out
 
 
-def build(root: str, mode: str, *, index_first: bool = True) -> dict[str, str]:
+def build(root: str, mode: str, *, index_first: bool = True, more: dict[str, str] | None = None) -> dict[str, str]:
     """A workspace sealed by ``encrypt_workspace`` (and its namespace file), with the plain twin copied before the seal.
 
     With *index_first* False, the workspace is sealed before its first index build (the no-new-plaintext run).
+    *more* is text to append to files of the workspace before the build: relative path -> text.
     """
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
@@ -79,7 +80,7 @@ def build(root: str, mode: str, *, index_first: bool = True) -> dict[str, str]:
         _propose_mode(ws)
         _seed(ws, [(TARGET, "The alpha service uses plan 1."), (OTHER, "The bravo service uses plan 2.")])
         staged, _ = _stage(ws, OTHER, "bravo")
-        for rel, text in _EXTRAS.items():
+        for rel, text in [*_EXTRAS.items(), *(more or {}).items()]:
             os.makedirs(os.path.dirname(os.path.join(ws, rel)), exist_ok=True)
             with open(os.path.join(ws, rel), "a", encoding="utf-8") as fh:
                 fh.write(text)

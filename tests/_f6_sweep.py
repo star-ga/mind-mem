@@ -207,7 +207,7 @@ def call_rest(entry: str, body: dict[str, Any] | None, ws: str, staged: str) -> 
     payload = fill(REST_BODY.get(path, {}) if body is None else body, ws, staged)
     with TestClient(create_app(ws), raise_server_exceptions=False) as client:
         response = client.request(method, url, json=payload, headers={"Authorization": f"Bearer {ADMIN}"})
-    return json.dumps({"status": response.status_code, "body": response.text[:2000]})
+    return json.dumps({"status": response.status_code, "body": response.text})
 
 
 def call_http(name: str, ws: str, staged: str) -> str:
@@ -219,7 +219,7 @@ def call_http(name: str, ws: str, staged: str) -> str:
     kwargs = {"actor": "alice"} if "actor" in inspect.signature(route.handler).parameters else {}
     try:
         status, body = route.handler(*args, **kwargs)
-        return json.dumps({"status": status, "body": json.dumps(body, default=str)[:2000]})
+        return json.dumps({"status": status, "body": json.dumps(body, default=str)})
     except Exception as exc:  # noqa: BLE001
         return f"EXC {type(exc).__name__}: {exc}"
 
@@ -234,12 +234,13 @@ def call_resource(uri: str, ws: str, staged: str) -> str:
 
 
 def call_grpc(entry: str, ws: str, staged: str) -> str:
-    """Call one gRPC handler with its request; the answer is the payload (or the error) of the response."""
+    """Call one gRPC handler as the transport does, with no caller bound; the answer is the payload (or the error)."""
     from mind_mem.api import grpc_server
+    from mind_mem.mcp.infra.workspace import use_workspace
 
     handler, request = GRPC_CALLS[entry]
     fn = getattr(grpc_server, handler)
-    with _as_admin(ws), contextlib.redirect_stdout(io.StringIO()):
+    with use_workspace(ws), contextlib.redirect_stdout(io.StringIO()):
         try:
             if handler == "handle_health":
                 return json.dumps(fn().__dict__)
