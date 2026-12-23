@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import gc
+import os
 import threading
 import weakref
 from pathlib import Path
 
 import pytest
+from _f6_order import pin_problems
 
 from mind_mem import storage
 from mind_mem.block_store import BlockStoreError
@@ -175,3 +177,15 @@ def test_one_recall_on_a_sealed_workspace_starts_a_constant_number_of_stores(tmp
         assert SEALED_ID in [h.get("_id") for h in hits]  # the call does its work
         counts.append(len(seen))
     assert counts[0] == counts[1] == 3, counts  # the door, the scan reader, the re-admission read
+
+
+def test_the_order_pin_takes_a_shared_start_only_when_the_run_made_that_start() -> None:
+    row, root = "_recall_core.py:recall", os.path.join(os.sep, "ws")
+    opened, shared = ["open", os.path.join(root, "decisions", "DECISIONS.md"), row], ["shared", root, row]
+    assert pin_problems({"events": [["start", root, "admissibility.py:live_statuses"], shared, opened]}) == []
+    for events in (
+        [shared, opened],  # no start at all
+        [["start", os.path.join(os.sep, "other"), row], shared, opened],  # the start of another root
+        [["start", root, "admissibility.py:live_statuses"], opened],  # the row asked for no store
+    ):
+        assert [p.split(":")[0] for p in pin_problems({"events": events})] == ["order"]

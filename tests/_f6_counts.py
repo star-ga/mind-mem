@@ -1,5 +1,9 @@
 # Copyright 2026 STARGA, Inc.
-"""The ceiling table of key derivations: entry -> the count of one good-passphrase call, measured on a sealed workspace.
+"""The ceiling table of key derivations on a sealed workspace: entry -> the count of one good-passphrase call.
+
+Every file of that workspace is sealed, and the call has the arguments of the
+sweep, so some of these calls end early. A row says what the call costs there,
+not that it works: ``tests/_f6_work_rows.py`` has the count of a call that does.
 
 One derivation is 600,000 rounds of PBKDF2-HMAC-SHA256. A count above its row
 fails the run of tests/test_encrypted_start_good_run.py; a row only goes down.
@@ -11,15 +15,17 @@ went up when the seam's reader began to read sealed proposal files: on a sealed 
 do their work (an apply runs two contradiction checks, each with a recall), where before they answered "not found".
 The staging of a signal went up by one when its window of recent signals began to read a sealed file: it now runs to its
 end, contradiction check included, where before it stopped with an error at that read.
+``grpc:recall`` and ``grpc:governance scan`` went up by one when the sweep stopped binding a caller, which that transport
+never does: with one bound they found nothing.
 """
 
 COUNTS: dict[str, int] = {
-    "grpc:governance approve": 15,
+    "grpc:governance approve": 4,
     "grpc:governance propose": 1,
     "grpc:governance rollback": 2,
-    "grpc:governance scan": 2,
+    "grpc:governance scan": 3,
     "grpc:health": 0,
-    "grpc:recall": 5,
+    "grpc:recall": 6,
     "resource:mind-mem://contradictions": 2,
     "resource:mind-mem://decisions": 2,
     "resource:mind-mem://entities/{entity_type}": 2,
@@ -29,7 +35,7 @@ COUNTS: dict[str, int] = {
     "resource:mind-mem://signals": 2,
     "resource:mind-mem://tasks": 2,
     "http:_handle_clear": 1,
-    "http:_handle_consolidate": 4,
+    "http:_handle_consolidate": 1,
     "http:_handle_delete_memory": 1,
     "http:_handle_fed_conflicts": 1,
     "http:_handle_fed_resolve": 1,
@@ -40,7 +46,7 @@ COUNTS: dict[str, int] = {
     "http:_handle_status": 1,
     "http:_handle_walkthrough": 1,
     "mcp:add_block_edge": 1,
-    "mcp:agent_inject": 5,
+    "mcp:agent_inject": 4,
     "mcp:anchor_history": 1,
     "mcp:anchor_root": 1,
     "mcp:approve_apply": 8,
@@ -87,7 +93,7 @@ COUNTS: dict[str, int] = {
     "mcp:graph_add_edge": 1,
     "mcp:graph_query": 2,
     "mcp:graph_stats": 2,
-    "mcp:hybrid_search": 5,
+    "mcp:hybrid_search": 4,
     "mcp:index_stats": 2,
     "mcp:intent_classify": 1,
     "mcp:kernels": 1,
@@ -111,7 +117,7 @@ COUNTS: dict[str, int] = {
     "mcp:ontology_load": 1,
     "mcp:ontology_validate": 1,
     "mcp:outcome_stats": 2,
-    "mcp:pack_recall_budget": 5,
+    "mcp:pack_recall_budget": 4,
     "mcp:pipeline_status": 3,
     "mcp:plan_consolidation": 2,
     "mcp:prefetch": 2,
@@ -122,14 +128,14 @@ COUNTS: dict[str, int] = {
     "mcp:propose_slot_update": 1,
     "mcp:propose_update": 1,
     "mcp:propose_update#1": 4,
-    "mcp:recall": 5,
+    "mcp:recall": 4,
     "mcp:recall_with_axis": 5,
     "mcp:recall_with_guardrails": 3,
-    "mcp:recall_with_persona": 5,
+    "mcp:recall_with_persona": 4,
     "mcp:reindex": 4,
     "mcp:reindex_dirty": 4,
     "mcp:reject_edge": 1,
-    "mcp:reject_proposal": 3,
+    "mcp:reject_proposal": 2,
     "mcp:report_outcome": 1,
     "mcp:resume_brief": 3,
     "mcp:retrieval_diagnostics": 2,
@@ -166,11 +172,11 @@ COUNTS: dict[str, int] = {
     "module:mind_mem.conflict_resolver": 2,
     "module:mind_mem.contradiction_detector": 3,
     "module:mind_mem.cron_runner": 1,
-    "module:mind_mem.dream_cycle": 5,
-    "module:mind_mem.entity_ingest": 2,
+    "module:mind_mem.dream_cycle": 1,
+    "module:mind_mem.entity_ingest": 1,
     "module:mind_mem.federation_connect": 1,
     "module:mind_mem.init_workspace": 1,
-    "module:mind_mem.intel_scan": 4,
+    "module:mind_mem.intel_scan": 3,
     "module:mind_mem.maintenance_migrate": 1,
     "module:mind_mem.maturity_breadth_scan": 1,
     "module:mind_mem.mm_cli": 4,
@@ -199,7 +205,7 @@ COUNTS: dict[str, int] = {
     "rest:POST /v1/auth/oidc/callback": 0,
     "rest:POST /v1/propose_update": 1,
     "rest:POST /v1/propose_update#1": 4,
-    "rest:POST /v1/recall": 5,
+    "rest:POST /v1/recall": 4,
     "rest:POST /v1/rollback_proposal": 2,
     "script:mind-mem-asyncapi": 0,
     "script:mind-mem-backup": 1,
@@ -217,7 +223,7 @@ COUNTS: dict[str, int] = {
     "script:mind-mem-openapi": 0,
     "script:mind-mem-recall": 5,
     "script:mind-mem-resolve": 2,
-    "script:mind-mem-scan": 4,
+    "script:mind-mem-scan": 3,
     "script:mind-mem-validate": 2,
     "script:mind-mem-verify": 3,
     "sub:backup_restore apply-undo": 2,
@@ -319,6 +325,6 @@ COUNTS: dict[str, int] = {
     "sub:mm wal-status": 1,
     "sub:sqlite_index build": 3,
     "sub:sqlite_index build --full": 3,
-    "sub:sqlite_index query": 5,
+    "sub:sqlite_index query": 4,
     "sub:sqlite_index status": 1,
 }
