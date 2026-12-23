@@ -162,6 +162,24 @@ def test_recall_serves_a_pending_vector_row_only_to_the_call_that_asks(tmp_path,
     assert set(shown(recall(root, QUERY, include_pending=True))) == {SRC, KEPT, OTHER}
 
 
+def test_the_rows_of_a_database_are_checked_against_the_database(tmp_path, monkeypatch, capsys) -> None:
+    """``mind-mem-recall`` with a database store: a file of the same name neither holds a row back nor lends its text."""
+    root = make(tmp_path, monkeypatch, "sqlite")
+    config = Path(root, "mind-mem.json")
+    stored = {**json.loads(config.read_text(encoding="utf-8")), "recall": {}, "block_store": {"backend": "postgres", "dsn": "unused"}}
+    config.write_text(json.dumps(stored), encoding="utf-8")
+    live = [
+        {"_id": SRC, "_source_file": DECISIONS, "Statement": NEW, "Status": "active"},
+        {"_id": DER, "_source_file": DECISIONS, "Statement": "GONE", "Status": "tombstoned"},
+    ]
+    monkeypatch.setattr("mind_mem.storage.iter_blocks", lambda *_a, **_k: iter(live))
+    rows = [_row(SRC), _row(DER), _row(KEPT)]
+    monkeypatch.setattr(_recall_core.PostgresRecallBackend, "search", lambda *_a, **_k: rows)
+    monkeypatch.setattr("sys.argv", ["mind-mem-recall", "--query", QUERY, "--workspace", root, "--json"])
+    _recall_core.main()
+    assert [(r["_id"], r["excerpt"]) for r in json.loads(capsys.readouterr().out)] == [(SRC, NEW)]
+
+
 def test_the_default_scan_never_calls_the_check(tmp_path, monkeypatch, capsys) -> None:
     root = make(tmp_path, monkeypatch, "sqlite")
     Path(root, sqlite_index.DB_REL_PATH).unlink()
