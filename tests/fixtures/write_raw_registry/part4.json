@@ -38,5 +38,20 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+ },
+ "src/mind_mem/doctor_cache.py::_move_no_replace::os.link": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the doctor keeps a recall.db that is no SQLite database beside the new cache: a derived index file, create-only, not the corpus"
+ },
+ "src/mind_mem/doctor_cache.py::_move_no_replace::os.rename": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the doctor keeps a recall.db that is no SQLite database beside the new cache: a derived index file, create-only, not the corpus"
+ },
+ "src/mind_mem/doctor_cache.py::_move_no_replace::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the doctor keeps a recall.db that is no SQLite database beside the new cache: a derived index file, create-only, not the corpus"
  }
 }

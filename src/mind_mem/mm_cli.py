@@ -4842,8 +4842,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--rebuild-cache",
         action="store_true",
         help=(
-            "Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; "
-            "no rebuild on Markdown). Exits 0 only when the rebuild completed and every check after it passes."
+            "Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no rebuild on "
+            "Markdown). A recall.db that is no database is kept aside. Exits 0 only when the rebuild and every check after it pass."
         ),
     )
     p_doctor.add_argument(

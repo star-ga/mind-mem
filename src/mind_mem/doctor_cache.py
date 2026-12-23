@@ -23,7 +23,13 @@ one repair live here:
   as at each reindex of a store workspace. When the build raises, the builder
   rolls its transaction back, the cache keeps the rows it held, and the
   report gives the error class and text with any connection string removed.
-  Its read of the store runs no schema step.
+  Its read of the store runs no schema step. A ``recall.db`` that is no SQLite
+  database at all (it holds bytes and no SQLite header, and SQLite refuses
+  it) is kept beside the new cache under a clear name, with its ``-wal``,
+  ``-shm`` and ``-journal`` files, and a new cache is built: the cache holds
+  nothing that the store does not have. A file that opens as a database is
+  never moved. The count of removed rows is unknown then (``removed`` is
+  None), and the report names the file that was kept.
 
 :func:`failed_checks` names each check of the report that decides the exit
 status of ``mm doctor``.
@@ -35,6 +41,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +52,9 @@ REBUILD_ADVICE = "run `mm doctor --rebuild-cache` to rebuild the recall cache fr
 PARITY_SKIPPED = "skipped: the block store ping is not ok (see block_store_health)"
 REBUILD_SKIPPED = "not started: the block store ping is not ok (see block_store_health); the cache is as it was"
 _PING_SECONDS = 5.0
+SQLITE_HEADER = b"SQLite format 3\x00"
+KEPT_NAME = "not-a-database"
+REMOVED_UNKNOWN = "unknown: the old file was no SQLite database, so its rows could not be counted"
 
 
 def is_store_workspace(workspace: str) -> bool:
@@ -147,6 +157,47 @@ def store_parity(workspace: str, db_path: str, health: dict[str, Any] | None = N
     return report
 
 
+def is_not_a_database(db_path: str) -> bool:
+    """True when *db_path* holds bytes with no SQLite header and SQLite refuses to read it. A missing or empty file is no such file."""
+    try:
+        with open(db_path, "rb") as fh:
+            head = fh.read(len(SQLITE_HEADER))
+    except FileNotFoundError:
+        return False
+    if head == SQLITE_HEADER:  # an empty file is read by SQLite as an empty database
+        return False
+    conn = sqlite3.connect(f"{Path(os.path.abspath(db_path)).as_uri()}?mode=ro", uri=True)
+    try:
+        conn.execute("PRAGMA schema_version").fetchall()
+    except sqlite3.DatabaseError:
+        return True
+    finally:
+        conn.close()
+    return False  # pragma: no cover - SQLite reads no file without its header
+
+
+def _move_no_replace(src: str, dst: str) -> None:
+    if os.name == "nt":
+        os.rename(src, dst)  # refuses a name that is taken
+    else:
+        os.link(src, dst)  # create-only: never replaces a file
+        os.unlink(src)
+
+
+def keep_aside(db_path: str) -> list[str]:
+    """Move *db_path* and its ``-wal``, ``-shm`` and ``-journal`` files to ``<name>.not-a-database-<UTC>``; the new paths."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    base, n = f"{db_path}.{KEPT_NAME}-{stamp}", 1
+    while any(os.path.lexists(base + s) for s in ("", "-wal", "-shm", "-journal")):
+        base, n = f"{db_path}.{KEPT_NAME}-{stamp}.{n}", n + 1
+    kept = []
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        if os.path.lexists(db_path + suffix):
+            _move_no_replace(db_path + suffix, base + suffix)
+            kept.append(base + suffix)
+    return kept
+
+
 def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) -> tuple[bool, dict[str, Any]]:
     """Rebuild the cache with the index builder from a store that answered with *health*; return (ok, the action entry)."""
     from .sqlite_index import build_index
@@ -154,21 +205,26 @@ def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) 
 
     if health is not None and not health.get("ok"):
         return False, {"skipped": REBUILD_SKIPPED, "error": health.get("error")}
+    kept: dict[str, Any] = {}
     try:
-        before = _root_ids(db_path)
+        if is_not_a_database(db_path):
+            kept = {"kept_aside": keep_aside(db_path), "not_a_database": db_path}
+        before = None if kept else _root_ids(db_path)
         with without_schema_step():
             summary = build_index(workspace, incremental=False)
         after = _root_ids(db_path)
     except StoreRefused:
         raise
     except Exception as exc:  # loud: the caller exits non-zero with this entry
-        return False, {"error_class": type(exc).__name__, "error": redact_dsn(str(exc), workspace)}
+        return False, {"error_class": type(exc).__name__, "error": redact_dsn(str(exc), workspace), **kept}
     return True, {
         "written": summary.get("blocks_indexed", 0),
         "errors": 0,
-        "removed": len(before - after),
+        "removed": None if before is None else len(before - after),
+        **({"removed_note": REMOVED_UNKNOWN} if before is None else {}),
         "blocks_admitted": summary.get("blocks_admitted", 0),
         "source": summary.get("source", ""),
+        **kept,
     }
 
 

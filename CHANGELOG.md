@@ -510,6 +510,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `mm doctor --rebuild-cache` repairs a `recall.db` that is no SQLite database.
+  Before, on such a file (bytes with no SQLite header, which SQLite refuses) the
+  command exited 1 and left the file, so the advice it gave could not be
+  followed. The cache holds nothing that the block store does not have, so the
+  command now keeps the old file beside the new one as
+  `recall.db.not-a-database-<UTC time>`, with its `-wal`, `-shm` and `-journal`
+  files, never over a file that is there, then builds a new cache. The report
+  names the kept file and the rebuilt one, and gives `removed` as unknown, since
+  the rows of the old file could not be counted. A file that opens as a database
+  is never moved, an empty file is no such file, and nothing moves without the
+  flag (`tests/test_doctor_rebuild_not_a_database.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
   embedded with the local default model even when the index was built with
