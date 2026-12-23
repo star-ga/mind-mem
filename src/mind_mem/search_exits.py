@@ -26,6 +26,9 @@ _log = get_logger("search_exits")
 #: Marks the place of a row in the ranking while the admission works on copies. Never served.
 _PLACE = "_search_exit_place"
 
+#: The fields in which a leg names the source file of a row, in the order of ``content_identity``.
+_SOURCE_FIELDS = ("_source_file", "_source", "file")
+
 
 def current_rows(
     rows: list[dict[str, Any]],
@@ -125,7 +128,25 @@ def _served_of_database(group: list[dict[str, Any]], workspace: str, allow: froz
 
     blocks = iter_blocks(workspace, config=_config_of(workspace), active_only=False)
     live = {block["_id"]: block for block in admit_corpus(blocks, allow=allow, workspace=workspace)}
-    return {row[_PLACE]: _with_current_fields(row, live[row["_id"]]) for row in group if row.get("_id") in live}
+    current: dict[int, dict[str, Any]] = {}
+    for row in group:
+        block = live.get(row.get("_id"))
+        if block is not None and _same_namespace(_source_of(row), block.get("_source_file")):
+            source = block.get("_source_file") or _source_of(row)
+            current[row[_PLACE]] = {**_with_current_fields(row, block), **{k: source for k in _SOURCE_FIELDS if row.get(k)}}
+    return current
+
+
+def _same_namespace(row_source: Any, block_source: Any) -> bool:
+    """Whether the block still lies in the namespace of the file that its index row names.
+
+    An access check passed the row by that file. The id can lie in another namespace since then, and the text of
+    that block is not for everyone who may read the old one. A block with no file belongs to the workspace itself.
+    """
+    from .namespace_retrieval import namespace_for_path
+
+    old, new = (namespace_for_path("decisions" if s in (None, "", "?") else s) for s in (row_source, block_source))
+    return old is not None and old == new
 
 
 def _with_current_fields(row: Mapping[str, Any], block: Mapping[str, Any]) -> dict[str, Any]:

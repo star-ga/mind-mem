@@ -16,16 +16,18 @@ All notable changes to MIND-Mem are documented in this file.
   while its source file holds the block and the read admission serves it, and
   takes the id, type, excerpt, file, line, date, status, tags and speaker from the
   block as it is now. A row that names no source file, or whose file no longer
-  holds the block, is not shown. In a database store the database alone decides:
-  each row is checked by its block id against the status and the releases that the
-  database holds, and a local file has no say. An error withholds the rows that it
-  leaves unchecked and is logged. An edited block is shown with its current text and the score
-  of the index, and `recall()` with `recall.backend` `sqlite` or `vector` does the
-  same: it withheld erased and quarantined blocks before, but showed the old text of
-  an edited one. A withheld row is dropped after the index applied the limit, so a
-  command can print fewer rows than `--limit` until the index is built again. A
-  search over an index reads the source files of its hits again; the default scan
-  reads no more files than before and gives the same results
+  holds the block, is not shown. In a database store these searches
+  ask the database and no local file: each row is checked by its block id against
+  the status and the releases that the database holds, and it is shown only while
+  the block is in the namespace that the index names. An error withholds the rows
+  that it leaves unchecked and is logged. An edited block is shown with its current
+  text and the score of the index. `recall()` with `recall.backend` `sqlite` or
+  `vector` withheld erased and quarantined blocks before, but showed the old text of
+  an edited one, and now shows the current text too. A withheld row is dropped after
+  the index applied the limit, so a command can print fewer rows than `--limit`
+  until the index is built again. A search over an index reads the source files of
+  its hits again; the default scan reads no more files than before and gives the
+  same results
   (`tests/test_search_exits_serve_current_blocks.py`,
   `tests/test_search_exit_rows.py`).
 - The reason of a rollback and of a rejection passes the workspace's
