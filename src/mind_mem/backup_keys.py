@@ -30,6 +30,7 @@ from .backup_members import LEDGER_ARCHIVE_PREFIX, is_safe_tar_member
 from .corpus_registry import BACKUP_DIRS, is_ledger_target
 from .file_share import open_bytes, replace_file
 from .observability import get_logger
+from .path_redact import public_cause
 from .sealed_set import KEYS_DIR
 
 __all__ = [
@@ -185,7 +186,7 @@ class _Opener:
             try:
                 self._made[folder] = (EncryptionManager(root, self._passphrase), [])
             except ValueError as exc:  # a damaged salt, or a passphrase that is too short
-                self.unusable.append(str(exc).replace(root, "").split(":")[0])
+                self.unusable.append(public_cause(exc))
                 self._made[folder] = None
         return self._made[folder]
 
