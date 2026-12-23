@@ -32,7 +32,7 @@
 </p>
 
 <p align="center"><sub>
-  <strong>Current release:</strong> <code>v5.0.4</code> (candidate; publication pending) &mdash; corrects lifecycle ranking, graph admission and release gates, and adds source-only training preparation &mdash;
+  <strong>Current source version:</strong> <code>v5.0.4</code> &mdash; corrects lifecycle ranking, graph admission and release gates, and adds source-only training preparation &mdash;
   <a href="CHANGELOG.md">see CHANGELOG</a>
   (single source of truth; per-version detail tables below may lag the changelog)
 </sub></p>
@@ -68,7 +68,7 @@ Output:
         decisions/DECISIONS.md:20
 ```
 
-<sub>Current release: **v5.0.4** (candidate; publication pending) — corrects lifecycle ranking and graph admission, strengthens release validation, and adds source-only training preparation. See [CHANGELOG.md](CHANGELOG.md) for candidate changes and published release history.</sub>
+<sub>Current source version: **v5.0.4** — corrects lifecycle ranking and graph admission, strengthens release validation, and adds source-only training preparation. See [CHANGELOG.md](CHANGELOG.md) for the changes of each version and [PyPI](https://pypi.org/project/mind-mem/#history) for the published versions.</sub>
 
 ### Substrate Properties
 

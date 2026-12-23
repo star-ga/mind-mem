@@ -12,16 +12,15 @@
 
 ## Current source and publication
 
-**Source: v5.0.4 release candidate; publication pending.**
-The verified publication baseline is [v5.0.3](https://pypi.org/project/mind-mem/5.0.3/)
-(2026-09-14), checked on 2026-09-15 before this candidate was prepared. Its
-published tag and archives remain immutable. See `CHANGELOG.md` for the
-per-version record; the 5.0.4 section describes the pending release.
+**Source: v5.0.4.** The published versions are listed on
+[PyPI](https://pypi.org/project/mind-mem/#history). The version before it is
+[v5.0.3](https://pypi.org/project/mind-mem/5.0.3/) (2026-09-14). Published tags
+and archives remain immutable. See `CHANGELOG.md` for the per-version record.
 
-The current integration includes Qdrant collection import, admitted graph
+The 5.0.4 source includes Qdrant collection import, admitted graph
 context for chat, native top-k boundary checks, configuration-bound training
 spend approval, MCP product-version reporting and release-metadata controls.
-These additions are not part of the published 5.0.3 archives.
+These additions are not part of the 5.0.3 archives.
 
 > **5.0.0 / 5.0.1 — context for reading this roadmap.** 5.0.0 deleted 47
 > modules (14,711 LOC) plus 43 test files on the argument "nothing imports it".

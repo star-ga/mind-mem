@@ -2,7 +2,7 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
-## [Unreleased]
+## [5.0.4] - 2026-12-22
 
 ### Security
 
@@ -428,6 +428,93 @@ All notable changes to MIND-Mem are documented in this file.
   with no such line, other than an empty list item, renders byte for byte as
   before (`tests/test_field_value_escape.py`,
   `tests/test_block_boundary_rule.py`, `tests/test_block_id_prefix.py`).
+- A list, set, dict or other non-text `Status` no longer stops the index build, and
+  the index never serves or counts a block that admission withholds. A `- item` line
+  below `Status:`, a bare `Status:` line (parsed as `[]`) or a store row with a dict
+  status made `build_index` raise `ProgrammingError`, leave its write transaction open
+  (a second writer got `database is locked`) and skip every later corpus file.
+  Admission still reads the raw value. The `status` column now holds the raw text of a
+  text status, and for any other value its admission class: `""` when the raw value is
+  admissible, `!unreadable` when it is not. So the graph boost, the admitted and
+  withheld counts, the chain-head fetch, the fact-parent injection and the Merkle leaf
+  set give the same verdict as admission: a `Status:` plus `- active` block stays
+  withheld on each of them, and a store row with an empty set stays served. This is the
+  same mapping the live-status map uses for a stale index. A list `DiaID` is stored one
+  item per line. `build_index` rolls back the open transaction, under the write lock,
+  before any error (an interrupt too) leaves it. The scan leg no longer raises
+  `TypeError` when a served block has a list status, and `todo` and `doing` keep their
+  status boost.
+- `mm doctor --rebuild-cache` on a Postgres workspace now rebuilds the SQLite recall cache
+  with the index builder, the build that reindex runs, and no longer has its own copy of
+  the store rows. The copy skipped admission, so a quarantined block whose store `active`
+  column still read true was written to the cache and served by recall. A store row with
+  a list status raised `ProgrammingError` inside the copy: no row was committed, earlier
+  rows were lost, the write transaction stayed open (a second writer got `database is
+  locked`) and the command still exited 0. Now the rebuild is a full rebuild (a cache row
+  with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
+  class and text with any connection string removed, and keeps the cache it had.
+  **`mm doctor --rebuild-cache` now exits 0 only when the rebuild completed and every check
+  after it passes, else 1.** Before, it exited 0 whatever the checks found, on a Markdown
+  workspace too. The new report field `failed_checks` names what failed (`rebuild_cache`,
+  `in_sync`, `fts_index_empty`, `cache_rows_without_index_meta`, `vocabularies`), with and
+  without the flag. The
+  rebuild also works when `recall.db` holds only the tables of another writer
+  (calibration, the retrieval log, the graph tables). The checks run after the rebuild, so
+  the report of `--rebuild-cache` describes the rebuilt cache. The read-only `mm doctor`
+  compares the cache with the blocks admission admits (not the `active` column), reports the
+  count of withheld store rows, and counts cache rows that have no `index_meta` row: those
+  come from the old copy and can hold a withheld block. With and without the flag,
+  `mm doctor` sends no DDL and no write to Postgres: its reads do not run the schema step of
+  the store. When the store ping is not ok, for example because the DSN names a
+  database with no `blocks` table, nothing else is sent: the parity is reported as skipped,
+  and `--rebuild-cache` does not start, exits non-zero and keeps the cache it had.
+  **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
+  upgrade.** No other module writes the recall index tables
+  (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
+  action, the hints for an empty index (`mm doctor`, the hybrid BM25 warning, the recall
+  warning for an empty workspace) now name
+  `<python> -P -m mind_mem.sqlite_index build --full --workspace <workspace>`, with the path
+  quoted for the shell: the interpreter in use, and `-P`, so a `mind_mem/` in the folder
+  where the command is pasted is not imported. The rebuild also works when a crashed writer left a hot rollback journal on
+  `recall.db` (the cache is opened for writing, so SQLite rolls the journal back), and a
+  `#` or `%` in the workspace path no longer makes the doctor read another file. A store
+  whose every row is withheld is healthy after a good rebuild: the empty full-text check
+  counts the admitted rows (new report field `store_admitted_count`), not the `active`
+  column. A replicated store gets the health check, the parity and the old-row count too. The
+  read-only doctor reads the store once: `postgres_active_blocks` now comes from the parity
+  read (no second `psycopg` connection, and no `postgres_count_error` field; a read error is
+  in `parity_error`). The store errors in the report (`block_store_error`,
+  `block_store_health.error`, `parity_error`, the rebuild error), the `mm migrate-store`
+  receipt, the `mind-mem-connect` summary and the `psycopg.pool` log now go through one
+  redactor (`mind_mem.operator_text`). It masks each secret the way libpq reads
+  it: a `password`, `sslpassword`, `oauth_client_secret`, `scram_client_key` or
+  `scram_server_key` value in any case, with spaces around `=`, quoted with backslash
+  escapes (`'a\'b c'`) or unquoted with backslash escapes (`a\ b`), and in a URL of any scheme
+  the user-info password and each query value whose key decodes to one of these
+  names. The receipt and the `mind-mem-connect` summary hold one DSN, so there a URL password
+  with a raw space and a raw slash is masked too, and a query value ends at the next
+  parameter. A configured DSN is still replaced whole by `<dsn>`. A driver error can also quote a
+  piece of that DSN alone. When libpq refuses the DSN, each such piece is masked, because it
+  can hold a part of the password. When libpq accepts the DSN, only the password is masked,
+  also where a raw `@` or `/` makes the driver read a part of it as a host, port or database
+  name; the other names stay readable. The time of the redactor grows with the length of the
+  text, not with its square: when a text and a DSN hold more than 32 quote marks each, all
+  between the first and the last mark of the text is masked with no search. Before, the receipt kept a quoted or escaped value after its
+  first space, the doctor kept the part of a value after a backslash-escaped space,
+  `mind-mem-connect` kept a password in a URL query string (`ssl_password` of a Redis URL
+  included) or a keyword DSN, and one after a user name that holds an `@`, the recall cache
+  logged its Redis URL as it was when Redis could not start, the error of `mind-mem-connect` for a
+  URL that does not parse could quote the password, and the pool log printed the driver error
+  as it was. The repair hints quote the path for the running platform: POSIX quoting, or
+  double quotes for `cmd.exe` when the path holds a space or a character that `cmd.exe` acts
+  on (`& | < > ^ ( )`). `cmd.exe` expands `%name%` in double quotes too, so for a path with a
+  `%` the hint on Windows says to type the path by hand.
+- A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
+  recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
+  hash, so the whole recall failed, not only that block; the context packer had the same
+  defect. A text DiaID keeps its key, two hits with equal DiaID values (text or not) and
+  the same id prefix dedup alike, and no field of a hit changes
+  (`tests/test_recall_dia_dedup.py`).
 
 ### Changed
 
@@ -553,6 +640,21 @@ All notable changes to MIND-Mem are documented in this file.
 - Session expansion (`mind_mem.session_expansion`, opt-in `chat_with_memory(session_expansion_chars=N)`):
   answer from the whole sessions the hits belong to, plus other sessions ranked by whole-session
   BM25, within a character budget, from the admitted corpus only. Off by default.
+- An explicit, bounded Qdrant collection importer that stages records in
+  governed quarantine and retains source provenance and idempotent imports.
+- Opt-in graph context for chat, restricted to admitted evidence and checked
+  against current sources before the response is returned. Structural citations
+  do not establish semantic entailment.
+- A deterministic source-only MCP contract inventory for training preparation.
+  It binds registration, source and generator hashes, refuses unsupported
+  registration forms, and does not import historical corpus or evaluation code.
+  Its output is preparation evidence, not an independent evaluation or training
+  approval.
+- `GET /memories` rows carry `etag`, the digest of the stored record.
+  `DELETE /memories/{id}` takes it as `If-Match`: when the record changed after
+  that read, the delete answers 409 with the id and removes nothing. With no
+  `If-Match` the delete compares with its own read. The MCP
+  `delete_memory_item` reply keeps its keys, `lines_removed` included.
 
 ### Fixed
 
@@ -1023,9 +1125,6 @@ All notable changes to MIND-Mem are documented in this file.
   result is `skipped` with a `reason` and the stanza to paste by hand.
   Every change to an existing config takes a timestamped
   `.bak-mind-mem-*` copy first and is written atomically.
-
-### Fixed
-
 - The temporal hard filter no longer empties recall: when the resolved window ("last month")
   excludes every candidate, the unfiltered ranking is kept. Blocks are dated by when they were
   recorded, so an event mentioned later used to become unanswerable ("no record").
@@ -1036,127 +1135,6 @@ All notable changes to MIND-Mem are documented in this file.
 - The single-model cross-encoder (hybrid post-fusion and the recall core) now loads the
   configured `cross_encoder.model` / `cross_encoder.device`; it previously always loaded
   the default MiniLM cross-encoder whatever was configured.
-
-### Security
-
-- A list, set, dict or other non-text `Status` no longer stops the index build, and
-  the index never serves or counts a block that admission withholds. A `- item` line
-  below `Status:`, a bare `Status:` line (parsed as `[]`) or a store row with a dict
-  status made `build_index` raise `ProgrammingError`, leave its write transaction open
-  (a second writer got `database is locked`) and skip every later corpus file.
-  Admission still reads the raw value. The `status` column now holds the raw text of a
-  text status, and for any other value its admission class: `""` when the raw value is
-  admissible, `!unreadable` when it is not. So the graph boost, the admitted and
-  withheld counts, the chain-head fetch, the fact-parent injection and the Merkle leaf
-  set give the same verdict as admission: a `Status:` plus `- active` block stays
-  withheld on each of them, and a store row with an empty set stays served. This is the
-  same mapping the live-status map uses for a stale index. A list `DiaID` is stored one
-  item per line. `build_index` rolls back the open transaction, under the write lock,
-  before any error (an interrupt too) leaves it. The scan leg no longer raises
-  `TypeError` when a served block has a list status, and `todo` and `doing` keep their
-  status boost.
-- `mm doctor --rebuild-cache` on a Postgres workspace now rebuilds the SQLite recall cache
-  with the index builder, the build that reindex runs, and no longer has its own copy of
-  the store rows. The copy skipped admission, so a quarantined block whose store `active`
-  column still read true was written to the cache and served by recall. A store row with
-  a list status raised `ProgrammingError` inside the copy: no row was committed, earlier
-  rows were lost, the write transaction stayed open (a second writer got `database is
-  locked`) and the command still exited 0. Now the rebuild is a full rebuild (a cache row
-  with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
-  class and text with any connection string removed, and keeps the cache it had.
-  **`mm doctor --rebuild-cache` now exits 0 only when the rebuild completed and every check
-  after it passes, else 1.** Before, it exited 0 whatever the checks found, on a Markdown
-  workspace too. The new report field `failed_checks` names what failed (`rebuild_cache`,
-  `in_sync`, `fts_index_empty`, `cache_rows_without_index_meta`, `vocabularies`), with and
-  without the flag. The
-  rebuild also works when `recall.db` holds only the tables of another writer
-  (calibration, the retrieval log, the graph tables). The checks run after the rebuild, so
-  the report of `--rebuild-cache` describes the rebuilt cache. The read-only `mm doctor`
-  compares the cache with the blocks admission admits (not the `active` column), reports the
-  count of withheld store rows, and counts cache rows that have no `index_meta` row: those
-  come from the old copy and can hold a withheld block. With and without the flag,
-  `mm doctor` sends no DDL and no write to Postgres: its reads do not run the schema step of
-  the store. When the store ping is not ok, for example because the DSN names a
-  database with no `blocks` table, nothing else is sent: the parity is reported as skipped,
-  and `--rebuild-cache` does not start, exits non-zero and keeps the cache it had.
-  **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
-  upgrade.** No other module writes the recall index tables
-  (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
-  action, the hints for an empty index (`mm doctor`, the hybrid BM25 warning, the recall
-  warning for an empty workspace) now name
-  `<python> -P -m mind_mem.sqlite_index build --full --workspace <workspace>`, with the path
-  quoted for the shell: the interpreter in use, and `-P`, so a `mind_mem/` in the folder
-  where the command is pasted is not imported. The rebuild also works when a crashed writer left a hot rollback journal on
-  `recall.db` (the cache is opened for writing, so SQLite rolls the journal back), and a
-  `#` or `%` in the workspace path no longer makes the doctor read another file. A store
-  whose every row is withheld is healthy after a good rebuild: the empty full-text check
-  counts the admitted rows (new report field `store_admitted_count`), not the `active`
-  column. A replicated store gets the health check, the parity and the old-row count too. The
-  read-only doctor reads the store once: `postgres_active_blocks` now comes from the parity
-  read (no second `psycopg` connection, and no `postgres_count_error` field; a read error is
-  in `parity_error`). The store errors in the report (`block_store_error`,
-  `block_store_health.error`, `parity_error`, the rebuild error), the `mm migrate-store`
-  receipt, the `mind-mem-connect` summary and the `psycopg.pool` log now go through one
-  redactor (`mind_mem.operator_text`). It masks each secret the way libpq reads
-  it: a `password`, `sslpassword`, `oauth_client_secret`, `scram_client_key` or
-  `scram_server_key` value in any case, with spaces around `=`, quoted with backslash
-  escapes (`'a\'b c'`) or unquoted with backslash escapes (`a\ b`), and in a URL of any scheme
-  the user-info password and each query value whose key decodes to one of these
-  names. The receipt and the `mind-mem-connect` summary hold one DSN, so there a URL password
-  with a raw space and a raw slash is masked too, and a query value ends at the next
-  parameter. A configured DSN is still replaced whole by `<dsn>`. A driver error can also quote a
-  piece of that DSN alone. When libpq refuses the DSN, each such piece is masked, because it
-  can hold a part of the password. When libpq accepts the DSN, only the password is masked,
-  also where a raw `@` or `/` makes the driver read a part of it as a host, port or database
-  name; the other names stay readable. The time of the redactor grows with the length of the
-  text, not with its square: when a text and a DSN hold more than 32 quote marks each, all
-  between the first and the last mark of the text is masked with no search. Before, the receipt kept a quoted or escaped value after its
-  first space, the doctor kept the part of a value after a backslash-escaped space,
-  `mind-mem-connect` kept a password in a URL query string (`ssl_password` of a Redis URL
-  included) or a keyword DSN, and one after a user name that holds an `@`, the recall cache
-  logged its Redis URL as it was when Redis could not start, the error of `mind-mem-connect` for a
-  URL that does not parse could quote the password, and the pool log printed the driver error
-  as it was. The repair hints quote the path for the running platform: POSIX quoting, or
-  double quotes for `cmd.exe` when the path holds a space or a character that `cmd.exe` acts
-  on (`& | < > ^ ( )`). `cmd.exe` expands `%name%` in double quotes too, so for a path with a
-  `%` the hint on Windows says to type the path by hand.
-- A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
-  recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
-  hash, so the whole recall failed, not only that block; the context packer had the same
-  defect. A text DiaID keeps its key, two hits with equal DiaID values (text or not) and
-  the same id prefix dedup alike, and no field of a hit changes
-  (`tests/test_recall_dia_dedup.py`).
-
-### Benchmarks
-
-- LoCoMo workspaces include what a turn shared: the image description is stored with the
-  turn text as `[shared image: ...]`.
-- The LoCoMo evidence budget scales with `top_k` (500 characters per block, never below the
-  historical 6,000; `MIND_MEM_EVIDENCE_MAX_CHARS` overrides), so raising `top_k` no longer
-  silently drops retrieved blocks from the prompt.
-
-## [5.0.4] - 2026-09-15
-
-### Added
-
-- An explicit, bounded Qdrant collection importer that stages records in
-  governed quarantine and retains source provenance and idempotent imports.
-- Opt-in graph context for chat, restricted to admitted evidence and checked
-  against current sources before the response is returned. Structural citations
-  do not establish semantic entailment.
-- A deterministic source-only MCP contract inventory for training preparation.
-  It binds registration, source and generator hashes, refuses unsupported
-  registration forms, and does not import historical corpus or evaluation code.
-  Its output is preparation evidence, not an independent evaluation or training
-  approval.
-- `GET /memories` rows carry `etag`, the digest of the stored record.
-  `DELETE /memories/{id}` takes it as `If-Match`: when the record changed after
-  that read, the delete answers 409 with the id and removes nothing. With no
-  `If-Match` the delete compares with its own read. The MCP
-  `delete_memory_item` reply keeps its keys, `lines_removed` included.
-
-### Fixed
-
 - Hybrid retrieval applies lifecycle validity once across direct, CLI and MCP
   calls, before the final result limit. Indexed BM25 uses bounded additional
   candidates when validity is enabled so expired top hits can yield to fresh
@@ -1328,6 +1306,14 @@ All notable changes to MIND-Mem are documented in this file.
   lists the days and ids in a store that show signs of an earlier replaced
   record, from the audit trail and from the store's stored created and updated
   times. Existing stores open unchanged and no id is reused.
+
+### Benchmarks
+
+- LoCoMo workspaces include what a turn shared: the image description is stored with the
+  turn text as `[shared image: ...]`.
+- The LoCoMo evidence budget scales with `top_k` (500 characters per block, never below the
+  historical 6,000; `MIND_MEM_EVIDENCE_MAX_CHARS` overrides), so raising `top_k` no longer
+  silently drops retrieved blocks from the prompt.
 
 ## [5.0.3] - 2026-09-14
 
