@@ -53,6 +53,9 @@ All notable changes to MIND-Mem are documented in this file.
 - The encrypted store refuses to create a block whose id another sealed file holds.
   It looked for the id in the sealed bytes, did not find it, and wrote a second
   block with the same id (`tests/test_plain_store_refuses_sealed.py`).
+  The ids of a sealed file that was read are remembered in memory under the MAC of
+  the file, so a later create in the same process does not decrypt every sealed
+  file again. The ids are not written to disk (`tests/test_sealed_ids.py`).
 
 - A search no longer shows the text of a block that was erased, tombstoned or
   quarantined after the index was built. The rows of an index are copies, and

@@ -16,7 +16,9 @@ from .block_parser import _ENTITY_ID_RE, BLOCK_HEADER_RE, _parse_content, get_by
 from .file_share import open_text
 
 Reader = Callable[[str], list[dict[str, Any]]]
+Finder = Callable[[str, str], "dict[str, Any] | None"]
 _Store = TypeVar("_Store")
+_T = TypeVar("_T")
 #: The first characters of a sealed file (:data:`mind_mem.encryption._MAGICS`) as a tolerant text read gives them.
 _SEALED_MARKS = ("MMENC1", "MMKMS1")
 
@@ -28,13 +30,13 @@ def _content(filepath: str) -> tuple[str, bool]:
     return content, content.startswith(_SEALED_MARKS)
 
 
-def _of_sealed(filepath: str, read_sealed: Reader | None) -> list[dict[str, Any]]:
-    """The blocks of the sealed file *filepath* from *read_sealed*; with none it refuses (``passphrase_missing``)."""
-    if read_sealed is None:
+def _of_sealed(sealed_door: Callable[..., _T] | None, filepath: str, *args: str) -> _T:
+    """What *sealed_door* gives for the sealed file *filepath*; with none it refuses (``passphrase_missing``)."""
+    if sealed_door is None:
         from .storage.refusal import refuse_sealed
 
         refuse_sealed(filepath)
-    return read_sealed(filepath)
+    return sealed_door(filepath, *args)
 
 
 class CorpusFileReads:
@@ -42,33 +44,35 @@ class CorpusFileReads:
 
     #: Reads a sealed file: the decrypt path of the encrypted store that wraps this one. With none, a sealed file refuses.
     read_sealed: Reader | None = None
+    #: Looks one id up in a sealed file, by the same store.
+    find_sealed: Finder | None = None
 
     def _blocks_of(self, fpath: str) -> list[dict[str, Any]]:
         content, sealed = _content(fpath)
-        return _of_sealed(fpath, self.read_sealed) if sealed else _parse_content(content, fpath)
+        return _of_sealed(self.read_sealed, fpath) if sealed else _parse_content(content, fpath)
 
     def _block_in(self, fpath: str, block_id: str) -> dict[str, Any] | None:
-        return get_by_id_in_file(fpath, block_id, self.read_sealed)
+        return get_by_id_in_file(fpath, block_id, self.find_sealed)
 
 
-def with_sealed_reader(store: _Store, read: Reader) -> _Store:
-    """*store* with *read* for the sealed files that its write doors look an id up in; a store of another kind as it is."""
+def with_sealed_reader(store: _Store, owner: Any) -> _Store:
+    """*store* with the reads of *owner*, the encrypted store, for the sealed files; a store of another kind as it is."""
     if isinstance(store, CorpusFileReads):
-        store.read_sealed = read
+        store.read_sealed, store.find_sealed = owner._parse_maybe_encrypted, owner._block_in
     return store
 
 
-def get_by_id_in_file(filepath: str, block_id: str, read_sealed: Reader | None = None) -> dict[str, Any] | None:
+def get_by_id_in_file(filepath: str, block_id: str, find_sealed: Finder | None = None) -> dict[str, Any] | None:
     """``get_by_id(parse_file(filepath), block_id)``, with no parse when the file text holds no ``[block_id]``.
 
     Every header the parser accepts contains ``[<id>]`` verbatim, so a file
     without that text holds no such block. A write door calls this for every
     corpus file on every create; a full parse there made seeding quadratic.
-    A sealed file is read by *read_sealed*, and refuses (``StoreRefused``) with none.
+    A sealed file is searched by *find_sealed*, and refuses (``StoreRefused``) with none.
     """
     content, sealed = _content(filepath)
     if sealed:
-        return get_by_id(_of_sealed(filepath, read_sealed), block_id)
+        return _of_sealed(find_sealed, filepath, block_id)
     if f"[{block_id}]" not in content:
         return None
     return get_by_id(_parse_content(content, filepath), block_id)

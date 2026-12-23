@@ -106,7 +106,7 @@ class EncryptedBlockStore(InnerCreateMixin):
             raise ValueError("EncryptedBlockStore requires a non-empty passphrase")
         self._workspace = workspace
         self._passphrase = passphrase
-        self._inner = with_sealed_reader(inner or MarkdownBlockStore(workspace), self._parse_maybe_encrypted)
+        self._inner = with_sealed_reader(inner or MarkdownBlockStore(workspace), self)
 
         # Lazy import: a workload that never decrypts skips the hashlib startup cost. A sub-root (a namespace
         # folder, a preview sandbox) uses the keys of its workspace root (*key_root*): no salt is made under it.
@@ -117,7 +117,7 @@ class EncryptedBlockStore(InnerCreateMixin):
     def beside(self, path: str) -> EncryptedBlockStore:
         """The store of the namespace folder *path* with the key that this store holds: no new derivation."""
         other = copy.copy(self)
-        other._workspace, other._inner = path, with_sealed_reader(MarkdownBlockStore(path), other._parse_maybe_encrypted)
+        other._workspace, other._inner = path, with_sealed_reader(MarkdownBlockStore(path), other)
         return other
 
     # ------------------------------------------------------------------
@@ -134,12 +134,12 @@ class EncryptedBlockStore(InnerCreateMixin):
         return blocks
 
     def get_by_id(self, block_id: str) -> Optional[dict[str, Any]]:
-        for fpath in self.list_blocks():
-            parsed = self._parse_maybe_encrypted(fpath)
-            result = get_by_id(parsed, block_id)
-            if result:
-                return result
-        return None
+        return next(filter(None, (self._block_in(fpath, block_id) for fpath in self.list_blocks())), None)
+
+    def _block_in(self, fpath: str, block_id: str) -> dict[str, Any] | None:
+        from .sealed_ids import absent
+
+        return None if absent(self._em, fpath, block_id) else get_by_id(self._parse_maybe_encrypted(fpath), block_id)
 
     def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
         q = query.lower()

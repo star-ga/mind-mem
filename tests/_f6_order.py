@@ -23,7 +23,8 @@ from typing import Any
 from _f6_lists import RAW_OPEN_ROWS, READER_ROWS
 
 #: Files whose frames read for a store or the seam: allowed with no order rule.
-STORE_FRAMES = ("block_store.py:", "block_store_encrypted.py:", "storage/")
+#: ``sealed_ids.py`` is the id lookup of the encrypted store, which alone calls it.
+STORE_FRAMES = ("block_store.py:", "block_store_encrypted.py:", "sealed_ids.py:", "storage/")
 #: The starter of a row, when it is not the row itself: row -> ``file:function`` that starts the store, or "store".
 _VALIDATOR = "validate_py.py:__init__"  # a method of the Validator: the constructor starts the root, one time for the run
 STARTERS: dict[str, str] = {
