@@ -56,7 +56,9 @@ def _delete_raises(ws: str, patch: Patch, error: Exception) -> None:
 
 def _refused_plan(ws: str, patch: Patch) -> None:
     config = Path(ws, "mind-mem.json")
-    config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "derivation_closure": {"max_closure": 1}}))
+    config.write_text(
+        json.dumps({**json.loads(config.read_text(encoding="utf-8")), "derivation_closure": {"max_closure": 1}}), encoding="utf-8"
+    )
     write(ws, SHARED, blk(SRC))
 
 
@@ -134,7 +136,9 @@ def _no_file(ws: str, patch: Patch) -> None:
 
 def _sealed(ws: str, patch: Patch) -> None:
     config = Path(ws, "mind-mem.json")
-    config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "block_store": {"backend": "encrypted"}}))
+    config.write_text(
+        json.dumps({**json.loads(config.read_text(encoding="utf-8")), "block_store": {"backend": "encrypted"}}), encoding="utf-8"
+    )
     patch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "a-passphrase-of-the-table")
     assert encrypt_workspace(ws)["failed"] == 0
 
