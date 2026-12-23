@@ -168,25 +168,31 @@ def _identity_blocks(blocks: list[dict[str, Any]], workspace: str) -> dict[Conte
     bound = context_config_for(workspace)
     config = dict(bound) if bound is not None else None
 
-    sources: dict[str, str] = {}
+    # Each spelling that a row used for one real path is kept: a link in the same namespace is a second name of the
+    # file, and a row read under one name must be found under the other. The file is read once.
+    sources: dict[str, list[str]] = {}
     for block in blocks:
         source = block.get("_source_file") or block.get("_source") or block.get("file")
         if isinstance(source, str):
             path = _safe_source_path(workspace, source)
             if path is not None:
-                sources.setdefault(path, source.replace("\\", "/"))
-    read = _corpus_parse_fn(workspace, _backend_name(workspace, config), sources=sources.values())
+                names = sources.setdefault(path, [])
+                if source.replace("\\", "/") not in names:
+                    names.append(source.replace("\\", "/"))
+    read = _corpus_parse_fn(workspace, _backend_name(workspace, config), sources=[n for names in sources.values() for n in names])
     out: dict[ContentIdentity, dict[str, Any]] = {}
-    for path, source in sources.items():
+    for path, names in sources.items():
         try:
             parsed = read(path)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
-        for row in parsed:
-            row["_source_file"] = source
-            identity = content_identity(row)
-            if identity is not None and identity not in out:
-                out[identity] = row
+        for source in names:
+            for parsed_row in parsed:
+                row = dict(parsed_row) if len(names) > 1 else parsed_row
+                row["_source_file"] = source
+                identity = content_identity(row)
+                if identity is not None and identity not in out:
+                    out[identity] = row
     return out
 
 

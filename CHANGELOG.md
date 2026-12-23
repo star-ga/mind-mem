@@ -2,6 +2,16 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- A block whose file has two names in one namespace (a link) is no longer
+  withheld under the second name. The live read of a search kept the rows of the
+  first name only, so a row served under the other name found no current row and
+  was dropped as unresolved. Each name of one file now keeps its rows, and the
+  file is still read once. A link into another namespace is still refused.
+
 ## [5.0.4] - 2026-12-23
 
 ### Security
