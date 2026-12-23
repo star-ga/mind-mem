@@ -9,7 +9,7 @@ code, the cause and the workspace's base name, never the path or the error text.
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, NoReturn
 
 from ..block_create import BlockStoreError
 
@@ -26,7 +26,7 @@ REFUSAL_CODE = "encrypted_store_refused"
 #: The configuration fields that a refusal can name.
 FIELDS: tuple[str, ...] = ("block_store", "block_store.backend")
 
-__all__ = ["CAUSES", "REFUSAL_CODE", "StoreConfigRefused", "StoreRefused", "cause_of_start", "refusal_body"]
+__all__ = ["CAUSES", "REFUSAL_CODE", "StoreConfigRefused", "StoreRefused", "cause_of_start", "refusal_body", "refuse_sealed"]
 
 
 class StoreRefused(BlockStoreError):
@@ -51,6 +51,18 @@ class StoreRefused(BlockStoreError):
 
 class StoreConfigRefused(StoreRefused, ValueError):
     """A refusal for a ``block_store`` section that names no store; also the ``ValueError`` that callers catch."""
+
+
+def refuse_sealed(path: str) -> NoReturn:
+    """Refuse the sealed corpus file *path*, which the store of its workspace cannot decrypt: never "no block"."""
+    from .corpus_files import store_root
+
+    raise StoreRefused(
+        f"{os.path.basename(path)} is a sealed corpus file and the store of this workspace cannot decrypt it: "
+        "set block_store.backend to 'encrypted' and MIND_MEM_ENCRYPTION_PASSPHRASE to read it",
+        cause="passphrase_missing",
+        workspace=store_root(path) or os.path.dirname(os.path.abspath(path)),
+    )
 
 
 def config_refused(workspace: str, field: str, message: str) -> StoreConfigRefused:

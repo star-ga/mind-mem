@@ -23,7 +23,7 @@ import mind_mem
 
 SRC = Path(mind_mem.__file__).resolve().parent
 MODULE, NAME = "mind_mem.block_parser", "parse_file"
-ALLOWED = frozenset({"block_parser.py", "block_store.py", "block_store_encrypted.py", "storage/__init__.py", "storage/corpus_files.py"})
+ALLOWED = frozenset({"block_parser.py", "block_store_encrypted.py", "storage/__init__.py", "storage/corpus_files.py"})
 #: Class N rows ``(file, function)``: a reader of a file that is never a corpus file. None outside the allowed files today
 #: (``block_parser.main`` parses one file that the operator names, in an allowed file).
 CLASS_N: frozenset[tuple[str, str]] = frozenset()

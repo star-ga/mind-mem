@@ -31,8 +31,8 @@ from .block_create import (  # noqa: F401  (the mixins are re-exported for the b
     undo_landing_on_error,
 )
 from .block_line_probe import LINE_BREAK_RE, escape_line
-from .block_lookup import _locate_block_in_text, get_by_id_in_file
-from .block_parser import get_active, parse_file
+from .block_lookup import CorpusFileReads, _locate_block_in_text
+from .block_parser import get_active
 from .block_provenance import extract_provenance
 from .corpus_registry import (
     BLOCK_PREFIX_MAP,
@@ -806,7 +806,7 @@ class BlockStore(Protocol):
         ...
 
 
-class MarkdownBlockStore(MarkdownCreateMixin):
+class MarkdownBlockStore(CorpusFileReads, MarkdownCreateMixin):
     """BlockStore backed by Markdown files on disk.
 
     Wraps the existing block_parser functions to provide a uniform interface.
@@ -904,7 +904,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         """
         blocks: list[dict[str, Any]] = []
         for fpath in self._discover_files():
-            parsed = parse_file(fpath)
+            parsed = self._blocks_of(fpath)
             if active_only:
                 parsed = get_active(parsed)
             blocks.extend(parsed)
@@ -913,7 +913,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
     def get_by_id(self, block_id: str) -> Optional[dict[str, Any]]:
         """Return a single block by ID, or None if not found."""
         for fpath in self._discover_files():
-            result = get_by_id_in_file(fpath, block_id)  # parses only a file whose text names the id
+            result = self._block_in(fpath, block_id)  # parses only a file whose text names the id
             if result:
                 return result
         return None

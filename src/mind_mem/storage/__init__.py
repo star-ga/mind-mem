@@ -278,7 +278,7 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
 def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | None = None) -> Callable[[str], list[dict[str, Any]]]:
     """Return the reader the corpus walk must use for *backend*.
 
-    With no passphrase, ``markdown`` reads its corpus files straight off disk.
+    With no passphrase, ``markdown`` reads its corpus files straight off disk, and a sealed one refuses.
     The ``encrypted`` backend, or a set ``MIND_MEM_ENCRYPTION_PASSPHRASE``, reads
     through :class:`~mind_mem.block_store_encrypted.EncryptedBlockStore`, which
     decrypts a file that carries the magic header and passes a plain one through:
@@ -299,10 +299,10 @@ def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | N
 
     if backend not in _MARKDOWN_BACKENDS:
         return parse_file
-    from .corpus_files import encryption_selected, reader_of, start_backend
+    from .corpus_files import encryption_selected, reader_of, sealed_refusing_reader, start_backend
 
     start_backend(workspace)  # a malformed section of the workspace refuses here too, also on the plain path
-    return reader_of(_local_store(workspace, backend)) if encryption_selected(backend) else parse_file
+    return reader_of(_local_store(workspace, backend)) if encryption_selected(backend) else sealed_refusing_reader
 
 
 def _iter_markdown_active_blocks(

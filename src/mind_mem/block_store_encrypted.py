@@ -45,6 +45,7 @@ from typing import Any, Iterator, Optional, cast
 
 from . import block_parser, key_check
 from .admission import require_admission, require_delete_admission, require_restore_admission
+from .block_lookup import with_sealed_reader
 from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
@@ -105,7 +106,7 @@ class EncryptedBlockStore(InnerCreateMixin):
             raise ValueError("EncryptedBlockStore requires a non-empty passphrase")
         self._workspace = workspace
         self._passphrase = passphrase
-        self._inner = inner or MarkdownBlockStore(workspace)
+        self._inner = with_sealed_reader(inner or MarkdownBlockStore(workspace), self._parse_maybe_encrypted)
 
         # Lazy import: a workload that never decrypts skips the hashlib startup cost. A sub-root (a namespace
         # folder, a preview sandbox) uses the keys of its workspace root (*key_root*): no salt is made under it.
@@ -116,7 +117,7 @@ class EncryptedBlockStore(InnerCreateMixin):
     def beside(self, path: str) -> EncryptedBlockStore:
         """The store of the namespace folder *path* with the key that this store holds: no new derivation."""
         other = copy.copy(self)
-        other._workspace, other._inner = path, MarkdownBlockStore(path)
+        other._workspace, other._inner = path, with_sealed_reader(MarkdownBlockStore(path), other._parse_maybe_encrypted)
         return other
 
     # ------------------------------------------------------------------
@@ -188,10 +189,9 @@ class EncryptedBlockStore(InnerCreateMixin):
         block_id = block.get("_id")
         if not block_id:
             raise ValueError("block is missing '_id'; cannot write")
-        # Enforced here as well as on the inner store: this wrapper is a BlockStore in its
-        # own right, so a caller holding only the encrypted store must not get a laxer write surface than one
-        # holding the plain store. It runs BEFORE the unseal so an
-        # ungated caller cannot make this wrapper drop plaintext on disk.
+        # Enforced here as well as on the inner store: this wrapper is a BlockStore in its own right, so a caller holding
+        # only the encrypted store must not get a laxer write surface than one holding the plain store. It runs BEFORE the
+        # unseal so an ungated caller cannot make this wrapper drop plaintext on disk.
         require_admission(str(block_id), status=block.get("Status"), provenance=extract_provenance(block))
         with self._decrypted_target(str(block_id)):
             return self._inner.write_block(block)

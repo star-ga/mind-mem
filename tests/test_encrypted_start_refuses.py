@@ -255,6 +255,11 @@ def test_the_corpus_reader_refuses_before_any_read(tmp_path, monkeypatch, backen
 def test_control_no_passphrase_on_the_markdown_backend_reads_plain(tmp_path, monkeypatch) -> None:
     from mind_mem.block_parser import parse_file
     from mind_mem.storage import _corpus_parse_fn
+    from mind_mem.storage.corpus_files import sealed_refusing_reader
 
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
-    assert _corpus_parse_fn(_workspace(tmp_path, None), "markdown") is parse_file
+    ws = _workspace(tmp_path, None)
+    read = _corpus_parse_fn(ws, "markdown")
+    assert read is sealed_refusing_reader
+    path = os.path.join(ws, "decisions", "DECISIONS.md")
+    assert read(path) == parse_file(path) != []
