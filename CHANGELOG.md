@@ -18,7 +18,9 @@ All notable changes to MIND-Mem are documented in this file.
   keys: a sealed file opens with the nearest key folder above it whose key opens
   it, and a new file goes to the one key folder above it. With two key folders
   above a new file, or none that opens a sealed one, the write refuses and says
-  why.
+  why, naming a key folder whose salt is damaged or cannot be read. Trying a key
+  folder writes nothing in it: an empty key folder left by a start that did not
+  finish holds no key and gets no salt.
 - An undo window that would have to seal a file again at its end without the
   rotation lock refuses before it opens the file, so the file stays sealed and
   no marker is left. A record of graph rows sealed with a passphrase that is

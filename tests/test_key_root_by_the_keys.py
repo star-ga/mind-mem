@@ -140,3 +140,58 @@ def test_with_a_config_above_the_five_rules_hold_as_before(tmp_path: Path, monke
     EncryptionManager(str(ws), GOOD)
     assert key_root(str(ws / "memory" / "intelligence" / "SIGNALS.md")) == os.path.realpath(ws / "memory")
     assert not (ws / "memory" / ".mind-mem-keys").exists()
+
+
+def _snapshot(folder: Path) -> dict[str, tuple[int, int]]:
+    return {str(p): (p.stat().st_mode, p.stat().st_size) for p in [folder, *folder.rglob("*")]}
+
+
+def test_an_empty_key_folder_above_and_below_is_not_a_holder_and_is_never_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Key folders left by an interrupted start, above the workspace and in ``memory/``: no salt, no mode, nothing made."""
+    ws = _no_config(tmp_path)
+    above, below = tmp_path / ".mind-mem-keys", ws / "memory" / ".mind-mem-keys"
+    for folder in (above, below):
+        folder.mkdir(mode=0o755)
+        folder.chmod(0o755)
+    before = {**_snapshot(above), **_snapshot(below)}
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    log = ws / "memory" / "2026-12-23.md"
+    assert key_root(str(log)) == os.path.realpath(ws)
+    assert {**_snapshot(above), **_snapshot(below)} == before
+    assert b"plan nine" in EncryptionManager(str(ws), GOOD).decrypt_file(str(log))
+    assert key_root(str(ws / "memory" / "NEW.md")) == os.path.realpath(ws)  # one holder: a new file goes to it
+
+
+def test_a_damaged_salt_in_the_nearest_key_folder_is_named_and_written_never(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = _no_config(tmp_path)
+    second, _note = _second_key(ws)
+    salt = second / ".mind-mem-keys" / "salt"
+    salt.write_bytes(b"short")
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    assert key_root(str(ws / "memory" / "2026-12-23.md")) == os.path.realpath(ws)  # the workspace key still opens the log
+    other = tmp_path / "other"
+    other.mkdir()
+    foreign = ws / "memory" / "FOREIGN.md"
+    foreign.write_bytes(EncryptionManager(str(other), THIRD).encrypt(b"no key of this workspace opens this"))
+    with pytest.raises(StoreRefused, match=r"\(2 tried\); the salt of 'memory' is damaged"):
+        key_root(str(foreign))
+    assert salt.read_bytes() == b"short"
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads a file with no read right")
+def test_a_salt_with_no_right_to_read_is_named_with_its_class(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = _no_config(tmp_path)
+    second, _note = _second_key(ws)
+    salt = second / ".mind-mem-keys" / "salt"
+    salt.chmod(0)
+    other = tmp_path / "other"
+    other.mkdir()
+    foreign = ws / "memory" / "FOREIGN.md"
+    foreign.write_bytes(EncryptionManager(str(other), THIRD).encrypt(b"no key of this workspace opens this"))
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    try:
+        with pytest.raises(StoreRefused, match=r"the salt of 'memory' cannot be read \(PermissionError\)") as info:
+            key_root(str(foreign))
+        assert str(tmp_path) not in str(info.value)
+    finally:
+        salt.chmod(0o600)
