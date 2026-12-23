@@ -100,6 +100,8 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "init_workspace.py::_ensure_postgres_schema": (2, COMMAND_LINE),
     "ledger_anchor.py::_scan": (1, "JSONDecodeError.msg, the fixed words of the parser"),
     "query_config_scope.py::_read": (1, "handed back to the reader of the config, which raises it where its own read raised it before"),
+    "index_row_source.py::_sources": (1, "only its type goes to the log; the refusal of the search has fixed words"),
+    "index_row_source.py::_store_blocks": (1, "only its type goes to the log; the refusal of the search has fixed words"),
     "rollback_window.py::restore_window": (1, OWN_WORDS),
     "spec_binding.py::verify": (2, LOCAL_FILE),
     "storage/corpus_files.py::corpus_blocks": (1, "handed to the skip function of the caller; each one writes a log line"),

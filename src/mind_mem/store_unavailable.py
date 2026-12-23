@@ -26,21 +26,18 @@ CAUSE = "store_unavailable"
 #: The words of the refusal and of the degraded marker: no host, user, database or error text.
 MESSAGE = "the store of this workspace cannot be read now: no row of it was checked, so none is served"
 
-__all__ = ["CAUSE", "MESSAGE", "grpc_answer", "judge", "note"]
+__all__ = ["CAUSE", "MESSAGE", "grpc_answer", "judge", "pass_refusal"]
 
 
-def note(exc: BaseException, tally: dict[str, Any] | None) -> dict[Any, Any]:
-    """Record in *tally* (the row check's tally of this search) that a source could not be read; an empty read.
-
-    A refusal of the whole store (a failed encrypted start) goes on as it is.
-    """
+def pass_refusal(exc: BaseException, tally: dict[str, Any] | None) -> None:
+    """A refusal of the whole store (a failed encrypted start) goes on as it is; else record in *tally* (the row check's
+    tally of this search) that a source could not be read."""
     from .storage.corpus_files import pass_refusal
 
     pass_refusal(exc)
     _log.warning("index_row_source_unreadable", error=type(exc).__name__)  # the type only: the text can name a DSN
     if tally is not None:
         tally["unreadable"] = True
-    return {}
 
 
 def judge(workspace: str, results: list[dict[str, Any]], tally: dict[str, Any] | None) -> list[dict[str, Any]]:

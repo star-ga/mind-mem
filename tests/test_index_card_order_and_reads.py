@@ -27,6 +27,7 @@ from test_index_scan_leg_leaves_index_file import _index_files, _tables
 from test_recall_cache_corpus_stamp import Q, _seed
 
 from mind_mem import index_serving, sqlite_index
+from mind_mem.storage.refusal import StoreRefused
 
 _OPENED: list[str] | None = None
 
@@ -134,8 +135,13 @@ def test_a_query_whose_backend_is_not_markdown_does_not_scan(tmp_path: Path, mon
     with open(Path(ws) / DEC, "a", encoding="utf-8") as fh:
         fh.write(_block("D-20261201-002", "the heron plan"))
     monkeypatch.setattr(index_serving, "scan_leg", lambda *a, **k: [{"_id": "SCAN-LEG", "score": 1.0}])
+    if backend == "postgres":  # no store is reachable here: no row of it can be checked, so the search refuses, and never scans
+        with pytest.raises(StoreRefused, match="cannot be read now") as refused:
+            sqlite_index.query_index(ws, "kestrelvault", limit=5)
+        assert refused.value.cause == "store_unavailable"
+        return
     hits = sqlite_index.query_index(ws, "kestrelvault", limit=5)
-    assert ("SCAN-LEG" in [h["_id"] for h in hits]) is (backend == "markdown")
+    assert "SCAN-LEG" in [h["_id"] for h in hits]
 
 
 def test_a_stand_in_scan_with_the_cross_encoder_on_writes_nothing_to_the_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

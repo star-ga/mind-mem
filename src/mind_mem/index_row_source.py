@@ -106,7 +106,8 @@ def _sources(workspace: str, wanted: list[dict[str, Any]]) -> dict[Any, dict[str
         try:
             read = live_content_blocks(workspace, blocks=[{"_id": "", "file": f} for f in sorted(files)])
         except Exception as exc:  # a source that cannot be read now: its rows are withheld, never served unchecked
-            read = store_unavailable.note(exc, _query_withheld.get())
+            store_unavailable.pass_refusal(exc, _query_withheld.get())
+            read = {}
         for identity, block in read.items():
             if identity[1] in files:
                 known.setdefault(identity, block)
@@ -125,7 +126,8 @@ def _store_blocks(workspace: str) -> list[dict[str, Any]]:
     try:
         return [b for b in iter_blocks(workspace, config=dict(bound) if bound is not None else None) if not b.get("file")]
     except Exception as exc:  # a store that cannot be read now: its rows are withheld, never served unchecked
-        return list(store_unavailable.note(exc, _query_withheld.get()))
+        store_unavailable.pass_refusal(exc, _query_withheld.get())
+        return []
 
 
 def _as_text(value: object) -> str:
