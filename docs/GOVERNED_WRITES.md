@@ -229,8 +229,8 @@ erase holds `detail` only:
 | stopped by an error that the door does not expect, before its first write | 500, `error`: `internal block store error` | `error`: `delete_failed`, and `message` names the place (Markdown corpus or block store) |
 
 Every other failure has the same words at both doors, with two exceptions: the MCP door names the
-file or the store that does not hold a block, and a store that does not start answers over MCP with
-the refusal of its backend and over HTTP with `internal block store error`.
+file or the store that does not hold a block, and a Postgres store that does not start answers over
+MCP that the store is not ready and over HTTP with `internal block store error`.
 
 **A tombstone is a valid status in every corpus.** The validators accept it, so a governed apply
 runs after an erase. What a tombstoned block still names (its erased source) is not a reference

@@ -327,8 +327,8 @@ All notable changes to MIND-Mem are documented in this file.
 - Known limit of this release: with encryption selected, one call can derive the
   key (600,000 rounds of PBKDF2-HMAC-SHA256) more than one time. On the test
   workspaces of the suite, on calls that did their work, we measured up to
-  20 derivations for an MCP `recall` (10 for a question that it does not split
-  into parts), 11 for a `propose_update`, 18 for one with `supersedes`, 26 for
+  11 derivations for an MCP `recall` (8 for a question that it does not split
+  into parts), 9 for a `propose_update`, 15 for one with `supersedes`, 21 for
   an applied `approve_apply`, 3 for `scan`, 3 for one index build
   (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`
   (`tests/test_encrypted_start_work_counts.py`). These counts are of one

@@ -2,7 +2,7 @@
 
 > LoCoMo numbers for MIND-Mem below are the canonical full-10-conversation
 > (1986-question), BM25-only, external-LLM-judge result — see
-> [`docs/benchmarks.md`](benchmarks.md#locomo-benchmark--canonical-number)
+> [`docs/benchmarks.md`](benchmarks.md#historical-locomo-benchmark)
 > for scope, reproduction command, and raw data. Do not cite a different
 > MIND-Mem LoCoMo number.
 
@@ -57,5 +57,5 @@ that full-context has no equivalent of.
 managed platform** self-reports **91.6** on LoCoMo — that is a different
 setup/judge (their hosted product benchmark, not the open LoCoMo-paper
 config) and is not apples-to-apples with the number in this table. See
-[`docs/benchmarks.md`](benchmarks.md#locomo-benchmark--canonical-number) for
+[`docs/benchmarks.md`](benchmarks.md#historical-locomo-benchmark) for
 the full comparison table and honesty notes.

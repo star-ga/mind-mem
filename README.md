@@ -513,7 +513,7 @@ Same pipeline as Mem0 and Letta evaluations: retrieve context, generate answer w
 
 > **Canonical flagship number:** the full 10-conversation (1986-question) BM25
 > run directly below (Overall Acc>=50 **73.8%**, Mean **70.5**) — see
-> [`docs/benchmarks.md`](docs/benchmarks.md#locomo-benchmark--canonical-number)
+> [`docs/benchmarks.md`](docs/benchmarks.md#historical-locomo-benchmark)
 > for scope, evidence, and reproduction. All other LoCoMo tables on this page
 > are smaller historical subsamples, kept for their per-category detail — do
 > not treat any of them as the headline number.
@@ -561,7 +561,7 @@ Same pipeline as Mem0 and Letta evaluations: retrieve context, generate answer w
 
 Full 10-conversation (1986-question) LoCoMo, Acc>=50 — apples-to-apples scope
 and metric. Canonical MIND-Mem table + evidence:
-[`docs/benchmarks.md`](docs/benchmarks.md#locomo-benchmark--canonical-number).
+[`docs/benchmarks.md`](docs/benchmarks.md#historical-locomo-benchmark).
 On this metric **MIND-Mem is not the top score** — Memobase and Letta report
 slightly higher, both on cloud infrastructure with embedding + vector-DB
 dependencies. MIND-Mem's differentiator is not "wins every cell"; it's being
@@ -1089,7 +1089,7 @@ your-workspace/
 <sub><sup>a</sup> Mem0, Local-only: OSS can run locally; defaults to a cloud LLM<br><sup>b</sup> Letta, Local-only: heavy runtime<br><sup>c</sup> Zep/Graphiti, Local-only: graph DB + LLM<br><sup>d</sup> Engram, Local-only: cloud optional<br><sup>e</sup> Basic Memory, Local-only: cloud optional<br><sup>f</sup> Mem0, Zero infrastructure: library mode; needs LLM + embedder<br><sup>g</sup> Engram, Zero infrastructure: single Go binary<br><sup>h</sup> Mem0, Hybrid retrieval: no RRF<br><sup>i</sup> Letta, Hybrid retrieval: BM25 + RRF only with Turbopuffer<br><sup>j</sup> Mem0, Contradiction detection: Dream<br><sup>k</sup> Zep/Graphiti, Contradiction detection: LLM-based<br><sup>l</sup> MIND-Mem, MCP tools: `mcp.tool` registrations; `recall` dispatcher shadows base `recall`<br><sup>m</sup> Mem0, MCP tools: Platform<br><sup>n</sup> Engram, Core dependencies: single binary</sub>
 
 ¹ Canonical MIND-Mem LoCoMo number — see
-[`docs/benchmarks.md`](docs/benchmarks.md#locomo-benchmark--canonical-number)
+[`docs/benchmarks.md`](docs/benchmarks.md#historical-locomo-benchmark)
 for scope/evidence. On this apples-to-apples metric MIND-Mem is not the top
 score of every system evaluated (see the Competitive Landscape table above);
 its differentiator is being the only local-only, zero-dependency, governed

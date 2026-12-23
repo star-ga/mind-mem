@@ -74,12 +74,23 @@ def test_control_a_call_that_does_no_work_is_red(templates, tmp_path, monkeypatc
 
 #: The words of the cost line of the changelog for each call it names, with the rows behind the number before them.
 _CHANGELOG_COST = {
-    "derivations for an MCP `recall`": ("mcp:recall two questions",),
-    "for a question that it does not split into parts": ("mcp:recall", "mcp:recall no index", "mcp:recall sweep no index"),
-    "for a `propose_update`": ("mcp:propose_update#1", "mcp:propose_update#1 sweep no index", "mcp:propose_update#1 entity"),
+    "derivations for an MCP `recall`": ("mcp:recall two questions", "mcp:recall two questions full"),
+    "for a question that it does not split into parts": (
+        "mcp:recall",
+        "mcp:recall no index",
+        "mcp:recall sweep no index",
+        "mcp:recall full",
+    ),
+    "for a `propose_update`": (
+        "mcp:propose_update#1",
+        "mcp:propose_update#1 sweep no index",
+        "mcp:propose_update#1 entity",
+        "mcp:propose_update#1 full",
+        "mcp:propose_update#1 entity full",
+    ),
     "for one with `supersedes`": ("mcp:propose_update supersedes", "mcp:propose_update supersedes entity"),
     "for an applied `approve_apply`": ("mcp:approve_apply#1",),
-    "for `scan`": ("mcp:scan", "mcp:scan sweep no index"),
+    "for `scan`": ("mcp:scan", "mcp:scan sweep no index", "mcp:scan full"),
     "for one index build": ("sub:sqlite_index build", "sub:sqlite_index build --full"),
     "for `mm anchor`": ("sub:mm anchor",),
 }
