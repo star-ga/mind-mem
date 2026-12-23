@@ -98,10 +98,9 @@ def preview_diff(workspace: str, item: ReviewItem, *, max_lines: int = MAX_DIFF_
     # that really does add a block. ``targets`` is the union, so the preview
     # covers where the write lands rather than where it was announced.
     #
-    # Deliberately NOT part of the missing-file refusal above: a routed
-    # destination that does not exist yet is a file the apply creates, not a
-    # broken proposal. It is seeded only when it exists, and ``_render``
-    # renders a non-existent "before" as an all-added diff.
+    # Deliberately NOT part of the missing-file refusal above: a routed destination that does not exist yet is a
+    # file the apply creates, not a broken proposal. It is seeded only when it exists, and ``_render`` renders a
+    # non-existent "before" as an all-added diff.
     targets = _with_routed_targets(declared, item)
     seedable = tuple(rel for rel in targets if os.path.isfile(os.path.join(root, rel)))
 
@@ -332,10 +331,11 @@ def _with_routed_targets(declared: Sequence[str], item: ReviewItem) -> tuple[str
 
 
 def _seed(root: str, sandbox: str, targets: Sequence[str]) -> None:
-    """Copy the touched files into the sandbox, preserving relative paths."""
+    """Copy the touched files into the sandbox at their relative paths. Its empty config makes it a workspace of its own."""
+    with open(os.path.join(sandbox, "mind-mem.json"), "w", encoding="utf-8") as config:
+        config.write("{}\n")
     for rel in targets:
-        destination = os.path.join(sandbox, rel)
-        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        os.makedirs(os.path.dirname(destination := os.path.join(sandbox, rel)), exist_ok=True)
         shutil.copy2(os.path.join(root, rel), destination)
 
 

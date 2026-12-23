@@ -8,6 +8,7 @@ still sealed, and no file outside the undo journal holds the text of a sealed on
 
 from __future__ import annotations
 
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -73,7 +74,8 @@ def _summary(ws: str) -> Any:
     first = write_summary(ws, "/nowhere/first.jsonl", said, transcript_hash="0123456789abcdef")
     again = write_summary(ws, "/nowhere/first.jsonl", said, transcript_hash="0123456789abcdef")
     second = write_summary(ws, "/nowhere/second.jsonl", said, transcript_hash="fedcba9876543210")
-    return first, again, second, text_of(f"{ws}/summaries/daily/{TODAY}.md")
+    written = text_of(f"{ws}/summaries/daily/{TODAY}.md")
+    return first, again, second, re.sub(r"(?<=\d{4}-\d\d-\d\d )\d\d:\d\d", "<MINUTE>", written)  # the twins run one after the other
 
 
 def _delete_of_a_signal(ws: str) -> Any:

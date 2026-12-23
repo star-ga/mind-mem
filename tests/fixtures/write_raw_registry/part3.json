@@ -149,6 +149,11 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
+ "src/mind_mem/review_preview.py::_seed::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
  "src/mind_mem/rollback_finish.py::_receipt_written::open": {
   "class": "NON_CORPUS",
   "count": 1,
