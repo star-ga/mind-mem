@@ -42,7 +42,6 @@ def test_mcp_export_includes_released_imports_and_counts_withheld(tmp_path, monk
 
 
 def test_mcp_export_confines_source_before_open(tmp_path, monkeypatch):
-    import mind_mem.mcp.tools.memory_ops as memory_ops
     from mind_mem import block_parser
 
     ws = workspace(tmp_path, monkeypatch)
@@ -55,18 +54,18 @@ def test_mcp_export_confines_source_before_open(tmp_path, monkeypatch):
         pytest.skip("symlinks unavailable")
     (ws / "decisions/LOCAL.md").write_text("[D-EXPORT-2]\nStatus: active\nStatement: local-canary\n", encoding="utf-8")
     parsed = []
-    original = block_parser.parse_file
+    original = block_parser.parse_bytes
 
-    def parse(path):
+    def parse(data, path):
         parsed.append(Path(path))
-        return original(path)
+        return original(data, path)
 
-    monkeypatch.setattr(block_parser, "parse_file", parse)
-    monkeypatch.setattr(memory_ops, "parse_file", parse, raising=False)  # the export reads through the seam
+    monkeypatch.setattr(block_parser, "parse_bytes", parse)  # the export reads through the seam
     with use_workspace(str(ws)):
         payload = json.loads(export_memory())
     assert "local-canary" in payload["data"]
     assert "outside-canary" not in payload["data"]
+    assert ws / "decisions/LOCAL.md" in parsed, "positive control: the parse is watched"
     assert link not in parsed
 
 

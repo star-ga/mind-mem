@@ -243,6 +243,6 @@ def test_indexed_query_parses_no_corpus_file(tmp_path: Any, monkeypatch: pytest.
 
     import mind_mem.block_parser as block_parser
 
-    monkeypatch.setattr(block_parser, "parse_file", _refuse)
+    monkeypatch.setattr(block_parser, "_parse_content", _refuse)  # the one body of every parse
     got = _ids(_q(ws, "orchid ledger"))
     assert got[:2] == ["D-20261008-001", "D-20261006-001"]

@@ -186,10 +186,10 @@ def test_the_archive_sweep_keeps_a_record_changed_after_its_read(tmp_path, monke
             handle.write(f"\n[{bid}]\nDate: 2024-01-01\nStatus: superseded\nStatement: decision {bid}\n\n---\n")
     from mind_mem import block_parser
 
-    real = block_parser.parse_file
+    real = block_parser.parse_bytes
 
-    def parse_then_race(p):
-        blocks = real(p)
+    def parse_then_race(data, p):
+        blocks = real(data, p)
         if os.path.normcase(os.path.normpath(p)) == os.path.normcase(os.path.normpath(decisions)):  # the sweep joins with "/"
             with open(p, encoding="utf-8") as handle:
                 text = handle.read()
@@ -197,7 +197,7 @@ def test_the_archive_sweep_keeps_a_record_changed_after_its_read(tmp_path, monke
                 handle.write(text.replace(f"Statement: decision {old}", "Statement: reopened by the operator"))
         return blocks
 
-    monkeypatch.setattr(block_parser, "parse_file", parse_then_race)  # the sweep reads through the seam
+    monkeypatch.setattr(block_parser, "parse_bytes", parse_then_race)  # the sweep reads through the seam
     actions = compaction.archive_completed_blocks(path, days=30)
     assert any(old in a and "Kept" in a for a in actions) and any(moved in a and "Archived" in a for a in actions), actions
     with open(decisions, encoding="utf-8") as handle:

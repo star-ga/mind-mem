@@ -88,16 +88,17 @@ def test_export_does_not_read_symlinked_corpus_sources(tmp_path, monkeypatch, ba
         pytest.skip("symlink creation is not available on this platform")
     (Path(ws) / "decisions/LOCAL.md").write_text("[D-EXPORT-2]\nStatus: active\nStatement: local-positive-control\n", encoding="utf-8")
     parsed_paths = []
-    original = block_parser.parse_file
+    original = block_parser.parse_bytes
 
-    def record_parse(path):
+    def record_parse(data, path):
         parsed_paths.append(Path(path))
-        return original(path)
+        return original(data, path)
 
-    monkeypatch.setattr(block_parser, "parse_file", record_parse)
+    monkeypatch.setattr(block_parser, "parse_bytes", record_parse)
     payload = render_bundle(build_bundle(ws))
     assert b"local-positive-control" in payload
     assert b"outside-file-canary" not in payload
+    assert Path(ws) / "decisions/LOCAL.md" in parsed_paths, "positive control: the parse is watched"
     assert Path(ws) / "decisions/DECISIONS.md" not in parsed_paths
 
 

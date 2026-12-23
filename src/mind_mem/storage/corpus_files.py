@@ -166,11 +166,13 @@ def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
 
 
 def parse_read(reader: Reader, data: bytes, path: str) -> list[dict[str, Any]]:
-    """The blocks of the plain bytes *data* of *path* as *reader* gives them, with no second open for a reader of
-    plain files (``parse_file``, :func:`sealed_refusing_reader`); any other reader reads the path itself."""
+    """The blocks of the plain bytes *data* of *path* as *reader* gives them, with no second open for a reader of the
+    seam: each of them parses the bytes of a plain file. Any other reader reads the path itself."""
     from ..block_parser import parse_bytes, parse_file
+    from ..block_store_encrypted import EncryptedBlockStore
 
-    return parse_bytes(data, path) if reader in (parse_file, sealed_refusing_reader) else reader(path)
+    of_store = getattr(reader, "__func__", None) is EncryptedBlockStore._parse_maybe_encrypted
+    return parse_bytes(data, path) if of_store or reader in (parse_file, sealed_refusing_reader) else reader(path)
 
 
 def scan_reader(workspace: str) -> Reader:

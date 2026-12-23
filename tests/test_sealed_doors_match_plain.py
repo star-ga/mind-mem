@@ -46,8 +46,8 @@ INDEX_ROWS: dict[str, str] = {
 }
 #: The sentences of a search that the scan leg served because files are sealed (see ``sealed_index``).
 FIXED = (
-    r"\d+ sealed corpus files are not in the index\. The scan leg served this query through the decrypt path of the store\.",
-    r"The \w[\w -]* leg does not cover \d+ sealed corpus files\.",
+    r"(\d+ s|S)ealed corpus files are not in the index\. The scan leg served this query through the decrypt path of the store\.",
+    r"The \w[\w -]* leg does not cover (\d+|the) sealed corpus files\.",
     r"degraded: index_empty",
     r"Recall degraded to BM25-only: the bm25 leg was not used \(reason: index_empty\)\. Results are BM25-only.*",
 )
@@ -87,6 +87,7 @@ def _same_text(text: str, root: str) -> str:
     text = re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(\+00:00|Z)?|\d{8}[-T]\d{6}\w*", "<TIME>", text)
     text = re.sub(r"(MSG-<TIME>-)[0-9a-f]{8}", r"\1<HEX>", text)
     text = re.sub(r"(?<=\")[\w-]{32}(?=\")|(?<=TOKENS=)[\w-]{32}\b", "<TOKEN>", text)
+    text = re.sub(r"(server_time\W+)\d+", r"\1<TIME>", text)
     return re.sub(r"\b\d+\.\d+(e-?\d+)?\b|\d+ms\b", "<NUMBER>", text)
 
 

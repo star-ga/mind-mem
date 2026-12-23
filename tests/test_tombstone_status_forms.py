@@ -121,7 +121,7 @@ def _stale_index_workspace(tmp_path: Path) -> str:
 def _live_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: Any, releases: frozenset[str], allow: frozenset[str]) -> bool:
     """Serve a stale index hit for *T* through the live-status map, where the corpus gives *status*."""
     ws = _stale_index_workspace(tmp_path)
-    monkeypatch.setattr("mind_mem.block_parser.parse_file", lambda _path: [{"_id": T, "Status": status}])
+    monkeypatch.setattr("mind_mem.block_parser.parse_bytes", lambda _data, _path: [{"_id": T, "Status": status}])
     live = live_statuses(ws)
     assert T in live, "positive control: the live-status map covers the block"
     hits = with_live_statuses([{"_id": T, "status": "active", "score": 1.0}], live)
