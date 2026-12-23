@@ -130,6 +130,25 @@ The served list — ids **and** scores — is byte-identical across the two arms
 The batch and per-candidate forms read the same rows through the same
 weighting function; this is a latency change and nothing else.
 
+## Sealed corpus files: the first create of a process
+
+A create looks its id up in every corpus file. A plain file answers from its
+text. A sealed file has to be opened, so **the first create of a process opens
+each sealed file one time**. The ids are then remembered in the memory of that
+process, under the MAC of the file, and a later create opens a fixed number of
+files. A file that changed is opened again. The ids are never written to disk,
+so a new process, each `mm` command for example, pays the first create again.
+
+| Sealed files (5 blocks each) | First create | Later creates |
+|---|---|---|
+| 10 | 8 ms, 13 decrypts | 3 ms, 3 decrypts |
+| 100 | 42 ms, 103 decrypts | 7 ms, 3 decrypts |
+| 1,000 | 330 ms, 1,003 decrypts | 43 ms, 3 decrypts |
+
+The time to derive the key (one PBKDF2 run for each start of the store) is not in
+the table. Sealed files in the record format of the key service (`MMKMS1`) are
+not remembered: each lookup opens them.
+
 ## Corpus cap and the truncation marker
 
 The scan leg scores at most `MAX_BLOCKS_PER_QUERY` (50,000,
