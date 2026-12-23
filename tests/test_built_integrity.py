@@ -174,3 +174,14 @@ def test_missing_manifest_is_refused(tmp_path: Path) -> None:
             _archives(tmp_path, digests, wheel_files={"mind_mem/_integrity_manifest.json": None}),  # type: ignore[arg-type]
             source,
         )
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [("mind_mem/lib/libx.so", b"text"), ("mind_mem/data.json", b"\x7fELF\x02\x01"), ("mind_mem/x.dll", b""), ("x.a", b"!<arch>\n")],
+)
+def test_compiled_code_in_an_archive_is_refused(tmp_path: Path, name: str, data: bytes) -> None:
+    source_root, digests = _source(tmp_path)
+    dist = _archives(tmp_path, digests, wheel_files={name: data})
+    with pytest.raises(gate.IntegrityGateError, match="compiled code in the archive"):
+        gate.verify_dist(dist, source_root, critical_modules=tuple(digests))

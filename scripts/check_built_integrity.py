@@ -27,6 +27,9 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Mapping
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # shortcut: sibling import, tests load this file by path
+from native_code import HEAD, is_native  # noqa: E402
+
 _MANIFEST = "_integrity_manifest.json"
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
@@ -256,6 +259,9 @@ def _verify_archive(
     expected: Mapping[str, str],
 ) -> dict[str, Any]:
     entries = _archive_entries(archive)
+    compiled = sorted(name for name, data in entries.items() if is_native(name, data[:HEAD]))
+    if compiled:
+        raise IntegrityGateError(f"{archive.name}: compiled code in the archive: {compiled}")
     package_prefix, raw_manifest = _manifest_location(entries, archive)
     manifest = _manifest_bytes(raw_manifest, archive=archive)
     if set(manifest) != set(expected):
