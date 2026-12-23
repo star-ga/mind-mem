@@ -171,7 +171,7 @@ surfaces, each with a real, published eval gate (not a projection):
 
 For the LoCoMo retrieval benchmark (BM25/hybrid recall, independent of which
 local-model checkpoint answers) see the canonical, current published number
-in [`docs/benchmarks.md`](benchmarks.md#locomo-benchmark--canonical-number)
+in [`docs/benchmarks.md`](benchmarks.md#historical-locomo-benchmark)
 (full 10-conversation set, Acc>=50 73.8% / Mean 70.5) — do not cite a
 different LoCoMo figure for `mind-mem-4b`.
 
