@@ -16,7 +16,8 @@ All notable changes to MIND-Mem are documented in this file.
   while its source file holds the block and the read admission serves it, and
   takes the id, type, excerpt, file, line, date, status, tags and speaker from the
   block as it is now. A row that names no source file, or whose file no longer
-  holds the block, is not shown; an error on one file withholds the rows of that
+  holds the block, is not shown. In a database store, which need not keep a source
+  file for a block, such a row is checked by its block id. An error on one file withholds the rows of that
   file and is logged. An edited block is shown with its current text and the score
   of the index, and `recall()` with `recall.backend` `sqlite` or `vector` does the
   same: it withheld erased and quarantined blocks before, but showed the old text of
