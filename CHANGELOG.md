@@ -6,6 +6,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- An undo window that would have to seal a file again at its end without the
+  rotation lock refuses before it opens the file, so the file stays sealed and
+  no marker is left. A record of graph rows sealed with a passphrase that is
+  not the workspace's refuses also when the workspace has no check value yet.
+  A sealed file of a workspace with no `mind-mem.json` refuses by name, and no
+  key folder or second salt is made in a folder of the corpus; one function
+  decides where the key folder of a file is. The look at a sealed file's first
+  bytes waits out a refused open, as the other reads of a shared file do
+  (`tests/test_sealed_confirm_notes.py`).
 - Sealing a file now removes every derived copy of its text that the seal run
   reaches, by every way that a file is sealed. The admin tool `encrypt_file`
   sealed a corpus file and left its text in the recall index, its write-ahead

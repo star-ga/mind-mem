@@ -23,7 +23,7 @@ import os
 from collections.abc import Iterator
 from typing import Any
 
-__all__ = ["append_text", "blocks_reader", "open_sealed", "rewrite_text", "sealed_key", "text_of", "write_lock"]
+__all__ = ["append_text", "blocks_reader", "key_root", "open_sealed", "rewrite_text", "sealed_key", "text_of", "write_lock"]
 
 
 @contextlib.contextmanager
@@ -35,13 +35,43 @@ def write_lock(path: str, **lock: Any) -> Iterator[None]:
     """
     from . import key_check
     from .mind_filelock import FileLock
-    from .storage.corpus_files import store_root
+
+    root = key_root(path)
+    keys = os.path.join(root, ".mind-mem-keys") if root is not None else ""
+    refusal = "a passphrase rotation of this workspace is still running: try again later; nothing was written"
+    with key_check.rotation_lock(keys, refusal) if keys and os.path.isdir(keys) else contextlib.nullcontext(), FileLock(path, **lock):
+        yield
+
+
+def key_root(path: str) -> str | None:
+    """The workspace whose keys seal *path*: the one place that decides where the key folder of a file is.
+
+    None for a plain file with no workspace and no key folder above it. A sealed file, or a file with a key folder
+    above it, whose workspace is not known (no ``mind-mem.json`` above it), or whose workspace would be a folder of
+    the corpus of another one, refuses by name: no key folder and no second salt is made in a folder of the corpus.
+    """
+    from .corpus_registry import CORPUS_DIRS
+    from .storage.corpus_files import is_workspace, store_root
+    from .storage.refusal import StoreRefused
 
     where = os.path.dirname(os.path.abspath(path))
-    keys = os.path.join(store_root(where) or where, ".mind-mem-keys")
-    refusal = "a passphrase rotation of this workspace is still running: try again later; nothing was written"
-    with key_check.rotation_lock(keys, refusal) if os.path.isdir(keys) else contextlib.nullcontext(), FileLock(path, **lock):
-        yield
+    root = store_root(where)
+    child, up = os.path.realpath(root or where), os.path.dirname(os.path.realpath(root or where))
+    inside = keys_above = False
+    while up != child:
+        keyed = os.path.isdir(os.path.join(up, ".mind-mem-keys"))
+        keys_above = keys_above or keyed
+        inside = inside or (os.path.basename(child) in CORPUS_DIRS and (keyed or is_workspace(up)))
+        child, up = up, os.path.dirname(up)
+    if root is not None and not inside:
+        return root
+    if root is None and not keys_above and not os.path.isdir(os.path.join(where, ".mind-mem-keys")) and not _sealed(path):
+        return None
+    raise StoreRefused(
+        f"the workspace of {os.path.basename(path)!r} is not known: no folder above it holds mind-mem.json; nothing was written",
+        cause="start_failed",
+        workspace=where,
+    )
 
 
 def sealed_key(path: str) -> Any:
@@ -53,9 +83,10 @@ def sealed_key(path: str) -> Any:
         StoreRefused: *path* is sealed and that store has no key (no passphrase), or it cannot start.
     """
     from .encryption import _MAGIC, has_magic
+    from .file_share import open_bytes
 
     try:
-        with open(path, "rb") as handle:
+        with open_bytes(path) as handle:
             head = handle.read(len(_MAGIC))
     except FileNotFoundError:
         return None
@@ -63,10 +94,9 @@ def sealed_key(path: str) -> Any:
         return None
     from .block_store_encrypted import EncryptedBlockStore
     from .storage import corpus_store
-    from .storage.corpus_files import store_root
     from .storage.refusal import StoreRefused
 
-    root = store_root(os.path.dirname(os.path.abspath(path))) or os.path.dirname(os.path.abspath(path))
+    root = key_root(path) or os.path.dirname(os.path.abspath(path))
     store = corpus_store(root)
     if not isinstance(store, EncryptedBlockStore):
         raise StoreRefused(
@@ -176,9 +206,10 @@ def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
 def _sealed(path: str) -> bool | None:
     """True when *path* opens with the ciphertext magic, False when it is plain, None when it is missing."""
     from .encryption import _MAGIC, has_magic
+    from .file_share import open_bytes
 
     try:
-        with open(path, "rb") as handle:
+        with open_bytes(path) as handle:
             return has_magic(handle.read(len(_MAGIC)))
     except FileNotFoundError:
         return None
