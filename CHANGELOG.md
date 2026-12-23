@@ -6,12 +6,18 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- A partial answer says in words what it left out. The warning of an MCP or
+  REST recall now gives the sentence of the answer's own marker (for example
+  that some blocks changed after the last vector build), where it said that a
+  leg "was not used" although the leg ran. `mm recall` prints the same
+  sentence on stderr; stdout stays the rows.
 - With encryption selected, one call can derive the key (600,000 rounds of
   PBKDF2-HMAC-SHA256) only once for each workspace that it reads: a search
   keeps the key for its door, its legs and its exit, and so do the worker
-  threads that it starts. The key is bound to the bytes of `salt` and
-  `salt.check`. When they change during the search (a rotation), the key is
-  derived once more; when they change a second time, the search refuses.
+  threads that it starts. The key is bound to the bytes of `salt`: a rotation,
+  which writes the salt and then the check value, is one change. When the
+  salt changes during the search, the key is derived once more; when it
+  changes a second time, the search refuses.
   Nothing is kept from one search to the next, and two searches with two
   passphrases never share a key. On the test workspaces of the suite, on calls
   that did their work, we measured up to 1 derivation for an MCP `recall` (1

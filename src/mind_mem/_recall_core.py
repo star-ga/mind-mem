@@ -3380,10 +3380,10 @@ def main():
             generation=_snap_generation,
         )
 
-        from .vector_row_source import changed_message, changed_note
+        from .partial_answer import note as partial_note
 
-        if note := changed_note(results):
-            print(f"recall: {changed_message(workspace)}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
+        if said := partial_note(results):
+            print(f"recall: {said}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
         if args.json:
             print(json.dumps(results, indent=2))
         else:
@@ -3402,7 +3402,7 @@ def main():
                     )
                 elif health.is_empty_or_unbuilt:
                     print(empty_workspace_warning(health), file=sys.stderr)
-                if note is None:
+                if said is None:
                     print("No results found.")
             else:
                 for r in results:
