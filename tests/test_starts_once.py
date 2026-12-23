@@ -116,3 +116,38 @@ def test_a_store_that_stops_opening_refuses_the_next_search(tmp_path, monkeypatc
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short")
     with pytest.raises(BlockStoreError):
         recall(str(tmp_path), "zebra launch")
+
+
+def test_inside_a_block_the_scan_reader_still_starts_its_own_store(starts) -> None:
+    """The reader of a sealed file decrypts: each call starts its own store, also after ``start_reader`` started one."""
+    with seam.starts_once():
+        seam.start_reader("a")
+        seam.start_reader("a")
+        seam.scan_reader("a")
+        seam.scan_reader("a")
+    assert starts == [("a", None), ("a", None), ("a", None)]  # one ``start_reader`` start, then one per scan reader
+
+
+def test_one_recall_on_a_sealed_workspace_starts_a_constant_number_of_stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Counted on a recall that finds a block in each sealed file: more sealed files start no more stores."""
+    from _sealed_workspace import PASSPHRASE, SEALED_ID, SEALED_TOKEN, make_workspace, seal
+
+    from mind_mem import encryption
+    from mind_mem.recall import recall
+
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
+    counts = []
+    for extra in (0, 3):
+        ws = make_workspace(tmp_path / str(extra))
+        for n in range(extra):
+            block = f"[E-2026060{n + 1}-001]\nStatement: {SEALED_TOKEN} again {n}\nStatus: active\n"
+            (ws / "entities" / f"more{n}.md").write_text(block, encoding="utf-8")
+            seal(ws, f"entities/more{n}.md")
+        seal(ws)
+        real, seen = encryption._pbkdf2, []
+        monkeypatch.setattr(encryption, "_pbkdf2", lambda *a, **k: seen.append(1) or real(*a, **k))
+        hits = recall(str(ws), SEALED_TOKEN, limit=10)
+        monkeypatch.setattr(encryption, "_pbkdf2", real)
+        assert SEALED_ID in [h.get("_id") for h in hits]  # the call does its work
+        counts.append(len(seen))
+    assert counts[0] == counts[1] == 3, counts  # the door, the scan reader, the re-admission read

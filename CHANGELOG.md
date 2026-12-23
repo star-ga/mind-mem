@@ -450,7 +450,14 @@ All notable changes to MIND-Mem are documented in this file.
   Sealing a workspace (`encrypt_workspace`) now removes the derived rows of each
   file before it seals it: its rows in the recall index, its vectors and its
   graph edges, which move into a sealed record. A last pass covers files that
-  were sealed already (`tests/test_sealed_index_build.py`,
+  were sealed already. A recall re-admits the rows of all its source files in
+  one read, so a sealed corpus derives its key a fixed number of times per
+  recall, whatever the number of sealed files it hits. A passphrase rotation
+  re-seals the sealed graph record with the corpus files, and a stop at any
+  step leaves each file open under one passphrase until a second run ends it.
+  An edge with a confidence out of range is refused before its entities are
+  made (`tests/test_sealed_index_build.py`, `tests/test_starts_once.py`,
+  `tests/test_sealed_rotation.py`,
   `tests/test_sealed_index_query.py`, `tests/test_sealed_index_rail.py`,
   `tests/test_sealed_index_off_path.py`, `tests/test_sealed_read_in_memory.py`,
   `tests/test_sealed_at_rest_purge.py`, `tests/test_sealed_graph_rows.py`).

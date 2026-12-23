@@ -25,7 +25,8 @@ STORE_FRAMES = ("block_store.py:", "block_store_encrypted.py:", "storage/")
 #: The starter of a row, when it is not the row itself: row -> ``file:function`` that starts the store, or "store".
 _VALIDATOR = "validate_py.py:__init__"  # a method of the Validator: the constructor starts the root, one time for the run
 STARTERS: dict[str, str] = {
-    "admissibility.py:_parse_statuses": "admissibility.py:live_statuses",
+    # Inside a search's starts_once block ``live_statuses`` starts nothing new: the block's start of the root is its start.
+    "admissibility.py:_parse_statuses": "store",
     "sqlite_index.py:_index_file": "sqlite_index.py:build_index",
     "sqlite_index.py:_file_hash": "sqlite_index.py:build_index",
     "capture.py:plan": "capture.py:land_signals",

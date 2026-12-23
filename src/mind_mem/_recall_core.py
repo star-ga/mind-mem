@@ -664,6 +664,7 @@ def _refresh_stale_index_sources(
     path in the caller.
     """
     from .admission import admit_read
+    from .content_lifecycle import live_of_groups
 
     groups: dict[str, list[dict]] = {}
     for item in items:
@@ -675,15 +676,11 @@ def _refresh_stale_index_sources(
             groups.setdefault(source, []).append(item)
 
     admitted_by_key: dict[tuple[str, str], list[dict]] = {}
+    live = live_of_groups(workspace, groups)  # one store start for every source: a sealed corpus derives its key once
     for source, candidates in groups.items():
         try:
             decision = admit_read(
-                candidates,
-                workspace=workspace,
-                status_key=status_key,
-                allow=allow,
-                surface=leg or "indexed",
-                source_file=source,
+                candidates, workspace=workspace, status_key=status_key, allow=allow, surface=leg or "indexed", source_file=source, live=live
             )
         except Exception as exc:  # source resolution failure must not serve cache
             _log.warning("indexed_source_admission_failed", source=source, error=str(exc))

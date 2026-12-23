@@ -231,6 +231,21 @@ def live_content_blocks(
     return out
 
 
+def live_of_groups(workspace: str, groups: Mapping[str, list[dict[str, Any]]]) -> dict[ContentIdentity, dict[str, Any]] | None:
+    """The current blocks of every source of *groups* (source -> rows), read once through one store start.
+
+    For a caller that admits group by group: a sealed corpus then derives its key once, not once per file. None when
+    there is no group or the read fails, so each group reads its own; a refusal of the store is raised.
+    """
+    from .storage.corpus_files import pass_refusal
+
+    try:
+        return live_content_blocks(workspace, blocks=[row for rows in groups.values() for row in rows]) if groups else None
+    except Exception as exc:
+        pass_refusal(exc)
+        return None
+
+
 def content_block_for(records: Mapping[ContentIdentity, dict[str, Any]], block: Mapping[str, Any] | str) -> dict[str, Any]:
     """Look up a source-bound row, with a unique-ID fallback for old callers."""
     if isinstance(block, str):
