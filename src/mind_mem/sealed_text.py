@@ -177,13 +177,20 @@ def _read_by(read: Any, path: str) -> tuple[bytes, bool]:
         from .storage.refusal import refuse_sealed
 
         refuse_sealed(path)
-    try:
-        return _opened(path, key, data), True
-    except StoreRefused:
-        root = key_root(path)
-        if root is None or os.path.realpath(root) == os.path.dirname(os.path.realpath(key._keys_dir)):
-            raise
-        return _opened(path, _store_key(path), data), True
+    refused: Any = None
+    seconds = read.__self__.__dict__.setdefault("_second_keys", [])  # found once, kept as long as the store: a key is dear
+    for known in (key, *seconds):
+        try:
+            return _opened(path, known, data), True
+        except StoreRefused as exc:
+            refused = refused or exc
+    root = key_root(path)
+    if root is None or os.path.realpath(root) == os.path.dirname(os.path.realpath(key._keys_dir)):
+        raise refused
+    found = _store_key(path)
+    text = _opened(path, found, data)
+    seconds.append(found)
+    return text, True
 
 
 def text_by(read: Any, path: str, *, errors: str = "strict") -> str:

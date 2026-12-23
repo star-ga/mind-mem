@@ -96,6 +96,27 @@ def test_a_log_of_the_second_key_folder_is_read_with_its_key_and_the_logs_beside
         text_by(read, str(foreign))
 
 
+def test_the_logs_of_a_second_key_folder_cost_its_key_one_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import encryption
+    from mind_mem.sealed_text import text_by
+    from mind_mem.storage.corpus_files import start_reader
+
+    ws = _no_config(tmp_path)
+    second, _note = _second_key(ws)
+    manager = EncryptionManager(str(second), GOOD)
+    logs = [second / f"2026-11-{day}.md" for day in range(10, 16)]
+    for log in logs:
+        log.write_bytes(manager.encrypt(log.name.encode("utf-8")))
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    read, made, real = start_reader(str(ws)), [], encryption._pbkdf2
+    monkeypatch.setattr(encryption, "_pbkdf2", lambda *a, **k: made.append(1) or real(*a, **k))
+    assert text_by(read, str(logs[0])) == logs[0].name
+    first = len(made)
+    assert first >= 1
+    assert [text_by(read, str(log)) for log in logs[1:]] == [log.name for log in logs[1:]]
+    assert len(made) == first, "a key was derived again for a later log"
+
+
 def test_with_a_config_a_file_of_a_second_key_folder_refuses_as_before(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.sealed_text import text_by
     from mind_mem.storage.corpus_files import start_reader
