@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2232 | **Est. tokens:** ~6,036,992
-**Generated:** 2026-12-23 04:37 UTC
+**Files:** 2233 | **Est. tokens:** ~6,038,719
+**Generated:** 2026-12-23 05:38 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 322 | ~1,253,347 |
+| `src/mind_mem/` | 322 | ~1,253,571 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -91,12 +91,12 @@
 | `src/mind_mem/mcp/tools/` | 28 | ~111,860 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,068 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 4 | ~14,568 |
+| `src/mind_mem/storage/` | 4 | ~14,916 |
 | `src/mind_mem/templates/` | 19 | ~1,081 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1155 | ~2,968,618 |
+| `tests/` | 1156 | ~2,969,773 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -795,7 +795,7 @@
 - `accountability_views.py` (~10361 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `acl_file.py` (~2490 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `admissibility.py` (~6952 tok, huge) — What recall is allowed to serve — the servability allow-list.
-- `admission.py` (~13181 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `admission.py` (~13189 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `agent_bridge.py` (~5357 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `agent_messaging.py` (~2909 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `alerting.py` (~2736 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1122,7 +1122,7 @@
 - `recall_digests.py` (~2101 tok, huge) — Canonical digests the recall attestation commits to.
 - `_recall_expansion.py` (~3248 tok, huge) — Recall engine query expansion — domain synonyms, month normalization, RM3."""
 - `_recall_explain.py` (~2233 tok, huge) — Score decomposition record for explainable recall (v3.11.0, Pattern 1).
-- `recall.py` (~7725 tok, huge) — mind-mem Recall Engine (BM25 + TF-IDF + Graph + Stemming). Zero external deps.
+- `recall.py` (~7743 tok, huge) — mind-mem Recall Engine (BM25 + TF-IDF + Graph + Stemming). Zero external deps.
 - `_recall_reranking.py` (~4280 tok, huge) — Recall engine reranking — deterministic feature-based re-scoring of BM25 hits."""
 - `_recall_scoring.py` (~4992 tok, huge) — Recall engine scoring — BM25F helper, date scores, graph boosting, negation, date proximity, categories.
 - `recall_smart_chunk.py` (~2826 tok, huge) — Config seam wiring :mod:`smart_chunker` into the BM25 chunk-boost path.
@@ -1162,7 +1162,7 @@
 - `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
-- `search_exits.py` (~2172 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `search_exits.py` (~2370 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `self_update.py` (~5247 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `semantic_capability.py` (~219 tok, medium) — Explicit capability boundary for semantic answer verification.
 - `served_ledger.py` (~13343 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1205,7 +1205,7 @@
 - `status_cell.py` (~421 tok, medium) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
-- `corpus_files.py` (~2301 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `corpus_files.py` (~2649 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~5248 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
 - `refusal.py` (~864 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).
@@ -1694,7 +1694,7 @@
 - `test_encrypted_start_network_decoy.py` (~2057 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_entry_guards.py` (~2262 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_store_verbs.py` (~1659 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_public_factories.py` (~2950 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_public_factories.py` (~2984 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3163 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_doors.py` (~3884 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses.py` (~3067 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2331,7 +2331,7 @@
 - `test_sdk_release_versioning.py` (~1752 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_response_contract.py` (~1235 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_route_conformance.py` (~1778 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_search_exit_rows.py` (~4248 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_search_exit_rows.py` (~4398 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_search_exits_serve_current_blocks.py` (~658 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_live_request_parity.py` (~5192 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_route_scope_parity.py` (~2288 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2389,6 +2389,7 @@
 - `test_staging_doors_stamp.py` (~4519 tok, huge) — Every registered tool that stages a proposal records the transport-bound proposer.
 - `test_stale_write_refused.py` (~1939 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stamp_line_separators.py` (~3188 tok, huge) — A proposer stamp never holds a line separator or a control character.
+- `test_starts_once.py` (~971 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_binds.py` (~1967 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_doors.py` (~1269 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_status_cell_readers.py` (~2353 tok, huge) — # Copyright 2026 STARGA, Inc.
