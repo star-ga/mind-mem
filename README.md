@@ -28,7 +28,7 @@
   <img src="https://img.shields.io/badge/MCP_tools-107-blue?style=flat-square" alt="MCP Tools: 107">
   <img src="https://img.shields.io/badge/clients-69-blueviolet?style=flat-square" alt="AI Clients: 69">
   <img src="https://img.shields.io/badge/backends-markdown_%7C_postgres_%7C_encrypted-teal?style=flat-square" alt="Storage: Markdown + Postgres + Encrypted">
-  <img src="https://img.shields.io/badge/audit-cross--model_%2B_SAST_%2B_SoW-darkgreen?style=flat-square" alt="Cross-model consensus audit + SAST (CodeQL/bandit/trivy) + external-audit SoW published">
+  <img src="https://img.shields.io/badge/audit-SAST_%2B_SoW-darkgreen?style=flat-square" alt="SAST (CodeQL/bandit/trivy) + external-audit SoW published">
 </p>
 
 <p align="center"><sub>
@@ -39,7 +39,7 @@
 
 ---
 
-MIND-Mem is a deterministic AI memory system: recall is defined by the **query, admitted corpus, configuration, scoring instant, and execution providers**. With those inputs held constant, its canonical audit/evidence encoding is byte-identical across replay; ranking scores themselves remain standard floating-point. The Q16.16 fixed-point audit chain is embedded in every applied decision.
+MIND-Mem is a deterministic SI memory system: recall is defined by the **query, admitted corpus, configuration, scoring instant, and execution providers**. With those inputs held constant, its canonical audit/evidence encoding is byte-identical across replay; ranking scores themselves remain standard floating-point. The Q16.16 fixed-point audit chain is embedded in every applied decision.
 
 `scoring_instant` is a UTC date and is the honest part of that claim: recency ranking is load-bearing for a coding agent, so it is not deleted, it is *named*. Omit it and it resolves to today in UTC — the one clock read on the whole path, taken once at the boundary, never inside the scoring loop. Its resolved value is bound into the recall attestation, so any attested run replays exactly by passing that date back.
 
@@ -49,7 +49,7 @@ Most memory layers ship tools. That is table-stakes. MIND-Mem ships a substrate:
 
 > **If your agent runs for weeks, it will drift. MIND-Mem prevents silent drift.**
 >
-> MIND-Mem powers the Memory Plane of the [MIND Cognitive Kernel](https://mindlang.dev/docs/cognitive-kernel) — the deterministic AI runtime architecture.
+> MIND-Mem powers the Memory Plane of the [MIND Cognitive Kernel](https://mindlang.dev/docs/cognitive-kernel) — the deterministic SI runtime architecture.
 
 ### 30-Second Demo
 
@@ -1124,7 +1124,7 @@ Competitive Landscape table.
 | [**Memvid**](https://github.com/memvid/memvid) | Single portable `.mv2` file holding data, embeddings and index; BM25 (Tantivy) + HNSW vector search; WAL and time index (Apache-2.0) | Binary capsule format; no propose/review/apply pipeline |
 | [**SimpleMem**](https://github.com/aiming-lab/SimpleMem) | LLM-compressed memory units that cut recall tokens; text and multimodal; MCP server (MIT) | Needs an LLM API for writes; no propose/review/apply pipeline |
 | [**Engrava**](https://github.com/sovantica/engrava) | In-process memory database over one SQLite file: thought graph, hybrid search, bi-temporal valid-time, tamper-evident journal (MIT) | Very new project; no propose/review/apply pipeline |
-| **MIND-Mem** | Integrity + governance + zero core deps + hybrid search + MIND kernels + 107 MCP tools (incl. MIC/MAP, walkthrough, persona, pipeline-hash) + cross-model consensus audits (published for v3.11 and v3.12; see `audits/`) | Lexical recall by default (vector/CE optional) |
+| **MIND-Mem** | Integrity + governance + zero core deps + hybrid search + MIND kernels + 107 MCP tools (incl. MIC/MAP, walkthrough, persona, pipeline-hash) | Lexical recall by default (vector/CE optional) |
 
 ### Full Feature Matrix
 
@@ -1850,7 +1850,7 @@ a persistent connection, so a token rotation takes effect on the next request.
 | ------------------------------ | -------------------------------------------------------------- |
 | Malicious local user           | Single-user CLI tool — filesystem access = data access         |
 | Network attacks                | No network calls, no listening ports, no telemetry             |
-| Encrypted storage              | Files are plaintext Markdown — use disk encryption if needed   |
+| Encrypted storage              | Default files are plaintext Markdown — use disk encryption if needed. The opt-in `encrypted` backend seals no existing plaintext file: see its [known limits](docs/configuration.md#known-limits-of-the-encrypted-backend)   |
 
 ### No Network Calls
 

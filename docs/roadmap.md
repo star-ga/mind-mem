@@ -75,7 +75,7 @@ OIDC-published.
 
 ## v3.11.0 (Released 2026-05-08)
 
-Three additive surfaces locked from a cross-model architecture review
+Three additive surfaces locked from an architecture review
 (recent research synthesized into the roadmap):
 
 - **`validate_block`** — deterministic 7-rule quality gate
@@ -1140,7 +1140,7 @@ Scope here is deliberately narrow — one interoperability change, not a predict
 mind-mem already keeps a hash-chained evidence log with `verify_chain` / `verify_merkle`.
 The change is to adopt the chain-head format of the shared precommitment specification,
 so that a **single fork-detection check works across both
-naestro's prediction log and mind-mem's evidence log**. Two independently correct chains that
+a caller's prediction log and mind-mem's evidence log**. Two independently correct chains that
 cannot be cross-checked do not detect an agent that forked its history; one shared head
 format does.
 

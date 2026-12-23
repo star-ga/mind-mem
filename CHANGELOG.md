@@ -50,8 +50,10 @@ All notable changes to MIND-Mem are documented in this file.
   and the audit entry goes to that folder. `flag` stores the reason as written
   with one audit entry, `redact` stores `[REDACTED:<detector>]`, and `reject`, a
   malformed policy or a configured detector that fails refuse with nothing
-  changed. With the policy off (the default) the reason is stored as written
-  (`tests/test_chain_recover_reason_screened.py`,
+  changed. With the policy off (the default) the reason is stored as written.
+  A failing detector plugin through `mm chain recover --reason` and through `WeightRegistry.revert` /
+  `revert_weights` refuses with `compliance_detector_failed` and leaves the
+  files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
   `tests/test_model_revert_reason_screened.py`).
 - `delete_memory_item` (MCP) gives a failed delete a fixed key and message, and the
   facts of the erase beside them. A refusal of the governance gate answers
@@ -67,11 +69,7 @@ All notable changes to MIND-Mem are documented in this file.
   log of every delete door (MCP, `DELETE /memories/{id}`, `POST /clear`) now holds the
   cause and the errors behind it, with each secret-shaped value replaced and the paths of
   the workspace relative to it (`tests/test_mcp_delete_reply_table.py`,
-  `tests/test_delete_failure_reply.py`). A failing detector plugin through
-  `mm chain recover --reason` and through `WeightRegistry.revert` /
-  `revert_weights` refuses with `compliance_detector_failed` and leaves the
-  files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
-  `tests/test_model_revert_reason_screened.py`).
+  `tests/test_delete_failure_reply.py`).
 - No MCP tool answers a failure with a server path. The four graph doors
   (`graph_add_edge`, `approve_edge`, `approve_entity_merge`,
   `reverse_entity_merge`) returned the text of a refusal of the governance gate,
@@ -290,6 +288,12 @@ All notable changes to MIND-Mem are documented in this file.
   every corpus reader, at every network door and at every command line, with
   or without a passphrase; before, those readers read the corpus in plain.
   `postgres` keeps the plain store of the local files.
+- `GET /status` of the HTTP transport answers 500 with `ok: false` for a
+  `block_store` section that is not an object or that names an unknown backend.
+  Before, it answered 200 with `ok: true` and `memory_count: -1`, so a monitor
+  that reads the status code now sees such a workspace as down. In a refusal for
+  such a section the body also holds `field`, the name of the setting. With a
+  namespace ACL configured the route opens no store and still answers 200.
 - `block_store_encrypted.get_block_store` now starts by the same path as
   `storage.corpus_store`: it reads the backend of the workspace config, so the
   `encrypted` backend with no passphrase refuses with the cause
@@ -539,6 +543,16 @@ All notable changes to MIND-Mem are documented in this file.
   `tests/test_stdio_isolation_claims.py` fails when such a claim shape comes
   back in any document, README or docstring, and when an MCP tool publishes a
   new identity-like parameter.
+- Computed evidence facts (`mind_mem.answer_facts`, opt-in `chat_with_memory(computed_facts=True)`):
+  event dates resolved in code (explicit dates; today / yesterday / N days ago / last <weekday>
+  against the block date), a sorted timeline, elapsed days / weeks (days // 7) / calendar months
+  for "ago" questions, a table of pairwise day gaps for "between" questions, name links between
+  blocks for two-step questions, and the offered options of a choice question verbatim. A choice
+  answer that names none of the options is regenerated once with that constraint. Off by default;
+  off is byte-identical.
+- Session expansion (`mind_mem.session_expansion`, opt-in `chat_with_memory(session_expansion_chars=N)`):
+  answer from the whole sessions the hits belong to, plus other sessions ranked by whole-session
+  BM25, within a character budget, from the admitted corpus only. Off by default.
 
 ### Fixed
 
@@ -931,9 +945,9 @@ All notable changes to MIND-Mem are documented in this file.
   reply says `verified: false` when the corpora were not read or the plan of the erase was
   refused. A store that refuses to start answers with its refusal body and nothing else. A
   missing file is no longer
-  told as a missing block while the block is stored. On an encrypted store one delete derives
-  its key one time, for every namespace. `POST /clear` also names what it
-  removed, what is left and each block that an error kept, and it answers `ok: false` for
+  told as a missing block while the block is stored. On an encrypted store the erase derives
+  its key one time, for every namespace; the MCP tool derives it one more time at its door.
+  `POST /clear` also names what it removed, what is left and each block that an error kept, and it answers `ok: false` for
   such a block. No reply of a delete door holds a server path or the text of an error. The
   removal record and the late tombstone pass no longer depend on each other, and a delete
   with no rationale is refused before any corpus is read.
@@ -974,9 +988,9 @@ All notable changes to MIND-Mem are documented in this file.
   replaced a moment later (its row is stamped after ours) is not refused as lost;
   a write that left the row as it was, or an older one, still is. A delete is
   judged the same way against a record another door made again. A dropped delete
-  inside `POST /clear` now answers 500 and names the ids it removed before it
-  stopped (it was reported `ok`), and a dropped re-stamp of `reindex_dirty`
-  stops the run instead of counting as a skip. A failure of the primary schema
+  inside `POST /clear` now answers 409 with `erase_incomplete` and names the ids
+  it removed before it stopped, or 500 when it removed none (it was reported
+  `ok`), and a dropped re-stamp of `reindex_dirty` stops the run instead of counting as a skip. A failure of the primary schema
   step is no longer counted against the replica's circuit breaker.
 
 - `train/resume_pod_train.sh` starts the training pod with `POST /v2/pods/{id}/action`
@@ -1009,16 +1023,6 @@ All notable changes to MIND-Mem are documented in this file.
   result is `skipped` with a `reason` and the stanza to paste by hand.
   Every change to an existing config takes a timestamped
   `.bak-mind-mem-*` copy first and is written atomically.
-- Computed evidence facts (`mind_mem.answer_facts`, opt-in `chat_with_memory(computed_facts=True)`):
-  event dates resolved in code (explicit dates; today / yesterday / N days ago / last <weekday>
-  against the block date), a sorted timeline, elapsed days / weeks (days // 7) / calendar months
-  for "ago" questions, a table of pairwise day gaps for "between" questions, name links between
-  blocks for two-step questions, and the offered options of a choice question verbatim. A choice
-  answer that names none of the options is regenerated once with that constraint. Off by default;
-  off is byte-identical.
-- Session expansion (`mind_mem.session_expansion`, opt-in `chat_with_memory(session_expansion_chars=N)`):
-  answer from the whole sessions the hits belong to, plus other sessions ranked by whole-session
-  BM25, within a character budget, from the admitted corpus only. Off by default.
 
 ### Fixed
 
@@ -1306,8 +1310,8 @@ All notable changes to MIND-Mem are documented in this file.
   messages), the new decisions of an apply and `mm migrate-store` read each
   record back by its id before they report success (one shared check of every
   scalar field; `mm migrate-store` compares every field). Slot proposals
-  (`propose_slot_update`), `lint_autofix`, quarantine release proposals, the
-  fields an apply rewrites and an operator rollback are not read back. The
+  (`propose_slot_update`), `lint_autofix`, quarantine release proposals and an
+  operator rollback are not read back. The
   `propose_update`, `propose_edge` and `propose_entity_merge` replies name the
   record with its digest (`block_id` or `proposal_id`, `record_digest`,
   `verified`), and the `approve_apply` reply names each record the apply
@@ -1324,9 +1328,6 @@ All notable changes to MIND-Mem are documented in this file.
   lists the days and ids in a store that show signs of an earlier replaced
   record, from the audit trail and from the store's stored created and updated
   times. Existing stores open unchanged and no id is reused.
-- Known limits of this release: reads through a Postgres read replica are not
-  tested, so under replication lag a read-back or a duplicate check that reads
-  the replica can see a stale view.
 
 ## [5.0.3] - 2026-09-14
 
