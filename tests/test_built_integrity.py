@@ -45,6 +45,7 @@ def _archives(
     *,
     manifest: bytes | None = None,
     wheel_files: dict[str, bytes] | None = None,
+    sdist_files: dict[str, bytes] | None = None,
     omit_sdist: bool = False,
     duplicate_wheel_name: str | None = None,
     symlink_wheel_name: str | None = None,
@@ -84,6 +85,7 @@ def _archives(
                 "mind_mem-1.0/src/mind_mem/recall.py": b"source recall\n",
                 "mind_mem-1.0/src/mind_mem/storage/sharded_pg.py": b"source pg\n",
                 "mind_mem-1.0/src/mind_mem/_integrity_manifest.json": manifest,
+                **(sdist_files or {}),
             }.items():
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
@@ -187,8 +189,10 @@ def test_missing_manifest_is_refused(tmp_path: Path) -> None:
         ("mind_mem/t", b"PK\x03\x04"),
     ],
 )
-def test_compiled_code_in_an_archive_is_refused(tmp_path: Path, name: str, data: bytes) -> None:
+@pytest.mark.parametrize("archive", ["wheel", "sdist"])
+def test_compiled_code_in_an_archive_is_refused(tmp_path: Path, archive: str, name: str, data: bytes) -> None:
     source_root, digests = _source(tmp_path)
-    dist = _archives(tmp_path, digests, wheel_files={name: data})
-    with pytest.raises(gate.IntegrityGateError, match="compiled code or a nested archive"):
+    planted = {"wheel_files": {name: data}} if archive == "wheel" else {"sdist_files": {f"mind_mem-1.0/src/{name}": data}}
+    dist = _archives(tmp_path, digests, **planted)
+    with pytest.raises(gate.IntegrityGateError, match=rf"{'whl' if archive == 'wheel' else 'gz'}: compiled code or a nested archive"):
         gate.verify_dist(dist, source_root, critical_modules=tuple(digests))

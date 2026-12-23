@@ -13,10 +13,10 @@ the rest must be identical; the value sets must differ or the negation flip.
 from __future__ import annotations
 
 import os
-import time
 from pathlib import Path
 
 import pytest
+from _measured import assert_linear
 
 from mind_mem.fact_slots import changed_fact, slots_differ
 from mind_mem.granularity_align import find_merge_candidates, find_similar_pairs
@@ -297,24 +297,18 @@ _QUADRATIC = [
 ]
 
 
-def _compare_seconds(a: str, b: str) -> float:
-    start = time.perf_counter()
+def _compare(a: str, b: str) -> None:
     slots_differ(a, b)
     changed_fact(a, b)
     find_merge_candidates([{"_id": "A", "excerpt": a}, {"_id": "B", "excerpt": b}], min_similarity=0.0)
-    return time.perf_counter() - start
 
 
 # Short ids: pytest puts the test id in an environment variable, capped at 32,767 characters on Windows.
 @pytest.mark.parametrize(("a", "b"), _QUADRATIC, ids=[f"case{i}" for i in range(len(_QUADRATIC))])
 def test_linear_time(a, b):
     # Linearity is the property: doubling the input must not much more than double the time.
-    # A wall-clock budget alone fails on a loaded host; the ratio does not. The absolute cap
-    # still catches a pathological constant.
-    half = _compare_seconds(a[: len(a) // 2], b[: len(b) // 2])
-    full = _compare_seconds(a, b)
-    assert full < 30.0
-    assert full <= 3.0 * half + 0.25, f"doubling the input took {full:.2f}s vs {half:.2f}s: super-linear"
+    # The absolute cap of the helper still catches a pathological constant.
+    assert_linear(lambda: _compare(a[: len(a) // 2], b[: len(b) // 2]), lambda: _compare(a, b))
 
 
 def test_end_to_end_contradiction_check(tmp_path: Path):
