@@ -39,6 +39,7 @@ from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .sealed_text import append_text, blocks_reader, text_of
 from .storage.corpus_files import cli_door, start_reader
 from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
@@ -329,8 +330,7 @@ def format_summary_block(
 def _read_text(path: str) -> str:
     """The text of *path*, or "" when it does not exist. Every other error reaches the caller."""
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return f.read()
+        return text_of(path)  # a sealed file is opened with its key
     except FileNotFoundError:
         return ""
 
@@ -395,12 +395,9 @@ def write_summary(
             target_file=summary_file,
             metadata={"source": encodable_text(os.path.basename(transcript_path)), "transcript_hash": t_hash},
         ):
-            with open(summary_file, "a", encoding="utf-8") as f:
-                if not day_text:  # read under this lock: a new (or empty) day file gets the header
-                    f.write(f"# Session Summaries — {today}\n\n---\n\n")
-                f.write(block)
-                f.write("\n---\n\n")
-            verify_text_block(summary_file, block, read=start_reader(workspace))  # read-after-write, still under the lock
+            header = "" if day_text else f"# Session Summaries — {today}\n\n---\n\n"  # read under this lock: a new (or empty) day file
+            append_text(summary_file, f"{header}{block}\n---\n\n")
+            verify_text_block(summary_file, block, read=blocks_reader(start_reader(workspace)))  # read-after-write, still under the lock
 
     linking_signal = [
         {

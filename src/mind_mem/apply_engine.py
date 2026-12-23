@@ -60,7 +60,7 @@ from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
-from .sealed_text import blocks_reader, text_of
+from .sealed_text import append_text, blocks_reader, text_of
 from .storage.corpus_files import start_reader
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -282,9 +282,10 @@ def _safe_resolve(ws, rel_path):
 # ═══════════════════════════════════════════════
 
 
-def find_proposal(ws, proposal_id):
-    """Find a proposal block by ProposalId across all proposed files."""
+def find_proposal(ws, proposal_id, *, sealed=False):
+    """Find a proposal block by ProposalId across all proposed files; with *sealed* a sealed one is opened with its key."""
     read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
+    read = blocks_reader(read) if sealed else read
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
         if not os.path.isfile(path):
@@ -825,22 +826,11 @@ def write_receipt(snap_dir, proposal, ts, pre_checks, status="in_progress"):
 
 
 def update_receipt(receipt_path, post_checks, delta, status, diff_text=None):
-    """Update receipt with post-check results and diff."""
-    with open(receipt_path, "a", encoding="utf-8") as fh:
-        fh.write("PostChecks:\n")
-        for c in post_checks:
-            fh.write(f"- {c}\n")
-        fh.write("Delta:\n")
-        for k, v in delta.items():
-            fh.write(f"- {k}: {v}\n")
-
-        if diff_text:
-            fh.write("DIFF:\n")
-            # Indent diff lines for block inclusion
-            for line in diff_text.split("\n"):
-                fh.write(f"  {line}\n")
-
-        fh.write(f"Result: {status}\n")
+    """Append the post-check results and the diff to the receipt; a sealed receipt is opened with its key and stays sealed."""
+    lines = ["PostChecks:", *(f"- {c}" for c in post_checks), "Delta:", *(f"- {k}: {v}" for k, v in delta.items())]
+    if diff_text:
+        lines += ["DIFF:", *(f"  {line}" for line in diff_text.split("\n"))]  # indented for block inclusion
+    append_text(receipt_path, "\n".join([*lines, f"Result: {status}"]) + "\n")
 
 
 def _get_mode(ws="."):
@@ -2162,10 +2152,9 @@ def _proposal_id_from_receipt(receipt_path):
     a proposal id, never a reason not to record it.
     """
     try:
-        with open(receipt_path, "r", encoding="utf-8") as fh:
-            for line in fh:
-                if line.startswith("Proposal:"):
-                    return line.split(":", 1)[1].strip()
+        for line in text_of(receipt_path).split("\n"):  # a sealed receipt is opened with its key
+            if line.startswith("Proposal:"):
+                return line.split(":", 1)[1].strip()
     except OSError:
         return None
     return None
@@ -2181,10 +2170,9 @@ def _receipt_result(receipt_path):
     """
     result = None
     try:
-        with open(receipt_path, "r", encoding="utf-8") as fh:
-            for line in fh:
-                if line.startswith("Result:"):
-                    result = line.split(":", 1)[1].strip()
+        for line in text_of(receipt_path).split("\n"):  # a sealed receipt is opened with its key
+            if line.startswith("Result:"):
+                result = line.split(":", 1)[1].strip()
     except OSError:
         return None
     return result
@@ -2234,12 +2222,11 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     if state != "applied":
         return f"receipt state is {state!r}, not 'applied'", None
     try:
-        with open(receipt_path, "r", encoding="utf-8") as fh:
-            if any(line.startswith("RolledBack:") for line in fh):
-                return "the receipt records an earlier rollback", None
+        if any(line.startswith("RolledBack:") for line in text_of(receipt_path).split("\n")):
+            return "the receipt records an earlier rollback", None
     except OSError as exc:
         return f"receipt unreadable: {public_cause(exc)}", None
-    proposal, _source = find_proposal(ws, proposal_id)
+    proposal, _source = find_proposal(ws, proposal_id, sealed=True)
     if proposal is not None:
         status = str(proposal.get("Status", "")).strip()
         if status != "applied":

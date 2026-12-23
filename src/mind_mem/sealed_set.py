@@ -33,7 +33,9 @@ def check_in_set(workspace: str, path: str, door: str) -> None:
     if not _in_set(rel):
         folders = ", ".join(f"{name}/" for name in CORPUS_DIRS)
         named = rel.replace(os.sep, "/") if not rel.startswith("..") else os.path.basename(path)
-        raise OutsideTheSet(f"{door} takes only the Markdown files of the corpus ({folders}), and {named!r} is not one; nothing was written")
+        raise OutsideTheSet(
+            f"{door} takes only the Markdown files of the corpus ({folders}), and {named!r} is not one; nothing was written"
+        )
 
 
 def sealable_files(workspace: str) -> Iterator[tuple[str, bool]]:

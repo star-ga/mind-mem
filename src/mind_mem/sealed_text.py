@@ -28,9 +28,10 @@ def sealed_key(path: str) -> Any:
         StoreRefused: *path* is sealed and that store has no key (no passphrase), or it cannot start.
     """
     from .encryption import _MAGIC, has_magic
+    from .file_share import open_bytes
 
     try:
-        with open(path, "rb") as handle:
+        with open_bytes(path) as handle:
             head = handle.read(len(_MAGIC))
     except FileNotFoundError:
         return None
@@ -38,10 +39,9 @@ def sealed_key(path: str) -> Any:
         return None
     from .block_store_encrypted import EncryptedBlockStore
     from .storage import corpus_store
-    from .storage.corpus_files import store_root
     from .storage.refusal import StoreRefused
 
-    root = store_root(os.path.dirname(os.path.abspath(path))) or os.path.dirname(os.path.abspath(path))
+    root = _root_of(path)
     store = corpus_store(root)
     if not isinstance(store, EncryptedBlockStore):
         raise StoreRefused(
@@ -50,6 +50,23 @@ def sealed_key(path: str) -> Any:
             workspace=root,
         )
     return store._em
+
+
+def _root_of(path: str) -> str:
+    """The workspace whose keys seal *path*: the nearest folder above it with a salt, else the workspace that holds it.
+
+    A snapshot folder holds corpus folders of its own, so it looks like a workspace, but its files carry the seal of the
+    workspace around it. No key folder is made to look.
+    """
+    from .sealed_set import KEYS_DIR
+    from .storage.corpus_files import store_root
+
+    where = folder = os.path.dirname(os.path.abspath(path))
+    while not os.path.isfile(os.path.join(folder, KEYS_DIR, "salt")):
+        if os.path.dirname(folder) == folder:
+            return store_root(where) or where
+        folder = os.path.dirname(folder)
+    return folder
 
 
 def open_sealed(path: str, key: Any, *, universal: bool = False) -> str:
@@ -82,11 +99,10 @@ def open_sealed(path: str, key: Any, *, universal: bool = False) -> str:
 
 def text_of(path: str) -> str:
     """The text of *path*: a sealed file opened with its key, a plain file read as UTF-8 as before."""
+    from .file_share import read_text
+
     key = sealed_key(path)
-    if key is None:
-        with open(path, encoding="utf-8") as handle:
-            return handle.read()
-    return open_sealed(path, key, universal=True)
+    return read_text(path) if key is None else open_sealed(path, key, universal=True)
 
 
 def blocks_reader(read: Any) -> Any:

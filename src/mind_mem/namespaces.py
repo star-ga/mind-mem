@@ -53,6 +53,7 @@ from .acl_file import create_acl_file, default_acl, first_report_of_invalid, loa
 from .approval_identity import acl_entry_name
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .sealed_text import append_text, text_of
 from .storage.corpus_files import cli_door, start_reader
 
 _log = get_logger("namespaces")
@@ -371,27 +372,23 @@ class SharedLedger:
 
         # Dedup check
         if os.path.isfile(self.ledger_path):
-            with open(self.ledger_path, "r", encoding="utf-8") as f:
-                existing = f.read()
-            if fact.get("text", "")[:80] in existing:
+            if fact.get("text", "")[:80] in text_of(self.ledger_path):  # a sealed ledger is opened with its key
                 return False
 
         from datetime import datetime
 
         ts = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 
+        lines = [f"\n[FACT-{datetime.now().strftime('%Y%m%d-%H%M%S')}]", f"Date: {ts}", f"Source: {source_agent}"]
+        lines += [
+            f"Confidence: {fact.get('confidence', 'medium')}",
+            f"Type: {fact.get('type', 'observation')}",
+            f"Text: {fact.get('text', '')}",
+        ]
+        if fact.get("source_block"):
+            lines.append(f"SourceBlock: {fact['source_block']}")
         with FileLock(self.ledger_path):
-            with open(self.ledger_path, "a", encoding="utf-8") as f:
-                f.write(f"\n[FACT-{datetime.now().strftime('%Y%m%d-%H%M%S')}]\n")
-                f.write(f"Date: {ts}\n")
-                f.write(f"Source: {source_agent}\n")
-                f.write(f"Confidence: {fact.get('confidence', 'medium')}\n")
-                f.write(f"Type: {fact.get('type', 'observation')}\n")
-                f.write(f"Text: {fact.get('text', '')}\n")
-                if fact.get("source_block"):
-                    f.write(f"SourceBlock: {fact['source_block']}\n")
-                f.write("Status: pending-review\n")
-                f.write("\n---\n")
+            append_text(self.ledger_path, "\n".join([*lines, "Status: pending-review", "\n---"]) + "\n")
 
         _log.info("fact_appended", agent=source_agent, confidence=fact.get("confidence"))
         return True

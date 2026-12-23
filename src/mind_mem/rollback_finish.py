@@ -24,9 +24,10 @@ import os
 import sys
 
 from ._fault_points import fire
-from .file_share import read_text
 from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger
+from .sealed_text import append_text, text_of
+from .storage.refusal import StoreRefused
 
 _log = get_logger("rollback_finish")
 #: The reason a replay or ``mm apply-undo`` writes when it completes a rollback that crashed.
@@ -49,18 +50,15 @@ def _receipt_written(receipt_path: str, reason: str) -> bool:
     """Append the ``RolledBack`` lines to the receipt once; ``False`` when its lock is not free (the journal stays pending)."""
     from . import apply_engine as ae
 
-    with open(receipt_path, encoding="utf-8") as handle:
-        if any(line.startswith("RolledBack:") for line in handle):
-            return True  # a replay after a crash that came after this step
+    if any(line.startswith("RolledBack:") for line in text_of(receipt_path).split("\n")):
+        return True  # a replay after a crash that came after this step
+    lines = [f"\nRolledBack: {ae._utc_stamp()}", "Result: rolled_back"]
+    if reason:  # sanitized as _mark_proposal_status does, so a reason cannot add key lines to the receipt
+        first, *rest = ae._sanitize_reason_for_markdown(reason.strip()).split("\n")
+        lines += [f"Reason: {first}", *(f"  {line}" for line in rest)]
     try:
-        with FileLock(receipt_path, timeout=5.0), open(receipt_path, "a", encoding="utf-8") as handle:
-            handle.write(f"\nRolledBack: {ae._utc_stamp()}\n")
-            handle.write("Result: rolled_back\n")
-            if reason:  # sanitized as _mark_proposal_status does, so a reason cannot add key lines to the receipt
-                first, *rest = ae._sanitize_reason_for_markdown(reason.strip()).split("\n")
-                handle.write(f"Reason: {first}\n")
-                for line in rest:
-                    handle.write(f"  {line}\n")
+        with FileLock(receipt_path, timeout=5.0):
+            append_text(receipt_path, "\n".join(lines) + "\n")  # a sealed receipt is opened with its key and stays sealed
     except LockTimeout as exc:
         print(f"WARNING: Could not acquire lock for rollback receipt {receipt_path}: {exc}", file=sys.stderr)
         return False
@@ -74,7 +72,7 @@ def _proposal_marked(ws: str, receipt_path: str, reason: str) -> bool:
     proposal_id = ae._proposal_id_from_receipt(receipt_path)
     if not proposal_id:
         return True
-    proposal, source_file = ae.find_proposal(ws, proposal_id)
+    proposal, source_file = ae.find_proposal(ws, proposal_id, sealed=True)  # a sealed proposal is marked too, not passed over
     if proposal is not None and str(proposal.get("Status", "")).strip() == "rolled_back":
         return True  # a replay after a crash that came after this step
     if source_file and not ae._mark_proposal_status(source_file, proposal_id, "rolled_back", reason=reason):
@@ -94,9 +92,9 @@ def reason_kept(ws: str, snap_dir: str, reason: str) -> bool:
     places = [os.path.join(snap_dir, "APPLY_RECEIPT.md"), *(os.path.join(proposed, name) for name in names)]
     for place in places:
         try:
-            if first in read_text(place):
+            if first in text_of(place):
                 return True
-        except OSError:  # gone or refused: it proves nothing
+        except (OSError, StoreRefused):  # gone, refused or sealed with no key: it proves nothing
             continue
     return False
 
