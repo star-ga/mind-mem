@@ -2,6 +2,18 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- A sealed file opens and seals in about half the time: the XOR of the text and its
+  key stream is one operation on two integers, and no longer a loop over single
+  bytes. For 1 MiB the XOR takes 2.4 ms in place of 48 ms, and a decrypt 51 ms in
+  place of 95 ms. No byte on disk changes: a file that an older release sealed opens
+  as before, and the other way round. A key stream of another length than the text
+  is now an error; the output was cut to the shorter one
+  (`tests/test_xor_bytes.py`).
+
 ## [5.0.4] - 2026-12-23
 
 ### Security

@@ -236,9 +236,7 @@ def _pbkdf2(passphrase: str, salt: bytes, iterations: int = _KDF_ITERATIONS) -> 
 def _keystream(key: bytes, nonce: bytes, length: int) -> bytes:
     """Generate a keystream using HMAC-SHA256 in counter mode.
 
-    Pure-Python counter-mode keystream with HMAC-SHA256 as the PRF (NOT
-    AES). Each block is HMAC(key, nonce || counter); blocks are concatenated
-    and truncated to ``length``.
+    HMAC-SHA256 is the PRF (NOT AES): HMAC(key, nonce || counter) blocks, joined and cut to ``length``.
     """
     stream = bytearray()
     counter = 0
@@ -251,8 +249,10 @@ def _keystream(key: bytes, nonce: bytes, length: int) -> bytes:
 
 
 def _xor_bytes(data: bytes, keystream: bytes) -> bytes:
-    """XOR two byte sequences."""
-    return bytes(a ^ b for a, b in zip(data, keystream))
+    """XOR two byte sequences of one length, as two integers; ``to_bytes`` keeps the zero bytes in front."""
+    if len(data) != len(keystream):
+        raise ValueError(f"the key stream has {len(keystream)} bytes for {len(data)} bytes of data")
+    return (int.from_bytes(data, "big") ^ int.from_bytes(keystream, "big")).to_bytes(len(data), "big")
 
 
 def _discard_previous_salt(keys_dir: str) -> None:
