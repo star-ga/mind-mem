@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional, Sequence, Tuple
 
 from mind_mem import audit_context as _audit_ctx
+from mind_mem.api.grpc_refusal import answer_or_refusal, told
 from mind_mem.observability import get_logger
 
 _log = get_logger("grpc_server")
@@ -203,7 +204,9 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
     from mind_mem.mcp.infra.workspace import _door_refusal
     from mind_mem.mcp.tools.recall import _recall_impl
 
-    payload = _door_refusal("recall") or _recall_impl(
+    payload = _door_refusal("recall") or answer_or_refusal(
+        _recall_impl,
+        "recall",
         query=request.query,
         limit=request.limit,
         active_only=request.active_only,
@@ -247,7 +250,7 @@ def handle_governance(request: GovernanceRequest) -> GovernanceResponse:
 
         mod = importlib.import_module(mod_name)
         fn: Callable[..., str] = getattr(mod, fn_name)
-        payload = fn(**request.args)
+        payload = answer_or_refusal(fn, request.operation, **request.args)
     except Exception as exc:
         return GovernanceResponse(ok=False, payload="", error=str(exc))
     # Unwrap JSON-string responses so the caller gets typed access.
@@ -293,11 +296,11 @@ def _build_servicer() -> Any:
     class _Servicer:
         def Recall(self, request_dict: dict, context: Any) -> dict:
             with bind_call_context(context):
-                return handle_recall(RecallRequest(**request_dict)).__dict__
+                return told(handle_recall(RecallRequest(**request_dict)), context).__dict__
 
         def Governance(self, request_dict: dict, context: Any) -> dict:
             with bind_call_context(context):
-                return handle_governance(GovernanceRequest(**request_dict)).__dict__
+                return told(handle_governance(GovernanceRequest(**request_dict)), context).__dict__
 
         def Health(self, request_dict: dict, context: Any) -> dict:
             with bind_call_context(context):
@@ -352,11 +355,9 @@ def _enforce_grpc_bind(host: str) -> None:
     to the network is something an operator states rather than something
     they reach by setting a hostname.
     """
-    import os as _os
-
     if host.strip("[]").lower() in _GRPC_LOOPBACK_HOSTS:
         return
-    if _os.environ.get("MIND_MEM_GRPC_ALLOW_INSECURE_BIND", "").strip().lower() in ("1", "true", "yes"):
+    if os.environ.get("MIND_MEM_GRPC_ALLOW_INSECURE_BIND", "").strip().lower() in ("1", "true", "yes"):
         _log.warning("grpc_insecure_bind_acknowledged", host=host)
         return
     raise RuntimeError(
@@ -383,12 +384,11 @@ def serve(port: int = 50051) -> None:
     # Actual .serve-and-block happens in the operator's
     # grpc_generated adapter; we surface the servicer as the mount
     # point so they don't re-implement the handlers.
-    import os as _os
     from concurrent import futures
 
     # Before grpc is even imported: a check that runs after
     # add_insecure_port would leave the socket listening.
-    _enforce_grpc_bind(_os.environ.get("MIND_MEM_GRPC_HOST", "127.0.0.1"))
+    _enforce_grpc_bind(os.environ.get("MIND_MEM_GRPC_HOST", "127.0.0.1"))
 
     import grpc  # type: ignore
 
@@ -404,7 +404,7 @@ def serve(port: int = 50051) -> None:
     # reachable party defeat the HITL gate. Operators who genuinely need a
     # non-loopback bind must opt in explicitly via MIND_MEM_GRPC_HOST (and
     # should front it with TLS + token auth).
-    host = _os.environ.get("MIND_MEM_GRPC_HOST", "127.0.0.1")
+    host = os.environ.get("MIND_MEM_GRPC_HOST", "127.0.0.1")
     server.add_insecure_port(f"{host}:{port}")
     server.start()
     server.wait_for_termination()

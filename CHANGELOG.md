@@ -50,6 +50,13 @@ All notable changes to MIND-Mem are documented in this file.
   `governance_health_bench` named only the type of that error, and now answer the
   refusal with its cause.
 
+- The gRPC transport answers a refusal of the store as the other doors do: the payload
+  holds the code and the cause, and a servicer context gets the status
+  `FAILED_PRECONDITION` with the same body as its details. A recall on a sealed
+  workspace with no passphrase ended with the raw error, and a governance operation
+  gave its text to the client, the name of the corpus file included
+  (`tests/test_grpc_refusal.py`).
+
 - The encrypted store refuses to create a block whose id another sealed file holds.
   It looked for the id in the sealed bytes, did not find it, and wrote a second
   block with the same id (`tests/test_plain_store_refuses_sealed.py`).
