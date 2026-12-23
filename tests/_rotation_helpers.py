@@ -11,6 +11,29 @@ import sys
 import textwrap
 from pathlib import Path
 
+#: A folder that keeps each derived key for the children of one test module (set by the module, never by the product).
+KDF_CACHE_ENV = "MIND_MEM_TEST_KDF_CACHE"
+#: Run first in a child when :data:`KDF_CACHE_ENV` is set: a key of a (passphrase, salt) pair is derived one time.
+_KDF_KEPT = textwrap.dedent(
+    """
+    import hashlib as _hashlib, os as _os
+    from mind_mem import encryption as _encryption
+    _derive = _encryption._pbkdf2
+    def _kept(passphrase, salt, iterations=_encryption._KDF_ITERATIONS):
+        name = _hashlib.sha256(repr((passphrase, bytes(salt), iterations)).encode("utf-8")).hexdigest()
+        path = _os.path.join(_os.environ["MIND_MEM_TEST_KDF_CACHE"], name)
+        if _os.path.isfile(path):
+            with open(path, "rb") as fh:
+                return fh.read()
+        key = _derive(passphrase, salt, iterations)
+        with open(path + f".{_os.getpid()}", "wb") as fh:
+            fh.write(key)
+        _os.replace(path + f".{_os.getpid()}", path)
+        return key
+    _encryption._pbkdf2 = _kept
+    """
+)
+
 NEW_PASSPHRASE = "a-new-passphrase-after-rotation"
 THIRD_PASSPHRASE = "a-third-passphrase-never-used"
 
@@ -144,7 +167,12 @@ KILL_POINTS = (
 )
 
 
+def _kept_keys(code: str) -> str:
+    return _KDF_KEPT + code if os.environ.get(KDF_CACHE_ENV) else code
+
+
 def _child(code: str, *args: str) -> subprocess.CompletedProcess[str]:
+    code = _kept_keys(code)
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join([str(Path(__file__).resolve().parents[1] / "src"), env.get("PYTHONPATH", "")])
     return subprocess.run(
@@ -163,7 +191,7 @@ def rotate_in_background(ws: Path, old: str, new: str, paths: list[str], point: 
     written that key file and holds the rotation open for *after* seconds."""
     env = dict(os.environ, ROTATE_READY=str(ready))
     env["PYTHONPATH"] = os.pathsep.join([str(Path(__file__).resolve().parents[1] / "src"), env.get("PYTHONPATH", "")])
-    args = [sys.executable, "-c", _ROTATE, str(ws), old, new, point, str(after), json.dumps(paths)]
+    args = [sys.executable, "-c", _kept_keys(_ROTATE), str(ws), old, new, point, str(after), json.dumps(paths)]
     return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env)
 
 
