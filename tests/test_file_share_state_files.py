@@ -312,6 +312,7 @@ SHARED = {
     "usage_meter.py::_write_ledger",
     "wal_legacy.py::_rewrite",
     "write_ids.py::stamp",
+    "ergonomics/sightings.py::record",
 }
 
 #: Every other replace, with the reason no reader can hold its target open.

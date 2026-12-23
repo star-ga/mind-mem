@@ -73,6 +73,8 @@ OTHER_FOLDERS = {
     "sync_dirs": "folder names inside the vault of mm vault scan",
     "repo": "a code repository of the benchmark",
     "workdir": "the scratch folder of the benchmark",
+    "dir": "the chunk folder of mm sync export and import: content-addressed chunk files, not a corpus folder",
+    "vault": "the Markdown notes folder that mm inline reads for relation lines; the workspace is the root of the call",
 }
 
 

@@ -101,14 +101,14 @@ def outcome(workspace: str, tool: str, proposal_id: str) -> str:
             found = [p for p in graph.list_edge_proposals() if p.proposal_id == proposal_id]
         return str(found[0].status).lower() if found else ""
     from ..apply_engine import find_proposal
-    from ..block_parser import parse_file
+    from ..storage.corpus_files import start_reader
 
     proposal, _source = find_proposal(workspace, proposal_id)
     if proposal:
         return str(proposal.get("Status", "")).strip().lower()
     signals = os.path.join(workspace, "intelligence", "SIGNALS.md")
     if os.path.isfile(signals):
-        for block in parse_file(signals):
+        for block in start_reader(workspace)(signals):  # through the seam: a failed encrypted start refuses
             if block.get("_id") == proposal_id:
                 return str(block.get("Status", "")).strip().lower()
     return ""

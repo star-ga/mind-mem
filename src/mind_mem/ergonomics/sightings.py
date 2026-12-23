@@ -24,6 +24,8 @@ import os
 from datetime import datetime, timezone
 from typing import Any
 
+from ..file_share import read_text, replace_file
+
 SIDECAR = os.path.join("memory", "sightings.json")
 
 
@@ -36,8 +38,7 @@ def load(workspace: str) -> dict[str, dict[str, Any]]:
     path = _path(workspace)
     if not os.path.isfile(path):
         return {}
-    with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
+    data = json.loads(read_text(path))  # waits out a replace by another process where the platform refuses the open
     return data if isinstance(data, dict) else {}
 
 
@@ -84,7 +85,7 @@ def record(workspace: str, block: dict[str, Any], statement: str, agent: str) ->
         tmp = _path(workspace) + ".tmp"
         with open(tmp, "w", encoding="utf-8") as handle:
             json.dump(dict(sorted(rows.items())), handle, indent=2, sort_keys=True)
-        os.replace(tmp, _path(workspace))
+        replace_file(tmp, _path(workspace))  # the MCP server and the CLI read this table while another one records
     return {"block_id": block_id, **row}
 
 

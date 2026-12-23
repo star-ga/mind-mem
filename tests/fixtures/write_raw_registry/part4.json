@@ -59,7 +59,7 @@
   "count": 2,
   "reason": "the sightings lock file and the temp copy of memory/sightings.json, a side table of re-observation counts (not a corpus record file)"
  },
- "src/mind_mem/ergonomics/sightings.py::record::os.replace": {
+ "src/mind_mem/ergonomics/sightings.py::record::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "atomic swap of memory/sightings.json, a side table of re-observation counts (not a corpus record file)"

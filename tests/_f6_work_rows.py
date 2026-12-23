@@ -276,6 +276,10 @@ _SKILL = "needs a skill of an installed client in the home folder"
 _CHAIN_BROKEN = "needs a broken or recovered evidence chain; on a whole chain the command refuses"
 #: Entries whose row counts the start and a refusal or an empty answer: no call of the suite does their work. Never a pass.
 DOOR_ONLY: dict[str, str] = {
+    **{
+        f"sub:mm {c}": "agent ergonomics are off unless v4.agent_ergonomics.enabled is set"
+        for c in ("tui", "sync export", "sync import", "inline")
+    },
     "mcp:propose_update": _ARGS,
     "mcp:staged_change": _ARGS,
     "mcp:rollback_proposal": _ARGS,

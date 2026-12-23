@@ -34,6 +34,7 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/agent.py::vault_sync": (1, "rewritten to the caller's own spelling of the vault root"),
     "tools/chat.py::chat_with_memory": (2, "the generator name of the caller; the citation report is the documented reply"),
     "tools/consolidation.py::plan_consolidation": (2, ARGUMENT),
+    "tools/ergonomics.py::build_context": (1, "UriError carries fixed words of ergonomics.uris and the caller's own URI"),
     "tools/core.py::build_core": (1, "namespace and version of the caller; the file write raises no ValueError"),
     "tools/encryption.py::_safe_vault_path": (1, "chained as the cause; the text names the caller's own spelling"),
     "tools/encryption.py::encrypt_file": (1, "the path check names the caller's own spelling"),
@@ -79,6 +80,7 @@ LOCAL_FILE = "names the config or the binding file and a parser position; the re
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
 KEPT_BELOW: dict[str, tuple[int, str]] = {
     "_recall_workspace.py::probe_block_count": (3, f"{COMMAND_LINE} (the note of an empty recall on stderr)"),
+    "ergonomics/hooks.py::_retry_safe": (1, "OperationIdError carries fixed words of retry_safe.call and the caller's own operation id"),
     "acl_file.py::_entry_signature": (1, "the error number is part of a cache key"),
     "apply_engine.py::_apply_proposal_locked": (1, "ApplyAborted carries the message that the apply itself wrote"),
     "apply_undo.py::_replay_one": (1, OWN_WORDS),
