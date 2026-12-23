@@ -379,8 +379,9 @@ class EncryptedBlockStore(InnerCreateMixin):
         One open: a plain file gives the ``parse_file`` blocks of the bytes read. Ciphertext is
         decrypted and parsed in memory: no plaintext copy touches the disk.
         """
+        from .block_parser import parse_bytes
         from .encryption import _ENVELOPE_SIZE, _MAX_PAYLOAD_BYTES, has_magic
-        from .sealed_index import parse_bytes, read_bytes
+        from .sealed_index import read_bytes
 
         try:
             data = read_bytes(fpath)  # one open: the bytes looked at are the bytes parsed or decrypted

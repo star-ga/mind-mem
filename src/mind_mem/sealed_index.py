@@ -179,14 +179,6 @@ def drop_sealed_sources(workspace: str, blocks: Iterable[dict[str, Any]]) -> lis
     return kept
 
 
-def parse_bytes(data: bytes, path: str) -> list[dict[str, Any]]:
-    """The blocks of the plain bytes *data* of *path*, decoded as ``parse_file`` reads a file (UTF-8, errors
-    replaced, universal newlines): the bytes that were looked at are the bytes that are parsed."""
-    from .block_parser import _parse_content
-
-    return _parse_content(data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"), path)
-
-
 def read_bytes(path: str) -> bytes:
     """The bytes of *path* in one open, as every corpus read waits out a replace of the file."""
     from .file_share import open_bytes
@@ -199,15 +191,16 @@ def parse_unless_sealed(path: str, parse: Callable[[str], list[dict[str, Any]]])
     """Parse *path* from one read of its bytes; a sealed file gives no block.
 
     *parse* is the reader that the caller started (a failed start of its store refused already). A plain file is
-    parsed from the bytes that were looked at, as *parse* parses a plain file, so a seal between a look and a second
-    open cannot make the file read as no block.
+    parsed from the bytes that were looked at when *parse* is a reader of plain files (``parse_file`` or the reader
+    that refuses a sealed file), so a seal between a look and a second open cannot make the file read as no block.
     """
-    del parse
+    from .storage.corpus_files import parse_read
+
     try:
         data = read_bytes(path)
     except FileNotFoundError:
         return []
-    return [] if has_magic(data) else parse_bytes(data, path)
+    return [] if has_magic(data) else parse_read(parse, data, path)
 
 
 def purge_sealed(conn: sqlite3.Connection, workspace: str, rows: Iterable[tuple[str, str]], removed: list[int] | None = None) -> int:
@@ -310,7 +303,6 @@ def hybrid_warnings(n: int, config: dict[str, Any] | None, *, counted: bool = Tr
 
 __all__ = [
     "SCAN_SERVED",
-    "parse_bytes",
     "read_bytes",
     "one_header_read",
     "scan_served",

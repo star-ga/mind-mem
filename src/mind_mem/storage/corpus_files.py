@@ -135,8 +135,9 @@ def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
     A plain file gives the blocks that ``parse_file`` gives, from one open. A sealed file raises ``StoreRefused``
     (``passphrase_missing``), which a walk does not skip, so the reply is the refusal and never the plain hits alone.
     """
+    from ..block_parser import parse_bytes
     from ..encryption import has_magic
-    from ..sealed_index import parse_bytes, read_bytes
+    from ..sealed_index import read_bytes
 
     data = read_bytes(path)  # one open: the bytes looked at are the bytes parsed
     if has_magic(data):
@@ -149,6 +150,14 @@ def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
             workspace=store_root(path) or os.path.dirname(path),
         )
     return parse_bytes(data, path)
+
+
+def parse_read(reader: Reader, data: bytes, path: str) -> list[dict[str, Any]]:
+    """The blocks of the plain bytes *data* of *path* as *reader* gives them, with no second open for a reader of
+    plain files (``parse_file``, :func:`sealed_refusing_reader`); any other reader reads the path itself."""
+    from ..block_parser import parse_bytes, parse_file
+
+    return parse_bytes(data, path) if reader in (parse_file, sealed_refusing_reader) else reader(path)
 
 
 def scan_reader(workspace: str) -> Reader:

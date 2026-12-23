@@ -305,6 +305,7 @@ SHARED = {
     "online_trainer.py::_write_cursor",
     "proposal_sink.py::write_proposal_status",
     "recall_vector.py::VectorBackend._index_sqlite_vec",
+    "sealed_vec_rows.py::_purge_meta",
     "self_update.py::_write_state",
     "served_ledger.py::_write_head",
     "spec_binding.py::SpecBindingManager._persist",

@@ -1066,7 +1066,7 @@ class VectorBackend(RecallBackend):
                 )
             current = {b["_id"] for b in blocks}  # a block that is gone, or whose file was sealed, keeps no cached embedding
             conn.execute("PRAGMA secure_delete = ON")
-            stale = [r[0] for r in conn.execute("SELECT DISTINCT block_id FROM embedding_cache") if r[0] not in current]
+            stale = [r[0] for r in conn.execute("SELECT DISTINCT block_id FROM embedding_cache").fetchall() if r[0] not in current]
             sealed_vec_rows.delete_in_chunks(conn, "embedding_cache", "block_id", stale)
 
             # Write metadata for dimension mismatch detection

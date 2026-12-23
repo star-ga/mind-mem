@@ -3,7 +3,8 @@
 
 ``parse_file`` is used only in the parser, the stores, the factory and the seam
 (``storage/corpus_files.py``), which give each walk its reader after the store
-starts; every other reader takes ``start_reader`` (reader S) or ``reader_of``
+starts; ``parse_bytes`` (the parse of bytes already read and looked at) only in
+the parser, the encrypted store and the seam; every other reader takes ``start_reader`` (reader S) or ``reader_of``
 (reader D). Names are resolved by module and name (see ``tests/_pin_resolver.py``).
 Fail-closed, with no tunable: a new use outside the allowed files and the class N
 rows fails the build until it has a row.
@@ -23,7 +24,9 @@ import mind_mem
 
 SRC = Path(mind_mem.__file__).resolve().parent
 MODULE, NAME = "mind_mem.block_parser", "parse_file"
-ALLOWED = frozenset({"block_parser.py", "block_store.py", "block_store_encrypted.py", "storage/__init__.py", "storage/corpus_files.py"})
+ALLOWED = frozenset({"block_parser.py", "block_store.py", "storage/__init__.py", "storage/corpus_files.py"})
+#: The files that parse bytes they read themselves: the encrypted store decrypts them, the seam looks at their header.
+BYTES_ALLOWED = frozenset({"block_parser.py", "block_store_encrypted.py", "storage/corpus_files.py"})
 #: Class N rows ``(file, function)``: a reader of a file that is never a corpus file. None outside the allowed files today
 #: (``block_parser.main`` parses one file that the operator names, in an allowed file).
 CLASS_N: frozenset[tuple[str, str]] = frozenset()
@@ -45,9 +48,14 @@ def test_parse_file_is_used_only_by_the_seam_the_stores_and_the_parser() -> None
     assert violations(SRC, MODULE, NAME, ALLOWED, ROWS) == {}, "read a corpus file through storage.corpus_files"
 
 
-def test_the_allowed_files_still_use_the_reader() -> None:
-    resolver = Resolver(SRC, MODULE, NAME)
-    for rel in ALLOWED - {"block_parser.py"}:
+def test_parse_bytes_is_used_only_by_the_seam_the_encrypted_store_and_the_parser() -> None:
+    assert violations(SRC, MODULE, "parse_bytes", BYTES_ALLOWED, ROWS) == {}, "parse corpus bytes through storage.corpus_files"
+
+
+@pytest.mark.parametrize(("name", "allowed"), [("parse_file", ALLOWED), ("parse_bytes", BYTES_ALLOWED)])
+def test_the_allowed_files_still_use_the_reader(name: str, allowed: frozenset[str]) -> None:
+    resolver = Resolver(SRC, MODULE, name)
+    for rel in allowed - {"block_parser.py"}:
         mod = "mind_mem." + rel.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
         assert resolver.hits(mod), rel
 
