@@ -6,6 +6,11 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- A partial answer says in words what it left out. The warning of an MCP or
+  REST recall now gives the sentence of the answer's own marker (for example
+  that some blocks changed after the last vector build), where it said that a
+  leg "was not used" although the leg ran. `mm recall` prints the same
+  sentence on stderr; stdout stays the rows.
 - A search whose store cannot be read now (a Postgres store that is down)
   serves no row of that store, because the index cannot tell whether a row was
   erased. Rows of other sources are still served, with the answer marked

@@ -30,6 +30,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from mind_mem.error_codes import ErrorCode
+from mind_mem.partial_answer import sentence as _marker_sentence
 from mind_mem.path_redact import public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
 from mind_mem.recall import recall as recall_engine
@@ -1374,16 +1375,14 @@ def _recall_impl_uncached(
     # as the run's other in-band self-description. Absent by default.
     if hybrid_trace:
         envelope["trace"] = hybrid_trace
-    # In-band degradation marker (local hybrid path): a "hybrid" backend that
-    # actually served BM25-only because the vector leg was unavailable / timed
-    # out / failed. Silent degradation is the bug — make it a first-class,
-    # machine-readable envelope field, not just a log line.
+    # In-band degradation marker: a leg that was not used, or rows a leg held back (a partial answer, said in the
+    # marker's own sentence). Silent degradation is the bug: a first-class envelope field, not just a log line.
     if hybrid_degraded:
         envelope["degraded"] = hybrid_degraded
         warnings.append(
-            f"Recall degraded to BM25-only: the {hybrid_degraded.get('leg', 'vector')} leg "
-            f"was not used (reason: {hybrid_degraded.get('reason', 'unknown')}). "
-            "Results are BM25-only, not hybrid."
+            _marker_sentence(hybrid_degraded)
+            or f"Recall degraded to BM25-only: the {hybrid_degraded.get('leg', 'vector')} leg "
+            f"was not used (reason: {hybrid_degraded.get('reason', 'unknown')}). Results are BM25-only, not hybrid."
         )
     # NOTE: the runtime recall attestation is injected into this envelope
     # POST-cache by ``_apply_attestation`` (Finding 2) — deliberately not here,

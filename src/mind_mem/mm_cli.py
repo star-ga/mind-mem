@@ -113,8 +113,7 @@ def _cmd_kernel_recall(args: argparse.Namespace) -> int:
 
     ws = _workspace()
     # Capture every policy coordinate before the kernel starts.  The v4 API
-    # remains a pure KernelResult; this CLI door owns the existing attestation
-    # and served-ledger attachment, just as the other serving doors do.
+    # remains a pure KernelResult; this CLI door owns the attestation and served-ledger attachment, as the other doors do.
     snap_config, snap_hash, snap_anchor = capture_policy_snapshot(ws)
     scoring_instant = resolve_scoring_instant(None)
     request_context = RequestContext(
@@ -241,11 +240,10 @@ def _cmd_abstention_eval(args: argparse.Namespace) -> int:
 
 
 def _cmd_recall(args: argparse.Namespace) -> int:
-    # v4 cognitive kernels are opt-in per invocation: with no --kernel the
-    # path below is byte-for-byte what it was, and no feature flag is read.
+    # v4 cognitive kernels are opt-in per invocation: with no --kernel no feature flag is read.
     if getattr(args, "kernel", None):
         return _cmd_kernel_recall(args)
-
+    from mind_mem.partial_answer import note
     from mind_mem.recall import recall
 
     results = recall(
@@ -256,6 +254,8 @@ def _cmd_recall(args: argparse.Namespace) -> int:
         since=getattr(args, "since", None),
         until=getattr(args, "until", None),
     )
+    if said := note(results):
+        print(f"recall: {said}", file=sys.stderr)  # a partial answer says what it left out: stdout stays the rows
     if getattr(args, "intended_use", None):
         return _print_recall_with_abstention(args, results)
     if getattr(args, "receipt_envelope", False):
