@@ -6695,7 +6695,7 @@ The storage half of reversible context compaction, for agent sessions that have 
 - Each generation records source span ids and hash, summary bytes and hash, the model, prompt version and parameters, the budget decision that triggered it, order, and tenant, lane and session. Replay reads the recorded summary and never regenerates it.
 - Restore is a bounded read checked against the caller's current grant, after the same redaction a live tool result gets. A denied restore and a missing span return the same error. Each restore is logged with its grant and whether its output reached a model.
 - A generation never supersedes a canonical block. Promoting a summary into a block goes through propose -> review -> `approve_apply`.
-- Deleting or redacting a span tombstones every generation derived from it (`derived-from` edge). Restore, search and indexes never serve a tombstoned span.
+- Deleting or redacting a span tombstones every generation derived from it, by the rule block erases already follow: the same `derived_from` relation, the same closure walk (`mind_mem.derivation_closure`) and the same admission check. Restore, search and indexes never serve a tombstoned span.
 
 ### Measurement
 

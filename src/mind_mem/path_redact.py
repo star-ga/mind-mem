@@ -130,7 +130,8 @@ def supplied_pairs(*supplied: str) -> dict[str, str]:
 
 def _forms(path: str) -> list[str]:
     seen: list[str] = []
-    for form in (str(path), os.path.realpath(str(path))):
+    plain = (str(path), os.path.realpath(str(path)))
+    for form in (*plain, *(form.replace("\\", "\\\\") for form in plain)):  # an OS error quotes a path by repr()
         form = form.rstrip("/")
         if len(form) > 1 and form not in seen:
             seen.append(form)

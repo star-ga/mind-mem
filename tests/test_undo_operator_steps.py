@@ -186,17 +186,16 @@ def test_an_apply_on_the_sharded_store_is_refused_before_any_change() -> None:
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 def test_mcp_markdown_delete_is_compare_and_set(ws, monkeypatch) -> None:
     from mind_mem import block_cas
-    from mind_mem.governance_gate import get_gate
     from mind_mem.mcp.tools import memory_ops
 
-    target = os.path.join(ws, "decisions", "DECISIONS.md")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    real = block_cas.door_read
     monkeypatch.setattr(block_cas, "door_read", lambda store, bid: "0" * 32)  # the door read an older record
-    with get_gate(ws).admit_delete(R1, rationale="delete-test", actor="mcp-test") as receipt:
-        reply = memory_ops._delete_from_corpus(ws, R1, target, receipt)
+    reply = memory_ops.delete_memory_item(R1, "delete-test")
     assert "changed after it was read" in reply and get_block_store(ws).get_by_id(R1) is not None, reply
-    monkeypatch.undo()
-    with get_gate(ws).admit_delete(R1, rationale="delete-test", actor="mcp-test") as receipt:
-        assert '"deleted"' in memory_ops._delete_from_corpus(ws, R1, target, receipt)
+    monkeypatch.setattr(block_cas, "door_read", real)
+    assert '"deleted"' in memory_ops.delete_memory_item(R1, "delete-test")
     assert get_block_store(ws).get_by_id(R1) is None
 
 

@@ -24,6 +24,8 @@ import sys
 from datetime import datetime, timezone
 
 from .corpus_registry import VALIDATE_DIRS
+from .derivation_closure import is_tombstoned
+from .derivation_sources import lines_without_tombstones
 from .enums import TaskStatus
 from .path_redact import public_cause
 
@@ -235,9 +237,9 @@ class Validator:
             else:
                 self.fail(f"{label}: {field}: missing in {missing}/{len(blocks)} blocks")
 
-        # Status values
+        # Status values (an erase can write its tombstone in every corpus)
         if status_values:
-            bad = [b["_id"] for b in blocks if b.get("Status") and b["Status"] not in status_values]
+            bad = [b["_id"] for b in blocks if b.get("Status") and not is_tombstoned(b["Status"]) and b["Status"] not in status_values]
             if not bad:
                 self.pass_(f"{label}: all Status values valid ({len(blocks)})")
             else:
@@ -391,7 +393,7 @@ class Validator:
                     fpath = os.path.join(root, fname)
                     try:
                         with open(fpath, "r", encoding="utf-8") as f:
-                            for line in f:
+                            for line in lines_without_tombstones(f.read()):
                                 # Skip template/comment lines
                                 if line.lstrip().startswith(">"):
                                     continue
@@ -402,11 +404,9 @@ class Validator:
 
         dangling = referenced - defined
         if not referenced:
-            # Same vacuity as the block checks above: `dangling` is
-            # `referenced - defined`, so with nothing referenced it is empty
-            # for the one reason that proves nothing, and the section
-            # reported "All cross-references resolve to defined IDs" over a
-            # corpus it never found a single reference in. A wiped corpus
+            # Same vacuity as the block checks above: with nothing referenced,
+            # `dangling` is empty for the one reason that proves nothing, and the
+            # section reported a pass over no reference at all. A wiped corpus
             # scored the same PASS as a healthy one. Warn (not fail) — a
             # workspace can legitimately hold no cross-references — but
             # never claim an integrity property that was not tested.

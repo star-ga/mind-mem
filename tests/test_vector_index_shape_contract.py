@@ -416,6 +416,9 @@ class TestSearchBatchDistinguishesItsEmpties:
         ws = str(tmp_path)
         backend = _backend()
         _write_canonical(backend, ws)
+        source = Path(ws, "decisions", "DECISIONS.md")  # a served row needs its block in its file
+        source.parent.mkdir()
+        source.write_text("[DEC-20260101-001]\nStatement: rotate the signing key\nStatus: active\n", encoding="utf-8")
         monkeypatch.setattr(
             recall_vector.VectorBackend,
             "embed",

@@ -11,6 +11,7 @@ one and says that its text was not stored.
 
 from __future__ import annotations
 
+import gc
 import json
 from pathlib import Path
 
@@ -34,7 +35,8 @@ def _told_apart(ws_path: str, target: str) -> None:
 
 
 def tree_digest(folder: str) -> dict[str, bytes]:
-    """The bytes of each file below *folder*, lock files left out."""
+    """The bytes of each file below *folder*, lock files left out. A database that an earlier step left open closes first."""
+    gc.collect()  # else its log file goes between two digests, at a time that the collector picks
     return {str(path): path.read_bytes() for path in sorted(Path(folder).rglob("*")) if path.is_file() and path.suffix != ".lock"}
 
 

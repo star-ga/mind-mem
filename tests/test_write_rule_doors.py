@@ -124,12 +124,9 @@ def test_mcp_delete_refuses_a_record_changed_after_its_read(ws, monkeypatch) -> 
     from mind_mem import block_cas
     from mind_mem.mcp.tools import memory_ops
 
-    if storage.get_block_store(ws).__class__.__name__ == "MarkdownBlockStore":
-        pytest.skip("the Markdown leg splices under the file lock it read under: no read-to-delete window")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
     monkeypatch.setattr(block_cas, "door_read", lambda store, bid: "0" * 32)
-    receipt_ctx = get_gate(ws).admit_delete(BID, rationale="test", actor="tester")
-    with receipt_ctx as receipt:
-        reply = memory_ops._delete_from_store(ws, BID, "postgres", receipt)
+    reply = memory_ops.delete_memory_item(BID, "test")
     assert "changed after it was read" in reply and _stored(ws) is not None
 
 

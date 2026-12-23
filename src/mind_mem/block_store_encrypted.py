@@ -38,6 +38,7 @@ store or raises :class:`BlockStoreError`, never the plain store.
 
 from __future__ import annotations
 
+import copy
 import os
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional, cast
@@ -112,6 +113,12 @@ class EncryptedBlockStore(InnerCreateMixin):
 
         self._em = EncryptionManager(key_root or workspace, passphrase)
 
+    def beside(self, path: str) -> EncryptedBlockStore:
+        """The store of the namespace folder *path* with the key that this store holds: no new derivation."""
+        other = copy.copy(self)
+        other._workspace, other._inner = path, MarkdownBlockStore(path)
+        return other
+
     # ------------------------------------------------------------------
     # BlockStore protocol
     # ------------------------------------------------------------------
@@ -167,13 +174,10 @@ class EncryptedBlockStore(InnerCreateMixin):
     def write_block(self, block: dict[str, Any]) -> str:
         """Persist or replace a block, leaving its file as it found it.
 
-        The inner store rewrites the target as UTF-8 text, which is
-        meaningless against ciphertext: reading it raises
-        ``UnicodeDecodeError`` at the first non-UTF-8 envelope byte, and
-        a ciphertext that did happen to decode would be overwritten with
-        plaintext, destroying every block already in the file. So the
-        target is unsealed for the duration of the delegated call — see
-        :meth:`_decrypted_target`.
+        The inner store rewrites the target as UTF-8 text, which is meaningless against ciphertext: reading it
+        raises ``UnicodeDecodeError`` at the first non-UTF-8 envelope byte, and a ciphertext that did happen to
+        decode would be overwritten with plaintext, destroying every block already in the file. So the target is
+        unsealed for the duration of the delegated call — see :meth:`_decrypted_target`.
 
         Raises:
             UngatedWriteError: no governance admission is open for this
@@ -280,12 +284,7 @@ class EncryptedBlockStore(InnerCreateMixin):
         return self._inner.lock(blocking=blocking, timeout=timeout)
 
     def invalidate_cache(self) -> None:
-        """Clear the inner store's file-discovery cache, when it has one.
-
-        Not part of the :class:`~mind_mem.block_store.BlockStore`
-        Protocol — only the filesystem-backed stores cache a file list —
-        so it is forwarded when present rather than assumed.
-        """
+        """Clear the inner store's file-discovery cache, when it has one (only the filesystem-backed stores do)."""
         invalidate = getattr(self._inner, "invalidate_cache", None)
         if callable(invalidate):
             invalidate()

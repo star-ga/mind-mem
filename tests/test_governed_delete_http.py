@@ -464,8 +464,9 @@ def test_a_store_refusing_a_covered_block_aborts_the_clear(workspace: str, corpu
 
     status, body = _handle_clear(workspace, CLEAR_BODY)
 
-    assert status == 403
-    assert body["error"] == "clear refused by governance"
+    assert status == 409, "two blocks are gone, so this is a partial erase and not a refusal"
+    assert body["erase_incomplete"]["source_removed"] is False
+    assert len(body["removed"]) == 2 and target in body["sources_left"]
     # The blocks removed before the refusal are still recorded: a chain
     # that only records tidy deletions under-reports exactly the cases an
     # auditor cares about.
@@ -738,18 +739,6 @@ def test_a_delete_of_a_missing_id_is_authorised_before_it_is_answered(workspace:
     assert len(_phase(workspace, PHASE_ADMITTED)) == 1, "the probe left no trace"
     assert _phase(workspace, PHASE_REMOVED) == [], "nothing died, so nothing may say it did"
     assert _present(workspace, SEED_ID), "positive control: the real block is untouched"
-
-
-def test_the_delete_door_no_longer_reads_the_store_before_the_gate() -> None:
-    """Structural, because the behavioural test above cannot see a re-added read.
-
-    ``tests/test_http_read_admission.py`` allowlists the functions in
-    this module that read the store without admission. This one earned
-    its place there through the pre-check and no longer needs it.
-    """
-    source = inspect.getsource(http_transport._handle_delete_memory)
-    assert "get_by_id" not in source, "the existence pre-check is back"
-    assert "admit_delete" in source, "positive control: the scope this function opens is still here"
 
 
 # ===========================================================================

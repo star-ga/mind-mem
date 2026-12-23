@@ -167,13 +167,13 @@ class LineageResult:
 
 
 def ensure_lineage_schema(workspace: str) -> None:
-    """Add the ``kind`` and ``origin_project`` columns to ``co_retrieval``.
+    """Add the ``kind``, ``origin_project`` and ``derives`` columns to ``co_retrieval``.
 
-    Idempotent — safe to call on every process startup.  Both migrations
-    are ``ALTER TABLE ... ADD COLUMN`` with a default, so every row that
+    Idempotent — safe to call on every process startup.  Each migration
+    is ``ALTER TABLE ... ADD COLUMN`` with a default, so every row that
     predates them stays legal and readable without any data movement:
     an edge written before provenance existed simply carries the empty
-    :data:`NO_ORIGIN_PROJECT` marker.
+    :data:`NO_ORIGIN_PROJECT` marker, and one written before custody reads by its ``kind``.
     """
 
     ensure_graph_tables(workspace)
@@ -184,6 +184,8 @@ def ensure_lineage_schema(workspace: str) -> None:
             conn.execute("ALTER TABLE co_retrieval ADD COLUMN kind TEXT NOT NULL DEFAULT 'cooccurrence'")
         if "origin_project" not in cols:
             conn.execute("ALTER TABLE co_retrieval ADD COLUMN origin_project TEXT NOT NULL DEFAULT ''")
+        if "derives" not in cols:  # set-once custody of a derived_from call, whatever kind the pair held first
+            conn.execute("ALTER TABLE co_retrieval ADD COLUMN derives INTEGER NOT NULL DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_co_ret_kind_src ON co_retrieval (kind, mem1_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_co_ret_kind_dst ON co_retrieval (kind, mem2_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_co_ret_origin_dst ON co_retrieval (mem2_id, origin_project)")
@@ -241,18 +243,19 @@ def _write_lineage_edge(
     # direction. It is not the ONLY direction available -- see the resolution
     # ladder in project_key: an unmarked non-repository tree can still read
     # two sibling directories as two projects -- but it is the one this path
-    # takes. Upgrade
-    # path: carry the set in a side table keyed (mem1_id, mem2_id, project)
+    # takes. Upgrade path: carry the set in a side table keyed (mem1_id, mem2_id, project)
     # rather than widening this row, which would change the primary key.
+    # `derives` is set once by a derived_from call and never cleared; `kind` keeps its first-writer rule.
+    # deferred: a derived_from call made before lineage_kinds existed, on a pair that held another typed kind, is
+    # in neither table; its admission row holds the triple. Upgrade path: the (src, dst, kind) key, by its own decision.
     require_admission(edge_id, status=None, operation=OP_WRITE)
     conn.execute(  # type: ignore[attr-defined]
         """
-        INSERT INTO co_retrieval (mem1_id, mem2_id, weight, hit_count, updated_at, kind, origin_project)
-        VALUES (?, ?, ?, 1, ?, ?, ?)
+        INSERT INTO co_retrieval (mem1_id, mem2_id, weight, hit_count, updated_at, kind, origin_project, derives)
+        VALUES (?, ?, ?, 1, ?, ?, ?, ?)
         ON CONFLICT(mem1_id, mem2_id) DO UPDATE SET
-            hit_count = hit_count + 1,
-            updated_at = excluded.updated_at,
-            weight = MAX(weight, excluded.weight),
+            hit_count = hit_count + 1, updated_at = excluded.updated_at, weight = MAX(weight, excluded.weight),
+            derives = MAX(co_retrieval.derives, excluded.derives),
             kind = CASE
                 WHEN co_retrieval.kind = 'cooccurrence' THEN excluded.kind
                 ELSE co_retrieval.kind
@@ -262,7 +265,7 @@ def _write_lineage_edge(
                 ELSE co_retrieval.origin_project
             END
         """,
-        (src, dst, float(weight), now, kind, project),
+        (src, dst, float(weight), now, kind, project, int(kind == "derived_from")),
     )
     record_kind(conn, src, dst, kind)  # type: ignore[arg-type]
 
@@ -278,20 +281,14 @@ def add_block_edge(
 ) -> None:
     """Record an explicit typed lineage edge from ``src`` to ``dst``.
 
-    Edges are deduplicated by ``(mem1_id, mem2_id, kind)``: re-adding
-    the same edge bumps ``hit_count`` and refreshes ``updated_at``.
+    One row per ``(mem1_id, mem2_id)`` pair: a re-add bumps ``hit_count``, the first typed
+    ``kind`` stays, and a ``derived_from`` call sets the set-once ``derives`` flag.
 
-    **Governed since 5.0.2 (ROW-7).** This door is exposed at USER scope
-    (``mcp.tools.lineage.add_block_edge``) and takes the whole triple
-    from the caller, ``contradicts`` included — the kind that propagates
-    with full hop-decay through
-    :func:`mind_mem.staleness.propagate_staleness` and can therefore mark
-    another agent's blocks stale. Measured on a fresh workspace before
-    this change: one call moved the evidence chain +0 and the hash chain
-    +0, and the edge came straight back out of the USER-scope
-    ``block_lineage`` traversal. The 5.0.2 edge governance covered
-    ``mcp.graph_add_edge`` / ``approve_edge`` — the ``edges`` table, a
-    different table with different doors — so it never reached here.
+    **Governed since 5.0.2 (ROW-7).** The MCP door (``mcp.tools.lineage.add_block_edge``)
+    is admin scope (``ADMIN_TOOLS``) and takes the whole triple from the caller,
+    ``contradicts`` included — the kind that propagates with full hop-decay through
+    :func:`mind_mem.staleness.propagate_staleness`. The other writers are the operator
+    CLI and the importer's wikilink pass (kind ``cites`` only).
 
     One :meth:`~mind_mem.governance_gate.GovernanceGate.admit_artifact`
     scope per edge, keyed on :func:`lineage_edge_id`. A refused

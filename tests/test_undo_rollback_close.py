@@ -180,17 +180,17 @@ def test_record_integrity_finds_nothing_after_a_correct_rollback(ws, monkeypatch
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
-def test_the_mcp_delete_reply_keeps_its_5_0_3_keys(ws) -> None:
+def test_the_mcp_delete_reply_keeps_its_5_0_3_keys(ws, monkeypatch) -> None:
     import json
 
     from mind_mem.block_store import _locate_block_in_text
-    from mind_mem.governance_gate import get_gate
     from mind_mem.mcp.tools import memory_ops
 
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     target = os.path.join(ws, CORPUS)
     with open(target, encoding="utf-8") as handle:
         start, end, _text = _locate_block_in_text(handle.read(), R1)
-    with get_gate(ws).admit_delete(R1, rationale="delete-test", actor="mcp-test") as receipt:
-        reply = json.loads(memory_ops._delete_from_corpus(ws, R1, target, receipt))
+    reply = json.loads(memory_ops.delete_memory_item(R1, "delete-test"))
     assert list(reply) == ["_schema_version", "status", "block_id", "file", "lines_removed", "admission"], reply
     assert reply["lines_removed"] == end - start > 1, (reply, start, end)  # the 5.0.3 count: the lines the record held

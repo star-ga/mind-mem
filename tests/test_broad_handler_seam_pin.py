@@ -31,7 +31,6 @@ _NON_LOCAL = "the branch holds a backend whose blocks are not local files: the f
 ROWS: dict[tuple[str, str, int], str] = {
     ("_recall_workspace.py", "probe_block_count", 1): _NON_LOCAL,
     ("mcp/infra/workspace.py", "_check_store_backend", 0): _NON_LOCAL,
-    ("mcp/tools/memory_ops.py", "_delete_from_store", 0): _NON_LOCAL,
     ("mcp/tools/memory_ops.py", "index_stats", 0): _NON_LOCAL,
     ("mcp/tools/memory_ops.py", "memory_health", 0): _NON_LOCAL,
 }
@@ -138,8 +137,8 @@ def test_each_broad_handler_on_a_seam_call_lets_a_refusal_through_or_is_a_row(ha
 def test_each_row_is_still_a_swallowing_handler_and_the_count_only_goes_down(handlers) -> None:
     stale = sorted(k for k in ROWS if handlers.get(k, True))
     assert stale == [], f"rows that are no longer a broad handler without the pass-through: {stale}"
-    assert len(ROWS) <= 5 and set(ROWS.values()) == {_NON_LOCAL}
+    assert len(ROWS) <= 4 and set(ROWS.values()) == {_NON_LOCAL}
 
 
 def test_the_pin_is_not_vacuous(handlers) -> None:
-    assert len(handlers) >= 25, f"only {len(handlers)} broad handlers on a seam call: the resolver looks broken"
+    assert len(handlers) >= 24, f"only {len(handlers)} broad handlers on a seam call: the resolver looks broken"

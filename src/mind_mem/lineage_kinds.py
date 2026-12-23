@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import sqlite3
 
-__all__ = ["KINDS_TABLE", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind"]
+__all__ = ["KINDS_TABLE", "edges_have_kinds", "ensure_kinds_table", "kind_neighbours", "kind_pairs", "record_kind"]
 
 #: The table of every explicit ``(mem1_id, mem2_id, kind)`` lineage edge.
 KINDS_TABLE = "lineage_kinds"
@@ -81,3 +81,8 @@ def kind_neighbours(conn: sqlite3.Connection, block_id: str, kind: str) -> list[
         for (other,) in conn.execute(_NEIGHBOURS[table], (block_id, kind, block_id, kind)).fetchall():
             seen.setdefault(str(other), None)
     return [(other, kind) for other in seen]
+
+
+def edges_have_kinds(conn: sqlite3.Connection) -> bool:
+    """True when ``co_retrieval`` has its ``kind`` column: the retention prune then takes co-occurrence rows only."""
+    return any(row[1] == "kind" for row in conn.execute("PRAGMA table_info(co_retrieval)"))

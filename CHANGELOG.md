@@ -6,6 +6,30 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A search no longer shows the text of a block that was erased, tombstoned or
+  quarantined after the index was built. The rows of an index are copies, and
+  `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
+  `python -m mind_mem.sqlite_index query`,
+  `python -m mind_mem.recall_vector --query`, `HybridBackend.search` and
+  `recall_vector.search_batch` gave them out as stored. With a vector index this
+  was so after a rebuild of the text index too. Now each of them keeps a row only
+  while its source file holds the block and the read admission serves it, and
+  takes the id, type, excerpt, file, line, date, status, tags and speaker from the
+  block as it is now. A row that names no source file, or whose file no longer
+  holds the block, is not shown. In a database store these searches
+  ask the database and no local file: each row is checked by its block id against
+  the status and the releases that the database holds, and it is shown only while
+  the block is in the namespace that the index names. An error withholds the rows
+  that it leaves unchecked and is logged. An edited block is shown with its current
+  text and the score of the index. `recall()` with `recall.backend` `sqlite` or
+  `vector` withheld erased and quarantined blocks before, but showed the old text of
+  an edited one, and now shows the current text too. A withheld row is dropped after
+  the index applied the limit, so a command can print fewer rows than `--limit`
+  until the index is built again. A search over an index reads the source files of
+  its hits again; the default scan reads no more files than before and gives the
+  same results
+  (`tests/test_search_exits_serve_current_blocks.py`,
+  `tests/test_search_exit_rows.py`).
 - The reason of a rollback and of a rejection passes the workspace's
   `v4.redaction` policy before any state change. `apply_engine.rollback` (and
   `rollback_proposal` over MCP, REST, gRPC and `staged_change`) wrote the
@@ -53,24 +77,30 @@ All notable changes to MIND-Mem are documented in this file.
   changed. With the policy off (the default) the reason is stored as written
   (`tests/test_chain_recover_reason_screened.py`,
   `tests/test_model_revert_reason_screened.py`).
-- `delete_memory_item` (MCP) answers a delete that raised with a fixed refusal,
-  `{"error": "delete_failed", "message": ...}`, on both legs (Markdown corpus
-  and block store). It returned the exception text (`Delete failed: <text>`),
-  which can name a server path or a stored value; the local log now holds the
-  cause, with each secret-shaped value replaced. A store record changed after the read keeps its own reply,
-  and a missing corpus file is named by its file name, not its server path
-  (`tests/test_delete_failure_reply.py`). A failing detector plugin through
+- `delete_memory_item` (MCP) gives a failed delete a fixed key and message, and the
+  facts of the erase beside them. A refusal of the governance gate answers
+  `{"error": "governance_refused", "message": ...}` with the command that repairs the
+  usual cause (`mm bind`), and `detail` names what refused. An error that the door does
+  not expect (no store, a damaged binding file, a failed removal) answers `{"error":
+  "delete_failed", "message": ...}`, and the message names the Markdown corpus or the
+  block store. Both hold `other_copies`, or `verified: false` when there was no plan of
+  the erase. A partial erase, a record that changed after the read, a file that is not
+  UTF-8 and a block that is not found have their own replies, and a missing corpus file
+  is named from the workspace root. The tool returned the exception text
+  (`Delete failed: <text>`), which can name a server path or a stored value. The local
+  log of every delete door (MCP, `DELETE /memories/{id}`, `POST /clear`) now holds the
+  cause and the errors behind it, with each secret-shaped value replaced and the paths of
+  the workspace relative to it (`tests/test_mcp_delete_reply_table.py`,
+  `tests/test_delete_failure_reply.py`). A failing detector plugin through
   `mm chain recover --reason` and through `WeightRegistry.revert` /
   `revert_weights` refuses with `compliance_detector_failed` and leaves the
   files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
   `tests/test_model_revert_reason_screened.py`).
-- No MCP tool answers a failure with a server path. A delete that the governance
-  gate refuses returned the gate's text, which names the workspace, and so did
-  the four graph doors (`graph_add_edge`, `approve_edge`,
-  `approve_entity_merge`, `reverse_entity_merge`). They now answer `{"error":
-  "governance_refused", "message": ...}` with the command that repairs the usual
-  cause (`mm bind`), and a delete whose admission fails for another reason
-  answers `delete_failed`. The broad handlers of the other tools
+- No MCP tool answers a failure with a server path. The four graph doors
+  (`graph_add_edge`, `approve_edge`, `approve_entity_merge`,
+  `reverse_entity_merge`) returned the text of a refusal of the governance gate,
+  which names the workspace. They now answer with the `governance_refused` key and
+  the message of the delete tool. The broad handlers of the other tools
   (`verify_chain`, `list_evidence`, the anchor, calibration, truth-page, core,
   compaction, health and staleness tools, `dream_cycle`, `chat_with_memory`,
   `traverse_graph`, `sign_model_tool` and others) name what failed and the error
@@ -171,7 +201,8 @@ All notable changes to MIND-Mem are documented in this file.
   from the words the engine prints (`tests/test_rollback_refusal_returned.py`).
 - `lineage_kinds` builds no SQL from a value: every statement is a fixed
   literal, and the neighbour query of each of the two tables comes from a
-  fixed allow-list (`tests/test_lineage_kinds.py`).
+  fixed allow-list (`tests/test_lineage_kinds.py`). The retention prune of
+  `co_retrieval` is a fixed literal too (`tests/test_untyped_edge_filter.py`).
 - The new-id probe of an apply (`apply_create.taken_new_ids`) no longer skips
   an op in silence. It catches only `BlockTextError`, the one error type that
   `parse_blocks` now raises for a text that is no block text (it gave
@@ -241,7 +272,8 @@ All notable changes to MIND-Mem are documented in this file.
   "cause": "<cause>", "workspace": "<base name>"}`, never the path, the error
   text or the passphrase. The cause is one of `passphrase_missing`,
   `passphrase_too_short`, `salt_damaged`, `key_dir_unwritable`, `start_failed`
-  and `decrypt_failed`. The MCP tools give the same body, and `GET /status` of
+  and `decrypt_failed`. A single-block delete that meets a sealed file that does not
+  open adds the block id and `verified: false`. The MCP tools give the same body, and `GET /status` of
   the HTTP transport answers `ok: false` with it. A command line prints
   `ERROR:`, the full message, the cause and the workspace on stderr and exits 1.
 - A command line starts the store of each folder it serves: each folder
@@ -815,6 +847,129 @@ All notable changes to MIND-Mem are documented in this file.
   canonical name uses the entry of its older name before the pattern step; an
   entry named `admin` or `user` that was written for another subject now applies to
   the static token on MCP HTTP too.
+- An erase now reaches every block derived from what it erases. A governed delete
+  removed the named block only, so a summary or a re-compression written from it kept
+  serving the erased text. The gate's delete scope now computes the full reverse
+  derivation closure (a derived block's `DerivedFrom` field, united with typed
+  `derived_from` lineage edges; iterative, cycle-safe, no depth cap) and writes
+  `Status: tombstoned` on every block in it, after the delete's authorisation row (which
+  names the frozen closure ids and the relation that reached each) and before the source
+  is removed. The shared admission predicate refuses a tombstone ahead of the per-call
+  allow-list and the release set. A closure larger than `derivation_closure.max_closure`
+  (default 1000) refuses the whole delete and removes nothing. Gate-owned code sets the
+  class per door: the expiry sweep of resolved signals retires (no propagation), every
+  other door erases; the class is keyed on the code of the door that enters the delete
+  scope, so no caller argument or metadata key sets it. A block derived while the delete
+  scope is open is tombstoned when the door body is done. The SQLite index (searchable
+  rows, released withheld rows, the served block count) also refuses a tombstone that a
+  release decision names. Typed lineage edges of every kind are exempt from the 30-day
+  retention prune, which drops only old co-occurrence rows. Only a `derived_from` edge
+  reaches a derived block: a co-occurrence row or a typed edge of another kind never
+  enters the closure. A pending or quarantined derived block is in the frozen closure, in
+  the ceiling count and in the late pass, so `include_pending` recall serves none.
+  The walk goes on past every block it reaches, by either relation. `DerivedFrom` is read
+  in every form the Markdown parser gives: a scalar, a comma list, a `- <id>` list (also
+  after a scalar), ids split by spaces, tabs or a continuation line, an inline `[a, b]`
+  list with or without quotes, and the earlier value of a repeated key.
+  The closure reads every corpus a user tool or resource serves: the root corpus and,
+  on a Markdown-family backend, `shared/`, each `agents/<id>/` and each declared custom
+  namespace. Each tombstone is written through the store of the namespace that holds
+  the block. The erase fails closed: a corpus that cannot be read, or a held copy that
+  cannot be tombstoned (ciphertext under a namespace root, a copy outside the canonical
+  file a write reaches, two copies in one corpus), refuses the delete before its
+  authorisation row, and a copy that cannot be read or written when the tombstones are
+  written stops the scope before the source delete. The authorisation row names the
+  namespace of each tombstone, and names apart an id that only an edge reaches and no
+  corpus holds. A failed late tombstone pass still records the removal of the source.
+  No apply op removes a block today, so no apply reaches the delete scope; a tombstone
+  write made inside an apply's op span would be in its undo journal.
+  Every derivation producer names its sources in `DerivedFrom` inside the governed write:
+  a recompaction proposal (every source, instead of 14 source tags), relation signals,
+  contradiction and drift findings, dream-cycle entity stubs and entity-ingest signals.
+  Entity ingest and the intel scan no longer mine a withheld or tombstoned block, so its
+  text is not derived again under a new id, and an entity stub keeps its mined excerpt on
+  one line so a newline in mined text cannot open a field.
+  The MCP edge door `add_block_edge` is admin scope; the other edge writers are the
+  operator CLI and the importer's wikilink pass (kind `cites` only), so no USER-scope
+  caller can change a closure. The door document names the operator remedy for each
+  refusal. An undo withdraws the records an apply created and does not reach their
+  derived blocks yet.
+  A `derived_from` edge now reaches the closure when its pair first held another kind
+  (`supports`, `cites`, `contradicts`): a set-once `derives` column records the call and
+  the first kind stays. The closure also reads every kind the `lineage_kinds` table
+  kept, so a `derived_from` call made before the `derives` column existed is reached
+  too. The edge read escapes the workspace path in its database URI, so the edges of a
+  workspace whose path holds `#`, `?` or `%` are read too. The intel scan reads its
+  sources through the shared admission filter, so it no longer mines a block with an
+  unadmitted or unrecognised status or a revoked credential.
+  With `block_store.replicas` configured, the erase plan and its late pass read the
+  corpus from the primary, so a derived block a replica has not received yet is still
+  tombstoned. The late pass tombstones a new copy of a planned id that a writer made in
+  any namespace while the delete scope was open. Released withheld rows are matched with
+  tombstones excluded in the query, before its result limit, so tombstones named by a
+  release can no longer fill the window and hide a released pending match.
+  Erasing a derived block never reaches its source: each place a `derived_from` link
+  is kept (the `DerivedFrom` field, the row kind, `lineage_kinds`, the `derives` flag)
+  is read from the derived block to its source. On a row store the closure reads
+  pending, quarantined and tombstoned rows too, from the primary or from a single
+  store, so a block derived from an inactive block is reached. Every tombstone check
+  reads the status in any spelling (`Tombstoned`, `TOMBSTONED`), and a derived block
+  that is already a tombstone stays in the frozen closure and in the ceiling count.
+  A tombstoned copy never hides a live copy of the same id in its corpus: every copy
+  counts, so two copies in one corpus refuse the erase, and a tombstoned copy in another
+  corpus refuses nothing. After the tombstone writes, a new read of each corpus they
+  touched (the root corpus and each namespace) stops the erase before the source goes
+  when a copy of a planned id is still live; this read runs also when no tombstone was
+  written. The encrypted root is read file by file, so the check of the canonical file
+  runs there too. The erase plan reads a Postgres store as its schema stands and runs no
+  schema bootstrap on the store, its primary or any replica (that bootstrap created a
+  dropped deletion journal again, so a delete with no journal removed its row); only a
+  schema that cannot be read is bootstrapped, and the read after that bootstrap keeps
+  the inactive rows too. The released withheld rows of the strongest match fill the
+  result window, ahead of weaker rows. The date bound (`since`, `until`) and the
+  caller's readable root files narrow the released rows in the same query, before its
+  limit. The read after the tombstone writes reads a namespace whose only planned copy
+  is the twin of an id whose first copy is in the root corpus. Tests also pin that a block
+  whose status is not text is withheld under a per-call allow-list without an error, that a
+  typed lineage edge keeps its weight as a real number and refuses a weight that is not a
+  number, and that a landed signal names every source its producer gave, in order, as text.
+  An erase plan is frozen, compares and shows only its closure (not the copies it holds),
+  stamps its closure in id order, and its default ceiling is 1000.
+  `mind_mem.read_own_write` gives the primary read and the fallback read their own typed
+  names, and the hard-negative summary of `mind_mem.retrieval_graph` is typed as a map of
+  numbers, so the type check passes on mypy 2.5 too.
+  The index binds a status that holds the tombstone word in a list, tuple, set or dict
+  into its `status` cell as the word itself, so a release no longer readmits it at the
+  FTS door, the graph boost or the admitted counts. The index admission filter admits
+  no empty id, so a hand-made index row with an empty id is not served as a graph
+  neighbour.
+  The digest that a single-block delete expects (`If-Match`, else the door's own read) is
+  compared before the first tombstone, so a refused delete changes nothing. An erase that
+  stops after its first write is told, not undone: the MCP and HTTP doors answer with
+  `erase_incomplete` (HTTP 409), which holds `source_removed`, `tombstoned` and
+  `still_live`, and `error` says how to finish the erase. A second call that the same cause
+  stops gives the same state, not a plain server error. A delete removes the block of the
+  workspace store only: `other_copies` names each namespace that still holds a live block of
+  the id, an id that only a namespace holds is not found (404) and changes nothing, and a
+  reply says `verified: false` when the corpora were not read or the plan of the erase was
+  refused. A store that refuses to start answers with its refusal body and nothing else. A
+  missing file is no longer
+  told as a missing block while the block is stored. On an encrypted store one delete derives
+  its key one time, for every namespace. `POST /clear` also names what it
+  removed, what is left and each block that an error kept, and it answers `ok: false` for
+  such a block. No reply of a delete door holds a server path or the text of an error. The
+  removal record and the late tombstone pass no longer depend on each other, and a delete
+  with no rationale is refused before any corpus is read.
+  A tombstone is a valid status in every corpus, and the ids that a tombstoned block still
+  names need not resolve, so the validators pass and a governed apply runs after an erase.
+  Entity ingest names each scanned file from the workspace root, so with the content
+  lifecycle policy on it mines admitted blocks again, and it parses each text one time. An
+  erase reads its edges in a workspace whose path is not valid UTF-8, and a source given to a
+  producer as one text is one source. A mined entity whose text is outside every block names
+  no source, so no erase reaches it, and it is logged.
+  Known limit: a `derived_from` edge recorded before the `lineage_kinds` table existed, on a
+  pair that already held another typed kind, was never stored, so an erase does not reach
+  that derived block. Remedy: record the edge again, before the erase.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.

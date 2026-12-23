@@ -68,6 +68,7 @@ from __future__ import annotations
 import re
 from typing import Any, Final, Iterable, Mapping, Sequence
 
+from .derivation_closure import TOMBSTONE_STATUS, is_tombstoned
 from .enums import INITIAL_STATUS, TaskStatus, is_servable, mints_quarantine
 from .observability import get_logger, metrics
 from .storage.corpus_files import Reader, start_reader
@@ -290,11 +291,11 @@ def release_ids(blocks: Iterable[Mapping[str, Any]]) -> frozenset[str]:
 
 
 def _admitted(item: Mapping[str, Any], status_key: str, releases: frozenset[str], allow: frozenset[str]) -> bool:
-    """``admissible := recognised-and-admitted status, released, or allowed``."""
+    """``admissible := not tombstoned, and a recognised-and-admitted status, released, or allowed``."""
     status = item.get(status_key)
-    if is_admissible_status(status):
-        return True
-    if isinstance(status, str) and status.strip().lower() in allow:
+    if is_tombstoned(status):  # an erased source's derived block: refused ahead of the allow-list and the release set
+        return False
+    if is_admissible_status(status) or (isinstance(status, str) and status.strip().lower() in allow):
         return True
     return _block_id(item) in releases
 
@@ -306,11 +307,7 @@ def admissible(
     status_key: str = "Status",
     allow: frozenset[str] = frozenset(),
 ) -> frozenset[str]:
-    """The ids in *blocks* recall may serve.
-
-    One pass for the release set, one pass for the answer, both over
-    headers the caller has already parsed. No IO.
-    """
+    """The ids in *blocks* recall may serve: one pass for the release set, one for the answer, no IO."""
     admitted = releases if releases is not None else release_ids(blocks)
     return frozenset(bid for block in blocks if (bid := _block_id(block)) and _admitted(block, status_key, admitted, allow))
 
@@ -555,15 +552,12 @@ def _parse_statuses(paths: Sequence[str], read: Reader) -> dict[str, str]:
     must not take recall down. Its blocks simply keep whatever status
     the leg already carried, which the allow-list then judges.
 
-    A non-string ``Status`` is classified by :func:`is_admissible_status`
-    itself rather than by a second copy of its rules here, so the two cannot
-    drift: whatever the direct-parse path would serve maps to the unstated
-    spelling ``""``, and whatever it would withhold maps to
-    :data:`UNREADABLE_STATUS`. Flattening both to ``""`` — as this did — was
-    fail-OPEN on precisely the path :func:`live_statuses` exists to make
-    fail-closed: a block whose ``Status`` parsed as ``["quarantined"]`` is
-    withheld when recall reads the corpus directly, and was SERVED once a
-    stale index sent it through here.
+    A ``Status`` of any form that holds the tombstone maps to the tombstone, so
+    a release cannot readmit it here either. Any other non-string one is classified by
+    :func:`is_admissible_status` itself, so the two cannot drift: what the
+    direct-parse path would serve maps to the unstated spelling ``""``, and
+    what it would withhold maps to :data:`UNREADABLE_STATUS` (flattening both
+    to ``""`` served a ``["quarantined"]`` block once a stale index sent it here).
     """
 
     statuses: dict[str, str] = {}
@@ -577,7 +571,9 @@ def _parse_statuses(paths: Sequence[str], read: Reader) -> dict[str, str]:
             if not bid:
                 continue
             raw = block.get("Status")
-            if isinstance(raw, str):
+            if is_tombstoned(raw):  # the tombstone dominates every form, so the map cannot lose it
+                statuses[bid] = TOMBSTONE_STATUS
+            elif isinstance(raw, str):
                 statuses[bid] = raw
             else:
                 statuses[bid] = "" if is_admissible_status(raw) else UNREADABLE_STATUS

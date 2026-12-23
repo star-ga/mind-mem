@@ -14,10 +14,7 @@
 # The Python implementation runs cross-platform (including Windows,
 # where this bash script requires WSL), is covered by the pytest
 # suite, and is the single source of truth for SPEC.md-defined
-# invariants going forward. Running both in parallel risks
-# enforcement drift (one accepts what the other rejects). v3.2.0
-# will convert this script into a thin shim that execs the Python
-# entrypoint; until then, prefer `validate_py`.
+# invariants going forward; prefer `validate_py`.
 # ──────────────────────────────────────────────────────────────────
 set -uo pipefail
 PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
@@ -41,6 +38,9 @@ fi
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=src/mind_mem/_task_status_literals.sh
 source "${_SCRIPT_DIR}/_task_status_literals.sh"
+
+# live_text <file>: the lines of every block that no erase tombstoned (what a tombstone still names is no reference)
+live_text() { awk -v dead="$TOMBSTONE_STATUS" 'function out() { if (!drop) printf "%s", b; b = ""; drop = 0 } /^\[[^]]+\][[:space:]]*$/ { out() } { b = b $0 "\n" } tolower($0) ~ ("^status:[[:space:]]*" dead "[[:space:]]*$") { drop = 1 } END { out() }' "$1"; }
 
 WS="${1:-.}"
 
@@ -160,8 +160,8 @@ if [[ -f "$DEC_FILE" ]]; then
   done
 
   # Value validation: Status
-  valid_status=$(grep -cE '^Status:[[:space:]]*(active|superseded|revoked)[[:space:]]*$' "$DEC_FILE" || true)
-  bad_status=$(grep -E '^Status:' "$DEC_FILE" | grep -vE '^Status:[[:space:]]*(active|superseded|revoked)[[:space:]]*$' || true)
+  valid_status=$(grep -cE "^Status:[[:space:]]*(active|superseded|revoked|${TOMBSTONE_STATUS})[[:space:]]*\$" "$DEC_FILE" || true)
+  bad_status=$(grep -E '^Status:' "$DEC_FILE" | grep -vE "^Status:[[:space:]]*(active|superseded|revoked|${TOMBSTONE_STATUS})[[:space:]]*\$" || true)
   if [[ -z "$bad_status" ]]; then
     pass "Decisions: all Status values valid ($valid_status)"
   else
@@ -217,8 +217,8 @@ if [[ -f "$TASK_FILE" ]]; then
   done
 
   # Value validation: Status
-  valid_ts=$(grep -cE "^Status:[[:space:]]*(${TASK_STATUS_RE})[[:space:]]*$" "$TASK_FILE" || true)
-  bad_ts=$(grep -E '^Status:' "$TASK_FILE" | grep -vE "^Status:[[:space:]]*(${TASK_STATUS_RE})[[:space:]]*$" || true)
+  valid_ts=$(grep -cE "^Status:[[:space:]]*(${TASK_STATUS_RE}|${TOMBSTONE_STATUS})[[:space:]]*$" "$TASK_FILE" || true)
+  bad_ts=$(grep -E '^Status:' "$TASK_FILE" | grep -vE "^Status:[[:space:]]*(${TASK_STATUS_RE}|${TOMBSTONE_STATUS})[[:space:]]*$" || true)
   if [[ -z "$bad_ts" ]]; then
     pass "Tasks: all Status values valid ($valid_ts)"
   else
@@ -403,9 +403,9 @@ for idcheck in \
 done
 
 # Collect all references across corpus (exclude schema/comment lines starting with >)
-grep -RnE '\b(D-[0-9]{8}-[0-9]{3}|T-[0-9]{8}-[0-9]{3}|INC-[0-9]{8}-[a-z0-9-]+|PRJ-[a-z0-9-]+|PER-[a-z0-9-]+|TOOL-[a-z0-9-]+)\b' \
-  "$WS/decisions" "$WS/tasks" "$WS/entities" "$WS/summaries" "$WS/maintenance/MAINTENANCE.md" \
-  --include='*.md' 2>/dev/null | grep -vE '^\S+:.*>[[:space:]]+Schema:' | grep -hoE '\b(D-[0-9]{8}-[0-9]{3}|T-[0-9]{8}-[0-9]{3}|INC-[0-9]{8}-[a-z0-9-]+|PRJ-[a-z0-9-]+|PER-[a-z0-9-]+|TOOL-[a-z0-9-]+)\b' \
+find "$WS/decisions" "$WS/tasks" "$WS/entities" "$WS/summaries" "$WS/maintenance/MAINTENANCE.md" -name '*.md' -print0 2>/dev/null \
+  | while IFS= read -r -d '' md; do live_text "$md"; done | grep -vE '>[[:space:]]+Schema:' \
+  | grep -oE '\b(D-[0-9]{8}-[0-9]{3}|T-[0-9]{8}-[0-9]{3}|INC-[0-9]{8}-[a-z0-9-]+|PRJ-[a-z0-9-]+|PER-[a-z0-9-]+|TOOL-[a-z0-9-]+)\b' \
   | sort -u > "$TMP/all_refs.txt" || true
 
 dangling=0
@@ -441,7 +441,7 @@ if [[ -f "$DEC_FILE" ]]; then
   fi
 
   # Check targets exist
-  sup_targets=$(grep -E '^Supersedes:' "$DEC_FILE" | grep -oE 'D-[0-9]{8}-[0-9]{3}' || true)
+  sup_targets=$(live_text "$DEC_FILE" | grep -E '^Supersedes:' | grep -oE 'D-[0-9]{8}-[0-9]{3}' || true)
   chain_ok=true
   for sid in $sup_targets; do
     if ! grep -qF "[$sid]" "$DEC_FILE"; then

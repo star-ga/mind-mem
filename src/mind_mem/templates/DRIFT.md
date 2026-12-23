@@ -2,6 +2,6 @@
 
 > Drift signal log: dead decisions, stalled tasks, repeated incidents.
 > ID format: [DREF-YYYYMMDD-###]
-> Status values: open | resolved | deferred
+> Status values: open | resolved | deferred | tombstoned (written by an erase only)
 
 ---

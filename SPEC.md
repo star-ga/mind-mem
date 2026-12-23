@@ -132,10 +132,9 @@ signals, not access control). Mind Mem is deliberately stronger:
 
 Mind Mem's differentiated layers (HITL governance, contradiction
 handling, BM25+vector+RRF retrieval, the evidence/Merkle chain) sit
-strictly **above** the format and are deliberately outside OKF's scope
-("notable absences"). All export surfaces emit only an allow-listed OKF
-field set (`_OKF_UNIT_FIELDS`), so the moat is lossy by construction and
-can never reach OKF output.
+strictly **above** the format and are deliberately outside OKF's scope ("notable absences"). All export
+surfaces emit only an allow-listed OKF field set (`_OKF_UNIT_FIELDS`), so the moat is lossy by construction
+and can never reach OKF output.
 
 ### Status Values
 
@@ -144,6 +143,7 @@ DecisionStatus ::= "active" | "superseded" | "revoked"
 TaskStatus     ::= "todo" | "doing" | "done" | "blocked" | "canceled"
 TaskOwner      ::= "user" | "bot"
 SignalStatus   ::= "pending" | "accepted" | "rejected"
+TombstoneStatus ::= "tombstoned"  (* valid on every block type; an erase writes it, see docs/GOVERNED_WRITES.md *)
 ProposalStatus ::= "staged" | "applied" | "rejected" | "deferred" | "expired" | "rolled_back"
 ```
 
@@ -401,7 +401,7 @@ These invariants MUST hold at all times. Any operation that would violate them M
 | S6  | Supersedes field must reference a valid D-ID or be "none"                                                        | validate.sh                             |
 | S7  | Active tasks should have AlignsWith or Justification                                                             | validate.sh (warning)                   |
 | S8  | Daily logs are append-only — existing content must not be modified                                               | protocol                                |
-| S9  | Status values must be from the defined enum for each type                                                        | validate.sh                             |
+| S9  | Status values must be from the defined enum for each type, or `tombstoned`                                       | validate.sh                             |
 
 ### Semantic Invariants
 

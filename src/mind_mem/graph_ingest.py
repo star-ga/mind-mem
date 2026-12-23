@@ -144,10 +144,9 @@ def _decode_tag_value(value: str) -> str:
 def relations_to_signals(relations: Iterable[RelationTriple]) -> list[dict]:
     """Convert triples to signal dicts for ``append_signals``.
 
-    Mirrors ``entity_ingest.entities_to_signals``; predicate, source
-    block, and confidence ride in the structured tags (values escaped
-    via :func:`_encode_tag_value`) so the approve step can reconstruct
-    the full edge from the SIGNALS.md block byte-exactly.
+    Mirrors ``entity_ingest.entities_to_signals``; predicate, source block, and confidence ride in the
+    structured tags (values escaped via :func:`_encode_tag_value`) so the approve step can reconstruct
+    the full edge from the SIGNALS.md block byte-exactly. The source block is also its ``DerivedFrom``.
     """
     signals = []
     schema_version = current_schema_version()
@@ -163,6 +162,7 @@ def relations_to_signals(relations: Iterable[RelationTriple]) -> list[dict]:
                 "pattern": RELATION_PATTERN,
                 "confidence": "medium",
                 "priority": "P2",
+                "derived_from": [rel.source_block_id],
                 "structure": {
                     "subject": rel.subject,
                     "object": rel.object,
