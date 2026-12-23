@@ -4,13 +4,22 @@ Each case runs the recall door twice on identical workspaces: once as shipped,
 and once with every sealed-file hook neutralised (the count reads 0 without
 opening anything, and the non-encrypted reader is plain ``parse_file``). The
 replies must match byte for byte, and each file must be opened as many times.
+
+Each workspace is built right after it is made, so both are on the same side of
+the window in which a file just changed is hashed once more, however long an
+encrypted build takes. All workspaces of the module share one salt, and the key
+of that salt is derived one time for the module: the product's rounds stay.
 """
 
 from __future__ import annotations
 
 import builtins
+import functools
 import json
+import os
+import shutil
 import sqlite3
+import time
 from pathlib import Path
 
 import pytest
@@ -19,6 +28,28 @@ from _sealed_workspace import PASSPHRASE, PLAIN_TOKEN, make_workspace
 from mind_mem.sqlite_index import build_index
 
 INSTANT = "2026-06-02"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _one_key(tmp_path_factory: pytest.TempPathFactory):
+    """One salt for every workspace of the module, and its key derived one time."""
+    from mind_mem import encryption
+
+    keys = tmp_path_factory.mktemp("keys") / ".mind-mem-keys"
+    encryption.EncryptionManager(str(keys.parent), PASSPHRASE)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(encryption, "_pbkdf2", functools.lru_cache(maxsize=4)(encryption._pbkdf2))
+        yield keys
+
+
+def _made(root: Path, store: str, keys: Path, indexed: bool, build=build_index) -> Path:
+    """A workspace with the module's keys, built at once when *indexed*."""
+    ws = make_workspace(root, backend=store)
+    if os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE"):  # the plain store with no passphrase has no key anywhere
+        shutil.copytree(keys, ws / ".mind-mem-keys")
+    if indexed:
+        build(str(ws), incremental=False)
+    return ws
 
 
 def _neutralise(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -66,18 +97,30 @@ def _run(ws: Path, backend: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, 
 @pytest.mark.parametrize("indexed", [True, False], ids=["indexed", "no-index"])
 @pytest.mark.parametrize("backend", ["bm25", "hybrid"])
 def test_a_workspace_with_no_sealed_file_is_unchanged(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: str, indexed: bool, backend: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _one_key: Path, store: str, indexed: bool, backend: str
 ) -> None:
+    _same_with_and_without_hooks(tmp_path, monkeypatch, _one_key, store, indexed, backend, build_index)
+
+
+def test_a_slow_build_leaves_the_two_workspaces_alike(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _one_key: Path) -> None:
+    """A build that takes 2.5 s more: the first workspace is not left inside the window of the second's build."""
+
+    def slow(workspace: str, **kwargs):  # noqa: ANN003, ANN202
+        out = build_index(workspace, **kwargs)
+        time.sleep(2.5)  # past the window of 2 s: an encrypted build that derives its key takes 1 to 2 s
+        return out
+
+    _same_with_and_without_hooks(tmp_path, monkeypatch, _one_key, "encrypted", True, "bm25", slow)
+
+
+def _same_with_and_without_hooks(tmp_path, monkeypatch, keys, store, indexed, backend, build) -> None:  # noqa: ANN001
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
     if store == "markdown-no-passphrase":  # the plain store as most workspaces run it: no key anywhere
         monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")
         store = "markdown"
-    shipped = make_workspace(tmp_path / "a", backend=store)
-    plain = make_workspace(tmp_path / "b", backend=store)
-    if indexed:
-        build_index(str(shipped), incremental=False)
-        build_index(str(plain), incremental=False)
-    _run(make_workspace(tmp_path / "warm", backend=store), backend, monkeypatch)  # process-wide first-use reads land here
+    shipped = _made(tmp_path / "a", store, keys, indexed, build)
+    plain = _made(tmp_path / "b", store, keys, indexed, build)
+    _run(_made(tmp_path / "warm", store, keys, False), backend, monkeypatch)  # process-wide first-use reads land here
     reply, opened = _run(shipped, backend, monkeypatch)
     with monkeypatch.context() as m:
         _neutralise(m)

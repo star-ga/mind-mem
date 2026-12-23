@@ -87,6 +87,14 @@ def unsealed(ws: str, paths: Iterable[str], em: Any) -> Iterator[None]:
     *em* is the key of the window (see :func:`_encryption_of`), so the window derives it one time."""
     marks = {p: _mark(ws, p) for p in paths} if em is not None else {}
     sealed = [p for p, mark in marks.items() if os.path.isfile(p) and (em.is_encrypted(p) or os.path.exists(mark))]
+    if sealed:  # each check before the first change of a file: a window that cannot seal again opens nothing
+        from . import key_check
+
+        if not key_check.holds(em):
+            raise key_check.WorkspaceKeyError(
+                "the rotation lock must be held before the undo window opens a sealed file; nothing was opened"
+            )
+        key_check.refuse(em)
     try:
         for path in sealed:
             os.makedirs(os.path.dirname(marks[path]), exist_ok=True)

@@ -143,12 +143,16 @@ def _counts(moved: dict[str, list[Any]]) -> dict[str, int]:
 
 
 def _refuse_outgoing_key(em: Any) -> None:
-    """Raise when *em* does not hold the workspace's key now: its salt or its check value is not the workspace's."""
-    from .key_check import problem
+    """Raise when *em* does not hold the workspace's key now: its salt or its check value is not the workspace's.
 
-    message = problem(em)
-    if message is not None:
-        raise SealedRecordError(message)
+    A workspace with no check value yet is judged as the seal path judges it: by a sealed file that *em* must open.
+    """
+    from .key_check import WorkspaceKeyError, refuse
+
+    try:
+        refuse(em)
+    except WorkspaceKeyError as exc:
+        raise SealedRecordError(str(exc)) from exc
 
 
 def _append(workspace: str, record_rel: str, rel: str, moved: dict[str, list[tuple[int, dict[str, Any]]]], em: Any) -> None:
