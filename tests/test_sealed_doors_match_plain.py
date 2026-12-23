@@ -67,15 +67,32 @@ CALLED = [entry for entry in ENTRIES if entry not in _SKIP]
 
 @pytest.fixture(scope="module")
 def template(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
-    return build(str(tmp_path_factory.mktemp("sealed-doors")), "backend", more={"decisions/DECISIONS.md": FOUND})
+    from test_encrypted_start_refuses_doors import GOOD
+
+    from mind_mem.encryption import EncryptionManager
+
+    built = build(str(tmp_path_factory.mktemp("sealed-doors")), "backend", more={"decisions/DECISIONS.md": FOUND, **LISTED})
+    manager = EncryptionManager(built["ws"], GOOD)
+    for rel in LISTED:  # outside the corpus folders, so ``encrypt_workspace`` left them plain
+        manager.encrypt_file(os.path.join(built["ws"], rel))
+    return built
 
 
 #: The block that every search of the sweep must find, and its id. The words are those of the queries of the entries.
 FOUND_ID = "D-20261202-077"
 FOUND = f"\n[{FOUND_ID}]\nDate: 2026-12-02\nStatus: active\nStatement: Frost telemetry rollout architecture of the alpha service plan.\n"
+#: The registers that some entries read in place of a search, with one block each: a rule and a failure to recall.
+LISTED = {
+    "guardrails/GUARDRAILS.md": "[GR-20261202-001]\nType: Guardrail\nStatement: Never remove the build folder by hand.\n"
+    "Severity: high\nTriggerTools: Bash\nStatus: active\n",
+    "frames/DEAD-ENDS.md": "[DE-20261202-001]\nType: DeadEnd\nApproach: Build by hand.\nWhyFailed: It is slow.\nOutcome: refuted\n"
+    "TriggerTools: Bash\nStatus: active\n",
+}
+#: Entry -> the id of the block that its answer on the plain twin must hold, for the entries that read a register.
+LISTS = {"mcp:check_guardrails#1": "GR-20261202-001", "sub:mm dead-ends": "DE-20261202-001"}
 #: The doors that bind a caller: with no ACL file such a caller reads only ``shared``, and a search finds nothing.
 _BOUND = ("mcp", "resource", "rest")
-_ROOTS = ["shared", "decisions", "tasks", "entities", "intelligence", "memory"]
+_ROOTS = ["shared", "decisions", "tasks", "entities", "intelligence", "memory", "guardrails", "frames"]
 
 
 def _grant(ws: str) -> None:
@@ -187,6 +204,7 @@ def _record(entry: str, word: str) -> None:
 @pytest.mark.parametrize("entry", CALLED)
 def test_the_entry_answers_as_on_the_plain_twin(template: dict[str, str], tmp_path: Path, entry: str) -> None:
     plain, plain_said = _answer(entry, template, "unsealed", tmp_path)
+    assert LISTS.get(entry, "") in plain, "the plain twin lists nothing"
     if _searches(entry):
         assert (FOUND_ID in plain) != (entry in NO_SEARCH), "the plain twin finds nothing" if entry not in NO_SEARCH else "take its row out"
     sealed, said = _answer(entry, template, "sealed", tmp_path)
@@ -206,6 +224,10 @@ def test_the_entry_answers_as_on_the_plain_twin(template: dict[str, str], tmp_pa
 #: Entry -> how it refuses with no key when its answer is not the refusal of its own door.
 REFUSES_INSIDE: dict[str, tuple[str, str]] = {
     "module:mind_mem.cron_runner": ("intel_scan: failed", "each job is a process of its own: the job refuses and the report names it"),
+    "sub:mm resume-on-start": (
+        "resume brief unavailable (StoreRefused",
+        "a start hook must not stop the session: it exits 0 and tells the operator why on stderr",
+    ),
     "sub:mm record-integrity": ("the store could not be read (StoreRefused", "its exit 2 says that nothing was compared, and why"),
 }
 
@@ -231,7 +253,7 @@ def test_a_new_token_is_replaced_whatever_its_last_character_is(end: str) -> Non
 
 
 def test_the_rows_name_entries_that_run() -> None:
-    assert set(INDEX_ROWS) | set(REFUSES_INSIDE) | set(NO_SEARCH) <= set(CALLED)
+    assert set(INDEX_ROWS) | set(REFUSES_INSIDE) | set(NO_SEARCH) | set(LISTS) <= set(CALLED)
     assert all(_searches(entry) for entry in NO_SEARCH)
 
 
