@@ -148,7 +148,7 @@ class TestReceiptIntegrity:
             [sys.executable, "-c", code, str(fifo)],
             capture_output=True,
             text=True,
-            timeout=2,
+            timeout=60,  # the start of the process counts too: a blocked read takes for ever
             env=env,
             encoding="utf-8",
         )
