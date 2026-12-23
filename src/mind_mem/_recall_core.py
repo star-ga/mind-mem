@@ -3390,9 +3390,9 @@ def main():
                 )
             elif backend == "scan":
                 results = recall(workspace, args.query, args.limit, args.active_only, args.graph, **ranking)
-            if backend != "scan":  # rows of an index or a custom backend: ``recall()`` did not check them
-                from .search_exits import current_rows
+            from .search_exits import current_rows, public_hits
 
+            if backend != "scan":  # rows of an index or a custom backend: ``recall()`` did not check them
                 results = current_rows(results, workspace)
 
         # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
@@ -3422,7 +3422,7 @@ def main():
         )
 
         if args.json:
-            print(json.dumps(results, indent=2))
+            print(json.dumps(public_hits(results), indent=2))
         else:
             if not results:
                 # Distinguish "0 because wrong/empty/missing store" from a genuine

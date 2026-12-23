@@ -16,6 +16,26 @@ Search blocks using BM25F scoring with graph boost, fact card aggregation, and k
 
 **Returns:** List of dicts with `_id`, `score`, `Statement`, `Type`, and matched fields.
 
+### Names with an underscore in a hit
+
+A name that starts with an underscore is a word between the functions of the ranking. A hit carries only the names of
+this table out of a search, at every door: Python `recall`, MCP, REST, gRPC and the commands with JSON output.
+Any other such name can change or go without a notice.
+
+| Name | What it holds |
+|---|---|
+| `_id` | The id of the block. |
+| `_source` | The file of the block, as a leg names it. |
+| `_source_file` | The file of the block, from the workspace root. |
+| `_source_label` | The corpus list that holds the block. |
+| `_axis_score` | The fused score of an axis recall, its sort key. |
+| `_explain` | The parts of the score, when the caller asks for them. |
+| `_rerank_features` | The features of the reranker, when the caller asks for them. |
+| `_graph_hop` | The distance in the graph of a block that the graph added. |
+| `_prefetch` | Why a block was added before it was asked for. |
+| `_tier` | The memory tier of the block. |
+| `_token_cost` | What a token budget counted for the block. |
+
 #### `init_workspace(path: str) -> None`
 Initialize a new MIND-Mem workspace with the standard directory structure.
 

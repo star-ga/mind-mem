@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional
 
+from .hit_fields import public_hits
 from .observability import get_logger
 from .observation_axis import (
     DEFAULT_ROTATION_THRESHOLD,
@@ -366,9 +367,8 @@ def recall_with_axis(
                     base_recall_kwargs=base_kwargs,
                     adversarial=adversarial,
                 )
-                # _merge_rotation is responsible for stamping rotated=True on
-                # the specific results that the rotation pass touched; we
-                # must NOT overwrite it for primary-only results that stayed
+                # _merge_rotation is responsible for stamping rotated=True on the specific results that the rotation pass
+                # touched; we must NOT overwrite it for primary-only results that stayed
                 # below the confidence threshold.
                 fused = _merge_rotation(fused, rotation_extra)
                 rotated = True
@@ -402,7 +402,7 @@ def recall_with_axis(
     )
 
     return {
-        "results": fused,
+        "results": public_hits(fused),
         "weights": weights.as_dict(),
         "rotated": rotated,
         "diversity": diversity_count,

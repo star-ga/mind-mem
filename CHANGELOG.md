@@ -579,6 +579,17 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- A search hit carries only a closed list of names that start with an underscore:
+  `_id`, `_source`, `_source_file`, `_source_label`, `_axis_score`, `_explain`,
+  `_rerank_features`, `_graph_hop`, `_prefetch`, `_tier` and `_token_cost`. The
+  marks of single ranking stages stay inside and leave no door: Python `recall`
+  and `recall_with_axis`, MCP, REST, gRPC and the commands with JSON output. A
+  caller who reads one of them today must stop: `_namespace_floor_override` and
+  `_namespace_floor_none`, which each hit of a search with no index held, and
+  `_validity_demoted`, `_temporal_decay`, `_session_boost`, `_fact_boost`,
+  `_retrieval_source`, `_fallback` and the like. The hits, their order and their
+  scores are the same. `docs/api-reference.md` has the list
+  (`tests/test_hit_fields.py`).
 - Key rotation keeps every sealed item readable. `rotate_key` now also re-seals each line of
   `memory/graph_sealed_rows.jsonl`, and refuses before any change when a file under the
   workspace holds sealed data that the rotation was not given. A rotation that stops part way

@@ -129,6 +129,7 @@ from .guardrails import (
     load_guardrails,
     match_guardrails,
 )
+from .hit_fields import public_hits
 from .path_redact import public_cause
 from .request_context import RequestContext, bind_request_context
 from .scoring_instant import (
@@ -600,9 +601,8 @@ def recall(
     with bind_request_context(_request_context), serving_scope(), starts_once(workspace, read=read):
         raw = _engine_recall(workspace, query, *args, **kwargs)
         served = ServedResults(raw)
-        # ``derive_legs`` reads the ``.degraded`` marker off the results object;
-        # re-presenting it here keeps a degraded vector leg visible through the
-        # wrapper instead of being lost with the engine's own return type.
+        # ``derive_legs`` reads the ``.degraded`` marker off the results object; re-presenting it here keeps a degraded
+        # vector leg visible through the wrapper instead of being lost with the engine's own return type.
         _carry_degraded(raw, served)
 
         served.attestation = attest_and_record(
@@ -619,7 +619,7 @@ def recall(
             # caught on the axis door. NOT_BOUND now means only "this door captures nothing".
             generation=_snap_generation,
         )
-    return served
+    return public_hits(served)
 
 
 __all__ = [

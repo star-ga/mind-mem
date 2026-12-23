@@ -2199,7 +2199,7 @@ def main():
 
     # The shared resolver, as in _recall_core.main (--workspace > $MIND_MEM_WORKSPACE > nearest mind-mem.json upward > cwd).
     from ._recall_workspace import resolve_workspace
-    from .search_exits import current_rows
+    from .search_exits import current_rows, public_hits
 
     workspace = resolve_workspace(args.workspace)
     with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
@@ -2242,7 +2242,7 @@ def main():
             sys.exit(1)
 
         if args.json:
-            print(json.dumps(results, indent=2))
+            print(json.dumps(public_hits(results), indent=2))
         else:
             if not results:
                 # Distinguish an empty/missing store from a genuine 0-of-N miss (mirrors _recall_core.main).

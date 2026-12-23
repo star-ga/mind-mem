@@ -283,7 +283,7 @@ def test_public_anticipation_positive_is_explicitly_unattested(tmp_path: Path) -
     assert served.get("results"), served
     assert served.get("attestation") is None, served
     assert any("no recall attestation" in warning for warning in served.get("warnings", [])), served
-    assert all(hit.get("_retrieval_source") == "anticipation_cache" for hit in served["results"])
+    assert not any("_retrieval_source" in hit for hit in served["results"])  # a mark of the cache: ``backend`` says it to a caller
     receipt = served.get("serving_receipt")
     assert isinstance(receipt, dict), served
     assert receipt.get("served_proof") == "recorded", receipt

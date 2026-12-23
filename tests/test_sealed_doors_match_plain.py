@@ -33,6 +33,8 @@ from _f6_sites import build
 from _f6_sweep import copy
 from test_encrypted_start_entry_sweep import _SKIP, ENTRIES, run
 
+from mind_mem.hit_fields import KEPT
+
 _INDEX = "it counts the rows of recall.db, which holds none of a sealed file"
 _BUNDLE = "it ships the rows of recall.db, which holds none of a sealed file"
 _CATEGORY = "the category files are plain, so they hold no block of a sealed file"
@@ -195,6 +197,27 @@ def _answer(
     return _same_text(text, str(folder)), said
 
 
+#: The names with an underscore that an answer may hold beside those of a hit: of the envelope, and of a whole block.
+_NAMES = {"_schema_version", "_deprecation_notice", "_line", "_dates", "_entities", "_has_negation"}
+#: Entry -> the one name more that it writes on purpose.
+_OWN_NAMES = {"sub:baseline_snapshot freeze": {"_hash"}}
+
+
+def _names(value: Any) -> set[str]:
+    """Every key with an underscore in *value*, in the JSON text of its strings too."""
+    if isinstance(value, dict):
+        return {key for key in value if key.startswith("_")}.union(*map(_names, value.values()))
+    if isinstance(value, list):
+        return set().union(*map(_names, value))
+    if isinstance(value, str):
+        try:
+            inner = json.loads(value)
+        except ValueError:
+            return set(re.findall(r"[\"'](_[a-z][a-z_]*)[\"']\s*:", value))
+        return _names(inner) if isinstance(inner, (dict, list)) else set()
+    return set()
+
+
 def _record(entry: str, word: str) -> None:
     if path := os.environ.get("SEALED_DOOR_TABLE"):
         with open(path, "a", encoding="utf-8") as handle:
@@ -209,6 +232,7 @@ def test_the_entry_answers_as_on_the_plain_twin(template: dict[str, str], tmp_pa
         assert (FOUND_ID in plain) != (entry in NO_SEARCH), "the plain twin finds nothing" if entry not in NO_SEARCH else "take its row out"
     sealed, said = _answer(entry, template, "sealed", tmp_path)
     assert "codec can't decode" not in sealed and "UnicodeDecodeError" not in sealed
+    assert _names(plain) | _names(sealed) <= {*KEPT, *_NAMES, *_OWN_NAMES.get(entry, ())}, "a private name leaves this door"
     if entry in INDEX_ROWS:
         assert sealed != plain, f"{entry} gives the answer of the twin now: take its row out"
         _record(entry, INDEX_ROWS[entry])

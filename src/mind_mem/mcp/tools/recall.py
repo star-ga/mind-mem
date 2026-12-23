@@ -30,6 +30,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from mind_mem.error_codes import ErrorCode
+from mind_mem.hit_fields import public_envelope, public_hits
 from mind_mem.path_redact import public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
 from mind_mem.recall import recall as recall_engine
@@ -356,10 +357,8 @@ def _recall_impl(
     is missing — rank without attesting. One serve, one row, derived where the
     live pipeline config is visible.
 
-    The scope wraps the *whole* implementation rather than only the retrieval
-    call, because the early return on an anticipation-cache hit is also a
-    serve this handler owns, and it deliberately records nothing (see
-    :func:`_anticipation_envelope`).
+    The scope wraps the *whole* implementation rather than only the retrieval call, because the early return on an
+    anticipation-cache hit is also a serve this handler owns, and it records nothing (see :func:`_anticipation_envelope`).
     """
     from mind_mem.recall import serving_scope
 
@@ -369,7 +368,7 @@ def _recall_impl(
         agent_id = authenticated_agent_id()
 
     with serving_scope():
-        return _recall_impl_ranked(
+        raw = _recall_impl_ranked(
             query,
             limit=limit,
             active_only=active_only,
@@ -385,6 +384,7 @@ def _recall_impl(
             agent_id=agent_id,
             intended_use=intended_use,
         )
+    return public_envelope(raw)  # after the caches took it: they keep the marks of the ranking
 
 
 def _recall_impl_ranked(
@@ -2186,7 +2186,7 @@ def prefetch(signals: str, limit: int = 5) -> str:
                 "_schema_version": MCP_SCHEMA_VERSION,
                 "signals": signal_list,
                 "count": len(results),
-                "results": results,
+                "results": public_hits(results),
                 "attestation": attestation,
             },
             indent=2,

@@ -17,10 +17,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from .hit_fields import public_hits
 from .observability import get_logger, metrics
 from .storage.corpus_files import starts_once
 
-__all__ = ["current_rows"]
+__all__ = ["current_rows", "public_hits"]
 
 _log = get_logger("search_exits")
 
