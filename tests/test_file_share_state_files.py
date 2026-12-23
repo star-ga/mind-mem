@@ -284,6 +284,7 @@ SHARED = {
     "agent_bridge.py::VaultBridge.write",
     "apply_engine.py::_live_config_kept",
     "apply_engine.py::_save_intel_state",
+    "backup_keys.py::RestorePlan._move_files",  # the file that moves away can have a reader; its target is new
     "block_store.py::_atomic_write",
     "category_distiller.py::CategoryDistiller._write_category_file",
     "category_distiller.py::CategoryDistiller.distill",
