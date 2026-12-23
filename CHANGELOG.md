@@ -510,6 +510,22 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A staged proposal no longer destroys a sealed proposal file. The proposal
+  sink appended plain text after the sealed bytes, so the file kept its seal
+  header, no longer decrypted, and every proposal in it was lost. The sink,
+  the status rewrite of a proposal and the resolver's advisory batch now open a
+  sealed file with the key of its workspace's store, change it in memory and
+  write it back whole and sealed, through a temp file and a replace under the
+  file lock the caller holds. Each write is read back and compared. The reads
+  that the callers make of their proposal files before they stage
+  (supersede, the integrity scan's id scan and backlog count, lint repairs,
+  closed-slot updates and import releases) open a sealed file the same way. A
+  plain file is read and written byte for byte as before. A sealed file with no
+  passphrase, or with a key that does not open it, refuses with
+  `passphrase_missing` or `decrypt_failed` and is left as it is. The yearly
+  log archive of `mind-mem-compact` (`memory/archive-<year>.md`) takes the
+  same repair: a sealed archive keeps every earlier day, and a sealed daily log
+  goes into it as its text (`tests/test_sealed_proposal_append.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
   embedded with the local default model even when the index was built with

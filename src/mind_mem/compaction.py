@@ -58,6 +58,7 @@ from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .sealed_text import append_text, text_of
 from .storage.corpus_files import start_reader
 
 _log = get_logger("compaction")
@@ -376,12 +377,10 @@ def cleanup_daily_logs(ws: str, days: int = 180, dry_run: bool = False) -> list[
             continue
 
         # Append to yearly archive (under lock to prevent races)
-        with FileLock(log_path):
-            with open(log_path, "r", encoding="utf-8") as f:
-                content = f.read()
+        with FileLock(log_path):  # a sealed log or archive is opened with its key; a sealed archive is written back whole, sealed
+            content = text_of(log_path)
 
-            with open(archive_path, "a", encoding="utf-8") as f:
-                f.write(f"\n# {date_str}\n\n{content}\n---\n")
+            append_text(archive_path, f"\n# {date_str}\n\n{content}\n---\n")
 
             os.remove(log_path)
         cleaned.append(f"Archived {fname} -> archive-{year}.md")

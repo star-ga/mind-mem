@@ -23,6 +23,7 @@ from .file_share import read_text
 from .mind_filelock import FileLock
 from .path_redact import config_value
 from .proposal_sink import stage_proposal_block
+from .sealed_text import text_of
 from .slot_proposal import render_slot_proposal
 from .storage import get_block_store
 from .storage.corpus_files import start_reader
@@ -472,8 +473,7 @@ def stage_slot_update(
         raise ClosedSlotError(f"missing proposal file: {PROPOSAL_FILE}")
 
     with FileLock(proposal_path):
-        with open(proposal_path, encoding="utf-8") as handle:
-            existing_text = handle.read()
+        existing_text = text_of(proposal_path)  # a sealed file is opened with its key
         pending = _pending_slot_proposal(workspace, namespace, slot)
         if pending is not None:
             pending_proposal, pending_block = pending
