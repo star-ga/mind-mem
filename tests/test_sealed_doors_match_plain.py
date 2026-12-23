@@ -86,7 +86,7 @@ def _same_text(text: str, root: str) -> str:
     text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[0-9a-f]{12,}\b", "<HEX>", text)
     text = re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(\+00:00|Z)?|\d{8}[-T]\d{6}\w*", "<TIME>", text)
     text = re.sub(r"(MSG-<TIME>-)[0-9a-f]{8}", r"\1<HEX>", text)
-    text = re.sub(r"(?<=\")[\w-]{32}(?=\")|(?<=TOKENS=)[\w-]{32}\b", "<TOKEN>", text)
+    text = re.sub(r"(?<=\")[\w-]{32}(?=\")|(?<=TOKENS=)[\w-]{32}(?![\w-])", "<TOKEN>", text)
     text = re.sub(r"\b1[789]\d{8}\b", "<TIME>", text)  # a clock in seconds: a server time, the deadline of a token
     return re.sub(r"\b\d+\.\d+(e-?\d+)?\b|\d+ms\b", "<NUMBER>", text)
 
@@ -160,6 +160,13 @@ def test_with_no_key_the_entry_refuses_or_reads_no_sealed_text(template: dict[st
         return
     plain, _said = _answer(entry, template, "unsealed", tmp_path, key=False)
     assert sealed == plain or entry in INDEX_ROWS
+
+
+@pytest.mark.parametrize("end", ["a", "-", "_"])
+def test_a_new_token_is_replaced_whatever_its_last_character_is(end: str) -> None:
+    token = "x" * 31 + end
+    text = f'export MIND_MEM_TOKENS={token}\n"new_token": "{token}"'
+    assert _same_text(text, "/no/folder") == 'export MIND_MEM_TOKENS=<TOKEN>\n"new_token": "<TOKEN>"'
 
 
 def test_the_rows_name_entries_that_run() -> None:
