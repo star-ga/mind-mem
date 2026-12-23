@@ -294,13 +294,37 @@ All notable changes to MIND-Mem are documented in this file.
   `storage.corpus_store`: it reads the backend of the workspace config, so the
   `encrypted` backend with no passphrase refuses with the cause
   `passphrase_missing`; before, it returned the plain `MarkdownBlockStore`.
-- With encryption selected, a call derives the key one time or more (600,000
-  rounds of PBKDF2-HMAC-SHA256 each). On the test workspace of the suite
-  (`tests/_f6_sites.py`) the measured ceilings are 5 for an MCP `recall`, 5
-  for one governed apply (`approve_apply`), 3 for one index build
-  (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`; a workspace
-  with other folders or namespaces can count another number. With no
-  passphrase and no `encrypted` backend no call derives a key.
+- Known limit of this release: with encryption selected, one call can derive the
+  key (600,000 rounds of PBKDF2-HMAC-SHA256) more than one time. On the test
+  workspaces of the suite, on calls that did their work, we measured up to
+  20 derivations for an MCP `recall` (10 for a question that it does not split
+  into parts), 11 for a `propose_update`, 18 for one with `supersedes`, 26 for
+  an applied `approve_apply`, 3 for `scan`, 3 for one index build
+  (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`
+  (`tests/test_encrypted_start_work_counts.py`). These counts are of one
+  process: the child processes of an apply add their own. Another workspace can
+  count another number. A plain workspace (no passphrase and no `encrypted`
+  backend) derives no key.
+- Known limit of this release: no command seals the files of an existing
+  workspace, and the encrypted backend leaves a plaintext file in plaintext when
+  it writes it. So with the documented setup (the passphrase and the `encrypted`
+  backend) the corpus files of a new workspace are plaintext, also after an
+  apply. The backend seals a new file only when the corpus already holds a
+  sealed one. Two ways seal a file: the library call
+  `block_store_encrypted.encrypt_workspace` (each Markdown file under
+  `decisions/`, `tasks/`, `entities/` and `intelligence/`) and the admin tool
+  `encrypt_file` (one named file). After either one `get_block` still reads the
+  blocks, but recall finds nothing in the sealed files (an index built before
+  the seal still answers, from its own plaintext copy, until the next build),
+  `scan` counts no decision, `approve_apply` does not find a staged proposal and
+  `propose_update` refuses with an error.
+- Known limit of this release: when a proposal file is sealed, each door that
+  stages a proposal refuses with an error and writes nothing. Measured on
+  `propose_slot_update`, `lint_autofix`, `propose_update` with `supersedes`, the
+  release proposal of an import and the proposal step of the intelligence scan.
+  `mind-mem-compact` does not refuse: it adds an old daily log in plaintext to
+  `memory/archive-<year>.md`, and when that archive was sealed with
+  `encrypt_file`, `decrypt_file` can no longer open it. Do not seal that file.
 - A key folder (`.mind-mem-keys/`) that a test run wrote into the repo root
   left the tree, and `.gitignore` now covers it. The test session fails when a
   run leaves a key folder in the repo root.

@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""The key derivations of each entry on a call that does its work.
+"""The key derivations of each entry on a call that does its work, and the cost line of the changelog.
 
 ``tests/_f6_counts.py`` counts each entry on a workspace whose files are
 sealed. Many of those calls end early: a recall finds nothing, an apply finds no
@@ -12,6 +12,7 @@ The counts are of one process: a child process of an apply adds its own.
 
 from __future__ import annotations
 
+import os
 import shutil
 
 import pytest
@@ -69,3 +70,27 @@ def test_control_a_call_that_does_no_work_is_red(templates, tmp_path, monkeypatc
     assert encrypt_workspace(sealed["ws"])["failed"] == 0
     answer, seen = run_row(ENTRIES["mcp:recall"], row, sealed, tmp_path, monkeypatch)
     assert missing_words(row.done, answer) and seen["kdf"] <= row.count
+
+
+#: The words of the cost line of the changelog for each call it names, with the rows behind the number before them.
+_CHANGELOG_COST = {
+    "derivations for an MCP `recall`": ("mcp:recall two questions",),
+    "for a question that it does not split into parts": ("mcp:recall", "mcp:recall no index", "mcp:recall sweep no index"),
+    "for a `propose_update`": ("mcp:propose_update#1", "mcp:propose_update#1 sweep no index", "mcp:propose_update#1 entity"),
+    "for one with `supersedes`": ("mcp:propose_update supersedes", "mcp:propose_update supersedes entity"),
+    "for an applied `approve_apply`": ("mcp:approve_apply#1",),
+    "for `scan`": ("mcp:scan", "mcp:scan sweep no index"),
+    "for one index build": ("sub:sqlite_index build", "sub:sqlite_index build --full"),
+    "for `mm anchor`": ("sub:mm anchor",),
+}
+
+
+def test_the_changelog_cost_line_gives_the_largest_row_of_each_call_it_names() -> None:
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CHANGELOG.md")
+    with open(path, encoding="utf-8") as fh:
+        text = " ".join(fh.read().split())
+    line = text.split("one call can derive the key", 1)[1].split("A plain workspace", 1)[0]
+    assert "we measured up to" in line and "at most" not in line
+    largest = {words: max(WORK[row].count for row in rows) for words, rows in _CHANGELOG_COST.items()}
+    wrong = {words: count for words, count in largest.items() if f"{count} {words}" not in line}
+    assert wrong == {}, f"the changelog cost line differs from the rows: {wrong}"
