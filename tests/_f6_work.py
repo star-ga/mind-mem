@@ -148,6 +148,7 @@ def build(root: str, kind: str) -> dict[str, str]:
     from mind_mem.sqlite_index import build_index, merkle_leaves
 
     index = not kind.endswith("no index")
+    kind = kind.removesuffix(" stale")  # a copy whose index is left stale: the same workspace (see :func:`run_row`)
     if kind.startswith("sweep"):  # the unsealed twin of the sweep: a namespace folder, an entity and a signal more than ``plain``
         made = _f6_sites.build(root, "backend", index_first=index)
         return {"ws": made["plain"], "$STAGED": made["staged"]}
@@ -210,6 +211,12 @@ def run_row(spec: tuple, row: Row, template: dict[str, str], tmp_path: Any, mp: 
         ("MIND_MEM_VAULT_ALLOWLIST", os.path.join(ws, "vault")),
     ):
         mp.setenv(name, value)
+    if not row.on.endswith(" stale") and os.path.isdir(os.path.join(ws, ".mind-mem-index")):
+        # A copy changes the ctime and inode of each file, so its index reads as stale: rebuild it, before the count.
+        from mind_mem.sqlite_index import build_index
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            build_index(ws, incremental=False)
     kind, target = spec[0], spec[1]
     args = _fill(spec[2] if row.args is None and len(spec) > 2 else row.args, ids)
     if kind in ("script", "module"):

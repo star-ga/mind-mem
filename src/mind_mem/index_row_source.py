@@ -37,6 +37,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
+from . import store_unavailable
 from .extractor import extract_facts
 from .observability import get_logger, metrics
 from .recall import SEARCH_FIELDS, _parse_speaker_from_tags, normalise_tags
@@ -104,9 +105,8 @@ def _sources(workspace: str, wanted: list[dict[str, Any]]) -> dict[Any, dict[str
     if files:
         try:
             read = live_content_blocks(workspace, blocks=[{"_id": "", "file": f} for f in sorted(files)])
-        except (OSError, ValueError) as exc:
-            _log.warning("index_row_source_unreadable", error=type(exc).__name__)
-            read = {}
+        except Exception as exc:  # a source that cannot be read now: its rows are withheld, never served unchecked
+            read = store_unavailable.note(exc, _query_withheld.get())
         for identity, block in read.items():
             if identity[1] in files:
                 known.setdefault(identity, block)
@@ -124,9 +124,8 @@ def _store_blocks(workspace: str) -> list[dict[str, Any]]:
     bound = context_config_for(workspace)
     try:
         return [b for b in iter_blocks(workspace, config=dict(bound) if bound is not None else None) if not b.get("file")]
-    except (OSError, ValueError) as exc:
-        _log.warning("index_row_source_unreadable", error=type(exc).__name__)
-        return []
+    except Exception as exc:  # a store that cannot be read now: its rows are withheld, never served unchecked
+        return list(store_unavailable.note(exc, _query_withheld.get()))
 
 
 def _as_text(value: object) -> str:
@@ -327,6 +326,7 @@ def mark_bound(workspace: str, results: list[dict[str, Any]]) -> list[dict[str, 
     from .bound_rows import bound
 
     tally, shared = _query_withheld.get(), _query_sources.get()
+    results = store_unavailable.judge(workspace, results, tally)  # a source that could not be read: marked, or a refusal
     if not results or tally is None or shared is None:
         return results
     kept, known = tally.get("kept", set()), shared.get(os.path.realpath(workspace), {})

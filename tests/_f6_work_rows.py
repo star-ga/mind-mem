@@ -212,6 +212,12 @@ WORK: dict[str, Row] = {
     "mcp:recall two questions": Row(11, _HIT, {"query": "Why did we choose plan 1 and when did alpha change?"}, "sweep no index"),
     "mcp:propose_update#1 entity": Row(8, "status: proposed", {**_NEW, "statement": _ENTITY}, "sweep"),
     "mcp:propose_update supersedes entity": Row(15, "status: staged", {**_NEW, "statement": _ENTITY, "supersedes": FIRST}, "sweep"),
+    # A copy whose index is stale (its files have a new ctime and inode): each search door's count today. Each key read
+    # derives the key again; mm/one-derivation makes it one derivation per search, and these rows go down to it.
+    "mcp:recall stale": Row(6, _HIT, {"query": QUERY}, "plain stale"),
+    "sub:sqlite_index query stale": Row(3, FIRST, on="plain stale"),
+    "mcp:recall full stale": Row(12, _HIT, {"query": QUERY}, "full stale"),
+    "mcp:recall two questions full stale": Row(20, _HIT, {"query": "Why did we choose plan 1 and when did alpha change?"}, "full stale"),
 }
 
 #: Entries whose call does its work with the files sealed too: the words of that answer. The sealed run asserts them.

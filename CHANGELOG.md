@@ -6,6 +6,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Changed
 
+- A search whose store cannot be read now (a Postgres store that is down)
+  serves no row of that store, because the index cannot tell whether a row was
+  erased. Rows of other sources are still served, with the answer marked
+  degraded. A search left with no row refuses with the cause
+  `store_unavailable`: MCP gives the refusal body, the CLI exits 1, REST
+  answers 503 and gRPC `UNAVAILABLE`. No answer or log line holds the store's
+  error text, which can name a connection string. `mm doctor` names the store
+  as the first failed check.
 - A vector row of a block that changed after the vector build is no longer
   served with its current text and the score of its old text, as 5.0.4 did: it
   stays out of the vector answer until the next vector build, and every door

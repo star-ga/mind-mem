@@ -179,7 +179,10 @@ def failed_checks(report: dict[str, Any], *, rebuild_failed: bool = False) -> li
     fail. A declaration that does not parse counts: the write path skips it, so
     nothing else says that its field is no longer enforced.
     """
+    health = report.get("block_store_health") or {}
     checks = {
+        # The store is named first when it cannot be read: its ping fails, or a read of its rows fails.
+        "block_store": health.get("ok", True) is False or "parity_error" in report,
         "rebuild_cache": rebuild_failed,
         "in_sync": not report.get("in_sync", False),
         "fts_index_empty": report.get("fts_index_empty", False),

@@ -26,7 +26,7 @@ from test_encrypted_start_refuses_doors import GOOD
 
 def _entry(row: str) -> str:
     """The entry of a row: a row with a suffix (``mcp:recall no index``) is one more call of the entry before it."""
-    return row if row in ENTRIES else row.split(" ")[0]
+    return row if row in ENTRIES else max((e for e in ENTRIES if row.startswith(e + " ")), key=len)
 
 
 @pytest.fixture(scope="module")

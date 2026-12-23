@@ -30,6 +30,7 @@ from _status_forms import ABSENT, FORM_IDS, FORMS, verdict
 from mind_mem import sqlite_index
 from mind_mem._recall_core import recall
 from mind_mem.sqlite_index import _init_schema, build_index, index_status, query_index
+from mind_mem.storage.refusal import StoreRefused
 
 A_ID = "D-20260101-001"  # admitted
 B_ID = "IMP-20260101-001"  # the row under test
@@ -139,11 +140,14 @@ def test_a_failed_rebuild_reports_no_connection_string(
     want = "<dsn>" if configured else named.replace(":PASSWORDMARKER@", ":***@")  # another URL keeps its user and host
     assert action["error"] == f"connection to {want} failed", action  # the text stays, the secret goes
     assert "PASSWORDMARKER" not in out
-    assert A_ID in _served(ws, "zebras")
+    with pytest.raises(StoreRefused) as refused:  # no row of a store that cannot be read is checked, so none is served
+        _served(ws, "zebras")
+    assert refused.value.cause == "store_unavailable" and "PASSWORDMARKER" not in str(refused.value), refused.value
     assert second_writer_is_free(ws)
     rc, report, out = doctor(monkeypatch, capsys)  # the read-only doctor, store still down
     assert (report["in_sync"], rc) == (False, 1), report
     assert report["parity_error"].startswith("RuntimeError: connection to"), report
+    assert report["failed_checks"][0] == "block_store", report
     assert "PASSWORDMARKER" not in out
 
 

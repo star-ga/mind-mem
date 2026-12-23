@@ -1061,14 +1061,14 @@ def create_app(
     async def _answer_refusal(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
         """A refusal of the store: the code and the cause (never the path or the error text); any other store error: generic."""
         from mind_mem.storage.corpus_files import is_refusal
-        from mind_mem.storage.refusal import refusal_body
+        from mind_mem.storage.refusal import refusal_body, refusal_status
 
         if not is_refusal(exc):
             return await _sanitise_unhandled(request, exc)
         from mind_mem.observability import get_logger as _get_logger
 
         _get_logger("rest").error("store_refused", path=str(request.url.path), error=str(exc))
-        return _JSONResponse(status_code=500, content=refusal_body(exc))
+        return _JSONResponse(status_code=refusal_status(exc), content=refusal_body(exc))
 
     @application.exception_handler(Exception)
     async def _sanitise_unhandled(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]

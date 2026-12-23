@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional, Sequence, Tuple
 
 from mind_mem import audit_context as _audit_ctx
+from mind_mem import store_unavailable
 from mind_mem.observability import get_logger
 
 _log = get_logger("grpc_server")
@@ -187,8 +188,7 @@ def _refuse_if_namespace_acl_configured() -> None:
 def handle_recall(request: RecallRequest) -> RecallResponse:
     """Recall handler — delegates to the shared ``_recall_impl``.
 
-    Pulled out of the servicer so the same function can be exercised
-    from tests + reused by REST / MCP / gRPC transports.
+    Pulled out of the servicer so tests and the REST / MCP / gRPC transports share it.
 
     Raises:
         ValueError: If ``request.tenant_id`` is set. :class:`RecallResponse`
@@ -293,7 +293,7 @@ def _build_servicer() -> Any:
     class _Servicer:
         def Recall(self, request_dict: dict, context: Any) -> dict:
             with bind_call_context(context):
-                return handle_recall(RecallRequest(**request_dict)).__dict__
+                return store_unavailable.grpc_answer(context, lambda: handle_recall(RecallRequest(**request_dict)).__dict__)
 
         def Governance(self, request_dict: dict, context: Any) -> dict:
             with bind_call_context(context):
