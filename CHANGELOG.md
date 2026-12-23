@@ -6,6 +6,11 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A block whose file has two names in one namespace (a link) is no longer
+  withheld under the second name. The live read of a search kept the rows of the
+  first name only, so a row served under the other name found no current row and
+  was dropped as unresolved. Each name of one file now keeps its rows, and the
+  file is still read once. A link into another namespace is still refused.
 - A search no longer shows the text of a block that was erased, tombstoned or
   quarantined after the index was built. The rows of an index are copies, and
   `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
