@@ -180,24 +180,80 @@ def test_the_rows_of_a_database_are_checked_against_the_database(tmp_path, monke
     assert [(r["_id"], r["excerpt"]) for r in json.loads(capsys.readouterr().out)] == [(SRC, NEW)]
 
 
-@pytest.mark.parametrize("source", ["?", "", None])
-def test_a_database_row_with_no_source_file_is_bound_by_its_id(tmp_path, monkeypatch, source) -> None:
+def _database(root: str, monkeypatch: pytest.MonkeyPatch, blocks: list[dict[str, Any]], **recall_config: Any) -> list[bool]:
+    """Point *root* at a database store that holds *blocks*; the list gets one entry for each read of it."""
+    config = Path(root, "mind-mem.json")
+    section = {"recall": recall_config, "block_store": {"backend": "postgres", "dsn": "unused"}}
+    config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), **section}), encoding="utf-8")
+    reads: list[bool] = []
+
+    def read(*_a: Any, active_only: bool = True, **_k: Any) -> list[dict[str, Any]]:
+        reads.append(active_only)
+        return [dict(b) for b in blocks if not active_only or b["Status"] == "active"]
+
+    monkeypatch.setattr("mind_mem.storage.iter_blocks", read)
+    return reads
+
+
+def _shown(rows: list[dict[str, Any]], root: str, **kwargs: Any) -> list[tuple[str, str]]:
+    return [(r["_id"], r["excerpt"]) for r in search_exits.current_rows(rows, root, **kwargs)]
+
+
+@pytest.mark.parametrize("source", ["?", "", None, DECISIONS])
+def test_a_database_row_is_bound_by_its_id_whatever_file_it_names(tmp_path, monkeypatch, source) -> None:
     """The database need not keep a file for a block (a migrated or an applied one): a live one stays, a withheld one goes."""
     root = make(tmp_path, monkeypatch, "sqlite")
-    config = Path(root, "mind-mem.json")
     rows = [{**_row(i), "file": source, "status": "active"} for i in (KEPT, SRC, DER, "D-20260101-099")]
-    assert search_exits.current_rows(rows, root) == []  # a file corpus: a row that names no file is not shown
-    stored = {**json.loads(config.read_text(encoding="utf-8")), "recall": {}, "block_store": {"backend": "postgres", "dsn": "unused"}}
-    config.write_text(json.dumps(stored), encoding="utf-8")
-    live = [
-        {"_id": SRC, "Statement": NEW, "Status": "active"},
-        {"_id": DER, "Statement": "GONE", "Status": "tombstoned"},
-        {"_id": KEPT, "Statement": "HELD", "Status": "quarantined"},
+    if source != DECISIONS:
+        assert search_exits.current_rows(rows, root) == []  # a file corpus: a row that names no file is not shown
+    held = [(SRC, NEW, "active"), (DER, "GONE", "tombstoned"), (KEPT, "HELD", "quarantined")]
+    reads = _database(root, monkeypatch, [{"_id": i, "Statement": t, "Status": s} for i, t, s in held])
+    assert _shown(rows, root) == [(SRC, NEW)]
+    assert reads == [False]  # one read of the database, with the withheld blocks
+    assert _shown(rows, root, allow=frozenset({"quarantined"})) == [(KEPT, "HELD"), (SRC, NEW)]
+
+
+def test_database_rows_keep_their_order_and_score_with_and_without_a_file(tmp_path, monkeypatch) -> None:
+    root = make(tmp_path, monkeypatch, "sqlite")
+    _database(root, monkeypatch, [{"_id": i, "Statement": i, "Status": "active"} for i in (SRC, DER, KEPT)])
+    rows = [{**_row(DER, "?"), "score": 3.0}, {**_row(SRC), "score": 2.0}, {**_row(KEPT, "?"), "score": 1.0}]
+    assert [(r["_id"], r["score"]) for r in search_exits.current_rows(rows, root)] == [(DER, 3.0), (SRC, 2.0), (KEPT, 1.0)]
+
+
+@pytest.mark.parametrize(("local", "stored", "shown"), [("quarantined", "active", True), ("active", "quarantined", False)])
+def test_a_local_file_never_overrides_the_status_of_the_database(tmp_path, monkeypatch, local, stored, shown) -> None:
+    root = make(tmp_path, monkeypatch, "sqlite")
+    _corpus(root, f"[{SRC}]\nDate: 2026-01-01\nStatus: {local}\nStatement: LOCAL\n")
+    _database(root, monkeypatch, [{"_id": SRC, "Statement": NEW, "Status": stored}])
+    for source in ("?", DECISIONS):
+        assert _shown([{**_row(SRC, source), "status": "active"}], root) == ([(SRC, NEW)] if shown else [])
+
+
+@pytest.mark.parametrize("decision", ["active", "revoked"])
+def test_a_release_is_read_from_the_database_and_not_from_a_local_file(tmp_path, monkeypatch, decision) -> None:
+    root = make(tmp_path, monkeypatch, "sqlite")
+    local = "revoked" if decision == "active" else "active"
+    _corpus(root, f"[{KEPT}]\nDate: 2026-01-01\nStatus: {local}\nStatement: release\nReleases: IMP-20260101-001\n")
+    blocks = [
+        {"_id": "IMP-20260101-001", "Statement": NEW, "Status": "quarantined"},
+        {"_id": KEPT, "Statement": "release", "Status": decision, "Releases": "IMP-20260101-001"},
     ]
-    reads: list[int] = []
-    monkeypatch.setattr("mind_mem.storage.iter_blocks", lambda *_a, **_k: reads.append(1) or iter(live))
-    assert [(r["_id"], r["excerpt"]) for r in search_exits.current_rows(rows, root)] == [(SRC, NEW)]
-    assert reads == [1]
+    _database(root, monkeypatch, blocks)
+    assert _shown([_row("IMP-20260101-001", "?")], root) == ([("IMP-20260101-001", NEW)] if decision == "active" else [])
+
+
+def test_content_categories_keep_a_database_row_with_no_file(tmp_path, monkeypatch) -> None:
+    root = make(tmp_path, monkeypatch, "sqlite")
+    gate = {"enabled": True, "content_categories": {"enabled": True, "ttl_days": {"infra": 30, "status": 30}}}
+    _database(root, monkeypatch, [{"_id": SRC, "Statement": NEW, "Status": "active"}], validity_gate=gate)
+    assert _shown([_row(SRC, "?")], root) == [(SRC, NEW)]
+
+
+def test_a_database_that_cannot_be_read_shows_nothing(tmp_path, monkeypatch) -> None:
+    root = make(tmp_path, monkeypatch, "sqlite")
+    _database(root, monkeypatch, [])
+    monkeypatch.setattr("mind_mem.storage.iter_blocks", lambda *_a, **_k: 1 / 0)
+    assert search_exits.current_rows([_row(SRC, "?"), _row(DER)], root) == []
 
 
 def test_the_default_scan_never_calls_the_check(tmp_path, monkeypatch, capsys) -> None:
