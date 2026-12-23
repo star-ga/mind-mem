@@ -51,6 +51,7 @@ def _config(ws: str, *, vector: bool) -> None:
         cfg = json.load(fh)
     recall = cfg.setdefault("recall", {})
     recall["vector_enabled"] = vector
+    recall["backend"] = "hybrid"  # the setting that runs the hybrid search, at MCP as at recall()
     recall["retrieval"] = {name: {"enabled": True} for name in ("multi_hop", "kg_fusion", "entity_prefetch")}
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(cfg, fh)

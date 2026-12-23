@@ -526,11 +526,11 @@ def test_a_known_backend_value_logs_nothing(tmp_path: Any, backend: str) -> None
 
 
 def test_an_unknown_backend_value_is_named(tmp_path: Any) -> None:
-    """``hybrid`` reached the loader for months and got the scan in silence."""
-    seen = _warnings_from_load_backend(tmp_path, "hybrid")
+    """A value the loader does not know gets the scan, and the log names it (``hybrid`` is known now)."""
+    seen = _warnings_from_load_backend(tmp_path, "hybird")
     matching = [kw for event, kw in seen if event == "unknown_recall_backend"]
     assert len(matching) == 1
-    assert matching[0]["backend"] == "hybrid"
+    assert matching[0]["backend"] == "hybird"
     assert matching[0]["fallback"] == "bm25_scan"
 
 
@@ -555,4 +555,9 @@ def test_the_warning_never_changes_what_the_loader_returns(tmp_path: Any, backen
     ws.mkdir()
     (ws / "mind-mem.json").write_text(json.dumps({"recall": {"backend": backend}}), encoding="utf-8")
     resolved = core._load_backend(str(ws))
+    if backend == "hybrid":  # the hybrid search, as the MCP, REST and gRPC recall run it
+        from mind_mem.hybrid_recall_backend import HybridRecallBackend
+
+        assert isinstance(resolved, HybridRecallBackend)
+        return
     assert resolved == ("sqlite" if backend == "sqlite" else None)

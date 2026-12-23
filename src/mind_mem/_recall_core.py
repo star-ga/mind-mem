@@ -1614,7 +1614,7 @@ def recall(
             # RecallBackend cannot self-declare an attestation leg; it stays
             # unbound and a serving surface must report that proof is missing.
             _execution_backend = getattr(_cfg_backend, "execution_backend", None)
-            if _execution_backend != "vector":
+            if _execution_backend not in ("vector", "hybrid"):
                 _execution_backend = None
             backend_hits = _filter_indexed_hits_for_agent(
                 workspace,
@@ -1663,7 +1663,7 @@ def recall(
                     workspace,
                     _indexed_recall_cfg,
                     _scoring_instant,
-                    skip_validity=_skip_validity,
+                    skip_validity=_skip_validity or _execution_backend == "hybrid",  # the hybrid search has its own pass
                 )
                 filtered = _apply_post_filters(
                     backend_hits,
@@ -3095,10 +3095,8 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
             if unknown:
                 _log.warning("unknown_recall_config_keys", keys=sorted(unknown))
             recall_backend = recall_cfg.get("backend", "scan")
-            # Defer this diagnostic until the block-store route is known.
-            # ``hybrid`` is delegated to PostgreSQL below; warning here would
-            # falsely claim a BM25 scan even though the loader returns a
-            # PostgresRecallBackend.
+            # The diagnostic of an unknown value waits for the block-store route: ``hybrid`` goes to
+            # PostgreSQL's own hybrid search on a postgres store, else to the hybrid search below.
             if recall_backend == "sqlite":
                 return "sqlite"
             if recall_backend == "vector":
@@ -3110,11 +3108,8 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
                     _log.warning("vector_backend_unavailable", hint="recall_vector not installed, falling back to BM25 scan")
                     return None
 
-    # No explicit sqlite/vector recall backend selected. If the block
-    # store is a non-Markdown backend (postgres), route recall through it
-    # so the store's blocks are visible. Markdown / encrypted backends
-    # keep the default BM25 Markdown scan (None) — the zero-config path is
-    # byte-for-byte unchanged.
+    # No explicit sqlite/vector backend: a postgres block store routes recall through it so its blocks are visible.
+    # Markdown / encrypted stores keep the BM25 Markdown scan (None), or the hybrid search for "hybrid".
     try:
         from .storage import _backend_name
 
@@ -3139,6 +3134,10 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
             )
         return PostgresRecallBackend(workspace, config=cfg)
 
+    if recall_backend == "hybrid" and isinstance(recall_cfg, dict):
+        from .hybrid_recall_backend import hybrid_recall_backend
+
+        return hybrid_recall_backend(recall_cfg)  # the legs of the other doors; None inside the hybrid search's own BM25 leg
     if isinstance(recall_backend, str) and recall_backend not in _KNOWN_RECALL_BACKENDS:
         _log.warning("unknown_recall_backend", backend=recall_backend, known=sorted(_KNOWN_RECALL_BACKENDS), fallback="bm25_scan")
 

@@ -342,6 +342,8 @@ The `recall` section controls the search and retrieval engine. All keys are nest
 
 When `init_workspace.py` creates the config, it sets `recall.backend` to `"bm25"`. The MCP server and CLI resolve the backend at query time: CLI flag takes precedence over config, which takes precedence over the default.
 
+Every door runs the same searches for one value: Python `recall()`, `mm recall`, `mind-mem-recall`, and the MCP, REST and gRPC recall. `"hybrid"` runs BM25 and vector search, `"vector"` runs vector search only, and every other value, or none, runs BM25 only (the FTS5 index when it is built, else the in-memory scan), whatever `recall.vector_enabled` says. A request to MCP `recall` with `backend` set to `"bm25"` or `"hybrid"` still runs what it names.
+
 | Backend Value | Description | Dependencies |
 | --- | --- | --- |
 | `"scan"` / `"tfidf"` / `"bm25"` | In-memory BM25 full-text search. O(corpus) per query. Zero external dependencies. | None |

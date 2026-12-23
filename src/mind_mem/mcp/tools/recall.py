@@ -30,6 +30,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from mind_mem.error_codes import ErrorCode
+from mind_mem.hybrid_recall_backend import configured_legs
 from mind_mem.path_redact import public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
 from mind_mem.recall import recall as recall_engine
@@ -1125,30 +1126,27 @@ def _recall_impl_uncached(
     ws = _workspace()
     limits = _get_limits(ws)
     limit = max(1, min(limit, limits["max_recall_results"]))
-    # When a filter is active the legs must return a WIDE pool: filtering a list
-    # already cut to ``limit`` makes the filter a subtraction from the top-k
-    # rather than a choice of what the top-k is drawn from -- the distinction
-    # ``_apply_post_filters``' docstring draws, and the reason it wants the wide
-    # pool. The funnel below does the single narrowing cut back to ``limit``.
+    # When a filter is active the legs return a WIDE pool: a filter over a list already cut to ``limit`` only
+    # subtracts from the top-k; the funnel below does the single narrowing cut back to ``limit``.
     _filtered = any(v is not None for v in (since, until, lifecycle, event_id, min_maturity))
     _leg_limit = min(limit * _FILTER_WIDEN, limits["max_recall_results"]) if _filtered else limit
     timeout_seconds = limits.get("query_timeout_seconds", QUERY_TIMEOUT_SECONDS)
     recall_start = time.monotonic()
     if backend not in ("auto", "bm25", "hybrid"):
         backend = "auto"
+    if backend == "auto":  # the legs that recall.backend names, as recall() and the recall command run them
+        backend = configured_legs(_load_config(ws))
     warnings: list[str] = []
     config_warnings: list[str] = []
     used_backend = "scan"
     results: list = []
     hybrid_degraded: dict | None = None
     hybrid_trace: dict | None = None
-    # Keep the workspace's resolved config for the indexed validity gate and
-    # candidate-width decision.  Reading it once also ensures both decisions
-    # use the same request-bound policy snapshot.
+    # The workspace's resolved config, read once, for the indexed validity gate and the candidate width.
     recall_cfg: dict[str, Any] = {}
     validity_on = False
 
-    if backend in ("hybrid", "auto"):
+    if backend == "hybrid":
         try:
             from mind_mem.hybrid_recall import HybridBackend, resolve_rerank_depth, validate_recall_config
 
@@ -1205,7 +1203,7 @@ def _recall_impl_uncached(
             # The FTS schema is the question, not the file: recall.db is created by
             # side tables on the first recall and would otherwise divert every later
             # recall off the scan leg while holding no index.
-            if fts_index_present(ws):
+            if backend != "vector" and fts_index_present(ws):
                 config = _load_config(ws)
                 loaded_recall_cfg = config.get("recall", {})
                 recall_cfg = loaded_recall_cfg if isinstance(loaded_recall_cfg, dict) else {}
@@ -1256,8 +1254,9 @@ def _recall_impl_uncached(
                     min_maturity=min_maturity,
                     agent_id=agent_id,
                 )
-                used_backend = "scan"
-                warnings.append("FTS5 index not found — using full scan. Run 'reindex' tool for faster queries.")
+                used_backend = "vector" if backend == "vector" else "scan"  # the engine runs the configured vector backend
+                if backend != "vector":
+                    warnings.append("FTS5 index not found — using full scan. Run 'reindex' tool for faster queries.")
         except sqlite3.OperationalError as exc:
             if _is_db_locked(exc):
                 return _sqlite_busy_error()
