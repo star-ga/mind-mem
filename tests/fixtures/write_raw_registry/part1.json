@@ -79,11 +79,6 @@
   "count": 1,
   "reason": "the backup archive the operator asked for, outside the corpus"
  },
- "src/mind_mem/backup_restore.py::export_jsonl::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "backup archive or JSONL export file the operator names (the corpus is only read)"
- },
  "src/mind_mem/backup_restore.py::restore_workspace::open": {
   "class": "OPERATOR_REWIND",
   "count": 1,
@@ -358,5 +353,10 @@
   "class": "STAGE_APPEND",
   "count": 1,
   "reason": "appends to a plain proposals file (the resolver's advisory batch) or a plain yearly log archive (compaction); a sealed file is written back whole by rewrite_text"
+ },
+ "src/mind_mem/sealed_text.py::write_text::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes a file that its caller names outside the corpus (a JSONL export), in text mode, when no sealed source fed it; with a sealed source it goes to rewrite_text"
  }
 }
