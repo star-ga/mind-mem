@@ -59,22 +59,24 @@ All notable changes to MIND-Mem are documented in this file.
   facts of the erase beside them. A refusal of the governance gate answers
   `{"error": "governance_refused", "message": ...}` with the command that repairs the
   usual cause (`mm bind`), and `detail` names what refused. An error that the door does
-  not expect (no store, a damaged binding file, a failed removal) answers `{"error":
+  not expect (a damaged binding file, a failed removal) answers `{"error":
   "delete_failed", "message": ...}`, and the message names the Markdown corpus or the
-  block store. Both hold `other_copies`, or `verified: false` when there was no plan of
-  the erase. A partial erase, a record that changed after the read, a file that is not
+  block store. When the erase got as far as its plan, both hold `other_copies`, or
+  `verified: false` if the plan was refused; a refusal before the plan holds `detail`
+  only. A store that does not start answers with the refusal of its backend. A partial erase, a record that changed after the read, a file that is not
   UTF-8 and a block that is not found have their own replies, and a missing corpus file
   is named from the workspace root. The tool returned the exception text
   (`Delete failed: <text>`), which can name a server path or a stored value. The local
-  log of every delete door (MCP, `DELETE /memories/{id}`, `POST /clear`) now holds the
+  log line of every delete door (MCP, `DELETE /memories/{id}`, `POST /clear`) now holds the
   cause and the errors behind it, with each secret-shaped value replaced and the paths of
-  the workspace relative to it (`tests/test_mcp_delete_reply_table.py`,
+  the workspace relative to it. Other log lines, such as the failed start of an encrypted
+  store, can name the workspace folder (`tests/test_mcp_delete_reply_table.py`,
   `tests/test_delete_failure_reply.py`).
 - No MCP tool answers a failure with a server path. The four graph doors
   (`graph_add_edge`, `approve_edge`, `approve_entity_merge`,
   `reverse_entity_merge`) returned the text of a refusal of the governance gate,
   which names the workspace. They now answer with the `governance_refused` key and
-  the message of the delete tool. The broad handlers of the other tools
+  a fixed message that names their own act. The broad handlers of the other tools
   (`verify_chain`, `list_evidence`, the anchor, calibration, truth-page, core,
   compaction, health and staleness tools, `dream_cycle`, `chat_with_memory`,
   `traverse_graph`, `sign_model_tool` and others) name what failed and the error

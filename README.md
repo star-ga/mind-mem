@@ -1849,7 +1849,7 @@ a persistent connection, so a token rotation takes effect on the next request.
 | What we do NOT protect against | Why                                                            |
 | ------------------------------ | -------------------------------------------------------------- |
 | Malicious local user           | Single-user CLI tool — filesystem access = data access         |
-| Network attacks                | No network calls, no listening ports, no telemetry             |
+| Network attacks                | No telemetry. The stdio server opens no port; the HTTP and gRPC servers listen only when you start them. A provider call or a model download comes only from a feature that uses one |
 | Encrypted storage              | Default files are plaintext Markdown — use disk encryption if needed. The opt-in `encrypted` backend seals no existing plaintext file: see its [known limits](docs/configuration.md#known-limits-of-the-encrypted-backend)   |
 
 ### No Network Calls
