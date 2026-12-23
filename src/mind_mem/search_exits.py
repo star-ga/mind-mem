@@ -26,6 +26,9 @@ _log = get_logger("search_exits")
 #: Marks the place of a row in the ranking while the admission works on copies. Never served.
 _PLACE = "_search_exit_place"
 
+#: How a leg says that the store kept no source file for the block.
+_NO_SOURCE = (None, "", "?")
+
 
 def current_rows(
     rows: list[dict[str, Any]],
@@ -37,7 +40,9 @@ def current_rows(
     """The *rows* of an index leg whose block may be served now, with its current fields, in the same order.
 
     A row that names no source file, or whose file no longer holds the block, is
-    dropped. An edited block is served with its current text and its old score.
+    dropped. A database store need not keep a source file for a block: there such a row
+    is bound by its id, the key of the table. An edited block is served with its current
+    text and its old score.
 
     Args:
         rows: Ranked rows of an index leg. They are not changed.
@@ -64,13 +69,15 @@ def current_rows(
         identity = content_identity(row)
         if (row.get("_id"), _source_of(row)) in passed:
             served[place] = row
+        elif row.get("_id") and _source_of(row) in _NO_SOURCE:
+            sources.setdefault("", []).append({**row, _PLACE: place})
         elif identity is not None:
             sources.setdefault(identity[1], []).append({**row, _PLACE: place})
     if not sources and len(served) == len(rows):
         return rows
     for source, group in sources.items():
         try:
-            served.update(_served_of_source(group, workspace, source, allow))
+            served.update(_served_of_source(group, workspace, source, allow) if source else _served_by_id(group, workspace, allow))
         except Exception as exc:  # fail closed: what cannot be checked is not shown
             pass_refusal(exc)
             _log.warning("search_exit_source_withheld", source=source, rows=len(group), error_type=type(exc).__name__)
@@ -102,6 +109,21 @@ def _served_of_source(group: list[dict[str, Any]], workspace: str, source: str, 
     # ``admit_read`` also applies ``filter_revoked_credentials``, so no exit calls it a second time.
     admission = admit_read(held, workspace=workspace, status_key="status", allow=allow, surface="search_exit", source_file=source)
     return {row[_PLACE]: current[row[_PLACE]] for row in admission.admitted}
+
+
+def _served_by_id(group: list[dict[str, Any]], workspace: str, allow: frozenset[str]) -> dict[int, dict[str, Any]]:
+    """``place -> row`` for the rows with no source file: by the block id in a database store, none in a file corpus."""
+    from .admission import admit_read
+    from .storage import _MARKDOWN_BACKENDS, _backend_name, _load_workspace_config, iter_blocks
+
+    config = _load_workspace_config(workspace)
+    if _backend_name(workspace, config) in _MARKDOWN_BACKENDS:
+        return {}
+    live = {block["_id"]: block for block in iter_blocks(workspace, config=config, active_only=False)}
+    # The status of the database and not of the row: with no source file the admission reads it from the row.
+    held = [{**row, "status": live[row["_id"]].get("Status", "")} for row in group if row["_id"] in live]
+    admission = admit_read(held, workspace=workspace, status_key="status", allow=allow, surface="search_exit")
+    return {row[_PLACE]: _with_current_fields(row, live[row["_id"]]) for row in admission.admitted}
 
 
 def _with_current_fields(row: Mapping[str, Any], block: Mapping[str, Any]) -> dict[str, Any]:

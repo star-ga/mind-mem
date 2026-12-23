@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2232 | **Est. tokens:** ~6,034,495
-**Generated:** 2026-12-23 03:24 UTC
+**Files:** 2232 | **Est. tokens:** ~6,035,240
+**Generated:** 2026-12-23 04:19 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 322 | ~1,252,756 |
+| `src/mind_mem/` | 322 | ~1,253,117 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1155 | ~2,966,712 |
+| `tests/` | 1155 | ~2,967,096 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1025,12 +1025,10 @@
 
 - `__init__.py` (~215 tok, medium) — v3.2.0 §1.2 decomposition namespace — subpackage for MCP server modules.
 - `resources.py` (~4538 tok, huge) — MCP ``@mcp.resource`` declarations.
+- `server.py` (~3751 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
 ### `src/mind_mem/`
 
 - `mcp_server.py` (~2378 tok, huge) — Mind-Mem MCP Server — public facade (v3.2.0 §1.2 PR-final shim).
-### `src/mind_mem/mcp/`
-
-- `server.py` (~3751 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
 ### `src/mind_mem/mcp/tools/`
 
 - `agent.py` (~3315 tok, huge) — Agent-bridge + vault MCP tools.
@@ -1164,7 +1162,7 @@
 - `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
-- `search_exits.py` (~1581 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `search_exits.py` (~1942 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `self_update.py` (~5247 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `semantic_capability.py` (~219 tok, medium) — Explicit capability boundary for semantic answer verification.
 - `served_ledger.py` (~13343 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1589,7 +1587,7 @@
 - `test_concurrent_integration.py` (~10951 tok, huge) — Integration tests for concurrent access and partial failure in mind-mem.
 - `test_config_keys_have_readers.py` (~5175 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_config_read_door.py` (~2871 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_configured_backend_degraded_public.py` (~1585 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_configured_backend_degraded_public.py` (~1593 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_config_value_replies.py` (~1804 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_conflict_resolver_hash_mapping.py` (~320 tok, medium) — Audit trail must print the WINNER's hash next to Winner, not block_a's.
 - `test_conflict_resolver_id_counter.py` (~744 tok, large) — Proposal ids must never be re-minted over ids already in the file.
@@ -2333,7 +2331,7 @@
 - `test_sdk_release_versioning.py` (~1752 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_response_contract.py` (~1235 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_route_conformance.py` (~1778 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_search_exit_rows.py` (~2412 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_search_exit_rows.py` (~2726 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_search_exits_serve_current_blocks.py` (~658 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_live_request_parity.py` (~5192 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_route_scope_parity.py` (~2288 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2518,7 +2516,7 @@
 - `test_vault_wikilinks.py` (~1876 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_vector_index_admission.py` (~1350 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_vector_index_provider_chain.py` (~1990 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_vector_index_shape_contract.py` (~4682 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_vector_index_shape_contract.py` (~4744 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_vector_inertness.py` (~1607 tok, huge) — The vector-leg honesty gauge.
 - `test_verify_cli.py` (~4650 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_viewer.py` (~2424 tok, huge) — Actual socket and CLI controls for the read-only local viewer."""

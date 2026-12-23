@@ -180,6 +180,26 @@ def test_the_rows_of_a_database_are_checked_against_the_database(tmp_path, monke
     assert [(r["_id"], r["excerpt"]) for r in json.loads(capsys.readouterr().out)] == [(SRC, NEW)]
 
 
+@pytest.mark.parametrize("source", ["?", "", None])
+def test_a_database_row_with_no_source_file_is_bound_by_its_id(tmp_path, monkeypatch, source) -> None:
+    """The database need not keep a file for a block (a migrated or an applied one): a live one stays, a withheld one goes."""
+    root = make(tmp_path, monkeypatch, "sqlite")
+    config = Path(root, "mind-mem.json")
+    rows = [{**_row(i), "file": source, "status": "active"} for i in (KEPT, SRC, DER, "D-20260101-099")]
+    assert search_exits.current_rows(rows, root) == []  # a file corpus: a row that names no file is not shown
+    stored = {**json.loads(config.read_text(encoding="utf-8")), "recall": {}, "block_store": {"backend": "postgres", "dsn": "unused"}}
+    config.write_text(json.dumps(stored), encoding="utf-8")
+    live = [
+        {"_id": SRC, "Statement": NEW, "Status": "active"},
+        {"_id": DER, "Statement": "GONE", "Status": "tombstoned"},
+        {"_id": KEPT, "Statement": "HELD", "Status": "quarantined"},
+    ]
+    reads: list[int] = []
+    monkeypatch.setattr("mind_mem.storage.iter_blocks", lambda *_a, **_k: reads.append(1) or iter(live))
+    assert [(r["_id"], r["excerpt"]) for r in search_exits.current_rows(rows, root)] == [(SRC, NEW)]
+    assert reads == [1]
+
+
 def test_the_default_scan_never_calls_the_check(tmp_path, monkeypatch, capsys) -> None:
     root = make(tmp_path, monkeypatch, "sqlite")
     Path(root, sqlite_index.DB_REL_PATH).unlink()
