@@ -24,6 +24,7 @@ Usage:
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -35,6 +36,7 @@ from .consensus_vote import Vote, reach_consensus, resolve_consensus_config
 from .file_share import read_text
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .sealed_text import append_text, text_of
 from .storage.corpus_files import start_reader
 
 _log = get_logger("conflict_resolver")
@@ -428,14 +430,12 @@ def generate_resolution_proposals(workspace: str, resolutions: list[dict] | None
     date_compact = now.strftime("%Y%m%d")
 
     with FileLock(proposed_path):
-        # Start the counter at max(existing IDs for today) + 1 so
-        # repeated calls on the same day do not collide with earlier
-        # batches. New file → regex finds zero matches → counter starts at 1.
+        # Start the counter at max(existing IDs for today) + 1 so repeated calls on the same day do not
+        # collide with earlier batches. New file → regex finds zero matches → counter starts at 1.
         start_idx = 1
         if os.path.isfile(proposed_path):
             try:
-                with open(proposed_path, "r", encoding="utf-8") as fh:
-                    existing = fh.read()
+                existing = text_of(proposed_path)  # a sealed file is opened with its key
             except OSError as exc:
                 # The file exists but cannot be read, so the highest id
                 # already in it is unknown. Falling back to 1 and appending
@@ -451,11 +451,10 @@ def generate_resolution_proposals(workspace: str, resolutions: list[dict] | None
             nums = [int(m.group(1)) for m in pat.finditer(existing)]
             if nums:
                 start_idx = max(nums) + 1
-        with open(proposed_path, "a", encoding="utf-8") as f:
+        with io.StringIO() as f:  # one append of the whole batch: to a sealed file it is written back whole, sealed
             for i, res in enumerate(auto, start_idx):
                 proposal_id = f"R-{date_compact}-{i:03d}"
-                # hash_a/hash_b are keyed by POSITION (block_a==ids[0],
-                # block_b==ids[1]). The winner can be either side, so map the
+                # hash_a/hash_b are keyed by POSITION (block_a==ids[0], block_b==ids[1]). The winner can be either side, so map the
                 # hashes to the winner/loser by identity — otherwise when the
                 # winner is block_b the audit trail prints the loser's hash
                 # next to the winner (and vice versa), defeating the
@@ -490,6 +489,7 @@ def generate_resolution_proposals(workspace: str, resolutions: list[dict] | None
                 f.write("Advisory: true\n")
                 f.write(f"ToApply: file a staged proposal with op supersede_decision target {res['loser_id']}\n")
                 f.write("\n---\n")
+            append_text(proposed_path, f.getvalue())
 
     _log.info("resolution_proposals_generated", count=len(auto))
     metrics.inc("resolution_proposals", len(auto))

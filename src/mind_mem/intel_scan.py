@@ -14,6 +14,7 @@ Exit code: 0 = clean, 1 = critical issues found
 """
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -30,6 +31,7 @@ from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .proposal_sink import stage_proposal_block
+from .sealed_text import blocks_reader, text_of
 from .storage.corpus_files import start_reader
 
 _log = logging.getLogger("mind_mem.intel_scan")
@@ -1160,8 +1162,7 @@ def _count_staged_proposals(ws):
     for fn in os.listdir(proposed_dir):
         if fn.endswith(".md"):
             path = os.path.join(proposed_dir, fn)
-            with open(path, encoding="utf-8") as f:
-                content = f.read()
+            content = text_of(path)  # a sealed file is opened with its key
             count += content.count("\nStatus: staged")
     return count
 
@@ -1181,7 +1182,7 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
 def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     report.section("7. PROPOSAL GENERATION")
-    read_back = start_reader(ws)  # one start for the read-after-writes below
+    read_back = blocks_reader(start_reader(ws))  # one start for the read-after-writes below (a sealed file opened with its key)
     config = _load_config(ws)
     budget = config.get("proposal_budget", {})
     per_run = budget.get("per_run", 3)
@@ -1219,14 +1220,13 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
         for fname in os.listdir(proposed_dir):
             fpath = os.path.join(proposed_dir, fname)
             if os.path.isfile(fpath):
-                with open(fpath, "r", encoding="utf-8") as f:
-                    for line in f:
-                        if line.startswith(f"ProposalId: P-{proposal_date}-"):
-                            try:
-                                idx = int(line.strip().rsplit("-", 1)[1])
-                                existing_max_idx = max(existing_max_idx, idx)
-                            except (ValueError, IndexError):
-                                pass
+                for line in io.StringIO(text_of(fpath)):  # the lines as the file reader gives them; a sealed file opened with its key
+                    if line.startswith(f"ProposalId: P-{proposal_date}-"):
+                        try:
+                            idx = int(line.strip().rsplit("-", 1)[1])
+                            existing_max_idx = max(existing_max_idx, idx)
+                        except (ValueError, IndexError):
+                            pass
 
     # Generate proposals from contradictions (supersede the lower-priority one)
     for c in contradictions:
@@ -1307,8 +1307,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
             proposed_path = os.path.join(ws, target_file)
             existing = ""
             if os.path.isfile(proposed_path):
-                with open(proposed_path, "r", encoding="utf-8") as f:
-                    existing = f.read()
+                existing = text_of(proposed_path)  # a sealed file is opened with its key
 
             new_blocks = []
             batch_fingerprints = set()

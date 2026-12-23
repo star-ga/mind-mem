@@ -43,6 +43,7 @@ from .lint import (
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .proposal_sink import stage_proposal_block
+from .sealed_text import text_of
 
 __all__ = [
     "LintAutofixError",
@@ -201,8 +202,7 @@ def lint_autofix(workspace: str, finding_id: str, *, now: datetime | None = None
     date_compact = stamp.strftime("%Y%m%d")
 
     with FileLock(proposal_path):
-        with open(proposal_path, "r", encoding="utf-8") as handle:
-            existing = handle.read()
+        existing = text_of(proposal_path)  # a sealed file is opened with its key
         proposal_id = _next_proposal_id(existing, date_compact)
         proposal = build_proposal(match, proposal_id)
         fingerprint = str(proposal["Fingerprint"])

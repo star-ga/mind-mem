@@ -151,6 +151,8 @@ def _appends_to_a_proposal_file(func: ast.AST) -> bool:
         ]
         if callee == "open" and any(isinstance(m, str) and "a" in m for m in modes) and names_a_proposal:
             return True
+        if callee == "append_text" and names_a_proposal:  # the sealed-file-aware append (sealed_text.append_text)
+            return True
     return False
 
 
@@ -247,6 +249,8 @@ class TestOneWriter:
         )
         assert _proposal_appenders(door) == {"stage"}
         assert _proposal_appenders(door.replace("'a'", "'r'")) == set()
+        through = "def stage(ws):\n    proposal_path = os.path.join(ws, PROPOSAL_FILE)\n    append_text(proposal_path, render(p))\n"
+        assert _proposal_appenders(through) == {"stage"}  # an append through the sealed-file-aware helper counts too
 
 
 DECISIONS = "".join(

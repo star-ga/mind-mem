@@ -38,6 +38,7 @@ from typing import Any
 from .approval_identity import PROPOSER_FIELD, proposer_stamp
 from .block_parser import parse_blocks
 from .file_share import replace_file
+from .sealed_text import open_sealed, rewrite_text, sealed_key
 
 __all__ = ["stage_proposal_block", "stamped_block", "stamped_signal_block", "write_proposal_status"]
 
@@ -107,9 +108,17 @@ def stage_proposal_block(path: str, block_text: str) -> str:
     """Append the stamped *block_text* to the proposal file *path*; return the text written.
 
     Nothing is written when :func:`stamped_block` raises. A file that ends
-    mid-line gets a line break first, so the block header starts a line.
+    mid-line gets a line break first, so the block header starts a line. A
+    sealed file is opened with its key and written back whole, sealed (see
+    :mod:`mind_mem.sealed_text`); with no usable key it refuses and is left as it is.
     """
     stamped = stamped_block(block_text)
+    key = sealed_key(path)
+    if key is not None:
+        before = open_sealed(path, key)
+        written = ("\n" if before and before[-1] not in "\n\r" else "") + stamped
+        rewrite_text(path, before + written, key)
+        return written
     written = ("\n" if _ends_mid_line(path) else "") + stamped
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(written)
@@ -196,8 +205,12 @@ def write_proposal_status(
         rendered.append(f"{key}: {_one_line(value, f'{key} value')}")
         keys.add(key)
     rendered += [f"  {_one_line(line, 'continuation line')}" for line in continuation]
-    with open(path, encoding="utf-8") as handle:
-        before = handle.read()
+    key = sealed_key(path)  # a sealed file is opened with its key and written back whole, sealed
+    if key is not None:
+        before = open_sealed(path, key, universal=True)  # line ends as the plain read below gives them
+    else:
+        with open(path, encoding="utf-8") as handle:
+            before = handle.read()
     lines = before.split("\n")
     at = _status_line(lines, proposal_id)
     if at < 0:
@@ -206,6 +219,9 @@ def write_proposal_status(
     lines[at + 1 : at + 1] = rendered
     after = "\n".join(lines)
     _check_rewrite(before, after, proposal_id, status, frozenset(keys))
+    if key is not None:
+        rewrite_text(path, after, key)  # reads back as written, or raises
+        return
     tmp_path = path + ".tmp"
     with open(tmp_path, "w", encoding="utf-8") as handle:
         handle.write(after)

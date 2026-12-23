@@ -60,6 +60,7 @@ from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
+from .sealed_text import blocks_reader, text_of
 from .storage.corpus_files import start_reader
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -1538,8 +1539,7 @@ def stage_supersede_decision(
         for pfile in PROPOSED_FILES:
             ppath = os.path.join(ws, pfile)
             if os.path.isfile(ppath):
-                with open(ppath, encoding="utf-8") as handle:
-                    staged_text += handle.read() + "\n"
+                staged_text += text_of(ppath) + "\n"  # a sealed file is opened with its key
         try:
             new_id = _next_block_id(ws, date_compact, staged_text)
             proposal_id = _next_proposal_id(staged_text, date_compact)
@@ -1572,9 +1572,9 @@ def stage_supersede_decision(
         if duplicate:
             raise SupersedeStagingError(f"an identical supersede proposal is already staged as {duplicate_id}")
         written = stage_proposal_block(path, _render_supersede_proposal(proposal))
-        from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock
+        from .block_create import verify_text_block  # read-after-write of the staged P- id, under the lock (a sealed file with its key)
 
-        proposal["_record_digest"] = verify_text_block(path, written, read=start_reader(ws))
+        proposal["_record_digest"] = verify_text_block(path, written, read=blocks_reader(start_reader(ws)))
     return proposal
 
 

@@ -530,12 +530,12 @@ def propose_import_release(
     from ..mind_filelock import FileLock
     from ..observability import get_logger, metrics
     from ..proposal_sink import stage_proposal_block
+    from ..sealed_text import text_of
 
     log = get_logger("import_quarantine")
 
     with FileLock(proposal_path):
-        with open(proposal_path, "r", encoding="utf-8") as handle:
-            existing = handle.read()
+        existing = text_of(proposal_path)  # a sealed file is opened with its key
         proposal_id = _next_id(existing, "P", date_compact)
         # Decision ids must not collide with an id already staged in a
         # pending proposal, so both texts feed the allocator.
