@@ -33,6 +33,7 @@ from collections.abc import Iterator
 from contextvars import ContextVar
 from typing import Any
 
+from .file_share import open_bytes
 from .mind_filelock import FileLock, LockTimeout
 
 CHECK_NAME = "salt.check"
@@ -60,7 +61,7 @@ def write(keys_dir: str, salt: bytes, mac_key: bytes) -> None:
 def problem(em: Any) -> str | None:
     """Why the manager *em* may not seal now, or None when it holds the workspace's key."""
     try:
-        with open(os.path.join(em._keys_dir, "salt"), "rb") as fh:
+        with open_bytes(os.path.join(em._keys_dir, "salt")) as fh:
             current = fh.read()
     except OSError as exc:
         return f"the workspace key cannot be read ({type(exc).__name__}); nothing was sealed"
@@ -69,7 +70,7 @@ def problem(em: Any) -> str | None:
             "the passphrase was rotated after this manager was made: open the workspace again with the new passphrase; nothing was sealed"
         )
     try:
-        with open(os.path.join(em._keys_dir, CHECK_NAME), "rb") as fh:
+        with open_bytes(os.path.join(em._keys_dir, CHECK_NAME)) as fh:
             stored = fh.read()
     except FileNotFoundError:
         return None  # keys made before the check value existed: the salt was compared

@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from .encryption import has_magic
+from .sqlite_uri import read_only_uri
 
 #: ``meta`` key that holds the count of sealed corpus files at the last build.
 SEALED_COUNT_KEY = "sealed_files"
@@ -43,8 +44,10 @@ _ID_TABLES = ("block_vectors", "block_meta")
 
 def is_sealed(path: str) -> bool:
     """True when the file at *path* opens with a ciphertext header."""
+    from .file_share import open_bytes  # waits out a replace of the file, as every corpus read does
+
     try:
-        with open(path, "rb") as fh:
+        with open_bytes(path) as fh:
             head = fh.read(_HEADER_BYTES)
     except OSError:
         return False
@@ -188,7 +191,7 @@ def index_sealed_count(workspace: str) -> int:
     if not os.path.isfile(path) or not os.path.isfile(os.path.join(root, MARKER_REL)):
         return 0
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = sqlite3.connect(read_only_uri(path), uri=True)
     except sqlite3.Error:
         return 0
     try:

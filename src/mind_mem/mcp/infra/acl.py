@@ -83,9 +83,8 @@ def _snapshot_from_token(*, require_principal: bool = True) -> AuthSnapshot:
         claims: Any = getattr(access_token, "claims", None)
         if not isinstance(claims, dict):
             claims = {}
-        # Namespace identity must come from a verified subject claim.  The
-        # token client_id remains a rate-limit identity and is never promoted
-        # into a namespace principal by itself.
+        # Namespace identity must come from a verified subject claim. The token client_id remains a rate-limit
+        # identity and is never promoted into a namespace principal by itself.
         candidate = claims.get("sub") or getattr(access_token, "subject", None)
         if not candidate:
             candidate = claims.get("agent_id")
@@ -135,9 +134,8 @@ def bind_auth_snapshot() -> Iterator[AuthSnapshot]:
 
     existing = current_auth_snapshot()
     if existing is not None:
-        # Consolidated tools can invoke another decorated callable. Reusing
-        # the outer frame is essential: a second provider lookup could return
-        # different metadata and split one logical request across principals.
+        # Consolidated tools can invoke another decorated callable. Reusing the outer frame is essential: a second
+        # provider lookup could return different metadata and split one logical request across principals.
         yield existing
         return
 
@@ -233,30 +231,22 @@ def authenticated_agent_id() -> str | None:
     raise ValueError("authenticated token has no namespace principal")
 
 
-# ACL COVERAGE INVARIANT (pinned by tests/test_acl_tool_coverage.py):
-# ``ADMIN_TOOLS | USER_TOOLS`` must equal exactly the set of tool names
-# registered on the FastMCP instance in ``mind_mem.mcp.server``.
+# ACL COVERAGE INVARIANT (pinned by tests/test_acl_tool_coverage.py): ``ADMIN_TOOLS | USER_TOOLS`` must equal exactly
+# the set of tool names registered on the FastMCP instance in ``mind_mem.mcp.server``.
 #
-#   • A registered tool in NEITHER set is unreachable, not merely
-#     unprivileged: ``mcp_tool_observe``'s terminal ``not in USER_TOOLS``
-#     branch rejects the call with "is not in ACL policy" before the body
-#     runs, and the ``MIND_MEM_ACL_DISABLED`` escape re-applies the same
-#     unknown-tool rejection, so no configuration can reach it.
-#   • A name in either set with no registered tool is a stale grant that
-#     would silently pre-authorise a future tool of that name at that
-#     scope, with no review.
+#   • A registered tool in NEITHER set is unreachable, not merely unprivileged: ``mcp_tool_observe``'s terminal ``not
+#     in USER_TOOLS`` branch rejects the call with "is not in ACL policy" before the body runs, and the
+#     ``MIND_MEM_ACL_DISABLED`` escape re-applies the same unknown-tool rejection, so no configuration can reach it.
+#   • A name in either set with no registered tool is a stale grant that would silently pre-authorise a future tool of
+#     that name at that scope, with no review.
 #
-# So: classify every tool into exactly one set in the same change that
-# registers it. (The stale entries ``write_memory``, ``apply_proposal``,
-# ``reindex_vectors``, ``search_memory`` and ``list_memory`` were dropped
-# for the second reason — no tool of those names is registered.)
-# The four read-only arch-mind wrappers are ADMIN, not USER. Classifying the
-# 13 unclassified tools was the fix; granting user scope a NEW capability was
-# not. These shell out to the arch-mind binary against any ABSOLUTE path on the
-# host, and arch_check_rules reports path:line findings and distinguishes a
-# missing rules file — a directory-listing and file-existence oracle outside the
-# workspace. They were unreachable at every scope before, so admin-scoping keeps
-# the ACL complete without widening anything.
+# So: classify every tool into exactly one set in the same change that registers it. (The stale entries
+# ``write_memory``, ``apply_proposal``, ``reindex_vectors``, ``search_memory`` and ``list_memory`` were dropped for
+# the second reason — no tool of those names is registered.) The four read-only arch-mind wrappers are ADMIN, not
+# USER. Classifying the 13 unclassified tools was the fix; granting user scope a NEW capability was not. These shell
+# out to the arch-mind binary against any ABSOLUTE path on the host, and arch_check_rules reports path:line findings
+# and distinguishes a missing rules file — a directory-listing and file-existence oracle outside the workspace. They
+# were unreachable at every scope before, so admin-scoping keeps the ACL complete without widening anything.
 ADMIN_TOOLS = frozenset(
     {
         "approve_apply",
@@ -533,6 +523,14 @@ _P = StoreReader("plumbing")
 _W = StoreReader("writer")
 _R = StoreReader("report")
 _S = StoreReader("schema")
+#: Sealing a corpus file moves its staged graph rows into its sealed record first: an operator step, nothing served.
+_SEALING = StoreReader("derived", why="moves the rows of a file into its sealed record before the file is sealed")
+_SEALERS = dict.fromkeys(
+    ("mind_mem.block_store_encrypted.encrypt_workspace", "mind_mem.sealed_purge.seal_workspace", "mind_mem.sealed_purge.last_pass")
+    + ("mind_mem.sealed_purge.remove_derived", "mind_mem.sealed_graph_rows.move_graph_rows", "mind_mem.sealed_graph_rows._collect")
+    + ("mind_mem.sealed_graph_rows._delete_rows",),
+    _SEALING,
+)
 
 #: Every function that touches a staged store -- one a user-scope tool writes, or one taken out of user scope
 #: because a reader serves it -- directly, through plumbing, or through a module/class constant that names it,
@@ -600,6 +598,7 @@ STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
         "mind_mem.knowledge_graph.KnowledgeGraph.approve_edge": StoreReader("approval"),
         "mind_mem.knowledge_graph.KnowledgeGraph.reject_edge": StoreReader("approval"),
         "mind_mem.mcp.tools.graph.approve_edge": StoreReader("approval"),
+        **_SEALERS,
     },
     "entity_merge_proposals": {
         "mind_mem.knowledge_graph.KnowledgeGraph.__init__": _S,
@@ -613,6 +612,7 @@ STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
         "mind_mem.knowledge_graph.KnowledgeGraph.reverse_entity_merge": StoreReader("approval"),
         "mind_mem.mcp.tools.graph.approve_entity_merge": StoreReader("approval"),
         "mind_mem.mcp.tools.graph.reverse_entity_merge": StoreReader("approval"),
+        **_SEALERS,
     },
 }
 

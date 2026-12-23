@@ -28,10 +28,12 @@ import sqlite3
 from typing import Any
 
 from . import key_check, sealed_index
-from .block_parser import _parse_content, parse_file
+from .block_parser import _parse_content
 from .corpus_registry import CORPUS_DIRS
+from .file_share import read_text
 from .observability import get_logger
 from .sealed_graph_rows import move_graph_rows
+from .storage.corpus_files import sealed_refusing_reader
 
 _log = get_logger("sealed_purge")
 
@@ -47,14 +49,16 @@ def _connect(workspace: str) -> sqlite3.Connection | None:
     if not os.path.isfile(path):
         return None
     conn = sqlite3.connect(path, timeout=30.0)
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone():
+        conn.close()  # side tables only (calibration, retrieval log): no index was built, so no row to remove
+        return None
     conn.execute("PRAGMA secure_delete = ON")  # a removed row's bytes are zeroed in the page
     return conn
 
 
 def _vector_dir(workspace: str) -> str:
     try:
-        with open(os.path.join(workspace, "mind-mem.json"), encoding="utf-8") as fh:
-            config = json.load(fh)
+        config = json.loads(read_text(os.path.join(workspace, "mind-mem.json")))
         path = (config.get("recall") or {}).get("index_path") if isinstance(config, dict) else None
     except (OSError, ValueError):
         path = None
@@ -194,7 +198,7 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
                 if sealed_index.is_sealed(path):
                     skipped += 1
                     continue
-                remove_derived(workspace, rel, block_ids(workspace, rel, parse_file(path)), em)
+                remove_derived(workspace, rel, block_ids(workspace, rel, sealed_refusing_reader(path)), em)
                 em.encrypt_file(path)
                 encrypted += 1
             except Exception as exc:

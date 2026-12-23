@@ -54,6 +54,7 @@ FACTORIES: dict[str, Callable[[str], Any]] = {
     "corpus_files.start_root": seam.start_root,
     "corpus_files.corpus_files": seam.corpus_files,
     "corpus_files.corpus_blocks": lambda ws: seam.corpus_blocks(ws, skip=lambda exc: None),
+    "corpus_files.scan_reader": seam.scan_reader,
     "corpus_files.cli_door": _door,
 }
 #: Each other public name of the three modules, with the reason it builds no store.
@@ -64,6 +65,7 @@ NOT_FACTORIES: dict[str, str] = {
     "corpus_files.is_workspace": "a predicate on a folder",
     "corpus_files.pass_refusal": "raises an exception it is given",
     "corpus_files.reader_of": "takes a started store",
+    "corpus_files.sealed_refusing_reader": "reads one file and starts no store",
     "corpus_files.refusal_line": "formats a refusal",
     "corpus_files.start_backend": "the backend check of every start (tested here through each factory)",
     "corpus_files.store_root": "a folder search, no start",

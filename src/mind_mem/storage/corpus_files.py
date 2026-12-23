@@ -104,16 +104,16 @@ def reader_of(store: BlockStore) -> Reader:
 def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
     """``parse_file`` for a store that cannot decrypt: a sealed file refuses instead of reading as no block.
 
-    The file is read once: a plain file gives what ``parse_file`` gives (the same tolerant decode and newline
-    translation), so a corpus with no sealed file reads the same bytes and opens no other file. A sealed file raises
-    ``StoreRefused`` (``passphrase_missing``), which a walk does not skip, so the reply is the refusal and never the plain hits alone.
+    A plain file is read by ``parse_file`` itself, so it gives the same blocks. A sealed file raises ``StoreRefused``
+    (``passphrase_missing``), which a walk does not skip, so the reply is the refusal and never the plain hits alone.
     """
-    from ..block_parser import _parse_content
-    from ..encryption import has_magic
+    from ..block_parser import parse_file
+    from ..encryption import _MAGIC, has_magic
+    from ..file_share import open_bytes
 
-    with open(path, "rb") as fh:
-        raw = fh.read()
-    if has_magic(raw):
+    with open_bytes(path) as fh:
+        sealed = has_magic(fh.read(len(_MAGIC)))
+    if sealed:
         from .refusal import StoreRefused
 
         raise StoreRefused(
@@ -122,7 +122,7 @@ def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
             cause="passphrase_missing",
             workspace=store_root(path) or os.path.dirname(path),
         )
-    return _parse_content(raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"), path)
+    return parse_file(path)
 
 
 def scan_reader(workspace: str) -> Reader:

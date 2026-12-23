@@ -26,6 +26,9 @@ import mind_mem
 
 SRC = Path(mind_mem.__file__).resolve().parent
 ALLOWED = {"sqlite_index.py", "v4/block_kinds.py"}
+#: A file that may only remove index rows: a DELETE serves nothing, so it cannot skip the admission step.
+#: ``sealed_index.py`` removes the rows of a file before it is sealed and writes no row.
+DELETE_ONLY = {"sealed_index.py"}
 _WRITE = re.compile(
     r"\b(?:(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|DELETE\s+FROM|UPDATE)\s+[\"'`]?(?<![.\w])(blocks|blocks_fts\w*|ns_blocks)\b",
     re.IGNORECASE,
@@ -55,7 +58,7 @@ def index_table_writes(root: Path) -> list[str]:
         if rel in ALLOWED:
             continue
         for lineno, text in _strings(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
-            if hit := _WRITE.search(text):
+            if (hit := _WRITE.search(text)) and not (rel in DELETE_ONLY and hit.group(0).upper().startswith("DELETE")):
                 found.append(f"{rel}:{lineno}: {' '.join(hit.group(0).split())}")
     return sorted(found, key=lambda f: (f.split(":")[0], int(f.split(":")[1])))
 
@@ -82,11 +85,14 @@ def test_the_search_finds_a_planted_writer(tmp_path: Path) -> None:
     ]
     (tmp_path / "planted.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (tmp_path / "store.py").write_text('q = "INSERT INTO {s}.blocks (id) VALUES (%s)"\n', encoding="utf-8")
+    (tmp_path / "sealed_index.py").write_text(
+        'a = "DELETE FROM blocks WHERE id = ?"\nb = "INSERT INTO blocks (id) VALUES (?)"\n', encoding="utf-8"
+    )
     (tmp_path / "v4").mkdir()
     (tmp_path / "v4" / "block_kinds.py").write_text('q = "INSERT INTO blocks (id) VALUES (?)"\n', encoding="utf-8")
     found = index_table_writes(tmp_path)
-    assert [f.split(":")[1] for f in found] == ["1", "2", "3", "4", "5", "7", "9"], found
-    assert all(f.startswith("planted.py:") for f in found), found
+    assert [f.split(":")[1] for f in found if f.startswith("planted.py:")] == ["1", "2", "3", "4", "5", "7", "9"], found
+    assert [f for f in found if not f.startswith("planted.py:")] == ["sealed_index.py:2: INSERT INTO blocks"], found
 
 
 def test_the_allowed_file_writes_another_database() -> None:

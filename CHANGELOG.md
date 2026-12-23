@@ -443,9 +443,17 @@ All notable changes to MIND-Mem are documented in this file.
   warning. With no passphrase the reply is the store's refusal; a sealed file
   under a backend other than `encrypted` is refused, not read as empty. The
   graph legs read sealed files in memory; the vector index and the graph ingest
-  take nothing from them (`tests/test_sealed_index_build.py`,
+  take nothing from them. A passphrase alone still selects the encrypted store,
+  so a `markdown` configuration with a passphrase reads a sealed file. The
+  encrypted store now parses a sealed file in memory: before, it wrote the
+  decrypted text to a temporary file next to the workspace for the parser.
+  Sealing a workspace (`encrypt_workspace`) now removes the derived rows of each
+  file before it seals it: its rows in the recall index, its vectors and its
+  graph edges, which move into a sealed record. A last pass covers files that
+  were sealed already (`tests/test_sealed_index_build.py`,
   `tests/test_sealed_index_query.py`, `tests/test_sealed_index_rail.py`,
-  `tests/test_sealed_index_off_path.py`).
+  `tests/test_sealed_index_off_path.py`, `tests/test_sealed_read_in_memory.py`,
+  `tests/test_sealed_at_rest_purge.py`, `tests/test_sealed_graph_rows.py`).
 - The author identity guard accepts one more name and e-mail pair,
   `Nikolai Nedovodin <info@star.ga>`, beside `STARGA Inc <noreply@star.ga>`.
   A commit passes only when its author pair and its committer pair are each an

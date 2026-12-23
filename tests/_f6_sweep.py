@@ -37,7 +37,8 @@ _SEAM_FILES = ("storage/corpus_files.py", "storage/__init__.py")
 #: PASS files make no choice of a file: the reader frame of an open is the innermost src frame outside them.
 #: ``block_create.py`` is one: it reads only the path that its caller gives, with the reader that its caller gives.
 #: ``file_share.py`` is one: it opens the path of its caller and waits for a replace of it.
-PASS_FILES = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py")
+#: ``sealed_index.py`` is one: it sniffs the header of the path of its caller, or reads it with its caller's reader.
+PASS_FILES = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py")
 _PIN: dict[str, Any] = {"watch": set(), "index": "", "opens": [], "built": [], "readers": [], "kdf": 0, "stores": [], "events": []}
 
 
@@ -247,7 +248,7 @@ watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
 index = os.environ.pop("F6_INDEX")
 out = os.environ.pop("F6_OUT")
 rec = {"opens": [], "built": [], "readers": [], "kdf": 0, "events": []}
-PASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py")
+PASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py")
 def frame(past=()):
     f = sys._getframe(2)
     while f is not None:

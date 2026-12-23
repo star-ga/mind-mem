@@ -23,6 +23,7 @@ from test_encrypted_start_refuses_doors import TARGET
 from test_encrypted_start_rows_direct import DIRECT, PREPARE
 
 from mind_mem.encryption import EncryptionManager
+from mind_mem.key_check import CHECK_NAME
 from mind_mem.storage.refusal import StoreRefused
 
 OTHER_KEY = "another-passphrase-long-enough"
@@ -114,6 +115,7 @@ def test_the_key_comes_from_the_whole_passphrase_never_a_prefix(template, tmp_pa
 
     assert len(LONG) > 64 and LONG[:64] == LONG_TWIN[:64] and LONG != LONG_TWIN
     ws = copy(template, "unsealed", tmp_path, monkeypatch, None)
+    os.remove(os.path.join(ws, ".mind-mem-keys", CHECK_NAME))  # as keys made before the check value: the salt is compared
     EncryptionManager(ws, LONG).encrypt_file(os.path.join(ws, DECISIONS))  # the store's own salt: only the passphrase tail differs
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", f"  {LONG_TWIN}  ")
     with pytest.raises(StoreRefused) as raised:

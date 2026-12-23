@@ -80,7 +80,6 @@ def test_an_entity_moves_whole_with_its_observations_and_every_alias(tmp_path: P
     )
 
 
-@pytest.mark.xfail(strict=True, reason="residual: a refused edge leaves its subject in the graph file")
 def test_a_refused_edge_leaves_no_text_in_the_graph_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.mcp.tools.graph import graph_add_edge
 

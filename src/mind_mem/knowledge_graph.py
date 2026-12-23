@@ -1011,9 +1011,7 @@ class KnowledgeGraph:
         # committed under a wider one.
         stamped_metadata = stamp_schema_version(metadata)
         require_admission(edge_id(subject, pred, object, source_block_id))
-        s_id = self.entities.resolve(subject)
-        o_id = self.entities.resolve(object)
-        if not 0.0 <= confidence <= 1.0:
+        if not 0.0 <= confidence <= 1.0:  # before ``resolve`` too: a refused edge mints no entity row
             raise ValueError(f"confidence must be in [0, 1], got {confidence!r}")
         # Validate timestamps up front so malformed ISO 8601 is caught
         # at write time, not silently compared as a raw string at read.
@@ -1024,6 +1022,8 @@ class KnowledgeGraph:
         if valid_from is not None and valid_until is not None:
             if _parse_iso8601(valid_until) < _parse_iso8601(valid_from):
                 raise ValueError("valid_until must be >= valid_from")
+        s_id = self.entities.resolve(subject)
+        o_id = self.entities.resolve(object)
 
         # ONTOLOGY GATE — what this edge may CONNECT, checked after both ends
         # resolve (their types are needed) and before anything is written.

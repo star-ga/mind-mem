@@ -26,6 +26,8 @@ from _sealed_workspace import PASSPHRASE
 
 from mind_mem.block_store_encrypted import encrypt_workspace
 from mind_mem.sealed_graph_rows import RECORD_REL, SealedRecordError, read_records
+from mind_mem.sealed_index import index_sealed_count
+from mind_mem.sqlite_index import build_index
 
 
 @pytest.fixture(autouse=True)
@@ -33,8 +35,10 @@ def _passphrase(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
 
 
-def _sealed_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, list[str]]:
+def _sealed_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, indexed: bool = False) -> tuple[Path, list[str]]:
     ws = graph_workspace(tmp_path, monkeypatch)
+    if indexed:  # the index holds rows of the files first: sealing removes them and stores the sealed count
+        build_index(str(ws), incremental=False)
     encrypt_workspace(str(ws))
     return ws, sorted(str((ws / rel).resolve()) for rel in (SEALED_REL, "decisions/DECISIONS.md"))
 
@@ -74,11 +78,14 @@ def test_a_stop_after_the_first_swap_leaves_each_file_open_under_one_passphrase(
         assert plain[path] in (old[path], new[path]), f"{Path(path).name} opens under neither passphrase"
 
 
+@pytest.mark.parametrize("indexed", [False, True], ids=["no-index", "sealed-index-entry"])
 @pytest.mark.parametrize(("name", "point", "after"), KILL_POINTS, ids=[k[0] for k in KILL_POINTS])
 def test_a_stop_at_any_point_loses_nothing_and_a_second_run_finishes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, point: str, after: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, point: str, after: int, indexed: bool
 ) -> None:
-    ws, corpus = _sealed_corpus(tmp_path, monkeypatch)
+    ws, corpus = _sealed_corpus(tmp_path, monkeypatch, indexed=indexed)
+    sealed_count = index_sealed_count(str(ws))
+    assert sealed_count == (len(corpus) if indexed else 0)
     plain, rows, before = open_all(ws, PASSPHRASE, corpus), open_record(ws, PASSPHRASE, RECORD_REL), _lines(ws)
     assert all(plain.values()) and all(rows)
     proc = rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus, point=point, after=after)
@@ -101,6 +108,7 @@ def test_a_stop_at_any_point_loses_nothing_and_a_second_run_finishes(
     assert done.returncode == 0, done.stdout + done.stderr
     _assert_end_state(ws, corpus, plain, rows, before)
     assert files_holding(ws, forms(GRAPH_TOKEN)) == []
+    assert index_sealed_count(str(ws)) == sealed_count  # the index entry outlives the stop and the second run
 
 
 def test_a_whole_rotation_reaches_the_end_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
