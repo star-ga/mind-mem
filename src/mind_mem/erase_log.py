@@ -15,8 +15,11 @@ __all__ = ["logged_cause", "logged_text", "logged_trace"]
 
 
 def logged_text(exc: BaseException, workspace: str) -> str:
-    """``Type: text`` of *exc* as the log may hold it."""
-    return redact_dsn(redacted_cause(exc, workspace), workspace)
+    """``Type: text`` of *exc* as the log may hold it; the type alone when the redaction itself fails (a detector plugin)."""
+    try:
+        return redact_dsn(redacted_cause(exc, workspace), workspace)
+    except Exception as broken:  # a log line must never hide the error that it is about, nor show an unredacted text
+        return f"{type(exc).__name__}: text withheld, the redaction failed ({type(broken).__name__})"
 
 
 def _chain(exc: BaseException) -> list[BaseException]:

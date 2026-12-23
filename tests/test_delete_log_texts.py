@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from _erase_doors import CANARY, CLEAR, DOORS, SRC, blk, make, write
 
-from mind_mem import http_transport
+from mind_mem import erase_log, http_transport
 from mind_mem.block_store import MarkdownBlockStore
 from mind_mem.erase_log import logged_cause, logged_trace
 from mind_mem.path_redact import redact_host_paths
@@ -108,3 +108,23 @@ def test_a_clear_that_cannot_open_its_store_logs_the_cause_in_the_same_form(
     assert {key: record.__dict__[key] for key in ("error", "cause")} == logged_cause(error, ws)
     text = logging.Formatter().format(record)
     assert text.count("Traceback (most recent call last)") == 3 and not any(hidden in text for hidden in (CANARY, "hunter2", f"{ws}/"))
+
+
+@pytest.mark.parametrize("door", sorted(EVERY_DOOR))
+def test_a_redaction_that_fails_hides_the_text_and_not_the_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, door: str
+) -> None:
+    ws = make(tmp_path, monkeypatch)
+    error = _raised(ws)
+
+    def fails(*_args: object, **_kwargs: object) -> str:
+        raise LookupError("a broken detector")
+
+    monkeypatch.setattr(erase_log, "redacted_cause", fails)
+    assert logged_cause(error, ws)["error"] == "KeyError: text withheld, the redaction failed (LookupError)"
+    monkeypatch.setattr("mind_mem.governance_gate.get_gate", lambda _ws: (_ for _ in ()).throw(error))
+    with caplog.at_level(logging.INFO):
+        code, body = EVERY_DOOR[door](ws)
+    assert code in (0, 500) and body["error"] in ("delete_failed", "internal block store error"), body
+    text = "".join(logging.Formatter().format(record) + json.dumps(record.__dict__, default=str) for record in caplog.records)
+    assert "KeyError: text withheld" in text and CANARY not in text and "hunter2" not in text
