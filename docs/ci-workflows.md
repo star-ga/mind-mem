@@ -19,7 +19,7 @@ or dropped fails this page instead of silently outdating it.
 | CodeQL | `codeql.yml` | push to `main`, PR, weekly (Mon 04:00 UTC) | Static analysis |
 | Dependency Review | `dependency-review.yml` | PR | Checks dependency security on incoming changes |
 | Docs | `docs.yml` | push to `main` / PR touching `docs/**`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`; manual | Documentation validation |
-| extras install | `extras-install.yml` | called by `ci.yml` | Each published extra (`mcp`, `api`, `embeddings`, `all`) installs and imports |
+| extras install | `extras-install.yml` | called by `ci.yml` | Each published extra (`accelerated`, `all`, `api`, `benchmark`, `cross-encoder`, `embeddings`, `mcp`, `otel`, `postgres`, `red-team`, `test`) installs and imports |
 | Label Sync | `label-sync.yml` | push to `main` touching `.github/labels.yml`; manual | Syncs repo labels from the checked-in definition |
 | Memory contract | `memory-contract.yml` | push to `main`, PR to `main` | Memory contract v1: the reference reproduces the frozen goldens and this repository reproduces them byte for byte on x86-64 and ARM64; on a PR, a MIND engine or port change passes only when that gate holds before and after |
 | package surface | `package-surface.yml` | called by `ci.yml` and by `release.yml` before signing and publishing | The package surface gate on the built wheel and sdist: the source scan and the run-time leg under the audit hook |

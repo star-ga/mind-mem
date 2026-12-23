@@ -37,7 +37,7 @@ if os.environ.get("MIND_MEM_SURFACE_AUDIT_LOG"):
 # The hook keeps the modules it imported; the child imports its own, from its own
 # path, as it would without this file. ``threading`` stays: a second copy of it
 # would not know the running threads.
-for _name in [n for n in sys.modules if n not in _BEFORE and n not in ("threading", "package_surface_runtime")]:
+for _name in [n for n in sys.modules if n not in _BEFORE and n not in ("threading", "package_surface_runtime", "package_surface_programs")]:
     if str(getattr(sys.modules[_name], "__file__", "") or "").endswith(".py"):
         del sys.modules[_name]
 

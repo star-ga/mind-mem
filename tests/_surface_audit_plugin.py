@@ -59,13 +59,14 @@ runtime.run_control(dict(os.environ), CONTROL)
 
 
 def package_servers() -> list[Any]:
-    """Every server object a loaded ``mind_mem`` module holds as a module attribute."""
+    """Every server object a loaded shipped module holds as a module attribute: ``mind_mem`` and the top-level modules."""
     fastmcp = sys.modules.get("fastmcp")
     if fastmcp is None:
         return []
     found: dict[int, Any] = {}
+    shipped = runtime.shipped_names()
     for name, module in list(sys.modules.items()):
-        if not (name == "mind_mem" or name.startswith("mind_mem.")) or module is None:
+        if name.split(".", 1)[0] not in shipped or module is None:
             continue
         for value in list(vars(module).values()):
             if isinstance(value, fastmcp.FastMCP):

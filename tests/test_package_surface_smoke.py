@@ -47,15 +47,19 @@ MEMBERS = {
 ENTRY_POINTS = "[console_scripts]\nrv-a = mind_mem.cli_a:main\nrv-b = mind_mem.cli_b:main\n"
 
 
-def _wheel(tmp_path: Path, members: dict[str, str] = MEMBERS) -> Path:
+def _wheel(tmp_path: Path, members: dict[str, str] = MEMBERS, record: bool = True) -> Path:
     dist = tmp_path / "dist"
     dist.mkdir(exist_ok=True)
     wheel = dist / "mind_mem-0.0.1-py3-none-any.whl"
+    info = "mind_mem-0.0.1.dist-info"
     with zipfile.ZipFile(wheel, "w") as zf:
         for name, text in members.items():
             zf.writestr(name, text)
-        zf.writestr("mind_mem-0.0.1.dist-info/METADATA", "Metadata-Version: 2.4\nName: mind-mem\nVersion: 0.0.1\n")
-        zf.writestr("mind_mem-0.0.1.dist-info/entry_points.txt", ENTRY_POINTS)
+        zf.writestr(f"{info}/METADATA", "Metadata-Version: 2.4\nName: mind-mem\nVersion: 0.0.1\n")
+        zf.writestr(f"{info}/entry_points.txt", ENTRY_POINTS)
+        if record:  # a built wheel lists its files, and the smoke run imports what the list names
+            listed = [*members, f"{info}/METADATA", f"{info}/entry_points.txt", f"{info}/RECORD"]
+            zf.writestr(f"{info}/RECORD", "".join(f"{name},,\n" for name in listed))
     with tarfile.open(dist / "mind_mem-0.0.1.tar.gz", "w:gz") as tar:
         data = b'[build-system]\nrequires = ["setuptools"]\n'
         info = tarfile.TarInfo("mind_mem-0.0.1/pyproject.toml")
@@ -125,6 +129,8 @@ def test_the_smoke_run_needs_the_hook_that_the_start_up_file_installs(start_up: 
     """The smoke run never installs the hook itself: without the start-up file it stops and judges nothing."""
     (tmp_path / "mind_mem").mkdir()
     (tmp_path / "mind_mem" / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / "mind_mem-0.dist-info").mkdir()
+    (tmp_path / "mind_mem-0.dist-info" / "RECORD").write_text("mind_mem/__init__.py,,\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in (runtime.PACKAGE_ENV, runtime.CONTROL_ENV)}
     env[runtime.LOG_ENV] = str(tmp_path / "audit.jsonl")
     env["PYTHONPATH"] = os.pathsep.join([runtime.STARTUP_DIR, str(tmp_path)] if start_up else [str(tmp_path)])
@@ -141,3 +147,8 @@ def test_the_smoke_run_needs_the_hook_that_the_start_up_file_installs(start_up: 
     else:
         assert done.returncode != 0 and "the audit hook is not installed" in done.stderr, done.stdout
         assert not (tmp_path / "audit.jsonl").exists() or not (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
+
+
+def test_a_wheel_with_no_list_of_files_is_a_smoke_error(tmp_path: Path) -> None:
+    result = ps.smoke_run(_wheel(tmp_path, record=False))
+    assert "the wheel has no RECORD" in result["error"]

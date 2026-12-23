@@ -6,7 +6,8 @@ brings (from a distribution it requires) and whether it needs torch, which the
 workflow takes from its CPU index first. A published extra with no row here, or
 a row for an extra that is no longer published, or a module whose
 distribution the extra does not require, fails, so a new extra cannot be
-missed.
+missed. The row of ``docs/ci-workflows.md`` that names the published extras is
+read too: an extra it leaves out or names wrongly fails as well.
 
 Usage::
 
@@ -47,10 +48,22 @@ def _name(spec: str) -> str:
     return re.sub(r"[-_.]+", "-", match.group(0)).lower() if match else ""
 
 
-def matrix(pyproject: Path = ROOT / "pyproject.toml") -> list[dict[str, Any]]:
-    """One row for each published extra. Raises ``SystemExit`` on a gap."""
+#: The page whose ``extras install`` row names every published extra.
+DOCS = ROOT / "docs" / "ci-workflows.md"
+
+
+def docs_extras(page: Path = DOCS) -> list[str]:
+    """The extras that the ``extras install`` row of *page* names, in its order."""
+    row = next((line for line in page.read_text(encoding="utf-8").splitlines() if line.startswith("| extras install |")), "")
+    return re.findall(r"`([^`]+)`", row.rsplit("|", 2)[-2]) if row.count("|") >= 3 else []
+
+
+def matrix(pyproject: Path = ROOT / "pyproject.toml", page: Path = DOCS) -> list[dict[str, Any]]:
+    """One row for each published extra. Raises ``SystemExit`` on a gap, here or in *page*."""
     extras = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["optional-dependencies"]
-    problems = [f"published extra {e!r} has no row" for e in sorted(set(extras) - set(MODULES))]
+    named = sorted(docs_extras(page))
+    problems = [] if named == sorted(extras) else [f"{page.name} names {named}, the published extras are {sorted(extras)}"]
+    problems += [f"published extra {e!r} has no row" for e in sorted(set(extras) - set(MODULES))]
     problems += [f"row {e!r} names an extra that is not published" for e in sorted(set(MODULES) - set(extras))]
     rows = []
     for extra in sorted(set(extras) & set(MODULES)):

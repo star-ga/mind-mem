@@ -6,6 +6,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- The package surface gate matches a declared program only with the file that
+  its own `PATH` gives at its start: a call that brings its own `PATH`, names a
+  relative path (read against the child's working folder) or runs after `PATH`
+  changed is red when it runs another file. A shell with `-c` among its
+  options (`sh -ec`, `sh -e -c`, `bash -lc`, `sh -o pipefail -c`,
+  `busybox sh -c`) is a shell line in the scan and at run time, read by one
+  function, and a call whose `**` mapping the scan cannot read is a computed
+  shell line. The shipped names come from the wheel's list of files, so
+  `mcp_server.py` and every other top-level module is scanned, imported,
+  smoke-run and read for servers. `multiprocessing`, `_posixsubprocess` and
+  `concurrent.futures` reached by a computed name are `dynamic@` sites. The
+  extras row of `docs/ci-workflows.md` names all 11 extras and is part of the
+  matrix check (`tests/test_package_surface_round5.py`,
+  `tests/test_package_surface_planted.py`).
 - The block parser reads a `Key: value` line with patterns that try one split
   between the white space and the value, not every split. The parsed values are
   the same (`tests/test_block_parser_value_space.py`).

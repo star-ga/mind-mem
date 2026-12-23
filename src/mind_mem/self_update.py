@@ -502,13 +502,13 @@ def _maybe_spawn_refresh(state: dict[str, Any], channel: str, interval_hours: fl
 
 
 def _spawn_refresh_worker(channel: str) -> None:
-    kwargs: dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
-    if os.name == "nt":
-        kwargs["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    else:
-        kwargs["start_new_session"] = True
+    windows = os.name == "nt"  # each keyword named: a hidden mapping would hide a shell flag from the package surface scan
     worker = module_command("mind_mem.self_update", "--refresh-state", channel)  # -P: a mind_mem/ in the cwd is not imported
-    subprocess.Popen(worker.argv, env=worker.env, **kwargs)  # nosec B603 — fixed argv (sys.executable + literal module name + validated channel); shell=False; detached best-effort background refresh
+    devnull = subprocess.DEVNULL
+    flags = 0x00000008 | 0x00000200 if windows else 0  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen(  # nosec B603 — fixed argv (sys.executable + literal module name + validated channel); shell=False; detached best-effort
+        worker.argv, env=worker.env, stdout=devnull, stderr=devnull, stdin=devnull, creationflags=flags, start_new_session=not windows
+    )
 
 
 def maybe_auto_check(config: dict[str, Any], argv0_command: Optional[str]) -> None:

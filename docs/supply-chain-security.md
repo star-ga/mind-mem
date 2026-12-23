@@ -94,9 +94,11 @@ packages expose against the reviewed allow-list `security/package-surface.json`:
 - subprocess targets, native library loads through `ctypes`, and dynamic
   execution (`eval`, `exec`, `compile`)
 - shell lines: shipped code starts no shell line (`os.system`, `os.popen`,
-  `shell=True`, the `*_shell` calls, `sh -c`). A shell start fails both legs
+  `shell=True`, the `*_shell` calls, a shell with `-c` among its options such
+  as `sh -ec`, `bash -lc` or `sh -o pipefail -c`). A shell start fails both legs
   unless the allow-list holds its exact full text, and a line whose text is
-  computed fails whatever the list holds
+  computed, or a call whose `**` mapping the scan cannot read, fails whatever
+  the list holds
 - star imports from a module of the scan's table, which fail whatever the list
   holds
 - encoded blobs over 1 KiB
@@ -118,7 +120,11 @@ needs its own entry; any other start is unattributed, and an unattributed
 start fails the gate. The child start-up that installs the hook leaves the
 child to import its own modules from its own path, as it would without it. A
 started program is its resolved path: a declared name matches only the file
-that `PATH` gives for that name at that moment, so `/tmp/x/git` is not `git`.
+that the gate's own `PATH`, kept when the gate starts, gives for that name, so
+`/tmp/x/git` is not `git`, also when the call brings its own `PATH` or names a
+relative path, which is read against the child's working folder. The shipped
+names come from the wheel's list of files, so a start in `mcp_server.py` or any
+other top-level module of the wheel is the package's.
 Each run makes one known control start in a child process and needs its
 record; a run with no control record fails, so a child start-up that breaks or
 is left out cannot pass the gate silently. The scan judges the listed forms:
@@ -136,7 +142,9 @@ through `_posixsubprocess.fork_exec` or through `multiprocessing` with the
 `spawn` or `forkserver` start method (these raise no audit event; the scan
 lists each import of `multiprocessing`, `_posixsubprocess` and the process
 pool in shipped code as a `process@` site), and a program that native code
-starts after its load. 11 of the 19 declared start sites are executed in the
+starts after its load. The scan reads the forms that code writes in its
+source. It does not follow a name put together at run time from strings, or a
+start made by a C extension: both are limits of the gate. 11 of the 19 declared start sites are executed in the
 test suite, and `tests/test_package_surface_runtime.py` names the others.
 
 Any difference fails the release before upload. A change that is meant gets

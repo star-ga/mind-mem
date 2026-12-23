@@ -176,7 +176,7 @@ def test_the_detector_actually_detects() -> None:
 #: ``importlib.metadata`` Distribution.read_text(NAME) takes a FILENAME and has
 #: no encoding kwarg -- "fixing" it would be an error, so it is exempt by
 #: location rather than by guessing from the call shape.
-_READ_TEXT_EXEMPT = {("self_update.py", "read_text")}
+_READ_TEXT_EXEMPT = {("self_update.py", "read_text"), ("package_surface_runtime.py", "read_text")}
 
 
 def _path_text_calls_without_encoding(tree: ast.AST, filename: str) -> list[int]:
