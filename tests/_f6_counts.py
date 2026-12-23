@@ -227,7 +227,7 @@ COUNTS: dict[str, int] = {
     "script:mind-mem-validate": 2,
     "script:mind-mem-verify": 3,
     "sub:backup_restore apply-undo": 2,
-    "sub:backup_restore backup": 2,
+    "sub:backup_restore backup": 3,  # the third: the finished archive is opened with the keys that are in it
     "sub:backup_restore export": 2,
     "sub:backup_restore restore": 1,
     "sub:backup_restore wal-replay": 2,

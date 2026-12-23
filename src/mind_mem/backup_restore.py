@@ -23,9 +23,10 @@ import os
 import shutil
 import sys
 import tarfile
+from collections.abc import Callable
 from datetime import datetime
 
-from .backup_keys import ArchiveRefused, KeyRecorder, plan_restore, unopened, what_it_holds
+from .backup_keys import ArchiveRefused, KeyRecorder, plan_restore, what_it_holds
 from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive, is_safe_tar_member
 from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
@@ -61,7 +62,7 @@ def _exclude_ledger_targets(tarinfo: tarfile.TarInfo, workspace: str) -> tarfile
 # ---------------------------------------------------------------------------
 
 
-def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False) -> str:
+def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, say: Callable[[str], None] | None = None) -> str:
     """Create a tar.gz backup of the workspace.
 
     Args:
@@ -71,6 +72,7 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False) 
             default: a workspace holding none of ``BACKUP_DIRS`` /
             ``BACKUP_FILES`` is almost always a mistyped path, and an
             empty archive is only discovered at restore time.
+        say: Takes each line about the sealed files of the archive (see :func:`mind_mem.backup_keys.what_it_holds`).
 
     Returns:
         Path to created backup file
@@ -126,8 +128,11 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False) 
 
     if keys.sealed:
         os.chmod(output, 0o600)  # it holds key material, as the 0700 key folder does
-        if closed := unopened(output):
-            _log.error("backup_holds_files_that_do_not_open", count=len(closed), first=closed[:5])
+        for line in what_it_holds(output):
+            if line.startswith("WARNING"):
+                _log.warning("backup_of_sealed_files", said=line)
+            if say is not None:
+                say(line)
     if not archived and not allow_empty:
         _log.error("backup_empty", workspace=ws, output=output)
         try:
@@ -433,15 +438,16 @@ def main() -> None:
         if args.command == "backup":
             ws = os.path.abspath(args.workspace)
             output = args.output or f"mind-mem-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.tar.gz"
+            said: list[str] = []
             try:
-                path = backup_workspace(ws, output, allow_empty=args.allow_empty)
+                path = backup_workspace(ws, output, allow_empty=args.allow_empty, say=said.append)
             except (FileNotFoundError, ValueError) as exc:
                 print(f"Backup failed: {exc}")
                 raise SystemExit(1) from exc
             with tarfile.open(path, "r:gz") as tar:
                 members = len(tar.getnames())
             print(f"Backup created: {path} ({os.path.getsize(path)} bytes, {members} entr{'y' if members == 1 else 'ies'})")
-            for line in what_it_holds(path):
+            for line in said:
                 print(line, file=sys.stderr if line.startswith("WARNING") else sys.stdout)
 
         elif args.command == "export":
