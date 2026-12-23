@@ -684,6 +684,11 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- With encryption selected, one search asks one time if the store of the workspace can
+  open. Each step of a recall started the store again only to learn that, and each
+  start derives the key. A start that fails is not remembered, so a store that cannot
+  open still refuses, and no store and no key is kept between the steps
+  (`tests/test_starts_once.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
   embedded with the local default model even when the index was built with
