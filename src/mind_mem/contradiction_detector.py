@@ -30,7 +30,7 @@ from .fact_slots import changed_fact
 from .file_share import read_text
 from .granularity_align import _marked_superseded
 from .observability import get_logger, metrics
-from .storage.corpus_files import pass_refusal, start_reader
+from .storage.corpus_files import held_store, pass_refusal, start_reader
 
 _log = get_logger("contradiction_detector")
 
@@ -395,7 +395,7 @@ def _store_block(workspace: str, block_id: str) -> dict | None:
         from .admissibility import admit_corpus
         from .storage import get_block_store  # the configured backend (mind-mem.json), not only markdown
 
-        block = get_block_store(workspace).get_by_id(block_id)
+        block = (held_store(workspace) or get_block_store(workspace)).get_by_id(block_id)  # an open block's store: no new key
         if not block:
             return None
         admitted = admit_corpus([block], workspace=workspace)
@@ -727,9 +727,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     ws = os.path.abspath(args.workspace)
     from .apply_engine import find_proposal
-    from .storage.corpus_files import cli_door
+    from .storage.corpus_files import cli_door, starts_once
 
-    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(ws) as read, starts_once(ws, read=read):  # a failed start: ERROR, the cause and the workspace, exit 1
         proposal, source_file = find_proposal(ws, args.proposal_id)
         if not proposal:
             print(f"Proposal {args.proposal_id} not found.")

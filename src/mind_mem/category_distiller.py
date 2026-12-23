@@ -30,7 +30,7 @@ from datetime import datetime
 
 # Same-directory imports. No fallback reader: an empty one would report the corpus as empty.
 from .file_share import read_text, replace_file
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import unsealed_reader
 
 try:
     from .observability import get_logger
@@ -326,7 +326,7 @@ class CategoryDistiller:
 
     def _scan_blocks(self, workspace: str) -> list[dict]:
         """Scan all memory block files and return parsed blocks."""
-        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
+        read = unsealed_reader(workspace)  # category files are derived: a sealed file gives no block; a failed start refuses
         blocks: list[dict] = []
 
         # Well-known single-file sources

@@ -4,7 +4,8 @@
 A reader of the local Markdown corpus outside the stores takes its store from
 :func:`mind_mem.storage.corpus_store`. So a failed encrypted start refuses here,
 before any corpus file is opened, and a sealed file goes through the decrypt
-path of the store, not ``parse_file``.
+path of the store, not ``parse_file``. A walk whose blocks go to a derived file
+takes :func:`unsealed_reader`: a sealed file gives it no block.
 """
 
 from __future__ import annotations
@@ -37,34 +38,51 @@ __all__ = [
     "start_reader",
     "start_root",
     "starts_once",
+    "block_reader",
+    "held_store",
     "store_root",
+    "unsealed_reader",
 ]
 
 
-#: The stores that :func:`start_reader` started in the open :func:`starts_once`; None outside one.
-_STARTED: contextvars.ContextVar[set[tuple[str, str | None]] | None] = contextvars.ContextVar("corpus_starts", default=None)
+#: The readers of the stores that :func:`start_reader` started in the open :func:`starts_once`; None outside one.
+_STARTED: contextvars.ContextVar[dict[tuple[str, str | None], Reader | None] | None] = contextvars.ContextVar("corpus_starts", default=None)
 
 
 @contextlib.contextmanager
-def starts_once(started: str | None = None) -> Iterator[None]:
+def starts_once(started: str | None = None, *, read: Reader | None = None) -> Iterator[None]:
     """In this block :func:`start_reader` starts the store of a workspace one time: one search asks one time if it can open.
 
-    It keeps the name of a workspace whose store started, and no store and no key. A start that fails is not kept, so
-    each later one refuses too. A block inside another shares its starts. A store that decrypts always starts for itself.
+    It keeps the reader of each store that started until the block ends, so the readers in the block share one key and
+    none outlives it. A start that fails is not kept, so each later one refuses too. A block inside another shares its
+    starts. :func:`scan_reader` always starts its own store.
 
     Args:
         started: A workspace whose store the caller started right before the block.
+        read: The reader of that store (see :func:`reader_of`), which the block gives without a second start.
     """
     seen = _STARTED.get()
-    mine: set[tuple[str, str | None]] = set() if seen is None else seen
+    mine: dict[tuple[str, str | None], Reader | None] = {} if seen is None else seen
     token = _STARTED.set(mine) if seen is None else None
     try:
         if started is not None:
-            mine.add((started, None))
+            mine.setdefault((started, None), read)
         yield
     finally:
         if token is not None:
             _STARTED.reset(token)
+
+
+def block_reader(workspace: str) -> Reader | None:
+    """The reader that the open :func:`starts_once` keeps for *workspace*, or None: a nested search starts no other store."""
+    started = _STARTED.get()
+    return None if started is None else started.get((workspace, None))
+
+
+def held_store(workspace: str) -> BlockStore | None:
+    """The encrypted store whose reader the open :func:`starts_once` keeps for *workspace* when it is the configured one."""
+    store = getattr(block_reader(workspace), "__self__", None)
+    return store if store is not None and start_backend(workspace) == "encrypted" else None
 
 
 def encryption_selected(backend: str) -> bool:
@@ -156,7 +174,8 @@ def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
 def scan_reader(workspace: str) -> Reader:
     """Start the store of *workspace* and give the reader of an in-memory walk (the scan leg): it reads a sealed file.
 
-    Nothing that this reader gives goes to disk: a walk whose blocks reach a derived file uses :func:`start_reader`.
+    It starts its own store, inside :func:`starts_once` too. Its blocks never go to a derived file (see
+    :func:`unsealed_reader`).
 
     Raises:
         BlockStoreError: the encrypted store is selected and cannot start.
@@ -167,25 +186,56 @@ def scan_reader(workspace: str) -> Reader:
 
 
 def start_reader(workspace: str, *, root: str | None = None) -> Reader:
-    """Start the store of *workspace*, then give ``parse_file``: the reader of a walk whose blocks go to disk or a provider.
+    """Start the store of *workspace*, then give its reader (see :func:`reader_of`): a sealed file reads through the store.
 
     A failed encrypted start refuses here, before the walk opens a file. A sealed
-    file still gives no block (as before): its text never reaches a derived file
-    in the clear. A walk takes this reader one time and gives it to its helpers.
-    Inside :func:`starts_once` a store that started is not started again.
+    file gives its blocks on the encrypted store and refuses (``passphrase_missing``)
+    on a store that cannot decrypt: never no block. A walk whose blocks go to a
+    derived file takes :func:`unsealed_reader`. A walk takes this reader one time
+    and gives it to its helpers. Inside :func:`starts_once` a store that started is
+    not started again: the block's reader is given.
 
     Raises:
         BlockStoreError: the encrypted store is selected and cannot start.
     """
-    from ..block_parser import parse_file
     from . import corpus_store
 
     started = _STARTED.get()
-    if started is None or (workspace, root) not in started:
-        corpus_store(workspace, root=root)
-        if started is not None:
-            started.add((workspace, root))
-    return parse_file
+    read = None if started is None else started.get((workspace, root))
+    if read is not None:
+        return _shared(workspace, root, read)
+    read = reader_of(corpus_store(workspace, root=root))
+    if started is not None:
+        started[(workspace, root)] = read
+    return read
+
+
+def _shared(workspace: str, root: str | None, read: Reader) -> Reader:
+    """The reader of a store that started earlier in the open block: a shared start (one key), given as it is."""
+    return read
+
+
+def unsealed_reader(workspace: str, *, root: str | None = None) -> Reader:
+    """Start the store of *workspace*, then give the reader of a walk whose blocks go to a derived file or a provider.
+
+    A sealed file gives no block and nothing after its header is read: its text never reaches a derived file in the
+    clear. A query on a workspace with sealed files is served by the scan leg, which reads them through the store.
+
+    Raises:
+        BlockStoreError: the encrypted store is selected and cannot start.
+    """
+    read = start_reader(workspace, root=root)
+
+    def unsealed(path: str) -> list[dict[str, Any]]:
+        from ..encryption import _MAGIC, has_magic
+        from ..file_share import open_bytes
+
+        with open_bytes(path) as fh:
+            if has_magic(fh.read(len(_MAGIC))):
+                return []
+        return read(path)
+
+    return unsealed
 
 
 def is_workspace(path: str) -> bool:

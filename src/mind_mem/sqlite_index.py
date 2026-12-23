@@ -3253,7 +3253,7 @@ def main():
 
             ws = os.path.abspath(args.workspace)
             ranking = {"graph_boost": args.graph, "rerank": not args.no_rerank, "rerank_debug": args.rerank_debug}
-            with starts_once(ws if read else None):
+            with starts_once(ws if read else None, read=read):
                 results = current_rows(query_index(ws, args.query, limit=args.limit, active_only=args.active_only, **ranking), ws)
             if args.json:
                 print(json.dumps(results, indent=2))

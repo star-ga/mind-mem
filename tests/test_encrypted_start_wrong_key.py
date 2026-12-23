@@ -40,6 +40,10 @@ _SEALED_FILE = {
 }
 #: A call of a D row that reaches its decrypt read (default: the direct call of the rows test).
 _CALL = {
+    "derivation_corpora.py:_files": lambda ws: [
+        list(__import__("mind_mem.derivation_corpora", fromlist=["x"])._files(c))
+        for c in __import__("mind_mem.derivation_corpora", fromlist=["x"]).corpora(ws)
+    ],
     "content_lifecycle.py:_identity_blocks": lambda ws: __import__("mind_mem.content_lifecycle", fromlist=["x"])._identity_blocks(
         [{"_source_file": "entities/people.md"}], ws
     ),

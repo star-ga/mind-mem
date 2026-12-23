@@ -142,6 +142,8 @@ HELPERS: dict[str, str] = {
     "capture.py:plan": "a nested function of land_signals: its starter is the store that land_signals starts first",
     "admissibility.py:_parse_statuses": "a helper of live_statuses: it reads the paths with the reader that live_statuses started",
     "sqlite_index.py:_index_file": "a helper of build_index: it reads one path with the reader that the started build gives it",
+    "derivation_corpora.py:_files": "a helper of an erase plan: it reads with the reader of the store that the plan's corpus started",
+    "proposal_sink.py:write_proposal_status": "a helper of the status doors: it rewrites one file under the lock, after their find started",
     **{
         f"validate_py.py:{m}": "a method of the Validator: the constructor starts the root (its own direct call)"
         for m in ("_check_blocks", "_check_provenance", "_check_signatures_v11")

@@ -52,13 +52,28 @@ def test_the_next_block_asks_again(starts) -> None:
     assert starts == [("a", None)] * 3
 
 
+def _reader(path: str) -> list:
+    return []
+
+
+def _other(path: str) -> list:
+    return []
+
+
 def test_a_block_inside_another_shares_its_starts_and_leaves_them_open(starts) -> None:
-    with seam.starts_once("a"):
-        with seam.starts_once("b"):
-            seam.start_reader("a")
-            seam.start_reader("b")
-        seam.start_reader("b")
+    with seam.starts_once("a", read=_reader):
+        with seam.starts_once("b", read=_other):
+            assert seam.start_reader("a") is _reader
+            assert seam.start_reader("b") is _other
+        assert seam.start_reader("b") is _other
     assert starts == []
+
+
+def test_a_started_workspace_with_no_reader_starts_one_time(starts) -> None:
+    with seam.starts_once("a"):
+        first = seam.start_reader("a")
+        assert seam.start_reader("a") is first
+    assert starts == [("a", None)]
 
 
 def test_a_refusal_is_not_remembered(starts) -> None:
@@ -70,23 +85,27 @@ def test_a_refusal_is_not_remembered(starts) -> None:
 
 
 def test_a_block_that_ends_with_an_error_is_closed(starts) -> None:
-    with pytest.raises(RuntimeError), seam.starts_once("a"):
+    with pytest.raises(RuntimeError), seam.starts_once("a", read=_reader):
         raise RuntimeError("the search failed")
     seam.start_reader("a")
     assert starts == [("a", None)]
 
 
 def test_another_thread_starts_for_itself(starts) -> None:
-    with seam.starts_once("a"):
+    with seam.starts_once("a", read=_reader):
         worker = threading.Thread(target=seam.start_reader, args=("a",))
         worker.start()
         worker.join()
     assert starts == [("a", None)]
 
 
-def test_a_block_keeps_no_store(tmp_path, monkeypatch) -> None:
-    class Store:
-        pass
+def test_a_block_keeps_the_store_of_its_reader_until_it_ends(tmp_path, monkeypatch) -> None:
+    """The readers in one block share one store (one key), and no store outlives the block."""
+    from mind_mem.block_store_encrypted import EncryptedBlockStore
+
+    class Store(EncryptedBlockStore):
+        def __init__(self) -> None:  # no key: only the life of the object is counted
+            pass
 
     made: list[weakref.ref[Store]] = []
 
@@ -99,7 +118,12 @@ def test_a_block_keeps_no_store(tmp_path, monkeypatch) -> None:
     with seam.starts_once():
         seam.start_reader("a")
         gc.collect()
-        assert [ref() for ref in made] == [None]
+        assert [ref() is not None for ref in made] == [True]
+    gc.collect()
+    assert [ref() for ref in made] == [None]
+    seam.start_reader("a")
+    gc.collect()
+    assert [ref() for ref in made] == [None, None]  # outside a block the reader holds its store only while it is used
 
 
 def test_a_store_that_stops_opening_refuses_the_next_search(tmp_path, monkeypatch) -> None:

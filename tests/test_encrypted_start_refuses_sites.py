@@ -29,7 +29,6 @@ from mind_mem.block_store import BlockStoreError, MarkdownBlockStore
 #: Sites whose good-passphrase result on a sealed corpus is not yet the plain twin's: each reads a sealed
 #: file as text elsewhere in its function (a reader outside the store), which the sealed-workspace row owns.
 NOT_YET_EQUAL = {
-    "entity_prefetch.py:268": "the entity files are read with parse_file",
     "review_preview.py:349": "the diff reads the sealed bytes as text",
 }
 

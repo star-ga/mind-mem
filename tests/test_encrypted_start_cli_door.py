@@ -54,13 +54,13 @@ def test_store_root_is_the_folder_itself_or_the_workspace_above_it_or_none(tmp_p
 
 
 def test_start_root_gives_no_reader_without_a_start(tmp_path, monkeypatch) -> None:
-    from mind_mem.block_parser import parse_file
+    from mind_mem.block_store_encrypted import EncryptedBlockStore
 
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     ws = _workspace(tmp_path)
     (tmp_path / "away").mkdir()
     assert seam.start_root(str(tmp_path / "away")) is None
-    assert seam.start_root(ws) is parse_file
+    assert seam.start_root(ws).__func__ is EncryptedBlockStore._parse_maybe_encrypted
     assert seam.start_root(os.path.join(ws, "decisions")) is None  # the workspace above starts, but its reader is not for this walk
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short1")
     with pytest.raises(StoreRefused):
@@ -95,12 +95,12 @@ def test_the_door_lets_any_other_error_through(tmp_path, monkeypatch) -> None:
 
 
 def test_the_door_gives_the_reader_of_its_first_root_only_when_that_root_is_a_workspace(tmp_path, monkeypatch) -> None:
-    from mind_mem.block_parser import parse_file
+    from mind_mem.block_store_encrypted import EncryptedBlockStore
 
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     ws = _workspace(tmp_path)
     with seam.cli_door(ws) as read:
-        assert read is parse_file
+        assert read.__func__ is EncryptedBlockStore._parse_maybe_encrypted
     with seam.cli_door(os.path.join(ws, "decisions")) as read:
         assert read is None
     with seam.cli_door(None) as read:

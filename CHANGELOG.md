@@ -6,6 +6,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A sealed corpus file is now read through the store at every door that reads the
+  local corpus: on the encrypted store it gives its blocks, and on a store that
+  cannot decrypt it the door refuses with `passphrase_missing`. Before, these doors
+  read a sealed file as a file with no block, so on a sealed workspace `scan`,
+  `memory_health`, `index_stats`, `reject_proposal`, `approve_apply` and the
+  proposal search answered as if the file were empty or the proposal missing. A
+  walk whose blocks go to a derived file (the category files, the recall index and
+  the vector index) still takes no block of a sealed file. An export to JSONL that
+  a sealed file fed is now sealed with the key of the workspace, so the text of a
+  sealed block is not written to disk in the clear. On a sealed workspace an apply,
+  a reject and a contradiction check now do their work, so they derive the key a
+  few more times than before (an apply runs two contradiction checks, each with a
+  recall); their lookups share the store of the call.
+
 - A search no longer shows the text of a block that was erased, tombstoned or
   quarantined after the index was built. The rows of an index are copies, and
   `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
@@ -320,7 +334,7 @@ All notable changes to MIND-Mem are documented in this file.
   `passphrase_missing`; before, it returned the plain `MarkdownBlockStore`.
 - With encryption selected, a call derives the key one time or more (600,000
   rounds of PBKDF2-HMAC-SHA256 each). On the test workspace of the suite
-  (`tests/_f6_sites.py`) the measured ceilings are 5 for an MCP `recall`, 5
+  (`tests/_f6_sites.py`) the measured ceilings are 5 for an MCP `recall`, 8
   for one governed apply (`approve_apply`), 3 for one index build
   (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`; a workspace
   with other folders or namespaces can count another number. With no

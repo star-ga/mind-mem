@@ -29,7 +29,8 @@ from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter
 from .enums import IngestTier
 from .observability import get_logger, metrics
 from .preimage import id_set_digest as _id_digest
-from .storage.corpus_files import cli_door, start_reader
+from .sealed_text import sealed_by, write_text
+from .storage.corpus_files import cli_door, pass_refusal, start_reader
 from .write_ahead_log import WAL  # noqa: F401  (moved; the WAL lives in write_ahead_log)
 
 _log = get_logger("backup_restore")
@@ -163,8 +164,6 @@ def export_jsonl(workspace: str, output: str) -> int:
     """
     read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     ws = os.path.abspath(workspace)
-    count = 0
-
     corpus_files = {
         "decisions": "decisions/DECISIONS.md",
         "tasks": "tasks/TASKS.md",
@@ -176,21 +175,20 @@ def export_jsonl(workspace: str, output: str) -> int:
         "drift": "intelligence/DRIFT.md",
         "signals": "intelligence/SIGNALS.md",
     }
-
-    with open(output, "w", encoding="utf-8") as out:
-        for label, rel_path in corpus_files.items():
-            path = os.path.join(ws, rel_path)
-            if not os.path.isfile(path):
-                continue
-            try:
-                blocks = read(path)
-            except (OSError, UnicodeDecodeError, ValueError):
-                continue
-            for block in blocks:
-                block["_source"] = label
-                block["_file"] = rel_path
-                out.write(json.dumps(block, default=str) + "\n")
-                count += 1
+    lines: list[str] = []
+    key = None  # the key of a sealed source: the export is then sealed with it (see sealed_text.write_text)
+    for label, rel_path in corpus_files.items():
+        path = os.path.join(ws, rel_path)
+        if not os.path.isfile(path):
+            continue
+        try:
+            blocks, key = read(path), key or sealed_by(read, path)
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            pass_refusal(exc)
+            continue
+        lines += [json.dumps({**block, "_source": label, "_file": rel_path}, default=str) + "\n" for block in blocks]
+    write_text(output, "".join(lines), key)
+    count = len(lines)
 
     _log.info("export_complete", blocks=count, output=output)
     metrics.inc("blocks_exported", count)

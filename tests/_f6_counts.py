@@ -6,11 +6,13 @@ fails the run of tests/test_encrypted_start_good_run.py; a row only goes down.
 A CLI entry counts the derivations of its own process. A row went up only where the order rule made a row start
 its own root (the index build and the validator: the door start is not the starter of a row), and where a recall
 reads sealed files: its scan leg decrypts them through a store of its own, and its re-admission reads them once more,
-in one pass, through one more (each decrypting store starts for itself).
+in one pass, through one more (each decrypting store starts for itself). The approve, reject and contradiction doors
+went up when the seam's reader began to read sealed proposal files: on a sealed workspace they now find the proposal and
+do their work (an apply runs two contradiction checks, each with a recall), where before they answered "not found".
 """
 
 COUNTS: dict[str, int] = {
-    "grpc:governance approve": 5,
+    "grpc:governance approve": 15,
     "grpc:governance propose": 1,
     "grpc:governance rollback": 2,
     "grpc:governance scan": 2,
@@ -39,8 +41,8 @@ COUNTS: dict[str, int] = {
     "mcp:agent_inject": 5,
     "mcp:anchor_history": 1,
     "mcp:anchor_root": 1,
-    "mcp:approve_apply": 5,
-    "mcp:approve_apply#1": 5,
+    "mcp:approve_apply": 8,
+    "mcp:approve_apply#1": 15,
     "mcp:approve_edge": 1,
     "mcp:approve_entity_merge": 1,
     "mcp:arch_baseline": 1,
@@ -125,7 +127,7 @@ COUNTS: dict[str, int] = {
     "mcp:reindex": 4,
     "mcp:reindex_dirty": 4,
     "mcp:reject_edge": 1,
-    "mcp:reject_proposal": 2,
+    "mcp:reject_proposal": 3,
     "mcp:report_outcome": 1,
     "mcp:resume_brief": 3,
     "mcp:retrieval_diagnostics": 2,
@@ -151,7 +153,7 @@ COUNTS: dict[str, int] = {
     "module:mind_mem._recall_core": 5,
     "module:mind_mem.accountability_dashboard": 2,
     "module:mind_mem.accountability_views": 2,
-    "module:mind_mem.apply_engine": 3,
+    "module:mind_mem.apply_engine": 5,
     "module:mind_mem.bench.repo_task_cli": 0,
     "module:mind_mem.bootstrap_corpus": 1,
     "module:mind_mem.capture": 1,
@@ -160,7 +162,7 @@ COUNTS: dict[str, int] = {
     "module:mind_mem.check_version": 0,
     "module:mind_mem.compaction": 3,
     "module:mind_mem.conflict_resolver": 2,
-    "module:mind_mem.contradiction_detector": 2,
+    "module:mind_mem.contradiction_detector": 3,
     "module:mind_mem.cron_runner": 1,
     "module:mind_mem.dream_cycle": 5,
     "module:mind_mem.entity_ingest": 2,
@@ -191,7 +193,7 @@ COUNTS: dict[str, int] = {
     "rest:GET /v1/scan": 2,
     "rest:POST /v1/admin/api_keys": 0,
     "rest:POST /v1/admin/api_keys/{key_id}/rotate": 0,
-    "rest:POST /v1/approve_apply": 5,
+    "rest:POST /v1/approve_apply": 8,
     "rest:POST /v1/auth/oidc/callback": 0,
     "rest:POST /v1/propose_update": 1,
     "rest:POST /v1/propose_update#1": 3,

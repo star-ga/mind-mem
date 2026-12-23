@@ -22,8 +22,9 @@ import subprocess
 import sys
 from typing import Any
 
+from _f6_child import CHILD
 from _f6_entries import GRPC_CALLS, HTTP_ARG, RESOURCE_ARG, REST_BODY, mcp_resources, mcp_tools
-from _f6_order import src_name
+from _f6_order import handed, src_name
 from _f6_sites import watched
 from test_encrypted_start_refuses_doors import ADMIN, CAUSES, CODES, GOOD, SHORT, TARGET, _as_admin
 
@@ -38,7 +39,8 @@ _SEAM_FILES = ("storage/corpus_files.py", "storage/__init__.py")
 #: ``block_create.py`` is one: it reads only the path that its caller gives, with the reader that its caller gives.
 #: ``file_share.py`` is one: it opens the path of its caller and waits for a replace of it.
 #: ``sealed_index.py`` is one: it sniffs the header of the path of its caller, or reads it with its caller's reader.
-PASS_FILES = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py")
+#: ``sealed_text.py`` is one: it reads the path of its caller with the key of that path's store.
+PASS_FILES = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py", "sealed_text.py")
 _PIN: dict[str, Any] = {"watch": set(), "index": "", "opens": [], "built": [], "readers": [], "kdf": 0, "stores": [], "events": []}
 
 
@@ -47,7 +49,7 @@ def _first_src_frame(skip: int = 2, past: tuple[str, ...] = ()) -> str:
     frame = sys._getframe(skip)
     while frame is not None:
         name = src_name(os.path.realpath(frame.f_code.co_filename), SRC)
-        if name and name not in past:
+        if name and name not in past and not (past and handed(name, frame, SRC)):
             return f"{name}:{frame.f_code.co_name}"
         frame = frame.f_back
     return "<outside src>"
@@ -73,6 +75,7 @@ def _install_wrappers() -> None:
 
     import mind_mem.encryption as encryption
     import mind_mem.storage as storage
+    import mind_mem.storage.corpus_files as corpus_files
     from mind_mem.block_store import MarkdownBlockStore
     from mind_mem.block_store_encrypted import EncryptedBlockStore
 
@@ -111,6 +114,14 @@ def _install_wrappers() -> None:
         return real_local(workspace, backend, root=root)
 
     storage._local_store = local_store
+    real_shared = corpus_files._shared
+
+    def shared(workspace, root, read):  # a start that the open starts_once block shares: the store started earlier
+        if _PIN["watch"]:
+            _PIN["events"].append(("shared", os.path.realpath(root or workspace), _first_src_frame(past=_SEAM_FILES)))
+        return real_shared(workspace, root, read)
+
+    corpus_files._shared = shared
 
     init._f6_pin = True  # type: ignore[attr-defined]
     MarkdownBlockStore.__init__ = init  # type: ignore[method-assign]
@@ -239,69 +250,6 @@ def call_grpc(entry: str, ws: str, staged: str) -> str:
             return f"EXC {type(exc).__name__}: {exc}"
 
 
-_CHILD = (
-    "import importlib, json, os, runpy, sys\n"
-    + inspect.getsource(src_name)
-    + """
-src = os.environ.pop("F6_SRC")
-watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
-index = os.environ.pop("F6_INDEX")
-out = os.environ.pop("F6_OUT")
-rec = {"opens": [], "built": [], "readers": [], "kdf": 0, "events": []}
-PASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py")
-def frame(past=()):
-    f = sys._getframe(2)
-    while f is not None:
-        name = src_name(os.path.realpath(f.f_code.co_filename), src)
-        if name and name not in past:
-            return name + ":" + f.f_code.co_name
-        f = f.f_back
-    return "<outside src>"
-def hook(event, args):
-    if event == "open" and isinstance(args[0], (str, bytes)):
-        p = os.path.realpath(os.fsdecode(args[0]))
-        if p in watch:
-            rec["opens"].append([p, frame(PASS)])
-            rec["events"].append(["open", p, frame(PASS)])
-        elif p == index:
-            rec["opens"].append([p, "<index>"])
-sys.addaudithook(hook)
-import atexit
-atexit.register(lambda: open(out, "w", encoding="utf-8").write(json.dumps(rec)))
-from mind_mem.block_store import MarkdownBlockStore
-_init = MarkdownBlockStore.__init__
-def init(self, *a, **kw):
-    rec["built"].append(frame())
-    _init(self, *a, **kw)
-MarkdownBlockStore.__init__ = init
-import mind_mem.storage as storage
-_store = storage.corpus_store
-def corpus_store(*a, **kw):
-    rec["readers"].append(frame(("storage/corpus_files.py", "storage/__init__.py")))
-    return _store(*a, **kw)
-storage.corpus_store = corpus_store
-_local = storage._local_store
-def local_store(workspace, backend, *, root=None):
-    rec["events"].append(["start", os.path.realpath(root or workspace), frame(("storage/corpus_files.py", "storage/__init__.py"))])
-    return _local(workspace, backend, root=root)
-storage._local_store = local_store
-import mind_mem.encryption as encryption
-_kdf = encryption._pbkdf2
-def kdf(*a, **kw):
-    rec["kdf"] += 1
-    return _kdf(*a, **kw)
-encryption._pbkdf2 = kdf
-kind, target = sys.argv[1], sys.argv[2]
-sys.argv = [target, *sys.argv[3:]]
-if kind == "module":
-    runpy.run_module(target, run_name="__main__", alter_sys=True)
-else:
-    module, func = target.split(":")
-    sys.exit(getattr(importlib.import_module(module), func)())
-"""
-)
-
-
 def call_child(
     kind: str,
     target: str,
@@ -322,7 +270,7 @@ def call_child(
         os.environ, **(env or {}), F6_SRC=SRC, F6_WATCH=str(watch_file), F6_OUT=str(out_file), F6_INDEX=os.path.realpath(_db_path(ws))
     )
     proc = subprocess.run(  # noqa: S603 — this interpreter, a fixed script, a registered entry
-        [sys.executable, "-c", _CHILD, kind, target, *argv],
+        [sys.executable, "-c", CHILD, kind, target, *argv],
         cwd=cwd or ws,
         env=env,
         capture_output=True,

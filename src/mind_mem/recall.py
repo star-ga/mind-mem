@@ -577,9 +577,9 @@ def recall(
         _carry_degraded(raw_leg, served_leg)
         return served_leg
     from .storage import corpus_store
-    from .storage.corpus_files import starts_once
+    from .storage.corpus_files import block_reader, reader_of, starts_once
 
-    corpus_store(workspace)  # the serving door: a failed encrypted start refuses before the engine opens a corpus file
+    read = block_reader(workspace) or reader_of(corpus_store(workspace))  # a failed start refuses first; a block's reader is kept
     # SNAPSHOT BEFORE THE ENGINE RUNS. Captured after _engine_recall, a policy change between ranking and
     # capture was recorded as if it had governed the retrieval (hash 4b586a38… ranked, 734aaf80… recorded).
     _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
@@ -597,7 +597,7 @@ def recall(
         index_anchor=_snap_anchor,
         scoring_instant=kwargs.get("scoring_instant"),
     )
-    with bind_request_context(_request_context), serving_scope(), starts_once(workspace):
+    with bind_request_context(_request_context), serving_scope(), starts_once(workspace, read=read):
         raw = _engine_recall(workspace, query, *args, **kwargs)
         served = ServedResults(raw)
         # ``derive_legs`` reads the ``.degraded`` marker off the results object;

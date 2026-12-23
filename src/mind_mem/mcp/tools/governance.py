@@ -31,7 +31,7 @@ from mind_mem.event_fanout import (
     emit_event,
 )
 from mind_mem.storage import iter_active_blocks
-from mind_mem.storage.corpus_files import start_reader
+from mind_mem.storage.corpus_files import start_reader, starts_once
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
 from mind_mem.v4.feature_flags import FeatureDisabledError as _V4FeatureDisabledError
 from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
@@ -46,13 +46,10 @@ from ._helpers import traced as _traced
 _log = get_logger("mcp_server")
 
 # Backends whose blocks of record live on the local Markdown corpus (decisions/DECISIONS.md, intelligence/CONTRADICTIONS.md, …). For these
-# ``scan`` keeps the exact legacy file-based behaviour so the default,
-# zero-config SQLite path stays byte-for-byte unchanged. Every other
-# backend (e.g. ``postgres``) keeps its blocks in the store, so ``scan``
-# must enumerate via :func:`mind_mem.storage.iter_active_blocks` instead
-# of ``parse_file`` over on-disk Markdown that is the empty init template
-# on those backends (audit bugs #3 / #10). Kept in sync with
-# ``mind_mem.storage._MARKDOWN_BACKENDS``.
+# ``scan`` keeps the exact legacy file-based behaviour so the default, zero-config SQLite path stays byte-for-byte unchanged.
+# Every other backend (e.g. ``postgres``) keeps its blocks in the store, so ``scan`` must enumerate via
+# :func:`mind_mem.storage.iter_active_blocks` instead of ``parse_file`` over on-disk Markdown that is the empty init
+# template on those backends (audit bugs #3 / #10). Kept in sync with ``mind_mem.storage._MARKDOWN_BACKENDS``.
 _MARKDOWN_BACKENDS: frozenset[str] = frozenset({"markdown", "encrypted"})
 
 
@@ -1250,6 +1247,7 @@ def propose_slot_update(
 
 
 @mcp_tool_observe
+@starts_once()  # the find, the apply and its contradiction check share the store that the first read starts
 def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     """Apply a staged proposal from intelligence/proposed/."""
     ws = _workspace()
@@ -1364,6 +1362,7 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
 
 
 @mcp_tool_observe
+@starts_once()  # the find and the status write share one store: one key
 def reject_proposal(proposal_id: str, reason: str) -> str:
     """Reject a staged proposal with a written reason (>= 8 non-whitespace characters).
 

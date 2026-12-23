@@ -122,12 +122,13 @@ def test_the_cli_door_prints_error_the_cause_and_the_workspace_and_exits_1(tmp_p
     assert err.startswith("ERROR: ") and "cause: passphrase_too_short" in err and ws in err and "short1" not in err
 
 
-def test_start_reader_refuses_before_any_read_and_gives_the_plain_parser(tmp_path, monkeypatch) -> None:
-    from mind_mem.block_parser import parse_file
+def test_start_reader_refuses_before_any_read_and_gives_the_reader_of_the_store(tmp_path, monkeypatch) -> None:
+    from mind_mem.block_store_encrypted import EncryptedBlockStore
 
     ws = _workspace(tmp_path)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
-    assert seam.start_reader(ws) is parse_file
+    read = seam.start_reader(ws)
+    assert isinstance(read.__self__, EncryptedBlockStore) and read.__func__ is EncryptedBlockStore._parse_maybe_encrypted
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short1")
     with pytest.raises(BlockStoreError) as raised:
         seam.start_reader(ws)

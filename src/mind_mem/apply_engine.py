@@ -61,7 +61,7 @@ from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
 from .sealed_text import blocks_reader, text_of
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import start_reader, starts_once
 from .undo_journal import begin_op, end_op, note_proposal
 
 _log = get_logger("apply_engine")
@@ -383,9 +383,8 @@ def check_preconditions(ws):
     # `bash` resolves to C:\Windows\System32\bash.exe -- the WSL launcher --
     # which has no distribution installed, so it printed (in UTF-16LE)
     # "Windows Subsystem for Linux has no installed distributions." and exited 1.
-    # validate.sh never ran, there was no TOTAL line, and every governed apply
-    # was refused. The shim is only a backward-compat forwarder to
-    # `python -m mind_mem.validate_py`; going through a shell to reach our own
+    # validate.sh never ran, there was no TOTAL line, and every governed apply was refused. The shim is only a
+    # backward-compat forwarder to `python -m mind_mem.validate_py`; going through a shell to reach our own
     # module bought nothing and cost a whole class of platform fragility.
     # intel_scan below runs the same way (module_spawn.module_command) -- this now matches.
     try:
@@ -1787,6 +1786,7 @@ def _get_workspace_lock_path(ws):
     return os.path.join(ws, ".mind-mem-apply")
 
 
+@starts_once()  # one apply opens the store one time: its reads of sealed files share one key
 def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None):
     """Main apply pipeline. Returns (success, message).
 

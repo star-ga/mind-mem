@@ -100,6 +100,7 @@ READER_ROWS: dict[str, str] = {
     "mcp/resources.py:get_health": "S",
     "mcp/tools/governance.py:_recent_statements": "S",
     "mcp/tools/governance.py:scan": "S",
+    "derivation_corpora.py:_files": "D",
     "mcp/tools/memory_ops.py:_read_direct_source": "D",
     "mcp/tools/memory_ops.py:index_stats": "S",
     "mcp/tools/memory_ops.py:memory_health": "S",
@@ -184,11 +185,6 @@ NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
         "python -m mind_mem.intel_scan with governance_mode propose in memory/intel-state.json and a contradiction" + _G,
     ),
     "lint.py:lint": (("lint.py:find_finding", "lint_autofix.py:lint_autofix", "mm_cli.py:_cmd_lint"), "mm lint with v4.lint.enabled" + _G),
-    "mcp/tools/memory_ops.py:_read_direct_source": (
-        ("mcp/tools/memory_ops.py:_resolve_block_for_read", "mcp/tools/memory_ops.py:_resolve_block_in_namespace"),
-        "both callers pass the reader that _direct_reader started for the walk (reached by get_block); the row starts"
-        " its own reader only with no reader argument, which no caller passes (AST test in the guard test file)",
-    ),
     "mcp/tools/memory_ops.py:index_stats": ((), "the MCP tool index_stats; " + _VIEW + _G),
     "mcp/tools/memory_ops.py:memory_health": ((), "the MCP tool memory_health; " + _VIEW + _G),
     "mrs.py:collect_corpus_counts": (("mrs.py:workspace_mrs_report",), "memory_health with mrs.enabled; " + _VIEW + _G),
@@ -218,6 +214,7 @@ RAW_OPEN_ROWS: dict[str, str] = {
     "apply_writes.py:note_file_write": "the write receipt of a store: it hashes the bytes the store just wrote",
     "block_lookup.py:get_by_id_in_file": "the block lookup of MarkdownBlockStore.get_by_id (a store)",
     "capture.py:plan": _R,
+    "proposal_sink.py:write_proposal_status": "the status rewrite of a staged proposal (a plain file; a sealed one goes to sealed_text)",
     "mcp/tools/governance.py:_recent_statements": _R,
     "sqlite_index.py:_file_hash": "the change hash of a corpus file for the incremental index, after the build's start",
     "dream_cycle.py:_collect_defined_ids": _R,

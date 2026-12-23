@@ -55,11 +55,14 @@ FACTORIES: dict[str, Callable[[str], Any]] = {
     "corpus_files.corpus_files": seam.corpus_files,
     "corpus_files.corpus_blocks": lambda ws: seam.corpus_blocks(ws, skip=lambda exc: None),
     "corpus_files.scan_reader": seam.scan_reader,
+    "corpus_files.unsealed_reader": seam.unsealed_reader,
     "corpus_files.cli_door": _door,
 }
 #: Each other public name of the three modules, with the reason it builds no store.
 NOT_FACTORIES: dict[str, str] = {
     "corpus_files.Reader": "a type",
+    "corpus_files.block_reader": "the reader that the open starts_once block keeps; starts none",
+    "corpus_files.held_store": "the store behind that kept reader; starts none",
     "corpus_files.encryption_selected": "the predicate",
     "corpus_files.is_refusal": "a predicate on an exception",
     "corpus_files.is_workspace": "a predicate on a folder",

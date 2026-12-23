@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-__all__ = ["append_text", "blocks_reader", "open_sealed", "rewrite_text", "sealed_key", "text_of"]
+__all__ = ["append_text", "blocks_reader", "open_sealed", "rewrite_text", "sealed_key", "sealed_by", "text_of", "write_text"]
 
 
 def sealed_key(path: str) -> Any:
@@ -50,6 +50,20 @@ def sealed_key(path: str) -> Any:
             workspace=root,
         )
     return store._em
+
+
+def sealed_by(read: Any, path: str) -> Any:
+    """The key of the store that *read* came from when *path* is sealed, else ``None``: no second store starts.
+
+    *read* is the reader of a started store (see :func:`mind_mem.storage.corpus_files.reader_of`) that has just read
+    *path*: on a sealed file only the encrypted store's reader gives blocks, so its key is there.
+    """
+    from .encryption import _MAGIC, has_magic
+
+    with open(path, "rb") as handle:
+        if not has_magic(handle.read(len(_MAGIC))):
+            return None
+    return getattr(getattr(read, "__self__", None), "_em", None)
 
 
 def open_sealed(path: str, key: Any, *, universal: bool = False) -> str:
@@ -136,3 +150,12 @@ def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
         rewrite_text(path, old + text, seal_with)
         return
     rewrite_text(path, open_sealed(path, key) + text, key)
+
+
+def write_text(path: str, text: str, key: Any = None) -> None:
+    """Write *text* to *path*: plain as before with no *key*; sealed with *key* (the key of a sealed source) otherwise."""
+    if key is not None:
+        rewrite_text(path, text, key)
+        return
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
