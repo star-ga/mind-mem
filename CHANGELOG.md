@@ -325,7 +325,9 @@ All notable changes to MIND-Mem are documented in this file.
   `encrypted` backend with no passphrase refuses with the cause
   `passphrase_missing`; before, it returned the plain `MarkdownBlockStore`.
 - Known limit of this release: with encryption selected, one call can derive the
-  key (600,000 rounds of PBKDF2-HMAC-SHA256) more than one time. On the test
+  key (600,000 rounds of PBKDF2-HMAC-SHA256) more than one time. One search asks
+  one time if the store can open (`tests/test_starts_once.py`), and a start that
+  fails is never remembered; a step that decrypts starts for itself. On the test
   workspaces of the suite, on calls that did their work, we measured up to
   11 derivations for an MCP `recall` (8 for a question that it does not split
   into parts), 9 for a `propose_update`, 15 for one with `supersedes`, 21 for
@@ -684,11 +686,6 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
-- With encryption selected, one search asks one time if the store of the workspace can
-  open. Each step of a recall started the store again only to learn that, and each
-  start derives the key. A start that fails is not remembered, so a store that cannot
-  open still refuses, and no store and no key is kept between the steps
-  (`tests/test_starts_once.py`).
 - Search with a qdrant vector store now embeds your question with the same
   embedding provider that indexed your blocks. Before, the question was
   embedded with the local default model even when the index was built with
