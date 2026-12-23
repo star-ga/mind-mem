@@ -37,9 +37,8 @@ from datetime import datetime
 from .block_create import verify_text_block
 from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
-from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .sealed_text import append_text, no_rotation, text_of
+from .sealed_text import append_text, text_of, write_lock
 from .storage.corpus_files import cli_door, start_reader
 from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
@@ -380,7 +379,7 @@ def write_summary(
     from .governance_gate import get_gate
 
     os.makedirs(summary_dir, exist_ok=True)  # here, not above: a dry run creates no folder
-    with no_rotation(summary_file), FileLock(summary_file):
+    with write_lock(summary_file):
         if t_hash in (day_text := _read_text(summary_file)):
             _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
             return None

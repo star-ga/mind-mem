@@ -9,6 +9,11 @@ the key of its workspace's store, changed in memory and written back whole,
 sealed, through a temp file and a replace in its folder. A plain file is read
 and appended exactly as before. A sealed file with no usable key refuses with
 the cause, and the file is left as it is.
+
+The order of the locks is the one of :mod:`mind_mem.key_check`: the rotation
+lock of the workspace first, then the file's lock (:func:`write_lock`). A
+sealed write that runs without the rotation lock refuses, and so does a key
+that is not the workspace's key now; nothing is written.
 """
 
 from __future__ import annotations
@@ -23,7 +28,6 @@ from . import key_check
 __all__ = [
     "append_text",
     "blocks_reader",
-    "no_rotation",
     "open_sealed",
     "rewrite_text",
     "seal_of",
@@ -34,8 +38,32 @@ __all__ = [
     "text_by",
     "text_of",
     "write_fd",
+    "write_lock",
     "write_text",
 ]
+
+
+@contextlib.contextmanager
+def write_lock(path: str, **lock: Any) -> Iterator[None]:
+    """The rotation lock of the workspace of *path* when it has keys, then ``FileLock(path, **lock)``: the one order.
+
+    A writer of a file that may be sealed takes this in place of the file's own lock, so a rotation never waits on
+    the writer while the writer waits on the rotation. A folder with no keys of its own (the sandbox of a preview)
+    holds a sealed file under the keys of the store that is open for it: then the lock is the one of that store.
+    """
+    from .mind_filelock import FileLock
+    from .storage.corpus_files import store_root
+
+    where = os.path.dirname(os.path.abspath(path))
+    keys = os.path.join(store_root(where) or where, ".mind-mem-keys")
+    refusal = "a passphrase rotation of this workspace is still running: try again later; nothing was written"
+    rotation: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
+    if os.path.isdir(keys):
+        rotation = key_check.rotation_lock(keys, refusal)
+    elif (key := sealed_key(path)) is not None:
+        rotation = key_check.sealing(key)
+    with rotation, FileLock(path, **lock):
+        yield
 
 
 def sealed_key(path: str) -> Any:
@@ -200,29 +228,10 @@ def text_and_key(path: str) -> tuple[str, Any]:
     return text.replace("\r\n", "\n").replace("\r", "\n"), key
 
 
-@contextlib.contextmanager
-def no_rotation(*paths: str) -> Iterator[Any]:
-    """Keep a rotation of the key out while the caller changes *paths*, and give the key of the first sealed one (or ``None``).
-
-    Taken BEFORE the first file lock: the order is the rotation lock, then the file locks. With no sealed file among
-    *paths* nothing is locked.
-
-    Raises:
-        WorkspaceKeyError: the key does not seal in this workspace now. Nothing was written.
-    """
-    key = next((key for path in paths if (key := sealed_key(path)) is not None), None)
-    if key is None:
-        yield None
-        return
-    with key_check.sealing(key):
-        key_check.refuse(key)
-        yield key
-
-
 def write_fd(fd: int, text: str, key: Any = None) -> None:
     """Write *text* to the open file *fd* and close it: in text mode, or sealed with *key*. An empty text stays plain.
 
-    The caller of a sealed write is inside :func:`no_rotation`: asking for the rotation lock here, under the file lock
+    The caller of a sealed write is inside :func:`write_lock`: asking for the rotation lock here, under the file lock
     of the caller, is the wrong order, so a write outside it raises and the file stays as it is.
     """
     if key is None or not text:
@@ -230,8 +239,7 @@ def write_fd(fd: int, text: str, key: Any = None) -> None:
             handle.write(text)
         return
     with os.fdopen(fd, "wb") as sealed:
-        if not key_check.held(key):
-            raise key_check.WorkspaceKeyError("the file was sealed while it was changed: try again; nothing was written")
+        _may_seal(key)
         sealed.write(_checked_seal(text, key))
 
 
@@ -251,12 +259,24 @@ def blocks_reader(read: Any) -> Any:
 
 
 def rewrite_text(path: str, text: str, key: Any) -> None:
-    """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it."""
+    """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it.
+
+    The caller holds the rotation lock (:func:`write_lock`); *key* must be the workspace's key now. Either refusal
+    is raised before the first byte is written.
+    """
     from .encryption import _replace_corpus_file
 
+    _may_seal(key)
     _replace_corpus_file(path, _checked_seal(text, key))
     if open_sealed(path, key) != text:
         raise ValueError(f"the sealed write of {os.path.basename(path)!r} did not read back as written")
+
+
+def _may_seal(key: Any) -> None:
+    """Refuse a sealed write outside the rotation lock, and one with a key that is not the workspace's key now."""
+    if not key_check.holds(key):
+        raise key_check.WorkspaceKeyError("a sealed write must hold the rotation lock before the file's lock; nothing was written")
+    key_check.refuse(key)
 
 
 def _checked_seal(text: str, key: Any) -> bytes:
@@ -273,26 +293,32 @@ def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
     *seal_with* is the key of the source when *text* came from a sealed file: the target is then sealed too, a missing
     or plain one in the same write (its old text and *text*), so sealed text never lands plain on disk.
     """
-    key = sealed_key(path)
-    if key is None and seal_with is None:
+    key = seal_with if seal_with is not None else sealed_key(path)
+    if key is None:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(text)
         return
-    if key is None:
-        try:
-            with open(path, encoding="utf-8", newline="") as handle:
-                old = handle.read()
-        except FileNotFoundError:
-            old = ""
-        rewrite_text(path, old + text, seal_with)
-        return
-    rewrite_text(path, open_sealed(path, key) + text, key)
+    try:
+        old = open_sealed(path, key) if _is_sealed(path) else _plain_as_it_is(path)
+    except FileNotFoundError:
+        old = ""
+    rewrite_text(path, old + text, key)
+
+
+def _plain_as_it_is(path: str) -> str:
+    """The text of the plain file *path* with its line ends as they are."""
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read()
 
 
 def write_text(path: str, text: str, key: Any = None) -> None:
-    """Write *text* to *path*: plain as before with no *key*; sealed with *key* (the key of a sealed source) otherwise."""
+    """Write *text* to *path*: plain as before with no *key*; sealed with *key* (the key of a sealed source) otherwise.
+
+    For a derived file that nobody else writes: it takes the rotation lock itself, so the caller holds no file lock.
+    """
     if key is not None:
-        rewrite_text(path, text, key)
+        with key_check.sealing(key):
+            rewrite_text(path, text, key)
         return
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)

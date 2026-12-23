@@ -162,21 +162,26 @@ def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
 
     On an encrypted workspace each sealed file is unsealed after its lock is held, and sealed again at exit.
     """
+    from . import key_check
     from .apply_restore_record import held_paths
-    from .mind_filelock import FileLock, LockTimeout
-    from .rollback_window import _write_gate, unsealed
+    from .mind_filelock import LockTimeout
+    from .rollback_window import _encryption_of, _write_gate, unsealed
+    from .sealed_text import write_lock
 
     paths = sorted({where for where, _bid in journal.records if where} | set(journal.created_files))
+    em = _encryption_of(ws)
     with ExitStack() as held:
         try:
             for path in paths:
-                if os.path.isdir(os.path.dirname(path)):
-                    held.enter_context(FileLock(path, timeout=UNDO_LOCK_WAIT))
+                if os.path.isdir(os.path.dirname(path)):  # the rotation lock with the first one, then the file locks
+                    held.enter_context(write_lock(path, timeout=UNDO_LOCK_WAIT))
             if target is not None and any(where == "" for where, _bid in journal.records):
                 held.enter_context(_write_gate(target, UNDO_LOCK_WAIT))
         except (LockTimeout, OSError) as exc:
             held.close()
             raise UndoWindowBusy(f"the undo could not take its locks ({public_cause(exc)}); nothing was written") from exc
+        if em is not None and key_check.holds(em):
+            key_check.refuse(em)  # before a file is unsealed
         held.enter_context(held_paths(paths))
         held.enter_context(unsealed(ws, paths))
         yield

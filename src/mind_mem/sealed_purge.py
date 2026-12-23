@@ -27,10 +27,10 @@ import os
 import sqlite3
 from typing import Any
 
-from . import key_check, sealed_index
+from . import key_check, sealed_index, sealed_vec_rows
 from .block_parser import _parse_content
 from .corpus_registry import CORPUS_DIRS
-from .file_share import read_text
+from .file_share import open_bytes, read_text
 from .observability import get_logger
 from .sealed_graph_rows import move_graph_rows
 from .storage.corpus_files import sealed_refusing_reader
@@ -82,11 +82,13 @@ def _remove_vectors(workspace: str, rel: str, ids: list[str]) -> None:
 
     index_path = _vector_dir(workspace)
     index, diagnostic = load_local_index(workspace, index_path)
-    if index is None or diagnostic != "ok":
+    if diagnostic == "missing":
         return
+    if index is None:  # a vector index that cannot be read may still hold the file's text: the seal of the file fails
+        raise RuntimeError(f"the vector index cannot be read ({diagnostic}), so the vectors of {rel!r} cannot be removed")
     keep = [i for i, b in enumerate(index.get("blocks", [])) if b.get("_id") not in ids and b.get("file") != rel]
-    if len(keep) == len(index.get("blocks", [])):
-        return
+    if len(keep) == len(index.get("blocks", [])) and diagnostic == "ok":
+        return  # a list-shaped index is written again in the canonical shape: each legacy record with text goes
     index["blocks"] = [index["blocks"][i] for i in keep]
     index["embeddings"] = [index["embeddings"][i] for i in keep]
     save_local_index(workspace, index_path, index)
@@ -103,10 +105,11 @@ def remove_derived(workspace: str, rel: str, ids: list[str], em: Any) -> None:
     if conn is not None:
         try:
             with conn:
-                sealed_index.purge_file(conn, rel)
+                sealed_index.purge_file(conn, rel, ids, workspace)
         finally:
             conn.close()
     _remove_vectors(workspace, rel, ids)
+    sealed_vec_rows.purge(workspace, rel, ids)
 
 
 def scrub(workspace: str) -> None:
@@ -120,7 +123,36 @@ def scrub(workspace: str) -> None:
             for table in fts:
                 conn.execute(f'INSERT INTO "{table}"("{table}") VALUES (\'optimize\')')  # nosec B608 - names from sqlite_master
         conn.execute("VACUUM")
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        if (conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() or (0,))[0]:  # busy: a reader keeps the old pages
+            raise ScrubIncomplete(
+                "the recall index is open in another process, so the freed bytes of sealed files stay in its log: "
+                "run it again when that process ends"
+            )
+    finally:
+        conn.close()
+
+
+class ScrubIncomplete(RuntimeError):
+    """The index's freed bytes could not all be dropped: a reader holds the old pages. The run is not complete."""
+
+
+def _purge_gone(workspace: str) -> int:
+    """Remove the index rows of each file that is gone (renamed or deleted after the build); return 1 on a failure."""
+    conn = _connect(workspace)
+    if conn is None:
+        return 0
+    try:
+        with conn:
+            gone = sealed_index.purge_gone(conn, workspace)
+        for rel, ids in gone.items():  # the vector copies of a file that is gone go too
+            _remove_vectors(workspace, rel, ids)
+            sealed_vec_rows.purge(workspace, rel, ids)
+        if gone:
+            _log.info("encrypt_workspace_gone_files_purged", files=sorted(gone))
+        return 0
+    except (sqlite3.Error, OSError, RuntimeError) as exc:
+        _log.warning("encrypt_workspace_failed", path="(files that are gone)", error=type(exc).__name__)
+        return 1
     finally:
         conn.close()
 
@@ -141,19 +173,35 @@ def _record_sealed(workspace: str, sealed: list[str]) -> None:
         conn.close()
 
 
-def _corpus_files(workspace: str) -> list[tuple[str, str]]:
-    """``(absolute path, workspace-relative path)`` of each ``.md`` corpus file."""
+def _corpus_files(workspace: str, left_out: list[str] | None = None) -> list[tuple[str, str]]:
+    """``(absolute path, workspace-relative path)`` of each ``.md`` corpus file.
+
+    A link, to a folder or to a file, and a file whose real path is outside the workspace are left out and named in
+    *left_out*: sealing one would seal data that the workspace's rotation does not reach.
+    """
     root = os.path.abspath(workspace)
-    out = []
+    real_root = os.path.realpath(root)
+    out: list[tuple[str, str]] = []
+    skipped = left_out if left_out is not None else []
     for d in CORPUS_DIRS:
         dir_path = os.path.join(root, d)
+        if os.path.islink(dir_path):
+            skipped.append(d)
+            continue
         if not os.path.isdir(dir_path):
             continue
-        for base, _dirs, files in os.walk(dir_path):
+        for base, dirs, files in os.walk(dir_path):
+            skipped.extend(
+                os.path.relpath(os.path.join(base, x), root).replace(os.sep, "/") for x in dirs if os.path.islink(os.path.join(base, x))
+            )
             for fname in sorted(files):
                 if fname.endswith(".md"):
                     path = os.path.join(base, fname)
-                    out.append((path, os.path.relpath(path, root).replace(os.sep, "/")))
+                    rel = os.path.relpath(path, root).replace(os.sep, "/")
+                    if os.path.islink(path) or not os.path.realpath(path).startswith(real_root + os.sep):
+                        skipped.append(rel)
+                        continue
+                    out.append((path, rel))
     return out
 
 
@@ -178,7 +226,38 @@ def last_pass(workspace: str, em: Any) -> tuple[list[str], int]:
     return sealed, failed
 
 
-def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
+def corpus_rel(workspace: str, path: str) -> str | None:
+    """The workspace-relative path of *path* when it is a corpus file that the seal run seals, else ``None``."""
+    real = os.path.realpath(path)
+    return next((rel for p, rel in _corpus_files(workspace) if os.path.realpath(p) == real), None)
+
+
+def seal_one(workspace: str, em: Any, path: str, rel: str, *, finish: bool = True) -> bool:
+    """Seal the corpus file *path* (*rel* in the workspace); return False when it was sealed already.
+
+    The one way a corpus file is sealed: the key of *em* is checked, the derived rows of the file and of its blocks
+    are removed, the file is sealed, and the sealed bytes must open to the text that was read. With *finish*, the
+    sealed files are counted and the index's freed bytes dropped (the seal run does that once, at its end).
+    """
+    from .encryption import has_magic
+
+    with key_check.sealing(em):
+        key_check.refuse(em)
+        with open_bytes(path) as fh:
+            plain = fh.read()
+        if has_magic(plain):
+            return False
+        remove_derived(workspace, rel, block_ids(workspace, rel, sealed_refusing_reader(path)), em)
+        em.encrypt_file(path)
+        if em.decrypt_file(path) != plain:
+            raise ValueError(f"{os.path.basename(path)!r} changed while it was sealed: run the seal again")
+        if finish:
+            _record_sealed(workspace, [r for p, r in _corpus_files(workspace) if sealed_index.is_sealed(p)])
+            scrub(workspace)
+    return True
+
+
+def seal_workspace(workspace: str, em: Any) -> dict[str, Any]:
     """Remove, then seal, each plain corpus file; then the last pass, the record and the scrub.
 
     The run holds the workspace's rotation lock, and the key of *em* is checked
@@ -193,21 +272,31 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, int]:
             skipped = sum(1 for path, _rel in files if sealed_index.is_sealed(path))
             _log.warning("encrypt_workspace_refused", reason=refused)
             return {"encrypted": 0, "skipped": skipped, "failed": len(files) - skipped}
-        for path, rel in _corpus_files(workspace):
+        left_out: list[str] = []
+        for path, rel in _corpus_files(workspace, left_out):
             try:
-                if sealed_index.is_sealed(path):
+                if seal_one(workspace, em, path, rel, finish=False):
+                    encrypted += 1
+                else:
                     skipped += 1
-                    continue
-                remove_derived(workspace, rel, block_ids(workspace, rel, sealed_refusing_reader(path)), em)
-                em.encrypt_file(path)
-                encrypted += 1
             except Exception as exc:
                 _log.warning("encrypt_workspace_failed", path=path, error=type(exc).__name__)
                 failed += 1
         sealed, late = last_pass(workspace, em)
+        late += _purge_gone(workspace)
         _record_sealed(workspace, sealed)
-        scrub(workspace)
-    return {"encrypted": encrypted, "skipped": skipped, "failed": failed + late}
+        incomplete = None
+        try:
+            scrub(workspace)
+        except ScrubIncomplete as exc:
+            incomplete, late = str(exc), late + 1
+    report: dict[str, Any] = {"encrypted": encrypted, "skipped": skipped, "failed": failed + late}
+    if incomplete:
+        report["incomplete"] = incomplete
+    if left_out:  # named, never sealed: a link, or a file outside the workspace
+        _log.warning("encrypt_workspace_left_out", paths=sorted(left_out))
+        report["left_out"] = sorted(left_out)
+    return report
 
 
-__all__ = ["block_ids", "last_pass", "remove_derived", "scrub", "seal_workspace"]
+__all__ = ["ScrubIncomplete", "block_ids", "corpus_rel", "last_pass", "remove_derived", "scrub", "seal_one", "seal_workspace"]

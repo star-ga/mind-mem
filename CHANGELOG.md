@@ -57,6 +57,72 @@ All notable changes to MIND-Mem are documented in this file.
   the file, so a later create in the same process does not decrypt every sealed
   file again. The ids are not written to disk (`tests/test_sealed_ids.py`).
 
+- Every writer of a file that may be sealed takes the locks through one helper: the
+  rotation lock of the workspace first, then the lock of the file. The ops of an
+  apply, the archive of `mind-mem-compact`, the session summaries, `mm wal-resolve`
+  and the undo window use it too. A file that is sealed while such a door changes it
+  now stays sealed and takes the change; the door stopped with "try again" before
+  (`tests/test_rotation_writer_order.py`, `tests/test_sealed_write_doors.py`).
+
+- Sealing a file now removes every derived copy of its text that the seal run
+  reaches, by every way that a file is sealed. The admin tool `encrypt_file`
+  sealed a corpus file and left its text in the recall index, its write-ahead
+  log, the vector index and the knowledge graph; it now does what the seal run
+  does for each file: check the key, remove the derived rows, seal, check that
+  the sealed bytes open to the text, count and scrub. The removal now covers the
+  sqlite-vec store (its vectors, its cached embeddings with the hash of the text,
+  and `vec_meta.json`); the rows of a file that was renamed or deleted after the
+  build; a file with more block ids than one statement may bind; and a vector
+  index in the older list shape, which is written again without the sealed
+  blocks. A vector index that cannot be read makes the seal of each file fail,
+  where it was skipped. The index builder zeroes the bytes of the rows it removes
+  and drops them from its pages and its log, and a scrub that another process
+  blocks now says that the run is not complete and to run it again. A vector
+  build with no block left writes an empty index, and the sqlite-vec builder drops
+  the cached embedding of a block it no longer indexes. A build reads each file's
+  header once. A reader that looks at the start of a corpus file to see whether
+  it is sealed now parses the bytes it looked at, so a file sealed between the
+  look and a second open is no longer read as a file with no block, and a plain
+  file costs one open again. The sealed graph record is opened through the same
+  share rules as the corpus, so an append or a read waits out a replace by the
+  rotation where the platform refuses the open. `prefetch` now refuses a sealed
+  file it cannot open, as recall
+  does, where it answered with no result; and the sentence that names the count
+  of sealed files carries no count for a bound agent.
+- A passphrase rotation no longer leaves sealed data under a key that no
+  passphrase opens, and the seal run no longer seals data that the rotation does
+  not reach. The rotation now refuses when a sealed file that it was not given is
+  reached through a link (to a file or a folder), and when a file or folder of the
+  workspace cannot be read or listed, and names each one. The seal run leaves out
+  a link and a file whose real path is outside the workspace, and names them in
+  its report under `left_out`. A staged file keeps the mode of the file it
+  replaces and is made new, so a planted link is never written through; each
+  folder that was swapped is flushed to the disk before the new salt is written;
+  the temporary key files of a run that stopped in a key write are removed; a
+  failed removal of the outgoing salt is an error; and the key folder that an
+  older release leaves after it stopped part way is named, with the files to
+  restore from a backup.
+- A write that ran while the passphrase of an encrypted workspace was rotated is
+  no longer lost or left under the old key. Every writer of a file that may be
+  sealed (the proposal sink and the status rewrite, closed slots, lint fixes,
+  the import release, the intelligence scan, the conflict resolver, the daily
+  log and block archives, the snapshot, the restore and the undo window) now
+  takes the rotation lock first and the file's lock after it, and checks the key
+  before its first byte; a sealed rewrite that holds only the file's lock writes
+  nothing, and asking for the rotation lock while holding the lock of a workspace
+  file is refused. A plain file that the rotation was given and that was written
+  after it was read is read again under its lock and sealed with that write. The
+  rotation checks the outgoing passphrase before it stages anything, and refuses
+  a new passphrase with blanks at its ends. The key check value is written under
+  the lock of the salt; one of the wrong length is refused as damaged; one that
+  names another salt is accepted only while a rotation is pending; and a missing
+  one is made only after the passphrase opens a sealed file of the workspace, or
+  at the first seal of a workspace that has none.
+- A block whose file has two names in one namespace (a link) is no longer
+  withheld under the second name. The live read of a search kept the rows of the
+  first name only, so a row served under the other name found no current row and
+  was dropped as unresolved. Each name of one file now keeps its rows, and the
+  file is still read once. A link into another namespace is still refused.
 - A search no longer shows the text of a block that was erased, tombstoned or
   quarantined after the index was built. The rows of an index are copies, and
   `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),

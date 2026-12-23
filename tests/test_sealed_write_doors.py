@@ -189,7 +189,7 @@ def _stage(ws: Path, *ops: str) -> None:
     """Stage a proposal with *ops* on the decisions file of *ws*, in a file that keeps its state (plain or sealed)."""
     from mind_mem.apply_engine import compute_fingerprint
     from mind_mem.block_parser import parse_blocks
-    from mind_mem.sealed_text import append_text
+    from mind_mem.sealed_text import append_text, write_lock
 
     _may_apply(ws)
     head = (
@@ -198,7 +198,9 @@ def _stage(ws: Path, *ops: str) -> None:
     )
     body = head + "Ops:\n" + "".join(ops) + f"FilesTouched:\n- {DECISIONS}\nStatus: staged\n"
     print_ = compute_fingerprint(parse_blocks(body)[0])
-    append_text(str(ws / "intelligence" / "proposed" / "EDITS_PROPOSED.md"), body + f"Fingerprint: {print_}\n")
+    path = str(ws / "intelligence" / "proposed" / "EDITS_PROPOSED.md")
+    with write_lock(path):
+        append_text(path, body + f"Fingerprint: {print_}\n")
 
 
 def _set_status(target: str, status: str) -> str:
@@ -266,8 +268,10 @@ def test_a_refused_old_write_ahead_entry_is_read_and_put_back_on_a_sealed_file(t
     assert DECISIONS in _sealed_files(sealed)
 
 
-def test_a_file_that_is_sealed_while_a_door_changes_it_is_left_as_it_is(twins: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
-    """The rotation lock comes before the file lock. A write that finds the seal too late asks for no lock: it stops."""
+def test_a_file_that_is_sealed_while_a_door_changes_it_stays_sealed_with_the_change(
+    twins: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:  # noqa: F811
+    """The door holds the rotation lock before it reads, so a seal that comes late is kept and nothing lands plain."""
     from mind_mem import apply_engine
     from mind_mem.encryption import EncryptionManager
 
@@ -276,18 +280,29 @@ def test_a_file_that_is_sealed_while_a_door_changes_it_is_left_as_it_is(twins: t
     manager = EncryptionManager(str(sealed), PASSPHRASE)
     manager.decrypt_file_in_place(str(path))
     read = apply_engine._read_corpus_for_edit
-    kept: list[bytes] = []
 
     def read_then_seal(name: str) -> str:
         text = read(name)
         path.write_bytes(manager.encrypt(path.read_bytes()))  # a writer that does not take the lock of the file
-        kept.append(path.read_bytes())
         return text
 
     monkeypatch.setattr(apply_engine, "_read_corpus_for_edit", read_then_seal)
     done, said = _op(op="insert_after_block", target=LIVE, patch=_BLOCK)(str(sealed))[0]
-    assert not done and "try again" in said
-    assert path.read_bytes() == kept[0]
+    assert done, said
+    assert DECISIONS in _sealed_files(sealed)
+    assert _BLOCK.strip().splitlines()[0] in manager.decrypt_file(str(path)).decode("utf-8")
+
+
+def test_a_sealed_file_is_not_written_under_its_file_lock_alone(twins: tuple[Path, Path]) -> None:  # noqa: F811
+    from mind_mem.block_store import _atomic_write
+    from mind_mem.key_check import WorkspaceKeyError
+    from mind_mem.mind_filelock import FileLock
+
+    path = twins[0] / DECISIONS
+    before = path.read_bytes()
+    with FileLock(str(path)), pytest.raises(WorkspaceKeyError, match="nothing was written"):
+        _atomic_write(str(path), "another text\n")
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("door", [name for name in DOORS if name != "review preview"])  # the preview changes a copy only

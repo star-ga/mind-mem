@@ -67,7 +67,7 @@ from .recall import (
 )
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .sealed_index import index_sealed_count, parse_unless_sealed, purge_sealed, stored_count
+from .sealed_index import index_sealed_count, one_header_read, parse_unless_sealed, purge_sealed, stored_count
 from .status_cell import status_cell
 from .storage.corpus_files import Reader, cli_door, start_reader, starts_once
 
@@ -1551,6 +1551,18 @@ def _build_index_from_store(workspace: str, conn: sqlite3.Connection, start: dat
     return summary
 
 
+def _scrub_after_purge(workspace: str) -> str:
+    """Drop the freed bytes of the sealed rows that a build removed; ``"done"``, or why the run is not complete."""
+    from .sealed_purge import ScrubIncomplete, scrub
+
+    try:
+        scrub(workspace)
+    except ScrubIncomplete as exc:
+        _log.warning("build_scrub_incomplete", reason=str(exc))
+        return f"incomplete: {exc}"
+    return "done"
+
+
 def build_index(workspace: str, incremental: bool = True) -> dict:
     """Build or incrementally update the FTS5 index.
 
@@ -1581,9 +1593,11 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
     markdown_backend = _is_markdown_backend(workspace)
 
     mgr = _get_conn_manager(workspace)
-    with mgr.write_lock:
+    with mgr.write_lock, one_header_read():  # each file's header is read once in this build
         conn = mgr.get_write_connection()
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA secure_delete = ON")  # a removed row's bytes are zeroed in its page, as the seal run's are
+        purged: list[int] = []
         try:
             _init_schema(conn)
 
@@ -1632,7 +1646,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 incremental = False
 
             ns_rows = _namespace_corpus_files(ws)
-            sealed_files = purge_sealed(conn, ws, list(corpus_rows) + ns_rows)  # before any clear or visit: ids still known
+            sealed_files = purge_sealed(conn, ws, list(corpus_rows) + ns_rows, purged)  # before any clear or visit: ids known
 
             if incremental:
                 changed = _get_changed_files(conn, workspace)
@@ -1715,7 +1729,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             conn.commit()
 
             elapsed = (datetime.now() - start).total_seconds() * 1000
-            summary = {
+            summary: dict[str, Any] = {
                 "files_checked": len(corpus_rows) + len(ns_rows),
                 "files_indexed": len(changed),
                 "blocks_indexed": total_blocks,
@@ -1754,6 +1768,8 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             conn.rollback()  # under the write lock: no half-built file stays open (or is committed by the next writer)
             raise
 
+    if sum(purged):  # rows of a file sealed since the last build went: their bytes leave the pages and the log too
+        summary["scrub"] = _scrub_after_purge(ws)
     _log.info("build_complete", **summary)
     metrics.inc("index_builds")
     metrics.inc("index_blocks_indexed", total_blocks)
@@ -2170,21 +2186,14 @@ def _query_index_impl(
        ``admissibility.live_statuses`` first), exactly as the legs before
        fusion in ``hybrid_recall`` and the recall funnels do.
     """
-    # Re-entrancy guard: if this thread is already inside query_index for the
-    # same workspace (can happen when the index-missing fallback calls recall()
-    # which — with backend="sqlite" — would immediately call query_index again),
-    # return an empty list instead of recursing infinitely.
+    # Re-entrancy guard: the fallback below asks recall() for the scan itself (``_scan_only``), so a second
+    # entry for the same workspace on this thread is a defect: it raises, and never answers an empty list.
     _active: set | None = getattr(_query_index_active, "workspaces", None)
     if _active is None:
         _active = set()
         _query_index_active.workspaces = _active
     if workspace in _active:
-        _log.error(
-            "query_index_reentrant_call_blocked",
-            workspace=workspace,
-            hint="sqlite index missing and recall() re-entered query_index; returning []",
-        )
-        return []
+        raise RuntimeError(f"query_index re-entered itself for {os.path.basename(workspace)!r}: the scan fallback must not dispatch again")
 
     db_path = _db_path(workspace)
     if not os.path.isfile(db_path) or index_sealed_count(workspace):  # a sealed file is not in the index
@@ -2212,6 +2221,7 @@ def _query_index_impl(
                 since=since,
                 until=until,
                 agent_id=agent_id,
+                _scan_only=True,  # the scan itself: no dispatch back to this backend
             )
         finally:
             _active.discard(workspace)
@@ -2457,8 +2467,7 @@ def _query_index_impl(
 
         score = row["bm25_score"]
 
-        # Apply same post-processing as recall.py
-        # Recency boost
+        # Apply same post-processing as recall.py Recency boost
         block_data = json.loads(row["json_blob"]) if row["json_blob"] else {}
         recency = date_score(block_data, now=_scoring_moment)
         rw = qparams.get("recency_weight", 0.3)
@@ -2480,10 +2489,8 @@ def _query_index_impl(
         if priority in ("P0", "P1"):
             score *= 1.1
 
-        # Calibration feedback weight (resolved above, in one batch). A row
-        # absent from the map gets 1.0 — the same neutral multiplier the
-        # per-row lookup returned for a block with no feedback, and the same
-        # one it returned when the lookup itself failed.
+        # Calibration feedback weight (resolved above, in one batch). A row absent from the map gets 1.0 — the same neutral multiplier the
+        # per-row lookup returned for a block with no feedback, and the same one it returned when the lookup itself failed.
         if _cal_weights:
             score *= _cal_weights.get(row["id"], 1.0)
 
@@ -2503,8 +2510,7 @@ def _query_index_impl(
         if row["date"]:
             result["Date"] = row["date"]
         # These filter fields live in json_blob rather than dedicated SQLite
-        # columns. Keep indexed hits aligned with the scan path so the shared
-        # funnel does not treat known metadata as absent.
+        # columns. Keep indexed hits aligned with the scan path so the shared funnel does not treat known metadata as absent.
         for _filter_field in ("Lifecycle", "EventId", "Maturity"):
             if block_data.get(_filter_field):
                 result[_filter_field] = block_data[_filter_field]
@@ -2536,15 +2542,13 @@ def _query_index_impl(
     # of 300 top-5 slots went to turns of a dialogue already represented, and
     # 18 of 60 queries came back with every one of their five slots drawn from
     # a single conversation. A memory answer built from five fragments of one
-    # conversation is worth much less than five sources, and the caller cannot
-    # recover the sources that were crowded out.
+    # conversation is worth much less than five sources, and the caller cannot recover the sources that were crowded out.
     #
     # So a per-dialogue cap is applied AFTER ranking and BEFORE truncation:
     # the best-scoring blocks of a dialogue are kept in order, and once a
     # dialogue has contributed its allowance the rest are held back so a
     # different dialogue can be seen. Nothing is discarded that would otherwise
-    # have been returned unless a lower-ranked block from another dialogue
-    # takes its place.
+    # have been returned unless a lower-ranked block from another dialogue takes its place.
     seen_keys = set()
     deduped = []
     for r in results:
@@ -2570,8 +2574,7 @@ def _query_index_impl(
     # the whole over-fetched tail — the candidates a filtered query widened
     # the fetch to reach — before ``return_k`` ever got to slice it. The cap
     # therefore rises to the pool the caller asked for, and stays exactly 200
-    # on every unfiltered query, which is every query that does not set
-    # ``return_k``.
+    # on every unfiltered query, which is every query that does not set ``return_k``.
     if rerank and len(deduped) > limit:
         rerank_cap = min(len(deduped), 200 if return_k is None else max(200, return_k))
         # Dead-status rows do not count against the cap (see _live_aware_window).
@@ -2590,12 +2593,10 @@ def _query_index_impl(
     # Measured on a per-turn-chunked conversational corpus: 157 of 300 top-5
     # slots went to turns of a dialogue already represented, and 18 of 60
     # queries came back with all five slots drawn from ONE conversation. Five
-    # fragments of one conversation are worth much less to a caller than five
-    # sources, and the sources crowded out are unrecoverable.
+    # fragments of one conversation are worth much less to a caller than five sources, and the sources crowded out are unrecoverable.
     #
     # Nothing is discarded -- a capped block is moved behind the blocks that
-    # earned a place, so a caller asking for more still receives it. A corpus
-    # with no DiaID has no groups and is untouched.
+    # earned a place, so a caller asking for more still receives it. A corpus with no DiaID has no groups and is untouched.
     if _MAX_PER_DIALOGUE > 0:
         kept: list[dict] = []
         deferred: list[dict] = []
@@ -2615,18 +2616,15 @@ def _query_index_impl(
 
     # ``return_k`` widens this slice — and only this slice — when the caller
     # has a filter left to apply. It never narrows: ``limit`` is the floor, so
-    # a caller can only ever be handed at least what it asked for.
-    # Superseded/revoked rows drop below every live row before the cut, so a
+    # a caller can only ever be handed at least what it asked for. Superseded/revoked rows drop below every live row before the cut, so a
     # dead block that out-scores its replacement cannot take the replacement's
-    # slot at a small ``limit``. The pool here is the wide ``fetch_k`` one.
-    # Local import: ``_recall_core`` imports from this module.
+    # slot at a small ``limit``. The pool here is the wide ``fetch_k`` one. Local import: ``_recall_core`` imports from this module.
     from ._recall_core import _rank_replaced_below_live
 
     deduped = _rank_replaced_below_live(deduped)
     # A block an admitted, caller-readable block supersedes keeps its slot,
     # with the live head of its chain directly above it -- pulled in when the
-    # query did not match it -- so a superseded memory is never returned
-    # instead of its superseder at any limit.
+    # query did not match it -- so a superseded memory is never returned instead of its superseder at any limit.
     deduped = _apply_index_supersession(conn, workspace, deduped, view)
     top = deduped[: limit if return_k is None else max(return_k, limit)]
 
@@ -2851,8 +2849,7 @@ def _apply_graph_boost(
         # ADMISSION. Destinations only: a seed is either an FTS hit (already
         # admitted, since blocks_fts carries the admitted set) or a neighbour
         # this same filter let through on an earlier hop. The caller's view
-        # too: a neighbour the caller cannot read neither receives nor passes
-        # on a boost.
+        # too: a neighbour the caller cannot read neither receives nor passes on a boost.
         admitted_dst = _admit_ids([(e["dst"], e["dst_status"]) for e in edge_rows], workspace=workspace)
         edges = [e for e in edge_rows if e["dst"] in admitted_dst and (view is None or view.readable("", str(e["dst_file"])))]
 
@@ -3062,8 +3059,7 @@ def merkle_leaves(workspace: str, *, admitted_only: bool = False) -> list[tuple[
         conn = _connect(workspace, readonly=True)
         # Read-only safe (audit bugs 13 & 14): never run _init_schema on a
         # mode=ro connection. When recall.db exists but the FTS schema has
-        # not been built (side-tables only, or a PG-backed workspace whose
-        # local cache was never populated), there are no leaves yet.
+        # not been built (side-tables only, or a PG-backed workspace whose local cache was never populated), there are no leaves yet.
         if not _index_schema_present(conn):
             return []
         rows = conn.execute(
@@ -3167,10 +3163,8 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
     conn = None
     try:
         conn = _connect(workspace, readonly=True)
-        # Do NOT call _init_schema here — the connection is read-only.
-        # When recall.db exists but the index schema has not been built
-        # (only side-tables present), report "built but empty" without
-        # attempting any DDL.
+        # Do NOT call _init_schema here — the connection is read-only. When recall.db exists but the index schema has not been built
+        # (only side-tables present), report "built but empty" without attempting any DDL.
         if not _index_schema_present(conn):
             return {
                 "exists": True,

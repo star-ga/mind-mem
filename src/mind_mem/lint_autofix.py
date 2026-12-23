@@ -40,10 +40,9 @@ from .lint import (
     lint,
     require_lint_enabled,
 )
-from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .proposal_sink import stage_proposal_block
-from .sealed_text import text_of
+from .sealed_text import text_of, write_lock
 
 __all__ = [
     "LintAutofixError",
@@ -201,7 +200,7 @@ def lint_autofix(workspace: str, finding_id: str, *, now: datetime | None = None
     stamp = now or datetime.now()
     date_compact = stamp.strftime("%Y%m%d")
 
-    with FileLock(proposal_path):
+    with write_lock(proposal_path):  # the rotation lock first, then the file's lock
         existing = text_of(proposal_path)  # a sealed file is opened with its key
         proposal_id = _next_proposal_id(existing, date_compact)
         proposal = build_proposal(match, proposal_id)

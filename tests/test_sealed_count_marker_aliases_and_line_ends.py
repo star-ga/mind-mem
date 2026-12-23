@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""Sealed-file cases that the first tests did not reach.
+"""The sealed count marker, a graph alias that a proposal keeps, the hybrid leg's reader, and lone carriage returns.
 
 * An indexed query on a workspace with no sealed file opens no extra
   connection to read the sealed count; a marker beside the index says when

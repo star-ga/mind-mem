@@ -390,8 +390,7 @@ def parse_blocks(text: str) -> list[dict]:
         if field_match:
             key, val = field_match.group(1), field_match.group(2).strip()
             if key in current:
-                # A repeated key keeps the last value, as before; the value it
-                # replaces is kept verbatim so no consumer can ignore it.
+                # A repeated key keeps the last value, as before; the value it replaces is kept verbatim so no consumer can ignore it.
                 _keep_unparsed(current, f"{key}: {current[key]}")
             current[key] = val
             current_field = key
@@ -402,8 +401,7 @@ def parse_blocks(text: str) -> list[dict]:
         if field_empty:
             key = field_empty.group(1)
             if key in current:
-                # A repeated list key replaces the earlier list, as before; the
-                # replaced items are kept verbatim for the merge identity.
+                # A repeated list key replaces the earlier list, as before; the replaced items are kept verbatim for the merge identity.
                 old = current[key]
                 for item in old if isinstance(old, list) else [old]:
                     _keep_unparsed(current, f"{key}: {item}")
@@ -643,17 +641,19 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     Returns:
         List of parsed block dicts.
     """
-    # errors="replace" tolerates non-UTF-8 bytes — on Windows, files written
-    # through `open(p, "w")` without encoding= default to the locale codepage
-    # (cp1252 on en-US). Production callers should always write UTF-8; the
+    # errors="replace" tolerates non-UTF-8 bytes — on Windows, files written through `open(p, "w")` without encoding=
+    # default to the locale codepage (cp1252 on en-US). Production callers should always write UTF-8; the
     # tolerant read is here so a malformed byte does not shadow the whole block from the index.
-    # Read the ENTIRE file. A persistent-memory corpus (DECISIONS.md,
-    # TASKS.md, ingested haystacks) grows without bound; reading only the
-    # first MAX_PARSE_SIZE bytes silently drops every block past the cap
-    # — catastrophic, invisible recall loss for any mature workspace.
+    # Read the ENTIRE file. A persistent-memory corpus (DECISIONS.md, TASKS.md, ingested haystacks) grows without bound; reading only the
+    # first MAX_PARSE_SIZE bytes silently drops every block past the cap — catastrophic, invisible recall loss for any mature workspace.
     with open_text(filepath, errors="replace") as f:
         content = f.read()
     return _parse_content(content, filepath, strict=strict)
+
+
+def parse_bytes(data: bytes, filepath: str) -> list[dict]:
+    """:func:`parse_file` of the bytes already read from *filepath*: UTF-8 with errors replaced, universal newlines."""
+    return _parse_content(data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"), filepath)
 
 
 def _parse_content(content: str, filepath: str, *, strict: bool = False) -> list[dict]:

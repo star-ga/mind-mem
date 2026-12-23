@@ -44,7 +44,14 @@ def _corpus_read(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
             raise planted(root)
         return real(path, *args, **kwargs)
 
+    def parse_bytes(data: bytes, path: str) -> Any:  # a reader that looked at the bytes first parses them here
+        if str(path).endswith("SIGNALS.md"):
+            raise planted(root)
+        return real_bytes(data, path)
+
+    real_bytes = block_parser.parse_bytes
     monkeypatch.setattr(block_parser, "parse_file", parse_file)
+    monkeypatch.setattr(block_parser, "parse_bytes", parse_bytes)
 
 
 def _edge_read(monkeypatch: pytest.MonkeyPatch, root: str) -> None:

@@ -43,10 +43,10 @@ import os
 from contextlib import contextmanager, nullcontext
 from typing import Any, Iterator, Optional, cast
 
-from . import block_parser, key_check
+from . import key_check
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_lookup import with_sealed_reader
-from .block_parser import get_active, get_by_id, parse_file
+from .block_parser import get_active, get_by_id
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .file_share import open_bytes
@@ -238,7 +238,8 @@ class EncryptedBlockStore(InnerCreateMixin):
         and restored byte-identically. The snapshot needs no separate
         protection because it never holds plaintext the corpus did not.
         """
-        return self._inner.snapshot(snap_dir, snap_id=snap_id, files_touched=files_touched)
+        with key_check.sealing(self._em):  # no rotation runs while the sealed bytes are copied: they open under one key
+            return self._inner.snapshot(snap_dir, snap_id=snap_id, files_touched=files_touched)
 
     def restore(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> None:
         """Restore the workspace from a snapshot directory (see :meth:`snapshot`).
@@ -256,7 +257,9 @@ class EncryptedBlockStore(InnerCreateMixin):
             UngatedRestoreError: No RESTORE admission is open.
         """
         require_restore_admission(snap_dir if snap_dir is not None else str(snap_id))
-        self._inner.restore(snap_dir, snap_id=snap_id)
+        with key_check.sealing(self._em):  # the rotation lock first, then the inner store's file locks
+            key_check.refuse(self._em)
+            self._inner.restore(snap_dir, snap_id=snap_id)
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Per-file diff vs. a snapshot — a SHA-256 compare of raw bytes.
@@ -373,33 +376,33 @@ class EncryptedBlockStore(InnerCreateMixin):
     def _parse_maybe_encrypted(self, fpath: str) -> list[dict[str, Any]]:
         """Parse *fpath*, transparently decrypting on the fly.
 
-        A plain file takes the inner store's ``parse_file`` call. Ciphertext is
+        One open: a plain file gives the ``parse_file`` blocks of the bytes read. Ciphertext is
         decrypted and parsed in memory: no plaintext copy touches the disk.
         """
-        from .encryption import _MAGIC, has_magic
+        from .block_parser import parse_bytes
+        from .encryption import _ENVELOPE_SIZE, _MAX_PAYLOAD_BYTES, has_magic
+        from .sealed_index import read_bytes
 
         try:
-            with open_bytes(fpath) as fh:
-                head = fh.read(len(_MAGIC))
+            data = read_bytes(fpath)  # one open: the bytes looked at are the bytes parsed or decrypted
         except FileNotFoundError:
             # Raced with a delete between list_blocks and here — the file
             # genuinely holds no blocks. Any other OSError (permissions,
             # I/O) propagates: a file we cannot read is not a file with
             # nothing in it.
             return []
-        if not has_magic(head):
-            return parse_file(fpath)
-
+        if not has_magic(data):
+            return parse_bytes(data, fpath)
         try:
-            plaintext = self._em.decrypt_file(fpath)
+            if len(data) > _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE:
+                raise ValueError(f"{len(data)} bytes exceeds the {_MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE} byte cap")
+            plaintext = self._em.decrypt(data)
         except (OSError, ValueError) as exc:
             # Never report an unreadable file as an empty one. A wrong or
             # rotated passphrase fails the MAC check here; swallowing it
             # made the whole corpus look empty, which reads to every
-            # consumer (recall, scan, governance, export) as "there is
-            # nothing here" instead of "you cannot read this" — and a
-            # governance pass over a corpus it believes is empty is far
-            # worse than one that refuses to run.
+            # consumer (recall, scan, governance, export) as "there is nothing here" instead of "you cannot read this" — and a
+            # governance pass over a corpus it believes is empty is far worse than one that refuses to run.
             #
             # The refusal deliberately does not subclass ValueError: the corpus walk skips a single
             # unreadable file on OSError/ValueError, and a passphrase failure is the whole workspace.
@@ -411,10 +414,7 @@ class EncryptedBlockStore(InnerCreateMixin):
                 workspace=self._workspace,
             ) from exc
 
-        # Decode as parse_file reads a file (UTF-8, errors="replace", universal
-        # newlines) and parse under the corpus path, so the blocks are the same.
-        text = plaintext.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-        return block_parser._parse_content(text, fpath)
+        return parse_bytes(plaintext, fpath)  # decoded as parse_file reads a file, so the blocks are the same
 
 
 # ---------------------------------------------------------------------------
@@ -464,8 +464,7 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
     from .encryption import EncryptionManager
     from .sealed_purge import seal_workspace
 
-    # Each file's derived rows go first, then the file is sealed; a last pass
-    # covers files that are already sealed.
+    # Each file's derived rows go first, then the file is sealed; a last pass covers files that are already sealed.
     return seal_workspace(workspace, EncryptionManager(workspace, passphrase))
 
 

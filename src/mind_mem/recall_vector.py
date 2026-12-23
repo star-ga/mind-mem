@@ -47,6 +47,7 @@ import threading
 from datetime import date
 from typing import Any, cast
 
+from . import sealed_vec_rows
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
 from .file_share import read_text, replace_file
@@ -1063,6 +1064,10 @@ class VectorBackend(RecallBackend):
                     "INSERT INTO vec_blocks(block_id, embedding) VALUES (?, ?)",
                     (block["_id"], sqlite_vec.serialize_float32(emb)),
                 )
+            current = {b["_id"] for b in blocks}  # a block that is gone, or whose file was sealed, keeps no cached embedding
+            conn.execute("PRAGMA secure_delete = ON")
+            stale = [r[0] for r in conn.execute("SELECT DISTINCT block_id FROM embedding_cache").fetchall() if r[0] not in current]
+            sealed_vec_rows.delete_in_chunks(conn, "embedding_cache", "block_id", stale)
 
             # Write metadata for dimension mismatch detection
             from datetime import datetime
@@ -1260,7 +1265,7 @@ class VectorBackend(RecallBackend):
 
             if not all_blocks:
                 _log.warning("no_blocks_found", workspace=workspace)
-                return
+                return self._write_empty_index(workspace)
 
             _log.info("blocks_loaded", count=len(all_blocks))
 
@@ -1292,7 +1297,7 @@ class VectorBackend(RecallBackend):
 
             if not texts:
                 _log.warning("no_searchable_text", workspace=workspace)
-                return
+                return self._write_empty_index(workspace)
 
             # sqlite-vec: local ONNX embeddings stored in recall.db
             if self.provider == "sqlite_vec":
@@ -1360,6 +1365,13 @@ class VectorBackend(RecallBackend):
 
             metrics.inc("index_builds")
             _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
+
+    def _write_empty_index(self, workspace: str) -> None:
+        """No block is left (each file sealed, or none): an earlier local or sqlite-vec index is emptied, not kept."""
+        if self.provider in ("local", "llama_cpp"):
+            self._index_local(workspace, [], [])
+        elif self.provider == "sqlite_vec":
+            sealed_vec_rows.clear(workspace)
 
     def _index_local(self, workspace: str, blocks: list[dict], embeddings: list[list[float]]):
         """Build local JSON index.
@@ -2055,8 +2067,7 @@ def rebuild_index(workspace: str) -> int:
                     _log.debug("corpus_file_parse_skipped", error=str(exc))
                     continue
                 for b in in_file:
-                    # The canonical index carries the block's origin; without
-                    # it every hit from this path reported file "?".
+                    # The canonical index carries the block's origin; without it every hit from this path reported file "?".
                     b["_source_file"] = os.path.join(subdir, fn)
                 parsed.extend(in_file)
 
@@ -2064,14 +2075,11 @@ def rebuild_index(workspace: str) -> int:
     # all, so a quarantined or pending block went straight into the vector
     # index and was reachable by similarity even though every text path
     # correctly withholds it. Same defect class as the consolidation loader
-    # that SELECTed a status and never filtered on it -- here there was not
-    # even a status to ignore.
+    # that SELECTed a status and never filtered on it -- here there was not even a status to ignore.
     #
     # `admit_corpus` is the shared gate and is called, never re-implemented:
-    # a hand-rolled status check here would drift from the one table that
-    # decides servability, and an unstated status is SERVABLE, so a
-    # re-implementation that only rejected known-bad values would admit
-    # anything unlabelled.
+    # a hand-rolled status check here would drift from the one table that decides servability, and an unstated status is SERVABLE, so a
+    # re-implementation that only rejected known-bad values would admit anything unlabelled.
     from .admissibility import admit_corpus
 
     blocks = admit_corpus(parsed, workspace=workspace)
@@ -2081,6 +2089,7 @@ def rebuild_index(workspace: str) -> int:
 
     if not blocks:
         _log.info("rebuild_index_empty", workspace=workspace)
+        backend._write_empty_index(workspace)
         return 0
 
     # Build texts for embedding
@@ -2090,10 +2099,8 @@ def rebuild_index(workspace: str) -> int:
         texts.append(str(text))
 
     # Audit R-7: route through _embed_for_provider so configured
-    # provider preference + circuit breaker + fallback chain are
-    # honored. The old `backend.model.encode(...)` bypass quietly
-    # used sentence-transformers regardless of the operator's
-    # ``embedder`` config and ignored circuit-broken providers.
+    # provider preference + circuit breaker + fallback chain are honored. The old `backend.model.encode(...)` bypass quietly
+    # used sentence-transformers regardless of the operator's ``embedder`` config and ignored circuit-broken providers.
     raw_embeddings = backend._embed_for_provider(texts)
 
     # Write to local index THROUGH THE SINGLE WRITER.
@@ -2107,14 +2114,12 @@ def rebuild_index(workspace: str) -> int:
     # serving path swallowed to ``[]``. There is now one shape and one writer,
     # and the per-block metadata the scoring path reads (type / excerpt / file /
     # line / status / date) is populated instead of absent — a list record
-    # carried ``_id`` alone, so even a correctly-shaped file would have scored
-    # every hit without a status, date or excerpt.
+    # carried ``_id`` alone, so even a correctly-shaped file would have scored every hit without a status, date or excerpt.
     block_meta: list[dict[str, Any]] = []
     embeddings: list[list[float]] = []
     for i, b in enumerate(blocks):
         emb = raw_embeddings[i]
-        # _embed_for_provider returns list[list[float]]; some backends
-        # may produce numpy arrays so we coerce defensively.
+        # _embed_for_provider returns list[list[float]]; some backends may produce numpy arrays so we coerce defensively.
         if hasattr(emb, "tolist"):
             emb = emb.tolist()
         bid = str(b.get("_id", f"block_{i}"))
@@ -2127,16 +2132,14 @@ def rebuild_index(workspace: str) -> int:
                 "line": b.get("_line", 0),
                 "status": b.get("Status", ""),
                 "date": b.get("Date", ""),
-                # The embedded text, kept because the legacy record carried it
-                # and dropping it would lose a field the file already had.
+                # The embedded text, kept because the legacy record carried it and dropping it would lose a field the file already had.
                 "text": texts[i],
             }
         )
         embeddings.append(list(emb))
 
     # ``getattr``: the writer must not require anything of the producer beyond
-    # the index location, or a producer that cannot satisfy it becomes the
-    # second writer all over again.
+    # the index location, or a producer that cannot satisfy it becomes the second writer all over again.
     dimension = getattr(backend, "dimension", None)
     if dimension is None and embeddings:
         dimension = len(embeddings[0])
@@ -2148,8 +2151,7 @@ def rebuild_index(workspace: str) -> int:
     )
 
     # v4.pq (default OFF): compress the same vectors into 1 byte per
-    # subvector position in the v4 side store. One flag read, here, after
-    # every per-vector loop above has already finished.
+    # subvector position in the v4 side store. One flag read, here, after every per-vector loop above has already finished.
     #
     # The ids are filtered through ``admissibility.admissible`` first. This
     # leg reads blocks, so it calls the shared admission gate -- the rule that
@@ -2158,8 +2160,7 @@ def rebuild_index(workspace: str) -> int:
     # with ``parse_file`` and no status filter at all, so ``blocks`` above (and
     # therefore ``index.json``) contains quarantined blocks. That is a
     # PRE-EXISTING gap in the JSON index and is deliberately not changed here
-    # -- but a new store must not inherit it, so nothing withheld gets a PQ
-    # code.
+    # -- but a new store must not inherit it, so nothing withheld gets a PQ code.
     from .admissibility import admissible as _admissible
 
     _servable = _admissible(blocks)
@@ -2244,8 +2245,7 @@ def main():
             print(json.dumps(results, indent=2))
         else:
             if not results:
-                # Distinguish an empty/missing store from a genuine 0-of-N miss
-                # (mirrors _recall_core.main).
+                # Distinguish an empty/missing store from a genuine 0-of-N miss (mirrors _recall_core.main).
                 from ._recall_workspace import empty_workspace_warning, probe_block_count
 
                 health = probe_block_count(workspace)

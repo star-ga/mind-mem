@@ -82,10 +82,18 @@ def test_a_namespace_that_cannot_be_read_refuses_the_erase(corpus: Path, monkeyp
             raise OSError("disk error")
         return real(path, *args, **kwargs)
 
+    def broken_bytes(data: bytes, path: str) -> Any:  # a reader that looked at the bytes first parses them here
+        if "/agents/bob/" in Path(path).as_posix():
+            raise OSError("disk error")
+        return real_bytes(data, path)
+
+    real_bytes = block_parser.parse_bytes
     monkeypatch.setattr(block_parser, "parse_file", broken)
+    monkeypatch.setattr(block_parser, "parse_bytes", broken_bytes)
     rows = len(_chain(str(corpus)))
     assert "agents/bob cannot be read (OSError, see the server log)" in _refused(erase(corpus))
     monkeypatch.setattr(block_parser, "parse_file", real)
+    monkeypatch.setattr(block_parser, "parse_bytes", real_bytes)
     _untouched(corpus, rows)
 
 

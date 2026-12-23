@@ -34,9 +34,8 @@ from .admissibility import admit_corpus
 from .block_parser import get_by_id
 from .consensus_vote import Vote, reach_consensus, resolve_consensus_config
 from .file_share import read_text
-from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .sealed_text import append_text, text_of
+from .sealed_text import append_text, text_of, write_lock
 from .storage.corpus_files import start_reader
 
 _log = get_logger("conflict_resolver")
@@ -429,7 +428,7 @@ def generate_resolution_proposals(workspace: str, resolutions: list[dict] | None
     ts = now.strftime("%Y-%m-%dT%H:%M:%S")
     date_compact = now.strftime("%Y%m%d")
 
-    with FileLock(proposed_path):
+    with write_lock(proposed_path):  # the rotation lock first, then the file's lock
         # Start the counter at max(existing IDs for today) + 1 so repeated calls on the same day do not
         # collide with earlier batches. New file → regex finds zero matches → counter starts at 1.
         start_idx = 1

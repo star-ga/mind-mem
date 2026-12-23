@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -34,8 +35,11 @@ def _passphrase(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
 
 
-def _sealed_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, list[str]]:
+def _sealed_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, indexed: bool = True) -> tuple[Path, list[str]]:
     ws = graph_workspace(tmp_path, monkeypatch)  # an indexed workspace: sealing removes its rows and stores the sealed count
+    if not indexed:  # no recall index at all: sealing has no row to remove and stores no count
+        for name in os.listdir(ws / ".mind-mem-index"):
+            os.remove(ws / ".mind-mem-index" / name)
     encrypt_workspace(str(ws))
     return ws, sorted(str((ws / rel).resolve()) for rel in (SEALED_REL, "decisions/DECISIONS.md"))
 
@@ -75,13 +79,14 @@ def test_a_stop_after_the_first_swap_leaves_each_file_open_under_one_passphrase(
         assert plain[path] in (old[path], new[path]), f"{Path(path).name} opens under neither passphrase"
 
 
+@pytest.mark.parametrize("indexed", [False, True], ids=["no-index", "sealed-index-entry"])
 @pytest.mark.parametrize(("name", "point", "after"), KILL_POINTS, ids=[k[0] for k in KILL_POINTS])
 def test_a_stop_at_any_point_loses_nothing_and_a_second_run_finishes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, point: str, after: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, point: str, after: int, indexed: bool
 ) -> None:
-    ws, corpus = _sealed_corpus(tmp_path, monkeypatch)
+    ws, corpus = _sealed_corpus(tmp_path, monkeypatch, indexed=indexed)
     sealed_count = index_sealed_count(str(ws))
-    assert sealed_count == len(corpus)  # the sealed index entry of each corpus file
+    assert sealed_count == (len(corpus) if indexed else 0)  # the sealed index entry of each corpus file
     plain, rows, before = open_all(ws, PASSPHRASE, corpus), open_record(ws, PASSPHRASE, RECORD_REL), _lines(ws)
     assert all(plain.values()) and all(rows)
     proc = rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus, point=point, after=after)

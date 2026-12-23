@@ -3,7 +3,7 @@
 Each case runs the recall door twice on identical workspaces: once as shipped,
 and once with every sealed-file hook neutralised (the count reads 0 without
 opening anything, and the non-encrypted reader is plain ``parse_file``). The
-replies must match byte for byte and the set of files opened must match.
+replies must match byte for byte, and each file must be opened as many times.
 """
 
 from __future__ import annotations
@@ -32,18 +32,18 @@ def _neutralise(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(corpus_files, "sealed_refusing_reader", parse_file)
 
 
-def _run(ws: Path, backend: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, set[str]]:
+def _run(ws: Path, backend: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, list[str]]:
     from mind_mem.mcp.infra.workspace import use_workspace
     from mind_mem.mcp.tools import recall as recall_tool
 
-    opened: set[str] = set()
+    opened: list[str] = []
     real_open, real_connect = builtins.open, sqlite3.connect
     root = str(ws)
 
     def note(target: object) -> None:
         text = str(target).removeprefix("file:").split("?", 1)[0]
         if text.startswith(root):
-            opened.add(text[len(root) :])
+            opened.append(text[len(root) :])
 
     def spy_open(file, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003
         note(file)
@@ -59,16 +59,19 @@ def _run(ws: Path, backend: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, 
         with use_workspace(root):
             envelope = json.loads(recall_tool.recall(PLAIN_TOKEN, limit=5, backend=backend, scoring_instant=INSTANT))
     reply = json.dumps({k: envelope.get(k) for k in ("results", "backend", "warnings")}, sort_keys=True)
-    return reply.replace(root, "<ws>"), opened
+    return reply.replace(root, "<ws>"), sorted(opened)
 
 
-@pytest.mark.parametrize("store", ["encrypted", "markdown"])
+@pytest.mark.parametrize("store", ["encrypted", "markdown", "markdown-no-passphrase"])
 @pytest.mark.parametrize("indexed", [True, False], ids=["indexed", "no-index"])
 @pytest.mark.parametrize("backend", ["bm25", "hybrid"])
 def test_a_workspace_with_no_sealed_file_is_unchanged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: str, indexed: bool, backend: str
 ) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
+    if store == "markdown-no-passphrase":  # the plain store as most workspaces run it: no key anywhere
+        monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")
+        store = "markdown"
     shipped = make_workspace(tmp_path / "a", backend=store)
     plain = make_workspace(tmp_path / "b", backend=store)
     if indexed:

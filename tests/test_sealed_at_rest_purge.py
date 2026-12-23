@@ -106,8 +106,8 @@ _CRASH = textwrap.dedent(
         os._exit(9)
     if point == "during-removal":
         real = sealed_index.purge_file
-        def purge_then_die(conn, rel):
-            real(conn, rel)
+        def purge_then_die(conn, rel, *args, **kwargs):
+            real(conn, rel, *args, **kwargs)
             os._exit(9)
         sealed_index.purge_file = purge_then_die
     elif point == "between-removal-and-seal":

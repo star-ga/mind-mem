@@ -15,12 +15,17 @@ then the file's lock, and checks the key under both, so a seal that comes while
 a rotation runs waits for it and is then refused. A seal that waits longer than
 the lock's timeout is refused too, and nothing is sealed.
 
-Limits: a workspace whose salt was made before the check value existed, or
-whose first manager stopped between writing the salt and writing its check
-value, has none until its next rotation, and there only the salt is compared. A check
-value whose salt is not the salt on disk is what a rotation that stopped
-between its two key writes leaves; there too only the salt is compared until
-the rotation is run again.
+The check value is written under the lock of the salt file. A missing one (a
+workspace whose salt was made before the check value existed) is made at the
+next seal, after this manager opened a sealed file of the workspace, or at once
+when there is none. A check value of the wrong length refuses. One whose salt is
+not the salt on disk is accepted only while a rotation is pending (``salt.next``):
+that is what a rotation that stopped between its two key writes leaves.
+
+The order of the locks: the rotation lock first, then the lock of any file of
+the workspace. A writer that holds the lock of a file of the workspace and asks
+for the rotation lock is refused (:class:`WorkspaceKeyError`), so the rotation and
+a writer never wait for each other.
 """
 
 from __future__ import annotations
@@ -51,11 +56,21 @@ def value(salt: bytes, mac_key: bytes) -> bytes:
     return salt + hmac.new(mac_key, _LABEL + salt, hashlib.sha256).digest()
 
 
-def write(keys_dir: str, salt: bytes, mac_key: bytes) -> None:
-    """Store the check value of *mac_key* under *salt* beside the salt, as the salt is written."""
+def write(keys_dir: str, salt: bytes, mac_key: bytes, *, only_new: bool = False) -> None:
+    """Store the check value of *mac_key* under *salt* beside the salt, under the lock of the salt file.
+
+    With *only_new* it is written only while *salt* is still the salt on disk and no check value exists: a manager
+    that minted the salt never puts a stale value over the one that a rotation wrote meanwhile.
+    """
     from .encryption import _write_key_material
 
-    _write_key_material(os.path.join(keys_dir, CHECK_NAME), value(salt, mac_key))
+    salt_path, check_path = os.path.join(keys_dir, "salt"), os.path.join(keys_dir, CHECK_NAME)
+    with FileLock(salt_path):
+        if only_new:
+            with open_bytes(salt_path) as fh:
+                if fh.read() != salt or os.path.exists(check_path):
+                    return
+        _write_key_material(check_path, value(salt, mac_key))
 
 
 def problem(em: Any) -> str | None:
@@ -73,11 +88,15 @@ def problem(em: Any) -> str | None:
         with open_bytes(os.path.join(em._keys_dir, CHECK_NAME)) as fh:
             stored = fh.read()
     except FileNotFoundError:
-        return None  # keys made before the check value existed: the salt was compared
+        return None  # keys made before the check value existed: refuse() makes it before the seal
     except OSError as exc:
         return f"the workspace key check cannot be read ({type(exc).__name__}); nothing was sealed"
+    if len(stored) != len(current) + hashlib.sha256().digest_size:
+        return f"the workspace key check is damaged ({len(stored)} bytes); restore {CHECK_NAME} from a backup; nothing was sealed"
     if stored[: len(current)] != current:
-        return None  # a rotation stopped between its two key writes: the salt was compared
+        if os.path.exists(os.path.join(em._keys_dir, "salt.next")):
+            return None  # a rotation stopped between its two key writes: the salt was compared
+        return "the workspace key check names another salt and no rotation is pending: restore the key folder; nothing was sealed"
     if not hmac.compare_digest(stored, value(current, em._mac_key)):
         return "this manager's passphrase is not the workspace's passphrase: open the workspace with its passphrase; nothing was sealed"
     return None
@@ -93,6 +112,7 @@ def rotation_lock(keys_dir: str, refusal: str | None = None) -> Iterator[None]:
     if path in _HELD.get():
         yield
         return
+    _lock_order(keys_dir)
     lock = FileLock(path)
     try:
         lock.acquire()
@@ -108,21 +128,63 @@ def rotation_lock(keys_dir: str, refusal: str | None = None) -> Iterator[None]:
         lock.release()
 
 
+def _lock_order(keys_dir: str) -> None:
+    """Refuse a rotation lock asked for while this thread holds the lock of a file of the workspace (a corpus file or a
+    file of sealed lines): the rotation takes those locks after its own, so the two would wait for each other."""
+    from .mind_filelock import held_paths
+
+    root = os.path.dirname(os.path.realpath(keys_dir))
+    first = sorted(
+        os.path.relpath(os.path.realpath(p), root)
+        for p in held_paths()
+        if os.path.realpath(p).startswith(root + os.sep) and p.endswith((".md", ".jsonl"))
+    )
+    if first:
+        raise WorkspaceKeyError("the rotation lock must be taken before the lock of a file; held first: " + ", ".join(first))
+
+
+def holds(em: Any) -> bool:
+    """True when this context holds the rotation lock of the workspace of the manager *em* (see :func:`sealing`)."""
+    return os.path.realpath(os.path.join(em._keys_dir, ROTATION_LOCK)) in _HELD.get()
+
+
 def sealing(em: Any) -> contextlib.AbstractContextManager[None]:
     """Wait for a running rotation of the workspace of the manager *em*, and keep the next one out while this seal runs."""
     return rotation_lock(em._keys_dir, "a passphrase rotation of this workspace is still running: try again later; nothing was sealed")
 
 
-def held(em: Any) -> bool:
-    """Whether this context holds the rotation lock of the workspace of the manager *em* (inside :func:`sealing`)."""
-    return os.path.realpath(os.path.join(em._keys_dir, ROTATION_LOCK)) in _HELD.get()
-
-
 def refuse(em: Any) -> None:
-    """Raise :class:`WorkspaceKeyError` when the manager *em* does not hold the workspace's key now."""
+    """Raise :class:`WorkspaceKeyError` when the manager *em* does not hold the workspace's key now.
+
+    A missing check value is made here, before the seal: after *em* opened a sealed file of the workspace, or at
+    once when the workspace has none. A sealed file that *em* cannot open refuses, and nothing is written.
+    """
     message = problem(em)
     if message is not None:
         raise WorkspaceKeyError(message)
+    if not os.path.exists(os.path.join(em._keys_dir, CHECK_NAME)):
+        sample = _a_sealed_file(os.path.dirname(em._keys_dir))
+        if sample is not None:
+            try:
+                em.decrypt_file(sample)
+            except (OSError, ValueError) as exc:
+                raise WorkspaceKeyError(
+                    f"this manager's passphrase does not open {os.path.basename(sample)!r} of the workspace; nothing was sealed"
+                ) from exc
+        write(em._keys_dir, em._salt, em._mac_key, only_new=True)
 
 
-__all__ = ["CHECK_NAME", "ROTATION_LOCK", "WorkspaceKeyError", "held", "problem", "refuse", "rotation_lock", "sealing", "value", "write"]
+def _a_sealed_file(root: str) -> str | None:
+    """One sealed corpus file under *root* (a ``.md`` file that opens with the ciphertext magic), or None."""
+    from .encryption import _MAGIC, has_magic
+
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        for name in sorted(f for f in filenames if f.endswith(".md")):
+            with contextlib.suppress(OSError), open_bytes(os.path.join(dirpath, name)) as fh:
+                if has_magic(fh.read(len(_MAGIC))):
+                    return os.path.join(dirpath, name)
+    return None
+
+
+__all__ = ["CHECK_NAME", "ROTATION_LOCK", "WorkspaceKeyError", "holds", "problem", "refuse", "rotation_lock", "sealing", "value", "write"]

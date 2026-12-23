@@ -83,7 +83,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import scan_reader
+from .storage.corpus_files import pass_refusal, scan_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -217,8 +217,7 @@ def _filter_indexed_hits_for_agent(
 
 
 # ---------------------------------------------------------------------------
-# Config cache — mtime-based invalidation avoids re-reading mind-mem.json
-# on every recall() call (#473).
+# Config cache — mtime-based invalidation avoids re-reading mind-mem.json on every recall() call (#473).
 # ---------------------------------------------------------------------------
 _config_cache: dict[str, dict[str, Any]] = {}
 _config_mtime: dict[str, float] = {}
@@ -465,8 +464,7 @@ class PostgresRecallBackend(RecallBackend):
 
     # PostgreSQL may serve BM25 or server-side hybrid depending on the actual
     # returned provenance.  Keep this intentionally unbound here; the result
-    # carrier is stamped at the dispatch seam only when a concrete leg can be
-    # established.
+    # carrier is stamped at the dispatch seam only when a concrete leg can be established.
     execution_backend: str | None = None
 
     def __init__(self, workspace: str, config: dict[str, Any] | None = None) -> None:
@@ -1379,6 +1377,7 @@ def recall(
     guardrail_context: Mapping[str, Any] | GuardrailContext | None = None,
     _allow_decompose: bool = True,
     _skip_validity: bool = False,
+    _scan_only: bool = False,
 ) -> list[dict]:
     """Search across all memory files using BM25 scoring. Returns ranked results.
 
@@ -1512,7 +1511,7 @@ def recall(
     # same dispatch the `python3 -m mind_mem.recall` CLI does at line 1400
     # — without it, callers of mind_mem.recall.recall() (including the
     # `mm recall` CLI in mm_cli.py) always get the scan-only behaviour.
-    _cfg_backend = _load_backend(workspace)
+    _cfg_backend = None if _scan_only else _load_backend(workspace)  # the index's fallback asks for the scan itself
 
     # Filter push-down. A post-filter that receives an already-``limit``-sized
     # list can only subtract from the top-k, so a query whose in-range matches
@@ -1845,6 +1844,7 @@ def recall(
                         min_maturity=min_maturity,
                         _allow_decompose=False,
                         _skip_validity=_skip_validity,
+                        _scan_only=_scan_only,
                     )
                 except RecursionError:
                     # Never swallow RecursionError silently — it indicates a
@@ -3212,6 +3212,7 @@ def prefetch_context(
         except RecursionError:
             raise  # structural cycle — never swallow silently
         except Exception as e:
+            pass_refusal(e)  # a sealed file that cannot be opened is a refusal, never an empty prefetch
             _log.warning("prefetch_recall_failed", signal=sig, error=str(e))
             return []
 
@@ -3236,6 +3237,7 @@ def prefetch_context(
                 # rather than letting it be masked as an empty prefetch.
                 raise
             except Exception as e:  # noqa: BLE001 — one bad signal must not sink prefetch
+                pass_refusal(e)  # a refusal is no bad signal: the prefetch refuses with it
                 _log.warning("prefetch_future_failed", error=str(e))
                 ordered_hits[idx] = []
 
@@ -3341,15 +3343,13 @@ def main():
         # The scope is claimed for the whole retrieval below because the sqlite
         # branch can fall back into the serving entry from underneath (a missing
         # FTS database sends ``query_index`` there), and a fallback leg is not a
-        # serve — recording it would put a candidate set nobody was handed into the
-        # ledger the outcome join reads.
+        # serve — recording it would put a candidate set nobody was handed into the ledger the outcome join reads.
         #
         # The record is then derived ONCE, after the branch, over whichever
         # backend actually answered. Deriving it inside a branch would leave the
         # other two backends serving unrecorded, which is precisely the shape of
         # the defect this closes. Imported here rather than at module scope: the
-        # serving entry re-exports this module, and the write-side ledger it
-        # reaches must stay out of the scoring path's import closure
+        # serving entry re-exports this module, and the write-side ledger it reaches must stay out of the scoring path's import closure
         # (``tests/test_recall_attestation_v2.py`` fails the build on that edge).
         from .recall import attest_and_record, capture_policy_snapshot, serving_scope
         from .request_context import RequestContext, bind_request_context

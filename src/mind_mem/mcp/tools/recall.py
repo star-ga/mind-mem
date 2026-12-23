@@ -38,9 +38,10 @@ from mind_mem.recall_cache import corpus_stamp as _corpus_stamp
 from mind_mem.recall_cache import retrieval_config_fingerprint
 from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
-from mind_mem.sealed_index import SCAN_SERVED, hybrid_warnings, index_sealed_count
+from mind_mem.sealed_index import hybrid_warnings, index_sealed_count, scan_served
 from mind_mem.sqlite_index import _index_present as fts_index_present
 from mind_mem.sqlite_index import query_index as fts_query
+from mind_mem.storage.corpus_files import pass_refusal
 
 from ..infra.config import QUERY_TIMEOUT_SECONDS, _get_limits, _load_config
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -1181,7 +1182,7 @@ def _recall_impl_uncached(
                 agent_id=agent_id,
             )
             used_backend = "hybrid"
-            warnings.extend(hybrid_warnings(sealed, config))
+            warnings.extend(hybrid_warnings(sealed, config, counted=agent_id is None))  # the count is of the whole workspace
             # Surface an in-band degradation marker: when the vector leg was
             # unavailable / timed out / failed, ``search`` returns BM25-only
             # results tagged with ``.degraded`` so a caller can tell the
@@ -1258,7 +1259,7 @@ def _recall_impl_uncached(
                     agent_id=agent_id,
                 )
                 used_backend = "scan"
-                warnings.append(SCAN_SERVED.format(n=sealed) if sealed else _NO_INDEX_WARNING)
+                warnings.append(scan_served(sealed, counted=agent_id is None) if sealed else _NO_INDEX_WARNING)
         except sqlite3.OperationalError as exc:
             if _is_db_locked(exc):
                 return _sqlite_busy_error()
@@ -2079,10 +2080,8 @@ def prefetch(signals: str, limit: int = 5) -> str:
     bound_agent = authenticated_agent_id()
     limit = max(1, min(limit, limits["max_prefetch_results"]))
     # Resolved here, once, and handed to both the assembly and the record it
-    # gets attested with. Left to default, the N+1 passes inside
-    # ``prefetch_context`` would each read their own "today" and the
-    # attestation below would read a further one — across a UTC midnight that
-    # is a record naming a day none of the passes scored against.
+    # gets attested with. Left to default, the N+1 passes inside ``prefetch_context`` would each read their own "today" and the
+    # attestation below would read a further one — across a UTC midnight that is a record naming a day none of the passes scored against.
     instant = resolve_scoring_instant(None)
     instant_iso = format_scoring_instant(instant)
     try:
@@ -2193,9 +2192,10 @@ def prefetch(signals: str, limit: int = 5) -> str:
             indent=2,
             default=str,
         )
-    except Exception:
+    except Exception as exc:
         import traceback
 
+        pass_refusal(exc)  # a refusal is answered as every recall door answers it, never as "Prefetch failed"
         _log.warning("prefetch_failed", signals=signal_list, traceback=traceback.format_exc())
         return json.dumps(
             {

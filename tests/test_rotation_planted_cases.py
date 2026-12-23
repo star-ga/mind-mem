@@ -1,11 +1,12 @@
 # Copyright 2026 STARGA, Inc.
-"""Rotation cases that the first rotation tests did not reach.
+"""Planted cases of a rotation: the caller list, the record, a link, a failed swap and a damaged line.
 
 Each cell plants one case and runs the rotation in a child process: a caller
 list that names the sealed record, a complete last record line with no
 newline, the end log line, a listed file that does not open, a link to a
 sealed file outside the walk, a failure at the first swap and at a later
-swap, and a record line that matches its digest but opens under no key.
+swap, a record line that matches its digest but opens under no key, and a
+record line whose digest does not match.
 """
 
 from __future__ import annotations
@@ -83,15 +84,15 @@ def test_a_listed_file_that_does_not_open_aborts_with_the_tree_unchanged(tmp_pat
     assert data_tree(ws) == before
 
 
-def test_the_guard_follows_no_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_guard_writes_through_no_link_and_refuses_an_unlisted_sealed_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws, corpus = _sealed(tmp_path, monkeypatch)
     outside = tmp_path / "outside.bin"
     outside.write_bytes(EncryptionManager(str(ws), PASSPHRASE).encrypt(b"held elsewhere"))
     os.symlink(outside, ws / "linked.bin")
-    held = outside.read_bytes()
+    held, before = outside.read_bytes(), data_tree(ws)
     proc = rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert outside.read_bytes() == held
+    _refused(proc, "linked.bin (a link to")  # its target would be left under a key that no passphrase opens
+    assert outside.read_bytes() == held and data_tree(ws) == before
 
 
 def test_a_failure_at_the_first_swap_leaves_the_tree_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,4 +124,16 @@ def test_a_line_that_matches_its_digest_but_opens_under_no_key_stops_the_rotatio
         _append(str(ws), RECORD_REL, "decisions/OTHER.md", {"edges": [(1, {"subject": "x"})]}, EncryptionManager(str(ws), THIRD_PASSPHRASE))
     before = data_tree(ws)
     _refused(rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus), "line 2 of memory/graph_sealed_rows.jsonl opens under neither")
+    assert data_tree(ws) == before
+
+
+def test_a_line_whose_digest_does_not_match_stops_the_rotation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws, corpus = _sealed(tmp_path, monkeypatch)
+    record = ws / RECORD_REL
+    lines = record.read_bytes().splitlines(keepends=True)
+    first = json.loads(lines[0])
+    first["sha256"] = "0" * 64  # the sealed field is whole; only its digest is changed
+    record.write_bytes(json.dumps(first).encode() + b"\n" + b"".join(lines[1:]))
+    before = data_tree(ws)
+    _refused(rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus), "line 1 of memory/graph_sealed_rows.jsonl does not match its digest")
     assert data_tree(ws) == before

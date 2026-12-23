@@ -150,25 +150,27 @@ def reader_of(store: BlockStore) -> Reader:
 def sealed_refusing_reader(path: str) -> list[dict[str, Any]]:
     """``parse_file`` for a store that cannot decrypt: a sealed file refuses instead of reading as no block.
 
-    A plain file is read by ``parse_file`` itself, so it gives the same blocks. A sealed file raises ``StoreRefused``
+    A plain file gives the blocks that ``parse_file`` gives, from one open. A sealed file raises ``StoreRefused``
     (``passphrase_missing``), which a walk does not skip, so the reply is the refusal and never the plain hits alone.
     """
-    from ..block_parser import parse_file
-    from ..encryption import _MAGIC, has_magic
-    from ..file_share import open_bytes
+    from ..block_parser import parse_bytes
+    from ..encryption import has_magic
+    from ..sealed_index import read_bytes
 
-    with open_bytes(path) as fh:
-        sealed = has_magic(fh.read(len(_MAGIC)))
-    if sealed:
-        from .refusal import StoreRefused
+    data = read_bytes(path)  # one open: the bytes looked at are the bytes parsed
+    if has_magic(data):
+        from .refusal import refuse_sealed
 
-        raise StoreRefused(
-            f"{os.path.basename(path)} is a sealed corpus file and the store of this workspace cannot decrypt it: "
-            "set block_store.backend to 'encrypted' and MIND_MEM_ENCRYPTION_PASSPHRASE to read it",
-            cause="passphrase_missing",
-            workspace=store_root(path) or os.path.dirname(path),
-        )
-    return parse_file(path)
+        refuse_sealed(path)
+    return parse_bytes(data, path)
+
+
+def parse_read(reader: Reader, data: bytes, path: str) -> list[dict[str, Any]]:
+    """The blocks of the plain bytes *data* of *path* as *reader* gives them, with no second open for a reader of
+    plain files (``parse_file``, :func:`sealed_refusing_reader`); any other reader reads the path itself."""
+    from ..block_parser import parse_bytes, parse_file
+
+    return parse_bytes(data, path) if reader in (parse_file, sealed_refusing_reader) else reader(path)
 
 
 def scan_reader(workspace: str) -> Reader:
@@ -240,7 +242,6 @@ def unsealed_reader(workspace: str, *, root: str | None = None) -> Reader:
 
 def is_workspace(path: str) -> bool:
     """True when *path* can hold a file of the set: its config, or ANY corpus folder (see ``CORPUS_DIRS``)."""
-    import os
 
     from ..corpus_registry import CORPUS_DIRS
 
@@ -255,7 +256,6 @@ def store_root(path: str) -> str | None:
     with or without the config). None when there is none: no file of the set is under *path*, so there is no store
     to start (and no key folder is made there).
     """
-    import os
 
     from ..corpus_registry import CORPUS_DIRS
 
@@ -280,7 +280,6 @@ def start_root(workspace: str) -> Reader | None:
     Raises:
         BlockStoreError: the encrypted store is selected and cannot start.
     """
-    import os
 
     root = store_root(workspace)
     if root is None:
@@ -308,7 +307,6 @@ def cli_door(*roots: str | None) -> Iterator[Reader | None]:
         with cli_door(args.workspace) as read:
             ...
     """
-    import os
     import sys
 
     first: Reader | None = None

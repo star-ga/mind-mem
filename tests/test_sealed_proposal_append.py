@@ -21,6 +21,8 @@ from typing import Any
 import pytest
 
 from mind_mem.encryption import _MAGIC, EncryptionManager, has_magic
+from mind_mem.key_check import WorkspaceKeyError
+from mind_mem.sealed_text import write_lock
 from mind_mem.storage.refusal import StoreRefused
 
 GOOD = "a-passphrase-long-enough-for-the-kdf"
@@ -63,7 +65,8 @@ def test_the_sink_keeps_a_sealed_file_sealed_and_every_proposal_readable(sealed)
     from mind_mem.proposal_sink import stage_proposal_block
 
     ws, path = sealed
-    written = stage_proposal_block(path, NEW)
+    with write_lock(path):  # the callers' order: the rotation lock, then the file's
+        written = stage_proposal_block(path, NEW)
     text = _opened(ws, path)
     assert text == "# Proposed Edits\n" + OLD + written and "P-20261223-099" in written and "ProposedBy:" in written
 
@@ -72,7 +75,8 @@ def test_the_status_rewrite_keeps_a_sealed_file_sealed(sealed) -> None:
     from mind_mem.proposal_sink import write_proposal_status
 
     ws, path = sealed
-    write_proposal_status(path, "P-20260101-001", "rejected", [("Reason", "a written reason")])
+    with write_lock(path):
+        write_proposal_status(path, "P-20260101-001", "rejected", [("Reason", "a written reason")])
     text = _opened(ws, path)
     assert "Status: rejected\nReason: a written reason\n" in text and "an earlier proposal stays readable" in text
 
@@ -129,7 +133,9 @@ def killed(*a, **k):
     os._exit(9)  # the process ends between the temp file and the replace
 encryption.replace_file = killed
 from mind_mem.proposal_sink import stage_proposal_block
-stage_proposal_block({path!r}, {new!r})
+from mind_mem.sealed_text import write_lock
+with write_lock({path!r}):
+    stage_proposal_block({path!r}, {new!r})
 """
 
 
@@ -295,7 +301,8 @@ def test_a_sealed_file_that_ends_mid_line_gets_a_line_break_first(tmp_path: Path
     path = ws / "intelligence" / "proposed" / "EDITS_PROPOSED.md"
     path.write_text(("# Proposed Edits\n" + OLD).rstrip("\n"), encoding="utf-8")
     _seal(str(ws), str(path))
-    written = stage_proposal_block(str(path), NEW)
+    with write_lock(str(path)):
+        written = stage_proposal_block(str(path), NEW)
     text = _opened(str(ws), str(path))
     assert written.startswith("\n\n[P-20261223-099]") and "stays readable\n\n[P-20261223-099]" in text
 
@@ -307,8 +314,9 @@ def test_a_cipher_that_does_not_open_its_own_output_leaves_the_file_byte_equal(s
     before = Path(sealed[1]).read_bytes()
     real = Manager.encrypt
     monkeypatch.setattr(Manager, "encrypt", lambda self, data: real(self, data + b"changed on the way"))
-    with pytest.raises(ValueError, match="nothing was written"):
+    with write_lock(sealed[1]), pytest.raises(ValueError, match="do not open to the text") as caught:
         stage_proposal_block(sealed[1], NEW)
+    assert not isinstance(caught.value, WorkspaceKeyError)
     assert Path(sealed[1]).read_bytes() == before
 
 
@@ -319,7 +327,7 @@ def test_a_sealed_write_that_does_not_read_back_as_written_raises(sealed, monkey
     real = encryption._replace_corpus_file
     other = EncryptionManager(sealed[0], GOOD).encrypt(b"other text on the disk")
     monkeypatch.setattr(encryption, "_replace_corpus_file", lambda path, data: real(path, other))
-    with pytest.raises(ValueError, match="did not read back as written"):
+    with write_lock(sealed[1]), pytest.raises(ValueError, match="did not read back as written"):
         stage_proposal_block(sealed[1], NEW)
 
 

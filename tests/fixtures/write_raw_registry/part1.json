@@ -314,20 +314,30 @@
   "count": 1,
   "reason": "key material, salt and directory fsync of the key folder"
  },
- "src/mind_mem/key_rotation.py::_write_staged::open": {
+ "src/mind_mem/key_rotation.py::_write_staged::os.fdopen": {
   "class": "OPERATOR_REWIND",
   "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
+  "reason": "operator key rotation: writes the staged .rotate.tmp file that os.open made"
+ },
+ "src/mind_mem/key_rotation.py::_write_staged::os.open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "operator key rotation: a staged .rotate.tmp file, made new and with no link followed, in the mode of the file it replaces"
  },
  "src/mind_mem/key_rotation.py::_write_staged::os.remove": {
   "class": "OPERATOR_REWIND",
   "count": 1,
   "reason": "removes the staged .rotate.tmp files of a key rotation whose staging write failed"
  },
- "src/mind_mem/key_rotation.py::rotate::os.remove": {
+ "src/mind_mem/key_rotation.py::_write_staged::os.unlink": {
   "class": "OPERATOR_REWIND",
   "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
+  "reason": "operator key rotation: removes a .rotate.tmp left by a stopped run, or a link planted there (never its target)"
+ },
+ "src/mind_mem/key_rotation.py::rotate::os.remove": {
+  "class": "OPERATOR_REWIND",
+  "count": 2,
+  "reason": "operator encrypt, decrypt or key rotation of whole files; and the .salt-* temp key files of a run that stopped in a key write"
  },
  "src/mind_mem/key_rotation.py::rotate::replace_file": {
   "class": "OPERATOR_REWIND",

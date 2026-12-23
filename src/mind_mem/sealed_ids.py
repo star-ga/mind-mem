@@ -17,7 +17,7 @@ import threading
 from collections import OrderedDict
 from typing import TYPE_CHECKING
 
-from .block_parser import _parse_content
+from .block_parser import parse_bytes
 from .encryption import _ENVELOPE_SIZE, _MAC_SIZE, _MAGIC, _MAX_PAYLOAD_BYTES
 from .file_share import open_bytes
 
@@ -45,8 +45,7 @@ def _ids(em: EncryptionManager, data: bytes, mac: bytes, path: str) -> frozenset
         if found is not None:
             _known.move_to_end(mac)
             return found
-    text = em.decrypt(data).decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-    found = frozenset(str(block.get("_id")) for block in _parse_content(text, path))
+    found = frozenset(str(block.get("_id")) for block in parse_bytes(em.decrypt(data), path))
     with _lock:
         _known[mac] = found
         while len(_known) > MAX_FILES:

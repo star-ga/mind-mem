@@ -158,8 +158,8 @@ class TestRecallRecursionFix(unittest.TestCase):
         self._build(ws2)
         self.assertTrue(os.path.isfile(db), "DB must exist again after second build")
 
-    def test_reentrant_guard_returns_empty_not_recursive(self):
-        """The re-entrancy guard in query_index must return [] not recurse."""
+    def test_reentrant_guard_raises_and_does_not_recurse(self):
+        """A second entry of query_index for one workspace raises: it never recurses and never answers []."""
         import sys
 
         from mind_mem.sqlite_index import _query_index_active, query_index
@@ -176,8 +176,8 @@ class TestRecallRecursionFix(unittest.TestCase):
             old_limit = sys.getrecursionlimit()
             sys.setrecursionlimit(50)
             try:
-                result = query_index(ws, "hiking mountain")
-                self.assertEqual(result, [], "Re-entrant call must return []")
+                with self.assertRaisesRegex(RuntimeError, "re-entered itself"):
+                    query_index(ws, "hiking mountain")
             except RecursionError:
                 self.fail("Re-entrancy guard did not stop the recursion")
             finally:

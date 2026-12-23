@@ -63,7 +63,7 @@ from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
 from .rollback_rows import create_snapshot, run_apply  # noqa: F401
 from .sealed_index import is_sealed
-from .sealed_text import blocks_reader, no_rotation, text_of
+from .sealed_text import blocks_reader, text_of, write_lock
 from .storage.corpus_files import start_reader, starts_once
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -981,7 +981,7 @@ def _op_insert_after_block(filepath, op):
     if not target or not patch:
         return False, "insert_after_block: missing target or patch"
 
-    with no_rotation(filepath), FileLock(filepath):
+    with write_lock(filepath):
         lines = io.StringIO(_read_corpus_for_edit(filepath)).readlines()
 
         # Find end of target block (next block header or EOF)
@@ -1148,7 +1148,7 @@ def _op_replace_range(filepath, op):
     if not target or not start_marker or not end_marker:
         return False, "replace_range: missing target, range.start, or range.end"
 
-    with no_rotation(filepath), FileLock(filepath):
+    with write_lock(filepath):
         lines = io.StringIO(_read_corpus_for_edit(filepath)).readlines()
 
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
@@ -1326,7 +1326,7 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
             return False, f"supersede_decision: {public_cause(exc)}"
 
     # An apply file op: read and write under the file lock, through the store's write (journaled, write ids stamped).
-    with no_rotation(filepath), FileLock(filepath):
+    with write_lock(filepath):
         lines = io.StringIO(_read_corpus_for_edit(filepath)).readlines()
 
         # Mark the old block's Status field as superseded and point it at its successor. The whole target block is
@@ -1533,7 +1533,7 @@ def stage_supersede_decision(
     date_compact = date_iso.replace("-", "")
     path = os.path.join(ws, SUPERSEDE_PROPOSAL_FILE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with FileLock(path):
+    with write_lock(path):  # the rotation lock first, then the file's lock (a sealed file is written back sealed)
         staged_text = ""
         for pfile in PROPOSED_FILES:
             ppath = os.path.join(ws, pfile)

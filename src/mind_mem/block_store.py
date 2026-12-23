@@ -46,7 +46,7 @@ from .corpus_registry import (
 from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
-from .sealed_text import no_rotation, text_of, write_fd
+from .sealed_text import text_of, write_fd, write_lock
 
 
 def _safe_child_path(root: str, relative: str) -> str:
@@ -1089,7 +1089,7 @@ class MarkdownBlockStore(CorpusFileReads, MarkdownCreateMixin):
         """
         receipt = require_delete_admission(str(block_id))
         for target in self._delete_candidates(str(block_id)):
-            with no_rotation(target), FileLock(target):
+            with write_lock(target):
                 text = _read_corpus_for_edit(target)
                 loc = _locate_block_in_text(text, block_id)
                 if loc is None:

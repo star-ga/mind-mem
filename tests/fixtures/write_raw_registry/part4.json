@@ -29,15 +29,15 @@
   "count": 1,
   "reason": "the namespace ACL file of a multi-agent workspace, created exclusively through a temp file and a hard link (not a corpus record file)"
  },
+ "src/mind_mem/file_share.py::open_append::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared append of a file another process replaces: its one caller is the sealed graph record memory/graph_sealed_rows.jsonl (one line per sealed file), not a corpus file"
+ },
  "src/mind_mem/file_share.py::replace_file::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the shared replace of a file other processes read; each caller is listed as replace_file with its own class"
- },
- "src/mind_mem/sealed_graph_rows.py::_append::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "sealed graph record memory/graph_sealed_rows.jsonl (append, one line per sealed file)"
  },
  "src/mind_mem/sealed_index.py::store_count::open": {
   "class": "NON_CORPUS",
@@ -48,6 +48,16 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the empty marker beside the index that says a sealed count above 0 may be stored; not a corpus file"
+ },
+ "src/mind_mem/sealed_vec_rows.py::_purge_meta::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the sqlite-vec block metadata file .mind-mem-index/vec_meta.json, rewritten without the blocks of a sealed file (not a corpus record file)"
+ },
+ "src/mind_mem/sealed_vec_rows.py::_purge_meta::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the sqlite-vec block metadata file .mind-mem-index/vec_meta.json, rewritten without the blocks of a sealed file (not a corpus record file)"
  },
  "src/mind_mem/write_ids.py::stamp::replace_file": {
   "class": "NON_CORPUS",
