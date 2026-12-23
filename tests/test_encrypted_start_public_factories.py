@@ -66,6 +66,7 @@ NOT_FACTORIES: dict[str, str] = {
     "corpus_files.reader_of": "takes a started store",
     "corpus_files.refusal_line": "formats a refusal",
     "corpus_files.start_backend": "the backend check of every start (tested here through each factory)",
+    "corpus_files.starts_once": "opens a block in which start_reader starts a store one time; builds none (tests/test_starts_once.py)",
     "corpus_files.store_root": "a folder search, no start",
     "block_store_encrypted.EncryptedBlockStore": "the store class: its constructor takes the passphrase (tested below)",
     "block_store_encrypted.encrypt_workspace": "the sealer: it needs the passphrase and builds no store",

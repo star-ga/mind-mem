@@ -112,6 +112,18 @@ def test_an_error_withholds_the_rows_of_its_source_only(ws, monkeypatch) -> None
     assert told == [{"event": "search_exit_source_withheld", "source": DECISIONS, "rows": 1, "error_type": "RuntimeError"}]
 
 
+def test_all_sources_of_a_search_are_read_with_one_call(ws, monkeypatch) -> None:
+    real, calls = content_lifecycle.live_content_blocks, []
+
+    def counted(workspace: str, *, blocks: list[dict[str, Any]] | None = None, **kwargs: Any) -> Any:
+        calls.append(sorted({b["file"] for b in blocks or []}))
+        return real(workspace, blocks=blocks, **kwargs)
+
+    monkeypatch.setattr(content_lifecycle, "live_content_blocks", counted)
+    assert [r["_id"] for r in current_rows([_row(), _row(OTHER, "tasks/TASKS.md")], ws)] == [SRC, OTHER]
+    assert calls == [[DECISIONS, "tasks/TASKS.md"]]
+
+
 def test_a_refusal_of_the_store_is_raised_and_never_an_empty_answer(ws, monkeypatch) -> None:
     def refuses(*_a: Any, **_k: Any) -> Any:
         raise BlockStoreError("the store does not start")

@@ -48,6 +48,7 @@ from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .storage.corpus_files import starts_once
 
 _log = get_logger("hybrid_recall")
 
@@ -749,6 +750,7 @@ class HybridBackend:
 
     # -- search entry point -------------------------------------------------
 
+    @starts_once()
     def search(
         self,
         query: str,
@@ -2064,6 +2066,7 @@ class HybridBackend:
 
     # -- backend wrappers ---------------------------------------------------
 
+    @starts_once()
     def _bm25_search(
         self,
         query: str,

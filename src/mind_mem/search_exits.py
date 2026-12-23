@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .observability import get_logger, metrics
+from .storage.corpus_files import starts_once
 
 __all__ = ["current_rows"]
 
@@ -30,6 +31,7 @@ _PLACE = "_search_exit_place"
 _SOURCE_FIELDS = ("_source_file", "_source", "file")
 
 
+@starts_once()
 def current_rows(
     rows: list[dict[str, Any]],
     workspace: str,
@@ -76,10 +78,11 @@ def current_rows(
             sources.setdefault(identity[1], []).append({**row, _PLACE: place})
     if not sources and len(served) == len(rows):
         return rows
+    live = None if database else _read_together(sources, workspace)
     for source, group in sources.items():
         try:
             served.update(
-                _served_of_source(group, workspace, source, allow) if not database else _served_of_database(group, workspace, allow)
+                _served_of_source(group, workspace, source, allow, live) if not database else _served_of_database(group, workspace, allow)
             )
         except Exception as exc:  # fail closed: what cannot be checked is not shown
             pass_refusal(exc)
@@ -96,12 +99,31 @@ def _source_of(row: Mapping[str, Any]) -> Any:
     return row.get("_source_file") or row.get("_source") or row.get("file")
 
 
-def _served_of_source(group: list[dict[str, Any]], workspace: str, source: str, allow: frozenset[str]) -> dict[int, dict[str, Any]]:
-    """``place -> row`` for the rows of one source file, the text read first and the admission decided after it."""
+def _read_together(sources: Mapping[str, list[dict[str, Any]]], workspace: str) -> Mapping[Any, dict[str, Any]] | None:
+    """The blocks of all *sources* from one start of the store; None when that read fails, and each source is read alone."""
+    from .content_lifecycle import live_content_blocks
+    from .storage.corpus_files import pass_refusal
+
+    try:
+        return live_content_blocks(workspace, blocks=[row for group in sources.values() for row in group])
+    except Exception as exc:
+        pass_refusal(exc)
+        return None
+
+
+def _served_of_source(
+    group: list[dict[str, Any]],
+    workspace: str,
+    source: str,
+    allow: frozenset[str],
+    live: Mapping[Any, dict[str, Any]] | None,
+) -> dict[int, dict[str, Any]]:
+    """``place -> row`` for the rows of one source file, its text and its status from one read of the file."""
     from .admission import admit_read
     from .content_lifecycle import content_identity, live_content_blocks
 
-    live = live_content_blocks(workspace, blocks=group)
+    if live is None:
+        live = live_content_blocks(workspace, blocks=group)
     current: dict[int, dict[str, Any]] = {}
     for row in group:
         identity = content_identity(row)
@@ -110,7 +132,9 @@ def _served_of_source(group: list[dict[str, Any]], workspace: str, source: str, 
             current[row[_PLACE]] = _with_current_fields(row, block)
     held = [row for row in group if row[_PLACE] in current]
     # ``admit_read`` also applies ``filter_revoked_credentials``, so no exit calls it a second time.
-    admission = admit_read(held, workspace=workspace, status_key="status", allow=allow, surface="search_exit", source_file=source)
+    admission = admit_read(
+        held, workspace=workspace, status_key="status", allow=allow, surface="search_exit", source_file=source, live=live
+    )
     return {row[_PLACE]: current[row[_PLACE]] for row in admission.admitted}
 
 
