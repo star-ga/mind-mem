@@ -100,6 +100,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "init_workspace.py::_ensure_postgres_schema": (2, COMMAND_LINE),
     "ledger_anchor.py::_scan": (1, "JSONDecodeError.msg, the fixed words of the parser"),
     "rollback_window.py::restore_window": (1, OWN_WORDS),
+    "sealed_root.py::_by_the_keys": (1, "SaltUnusable carries the base name of a key folder and the class of the error: no path"),
     "sealed_purge.py::seal_workspace": (1, "ScrubIncomplete carries fixed words of sealed_purge.scrub: no path, no stored value"),
     "spec_binding.py::verify": (2, LOCAL_FILE),
     "sqlite_index.py::_scrub_after_purge": (1, "ScrubIncomplete carries fixed words of sealed_purge.scrub: no path, no stored value"),

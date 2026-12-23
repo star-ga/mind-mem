@@ -177,16 +177,15 @@ def _read_by(read: Any, path: str) -> tuple[bytes, bool]:
         from .storage.refusal import refuse_sealed
 
         refuse_sealed(path)
-    refused: Any = None
     seconds = read.__self__.__dict__.setdefault("_second_keys", [])  # found once, kept as long as the store: a key is dear
     for known in (key, *seconds):
         try:
             return _opened(path, known, data), True
-        except StoreRefused as exc:
-            refused = refused or exc
+        except StoreRefused:
+            continue
     root = key_root(path)
     if root is None or os.path.realpath(root) == os.path.dirname(os.path.realpath(key._keys_dir)):
-        raise refused
+        return _opened(path, key, data), True  # refuses, with the text for the key of the workspace
     found = _store_key(path)
     text = _opened(path, found, data)
     seconds.append(found)

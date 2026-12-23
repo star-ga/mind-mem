@@ -86,6 +86,10 @@ All notable changes to MIND-Mem are documented in this file.
   why, naming a key folder whose salt is damaged or cannot be read. Trying a key
   folder writes nothing in it: an empty key folder left by a start that did not
   finish holds no key and gets no salt.
+- The capture scan reads a daily log that only a second key folder in `memory/`
+  opens, in a workspace with no `mind-mem.json`. It refused such a log before.
+  The key of that folder is derived one time for all its logs
+  (`tests/test_key_root_by_the_keys.py`).
 - An undo window that would have to seal a file again at its end without the
   rotation lock refuses before it opens the file, so the file stays sealed and
   no marker is left. A record of graph rows sealed with a passphrase that is
