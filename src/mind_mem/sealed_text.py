@@ -52,18 +52,32 @@ def sealed_key(path: str) -> Any:
     return store._em
 
 
-def open_sealed(path: str, key: Any) -> str:
-    """The text of the sealed file *path*, opened with *key* (from :func:`sealed_key`)."""
+def open_sealed(path: str, key: Any, *, universal: bool = False) -> str:
+    """The text of the sealed file *path*, opened with *key* (from :func:`sealed_key`).
+
+    With *universal* its line ends read as a plain file's do in text mode (``\r\n`` and ``\r`` as ``\n``).
+    """
+    from .path_redact import public_cause
     from .storage.refusal import StoreRefused
 
+    name, where = os.path.basename(path), os.path.dirname(os.path.abspath(path))
     try:
-        return bytes(key.decrypt_file(path)).decode("utf-8")
+        data = bytes(key.decrypt_file(path))
     except (OSError, ValueError) as exc:  # a wrong or rotated key fails the MAC check
         raise StoreRefused(
-            f"cannot decrypt {os.path.basename(path)!r}: {exc}. The workspace passphrase may be wrong or rotated.",
+            f"cannot decrypt {name!r}: {public_cause(exc)}. The workspace passphrase may be wrong or rotated.",
             cause="decrypt_failed",
-            workspace=os.path.dirname(os.path.abspath(path)),
+            workspace=where,
         ) from exc
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise StoreRefused(
+            f"{name!r} decrypts, but what it holds is not UTF-8 text: the file is damaged, not the passphrase.",
+            cause="decrypt_failed",
+            workspace=where,
+        ) from exc
+    return text.replace("\r\n", "\n").replace("\r", "\n") if universal else text
 
 
 def text_of(path: str) -> str:
@@ -72,7 +86,7 @@ def text_of(path: str) -> str:
     if key is None:
         with open(path, encoding="utf-8") as handle:
             return handle.read()
-    return open_sealed(path, key)
+    return open_sealed(path, key, universal=True)
 
 
 def blocks_reader(read: Any) -> Any:
@@ -85,25 +99,40 @@ def blocks_reader(read: Any) -> Any:
         key = sealed_key(path)
         if key is None:
             return list(read(path))
-        return parse_blocks(open_sealed(path, key).replace("\r\n", "\n").replace("\r", "\n"))
+        return parse_blocks(open_sealed(path, key, universal=True))
 
     return read_back
 
 
 def rewrite_text(path: str, text: str, key: Any) -> None:
-    """Write *text* over the sealed file *path*, sealed with *key*, and check that it opens to *text*."""
+    """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it."""
     from .encryption import _replace_corpus_file
 
-    _replace_corpus_file(path, key.encrypt(text.encode("utf-8")))
+    data = key.encrypt(text.encode("utf-8"))
+    if bytes(key.decrypt(data)) != text.encode("utf-8"):  # before the replace: a failed check leaves the file as it is
+        raise ValueError(f"the sealed bytes for {os.path.basename(path)!r} do not open to the text: nothing was written")
+    _replace_corpus_file(path, data)
     if open_sealed(path, key) != text:
         raise ValueError(f"the sealed write of {os.path.basename(path)!r} did not read back as written")
 
 
-def append_text(path: str, text: str) -> None:
-    """Append *text* to *path*: in text mode to a plain or missing file, as before; to a sealed file, whole and sealed."""
+def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
+    """Append *text* to *path*: in text mode to a plain or missing file, as before; to a sealed file, whole and sealed.
+
+    *seal_with* is the key of the source when *text* came from a sealed file: the target is then sealed too, a missing
+    or plain one in the same write (its old text and *text*), so sealed text never lands plain on disk.
+    """
     key = sealed_key(path)
-    if key is None:
+    if key is None and seal_with is None:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(text)
+        return
+    if key is None:
+        try:
+            with open(path, encoding="utf-8", newline="") as handle:
+                old = handle.read()
+        except FileNotFoundError:
+            old = ""
+        rewrite_text(path, old + text, seal_with)
         return
     rewrite_text(path, open_sealed(path, key) + text, key)

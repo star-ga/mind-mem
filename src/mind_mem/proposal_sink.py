@@ -207,7 +207,7 @@ def write_proposal_status(
     rendered += [f"  {_one_line(line, 'continuation line')}" for line in continuation]
     key = sealed_key(path)  # a sealed file is opened with its key and written back whole, sealed
     if key is not None:
-        before = open_sealed(path, key)
+        before = open_sealed(path, key, universal=True)  # line ends as the plain read below gives them
     else:
         with open(path, encoding="utf-8") as handle:
             before = handle.read()

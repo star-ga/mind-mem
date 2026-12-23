@@ -43,6 +43,11 @@ def _opened(root: str, path: str) -> str:
 
 @pytest.fixture
 def sealed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+    return sealed_workspace(tmp_path, monkeypatch)
+
+
+def sealed_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+    """A workspace on the encrypted backend whose proposal file holds one proposal and is sealed."""
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     ws = tmp_path / "ws"
     (ws / "intelligence" / "proposed").mkdir(parents=True)
@@ -295,12 +300,25 @@ def test_a_sealed_file_that_ends_mid_line_gets_a_line_break_first(tmp_path: Path
     assert written.startswith("\n\n[P-20261223-099]") and "stays readable\n\n[P-20261223-099]" in text
 
 
-def test_a_sealed_write_that_does_not_read_back_as_written_raises(sealed, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_cipher_that_does_not_open_its_own_output_leaves_the_file_byte_equal(sealed, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.encryption import EncryptionManager as Manager
     from mind_mem.proposal_sink import stage_proposal_block
 
+    before = Path(sealed[1]).read_bytes()
     real = Manager.encrypt
     monkeypatch.setattr(Manager, "encrypt", lambda self, data: real(self, data + b"changed on the way"))
+    with pytest.raises(ValueError, match="nothing was written"):
+        stage_proposal_block(sealed[1], NEW)
+    assert Path(sealed[1]).read_bytes() == before
+
+
+def test_a_sealed_write_that_does_not_read_back_as_written_raises(sealed, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import encryption
+    from mind_mem.proposal_sink import stage_proposal_block
+
+    real = encryption._replace_corpus_file
+    other = EncryptionManager(sealed[0], GOOD).encrypt(b"other text on the disk")
+    monkeypatch.setattr(encryption, "_replace_corpus_file", lambda path, data: real(path, other))
     with pytest.raises(ValueError, match="did not read back as written"):
         stage_proposal_block(sealed[1], NEW)
 
