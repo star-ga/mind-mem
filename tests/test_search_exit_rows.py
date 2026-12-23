@@ -322,10 +322,8 @@ def test_a_database_that_cannot_be_read_shows_nothing(tmp_path, monkeypatch) -> 
 
 
 def test_the_default_scan_never_calls_the_check(tmp_path, monkeypatch, capsys) -> None:
-    root = make(tmp_path, monkeypatch, "sqlite")
-    Path(root, sqlite_index.DB_REL_PATH).unlink()
-    config = Path(root, "mind-mem.json")
-    config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "recall": {}}), encoding="utf-8")
+    root = make(tmp_path, monkeypatch, "scan")
+    assert not Path(root, sqlite_index.DB_REL_PATH).exists()
     calls: list[int] = []
     monkeypatch.setattr(search_exits, "current_rows", lambda rows, *_a, **_k: calls.append(len(rows)) or rows)
     monkeypatch.setattr("sys.argv", ["mind-mem-recall", "--query", QUERY, "--workspace", root])

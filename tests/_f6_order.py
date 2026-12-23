@@ -11,6 +11,8 @@ started the store of a root that holds the file before the open, in the same
 entry run. The starter is the row itself, or the one function that
 :data:`STARTERS` names for it ("store" for a helper of a store: any start of
 that root). The door start is not the starter of a row.
+Inside ``corpus_files.starts_once`` a row that asks for a store that its search
+started takes that start: it counts for the row when the run did start the root.
 """
 
 from __future__ import annotations
@@ -41,6 +43,33 @@ def src_name(path: str, src: str, paths=os.path) -> str:
     return paths.relpath(path, src).replace(paths.sep, "/") if path.startswith(src + paths.sep) else ""
 
 
+class SharedStarts:
+    """``corpus_files._STARTED`` for the pin: it calls *tell* with the root when a reader takes a start that its search made."""
+
+    def __init__(self, real, tell, held=None):
+        self.real, self.tell, self.held = real, tell, held
+        self.set, self.reset = real.set, real.reset
+
+    def get(self):
+        held = self.real.get()
+        return None if held is None else SharedStarts(self.real, self.tell, held)
+
+    def add(self, key):
+        self.held.add(key)
+
+    def __contains__(self, key):
+        if key in self.held:
+            self.tell(key[1] or key[0])
+        return key in self.held
+
+
+def share_starts(tell) -> None:
+    """Install :class:`SharedStarts` in the seam."""
+    import mind_mem.storage.corpus_files as corpus_files
+
+    corpus_files._STARTED = SharedStarts(corpus_files._STARTED, tell)
+
+
 def pin_problems(seen: dict[str, Any]) -> list[str]:
     """Each open of the run that breaks the frame rule or the order rule, by reader frame (empty: the pin holds)."""
     problems: list[str] = []
@@ -49,6 +78,9 @@ def pin_problems(seen: dict[str, Any]) -> list[str]:
         kind, where, frame = event
         if kind == "start":
             starts.append((where, frame))
+            continue
+        if kind == "shared":  # a start that the run did not make is no start
+            starts.extend([(where, frame)] if any(root == where for root, _ in starts) else [])
             continue
         if frame.startswith(STORE_FRAMES):
             continue

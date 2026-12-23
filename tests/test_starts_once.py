@@ -9,6 +9,7 @@ import weakref
 from pathlib import Path
 
 import pytest
+from _f6_order import pin_problems
 
 from mind_mem import storage
 from mind_mem.block_store import BlockStoreError
@@ -116,3 +117,15 @@ def test_a_store_that_stops_opening_refuses_the_next_search(tmp_path, monkeypatc
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short")
     with pytest.raises(BlockStoreError):
         recall(str(tmp_path), "zebra launch")
+
+
+def test_the_order_pin_takes_a_shared_start_only_when_the_run_made_that_start() -> None:
+    row = "_recall_core.py:recall"
+    opened, shared = ["open", "/ws/decisions/DECISIONS.md", row], ["shared", "/ws", row]
+    assert pin_problems({"events": [["start", "/ws", "admissibility.py:live_statuses"], shared, opened]}) == []
+    for events in (
+        [shared, opened],  # no start at all
+        [["start", "/other", row], shared, opened],  # the start of another root
+        [["start", "/ws", "admissibility.py:live_statuses"], opened],  # the row asked for no store
+    ):
+        assert [p.split(":")[0] for p in pin_problems({"events": events})] == ["order"]

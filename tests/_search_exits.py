@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -30,6 +31,7 @@ NEW = "EDITEDTEXT"
 
 _VECTOR = {"backend": "vector", "index_path": ".mind-mem-vectors", "model": "stub", "dimension": 4, "vector_enabled": True}
 BACKENDS: dict[str, dict[str, Any]] = {
+    "scan": {},
     "sqlite": {"backend": "sqlite"},
     "local": {**_VECTOR, "provider": "local"},
     "sqlite_vec": {**_VECTOR, "provider": "sqlite_vec"},
@@ -52,6 +54,8 @@ def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str) -> str:
     """A source, a block derived from it, a block that nothing changes, and a task, indexed for *backend*."""
     if backend == "sqlite_vec":
         pytest.importorskip("sqlite_vec")
+        if not hasattr(sqlite3.Connection, "enable_load_extension"):
+            pytest.skip("this Python build has no loadable sqlite extensions")
     root = str(tmp_path / "ws")
     init(root)
     Path(root, DECISIONS).write_text(blk(SRC) + blk(DER, f"DerivedFrom: {SRC}") + blk(KEPT), encoding="utf-8")
@@ -62,6 +66,8 @@ def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str) -> str:
     monkeypatch.setattr(VectorBackend, "_embed_for_provider", _stub)
     config = Path(root, "mind-mem.json")
     config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "recall": BACKENDS[backend]}), encoding="utf-8")
+    if backend == "scan":  # no index: each search reads the corpus
+        return root
     sqlite_index.build_index(root)
     if backend != "sqlite":
         VectorBackend(BACKENDS[backend]).index(root)

@@ -23,7 +23,7 @@ import sys
 from typing import Any
 
 from _f6_entries import GRPC_CALLS, HTTP_ARG, RESOURCE_ARG, REST_BODY, mcp_resources, mcp_tools
-from _f6_order import src_name
+from _f6_order import SharedStarts, share_starts, src_name
 from _f6_sites import watched
 from test_encrypted_start_refuses_doors import ADMIN, CAUSES, CODES, GOOD, SHORT, TARGET, _as_admin
 
@@ -111,6 +111,11 @@ def _install_wrappers() -> None:
 
     storage._local_store = local_store
 
+    def shared(root):
+        if _PIN["watch"]:
+            _PIN["events"].append(("shared", os.path.realpath(root), _first_src_frame(past=_SEAM_FILES)))
+
+    share_starts(shared)
     init._f6_pin = True  # type: ignore[attr-defined]
     MarkdownBlockStore.__init__ = init  # type: ignore[method-assign]
     storage.corpus_store = corpus_store
@@ -240,7 +245,7 @@ def call_grpc(entry: str, ws: str, staged: str) -> str:
 
 _CHILD = (
     "import importlib, json, os, runpy, sys\n"
-    + inspect.getsource(src_name)
+    + "".join(map(inspect.getsource, (src_name, SharedStarts, share_starts)))
     + """
 src = os.environ.pop("F6_SRC")
 watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
@@ -248,6 +253,7 @@ index = os.environ.pop("F6_INDEX")
 out = os.environ.pop("F6_OUT")
 rec = {"opens": [], "built": [], "readers": [], "kdf": 0, "events": []}
 PASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py")
+SEAM = ("storage/corpus_files.py", "storage/__init__.py")
 def frame(past=()):
     f = sys._getframe(2)
     while f is not None:
@@ -276,14 +282,15 @@ MarkdownBlockStore.__init__ = init
 import mind_mem.storage as storage
 _store = storage.corpus_store
 def corpus_store(*a, **kw):
-    rec["readers"].append(frame(("storage/corpus_files.py", "storage/__init__.py")))
+    rec["readers"].append(frame(SEAM))
     return _store(*a, **kw)
 storage.corpus_store = corpus_store
 _local = storage._local_store
 def local_store(workspace, backend, *, root=None):
-    rec["events"].append(["start", os.path.realpath(root or workspace), frame(("storage/corpus_files.py", "storage/__init__.py"))])
+    rec["events"].append(["start", os.path.realpath(root or workspace), frame(SEAM)])
     return _local(workspace, backend, root=root)
 storage._local_store = local_store
+share_starts(lambda root: rec["events"].append(["shared", os.path.realpath(root), frame(SEAM)]))
 import mind_mem.encryption as encryption
 _kdf = encryption._pbkdf2
 def kdf(*a, **kw):
