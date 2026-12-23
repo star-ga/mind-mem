@@ -95,3 +95,20 @@ def test_a_seal_right_after_the_first_open_never_reads_as_no_block(ws: Path, mon
         assert type(exc).__name__ in ("StoreRefused", "BlockStoreError"), exc
         return
     assert [b["_id"] for b in blocks] == ["D-20260601-001"]  # the bytes that were looked at, parsed
+
+
+def test_a_build_with_no_change_reads_each_plain_file_once_to_parse_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.sqlite_index import build_index
+
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
+    root = tmp_path / "plain"
+    (root / "decisions").mkdir(parents=True)
+    for n in range(5):
+        (root / "decisions" / f"D{n}.md").write_text(BLOCK.replace("001]", f"00{n + 1}]"), encoding="utf-8")
+    build_index(str(root), incremental=False)
+    opened: list[str] = []
+    real = file_share.open_bytes
+    _everywhere(monkeypatch, "open_bytes", lambda p, *a, **k: (opened.append(str(p)), real(p, *a, **k))[1])
+    build_index(str(root), incremental=True)
+    reads = [p for p in opened if p.endswith(".md") and "/decisions/D" in p]
+    assert sorted(reads) == sorted(str(root / "decisions" / f"D{n}.md") for n in range(5)), reads  # the sealed count asks no second look

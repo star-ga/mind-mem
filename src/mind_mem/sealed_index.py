@@ -196,10 +196,14 @@ def parse_unless_sealed(path: str, parse: Callable[[str], list[dict[str, Any]]])
     """
     from .storage.corpus_files import parse_read
 
+    memo = _HEADERS.get()
     try:
+        st = os.stat(path) if memo is not None else None  # before the read: a file that changes after it is looked at again
         data = read_bytes(path)
     except FileNotFoundError:
         return []
+    if memo is not None and st is not None:  # the header of this read answers the sealed count of the same build
+        memo[(os.path.abspath(path), st.st_size, st.st_mtime_ns)] = has_magic(data)
     return [] if has_magic(data) else parse_read(parse, data, path)
 
 
