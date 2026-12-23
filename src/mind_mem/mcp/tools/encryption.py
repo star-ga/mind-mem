@@ -196,8 +196,14 @@ def encrypt_file(file_path: str) -> str:
         return json.dumps({"error": f"path rejected: {exc}"})
     try:
         from mind_mem.encryption import EncryptionManager
+        from mind_mem.sealed_purge import corpus_rel, seal_one
 
-        EncryptionManager(ws, passphrase).encrypt_file(safe_path)
+        em = EncryptionManager(ws, passphrase)
+        rel = corpus_rel(ws, safe_path)
+        if rel is not None:  # a corpus file: the derived rows of its blocks go, then it is sealed, as the seal run does
+            seal_one(ws, em, safe_path, rel)
+        else:
+            em.encrypt_file(safe_path)
     except Exception as exc:
         return json.dumps({"error": f"encrypt failed: {caller_text('encrypt_file_failed', exc)}"})
     return json.dumps(

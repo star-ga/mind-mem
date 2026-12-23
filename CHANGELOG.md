@@ -6,6 +6,25 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- Sealing a file now removes every derived copy of its text that the seal run
+  reaches, by every way that a file is sealed. The admin tool `encrypt_file`
+  sealed a corpus file and left its text in the recall index, its write-ahead
+  log, the vector index and the knowledge graph; it now does what the seal run
+  does for each file: check the key, remove the derived rows, seal, check that
+  the sealed bytes open to the text, count and scrub. The removal now covers the
+  sqlite-vec store (its vectors, its cached embeddings with the hash of the text,
+  and `vec_meta.json`); the rows of a file that was renamed or deleted after the
+  build; a file with more block ids than one statement may bind; and a vector
+  index in the older list shape, which is written again without the sealed
+  blocks. A vector index that cannot be read makes the seal of each file fail,
+  where it was skipped. The index builder zeroes the bytes of the rows it removes
+  and drops them from its pages and its log, and a scrub that another process
+  blocks now says that the run is not complete and to run it again. A vector
+  build with no block left writes an empty index, and the sqlite-vec builder drops
+  the cached embedding of a block it no longer indexes. A build reads each file's
+  header once. `prefetch` now refuses a sealed file it cannot open, as recall
+  does, where it answered with no result; and the sentence that names the count
+  of sealed files carries no count for a bound agent.
 - A passphrase rotation no longer leaves sealed data under a key that no
   passphrase opens, and the seal run no longer seals data that the rotation does
   not reach. The rotation now refuses when a sealed file that it was not given is

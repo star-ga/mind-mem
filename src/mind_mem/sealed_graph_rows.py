@@ -217,7 +217,8 @@ def _delete_rows(conn: sqlite3.Connection, moved: dict[str, list[tuple[int, dict
 def _drop_freed(conn: sqlite3.Connection) -> None:
     """Drop the bytes that the deleted rows left in free pages and in the WAL."""
     conn.execute("VACUUM")
-    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    if (conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() or (0,))[0]:  # busy: a reader keeps the old pages
+        raise RuntimeError("the knowledge graph is open in another process, so freed graph bytes stay in its log: run it again")
 
 
 def move_graph_rows(workspace: str, rel: str, ids: list[str], em: Any) -> dict[str, int]:

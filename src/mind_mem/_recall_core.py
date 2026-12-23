@@ -83,7 +83,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import scan_reader
+from .storage.corpus_files import pass_refusal, scan_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -3212,6 +3212,7 @@ def prefetch_context(
         except RecursionError:
             raise  # structural cycle — never swallow silently
         except Exception as e:
+            pass_refusal(e)  # a sealed file that cannot be opened is a refusal, never an empty prefetch
             _log.warning("prefetch_recall_failed", signal=sig, error=str(e))
             return []
 
@@ -3236,6 +3237,7 @@ def prefetch_context(
                 # rather than letting it be masked as an empty prefetch.
                 raise
             except Exception as e:  # noqa: BLE001 — one bad signal must not sink prefetch
+                pass_refusal(e)  # a refusal is no bad signal: the prefetch refuses with it
                 _log.warning("prefetch_future_failed", error=str(e))
                 ordered_hits[idx] = []
 
@@ -3341,15 +3343,13 @@ def main():
         # The scope is claimed for the whole retrieval below because the sqlite
         # branch can fall back into the serving entry from underneath (a missing
         # FTS database sends ``query_index`` there), and a fallback leg is not a
-        # serve — recording it would put a candidate set nobody was handed into the
-        # ledger the outcome join reads.
+        # serve — recording it would put a candidate set nobody was handed into the ledger the outcome join reads.
         #
         # The record is then derived ONCE, after the branch, over whichever
         # backend actually answered. Deriving it inside a branch would leave the
         # other two backends serving unrecorded, which is precisely the shape of
         # the defect this closes. Imported here rather than at module scope: the
-        # serving entry re-exports this module, and the write-side ledger it
-        # reaches must stay out of the scoring path's import closure
+        # serving entry re-exports this module, and the write-side ledger it reaches must stay out of the scoring path's import closure
         # (``tests/test_recall_attestation_v2.py`` fails the build on that edge).
         from .recall import attest_and_record, capture_policy_snapshot, serving_scope
         from .request_context import RequestContext, bind_request_context

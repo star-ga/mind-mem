@@ -104,3 +104,16 @@ def test_a_second_entry_of_the_index_query_raises(tmp_path, monkeypatch) -> None
             query_index(str(ws), PLAIN_TOKEN, limit=5, scoring_instant=INSTANT)
     finally:
         sqlite_index._query_index_active.workspaces = set()
+
+
+@pytest.mark.parametrize("backend", ["bm25", "hybrid"])
+def test_a_bound_agent_gets_the_sealed_sentence_without_a_number(tmp_path, monkeypatch, backend) -> None:
+    from mind_mem.mcp.infra import acl
+
+    ws = _workspace(tmp_path, monkeypatch, "bm25")
+    unbound = " ".join(_mcp(ws, PLAIN_TOKEN, backend).get("warnings", []))
+    assert "1 sealed corpus files" in unbound, unbound  # the operator's own call keeps the count
+    monkeypatch.setattr(acl, "authenticated_agent_id", lambda: "alice")
+    bound = " ".join(_mcp(ws, PLAIN_TOKEN, backend).get("warnings", []))
+    assert "Sealed corpus files are not in the index" in bound, bound
+    assert not any(ch.isdigit() for ch in bound.split("index.")[0]), bound  # no count of files that the agent may not read
