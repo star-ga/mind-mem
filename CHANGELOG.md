@@ -213,6 +213,31 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
+  workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
+  passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,
+  locks, ledgers and any other file are now refused by name and nothing is written.
+  `decrypt_file` takes the same files. `encrypt_workspace` no longer seals through a link a file
+  that is outside of the corpus, and counts such a link as failed
+  (`tests/test_sealed_set.py`).
+- A backup of a sealed workspace can be restored. `mind-mem-backup backup` left the key folder
+  out and did not say so, so in a new folder no sealed file opened. The archive now holds the
+  key folder, which opens nothing without the passphrase, and a manifest that says so, and only
+  its owner can read it. `restore` opens each sealed file of the archive in memory before it
+  writes, and refuses when one does not open. Before, `restore --force` of a backup from before a
+  passphrase rotation wrote files that no passphrase opened over files that did. When the archive
+  has other keys, `--force` first moves the present files and their keys to
+  `.mind-mem-aside/restore-<time>/` and names that folder. A restore of a sealed archive now needs
+  `MIND_MEM_ENCRYPTION_PASSPHRASE`. The result has two new fields, `moved_aside` and
+  `left_in_archive` ([details](docs/configuration.md#backup-of-a-sealed-workspace),
+  `tests/test_backup_keys.py`).
+- `mm apply-undo`, a rollback and the replay of either keep a sealed `APPLY_RECEIPT.md` sealed.
+  They wrote plain lines after its sealed bytes and said "done", and no passphrase opened the
+  receipt any more. The receipt is now opened with its key and written back whole, and the
+  proposal in a sealed proposal file gets its `rolled_back` status. With no key the undo refuses
+  and stays pending, and an undo whose proposal status is not written says so. The shared fact
+  ledger and the day files of the session summaries take the same way
+  (`tests/test_sealed_appends.py`).
 - A staged proposal no longer destroys a sealed proposal file. The proposal
   sink appended plain text after the sealed bytes, so the file kept its seal
   header, no longer decrypted, and every proposal in it was lost. The sink,

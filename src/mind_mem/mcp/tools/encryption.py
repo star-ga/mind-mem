@@ -22,6 +22,7 @@ import json
 import os
 
 from ...audit_context import current_agent
+from ...sealed_set import check_in_set
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
 from ..infra.replies import caller_text
@@ -167,7 +168,10 @@ def _safe_vault_path(ws: str, candidate: str) -> str:
 
 @mcp_tool_observe
 def encrypt_file(file_path: str) -> str:
-    """Encrypt a single workspace file at rest.
+    """Encrypt one Markdown file of the corpus at rest.
+
+    The files are those that ``encrypt_workspace`` seals: ``.md`` below the corpus folders. Key material, the config, a
+    database, a lock, a ledger or any other file is refused by name, and nothing is written.
 
     Requires ``MIND_MEM_ENCRYPTION_PASSPHRASE`` to be set in the
     server environment. Files already encrypted are no-ops.
@@ -192,18 +196,15 @@ def encrypt_file(file_path: str) -> str:
     ws = _workspace()
     try:
         safe_path = _safe_vault_path(ws, file_path)
+        check_in_set(ws, safe_path, "encrypt_file")
     except (FileNotFoundError, ValueError) as exc:  # the text names the caller's own spelling of the path only
         return json.dumps({"error": f"path rejected: {exc}"})
     try:
         from mind_mem.encryption import EncryptionManager
-        from mind_mem.sealed_purge import corpus_rel, seal_one
+        from mind_mem.sealed_purge import seal_one
 
-        em = EncryptionManager(ws, passphrase)
-        rel = corpus_rel(ws, safe_path)
-        if rel is not None:  # a corpus file: the derived rows of its blocks go, then it is sealed, as the seal run does
-            seal_one(ws, em, safe_path, rel)
-        else:
-            em.encrypt_file(safe_path)
+        rel = os.path.relpath(safe_path, os.path.realpath(ws)).replace(os.sep, "/")
+        seal_one(ws, EncryptionManager(ws, passphrase), safe_path, rel)  # the derived rows of its blocks go first, as in the seal run
     except Exception as exc:
         return json.dumps({"error": f"encrypt failed: {caller_text('encrypt_file_failed', exc)}"})
     return json.dumps(
@@ -219,6 +220,7 @@ def encrypt_file(file_path: str) -> str:
 def decrypt_file(file_path: str) -> str:
     """Return plaintext bytes (base64-encoded) for an encrypted file.
 
+    Takes the files that ``encrypt_file`` takes; any other file is refused by name.
     Does not modify the on-disk ciphertext. Admin-scope tool.
 
     Args:
@@ -240,6 +242,7 @@ def decrypt_file(file_path: str) -> str:
     ws = _workspace()
     try:
         safe_path = _safe_vault_path(ws, file_path)
+        check_in_set(ws, safe_path, "decrypt_file")
     except (FileNotFoundError, ValueError) as exc:  # the text names the caller's own spelling of the path only
         return json.dumps({"error": f"path rejected: {exc}"})
     try:

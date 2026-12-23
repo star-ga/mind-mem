@@ -707,8 +707,17 @@ Known limits of release 5.0.4:
 - No command seals the files of an existing workspace, and the backend leaves a plaintext file in plaintext when it writes it. With the setup above, the corpus files of a new workspace are plaintext. The backend seals a new file only when the corpus already holds a sealed one.
 - Two ways seal a file: the library call `mind_mem.block_store_encrypted.encrypt_workspace(workspace)` and the admin tool `encrypt_file` (one named file). After either one, recall finds nothing in the sealed files and `propose_update` refuses with an error. An index built before the seal still answers a recall, from its own plaintext copy, until the next build.
 - The text of a sealed file can be in the clear in other files of the workspace. What was written before the seal stays: the recall index and its vectors, the category files, the graph, and the records of an apply. After the seal, `mm index` writes the text to `index.md` and `log.md`, and an apply writes it to its undo records. Use disk encryption for the whole workspace folder.
-- When a proposal file is sealed, each door that stages a proposal refuses with an error and writes nothing.
-- `mind-mem-compact` adds an old daily log in plaintext to `memory/archive-<year>.md`. Do not seal that file with `encrypt_file`: after the next compaction, `decrypt_file` can no longer open it.
+- `encrypt_file` and `decrypt_file` take the files that `encrypt_workspace` seals: `.md` files below `decisions/`, `tasks/`, `entities/` and `intelligence/`. Key material, `mind-mem.json`, databases, locks and ledgers are refused by name. A salt that `encrypt_file` of release 5.0.4 or older sealed cannot be opened again: take the salt from a copy of `.mind-mem-keys/`.
+
+#### Backup of a sealed workspace
+
+A backup that holds a sealed file also holds `.mind-mem-keys/` and a `backup-manifest.json` that says so. The key folder opens nothing without the passphrase. The passphrase is not in the archive, so keep it somewhere else.
+
+A restore opens each sealed file of the archive in memory before it writes anything, so it needs `MIND_MEM_ENCRYPTION_PASSPHRASE` with the passphrase of the time of the backup:
+
+- A sealed file that does not open is a refusal, and nothing is written. With `--force` the files that open are restored, and the others stay in the archive and are named. When none opens, `--force` is refused too.
+- When the archive has other keys than the sealed files of the workspace, the restore is refused. With `--force` the present key folder, the sealed files and the files that the archive replaces move to `.mind-mem-aside/restore-<time>/` first, and the command names that folder. It is a workspace of its own: its files open with its keys. Nothing removes it, so delete it when you no longer need it, also after you erase a block.
+- A backup of release 5.0.4 or older holds no keys. It goes back into the workspace it came from while that workspace still has the same keys. Anywhere else the refusal says that the archive holds no key material: put the `.mind-mem-keys/` of that time in place first.
 
 ### Postgres Backend (v3.2.0+)
 

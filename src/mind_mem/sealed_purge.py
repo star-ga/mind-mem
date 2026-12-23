@@ -226,12 +226,6 @@ def last_pass(workspace: str, em: Any) -> tuple[list[str], int]:
     return sealed, failed
 
 
-def corpus_rel(workspace: str, path: str) -> str | None:
-    """The workspace-relative path of *path* when it is a corpus file that the seal run seals, else ``None``."""
-    real = os.path.realpath(path)
-    return next((rel for p, rel in _corpus_files(workspace) if os.path.realpath(p) == real), None)
-
-
 def seal_one(workspace: str, em: Any, path: str, rel: str, *, finish: bool = True) -> bool:
     """Seal the corpus file *path* (*rel* in the workspace); return False when it was sealed already.
 
@@ -299,4 +293,4 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, Any]:
     return report
 
 
-__all__ = ["ScrubIncomplete", "block_ids", "corpus_rel", "last_pass", "remove_derived", "scrub", "seal_one", "seal_workspace"]
+__all__ = ["ScrubIncomplete", "block_ids", "last_pass", "remove_derived", "scrub", "seal_one", "seal_workspace"]

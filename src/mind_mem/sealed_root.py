@@ -18,6 +18,22 @@ def _keyed_or_configured(folder: str) -> bool:
     return os.path.isfile(os.path.join(folder, "mind-mem.json")) or os.path.isdir(os.path.join(folder, ".mind-mem-keys"))
 
 
+def _out_of_a_snapshot(where: str) -> str:
+    """*where*, or for a folder in ``intelligence/applied/<snapshot>/`` of a workspace that ``applied`` folder.
+
+    A snapshot holds copies of the corpus folders and of the config, so it looks like a workspace. It never is one: what is
+    sealed in it was sealed with the keys of the workspace around it.
+    """
+    child, folder = where, os.path.dirname(where)
+    while folder != child:
+        middle = os.path.dirname(folder)
+        names = (os.path.basename(middle), os.path.basename(folder))
+        if names == ("intelligence", "applied") and _keyed_or_configured(os.path.dirname(middle)):
+            return folder
+        child, folder = folder, os.path.dirname(folder)
+    return where
+
+
 def key_root(path: str) -> str | None:
     """The workspace whose keys seal *path*: the one place that decides where the key folder of a file is.
 
@@ -26,14 +42,15 @@ def key_root(path: str) -> str | None:
     3. Its own ``mind-mem.json``, no key folder, inside a corpus folder of a workspace above it, and a key in question
        (a sealed file, or a store that seals): refused, and the text names both folders.
     4. As 3 with no key in question: a plain write, as before.
-    With no ``mind-mem.json`` of its own or above, the keys decide (:func:`_by_the_keys`).
+    With no ``mind-mem.json`` of its own or above, the keys decide (:func:`_by_the_keys`). A file in a snapshot is a file of
+    the workspace that holds the snapshot (:func:`_out_of_a_snapshot`).
     """
     from .corpus_registry import CORPUS_DIRS
     from .sealed_text import _sealed
     from .storage.corpus_files import store_root
     from .storage.refusal import StoreRefused
 
-    where = os.path.dirname(os.path.abspath(path))
+    where = _out_of_a_snapshot(os.path.dirname(os.path.abspath(path)))
     root = store_root(where)
     folder = os.path.realpath(root or where)
     configured = os.path.isfile(os.path.join(folder, "mind-mem.json"))

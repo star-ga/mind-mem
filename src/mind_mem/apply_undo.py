@@ -164,7 +164,8 @@ def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> 
             update_receipt(receipt, [f"UNDO COMPLETED ({why}): {len(result.ids)} record(s){named}"], {}, "rolled_back")
         header = journal.header
         if header.get("source_file") and header.get("proposal_id"):
-            _mark_proposal_status(str(header["source_file"]), str(header["proposal_id"]), "rolled_back", reason=why)
+            if not _mark_proposal_status(str(header["source_file"]), str(header["proposal_id"]), "rolled_back", reason=why):
+                named += "; the status of its proposal is not written"
     _close(path, snap_dir, UNDONE)
     return f"undo of {journal.snap_id} done{named}"
 

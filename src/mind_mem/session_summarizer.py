@@ -38,7 +38,7 @@ from .block_create import verify_text_block
 from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics
-from .sealed_text import append_text, text_of, write_lock
+from .sealed_text import append_text, blocks_reader, text_of, write_lock
 from .storage.corpus_files import cli_door, start_reader
 from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
@@ -396,7 +396,7 @@ def write_summary(
         ):
             header = "" if day_text else f"# Session Summaries — {today}\n\n---\n\n"  # read under this lock: a new (or empty) day file
             append_text(summary_file, f"{header}{block}\n---\n\n")
-            verify_text_block(summary_file, block, read=start_reader(workspace))  # read-after-write, still under the lock
+            verify_text_block(summary_file, block, read=blocks_reader(start_reader(workspace)))  # read-after-write, still under the lock
 
     linking_signal = [
         {
