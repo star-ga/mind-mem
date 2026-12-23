@@ -19,6 +19,7 @@ ordering is identical.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
 import json
@@ -194,15 +195,22 @@ def mcp_tool_observe(fn):
 
         from .workspace import _door_refusal, root_arguments
 
-        if (refused := _door_refusal(tool_name, root_arguments(_signature, args, kwargs))) is not None:
+        scope = contextlib.ExitStack()  # one read of mind-mem.json for each tool call: the door check and the body
+        scope.enter_context(config_scope())
+        try:
+            refused = _door_refusal(tool_name, root_arguments(_signature, args, kwargs))
+        except BaseException:
+            scope.close()
+            raise
+        if refused is not None:
+            scope.close()
             return refused
         start = time.monotonic()
         error_type = None
         success = True
         result = ""
         try:
-            with config_scope():  # one read of mind-mem.json for each tool call
-                result = fn(*args, **kwargs)
+            result = fn(*args, **kwargs)
             return result
         except Exception as exc:
             success = False
@@ -235,6 +243,7 @@ def mcp_tool_observe(fn):
                 return result
             raise
         finally:
+            scope.close()
             duration_ms = round((time.monotonic() - start) * 1000, 2)
             result_size = len(result) if isinstance(result, str) else 0
             _log.info(

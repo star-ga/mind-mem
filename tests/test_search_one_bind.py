@@ -161,3 +161,14 @@ def test_a_file_with_other_line_ends_gives_the_same_rows_from_the_bytes_the_sear
     hits = {h["_id"]: h for h in sqlite_index.query_index(root, QUERY, limit=10)}
     assert {SRC, KEPT} <= set(hits) and all(block_of(hits[i]) is not None for i in (SRC, KEPT))
     assert "\r" not in json.dumps(hits[SRC]) and hits[SRC]["excerpt"].endswith(TEXT[SRC])
+
+
+def test_the_note_names_the_vector_build_of_the_workspace_as_a_command_to_paste(tmp_path: Path) -> None:
+    from mind_mem.module_spawn import module_command
+
+    ws = str(tmp_path / "a workspace")
+    message = vector_row_source.changed_message(ws)
+    assert message.startswith(vector_row_source.CHANGED_SENTENCE)
+    assert all(part in message for part in module_command("mind_mem.recall_vector", "--index", "--workspace", ws).argv[1:])
+    marked = vector_row_source.all_withheld([], 1, 1, ws)
+    assert marked.degraded["message"] == message  # type: ignore[attr-defined]

@@ -69,6 +69,7 @@ from .vector_row_source import (
     DUPLICATE_KEY,
     all_withheld,
     bind_boosted,
+    changed_message,
     changed_note,
     nearest_bound,
     no_digest_reply,
@@ -1514,7 +1515,7 @@ class VectorBackend(RecallBackend):
                 results = self._search_postgres(workspace, query, limit, active_only)
             else:
                 raise ValueError(f"Unknown provider: {self.provider}")
-            results = all_withheld(results, withheld[0], withheld[1])  # rows given and none bound: the engine does not scan instead
+            results = all_withheld(results, withheld[0], withheld[1], workspace)  # rows given, none bound: the engine does not scan
             metrics.inc("vector_searches")
             metrics.inc("vector_results", len(results))
             _log.info(
@@ -2129,7 +2130,7 @@ def main():
             sys.exit(1)
 
         if note := changed_note(results):
-            print(f"recall_vector: {note}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
+            print(f"recall_vector: {changed_message(workspace)}", file=sys.stderr)  # partial, also with no row: never "nothing found"
         if args.json:
             print(json.dumps(results, indent=2))
         else:

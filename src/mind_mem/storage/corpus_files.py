@@ -127,6 +127,15 @@ def reader_of(store: BlockStore) -> Reader:
     return store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else parse_file
 
 
+def read_kept(read: Reader, path: str) -> list[dict[str, Any]]:
+    """The blocks of *path*: from the bytes that this search's stale check read when *read* is ``parse_file``, else by *read*."""
+    from .. import query_reads
+    from ..block_parser import _parse_content, parse_file
+
+    text = query_reads.text_of(path) if read is parse_file else None
+    return _parse_content(text, path) if text is not None else read(path)
+
+
 def start_reader(workspace: str, *, root: str | None = None) -> Reader:
     """Start the store of *workspace*, then give ``parse_file``: the reader of a walk whose blocks go to disk or a provider.
 

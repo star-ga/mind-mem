@@ -3380,10 +3380,10 @@ def main():
             generation=_snap_generation,
         )
 
-        from .vector_row_source import changed_note
+        from .vector_row_source import changed_message, changed_note
 
         if note := changed_note(results):
-            print(f"recall: {note}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
+            print(f"recall: {changed_message(workspace)}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
         if args.json:
             print(json.dumps(results, indent=2))
         else:

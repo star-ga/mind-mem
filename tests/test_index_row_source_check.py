@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import sqlite3
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -232,17 +233,27 @@ def test_a_row_whose_block_left_its_file_is_withheld(tmp_path: Path) -> None:
     assert _ids(recall(ws, "ospreyledger", limit=5)) == ["D-20261201-002"]
 
 
-def test_one_query_reads_each_named_file_once_across_its_legs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import mind_mem.block_parser as block_parser
+_OPENS: list[str] | None = None
 
+
+def _note_open(event: str, args: tuple) -> None:
+    if _OPENS is not None and event == "open" and args and isinstance(args[0], str) and args[0].endswith(".md"):
+        _OPENS.append(args[0])
+
+
+sys.addaudithook(_note_open)  # one hook for the module; a cell turns it on
+
+
+def test_one_query_opens_each_named_file_once_across_its_legs(tmp_path: Path) -> None:
+    """The stale check and the row check of one query: one open of the file the hit names, by any reader."""
+    global _OPENS
     ws = _workspace(tmp_path, [("D-20261201-001", LONG)])
-    read: list[str] = []
-    real = block_parser.parse_file
-
-    def count(path: str, *args: object, **kwargs: object) -> list[dict]:
-        read.append(os.path.relpath(str(path), ws))
-        return real(path, *args, **kwargs)
-
-    monkeypatch.setattr(block_parser, "parse_file", count)
-    assert _ids(sqlite_index.query_index(ws, "Mbps", limit=5)) == ["D-20261201-001"]
-    assert read == [DEC]
+    sqlite_index.query_index(ws, "Mbps", limit=5)  # a first query warms the caches of other modules
+    _OPENS = []
+    try:
+        hits = sqlite_index.query_index(ws, "Mbps", limit=5)
+        opened = [os.path.relpath(p, ws).replace(os.sep, "/") for p in _OPENS]
+    finally:
+        _OPENS = None
+    assert _ids(hits) == ["D-20261201-001"]
+    assert opened.count(DEC) == 1, opened

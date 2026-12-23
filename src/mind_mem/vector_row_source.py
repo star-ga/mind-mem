@@ -43,10 +43,17 @@ DUPLICATE_KEY = "duplicate_ids"
 NO_DIGEST = "no_source_digest"
 #: The reason, and the one sentence of each door, when rows were withheld because their block changed after the build.
 CHANGED = "blocks_changed_after_vector_build"
-CHANGED_SENTENCE = (
-    "Some blocks changed after the last vector build and stay out of the vector results until the next one: "
-    "python -m mind_mem.recall_vector --index"
-)
+CHANGED_SENTENCE = "Some blocks changed after the last vector build and stay out of the vector results until the next one."
+
+
+def changed_message(workspace: str) -> str:
+    """:data:`CHANGED_SENTENCE` and the command line that builds the vector index of *workspace* again."""
+    from .module_spawn import module_command
+    from .operator_text import command_hint
+
+    command = module_command("mind_mem.recall_vector", "--index", "--workspace", workspace)
+    return f"{CHANGED_SENTENCE} Build it with: {command_hint(*command.argv)}"
+
 
 #: The largest ``k`` that a sqlite-vec ``vec0`` nearest-neighbour query takes.
 VEC0_MAX_K = 4096
@@ -74,7 +81,7 @@ def withheld_in_call() -> Iterator[list[int]]:
             _log.warning("vector_rows_withheld", rows=seen[0], named=",".join(named))
 
 
-def all_withheld(results: list[dict[str, Any]], withheld: int, changed: int = 0) -> list[dict[str, Any]]:
+def all_withheld(results: list[dict[str, Any]], withheld: int, changed: int = 0, workspace: str = "") -> list[dict[str, Any]]:
     """*results*, or an empty carrier that says so when every row was withheld; marked when a block changed after the build.
 
     A row withheld because its block changed is never silent: the reply carries
@@ -89,7 +96,7 @@ def all_withheld(results: list[dict[str, Any]], withheld: int, changed: int = 0)
     if withheld and not results:
         setattr(marked, "rows_withheld", withheld)  # noqa: B010 - a runtime field of this carrier only
     if changed and marked.degraded is None:
-        marked.degraded = {"leg": "vector", "reason": CHANGED, "message": CHANGED_SENTENCE}
+        marked.degraded = {"leg": "vector", "reason": CHANGED, "message": changed_message(workspace) if workspace else CHANGED_SENTENCE}
     return marked
 
 
@@ -138,11 +145,11 @@ def unique_blocks(blocks: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], i
 
 def stored_duplicates(workspace: str) -> int:
     """The count of blocks the last vector build left out as duplicate ids, from the index each local form keeps."""
+    from .file_share import read_text
     from .recall_vector import local_index_file
 
     try:
-        with open(os.path.join(workspace, "mind-mem.json"), encoding="utf-8") as fh:
-            recall_cfg = json.load(fh).get("recall") or {}
+        recall_cfg = json.loads(read_text(os.path.join(workspace, "mind-mem.json"))).get("recall") or {}
     except (OSError, ValueError, AttributeError):
         recall_cfg = {}
     count = 0

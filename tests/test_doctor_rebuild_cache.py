@@ -91,7 +91,10 @@ def test_a_failed_rebuild_is_loud_and_keeps_the_cache(
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert action["error_class"] == "ProgrammingError", action
     assert action["error"], action
-    assert [A_ID in _served(ws, "zebras"), B_ID in _served(ws, "owls"), C_ID in _served(ws, "otters")] == [True] * 3  # the cache of before
+    with sqlite3.connect(db_path(ws)) as con:  # the cache of before, its row of B too
+        assert {r[0] for r in con.execute("SELECT id FROM blocks")} >= {A_ID, B_ID, C_ID}
+    # A door serves a row only for a block that its source holds now: the store holds A and C, and no longer B.
+    assert [A_ID in _served(ws, "zebras"), B_ID in _served(ws, "owls"), C_ID in _served(ws, "otters")] == [True, False, True]
     assert second_writer_is_free(ws)
     store.rows = [row(A_ID, "zebras note"), row(C_ID, "otters note")]
     rc, report, _out = doctor(monkeypatch, capsys, "--rebuild-cache")

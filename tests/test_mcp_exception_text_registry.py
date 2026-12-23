@@ -99,6 +99,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "hybrid_recall.py::_search": (1, "VectorLegError.reason is one of two fixed words"),
     "init_workspace.py::_ensure_postgres_schema": (2, COMMAND_LINE),
     "ledger_anchor.py::_scan": (1, "JSONDecodeError.msg, the fixed words of the parser"),
+    "query_config_scope.py::_read": (1, "handed back to the reader of the config, which raises it where its own read raised it before"),
     "rollback_window.py::restore_window": (1, OWN_WORDS),
     "spec_binding.py::verify": (2, LOCAL_FILE),
     "storage/corpus_files.py::corpus_blocks": (1, "handed to the skip function of the caller; each one writes a log line"),

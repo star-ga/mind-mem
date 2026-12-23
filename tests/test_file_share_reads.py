@@ -25,6 +25,7 @@ from test_file_share import BLOCK, PASSPHRASE, _refuse_open, _refuse_replace, _w
 from test_file_share_state_files import RECORD, _put, _text, _w_sealed
 
 from mind_mem import (
+    block_parser,
     block_store,
     block_store_encrypted,
     category_distiller,
@@ -35,6 +36,7 @@ from mind_mem import (
     memory_index,
     recall_vector,
     served_ledger,
+    vector_row_source,
     write_ahead_log,
 )
 from mind_mem.agent_bridge import VaultBridge
@@ -149,10 +151,13 @@ def test_the_vector_metadata_is_written_and_read_while_the_other_side_has_it_ope
         monkeypatch.setattr(backend, name, stand_in)
     path = _put(os.path.join(ws, ".mind-mem-index", "vec_meta.json"), {})
     replaced = _refuse_replace(monkeypatch, path, 3)
-    backend._index_sqlite_vec(ws, [{**RECORD, "excerpt": "the kept block", "status": "active"}], ["text"])
+    source = os.path.join(ws, "decisions", "DECISIONS.md")  # a served row needs its block in its file
+    Path(source).write_text(BLOCK, encoding="utf-8")
+    block = {**block_parser.parse_file(source)[0], "_source_file": "decisions/DECISIONS.md"}
+    backend._index_sqlite_vec(ws, [vector_row_source.vector_row(block)], ["text"])  # the row the build hands the indexer
     assert len(replaced) == 3 and clock.sleeps == 3
     opened = _refuse_open(monkeypatch, path, 3)
-    assert [hit["excerpt"] for hit in backend._search_sqlite_vec(ws, "q", 5, True)] == ["the kept block"]
+    assert [hit["_id"] for hit in backend._search_sqlite_vec(ws, "q", 5, True)] == [RECORD["_id"]]
     assert len(opened) == 3 and clock.sleeps == 6
 
 

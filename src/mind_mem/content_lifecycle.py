@@ -160,11 +160,15 @@ def _safe_source_path(workspace: str, source: str) -> str | None:
     return resolved if os.path.isfile(resolved) else None
 
 
-def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str) -> dict[ContentIdentity, dict[str, Any]]:
-    """Re-read the exact source files named by already ACL-selected rows, through *backend*'s reader."""
-    from . import query_reads
-    from .block_parser import _parse_content, parse_file
+def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str | None = None) -> dict[ContentIdentity, dict[str, Any]]:
+    """Re-read the exact source files named by already ACL-selected rows, through *backend*'s reader (the query's when None)."""
     from .storage import _corpus_parse_fn
+
+    if backend is None:
+        from .index_serving import backend_in_query
+
+        backend = backend_in_query(workspace)
+    from .storage.corpus_files import read_kept
 
     sources: dict[str, str] = {}
     for block in blocks:
@@ -177,8 +181,7 @@ def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str)
     out: dict[ContentIdentity, dict[str, Any]] = {}
     for path, source in sources.items():
         try:
-            text = query_reads.text_of(path) if read is parse_file else None  # the bytes this search's stale check read
-            parsed = _parse_content(text, path) if text is not None else read(path)
+            parsed = read_kept(read, path)  # the bytes that this search's stale check read, when it read them
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         for row in parsed:
