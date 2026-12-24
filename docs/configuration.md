@@ -702,7 +702,7 @@ The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the envir
 
 #### Known limits of the encrypted backend
 
-Known limits of release 5.0.4:
+Known limits of release 5.0.5:
 
 - No command seals the files of an existing workspace, and the backend leaves a plaintext file in plaintext when it writes it. With the setup above, the corpus files of a new workspace are plaintext. The backend seals a new file only when the corpus already holds a sealed one.
 - Two ways seal a file: the library call `mind_mem.block_store_encrypted.encrypt_workspace(workspace)` and the admin tool `encrypt_file` (one named file). After either one, recall finds nothing in the sealed files and `propose_update` refuses with an error. An index built before the seal still answers a recall, from its own plaintext copy, until the next build.

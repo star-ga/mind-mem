@@ -287,7 +287,16 @@ mind-mem-verify ./demo --json
 The verifier opens ledgers read-only (`mode=ro`) so running it on a
 production workspace is safe.
 
-## 10. Upgrading from 1.9.x
+## 10. Upgrading
+
+### To 5.0.5
+
+Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
+when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
+start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
+sealed file that does not open.
+
+### From 1.9.x
 
 v2.0.0 was the first stable 2.x; no breaking config changes. Run:
 

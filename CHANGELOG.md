@@ -2,7 +2,12 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
-## [Unreleased]
+## [5.0.5] - 2026-12-24
+
+Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
+when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
+start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
+sealed file that does not open.
 
 ### Fixed
 
@@ -17,9 +22,9 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_sealed_set.py`).
 - A backup of a sealed workspace can be restored. `mind-mem-backup backup` left the key folder
   out and did not say so, so in a new folder no sealed file opened. The archive now holds the
-  key folder, which opens nothing without the passphrase, and a manifest that says so, and only
-  its owner can read it. `restore` opens each sealed file of the archive in memory before it
-  writes, and refuses when one does not open. Before, `restore --force` of a backup from before a
+  key folder, which opens nothing without the passphrase or, in key service mode, the master key,
+  and a manifest that says so, and the file is made with mode 0600. `restore` opens each sealed
+  file of the archive in memory before it writes, and refuses when one does not open. Before, `restore --force` of a backup from before a
   passphrase rotation wrote files that no passphrase opened over files that did. When the archive
   has other keys, `--force` first moves the present files and their keys to
   `.mind-mem-aside/restore-<time>/` and names that folder. A restore of a sealed archive now needs
@@ -107,8 +112,8 @@ All notable changes to MIND-Mem are documented in this file.
 - A key folder that this user cannot write opens for a read: a salt or a data key that is there is read
   with no lock. Several first starts at once all succeed with one salt; one could end with
   `FileExistsError` (`tests/test_healthy_workspaces_start.py`).
-- A lock file holds the start time of its process beside its number. After a power failure the lock of
-  a dead process could name a number that another program had, and it was held for good. A refusal
+- On Linux a lock file holds the start time of its process beside its number. After a power failure the
+  lock of a dead process could name a number that another program had, and it was held for good. A refusal
   names the lock file and the process (`tests/test_lock_owner.py`).
 
 ## [5.0.4] - 2026-12-23
