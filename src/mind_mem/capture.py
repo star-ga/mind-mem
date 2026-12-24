@@ -34,6 +34,7 @@ from .capture_block import SignalLanding, _one_line, _signal_block, _signal_stat
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .secret_text import privacy_filter, scrubbed
 from .storage.corpus_files import cli_door
 
 _log = get_logger("capture")
@@ -220,7 +221,7 @@ def scan_log(log_path: str) -> list[dict]:
     """Scan a daily log for uncaptured decisions/tasks with structured extraction."""
     signals = []
     with open(log_path, "r", encoding="utf-8") as f:
-        lines = f.readlines()
+        lines = privacy_filter(f.read()).split("\n")
 
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
@@ -433,6 +434,7 @@ def land_signals(
         os.stat(signals_path)
     except FileNotFoundError:
         return SignalLanding()
+    signals = [scrubbed(sig) for sig in signals]  # before a hash, an id or a receipt is made of the text
 
     from .block_create import land_batch
     from .governance_gate import get_gate

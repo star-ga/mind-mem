@@ -16,13 +16,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from mind_mem.client_config_io import UnsafeConfigError, read_json_object, read_text_file
 from mind_mem.client_paths import expand
+from mind_mem.secret_text import privacy_filter
 
 # ---------------------------------------------------------------------------
 # Hook event schema
@@ -93,34 +93,6 @@ def validate_event(event: Mapping[str, Any]) -> list[str]:
     if event.get("type") not in allowed_types:
         errors.append(f"invalid type: {event.get('type')!r}")
     return errors
-
-
-# ---------------------------------------------------------------------------
-# Privacy filter
-# ---------------------------------------------------------------------------
-
-
-_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"),  # Anthropic API keys
-    re.compile(r"xai-[A-Za-z0-9]{20,}"),  # xAI API keys
-    re.compile(r"sk-[A-Za-z0-9]{20,}"),  # generic secret-key prefix
-    re.compile(r"pypi-[A-Za-z0-9_\-]{20,}"),  # PyPI macaroons
-    re.compile(r"AKIA[0-9A-Z]{16}"),  # AWS access key id
-    re.compile(r"AIza[0-9A-Za-z_\-]{35}"),  # Google API key
-    re.compile(r"ghp_[A-Za-z0-9]{36}"),  # GitHub personal token
-    re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}"),  # Slack tokens
-    re.compile(r"<private>[\s\S]*?</private>"),
-)
-
-
-def privacy_filter(text: str) -> str:
-    """Redact common credentials + ``<private>`` blocks before persistence."""
-    if not text:
-        return text
-    out = text
-    for pat in _SECRET_PATTERNS:
-        out = pat.sub("[REDACTED]", out)
-    return out
 
 
 # ---------------------------------------------------------------------------

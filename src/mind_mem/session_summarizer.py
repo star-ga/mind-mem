@@ -40,6 +40,7 @@ from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .sealed_text import append_text, blocks_reader, text_of
+from .secret_text import privacy_filter
 from .storage.corpus_files import cli_door, start_reader
 from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
@@ -84,6 +85,7 @@ FILE_PATH_RE = re.compile(r"(?:/home/\w+/[\w./-]+|(?:\./|\.\./)[\w./-]+|[\w-]+/[
 # Proper noun / topic extraction (capitalized words, 2+ chars, not common words)
 COMMON_WORDS = frozenset(
     {
+        "redacted",  # the mark of a removed credential, no topic
         "the",
         "and",
         "for",
@@ -243,7 +245,7 @@ def extract_summary(messages: list[dict]) -> dict:
     roles: Counter[str] = Counter()
 
     for msg in messages:
-        text = msg["content"]
+        text = privacy_filter(msg["content"])
         role = msg["role"]
         all_text.append(text)
         roles[role] += 1

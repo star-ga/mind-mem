@@ -231,11 +231,8 @@ class RegexDetector(Detector):
 # ---------------------------------------------------------------------------
 # The shipped pack
 #
-# `hook_installer` keeps its own private copy of a few of these shapes for scrubbing agent transcripts on disk. That
-# is a different job on a different path and it is left alone here.
-# deferred: hook_installer's transcript scrubber could resolve its patterns from this registry instead of its own
-# tuple — upgrade path: replace hook_installer._SECRET_PATTERNS with resolve_detectors(("secret",)) once a caller
-# needs the two sets to agree.
+# :mod:`mind_mem.secret_text` keeps its own shapes: it runs on every captured signal, with no configuration, and
+# needs no category or place of a finding. This registry is the operator's choice of what a governed write may hold.
 # ---------------------------------------------------------------------------
 
 

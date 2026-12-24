@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 from .capture import CONFIDENCE_TO_PRIORITY, append_signals, extract_structure
 from .observability import get_logger, metrics
+from .secret_text import privacy_filter
 from .storage.corpus_files import cli_door
 
 _log = get_logger("transcript_capture")
@@ -266,7 +267,7 @@ def scan_messages(messages: list[dict], jsonl_path: str, role_filter: str | None
             continue
 
         # Split content into lines for per-line scanning
-        lines = msg["content"].split("\n")
+        lines = privacy_filter(msg["content"]).split("\n")
         for line_offset, text in enumerate(lines):
             text = text.strip()
             if not text or len(text) < 15:
