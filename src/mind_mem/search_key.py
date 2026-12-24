@@ -9,9 +9,9 @@ is a function of the passphrase and the salt; ``salt.check`` is made from the
 key). When the salt changes during the search (a rotation), the key is derived
 once more; when it changes again, the search refuses. A rotation that writes
 the salt and then the check value is one change. No seal takes its answer from
-the scope: the check of a key before a seal reads the files each time. Nothing is
-kept across searches, and a key is kept per passphrase, so two searches with
-two passphrases never share one.
+the scope. Nothing is kept across searches (a command that stays up runs
+outside any scope, so each search it serves opens its own), and a key is kept
+per passphrase, so two searches with two passphrases never share one.
 """
 
 from __future__ import annotations
@@ -60,6 +60,20 @@ def key_scope() -> Iterator[None]:
         _keys.reset(token)
 
 
+@contextmanager
+def outside() -> Iterator[None]:
+    """Run a body that stays up (a server, a daemon) in no key scope: each search it serves opens its own.
+
+    A scope kept for the life of a process would keep a key across searches, and a second rotation of
+    the salt would refuse every later search until the process ends.
+    """
+    token = _keys.set(None)
+    try:
+        yield
+    finally:
+        _keys.reset(token)
+
+
 def current() -> _Scope | None:
     """The key scope of this search, for a worker thread that the search starts (see :func:`carried`)."""
     return _keys.get()
@@ -101,4 +115,4 @@ def derive(keys_dir: str, passphrase: str, salt: bytes, make: Callable[[], _T]) 
         return key
 
 
-__all__ = ["CHANGED_TWICE", "carried", "current", "derive", "key_scope"]
+__all__ = ["CHANGED_TWICE", "carried", "current", "derive", "key_scope", "outside"]

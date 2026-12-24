@@ -1,11 +1,13 @@
 # Copyright 2026 STARGA, Inc.
-"""One key derivation per search, bound to the bytes of ``salt`` and ``salt.check``.
+"""One key derivation per search, bound to the bytes of ``salt``.
 
 A search (a key scope) derives the key of a workspace once, for its door start,
 its legs, its exit and its worker threads. A rotation or an erase of the key
 folder during the search makes it derive once more, never use the old key for
 the new salt; a second change refuses. Nothing is kept across searches, and two
-searches with two passphrases each derive their own key.
+searches with two passphrases each derive their own key. Two key folders keep a
+key each, two legs that start at once wait for one derivation, and the search
+command derives once.
 """
 
 from __future__ import annotations
@@ -242,3 +244,61 @@ def test_the_first_start_in_a_search_derives_once(tmp_path: Path, derived: list[
         (ws / ".mind-mem-keys" / "salt.check").write_bytes(os.urandom(32))  # what a start that writes a check value does
         EncryptionManager(str(ws), GOOD)
     assert derived == [GOOD]
+
+
+def test_two_key_folders_in_one_search_each_keep_their_own_key(tmp_path: Path, derived: list[str]) -> None:
+    """The kept key is named by its key folder: a second folder with the same passphrase is never opened with the first one's key."""
+    first, first_path = _sealed(tmp_path / "a")
+    second, second_path = _sealed(tmp_path / "b")
+    derived.clear()
+    with config_scope():
+        for _read in range(3):
+            assert b"plan nine" in EncryptionManager(str(first), GOOD).decrypt(first_path.read_bytes())
+            assert b"plan nine" in EncryptionManager(str(second), GOOD).decrypt(second_path.read_bytes())
+    assert derived == [GOOD, GOOD]  # one for each folder, and no refusal
+
+
+def test_two_legs_that_start_at_once_wait_for_one_slow_derivation(
+    tmp_path: Path, derived: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws, path = _sealed(tmp_path)
+    counted = encryption._pbkdf2
+
+    def slow(passphrase: str, salt: bytes, *a: object, **kw: object) -> bytes:
+        import time
+
+        time.sleep(0.06)
+        return counted(passphrase, salt, *a, **kw)
+
+    monkeypatch.setattr(encryption, "_pbkdf2", slow)
+    derived.clear()
+    start = threading.Barrier(4)
+
+    def leg(_n: int) -> bytes:
+        start.wait()
+        return EncryptionManager(str(ws), GOOD).decrypt(path.read_bytes())
+
+    with config_scope():
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            assert all(b"plan nine" in got for got in pool.map(bind_current(leg), range(4)))
+    assert derived == [GOOD]
+
+
+def test_the_search_command_derives_the_key_once(
+    tmp_path: Path, derived: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import contextlib
+    import io
+
+    from mind_mem import mm_cli
+    from mind_mem.init_workspace import init
+
+    root = tmp_path / "ws"
+    with contextlib.redirect_stdout(io.StringIO()):
+        init(str(root), backend="encrypted")
+    (root / "decisions" / "DECISIONS.md").write_text("[D-20261223-001]\nStatus: active\nStatement: plan nine\n\n", encoding="utf-8")
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(root))
+    derived.clear()
+    assert mm_cli.main(["recall", "plan nine"]) == 0
+    assert "D-20261223-001" in capsys.readouterr().out and derived == [GOOD]

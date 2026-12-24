@@ -1013,8 +1013,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     os.replace(modelfile_tmp, modelfile)  # atomic; no half-file race
     output["modelfile"] = modelfile
 
-    # 4. Ollama import — args.name and modelfile are validated above;
-    # we resolve `ollama` to its absolute path and pass argv as a list
+    # 4. Ollama import — args.name and modelfile are validated above; we resolve `ollama` to its absolute path and pass argv as a list
     # (never shell=True) so B603/B607 do not apply.
     ollama_bin = shutil.which("ollama")
     if not ollama_bin:
@@ -1041,8 +1040,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
         print(json.dumps(output, indent=2))
         return 6
 
-    # 5. Smoke test (warm the model + keep-alive). Pass a minimal env —
-    # don't leak the user's full env (ANTHROPIC_API_KEY, HF_TOKEN, etc.)
+    # 5. Smoke test (warm the model + keep-alive). Pass a minimal env — don't leak the user's full env (ANTHROPIC_API_KEY, HF_TOKEN, etc.)
     # to the Ollama process which may log it.
     smoke_env = {
         "OLLAMA_KEEP_ALIVE": args.keep_alive,
@@ -1361,12 +1359,10 @@ def _cmd_vault_write(args: argparse.Namespace) -> int:
 # Migration importers (roadmap Group G) — local file + directory subset
 # ---------------------------------------------------------------------------
 
-# ``mm import --from`` choices. Literal (not imported from
-# ``mind_mem.importers``) so building the parser stays import-light; the
+# ``mm import --from`` choices. Literal (not imported from ``mind_mem.importers``) so building the parser stays import-light; the
 # lockstep with ``importers.ALL_SYSTEMS`` is test-enforced. The deferred
 # endpoint-backed systems are listed on purpose — accepting them here is
-# what lets ``_cmd_import`` refuse them with an explicit message instead
-# of an opaque argparse choice error.
+# what lets ``_cmd_import`` refuse them with an explicit message instead of an opaque argparse choice error.
 _IMPORT_SYSTEM_CHOICES: tuple[str, ...] = (
     "agentmem",
     "chatjson",
@@ -1381,8 +1377,7 @@ _IMPORT_SYSTEM_CHOICES: tuple[str, ...] = (
 
 # Flag-gated importers: a slug the parser offers only while its v4 flag is
 # ON. Literal for the same reason as _IMPORT_SYSTEM_CHOICES (parser build
-# stays import-light — reaching ``mind_mem.importers`` here would cost ~10 ms
-# on every ``mm`` invocation); the lockstep with
+# stays import-light — reaching ``mind_mem.importers`` here would cost ~10 ms on every ``mm`` invocation); the lockstep with
 # ``importers.GATED_SYSTEMS`` is test-enforced.
 _IMPORT_GATED_CHOICES: dict[str, str] = {"okf": "core_export"}
 
@@ -5945,16 +5940,22 @@ _NO_STORE_VERBS: Final = frozenset(
     {"uninstall-all", "install-model", "detect", "self-update"}
     | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
+#: Verbs that stay up: each search they serve opens its own key scope, never one kept for the process.
+_SERVING_VERBS: Final = frozenset({"serve", "http-serve", "ingest-serve", "daemon"})
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    from contextlib import nullcontext
+
+    from . import search_key
     from .storage.corpus_files import cli_door
 
     args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
     named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
     with cli_door(*([] if args.cmd in _NO_STORE_VERBS else named or [_workspace()])):  # a failed start refuses first
         _run_auto_update_hook(args)
-        return int(args.func(args))
+        with search_key.outside() if args.cmd in _SERVING_VERBS else nullcontext():
+            return int(args.func(args))
 
 
 if __name__ == "__main__":  # pragma: no cover

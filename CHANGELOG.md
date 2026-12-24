@@ -17,9 +17,14 @@ All notable changes to MIND-Mem are documented in this file.
   threads that it starts. The key is bound to the bytes of `salt`: a rotation,
   which writes the salt and then the check value, is one change. When the
   salt changes during the search, the key is derived once more; when it
-  changes a second time, the search refuses.
+  changes a second time, the search refuses at every door, never with an
+  empty answer.
   Nothing is kept from one search to the next, and two searches with two
-  passphrases never share a key. On the test workspaces of the suite, on calls
+  passphrases never share a key: `mm serve`, `mm http-serve`,
+  `mm ingest-serve` and `mm daemon` run outside any key scope, so each search
+  that they serve derives its own key, also after many rotations of the salt
+  (`tests/test_search_key_servers.py`). Two key folders in one search keep a
+  key each, and two legs that start at once wait for one derivation. On the test workspaces of the suite, on calls
   that did their work, we measured up to 1 derivation for an MCP `recall` (1
   for a question that it does not split into parts), 1 for a `propose_update`,
   1 for one with `supersedes`, 1 for an applied `approve_apply`, 1 for `scan`,
