@@ -53,6 +53,7 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     monkeypatch.setenv("MIND_MEM_ACL_DISABLED", "true")
     monkeypatch.setenv("MIND_MEM_WORKSPACE", "")  # put back after the cell: _call sets it
+    monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)  # another test can leave one
 
 
 def _call(ws: str, door: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
@@ -101,6 +102,7 @@ def made(tmp_path_factory: pytest.TempPathFactory) -> Path:
         patch.setenv("MIND_MEM_SCOPE", "admin")
         patch.setenv("MIND_MEM_ACL_DISABLED", "true")
         patch.setenv("MIND_MEM_WORKSPACE", "")
+        patch.delenv("MIND_MEM_CONFIG", raising=False)
         for side in ("plain", "sealed"):
             _make(str(root / side / "ws"))
         sealed = str(root / "sealed" / "ws")

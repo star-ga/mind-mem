@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from .backup_keys import names_of
+from .block_store import BlockStoreError
 from .path_redact import public_cause
 from .storage.corpus_files import is_refusal, seal_kind, start_reader
 
@@ -30,9 +31,9 @@ def not_opening(ws: str, names: Iterable[str]) -> dict[str, Any]:
     for found in kinds.values():
         try:
             start_reader(ws)(os.path.join(ws, found[0]))
-        except Exception as exc:  # noqa: BLE001 - the restore is done, and this only says what a reader would get
+        except BlockStoreError as exc:
             if not is_refusal(exc):
-                continue
+                raise
             files += found
             why.append(public_cause(exc))
     return {"files": files, "why": "; ".join(why)} if files else {}
