@@ -110,6 +110,16 @@ def test_a_read_that_began_before_refuses(ws: Path) -> None:
         assert said.value.cause == "keys_changed"
 
 
+def test_a_plain_file_of_the_archive_is_not_added_to_an_older_read(ws: Path) -> None:
+    plain = ws / "decisions" / "PLAIN.md"
+    plain.write_text("[D-20260101-009]\nStatement: a plain text of the archive\n", encoding="utf-8")
+    archive = _with_other_keys(ws)
+    read = start_reader(str(ws))
+    restore_workspace(str(ws), archive, force=True)
+    with pytest.raises(StoreRefused, match="open it again"):
+        read(str(plain))
+
+
 def test_a_file_that_is_aside_is_not_a_file_with_no_block(ws: Path, monkeypatch) -> None:
     archive = _with_other_keys(ws)
     read = start_reader(str(ws))
