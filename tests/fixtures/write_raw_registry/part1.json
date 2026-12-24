@@ -79,6 +79,11 @@
   "count": 1,
   "reason": "the backup archive the operator asked for, outside the corpus"
  },
+ "src/mind_mem/backup_restore.py::backup_workspace::tarfile.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the backup archive the operator asked for, outside the corpus"
+ },
  "src/mind_mem/backup_restore.py::export_jsonl::open": {
   "class": "NON_CORPUS",
   "count": 1,

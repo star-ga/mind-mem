@@ -789,6 +789,6 @@ jobs:
       - name: install.sh wires clients without re-installing
         # Run with --no-install so the script just resolves
         # mind-mem-mcp on PATH and verifies it. The --claude-code flag
-        # writes to ~/.claude/mcp.json (created on demand) and avoids
+        # writes to ~/.claude.json (created on demand) and avoids
         # the interactive client picker.
         run: ./install.sh --no-install --workspace /tmp/test-workspace --claude-code

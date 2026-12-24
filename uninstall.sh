@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mind-mem uninstaller — removes the mind-mem MCP server entry from client configs.
+# mind-mem uninstaller — removes what the installer wrote to client configs.
 # Run with --help for usage. Nothing is changed until the arguments parse.
 set -euo pipefail
 PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
@@ -16,14 +16,15 @@ usage() {
   cat <<'EOF'
 Usage: ./uninstall.sh [options] [client flags]
 
-Removes the "mind-mem" MCP server entry from AI client configs. Other entries
-and settings are kept; a changed file is backed up first
+Removes what install.sh wrote to AI client configs: the "mind-mem" MCP server
+entry, the `mm` command hooks and the instructions. Other entries and settings
+are kept; a changed file is backed up first
 (<file>.bak-mind-mem-uninstall-YYYYmmdd-HHMMSS). A config that is not valid
 JSON (for example JSONC with comments) is left untouched with a warning.
 
 Client flags (default: all clients):
   --all             every client below
-  --claude-code     ~/.claude/mcp.json (and ~/.claude.json via mm)
+  --claude-code     ~/.claude.json, ~/.claude/mcp.json and the hooks in settings.json
   --claude-desktop  Claude Desktop config
   --codex           ~/.codex/config.toml
   --gemini          ~/.gemini/settings.json
@@ -151,6 +152,46 @@ run() {
 
 echo -e "\n${BLUE}  mind-mem${NC} uninstaller$($dry_run && echo ' (dry run)')\n"
 
+# `mm uninstall-all` removes what the installer wrote: the MCP entry, the command
+# hooks, the system note and the instruction block (backing a changed file up
+# first). It runs before the plain removal below, which also works without `mm`.
+mm_cli() {
+  if command -v mm &>/dev/null; then
+    mm "$@"
+  elif python3 -P -c 'import mind_mem.mm_cli' 2>/dev/null; then
+    python3 -P -m mind_mem.mm_cli "$@"
+  else
+    return 127
+  fi
+}
+mm_args=(uninstall-all)
+$dry_run && mm_args+=(--dry-run)
+if ! $all_registry; then
+  for name in ${selected[@]+"${selected[@]}"} ${registry[@]+"${registry[@]}"}; do mm_args+=(--agent "$name"); done
+fi
+# Some clients keep their instructions in the workspace: the one named, else the default of install.sh and the home folder.
+workspaces=("${MIND_MEM_WORKSPACE:-$HOME}")
+[ -z "${MIND_MEM_WORKSPACE:-}" ] && [ -d "$HOME/.mind-mem/workspace" ] && workspaces+=("$HOME/.mind-mem/workspace")
+for workspace in "${workspaces[@]}"; do
+  rc=0
+  out=$(MIND_MEM_WORKSPACE="$workspace" mm_cli "${mm_args[@]}") || rc=$?
+  if [ "$rc" -eq 127 ]; then
+    warn "mm not found; only the MCP entries of the clients below are removed"
+    break
+  else
+    MM_OUT="$out" python3 -P - <<'PYEOF' || warn "mm uninstall-all: $out"
+import json, os
+for r in json.loads(os.environ["MM_OUT"]).get("results", []):
+    for x in [r, *r.get("also", []), r.get("hook", {})]:
+        if x.get("removed"):
+            verb = "removed" if x.get("written") or x.get("deleted") else "would remove"
+            print(f"[mind-mem] {x['agent']}: {verb} the mind-mem part of {x.get('path', '')}")
+        elif x.get("skipped"):
+            print(f"[mind-mem] {x['agent']}: left untouched ({x.get('reason', '')})")
+PYEOF
+  fi
+done
+
 wants claude-code && run "Claude Code" "$HOME/.claude/mcp.json" json mcpServers mind-mem
 wants claude-code && run "Claude Code (user scope)" "$HOME/.claude.json" json mcpServers mind-mem
 if wants claude-desktop; then
@@ -170,39 +211,6 @@ if wants openclaw; then
     if $dry_run; then info "OpenClaw hooks: would remove"; else rm -rf "$HOME/.openclaw/hooks/mind-mem" && ok "OpenClaw hooks: removed"; fi
   fi
   run "OpenClaw config" "$HOME/.openclaw/openclaw.json" json hooks internal entries mind-mem
-fi
-
-# Registry clients: `mm uninstall-all` removes only the mind-mem entry from
-# each client's MCP config (backing a changed file up first).
-mm_cli() {
-  if command -v mm &>/dev/null; then
-    mm "$@"
-  elif python3 -P -c 'import mind_mem.mm_cli' 2>/dev/null; then
-    python3 -P -m mind_mem.mm_cli "$@"
-  else
-    return 127
-  fi
-}
-if $all_registry || [ "${#registry[@]}" -gt 0 ]; then
-  mm_args=(uninstall-all)
-  $dry_run && mm_args+=(--dry-run)
-  for name in ${registry[@]+"${registry[@]}"}; do mm_args+=(--agent "$name"); done
-  rc=0
-  out=$(MIND_MEM_WORKSPACE="${MIND_MEM_WORKSPACE:-$HOME}" mm_cli "${mm_args[@]}" 2>&1) || rc=$?
-  if [ "$rc" -eq 127 ]; then
-    warn "mm not found; registry clients beyond the ones above were not checked"
-  else
-    MM_OUT="$out" python3 -P - <<'PYEOF' || warn "mm uninstall-all: $out"
-import json, os
-for r in json.loads(os.environ["MM_OUT"]).get("results", []):
-    for x in [r, *r.get("also", [])]:
-        if x.get("removed"):
-            verb = "removed" if x.get("written") else "would remove"
-            print(f"[mind-mem] {x['agent']}: {verb} the mind-mem entry from {x.get('path', '')}")
-        elif x.get("skipped"):
-            print(f"[mind-mem] {x['agent']}: left untouched ({x.get('reason', '')})")
-PYEOF
-  fi
 fi
 
 if $purge; then

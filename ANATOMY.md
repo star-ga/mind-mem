@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2279 | **Est. tokens:** ~6,120,008
-**Generated:** 2026-12-24 07:35 UTC
+**Files:** 2282 | **Est. tokens:** ~6,124,744
+**Generated:** 2026-12-24 07:52 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,363 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 339 | ~1,278,616 |
+| `src/mind_mem/` | 340 | ~1,280,647 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1184 | ~3,023,794 |
+| `tests/` | 1186 | ~3,026,499 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -885,6 +885,7 @@
 - `chat_memory.py` (~10943 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
 - `client_config_io.py` (~1115 tok, large) — # Copyright 2026 STARGA, Inc.
+- `client_hooks.py` (~2031 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_mcp.py` (~3051 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_paths.py` (~291 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `client_registry_data.py` (~6091 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1597,6 +1598,7 @@
 - `test_chunk_text.py` (~231 tok, medium) — Tests for text chunking."""
 - `test_ci_green_per_job_gate.py` (~4340 tok, huge) — The CI-green gate must read JOBS, not just the workflow run's conclusion.
 - `test_cli_detector_refusal.py` (~1619 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_client_hooks_uninstall.py` (~1613 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_client_integrations.py` (~5587 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_help_is_harmless.py` (~1922 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_cli_hint_correctness.py` (~1371 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1964,6 +1966,7 @@
 - `test_init_workspace.py` (~4105 tok, huge) — Tests for init_workspace — config validation and workspace scaffolding."""
 - `test_injection_framing_e2e.py` (~4894 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_install_script.py` (~918 tok, large) — # pip --user honours PYTHONUSERBASE on every platform; without it a
+- `test_install_script_writes.py` (~1092 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_install_unparseable_configs.py` (~2518 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_integration.py` (~1386 tok, large) — Integration test: full mind-mem lifecycle init → capture → scan → recall."""
 - `test_integrity_manifest_refusals.py` (~1688 tok, huge) — An absent, incomplete or substituted manifest cannot satisfy strict mode."""

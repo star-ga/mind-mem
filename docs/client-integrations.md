@@ -248,12 +248,18 @@ mm uninstall-all                      # every detected client
 mm uninstall-all --agent goose        # one client
 ```
 
-Only the `mind-mem` entry is removed; other servers and settings stay. When
+Only what `mm install-all` wrote is removed: the `mind-mem` server entry, the
+`mm` command hooks, the system note and the `# mind-mem` instruction block.
+Other servers, hooks and settings stay. When
 the file existed before install, uninstall writes back its original bytes
 (from the `<file>.bak-mind-mem-*` backup install took, used only when it holds
 the same document as the post-removal content, so later edits are never
-lost). When mind-mem created the file, uninstall deletes it. Instruction-file
-blocks (`# mind-mem`) are left in place.
+lost). When mind-mem created the file, uninstall deletes it. An instruction
+block that was edited after the install stays, and so does one in a file that
+another detected client reads too; the output names both.
+
+Gemini, Continue and Zed have one setting for the system text. The installer
+adds its note as the last paragraph of your own text and never replaces it.
 
 ### Verified sources
 

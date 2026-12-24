@@ -1,4 +1,9 @@
 {
+ "src/mind_mem/client_hooks.py::uninstall_config::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
  "src/mind_mem/file_share.py::replace_file::os.replace": {
   "class": "NON_CORPUS",
   "count": 1,

@@ -56,7 +56,14 @@ def _mcp_server_path() -> str:
 
 
 def mcp_server_spec(workspace: str) -> dict[str, Any]:
-    """Canonical MCP-server invocation record: ``{command, args, env}``."""
+    """Canonical MCP-server invocation record: ``{command, args, env}``.
+
+    ``MIND_MEM_MCP_COMMAND``, the absolute path of an installed ``mind-mem-mcp``, takes the place of this interpreter
+    and the launcher script; ``install.sh`` sets it to the program that it checked.
+    """
+    command = os.environ.get("MIND_MEM_MCP_COMMAND", "")
+    if os.path.isabs(command) and os.path.isfile(command):
+        return {"command": command, "args": [], "env": {"MIND_MEM_WORKSPACE": workspace}}
     return {
         "command": sys.executable or "python3",
         "args": [_mcp_server_path()],
@@ -96,14 +103,15 @@ def _snippet(spec: AgentSpec, workspace: str, srv: dict[str, Any]) -> str:
 
 def _targets(spec: AgentSpec, workspace: str) -> list[tuple[str, bool]]:
     """``(path, required)`` pairs: the primary, then extra locations. An
-    extra (``required=False``) is written only when its directory exists."""
+    extra (``required=False``) is written only when its directory exists,
+    and one of an earlier version only when the file does."""
     primary = spec.expand_mcp_path(workspace)
     out = [(primary, True)]
     for tmpl in spec.mcp_extra_paths:
         path = expand(tmpl, workspace)
         if path != primary and all(path != p for p, _ in out):
             out.append((path, False))
-    return out
+    return out + [(path, False) for path in (expand(tmpl, workspace) for tmpl in spec.mcp_former_paths) if os.path.isfile(path)]
 
 
 def _install_one(spec: AgentSpec, path: str, workspace: str, srv: dict[str, Any], *, dry_run: bool, force: bool) -> dict:

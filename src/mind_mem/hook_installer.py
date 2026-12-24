@@ -149,6 +149,7 @@ def observation_to_block(
 import glob as _glob
 import shutil as _shutil
 
+from mind_mem.client_hooks import uninstall_config, with_note
 from mind_mem.client_mcp import (
     NO_MCP_REASON,
     install_mcp_config,
@@ -274,6 +275,7 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
     target = {
         "enabled": True,
         "workspace": workspace,
+        "env": {**((hooks.get("mind-mem") or {}).get("env") or {}), "MIND_MEM_WORKSPACE": workspace},  # the hook handler reads it here
         "commands": {
             "inject": "mm inject --agent generic",
             "capture": "mm status",
@@ -289,16 +291,15 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
 def _merge_gemini(existing: dict, workspace: str) -> tuple[dict, bool]:
     """Gemini settings.json system_instruction injection."""
     instr = f'mind-mem workspace: {workspace}; run `mm inject --agent gemini "<question>"` before answering.'
-    out = dict(existing)
-    changed = out.get("system_instruction") != instr
-    out["system_instruction"] = instr
-    return out, changed
+    text = with_note(existing.get("system_instruction"), instr)
+    return {**existing, "system_instruction": text}, existing.get("system_instruction") != text
 
 
 def _merge_continue(existing: dict, workspace: str) -> tuple[dict, bool]:
     """Continue.dev config.json: inject a systemMessage."""
     out = json.loads(json.dumps(existing))
     sys_msg = f'mind-mem workspace: {workspace}. Run `mm inject --agent continue "<question>"` before composing responses.'
+    sys_msg = with_note(out.get("systemMessage"), sys_msg)
     if out.get("systemMessage") == sys_msg:
         return out, False
     out["systemMessage"] = sys_msg
@@ -310,6 +311,7 @@ def _merge_zed(existing: dict, workspace: str) -> tuple[dict, bool]:
     out = json.loads(json.dumps(existing))
     assistant = out.setdefault("assistant", {})
     sys_msg = f'mind-mem workspace: {workspace}. Use `mm inject --agent zed "<question>"` for context.'
+    sys_msg = with_note(assistant.get("default_system_message"), sys_msg)
     if assistant.get("default_system_message") == sys_msg:
         return out, False
     assistant["default_system_message"] = sys_msg
@@ -435,7 +437,10 @@ def install_config(
         except UnsafeConfigError as exc:
             return _refused_result(agent, path, merger({}, workspace)[0], str(exc))
         existing: dict = loaded_obj if loaded_obj is not None else {}
-        content, changed = merger(existing, workspace)
+        try:
+            content, changed = merger(existing, workspace)
+        except UnsafeConfigError as exc:
+            return _refused_result(agent, path, merger({}, workspace)[0], str(exc))
         merged = os.path.isfile(path) and not force
         skipped = merged and not changed
     elif fmt in ("text-block", "yaml-block"):
@@ -536,16 +541,27 @@ def install_all(
 
 
 def uninstall_all(workspace: str, *, dry_run: bool = False, agents: list[str] | None = None) -> list[dict]:
-    """Remove only the mind-mem MCP entry from each named (or detected) client.
+    """Remove what :func:`install_all` wrote from each named (or detected) client.
 
-    Instruction files are left alone: their ``# mind-mem`` block is plain
-    text the user may have edited. Per-agent errors are isolated.
+    Each result is the one of the MCP entry, with the one of the command
+    hooks, the system note or the instruction block under ``hook``. A block
+    that was edited after the install stays. So does one in a file that a
+    detected client which is not named here reads too. Per-agent errors are
+    isolated.
     """
     names = agents if agents is not None else detect_installed_agents(workspace)
     results: list[dict] = []
+    others = [AGENT_REGISTRY[name] for name in detect_installed_agents(workspace) if name not in names] if agents is not None else []
     for name in names:
         try:
-            results.append(uninstall_mcp_config(name, workspace, dry_run=dry_run))
+            result = uninstall_mcp_config(name, workspace, dry_run=dry_run)  # first: its backup is the later one
+            path = AGENT_REGISTRY[name].expand_path(workspace)
+            readers = [spec.name for spec in others if spec.config_fmt == "text-block" and spec.expand_path(workspace) == path]
+            if readers:
+                hook = {"agent": name, "path": path, "written": False, "removed": False, "reason": f"{', '.join(readers)} reads it too"}
+            else:
+                hook = uninstall_config(name, workspace, dry_run=dry_run)
+            results.append({**result, "hook": hook})
         except Exception as exc:  # pragma: no cover — per-agent isolation
             results.append({"agent": name, "error": str(exc), "written": False, "removed": False})
     return results
@@ -560,6 +576,7 @@ __all__ = [
     "install_config",
     "install_mcp_config",
     "install_all",
+    "uninstall_config",
     "uninstall_mcp_config",
     "uninstall_all",
     "MEMORY_PROTOCOL_SNIPPET",
