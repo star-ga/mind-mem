@@ -81,6 +81,13 @@ def test_the_file_holds_the_start_time_of_the_owner_and_an_adopted_one_too(tmp_p
             assert lock_owner.read_claim(lock.read_text(encoding="utf-8")) == (os.getpid(), lock_owner._started(os.getpid()))
 
 
+@gives_a_start_time
+def test_the_start_time_says_which_run_of_the_system_it_belongs_to() -> None:
+    """The time counts from the start of the system, so after a power failure two processes can have the same one."""
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii")[:8]
+    assert boot and lock_owner._started(os.getpid()).startswith(boot + ":")
+
+
 def test_the_program_name_does_not_move_the_start_time(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     stat = tmp_path / "stat"
     stat.write_bytes(b"7 (a ) S 9) S " + b" ".join(b"%d" % n for n in range(4, 53)))

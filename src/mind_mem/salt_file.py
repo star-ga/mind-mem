@@ -79,10 +79,11 @@ def load_or_make(workspace: str, keys_dir: str) -> bytes:
         try:
             if (salt := read_salt(path)) is None:
                 sealed_presence.refuse_if_sealed(workspace, keys_dir, path)
+                new = False
                 salt = _make(keys_dir, path)
         finally:
             lock.release()
-            if new and salt is None:
+            if new and salt is None:  # refused
                 with contextlib.suppress(OSError):  # not empty: another start is in it
                     os.rmdir(keys_dir)
         return salt
@@ -109,5 +110,4 @@ def _make(keys_dir: str, path: str) -> bytes:
 
 
 def _cannot_write(keys_dir: str, exc: OSError) -> OSError:
-    why = exc.strerror or type(exc).__name__
-    return OSError(f"key folder {keys_dir!r} cannot be written, so no salt can be made: {why}")
+    return OSError(f"key folder {keys_dir!r} cannot be written, so no salt can be made: {exc}")
