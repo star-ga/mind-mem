@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The credential filter of captured text. Pure: no I/O, no clock, no configuration.
 
-:func:`mind_mem.capture.land_signals` runs it on every signal, so no reader of a log or a transcript has to remember it.
+:func:`mind_mem.capture.append_signals` runs it on every signal, so no reader of a log or a transcript has to remember it.
 The readers also run it on a whole message, before they cut a line or an excerpt out of it: half of a key has no shape.
 """
 

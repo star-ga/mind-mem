@@ -434,7 +434,6 @@ def land_signals(
         os.stat(signals_path)
     except FileNotFoundError:
         return SignalLanding()
-    signals = [scrubbed(sig) for sig in signals]  # before a hash, an id or a receipt is made of the text
 
     from .block_create import land_batch
     from .governance_gate import get_gate
@@ -514,7 +513,13 @@ def append_signals(
     """Land captured signals as governed ``SIG-`` blocks. Returns the count that landed.
 
     See :func:`land_signals` for the ids, the dedup rule and the read-back.
+
+    The credentials in every text are masked first, before a hash, an id or a
+    receipt is made of it: what lands here was found by a scan, and nobody
+    chose its words. A proposal that names its own text goes to
+    :func:`land_signals` under the redaction policy of the workspace.
     """
+    signals = [scrubbed(sig) for sig in signals]
     # The number of blocks that actually landed, not ``len(signals)``: the two
     # differ once the daily cap bites or a signal is already stored.
     return len(land_signals(workspace, signals, date_str, provenance=provenance).landed)

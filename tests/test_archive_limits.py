@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import tarfile
 import types
@@ -20,9 +21,8 @@ GIB = 1 << 30
 
 def _header_only(path: Path, *members: tarfile.TarInfo) -> str:
     """An archive with the headers of *members* and no data: a reader that stops at a size never misses it."""
-    with tarfile.open(path, "w:gz") as tar:
-        for member in members:
-            tar.addfile(member)
+    with gzip.open(path, "wb") as out:
+        out.write(b"".join(member.tobuf() for member in members) + bytes(1024))
     return str(path)
 
 

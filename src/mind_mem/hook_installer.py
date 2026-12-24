@@ -540,23 +540,31 @@ def install_all(
     return results
 
 
+def _reads(name: str, path: str, workspace: str) -> bool:
+    """True when the client *name* has the mind-mem server entry and its instructions are in *path*."""
+    spec = AGENT_REGISTRY[name]
+    if spec.config_fmt != "text-block" or spec.expand_path(workspace) != path:
+        return False
+    return bool(uninstall_mcp_config(name, workspace, dry_run=True).get("removed"))
+
+
 def uninstall_all(workspace: str, *, dry_run: bool = False, agents: list[str] | None = None) -> list[dict]:
     """Remove what :func:`install_all` wrote from each named (or detected) client.
 
     Each result is the one of the MCP entry, with the one of the command
     hooks, the system note or the instruction block under ``hook``. A block
     that was edited after the install stays. So does one in a file that a
-    detected client which is not named here reads too. Per-agent errors are
+    client which is not named here and stays registered reads too. Per-agent errors are
     isolated.
     """
     names = agents if agents is not None else detect_installed_agents(workspace)
     results: list[dict] = []
-    others = [AGENT_REGISTRY[name] for name in detect_installed_agents(workspace) if name not in names] if agents is not None else []
+    others = [name for name in detect_installed_agents(workspace) if name not in names] if agents is not None else []
     for name in names:
         try:
             result = uninstall_mcp_config(name, workspace, dry_run=dry_run)  # first: its backup is the later one
             path = AGENT_REGISTRY[name].expand_path(workspace)
-            readers = [spec.name for spec in others if spec.config_fmt == "text-block" and spec.expand_path(workspace) == path]
+            readers = [other for other in others if _reads(other, path, workspace)]
             if readers:
                 hook = {"agent": name, "path": path, "written": False, "removed": False, "reason": f"{', '.join(readers)} reads it too"}
             else:

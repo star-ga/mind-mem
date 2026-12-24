@@ -1,4 +1,9 @@
 {
+ "src/mind_mem/backup_private.py::open_owner_only::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the opener of the backup archive and the JSONL export that the operator asked for: it sets mode 0600"
+ },
  "src/mind_mem/client_hooks.py::uninstall_config::os.unlink": {
   "class": "NON_CORPUS",
   "count": 2,
