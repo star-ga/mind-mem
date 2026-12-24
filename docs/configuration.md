@@ -702,11 +702,10 @@ The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the envir
 
 #### Known limits of the encrypted backend
 
-Known limits of release 5.0.4:
-
 - No command seals the files of an existing workspace, and the backend leaves a plaintext file in plaintext when it writes it. With the setup above, the corpus files of a new workspace are plaintext. The backend seals a new file only when the corpus already holds a sealed one.
-- Two ways seal a file: the library call `mind_mem.block_store_encrypted.encrypt_workspace(workspace)` and the admin tool `encrypt_file` (one named file). After either one, recall finds nothing in the sealed files and `propose_update` refuses with an error. An index built before the seal still answers a recall, from its own plaintext copy, until the next build.
-- The text of a sealed file can be in the clear in other files of the workspace. What was written before the seal stays: the recall index and its vectors, the category files, the graph, and the records of an apply. After the seal, `mm index` writes the text to `index.md` and `log.md`, and an apply writes it to its undo records. Use disk encryption for the whole workspace folder.
+- Two ways seal a file: the library call `mind_mem.block_store_encrypted.encrypt_workspace(workspace)` and the admin tool `encrypt_file` (one named file). A seal removes the rows of the file from the recall index, the vector index and the graph.
+- The recall index takes nothing from a sealed file. While a file is sealed, a search reads the corpus in memory and not the index, so it is slower, and its reply carries a warning. A door that counts or ships the rows of the index, or lists the category files, finds none of a sealed file.
+- The text of a sealed file can still be in the clear in other files of the workspace: a snapshot, a backup or an export that was made before the seal, a category file that was made before it, and `index.md` and `log.md` when `mm index` runs after it. Use disk encryption for the whole workspace folder.
 - `encrypt_file` takes the files that `encrypt_workspace` seals: `.md` files below `decisions/`, `tasks/`, `entities/` and `intelligence/`. Key material, `mind-mem.json`, databases, locks and ledgers are refused by name. `decrypt_file` opens each sealed file of the workspace, wherever it stands. A salt that `encrypt_file` of release 5.0.4 or older sealed cannot be opened again: take the salt from a copy of `.mind-mem-keys/`.
 - A start never makes a new salt where a sealed file exists. It refuses with the cause `salt_missing` and names the key folder: put it back with `mind-mem-backup restore`, or from another copy.
 

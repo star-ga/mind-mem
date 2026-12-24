@@ -47,6 +47,47 @@ def _index_path(workspace: str) -> str:
 
 #: One row when an index was built in the file.
 _BUILT = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'"
+#: The tables that a removal reads. A build makes them all before its first row.
+_ROWS_OF = (
+    "blocks",
+    "xref_edges",
+    "file_state",
+    "block_vectors",
+    "block_meta",
+    "index_meta",
+    "ns_blocks",
+    "ns_fts_tables",
+    "supersede_edges",
+)
+UNFINISHED = "a first build of the recall index stopped before its first row: no row to remove, and the next build makes it whole"
+
+
+def _unfinished(conn: sqlite3.Connection) -> bool:
+    """True when a first build stopped part way: a table is missing and the others have no row. Raise when one has a row."""
+    present = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    missing = [t for t in _ROWS_OF if t not in present]
+    if not missing:
+        return False
+    for table in sorted(present.intersection(_ROWS_OF)):
+        if conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():  # nosec B608 - fixed table names
+            raise RuntimeError(f"the recall index has rows and no table {', '.join(missing)}: build it again, then seal")
+    return True
+
+
+def _said_unfinished(workspace: str) -> bool:
+    """The state of :func:`_unfinished` for the report of a seal run, with one line in the log."""
+    conn = _connect(workspace, side=True)
+    if conn is None:
+        return False
+    try:
+        half = bool(conn.execute(_BUILT).fetchone()) and _unfinished(conn)
+    except (sqlite3.Error, RuntimeError):  # each file of the run fails on it and is counted
+        return False
+    finally:
+        conn.close()
+    if half:
+        _log.warning("seal_index_unfinished", detail=UNFINISHED)
+    return half
 
 
 def _connect(workspace: str, *, side: bool = False) -> sqlite3.Connection | None:
@@ -55,8 +96,13 @@ def _connect(workspace: str, *, side: bool = False) -> sqlite3.Connection | None
     if not os.path.isfile(path):
         return None
     conn = sqlite3.connect(path, timeout=30.0)
-    if not side and not conn.execute(_BUILT).fetchone():
-        conn.close()  # side tables only (calibration, retrieval log): no index was built, so no row to remove
+    try:
+        no_rows = not side and (not conn.execute(_BUILT).fetchone() or _unfinished(conn))
+    except BaseException:
+        conn.close()
+        raise
+    if no_rows:
+        conn.close()  # side tables only (calibration, retrieval log), or a first build that stopped: no row to remove
         return None
     conn.execute("PRAGMA secure_delete = ON")  # a removed row's bytes are zeroed in the page
     return conn
@@ -151,7 +197,11 @@ class ScrubIncomplete(RuntimeError):
 
 def _purge_gone(workspace: str) -> int:
     """Remove the index rows of each file that is gone (renamed or deleted after the build); return 1 on a failure."""
-    conn = _connect(workspace)
+    try:
+        conn = _connect(workspace)
+    except RuntimeError as exc:
+        _log.warning("encrypt_workspace_failed", path="(the recall index)", error=str(exc))
+        return 1
     if conn is None:
         return 0
     try:
@@ -254,6 +304,8 @@ def seal_one(workspace: str, em: Any, path: str, rel: str, *, finish: bool = Tru
             plain = fh.read()
         if has_magic(plain):
             return False
+        if finish:
+            _said_unfinished(workspace)
         remove_derived(workspace, rel, block_ids(workspace, rel, sealed_refusing_reader(path)), em)
         em.encrypt_file(path)
         if em.decrypt_file(path) != plain:
@@ -280,6 +332,7 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, Any]:
             _log.warning("encrypt_workspace_refused", reason=refused)
             return {"encrypted": 0, "skipped": skipped, "failed": len(files) - skipped}
         left_out: list[str] = []
+        unfinished = _said_unfinished(workspace)
         for path, rel in _corpus_files(workspace, left_out):
             try:
                 if seal_one(workspace, em, path, rel, finish=False):
@@ -290,8 +343,10 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, Any]:
                 _log.warning("encrypt_workspace_failed", path=path, error=type(exc).__name__)
                 failed += 1
         sealed, late = last_pass(workspace, em)
-        late += _purge_gone(workspace)
-        _record_sealed(workspace, sealed)
+        gone = _purge_gone(workspace)
+        late += gone
+        if not gone:  # an index that cannot be read takes no count
+            _record_sealed(workspace, sealed)
         incomplete = None
         try:
             scrub(workspace)
@@ -300,6 +355,8 @@ def seal_workspace(workspace: str, em: Any) -> dict[str, Any]:
     report: dict[str, Any] = {"encrypted": encrypted, "skipped": skipped, "failed": failed + late}
     if incomplete:
         report["incomplete"] = incomplete
+    if unfinished:
+        report["index"] = UNFINISHED
     if left_out:  # named, never sealed: a link, or a file outside the workspace
         _log.warning("encrypt_workspace_left_out", paths=sorted(left_out))
         report["left_out"] = sorted(left_out)

@@ -608,8 +608,8 @@ class FileLock:
         return (st.st_dev, st.st_ino) != identity  # somebody else's claim now
 
     def _older_than_grace(self, st: os.stat_result) -> bool:
-        """True when *st* has been untouched past the abandonment grace."""
-        return (time.time() - st.st_mtime) > self._UNREADABLE_LOCK_GRACE_SECONDS
+        """True when *st* has been untouched past the grace, or is that far in the future: the clock went back since."""
+        return abs(time.time() - st.st_mtime) > self._UNREADABLE_LOCK_GRACE_SECONDS
 
     def _is_stale(self) -> bool:
         """Whether the existing lockfile is from a process that is gone."""

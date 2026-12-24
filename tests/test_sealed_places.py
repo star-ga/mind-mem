@@ -220,6 +220,7 @@ def test_a_rotation_stops_at_a_value_that_opens_under_no_key(ws: str, tmp_path: 
     ok, snap = _supersede(ws, f"The {WORD}88 service now uses plan 9.")
     path = Path(snap, "UNDO_JOURNAL.jsonl")
     assert ok and str(path) in value_files(ws)
+    (tmp_path / "other").mkdir()
     foreign = seal_value("a text", EncryptionManager(str(tmp_path / "other"), GOOD))
     path.write_text(path.read_text(encoding="utf-8") + json.dumps({"k": "cap", "before": foreign}) + "\n", encoding="utf-8")
     before = path.read_bytes()

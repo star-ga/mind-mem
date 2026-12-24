@@ -20,7 +20,8 @@ Search blocks using BM25F scoring with graph boost, fact card aggregation, and k
 
 A name that starts with an underscore is a word between the functions of the ranking. A hit carries only the names of
 this table out of a search, at every door: Python `recall`, MCP, REST, gRPC and the commands with JSON output.
-Any other such name can change or go without a notice.
+Any other such name can change or go without a notice. The table is not for two functions below a search:
+`HybridBackend.search` and `prefetch_context` are legs, and their hits carry the marks of the ranking as before.
 
 | Name | What it holds |
 |---|---|

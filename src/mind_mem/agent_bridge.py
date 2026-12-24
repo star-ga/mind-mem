@@ -418,8 +418,9 @@ class VaultBridge:
             for dirpath, dirnames, filenames in os.walk(sub_root):
                 # Pruning excludes saves an awful lot of stat() calls
                 # in vaults with large .obsidian or .trash dirs.
-                dirnames[:] = [d for d in dirnames if d not in self.excludes]
-                for fn in filenames:
+                # The order is the one of the names, not the one that the disk lists.
+                dirnames[:] = sorted(d for d in dirnames if d not in self.excludes)
+                for fn in sorted(filenames):
                     if not fn.endswith(".md"):
                         continue
                     full = os.path.join(dirpath, fn)

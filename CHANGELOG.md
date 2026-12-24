@@ -162,7 +162,7 @@ All notable changes to MIND-Mem are documented in this file.
   caller who reads one of them today must stop: `_namespace_floor_override` and
   `_namespace_floor_none`, which each hit of a search with no index held, and
   `_validity_demoted`, `_temporal_decay`, `_session_boost`, `_fact_boost`,
-  `_retrieval_source`, `_fallback` and the like. The hits, their order and their
+  `_retrieval_source`, `_fallback`, `_kg_hop` and the like. The hits, their order and their
   scores are the same. `docs/api-reference.md` has the list
   (`tests/test_hit_fields.py`).
 - With encryption selected, one call can derive the key once more where it
@@ -213,6 +213,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A seal run works after a first index build that stopped part way. It failed for every file, and the
+  corpus stayed plain, until a whole build ran. Such an index has no row, so there is nothing to remove,
+  and the report of the run says so in `index`. An index that has rows and lacks a table still fails the
+  run, and the log says to build it again. An empty lock file whose time is more than five minutes in
+  the future is a dead one, as an old one is: each write was refused until the clock was there
+  (`tests/test_seal_after_a_stop.py`).
+- `mm vault scan` lists the notes by name. It listed them in the order of the disk, which differs from
+  one copy of a folder to the next (`tests/test_vault_scan_order.py`).
 - `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
   workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
   passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,
