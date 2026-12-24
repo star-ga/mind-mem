@@ -7770,3 +7770,24 @@ Acceptance: cross-SDK semantic and byte compatibility for supported formats, bou
 Status: Proposed; implementation and validation pending. Documentation only; no change to the current language, package surface, or release claims.
 
 Extend the existing deferred versioned memory consolidation study and LLM-backed operation tests. Temporary inference activations/cache revisions are not durable facts, source provenance or authorization. Only independently admitted, source-linked versioned records may enter durable memory; maintain explicit uncertainty, exact authorized retrieval fallback, retention/deletion propagation and tenant isolation. Test context disambiguation, contradictory observations/correction, stale summaries and derived-index resurrection after cancel/delete. Generic public fixtures only; no new model runtime dependencies or persistent raw neural state. Compare recall quality and total cost under existing benchmarks; no result or implementation claimed.
+
+## Vector index rebuild keeps the old index until the new one is complete (2026-12-24)
+
+Status: Proposed; implementation and validation pending. Based on recent research.
+
+Today, when the configured embedding model differs from the stored one, the sqlite-vec index drops its table and commits before the new embeddings exist. If embedding then fails, the call logs an error and returns, and the workspace has no vector table.
+
+Owned work:
+- Build the new vectors beside the live table and switch in one transaction after each block has a vector. A failed or partial build leaves the live table and its metadata unchanged.
+- A rebuild with fewer covered blocks, or with a fallback model in place of the configured one, is refused with the reason. An explicit option allows it, and the index metadata records that choice.
+- A query against an index of another model never compares vectors of the two models. It reports the vector leg as degraded, under the rule of Group W.
+- The index records the provider and the model that made the vectors, not only the configured name. The block metadata file switches with the table, or carries the same generation id, so a reader never joins two generations.
+- A kept index never serves a deleted, withdrawn or quarantined block. Each hit passes the shared admission filter against the current workspace.
+
+Acceptance:
+- With an embedding provider that fails after the model change, the table and its metadata are equal before and after the call, and the call reports the failure to its caller. Mutation control: the drop before the build turns this test red.
+- A provider that returns vectors for only a part of the blocks gives the same result.
+- Positive control: a complete rebuild with the new model switches the table and serves vector hits.
+- Blocks that were deleted from the workspace do not count as lost coverage.
+- A block is deleted and the rebuild is then refused: the block is not in any result.
+- A stop between the table switch and the metadata write leaves one consistent generation.
