@@ -34,6 +34,7 @@ except ImportError as _err:  # pragma: no cover
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
+from mind_mem.door_guard import BodyLimit, OwnNameOnly
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
 from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verify_token
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
@@ -1045,6 +1046,11 @@ def create_app(
         if raw_purpose and purpose:
             response.headers["X-MindMem-Purpose"] = purpose
         return response
+
+    # Outermost, so a refused request reaches neither the parser nor a route.
+    application.add_middleware(BodyLimit)
+    if application.state.mindmem_local_anonymous_capability is not None:
+        application.add_middleware(OwnNameOnly)
 
     # ------------------------------------------------------------------
     # Global exception handler — prevent stack-trace-exposure (CodeQL py/stack-trace-exposure): unhandled

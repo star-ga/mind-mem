@@ -259,7 +259,7 @@ def admin_client(workspace: str, monkeypatch: pytest.MonkeyPatch) -> Generator[T
     # The MCP tool layer has its own scope gate below the REST admin gate.
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     app = create_app(workspace)
-    with TestClient(app, raise_server_exceptions=False) as tc:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as tc:
         yield tc
 
 
@@ -275,7 +275,7 @@ def unauthenticated_client(workspace: str, monkeypatch: pytest.MonkeyPatch) -> G
 
     capability = _enforce_fail_closed("127.0.0.1", True)
     app = create_app(workspace, _local_anonymous_capability=capability)
-    with TestClient(app, raise_server_exceptions=False) as tc:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as tc:
         yield tc
 
 

@@ -141,7 +141,7 @@ def _get(
     method: str = "GET",
 ) -> tuple[int, dict[str, str], bytes]:
     """One request; returns (status, response headers lowercased, body)."""
-    lines = [f"{method} {path} HTTP/1.1", "Host: 127.0.0.1", "Connection: close"]
+    lines = [f"{method} {path} HTTP/1.1", f"Host: 127.0.0.1:{port}", "Connection: close"]
     if token is not None:
         lines.append(f"{AUTH_HEADER}: {token}")
     for name, value in (audit or {}).items():

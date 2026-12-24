@@ -38,7 +38,7 @@ def workspace(tmp_path: Any) -> str:
 
 
 def _metrics_status(application: Any) -> int:
-    with TestClient(application, raise_server_exceptions=False) as client:
+    with TestClient(application, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as client:
         return client.get("/v1/metrics").status_code
 
 

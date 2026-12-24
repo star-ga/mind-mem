@@ -89,12 +89,12 @@ from contextlib import AbstractContextManager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from socketserver import ThreadingMixIn
 from typing import Any, Callable
 
 from . import audit_context as _audit_ctx
 from .admission import admit_read
 from .block_cas import record_digest
+from .door_guard import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_host
 from .mcp.infra.http_auth import static_principal
 from .preimage import checked_join
 from .protection import AUTH_HEADER
@@ -394,7 +394,7 @@ AUDIT_TRANSPORT = "http"
 # ---------------------------------------------------------------------------
 
 
-class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
+class _ThreadingHTTPServer(BoundedThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     # Bound the per-request handler thread join at shutdown so stop() is deterministic and never blocks on a stuck client connection.
@@ -404,8 +404,7 @@ class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 #: How long a peer gets to finish a TLS handshake. The handshake runs in
 #: the accept loop (that is where the connection is wrapped), so without a
 #: bound one client that connects and then says nothing stalls every other
-#: client. Only the handshake is bounded: the socket goes back to blocking
-#: afterwards, so request handling behaves exactly as it does over plain HTTP.
+#: client. The handler then sets its own ``timeout``, as it does over plain HTTP.
 _TLS_HANDSHAKE_TIMEOUT_SECS = 10.0
 
 
@@ -2040,6 +2039,7 @@ def build_handler(
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "mind-mem-http/0.1"
+        timeout = PEER_TIMEOUT_SECS  # each wait for the next bytes of the peer
 
         def handle_one_request(self) -> None:
             """Give each keep-alive request a fresh authentication snapshot.
@@ -2085,6 +2085,12 @@ def build_handler(
             self.end_headers()
             self.wfile.write(body)
             return True
+
+        def _host_ok(self) -> bool:
+            """With no credential to ask for, serve only requests addressed to this loopback door."""
+            if not loopback_anonymous_opt_in or self._auth_snapshot().auth_configured:
+                return True
+            return is_own_host(self.headers.get("Host"), int(getattr(self.server, "server_port", 0)))
 
         # -- CORS / CSRF guard (S-7) ------------------------------------
         def _origin_ok(self) -> bool:
@@ -2229,7 +2235,7 @@ def build_handler(
 
         # -- request guards, in one place -------------------------------
         def _guards_passed(self) -> bool:
-            """Origin, rate limit, peer allowlist, auth — in that order.
+            """Host, origin, rate limit, peer allowlist, auth — in that order.
 
             The order is load-bearing and unchanged: a cross-origin
             request is refused before it consumes rate-limit budget, and
@@ -2237,6 +2243,9 @@ def build_handler(
             valid token from an address the operator did not list still
             gets 403.
             """
+            if not self._host_ok():
+                _write_status(self, 403, "this server answers only to its own loopback address")
+                return False
             if not self._origin_ok():
                 _write_status(self, 403, "cross-origin request rejected")
                 return False
