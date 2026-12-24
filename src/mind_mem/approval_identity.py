@@ -84,6 +84,7 @@ __all__ = [
     "declared_actor",
     "graph_approval_refusal",
     "identity_of",
+    "is_reserved_principal",
     "is_verified_actor",
     "local_operator",
     "in_transport",
@@ -107,6 +108,15 @@ ADMIN_PRINCIPAL = "mind-mem-admin"
 USER_PRINCIPAL = "mind-mem-user"
 #: The older name of each static-token principal; it names the same identity.
 LEGACY_PRINCIPALS: Mapping[str, str] = {"admin": ADMIN_PRINCIPAL, "user": USER_PRINCIPAL}
+
+
+#: Names that no API key and no OIDC subject may carry: the static tokens, their older names, and the names of nobody.
+_RESERVED = frozenset({ADMIN_PRINCIPAL, USER_PRINCIPAL, *LEGACY_PRINCIPALS, UNATTRIBUTED, "oidc-user"})
+
+
+def is_reserved_principal(name: Any) -> bool:
+    """True when *name* is, in any case or padding, a name that a credential of another kind or nobody holds."""
+    return str(name or "").strip().casefold() in _RESERVED
 
 
 def _identity(value: Any) -> str:
