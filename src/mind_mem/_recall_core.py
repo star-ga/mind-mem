@@ -1041,10 +1041,9 @@ def _project_recall_carrier(
         backend = None
     if projected is source and marker == source_degraded and backend == source_backend:
         return source
-    # An explicit clear must not return the original carrier: that would
-    # preserve a forged attribute on ``projected is source`` and reintroduce
-    # the very inheritance this dispatch seam is meant to prevent.
-    if marker is None and trace is None and backend is None and source_backend is None:
+    # An explicit clear never returns the original carrier: a forged attribute on ``projected is source`` would stay.
+    withheld = getattr(source, "rows_withheld", None)  # rows of the index that no current block backs: the reply says so
+    if marker is None and trace is None and backend is None and source_backend is None and not withheld:
         return projected
 
     from .hybrid_recall import RecallResults
@@ -1053,6 +1052,8 @@ def _project_recall_carrier(
     carried.degraded = marker
     carried.execution_backend = backend
     carried.trace = trace
+    if withheld:
+        setattr(carried, "rows_withheld", withheld)  # noqa: B010 - a runtime field of this carrier only
     return carried
 
 

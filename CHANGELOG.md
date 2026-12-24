@@ -30,6 +30,11 @@ All notable changes to MIND-Mem are documented in this file.
   it could not read, in the answer's `degraded` marker and its sentence, an
   empty answer too. `mm recall`, `mind-mem-recall` and `recall_vector --query`
   also name the files on stderr; MCP, REST and gRPC never do.
+- A remote vector search (Qdrant, Pinecone) whose first rows belong to blocks
+  that changed or are not active reads on in steps of four times the fetch
+  before, up to 2048 rows (`REMOTE_FETCH_LIMIT`), where it stopped at five times
+  the limit. A reply that ends there with fewer rows than asked says so in its
+  `degraded` marker, and `rows_withheld` holds the count, at `recall()` too.
 - A vector row of a block that changed after the vector build is no longer
   served with its current text and the score of its old text, as 5.0.4 did: it
   stays out of the vector answer until the next vector build, and every door
