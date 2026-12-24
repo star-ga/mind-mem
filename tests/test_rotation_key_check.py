@@ -24,6 +24,7 @@ from _rotation_helpers import (
     THIRD_PASSPHRASE,
     data_tree,
     leftovers,
+    open_all,
     open_record,
     rotate,
     rotate_in_background,
@@ -224,7 +225,7 @@ def test_a_check_value_of_the_wrong_length_refuses(tmp_path: Path, monkeypatch: 
         em.encrypt_file(str(ws / DECISIONS))
 
 
-def test_a_check_value_of_another_salt_passes_only_while_a_rotation_is_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_check_value_of_another_salt_refuses_also_while_a_rotation_is_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = graph_workspace(tmp_path, monkeypatch, with_graph=False)
     em = EncryptionManager(str(ws), PASSPHRASE)
     check = ws / ".mind-mem-keys" / "salt.check"
@@ -232,7 +233,25 @@ def test_a_check_value_of_another_salt_passes_only_while_a_rotation_is_pending(t
     with pytest.raises(WorkspaceKeyError, match="another salt"):
         em.encrypt_file(str(ws / DECISIONS))
     (ws / ".mind-mem-keys" / "salt.next").write_bytes(bytes(64))
-    em.encrypt_file(str(ws / DECISIONS))  # what a rotation that stopped between its two key writes leaves
+    with pytest.raises(WorkspaceKeyError, match="run it again with the same new passphrase"):
+        em.encrypt_file(str(ws / DECISIONS))
+
+
+@pytest.mark.parametrize("passphrase", [PASSPHRASE, NEW_PASSPHRASE, "a-mistyped-passphrase"], ids=["old", "new", "mistyped"])
+def test_nothing_is_sealed_between_the_two_key_writes_and_the_rotation_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, passphrase: str
+) -> None:
+    """A mistyped passphrase could seal a file there. No passphrase opened it, and the rotation could not end any more."""
+    ws, corpus = _sealed(tmp_path, monkeypatch)
+    assert rotate(ws, PASSPHRASE, NEW_PASSPHRASE, corpus, point="key-after:salt.check").returncode == 17
+    note = ws / "decisions" / "NEW.md"
+    note.write_text("[D-20260101-009]\nStatement: a new one\n", encoding="utf-8")
+    with pytest.raises(WorkspaceKeyError, match="nothing was sealed"):
+        EncryptionManager(str(ws), passphrase).encrypt_file(str(note))
+    assert note.read_text(encoding="utf-8").startswith("[D-20260101-009]")
+    assert rotate(ws, NEW_PASSPHRASE if passphrase != PASSPHRASE else PASSPHRASE, NEW_PASSPHRASE, corpus).returncode == 0
+    EncryptionManager(str(ws), NEW_PASSPHRASE).encrypt_file(str(note))
+    assert None not in open_all(ws, NEW_PASSPHRASE, [*corpus, str(note)]).values()
 
 
 def test_the_check_value_is_an_hmac_of_the_label_and_the_salt() -> None:

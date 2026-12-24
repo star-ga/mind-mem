@@ -196,22 +196,15 @@ class EncryptedBlockStore(InnerCreateMixin):
     def delete_block(self, block_id: str) -> bool:
         """Remove a block, leaving its file as it found it.
 
-        Same unseal/re-seal as :meth:`write_block`. The removed content
-        is journalled by the inner store to ``memory/deleted_blocks.jsonl``,
-        which is **not** encrypted — deleting a block from an encrypted
-        corpus therefore leaves its plaintext in the recovery journal.
-        That is the inner store's recovery contract, unchanged here and
-        stated so an operator can decide about the journal rather than
-        discover it.
+        The file is opened and written back in memory, as in
+        :meth:`write_block`. The removed text goes to the journal of
+        deletions (:mod:`mind_mem.deletion_journal`), sealed when the
+        file was sealed.
 
-        The admission check runs **before** the unseal for the same
-        reason :meth:`write_block` checks before it: ``_keyed_target``
-        writes the corpus file back out in plaintext for the duration of
-        the operation, so relying on the inner store to refuse would let
-        an ungated caller put plaintext on disk first and be told "no"
-        second. This wrapper opens no scope of its own and records no
-        removal — the inner store does both, so a delete leaves exactly
-        one chain record however it was reached.
+        The admission check runs before the key is taken, as in
+        :meth:`write_block`. This wrapper opens no scope of its own and
+        records no removal: the inner store does both, so a delete
+        leaves exactly one chain record however it was reached.
         """
         require_delete_admission(str(block_id))
         with self._keyed_target(str(block_id)):

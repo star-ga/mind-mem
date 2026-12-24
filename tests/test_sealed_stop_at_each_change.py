@@ -24,7 +24,7 @@ from mind_mem.storage import get_block_store
 pytestmark = pytest.mark.skipif(not hasattr(os, "fork"), reason="the stop is made in a forked child")
 WORD = "qvzstopleak"
 FIRST = "D-20260101-001"
-JOURNAL = "deleted_blocks.jsonl"  # the record of a deleted block, plain by its own rule
+
 CHANGES = ("replace", "rename", "unlink", "remove")
 
 
@@ -99,7 +99,7 @@ def _stops(door: Callable[[str], object], ws: Path, at: int, after: bool) -> boo
 
 
 def _plain(ws: Path) -> list[str]:
-    return [str(p.relative_to(ws)) for p in ws.rglob("*") if p.is_file() and p.name != JOURNAL and WORD.encode() in p.read_bytes()]
+    return [str(p.relative_to(ws)) for p in ws.rglob("*") if p.is_file() and WORD.encode() in p.read_bytes()]
 
 
 @pytest.mark.parametrize("after", [False, True], ids=["before", "after"])

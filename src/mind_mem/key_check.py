@@ -19,8 +19,9 @@ The check value is written under the lock of the salt file. A missing one (a
 workspace whose salt was made before the check value existed) is made at the
 next seal, after this manager opened a sealed file of the workspace, or at once
 when there is none. A check value of the wrong length refuses. One whose salt is
-not the salt on disk is accepted only while a rotation is pending (``salt.next``):
-that is what a rotation that stopped between its two key writes leaves.
+not the salt on disk refuses too: with a pending rotation (``salt.next``) it is what
+a rotation leaves that stopped between its two key writes. No key can be checked
+then, so nothing is sealed until that rotation is run again and ends.
 
 The order of the locks: the rotation lock first, then the lock of any file of
 the workspace. A writer that holds the lock of a file of the workspace and asks
@@ -95,7 +96,10 @@ def problem(em: Any) -> str | None:
         return f"the workspace key check is damaged ({len(stored)} bytes); restore {CHECK_NAME} from a backup; nothing was sealed"
     if stored[: len(current)] != current:
         if os.path.exists(os.path.join(em._keys_dir, "salt.next")):
-            return None  # a rotation stopped between its two key writes: the salt was compared
+            return (
+                "a passphrase rotation stopped just before its last key write: run it again with the same new passphrase, "
+                "then repeat this; nothing was sealed"
+            )
         return "the workspace key check names another salt and no rotation is pending: restore the key folder; nothing was sealed"
     if not hmac.compare_digest(stored, value(current, em._mac_key)):
         return "this manager's passphrase is not the workspace's passphrase: open the workspace with its passphrase; nothing was sealed"

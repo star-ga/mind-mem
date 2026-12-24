@@ -2,7 +2,8 @@
 """One sealed value inside a JSON journal: the text of a record of a sealed file, kept sealed beside its id and digests.
 
 The undo journal of an apply holds each record as it was before the apply, so that a failed or a rolled back apply can
-put it back. For a record of a sealed file that text was plain in the journal. It is one sealed value now:
+put it back, and the journal of deletions holds each removed block. For a record of a sealed file that text was plain in
+the journal. It is one sealed value now:
 ``{"sealed": "<base64 of the sealed bytes>"}`` stands where the text stood; every other field (id, digests, write ids,
 status) stays readable, so ``mm wal-status`` and the replay order need no key.
 
@@ -29,6 +30,7 @@ _FIELD = "sealed"
 _VALUE = re.compile(rb'\{"' + _FIELD.encode() + rb'": "([A-Za-z0-9+/]+={0,2})"\}')
 _PLACES = (
     (".mind-mem-wal", "*.undo.jsonl"),
+    ("memory", "deleted_blocks.jsonl"),
     ("intelligence", "applied", "*", "APPLIED_STATE.json"),
     ("intelligence", "applied", "*", "UNDO_JOURNAL.jsonl"),
     ("intelligence", "applied", "*", "ROLLBACK_JOURNAL-*"),
@@ -69,12 +71,12 @@ def open_value(stored: Any, key: Any, workspace: str) -> Any:
     from .storage.refusal import StoreRefused
 
     if key is None:
-        why = "the journal of the apply holds sealed records and the store of its workspace has no key: set MIND_MEM_ENCRYPTION_PASSPHRASE"
+        why = "the journal holds sealed records and the store of its workspace has no key: set MIND_MEM_ENCRYPTION_PASSPHRASE"
         raise StoreRefused(why, cause="passphrase_missing", workspace=workspace)
     try:
         return json.loads(bytes(key.decrypt(base64.b64decode(stored[_FIELD], validate=True))).decode("utf-8"))
     except ValueError as exc:
-        why = "a sealed record in the journal of the apply does not open with this passphrase"
+        why = "a sealed record in the journal does not open with this passphrase"
         raise StoreRefused(why, cause="decrypt_failed", workspace=workspace) from exc
 
 

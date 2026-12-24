@@ -209,11 +209,6 @@
   "count": 1,
   "reason": "copies ledger files into a snapshot folder"
  },
- "src/mind_mem/block_store.py::_record_deletion::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "deletion journal memory/deleted_blocks.jsonl (append)"
- },
  "src/mind_mem/block_store.py::_safe_copy::shutil.copy2": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -388,5 +383,10 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "writes a file that its caller names (a JSONL export, a compiled-truth page, an intelligence or dream-cycle report), in text mode, when no sealed source fed it; with a sealed source it goes to rewrite_text"
+ },
+ "src/mind_mem/deletion_journal.py::record_deletion::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "deletion journal memory/deleted_blocks.jsonl (append)"
  }
 }

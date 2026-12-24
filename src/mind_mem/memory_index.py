@@ -19,6 +19,9 @@ enumerated through the backend-aware
 workspace indexes the store's blocks of record, not the (empty) local
 Markdown corpus.
 
+A block of a sealed file is listed with its id, its date and its file, and with
+no text: both documents are plain files.
+
 Stdlib only. Writes are atomic (``tmp`` + ``os.replace``) and skipped
 entirely when the rendered content matches what is already on disk.
 
@@ -76,6 +79,10 @@ _ISO_DATE_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2})\b")
 _SUMMARY_FIELDS = ("Statement", "Title", "Name", "Subject", "content")
 
 _MAX_SUMMARY_CHARS = 120
+
+#: What stands in place of the text of a block of a sealed file, and the mark of such a block inside this module.
+SEALED_TEXT = "(the text is in a sealed file)"
+_SEALED = "_in_a_sealed_file"
 
 
 @dataclass(frozen=True)
@@ -143,7 +150,9 @@ def _block_date(block: dict[str, Any]) -> str:
 
 
 def _block_summary(block: dict[str, Any]) -> str:
-    """One-line, whitespace-collapsed summary of a block (may be "")."""
+    """One-line, whitespace-collapsed summary of a block (may be ""); of a block of a sealed file, only that it is one."""
+    if block.get(_SEALED):
+        return SEALED_TEXT
     for key in _SUMMARY_FIELDS:
         v = block.get(key)
         if isinstance(v, str) and v.strip():
@@ -301,9 +310,12 @@ def generate_index(
     """
     # Lazy import mirrors the rest of the feature layer — keeps
     # ``import mind_mem.memory_index`` free of recall/parse cost.
+    from .sealed_index import drop_sealed_sources
     from .storage import iter_active_blocks
 
     blocks = iter_active_blocks(workspace, config=config)
+    open_ones = {id(b) for b in drop_sealed_sources(workspace, blocks)}
+    blocks = [b if id(b) in open_ones else {**b, _SEALED: True} for b in blocks]
 
     target = os.path.realpath(out_dir) if out_dir else os.path.realpath(workspace)
     os.makedirs(target, exist_ok=True)

@@ -197,7 +197,7 @@ APPENDS = {
     ("file_share.py", "open_append"): "the opener, no writer of its own",
     ("sealed_index.py", "store_count"): "a marker file that stays empty",
     ("audit_chain.py", "append"): "a ledger, JSON lines",
-    ("block_store.py", "_record_deletion"): "the deletion journal, JSON lines",
+    ("deletion_journal.py", "record_deletion"): "the deletion journal, JSON lines",
     ("evidence_objects.py", "_append_to_file"): "a ledger, JSON lines",
     ("ingestion_pipeline.py", "append"): "the event log, JSON lines",
     ("interaction_signals.py", "observe"): "the signal log, JSON lines",

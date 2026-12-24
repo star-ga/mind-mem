@@ -185,6 +185,19 @@ def test_a_rollback_puts_the_sealed_record_back(ws: str, rotate: bool, monkeypat
     assert any(name.startswith("ROLLBACK_JOURNAL-") for name in os.listdir(snap)) and _holding(ws) == []
 
 
+def test_an_apply_from_before_the_seal_is_rolled_back_after_it(tmp_path: Path) -> None:
+    """The seal takes the receipt of the apply too. The rollback opened it as text and stopped with a decoding error."""
+    ws = _make(tmp_path, sealed=False)
+    before = get_block_store(ws).get_by_id(FIRST)
+    ok, snap = _supersede(ws, f"The {WORD}88 service now uses plan 9.")
+    assert ok and encrypt_workspace(ws)["failed"] == 0
+    assert has_magic(Path(snap, "APPLY_RECEIPT.md").read_bytes()[:6])
+    assert apply_engine.rollback(ws, os.path.basename(snap), reason="the plan was wrong and late")
+    after = get_block_store(ws).get_by_id(FIRST)
+    assert after is not None and before is not None and after["Statement"] == before["Statement"] and after["Status"] == before["Status"]
+    assert has_magic(Path(ws, DECISIONS).read_bytes()[:6]) and has_magic(Path(snap, "APPLY_RECEIPT.md").read_bytes()[:6])
+
+
 def test_a_rollback_with_no_key_refuses_and_changes_nothing(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
     ok, snap = _supersede(ws, f"The {WORD}88 service now uses plan 9.")
     before = {name: Path(name).read_bytes() for name in _sealed(ws)}

@@ -102,8 +102,8 @@ def test_the_control_finds_a_doubled_suffix():
 
 
 def test_a_deletion_journal_append_waits_for_the_journal_lock(tmp_path):
-    """``_record_deletion`` takes the lock that ``memory_ops.delete_memory_item`` holds on the journal."""
-    from mind_mem.block_store import _record_deletion
+    """``record_deletion`` takes the lock that ``memory_ops.delete_memory_item`` holds on the journal."""
+    from mind_mem.deletion_journal import record_deletion
     from mind_mem.mind_filelock import FileLock
 
     ws = str(tmp_path)
@@ -111,7 +111,9 @@ def test_a_deletion_journal_append_waits_for_the_journal_lock(tmp_path):
     os.makedirs(os.path.dirname(journal))
     held = FileLock(journal)
     held.acquire()
-    append = threading.Thread(target=_record_deletion, args=(ws, "D-20261201-001", "deleted content"))
+    append = threading.Thread(
+        target=record_deletion, args=(ws, "D-20261201-001", "deleted content", os.path.join(ws, "decisions", "DECISIONS.md"))
+    )
     append.start()
     try:
         append.join(0.5)

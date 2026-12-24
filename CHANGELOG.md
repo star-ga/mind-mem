@@ -213,6 +213,32 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The doors of the knowledge graph answer after a seal as before it. The rows that a sealed file made
+  stand in a sealed record, and `graph_query`, `graph_stats`, `graph_add_edge` and the relation signals
+  did not read it, so the graph looked empty. They open the graph and that record as one graph, write a
+  row with text of a sealed file to the record, and refuse with no key. A bundle leaves such edges out
+  and says how many in `sealed_edges_left_out` (`tests/test_sealed_graph_doors.py`).
+- The text of a sealed file is no longer written in the clear beside the corpus: the log of queries
+  keeps a digest of the search words, the undo journal of an apply and the journal of deletions keep the
+  text sealed, a capture from a sealed log seals `intelligence/SIGNALS.md` first, and `mm index` lists a
+  block of a sealed file by its id, date and file, without its text. Ids, times and digests stay
+  readable, and a passphrase rotation re-seals each of them. `mind_mem.deletion_journal.deleted_blocks`
+  gives the deleted text back (`tests/test_sealed_places.py`, `tests/test_sealed_deletions_and_index.py`).
+- A write, a delete or a compaction of a sealed file never has the file open in the clear on disk. A
+  process that stopped inside one left the whole text plain, and an index that another process built in
+  that time kept it (`tests/test_sealed_places.py`, `tests/test_sealed_stop_at_each_change.py`).
+- The record of a forced restore counts the blocks of the sealed files in the archive. It named every
+  live block as withdrawn. A live file that does not open never stops a forced restore: it goes aside
+  and is named (`tests/test_sealed_restore_record.py`).
+- In key service mode a lost data key is not replaced by a new one while a file that it sealed is there.
+  The start refuses with the cause `data_key_missing`, and a restore puts the key back. Before, each
+  sealed file reported tampering after that. The try of a second key folder makes no data key
+  (`tests/test_data_key_missing_refuses.py`).
+- Nothing is sealed while a passphrase rotation stands between its last two key writes. A file sealed
+  there with a mistyped passphrase opened with no passphrase, and the rotation could not end. The
+  refusal says to run the rotation again (`tests/test_rotation_key_check.py`).
+- A rollback of an apply that is older than the seal of the workspace runs. It opened the sealed receipt
+  as text and stopped (`tests/test_sealed_places.py`).
 - A seal run works after a first index build that stopped part way. It failed for every file, and the
   corpus stayed plain, until a whole build ran. Such an index has no row, so there is nothing to remove,
   and the report of the run says so in `index`. An index that has rows and lacks a table still fails the

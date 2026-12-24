@@ -14,7 +14,6 @@ import re as _re
 import shutil
 import tempfile
 import warnings
-from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from ._fault_points import fire
@@ -43,6 +42,7 @@ from .corpus_registry import (
     is_ledger_path,
     is_ledger_target,
 )
+from .deletion_journal import record_deletion
 from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
@@ -592,24 +592,6 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = (), key: Any
         raise
 
 
-def _record_deletion(workspace: str, block_id: str, content: str) -> None:
-    """Append a deletion receipt to ``memory/deleted_blocks.jsonl``.
-
-    Matches the receipt format already written by
-    ``mcp.tools.memory_ops.delete_memory_item`` so both write paths
-    converge on the same recovery journal.
-    """
-    log_path = os.path.join(workspace, "memory", "deleted_blocks.jsonl")
-    os.makedirs(os.path.dirname(log_path), exist_ok=True)
-    entry = {
-        "block_id": block_id,
-        "deleted_at": datetime.now(timezone.utc).isoformat(),
-        "content": content,
-    }
-    with FileLock(log_path), open(log_path, "a", encoding="utf-8") as f:  # the lock memory_ops.delete_memory_item takes
-        f.write(json.dumps(entry, default=str) + "\n")
-
-
 class CorpusEncodingError(BlockStoreError, ValueError):
     """A corpus file on the read-modify-write path is not valid UTF-8.
 
@@ -1101,7 +1083,7 @@ class MarkdownBlockStore(CorpusFileReads, MarkdownCreateMixin):
                 new_text = "\n".join(new_lines)
                 if new_text and not new_text.endswith("\n"):
                     new_text += "\n"
-                _record_deletion(self._workspace, block_id, removed)
+                record_deletion(self._workspace, block_id, removed, target)
                 _atomic_write(target, new_text)
 
             receipt.record_removal(str(block_id), removed)
