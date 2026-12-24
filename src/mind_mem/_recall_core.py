@@ -3105,6 +3105,7 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
 # ---------------------------------------------------------------------------
 
 
+@_left_out.marked  # a corpus file it could not read: the answer says how many
 def prefetch_context(
     workspace: str,
     recent_signals: list[str],

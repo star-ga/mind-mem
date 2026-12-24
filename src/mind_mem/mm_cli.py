@@ -240,20 +240,26 @@ def _cmd_abstention_eval(args: argparse.Namespace) -> int:
     return 3 if report["verdict"] == "no_signal" else 0
 
 
+def _said(results: Any) -> Any:
+    """*results*, after the partial answer's sentence and the files this local command could not read, on stderr."""
+    from mind_mem.partial_answer import note
+
+    if said := note(results):
+        print(f"recall: {said}", file=sys.stderr)  # a partial answer says what it left out: stdout stays the rows
+    for name in left_out.files():
+        print(f"recall: not read now: {name}", file=sys.stderr)
+    return results
+
+
 @left_out.scoped
 def _cmd_recall(args: argparse.Namespace) -> int:
     # v4 cognitive kernels are opt-in per invocation: with no --kernel no feature flag is read.
     if getattr(args, "kernel", None):
         return _cmd_kernel_recall(args)
-    from mind_mem.partial_answer import note
     from mind_mem.recall import recall
 
     since, until = getattr(args, "since", None), getattr(args, "until", None)
-    results = recall(_workspace(), args.query, limit=args.limit, active_only=args.active_only, since=since, until=until)
-    if said := note(results):
-        print(f"recall: {said}", file=sys.stderr)  # a partial answer says what it left out: stdout stays the rows
-    for name in left_out.files():  # this local command names the files it could not read
-        print(f"recall: not read now: {name}", file=sys.stderr)
+    results = _said(recall(_workspace(), args.query, limit=args.limit, active_only=args.active_only, since=since, until=until))
     if getattr(args, "intended_use", None):
         return _print_recall_with_abstention(args, results)
     if getattr(args, "receipt_envelope", False):
@@ -276,11 +282,12 @@ def _cmd_recall(args: argparse.Namespace) -> int:
     return 0
 
 
+@left_out.scoped
 def _cmd_context(args: argparse.Namespace) -> int:
     from mind_mem.cognitive_forget import pack_to_budget
     from mind_mem.recall import recall
 
-    results = recall(_workspace(), args.query, limit=args.limit, active_only=False)
+    results = _said(recall(_workspace(), args.query, limit=args.limit, active_only=False))
     if not isinstance(results, list):
         results = [results] if isinstance(results, dict) else []
     packed = pack_to_budget(results, max_tokens=args.max_tokens)
@@ -311,12 +318,13 @@ def _cmd_context(args: argparse.Namespace) -> int:
     return 0
 
 
+@left_out.scoped
 def _cmd_inject(args: argparse.Namespace) -> int:
     from mind_mem.agent_bridge import AgentFormatter
     from mind_mem.recall import recall
 
     fmt = AgentFormatter(max_blocks=args.limit)
-    results = recall(_workspace(), args.query, limit=args.limit, active_only=False)
+    results = _said(recall(_workspace(), args.query, limit=args.limit, active_only=False))
     if not isinstance(results, list):
         results = [results] if isinstance(results, dict) else []
     rendered = fmt.inject(args.agent, args.query, results)
@@ -1461,8 +1469,7 @@ def _cmd_import(args: argparse.Namespace) -> int:
         print(f"mm import: {exc}", file=sys.stderr)
         return IMPORT_EXIT_UNSUPPORTED
     except ImporterError as exc:
-        # Covers ImportParseError (unreadable / malformed dump) and any
-        # other importer-level failure.
+        # Covers ImportParseError (unreadable / malformed dump) and any other importer-level failure.
         print(f"mm import: {exc}", file=sys.stderr)
         return IMPORT_EXIT_BAD_DUMP
 
@@ -1598,10 +1605,8 @@ def _cmd_explain(args: argparse.Namespace) -> int:
             cfg_path = os.path.join(ws, "mind-mem.json")
             if os.path.isfile(cfg_path):
                 cfg = json.loads(read_text(cfg_path)).get("recall", {})
-            # HybridBackend.search is (query, workspace, ...) -- these were
-            # swapped, and the call sits inside a bare `except Exception`
-            # that falls back to plain recall, so the hybrid leg failed
-            # SILENTLY and degraded with no signal to the operator.
+            # HybridBackend.search is (query, workspace, ...) -- these were swapped, and the call sits inside a bare `except Exception`
+            # that falls back to plain recall, so the hybrid leg failed SILENTLY and degraded with no signal to the operator.
             results = HybridBackend(cfg).search(args.query, ws, limit=limit)
         except Exception:
             from mind_mem.recall import recall as _recall
@@ -2071,8 +2076,7 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
         return 0 if not report["errors"] else 1
 
     if args.list_pending:
-        # HITL review surface: show a bounded source-block excerpt next
-        # to each pending relation so the operator can check the claim
+        # HITL review surface: show a bounded source-block excerpt next to each pending relation so the operator can check the claim
         # against the text before --approve.
         pending = attach_source_excerpts(ws, pending_relation_signals(ws))
         if args.json:
@@ -2091,10 +2095,8 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
         return 0
 
     dry_run = not args.write
-    # None means "no restriction"; an empty list means "restrict to
-    # nothing". A graph already on the current schema must therefore scan
-    # zero blocks under --reextract-stale, not silently fall back to the
-    # whole corpus.
+    # None means "no restriction"; an empty list means "restrict to nothing". A graph already on the current schema must therefore scan
+    # zero blocks under --reextract-stale, not silently fall back to the whole corpus.
     restrict = stale_schema_blocks(ws) if args.reextract_stale else None
     try:
         report = backfill(
@@ -2105,10 +2107,8 @@ def _cmd_graph_backfill(args: argparse.Namespace) -> int:
             restrict_to_blocks=restrict,
         )
     except DailyTokenCapExceeded as exc:
-        # Fail closed: the extraction model calls this run needs are refused
-        # because the workspace's daily token cap is spent. Nothing is
-        # written and no partial report is printed -- a truncated backfill
-        # reported as a backfill is exactly the silent degradation the cap
+        # Fail closed: the extraction model calls this run needs are refused because the workspace's daily token cap is spent. Nothing is
+        # written and no partial report is printed -- a truncated backfill reported as a backfill is exactly the silent degradation the cap
         # exists to prevent.
         print(f"mm graph-backfill: refused — {exc}", file=sys.stderr)
         return CAP_EXIT_CODE
