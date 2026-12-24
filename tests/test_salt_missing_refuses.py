@@ -20,7 +20,7 @@ import pytest
 
 from mind_mem import encryption, sealed_presence
 from mind_mem.encryption import _MAGIC, _MAGIC_KMS, EncryptionManager
-from mind_mem.sealed_presence import SaltMissing
+from mind_mem.sealed_presence import SaltMissing, WorkspaceUnreadable
 
 GOOD = "correct horse battery"
 
@@ -141,9 +141,11 @@ def test_a_file_or_folder_the_walk_cannot_read_refuses_and_is_named(tmp_path, mo
 
     monkeypatch.setattr(os, "open", refused_open)
     monkeypatch.setattr(os, "scandir", refused_scandir)
-    with pytest.raises(SaltMissing) as caught:
+    with pytest.raises(WorkspaceUnreadable) as caught:
         EncryptionManager(str(ws), GOOD)
-    assert repr(str(target)) in str(caught.value) and "cannot be read" in str(caught.value)
+    message = str(caught.value)
+    assert repr(str(target)) in message and "cannot be read (PermissionError: Permission denied)" in message
+    assert "salt" not in message and "backup" not in message, "it is no lost key"
     assert not (ws / ".mind-mem-keys" / "salt").exists(), "an unreadable file is not proof that nothing is sealed"
 
 
