@@ -120,11 +120,11 @@ def _opens(manager: object, data: bytes) -> bool:
 
 
 class SaltUnusable(Exception):
-    """The salt of a key folder cannot be used to try its key: damaged, or unreadable. Names the folder, never bytes."""
+    """The salt or the data key of a key folder cannot be used to try its key: damaged, or unreadable. Never holds bytes."""
 
 
 def try_key(folder: str, passphrase: str) -> object:
-    """A key manager of *folder*'s existing salt that writes nothing: no salt, no check value, no folder, no mode.
+    """A key manager of *folder*'s existing keys that writes nothing: no salt, no data key, no check value, no folder.
 
     It only opens files (``decrypt``); the start of a real manager tightens the folder's mode and mints a missing salt.
 
@@ -146,6 +146,10 @@ def try_key(folder: str, passphrase: str) -> object:
     if len(salt) != encryption._SALT_SIZE:
         raise SaltUnusable(f"the salt of {os.path.basename(folder)!r} is damaged")
     manager = encryption.EncryptionManager.__new__(encryption.EncryptionManager)
+    try:
+        kms = encryption._kms_envelope_cipher(keys, make=False)
+    except (OSError, ValueError) as exc:
+        raise SaltUnusable(f"the data key of {os.path.basename(folder)!r} cannot be used ({type(exc).__name__})") from None
     key = encryption._pbkdf2(passphrase, salt)
     manager.__dict__.update(
         workspace=os.path.realpath(folder),
@@ -156,6 +160,6 @@ def try_key(folder: str, passphrase: str) -> object:
         _key=key,
         _enc_key=hmac.new(key, b"encrypt", hashlib.sha256).digest(),
         _mac_key=hmac.new(key, b"authenticate", hashlib.sha256).digest(),
-        _kms=encryption._kms_envelope_cipher(keys),
+        _kms=kms,
     )
     return manager

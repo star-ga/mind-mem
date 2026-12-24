@@ -38,10 +38,9 @@ def _no_config(tmp_path: Path) -> Path:
 
 def _second_key(ws: Path) -> tuple[Path, Path]:
     """An older version made ``memory/.mind-mem-keys``; a file under it is sealed with that key."""
-    keys = ws / ".mind-mem-keys"
-    os.rename(keys, ws / "keys.away")
+    EncryptionManager(str(ws.parent / "apart"), GOOD)  # made apart: a start makes no second key over sealed files any more
+    os.rename(ws.parent / "apart" / ".mind-mem-keys", ws / "memory" / ".mind-mem-keys")
     second = EncryptionManager(str(ws / "memory"), GOOD)
-    os.rename(ws / "keys.away", keys)
     note = ws / "memory" / "NOTE.md"
     note.write_bytes(second.encrypt(b"only the second key opens this"))
     return ws / "memory", note

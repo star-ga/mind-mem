@@ -59,7 +59,7 @@ from .file_share import open_bytes, replace_file
 from .key_service import workspace_mode
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .sealed_presence import refuse_if_sealed
+from .sealed_presence import refuse_if_data_key_lost, refuse_if_sealed
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .tenant_kms import MasterKey
@@ -331,8 +331,11 @@ class _KmsEnvelopeCipher:
             raise ValueError("AES-GCM authentication failed — wrong data key or tampered ciphertext") from exc
 
 
-def _load_or_mint_tenant_dek(master: "MasterKey", keys_dir: str) -> bytes:
-    """Return the workspace's plaintext DEK, minting one on first use.
+def _load_or_mint_tenant_dek(master: "MasterKey", keys_dir: str, *, make: bool = True) -> bytes | None:
+    """Return the workspace's plaintext DEK, minting one on first use; with *make* off, ``None`` when there is none.
+
+    A missing file is the first use only when no file of the workspace was sealed with a data key: else the start
+    refuses (:class:`~mind_mem.sealed_presence.DataKeyMissing`), as it does for a salt that is gone.
 
     A wrapped-DEK file that exists but does not unwrap is NEVER replaced, for
     the same reason ``_get_or_create_salt`` refuses to replace a damaged salt:
@@ -344,6 +347,10 @@ def _load_or_mint_tenant_dek(master: "MasterKey", keys_dir: str) -> bytes:
     from .tenant_kms import WrappedDEK, generate_tenant_dek, unwrap_tenant_dek  # noqa: PLC0415
 
     path = os.path.join(keys_dir, _KMS_DEK_FILE)
+    if not os.path.lexists(path):
+        if not make:
+            return None
+        refuse_if_data_key_lost(os.path.dirname(keys_dir), path)
     with FileLock(path):
         if os.path.isfile(path):
             with open(path, encoding="utf-8") as fh:
@@ -365,7 +372,7 @@ def _load_or_mint_tenant_dek(master: "MasterKey", keys_dir: str) -> bytes:
         return dek
 
 
-def _kms_envelope_cipher(keys_dir: str) -> "_KmsEnvelopeCipher | None":
+def _kms_envelope_cipher(keys_dir: str, *, make: bool = True) -> "_KmsEnvelopeCipher | None":
     """Build the opt-in KMS envelope cipher, or ``None`` for the legacy path.
 
     Three conditions, checked cheapest-first so a default install pays exactly
@@ -403,7 +410,8 @@ def _kms_envelope_cipher(keys_dir: str) -> "_KmsEnvelopeCipher | None":
         _log.warning("kms_envelope_master_key_rejected", reason=str(exc))
         return None
 
-    return _KmsEnvelopeCipher(_load_or_mint_tenant_dek(master, keys_dir))
+    dek = _load_or_mint_tenant_dek(master, keys_dir, make=make)
+    return None if dek is None else _KmsEnvelopeCipher(dek)
 
 
 class EncryptionManager:

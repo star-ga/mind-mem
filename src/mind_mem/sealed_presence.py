@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""Is anything in a workspace sealed? Asked only when the salt file is absent.
+"""Is anything in a workspace sealed? Asked only when the salt file is absent, or the data key of the key service.
 
 The salt is half the key material and nothing else holds it. When the salt
 file is gone but the workspace still holds content sealed under it, a fresh
@@ -27,11 +27,16 @@ start refuses there too, names it and says why
 (:class:`WorkspaceUnreadable`). It is bounded
 by :data:`WALK_LIMIT` entries: a larger workspace is not proved clean, so the
 start refuses and says why. When the salt file is present, none of this runs.
+
+In the key service form the files are sealed with a data key that lies wrapped in
+the key folder. When only that file is gone, the same walk looks for a record of
+that form (:func:`refuse_if_data_key_lost`) before a new data key is made.
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 from .aside import ASIDE_DIR
 
@@ -41,13 +46,27 @@ WALK_LIMIT = 1_000_000
 #: The key records that exist only when something was sealed.
 _KEY_RECORDS = ("salt.previous", "tenant-default.dek")
 
-__all__ = ["WALK_LIMIT", "SaltMissing", "WorkspaceUnreadable", "find_sealed", "refuse_if_sealed"]
+__all__ = [
+    "WALK_LIMIT",
+    "DataKeyMissing",
+    "SaltMissing",
+    "WorkspaceUnreadable",
+    "find_sealed",
+    "refuse_if_data_key_lost",
+    "refuse_if_sealed",
+]
 
 
 class SaltMissing(ValueError):
     """The salt file is absent and the workspace holds content sealed under it."""
 
     cause = "salt_missing"
+
+
+class DataKeyMissing(ValueError):
+    """The wrapped data key of the key service is absent and the workspace holds content sealed with it."""
+
+    cause = "data_key_missing"
 
 
 class WorkspaceUnreadable(ValueError):
@@ -89,7 +108,7 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
         SaltMissing: when the walk passes *limit* entries without a find.
         WorkspaceUnreadable: when it meets a file or folder it cannot read.
     """
-    from .encryption import _MAGIC, has_magic
+    from .encryption import has_magic
 
     for name in _KEY_RECORDS:
         path = os.path.join(keys_dir, name)
@@ -101,6 +120,22 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
             return marks
     except OSError as exc:
         raise _unreadable(marks, exc) from exc
+    return _walk(
+        workspace,
+        has_magic,
+        limit,
+        SaltMissing(
+            f"the salt file in {keys_dir!r} is missing and the workspace has more than {limit} entries, "
+            "too many to prove that nothing in it is sealed: restore the salt file from a backup or, if nothing "
+            "was ever encrypted here, move the other files out of the workspace"
+        ),
+    )
+
+
+def _walk(workspace: str, sealed: Callable[[bytes], bool], limit: int, too_many: ValueError) -> str | None:
+    """The first file of *workspace* whose header is *sealed*, or ``None``; raise *too_many* past *limit* entries."""
+    from .encryption import _MAGIC
+
     smallest, seen, pending = _smallest_record(), 0, [workspace]
     while pending:
         folder = pending.pop()
@@ -111,22 +146,18 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
         except OSError as exc:
             raise _unreadable(folder, exc) from exc
         for entry in entries:
-            if folder == workspace and (entry.name == ASIDE_DIR or entry.path == keys_dir):
+            if folder == workspace and (entry.name in (ASIDE_DIR, ".mind-mem-keys")):
                 continue  # a forced restore put these files there with their own keys; the key records are looked at above
             seen += 1
             if seen > limit:
-                raise SaltMissing(
-                    f"the salt file in {keys_dir!r} is missing and the workspace has more than {limit} entries, "
-                    "too many to prove that nothing in it is sealed: restore the salt file from a backup or, if nothing "
-                    "was ever encrypted here, move the other files out of the workspace"
-                )
+                raise too_many
             try:
                 if entry.is_dir(follow_symlinks=False):
                     pending.append(entry.path)
                     continue
                 if not entry.is_file(follow_symlinks=False) or entry.stat(follow_symlinks=False).st_size < smallest:
                     continue
-                if has_magic(_read_header(entry.path, len(_MAGIC))):
+                if sealed(_read_header(entry.path, len(_MAGIC))):
                     return entry.path
             except FileNotFoundError:
                 continue  # gone between the listing and the read: nothing there to be sealed
@@ -142,4 +173,22 @@ def refuse_if_sealed(workspace: str, keys_dir: str, salt_path: str) -> None:
         raise SaltMissing(
             f"the salt file {salt_path!r} is missing and the workspace holds sealed content ({found!r}): "
             "a new salt would make every sealed file unreadable. Restore it from a backup: mind-mem-backup restore puts it back."
+        )
+
+
+def refuse_if_data_key_lost(workspace: str, path: str, *, limit: int = WALK_LIMIT) -> None:
+    """Refuse to make a data key at *path* (raise :class:`DataKeyMissing`) when a file was sealed with one; change nothing."""
+    from .encryption import _MAGIC_KMS
+
+    restore = "Restore it from a backup: mind-mem-backup restore puts it back."
+    found = _walk(
+        workspace,
+        lambda header: header == _MAGIC_KMS,
+        limit,
+        DataKeyMissing(f"the data key {path!r} is missing and the workspace has more than {limit} entries, too many to look at. {restore}"),
+    )
+    if found is not None and not os.path.lexists(path):  # a second first start may have made it, and sealed, since
+        raise DataKeyMissing(
+            f"the data key {path!r} is missing and the workspace holds a file that was sealed with it ({found!r}): "
+            f"a new one would make every such file unreadable. {restore}"
         )

@@ -19,6 +19,7 @@ CAUSES: tuple[str, ...] = (
     "passphrase_too_short",
     "salt_damaged",
     "salt_missing",
+    "data_key_missing",
     "workspace_unreadable",
     "key_dir_unwritable",
     "start_failed",
@@ -76,7 +77,7 @@ def config_refused(workspace: str, field: str, message: str) -> StoreConfigRefus
 def cause_of_start(exc: BaseException) -> str:
     """The cause code of an exception raised while the encrypted store starts."""
     said = getattr(exc, "cause", None)
-    if said in ("salt_missing", "workspace_unreadable"):  # the look for sealed content, when no salt file is there
+    if said in ("salt_missing", "data_key_missing", "workspace_unreadable"):  # the look for sealed content, when a key is gone
         return str(said)
     if isinstance(exc, OSError):
         return "key_dir_unwritable"
