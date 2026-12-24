@@ -209,7 +209,8 @@ def _stage_value_files(em: EncryptionManager, files: list[str], keys: tuple[byte
 
 def _unlisted_sealed_files(root: str, listed: set[str]) -> tuple[list[str], list[str]]:
     """Each file reached from *root* that holds sealed bytes and whose real path is not in *listed*, and each path that
-    could not be read or listed. A folder that a restore moved aside has its own keys and is left out. A link is followed, once, and named with its target: its target is sealed data too."""
+    could not be read or listed. A folder that a forced restore moved aside has its own keys and is left out. A link is
+    followed, once, and named with its target: its target is sealed data too."""
     from .sealed_graph_rows import sealed_entry
     from .sealed_values import holds_value
 

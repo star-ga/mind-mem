@@ -42,20 +42,17 @@ Usage:
 
 from __future__ import annotations
 
-import contextlib
 import fnmatch
 import os
 import posixpath
 import re
 from typing import Any
 
-from . import key_check
 from .acl_file import DEFAULT_ACL as DEFAULT_ACL  # public name kept; read-only since the loader moved
 from .acl_file import create_acl_file, default_acl, first_report_of_invalid, load_acl_file
 from .approval_identity import acl_entry_name
-from .mind_filelock import FileLock
 from .observability import get_logger
-from .sealed_text import append_text, seal_of, text_by
+from .sealed_text import append_text, seal_of, text_by, write_lock
 from .storage.corpus_files import cli_door, start_reader
 
 _log = get_logger("namespaces")
@@ -392,7 +389,7 @@ class SharedLedger:
         ]
         if fact.get("source_block"):
             lines.append(f"SourceBlock: {fact['source_block']}")
-        with key_check.sealing(key) if key is not None else contextlib.nullcontext(), FileLock(self.ledger_path):
+        with write_lock(self.ledger_path):
             append_text(self.ledger_path, "\n".join([*lines, "Status: pending-review", "\n---"]) + "\n", seal_with=key)
 
         _log.info("fact_appended", agent=source_agent, confidence=fact.get("confidence"))
