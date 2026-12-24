@@ -9,6 +9,7 @@ Python ``query_index`` raises.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import types
 from typing import Any
@@ -24,6 +25,24 @@ from mind_mem.storage.refusal import StoreRefused
 BACKENDS = ("auto", "hybrid", "bm25")
 SECRET = "postgresql://reader:PASSWORDMARKER@db.internal:5432/notes"
 ID = "D-20261223-001"
+
+
+_LOGGED: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _every_log_line(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Each test ends with no log line of ours that holds the store's error text (the loggers do not propagate)."""
+    real = logging.Logger.callHandlers
+
+    def keep(self: logging.Logger, record: logging.LogRecord) -> None:
+        _LOGGED.append(f"{record.getMessage()} {getattr(record, 'data', '')} {record.exc_text or ''}")
+        real(self, record)
+
+    _LOGGED.clear()
+    monkeypatch.setattr(logging.Logger, "callHandlers", keep)
+    yield
+    _clean("\n".join(_LOGGED))
 
 
 def _down(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> str:

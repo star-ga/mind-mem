@@ -16,9 +16,20 @@ All notable changes to MIND-Mem are documented in this file.
   erased. Rows of other sources are still served, with the answer marked
   degraded. A search left with no row refuses with the cause
   `store_unavailable`: MCP gives the refusal body, the CLI exits 1, REST
-  answers 503 and gRPC `UNAVAILABLE`. No answer or log line holds the store's
-  error text, which can name a connection string. `mm doctor` names the store
-  as the first failed check.
+  answers 503 and gRPC `UNAVAILABLE`. A refusal passes every step of the
+  search, the BM25 leg of the hybrid search and the vector row check included,
+  so the default request (`auto`) and `hybrid` refuse too, and a PostgreSQL
+  database that cannot be reached (the driver's `OperationalError`, the pool's
+  timeout) gives the same refusal at every door. No answer, report or log line
+  of mind-mem holds the store's error text or its host: they give the error's
+  type. The connection pool of `psycopg` writes log lines of its own (logger
+  `psycopg.pool`) that name the host; mind-mem masks the password there and
+  does not own them. `mm doctor` names the store as the first failed check.
+- A corpus file that cannot be read now (no right to read it, a damaged sealed
+  file) holds back its rows, as before, and now every door says how many files
+  it could not read, in the answer's `degraded` marker and its sentence, an
+  empty answer too. `mm recall`, `mind-mem-recall` and `recall_vector --query`
+  also name the files on stderr; MCP, REST and gRPC never do.
 - A vector row of a block that changed after the vector build is no longer
   served with its current text and the score of its old text, as 5.0.4 did: it
   stays out of the vector answer until the next vector build, and every door

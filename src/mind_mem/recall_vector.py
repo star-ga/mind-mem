@@ -193,7 +193,7 @@ def save_local_index(workspace: str, index_path: str, index: dict[str, Any]) -> 
             json.dump(index, f, indent=2)
         _log.info("index_saved", path=index_file, blocks=len(index.get("blocks", [])))
     except OSError as e:
-        _log.error("index_save_failed", path=index_file, error=str(e))
+        _log.error("index_save_failed", path=index_file, error=type(e).__name__)
         raise
 
 
@@ -293,7 +293,7 @@ def load_local_index(workspace: str, index_path: str) -> tuple[dict[str, Any] | 
             payload: Any = json.load(f)
     except (OSError, json.JSONDecodeError) as e:
         metrics.inc("vector_index_load_errors")
-        _log.error("index_load_failed", path=index_file, error=str(e))
+        _log.error("index_load_failed", path=index_file, error=type(e).__name__)
         return None, "unreadable"
 
     if is_canonical_local_index(payload):
@@ -605,7 +605,7 @@ class VectorBackend(RecallBackend):
                 self._model_loaded = True
                 _log.info("embedding_model_loaded", model=self.model_name)
             except ImportError as e:
-                _log.error("sentence_transformers_not_installed", error=str(e))
+                _log.error("sentence_transformers_not_installed", error=type(e).__name__)
                 raise ImportError("sentence-transformers not installed. Install with: pip install 'mind-mem[embeddings]'") from e
         return self._model
 
@@ -862,7 +862,7 @@ class VectorBackend(RecallBackend):
                 _log.warning(
                     "embed_provider_failed_fallback",
                     provider=provider,
-                    error=str(e),
+                    error=type(e).__name__,
                 )
                 return None
 
@@ -1148,7 +1148,7 @@ class VectorBackend(RecallBackend):
                 )
             check_conn.close()
         except Exception as exc:
-            _log.debug("vec_metadata_check_skipped", error=str(exc))  # non-fatal; don't block search
+            _log.debug("vec_metadata_check_skipped", error=type(exc).__name__)  # non-fatal; don't block search
 
         # Embed query
         query_emb = self._embed_for_provider([query])[0]
@@ -1253,7 +1253,7 @@ class VectorBackend(RecallBackend):
                     blocks = read(path)
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
-                    _log.warning("corpus_parse_error", file=rel_path, error=str(e))
+                    _log.warning("corpus_parse_error", file=rel_path, error=type(e).__name__)
                     continue
 
                 for b in blocks:
@@ -1376,7 +1376,7 @@ class VectorBackend(RecallBackend):
             from qdrant_client import QdrantClient
             from qdrant_client.models import Distance, PointStruct, VectorParams
         except ImportError as e:
-            _log.error("qdrant_client_not_installed", error=str(e))
+            _log.error("qdrant_client_not_installed", error=type(e).__name__)
             raise ImportError("qdrant-client not installed. Install with: pip install qdrant-client") from e
 
         url = self.config.get("qdrant_url", "http://localhost:6333")
@@ -1388,7 +1388,7 @@ class VectorBackend(RecallBackend):
         try:
             client.delete_collection(collection)
         except Exception as exc:
-            _log.debug("qdrant_delete_collection_skipped", collection=collection, error=str(exc))
+            _log.debug("qdrant_delete_collection_skipped", collection=collection, error=type(exc).__name__)
 
         client.create_collection(
             collection_name=collection,
@@ -1423,7 +1423,7 @@ class VectorBackend(RecallBackend):
         try:
             from pinecone import Pinecone
         except ImportError as e:
-            _log.error("pinecone_not_installed", error=str(e))
+            _log.error("pinecone_not_installed", error=type(e).__name__)
             raise ImportError("pinecone not installed. Install with: pip install pinecone") from e
 
         api_key = os.environ.get("PINECONE_API_KEY")
@@ -1952,7 +1952,7 @@ def rebuild_index(workspace: str) -> int:
                 try:
                     in_file = _parse(os.path.join(d, fn))
                 except Exception as exc:
-                    _log.debug("corpus_file_parse_skipped", error=str(exc))
+                    _log.debug("corpus_file_parse_skipped", error=type(exc).__name__)
                     continue
                 for b in in_file:
                     # The canonical index carries the block's origin; without

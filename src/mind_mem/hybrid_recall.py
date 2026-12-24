@@ -563,7 +563,7 @@ def _log_fanout_failure(event: str, exc: BaseException) -> str:
     emit = _log.error if kind == "thread_exhaustion" else _log.warning
     emit(
         event,
-        error=str(exc),
+        error=type(exc).__name__,
         failure_kind=kind,
         fallback="single_query",
     )
@@ -674,7 +674,7 @@ class HybridBackend:
 
             return detect_query_type(query)
         except Exception as exc:  # pragma: no cover — defensive
-            _log.debug("query_type_detect_skipped", error=str(exc))
+            _log.debug("query_type_detect_skipped", error=type(exc).__name__)
             return None
 
     def _check_vector(self) -> bool:
@@ -1326,7 +1326,7 @@ class HybridBackend:
                     dc = DedupConfig(dedup_cfg if isinstance(dedup_cfg, dict) else None)
                     result = deduplicate_results(result, config=dc)
                 except Exception as e:
-                    _log.warning("hybrid_dedup_failed", error=str(e))
+                    _log.warning("hybrid_dedup_failed", error=type(e).__name__)
 
             if not _skip_validity:
                 result = self._apply_validity(result, workspace, scoring_instant)
@@ -1525,7 +1525,7 @@ class HybridBackend:
                 rec["top_score_delta"] = _top_score(boosted) - _top_score(results)
             return boosted
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("session_boost_failed", error=str(exc))
+            _log.warning("session_boost_failed", error=type(exc).__name__)
             return results
 
     def _maybe_truth_score(self, results: list[dict]) -> list[dict]:
@@ -1546,7 +1546,7 @@ class HybridBackend:
                 rec["top_score_delta"] = _top_score(annotated) - _top_score(results)
             return annotated
         except Exception as exc:  # pragma: no cover
-            _log.warning("truth_score_failed", error=str(exc))
+            _log.warning("truth_score_failed", error=type(exc).__name__)
             return results
 
     def _maybe_trust_scores(
@@ -1585,7 +1585,7 @@ class HybridBackend:
                 rec["top_score_delta"] = _top_score(scored) - _top_score(results)
             return scored
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("trust_scores_failed", error=str(exc))
+            _log.warning("trust_scores_failed", error=type(exc).__name__)
             return results
 
     def _maybe_temporal_decay(self, results: list[dict], *, scoring_instant: date | None = None) -> list[dict]:
@@ -1627,7 +1627,7 @@ class HybridBackend:
             _log.info("temporal_decay_applied", count=len(decayed), half_life_days=half_life)
             return decayed
         except Exception as exc:  # pragma: no cover
-            _log.warning("temporal_decay_failed", error=str(exc))
+            _log.warning("temporal_decay_failed", error=type(exc).__name__)
         return results
 
     def _admit(
@@ -1659,7 +1659,7 @@ class HybridBackend:
         try:
             releases = workspace_release_ids(workspace)
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("release_lookup_failed", error=str(exc))
+            _log.warning("release_lookup_failed", error=type(exc).__name__)
             releases = frozenset()
         return admit_leg(hits, status_key="status", releases=releases, leg=leg.value)
 
@@ -1683,7 +1683,7 @@ class HybridBackend:
         try:
             from .storage.corpus_files import corpus_blocks
 
-            blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("corpus_block_parse_skipped", error=str(exc)))
+            blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("corpus_block_parse_skipped", error=type(exc).__name__))
             # The graph / KG / prefetch legs resolve neighbour ids straight
             # out of this list, so filtering it here is what makes a withheld
             # block unresolvable to all three at once. Each of them filters
@@ -1694,7 +1694,7 @@ class HybridBackend:
         except BlockStoreError:
             raise  # a failed encrypted start (or a sealed file that does not decrypt) refuses the recall
         except Exception as exc:  # pragma: no cover
-            _log.warning("corpus_load_failed", error=str(exc))
+            _log.warning("corpus_load_failed", error=type(exc).__name__)
             return None
 
     def _maybe_entity_prefetch(
@@ -1756,7 +1756,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("entity_prefetch_failed", error=str(exc))
+            _log.warning("entity_prefetch_failed", error=type(exc).__name__)
             return results
 
     def _maybe_graph_expand(
@@ -1790,7 +1790,9 @@ class HybridBackend:
                 # Legacy path: caller didn't pre-load the corpus.
                 from .storage.corpus_files import corpus_blocks
 
-                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("graph_expand_block_parse_skipped", error=str(exc)))
+                all_blocks = corpus_blocks(
+                    workspace, skip=lambda exc: _log.debug("graph_expand_block_parse_skipped", error=type(exc).__name__)
+                )
             params = resolve_graph_config(self._config)
             with _step("graph_expand", max_hops=params["max_hops"]) as rec:
                 expanded = graph_expand(results, all_blocks, workspace=workspace, **params)
@@ -1807,7 +1809,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("graph_expand_failed", error=str(exc))
+            _log.warning("graph_expand_failed", error=type(exc).__name__)
             return results
 
     def _maybe_kg_expand(
@@ -1846,7 +1848,9 @@ class HybridBackend:
             else:
                 from .storage.corpus_files import corpus_blocks
 
-                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("kg_expand_block_parse_skipped", error=str(exc)))
+                all_blocks = corpus_blocks(
+                    workspace, skip=lambda exc: _log.debug("kg_expand_block_parse_skipped", error=type(exc).__name__)
+                )
             params = resolve_kg_fusion_config(self._config)
             with _step("kg_expand", max_hops=params["max_hops"]) as rec:
                 with KnowledgeGraph(db_path) as kg:
@@ -1864,7 +1868,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("kg_expand_failed", error=str(exc))
+            _log.warning("kg_expand_failed", error=type(exc).__name__)
             return results
 
     def _cross_encoder_config(self) -> dict[str, Any]:
@@ -1918,7 +1922,7 @@ class HybridBackend:
 
                 available = bool(CrossEncoderReranker.is_available())
             except Exception as exc:  # pragma: no cover — defensive
-                _log.debug("ce_availability_probe_failed", error=str(exc))
+                _log.debug("ce_availability_probe_failed", error=type(exc).__name__)
                 available = False
         # Announced only once a reranker will really run. Logging
         # "auto enabled" and then finding nothing to run announces a feature
@@ -2030,7 +2034,7 @@ class HybridBackend:
                 )
                 _log.info("reranker_ensemble_applied", candidates=len(candidates), depth=rerank_depth)
         except Exception as exc:
-            _log.warning("reranker_ensemble_failed", error=str(exc))
+            _log.warning("reranker_ensemble_failed", error=type(exc).__name__)
             reranked = None
         if reranked is None:
             try:
@@ -2056,7 +2060,7 @@ class HybridBackend:
             except ImportError as ie:
                 _log.warning("cross_encoder_import_failed", error=str(ie))
             except Exception as e:
-                _log.warning("cross_encoder_unavailable", error=str(e))
+                _log.warning("cross_encoder_unavailable", error=type(e).__name__)
         if reranked is None:
             return _demote_replaced(candidates)[:limit]
         if n_dead:
@@ -2230,7 +2234,7 @@ class HybridBackend:
             return bool(iter_active_blocks(workspace, config=None))
         except Exception as exc:  # pragma: no cover — defensive
             pass_refusal(exc)  # a refused start is the answer of the recall, never "no blocks"
-            _log.debug("bm25_store_probe_failed", error=str(exc))
+            _log.debug("bm25_store_probe_failed", error=type(exc).__name__)
             return False
 
     def _vector_search(
@@ -2261,7 +2265,7 @@ class HybridBackend:
             raise VectorLegError("import_failed") from exc
         except Exception as exc:
             pass_refusal(exc)  # a refused start is the answer of the search, not a vector leg that failed
-            _log.error("vector_search_failed", error=str(exc))
+            _log.error("vector_search_failed", error=type(exc).__name__)
             raise VectorLegError("error") from exc
 
     # -- factory ------------------------------------------------------------

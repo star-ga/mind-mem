@@ -357,7 +357,7 @@ def resolve_vector_flags(workspace: str, backend: str, config: Any = None) -> tu
         hb = HybridBackend.from_config(config)
         return bool(getattr(hb, "vector_enabled", False)), bool(getattr(hb, "vector_available", False))
     except Exception as exc:  # pragma: no cover — defensive
-        _serving_log().warning("recall_attestation_vector_flags_failed", error=str(exc))
+        _serving_log().warning("recall_attestation_vector_flags_failed", error=type(exc).__name__)
         return False, False
 
 
@@ -388,7 +388,7 @@ def default_backend_for(workspace: str) -> str:
     try:
         resolved = _load_backend(workspace)
     except Exception as exc:  # pragma: no cover — defensive
-        _serving_log().warning("recall_attestation_backend_probe_failed", error=str(exc))
+        _serving_log().warning("recall_attestation_backend_probe_failed", error=type(exc).__name__)
         return "bm25"
     return "auto" if isinstance(resolved, RecallBackend) else "bm25"
 
@@ -497,7 +497,7 @@ def attest_and_record(
         # AN EXPLICIT UNPROVEN RECORD, not None: the axis and prefetch doors answered with
         # "attestation": null and nothing said why. The record is published, the log has the full text.
         reason = f"attestation derivation failed: {public_cause(exc)}"
-        _serving_log().warning("recall_attestation_apply_failed", error=str(exc))
+        _serving_log().warning("recall_attestation_apply_failed", error=type(exc).__name__)
         from .served_ledger import (
             LEDGER_ERROR_KEY,
             PROOF_UNPROVEN,

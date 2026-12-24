@@ -3182,7 +3182,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         from mind_mem.storage.corpus_files import pass_refusal
 
         pass_refusal(exc)  # a refused start is the answer of the door, never a report line
-        report["block_store_error"] = redact_dsn(str(exc), ws)
+        report["block_store_error"] = type(exc).__name__  # never the text: a store's error names its host
         bs = None
 
     # Backend health: actively probe Postgres so a configured-but-down

@@ -177,10 +177,20 @@ with PostgresBlockStore(dsn="postgresql://localhost/mind_mem") as store:
     block = store.get_by_id("D-20260419-001")
 ```
 
+The pool writes log lines of its own (the logger `psycopg.pool`), with the text of
+the driver's error, which names the host and the user of the DSN. mind-mem masks
+the password in them, but does not own them: route or silence that logger where
+the host must not reach a log. No log line, answer or report of mind-mem holds a
+store's error text: they give the type of the error only.
+
 ### Error handling
 
 All methods raise `mind_mem.block_store.BlockStoreError` on failure.
 Connection errors are wrapped so callers need only catch one exception type.
+A database that cannot be reached now (the driver's `OperationalError`, the pool's
+timeout) raises the refusal `StoreRefused` with the cause `store_unavailable`: MCP
+gives its refusal body, REST answers 503, gRPC `UNAVAILABLE`, and the commands exit
+1 with the cause.
 
 ```python
 from mind_mem.block_store import BlockStoreError

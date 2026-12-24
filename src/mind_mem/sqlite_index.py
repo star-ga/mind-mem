@@ -79,7 +79,7 @@ from .recall import (
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
-from .storage.corpus_files import Reader, cli_door, start_reader, starts_once
+from .storage.corpus_files import Reader, cli_door, pass_refusal, start_reader, starts_once
 
 _log = get_logger("sqlite_index")
 
@@ -192,7 +192,7 @@ def _release_set(workspace: str | None) -> frozenset[str]:
     try:
         return workspace_release_ids(workspace)
     except Exception as exc:  # pragma: no cover — defensive
-        _log.warning("release_lookup_failed", error=str(exc))
+        _log.warning("release_lookup_failed", error=type(exc).__name__)
         return frozenset()
 
 
@@ -1543,7 +1543,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                             if bid:
                                 all_block_ids.add(bid)
                     except (OSError, UnicodeDecodeError, ValueError) as e:
-                        _log.debug("xref_scan_parse_failed", file=rel_path, error=str(e))
+                        _log.debug("xref_scan_parse_failed", file=rel_path, error=type(e).__name__)
 
             # The governance release set decides admissibility alongside the
             # block's own status, so it is resolved ONCE per pass and threaded
@@ -2018,7 +2018,7 @@ def _supersession_view(workspace: str, hits: list[dict], agent_id: str | None = 
             view = _caller_view(conn, workspace, agent_id)
             return _apply_index_supersession(conn, workspace, hits, view)
     except sqlite3.Error as exc:
-        _log.debug("supersession_view_skipped", error=str(exc))
+        _log.debug("supersession_view_skipped", error=type(exc).__name__)
         return hits
 
 
@@ -2342,7 +2342,7 @@ def _query_index_impl(
     except sqlite3.OperationalError as e:
         _log.warning(
             "fts_query_error_fallback",
-            error=str(e),
+            error=type(e).__name__,
             query=fts_query,
             msg="FTS5 query failed, falling back to in-memory BM25 scan",
         )
@@ -2370,7 +2370,7 @@ def _query_index_impl(
 
             _cal_weights = batch_calibration_weights(_cal_mgr, [row["id"] for row in rows], now=_scoring_moment)
         except Exception as exc:
-            _log.debug("calibration_weight_skipped", blocks=len(rows), error=str(exc))  # graceful degradation; non-fatal
+            _log.debug("calibration_weight_skipped", blocks=len(rows), error=type(exc).__name__)  # graceful degradation; non-fatal
 
     results = []
     for row in rows:
@@ -2566,17 +2566,13 @@ def _query_index_impl(
 
 @functools.wraps(_query_index_impl)
 def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
-    # Lease the workspace's manager for the whole query so an LRU eviction on
-    # another thread cannot close the raw read connection under it.
+    # Lease the manager for the whole query: an LRU eviction on another thread cannot close the read connection under it.
     with leased_conn_manager(workspace), index_row_query_scope(), config_scope(), query_reads.scope(), left_out.scope():
         return left_out.mark(mark_index_bound(workspace, _query_index_impl(workspace, *args, **kwargs)))  # an unread file is said
 
 
-#: How much wider the FTS fetch goes when the caller still holds a filter this
-#: leg cannot evaluate in SQL (lifecycle / event id / maturity all live inside
-#: ``json_blob``). Applied only when ``query_index`` is given a ``return_k``,
-#: so an unfiltered query fetches exactly ``max(retrieve_wide_k, limit)`` rows
-#: as it always has.
+#: How much wider the FTS fetch goes when the caller holds a filter this leg cannot evaluate in SQL (lifecycle, event
+#: id, maturity live in ``json_blob``); only with a ``return_k``, so an unfiltered query fetches ``max(retrieve_wide_k, limit)``.
 _FILTERED_OVERFETCH: int = 5
 
 #: Hard ceiling on that widened fetch. Over-fetch trades latency for recall on
@@ -2803,7 +2799,7 @@ def ensure_index(workspace: str, *, enabled: bool) -> dict | None:
     try:
         summary = build_index(ws, incremental=False)
     except Exception as exc:
-        _log.warning("auto_build_index_failed", workspace=ws, error=str(exc))
+        _log.warning("auto_build_index_failed", workspace=ws, error=type(exc).__name__)
         return None
     _log.info(
         "auto_build_index",
@@ -3052,7 +3048,11 @@ def main():
     with cli_door(os.path.abspath(args.workspace) if args.command else None) as read:  # every verb serves the workspace
         if args.command == "build":
             ws = os.path.abspath(args.workspace)
-            result = build_index(ws, incremental=not args.full)
+            try:
+                result = build_index(ws, incremental=not args.full)
+            except Exception as exc:  # a refusal is the door's answer; any other error by its type: a store's text names its host
+                pass_refusal(exc)
+                raise SystemExit(f"sqlite_index: build failed ({type(exc).__name__})") from None
             print("Index build complete:")
             print(f"  Files checked: {result['files_checked']}")
             print(f"  Files indexed: {result['files_indexed']}")

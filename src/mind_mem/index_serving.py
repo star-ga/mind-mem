@@ -294,7 +294,7 @@ def released_withheld_rows(
             limit,
         )  # a release never readmits an erase's tombstone, and a tombstone never takes a place in the window
     except sqlite3.OperationalError as exc:
-        _log.debug("withheld_release_probe_skipped", error=str(exc))
+        _log.debug("withheld_release_probe_skipped", error=type(exc).__name__)
         return []
 
 

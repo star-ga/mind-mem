@@ -72,7 +72,7 @@ def store_health(store: Any, workspace: str) -> dict[str, Any] | None:
     try:
         health = dict(store.ping(timeout=_PING_SECONDS))
     except Exception as exc:  # defensive: ping() is documented to not raise
-        health = {"backend": "postgres", "ok": False, "error": str(exc)}
+        health = {"backend": "postgres", "ok": False, "error": type(exc).__name__}
     error = health.get("error")
     return {**health, "error": redact_dsn(error, workspace)} if isinstance(error, str) else health
 
@@ -132,7 +132,7 @@ def store_parity(workspace: str, db_path: str, health: dict[str, Any] | None = N
     except StoreRefused:  # a refused start is the answer of the door. Any other store error is a line of the report.
         raise
     except Exception as exc:  # the store or the cache cannot be read: say so, not in sync
-        report["parity_error"] = f"{type(exc).__name__}: {redact_dsn(str(exc), workspace)}"
+        report["parity_error"] = type(exc).__name__  # never the text: a store's error names its host
         report["in_sync"] = False
         return report
     report["pg_only_count"] = len(expected - cached)
@@ -162,7 +162,7 @@ def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) 
     except StoreRefused:
         raise
     except Exception as exc:  # loud: the caller exits non-zero with this entry
-        return False, {"error_class": type(exc).__name__, "error": redact_dsn(str(exc), workspace)}
+        return False, {"error_class": type(exc).__name__}  # never the text: a store's error names its host
     return True, {
         "written": summary.get("blocks_indexed", 0),
         "errors": 0,
