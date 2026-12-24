@@ -28,7 +28,7 @@ GRAPH = "graph messages name the caller's arguments and graph ids; no OS error i
 
 #: ``file::function`` -> (uses, reason).
 KEPT: dict[str, tuple[int, str]] = {
-    "infra/workspace.py::_check_store_backend": (1, "the fixed message of StoreRefused, through refusal_body"),
+    "infra/workspace.py::_check_store_backend": (2, "the fixed message of StoreRefused, through refusal_body"),
     "infra/raised_errors.py::_guarded": (4, "read by _public_text, its text compared and rewritten, and chained as the cause"),
     "tools/agent.py::agent_inject": (1, ARGUMENT),
     "tools/agent.py::vault_scan": (1, "rewritten to the caller's own spelling of the vault root"),

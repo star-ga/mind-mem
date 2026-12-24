@@ -217,18 +217,17 @@ def _check_store_backend(ws: str, backend: str) -> str | None:
     never raises and reports a structured status); falls back to
     ``list_blocks()`` for stores without ``ping()``.
     """
-    from ...storage.refusal import StoreRefused, refusal_body
-    from ...store_unavailable import is_unreachable, refused
+    from ...storage.refusal import refusal_body
+    from ...store_unavailable import CAUSE, is_unreachable, refused
 
     try:
         from ...storage import get_block_store
 
         store = get_block_store(ws)
-    except StoreRefused as exc:
-        return json.dumps(refusal_body(exc))
-    except Exception as exc:
-        unreachable = is_unreachable(exc)
-        return json.dumps(refusal_body(refused(ws))) if unreachable else _store_failure(backend, "could not be initialised", exc)
+    except Exception as exc:  # a store that cannot be reached is the refusal of every door; any other failure keeps its form
+        if getattr(exc, "cause", None) == CAUSE or is_unreachable(exc):
+            return json.dumps(refusal_body(refused(ws)))
+        return _store_failure(backend, "could not be initialised", exc)
 
     ping = getattr(store, "ping", None)
     if callable(ping):
@@ -256,8 +255,8 @@ def _store_failure(backend: str, problem: str, detail: object) -> str:
         "workspace_store_check_failed",
         backend=backend,
         problem=problem,
-        detail=detail if isinstance(detail, str) else type(detail).__name__,
-    )  # never an error's text
+        detail=type(detail).__name__ if isinstance(detail, BaseException) else "status not ok",
+    )  # never an error's text, nor a status text of the store: both can name its host
     return json.dumps(
         {
             "error": (

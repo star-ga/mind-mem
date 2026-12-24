@@ -186,6 +186,8 @@ def bind_current(func: Callable[..., T]) -> Callable[..., T]:
     Submitting ``fn`` bare leaves the worker unbound and able to read live config.
     """
     captured = contextvars.copy_context()
+    if not any(value is not None and var.name != "decimal_context" for var, value in captured.items()):
+        return func  # nothing of ours to carry: an unbound path pays no wrapper
 
     @functools.wraps(func)
     def _bound(*args: Any, **kwargs: Any) -> T:

@@ -21,9 +21,6 @@ from typing import Any
 import pytest
 from _doctor_store import row, store_ws
 
-pytest.importorskip("psycopg")
-pytest.importorskip("psycopg_pool")
-
 SECRET = "postgresql://dbreader:PASSWORDMARKER@127.0.0.1:1/notesdb?connect_timeout=1"
 MARKS = ("PASSWORDMARKER", "dbreader", "127.0.0.1", "notesdb")
 
@@ -45,6 +42,8 @@ def logged(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
 @pytest.fixture
 def down(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> str:
     """A workspace whose index was built from the store while it answered (a stand-in then), then the real store."""
+    pytest.importorskip("psycopg")  # the real driver: each cell of this file needs it, the full suite installs it
+    pytest.importorskip("psycopg_pool")
     from mind_mem import sqlite_index
 
     with pytest.MonkeyPatch.context() as built:

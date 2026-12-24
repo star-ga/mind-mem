@@ -162,7 +162,7 @@ def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) 
     except StoreRefused:
         raise
     except Exception as exc:  # loud: the caller exits non-zero with this entry
-        return False, {"error_class": type(exc).__name__}  # never the text: a store's error names its host
+        return False, {"error_class": type(exc).__name__, "error": f"the rebuild failed ({type(exc).__name__})"}  # never the text
     return True, {
         "written": summary.get("blocks_indexed", 0),
         "errors": 0,

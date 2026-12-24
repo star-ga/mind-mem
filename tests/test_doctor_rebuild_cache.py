@@ -136,17 +136,15 @@ def test_a_failed_rebuild_reports_no_connection_string(
     assert rc == 1, report
     action = next(a["rebuild_cache"] for a in report["actions"] if "rebuild_cache" in a)
     assert action["error_class"] == "RuntimeError", action
-    configured = named in (dsn, *(replicas or ()))
-    want = "<dsn>" if configured else named.replace(":PASSWORDMARKER@", ":***@")  # another URL keeps its user and host
-    assert action["error"] == f"connection to {want} failed", action  # the text stays, the secret goes
-    assert "PASSWORDMARKER" not in out
+    assert action["error"] == "the rebuild failed (RuntimeError)", action  # the type only: a store's error text names its host
+    assert "PASSWORDMARKER" not in out and "invalid" not in out and "connection to" not in out, out
     with pytest.raises(StoreRefused) as refused:  # no row of a store that cannot be read is checked, so none is served
         _served(ws, "zebras")
     assert refused.value.cause == "store_unavailable" and "PASSWORDMARKER" not in str(refused.value), refused.value
     assert second_writer_is_free(ws)
     rc, report, out = doctor(monkeypatch, capsys)  # the read-only doctor, store still down
     assert (report["in_sync"], rc) == (False, 1), report
-    assert report["parity_error"].startswith("RuntimeError: connection to"), report
+    assert report["parity_error"] == "RuntimeError", report  # the type only, never the text that names the host
     assert report["failed_checks"][0] == "block_store", report
     assert "PASSWORDMARKER" not in out
 

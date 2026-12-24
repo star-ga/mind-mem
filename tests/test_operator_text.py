@@ -286,7 +286,7 @@ def test_a_configured_dsn_goes_whole_each_time_it_stands_in_an_error(
     dsn = f"postgres://u@db.invalid/d?password=a b {MARK}"
     _ws, store = _store(tmp_path, monkeypatch, dsn)
     error, out = _doctor_text(monkeypatch, capsys, store, f"to {dsn} and {dsn} now")
-    assert (error, MARK in out) == ("RuntimeError: to <dsn> and <dsn> now", False)
+    assert (error, MARK in out) == ("RuntimeError", False)  # the doctor gives the type only: a store's error text names its host
 
 
 @pytest.mark.parametrize("dsn", [f"postgres://u:a b{MARK}@h/d", f"postgres://u:{MARK}%zz@h/d"], ids=["space", "percent"])
@@ -332,7 +332,7 @@ def test_both_doors_print_the_text_of_the_one_redactor(
 ) -> None:
     ws, store = _store(tmp_path, monkeypatch, "host=db.invalid port=1 dbname=none")
     error, out = _doctor_text(monkeypatch, capsys, store, f"bad {dsn} end")
-    assert (error, MARK in out) == (f"RuntimeError: bad {expected} end", False)
+    assert (error, MARK in out) == ("RuntimeError", False)  # the doctor gives the type only; the receipt keeps the redactor
     receipt, out = _receipt_dsn(monkeypatch, capsys, dsn)
     assert (receipt, MARK in out) == (IN_THE_RECEIPT.get(dsn_id, expected), False)
 
