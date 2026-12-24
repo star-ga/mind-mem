@@ -792,8 +792,7 @@ def _withhold_inadmissible(
                 if queue:
                     replaced.append(queue.pop(0))
             items = replaced
-        # A workspace-wide id -> status map is unsafe for a source-bound
-        # remote row: another namespace may reuse the same id.  Refresh only
+        # A workspace-wide id -> status map is unsafe for a source-bound remote row: another namespace may reuse the same id.  Refresh only
         # ordinary indexed hits here; the remote rows already went through
         # source-bound ``admit_read`` above.
         remote_item_ids = {id(item) for item in items if item.get("_remote_vector") is True}
@@ -3106,6 +3105,7 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
 # ---------------------------------------------------------------------------
 
 
+@_left_out.marked  # a corpus file it could not read: the answer says how many
 def prefetch_context(
     workspace: str,
     recent_signals: list[str],
