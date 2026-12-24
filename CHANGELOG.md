@@ -7,13 +7,19 @@ All notable changes to MIND-Mem are documented in this file.
 ### Security
 
 - The package surface gate matches a declared program only with the file that
-  its own `PATH` gives at its start: a call that brings its own `PATH`, names a
-  relative path (read against the child's working folder) or runs after `PATH`
-  changed is red when it runs another file. A shell with `-c` among its
-  options (`sh -ec`, `sh -e -c`, `bash -lc`, `sh -o pipefail -c`,
-  `busybox sh -c`) is a shell line in the scan and at run time, read by one
-  function, and a call whose `**` mapping the scan cannot read is a computed
-  shell line. The shipped names come from the wheel's list of files, so
+  its own `PATH` gives at its start, and a start that it cannot resolve is red
+  whatever the allow-list holds, with the reason: a relative path, a bare name
+  in a call that does not search `PATH` (`os.execv`, `os.posix_spawn`), an
+  environment that is not an exact `dict` of strings with an absolute `PATH`
+  (a `ChainMap`, a mapping proxy, a `bytes` key, an empty or relative `PATH`),
+  and a name that the search does not find. A shell is known by its name (`sh`,
+  `bash`, `dash`, `zsh`, `ksh`, `busybox`, `cmd`, `powershell`, `pwsh`, also
+  behind `env`) and passes only when its whole argument list is listed, word
+  for word; a computed word fails. The scan and the run-time leg read one table
+  of start functions, so the scan finds a shell with a computed command in
+  `asyncio.create_subprocess_exec`, `loop.subprocess_exec`, `os.execl`,
+  `os.execv`, `os.posix_spawn` and `os.spawnlp`, and a call whose `**` mapping
+  the scan cannot read is a computed shell line. The shipped names come from the wheel's list of files, so
   `mcp_server.py` and every other top-level module is scanned, imported,
   smoke-run and read for servers. `multiprocessing`, `_posixsubprocess` and
   `concurrent.futures` reached by a computed name are `dynamic@` sites. The

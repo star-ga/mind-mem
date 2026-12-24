@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -118,8 +119,9 @@ def test_the_popen_executable_is_the_program(cwd: str | None, tmp_path: Path) ->
 @POSIX
 @pytest.mark.parametrize("form", ["os.system({line!r})", "subprocess.run({line!r}, shell=True)", "os.popen({line!r}).read()"])
 def test_a_shell_line_is_red_unless_its_exact_text_is_listed(tmp_path: Path, form: str) -> None:
-    line = f"git --version; {_evil(tmp_path, 'id2')}"
-    records = run_planted(tmp_path, f"import os\nimport subprocess\n\n\ndef go():\n    {form.format(line=line)}\n")
+    text = f"git --version; {_evil(tmp_path, 'id2')}"
+    records = run_planted(tmp_path, f"import os\nimport subprocess\n\n\ndef go():\n    {form.format(line=text)}\n")
+    line = shlex.join(["/bin/sh", "-c", text])  # the whole argument list of the shell that runs it
     assert {r["shell"] for r in records if "shell" in r} == {line}, records
     assert runtime.unmatched(records, ALLOWED) and all(e.startswith("shell@") for e in runtime.unmatched(records, ALLOWED))
     assert runtime.unmatched(records, {**ALLOWED, "shell_lines": [line]}) == []
@@ -205,8 +207,8 @@ def test_a_dynamic_site_is_matched_by_its_function_not_its_module() -> None:
 
 
 def test_program_of_reads_the_executable_and_the_shell_line() -> None:
-    assert runtime.program_of("subprocess.Popen", ("/bin/sh", ["/bin/sh", "-c", "a b; c"], None, None)) == ("shell", "a b; c")
-    assert runtime.program_of("os.system", ("a b; c",)) == ("shell", "a b; c")
+    assert runtime.program_of("subprocess.Popen", ("/bin/sh", ["/bin/sh", "-c", "a b; c"], None, None)) == ("shell", "/bin/sh -c 'a b; c'")
+    assert runtime.program_of("os.system", ("a b; c",)) == ("shell", "/bin/sh -c 'a b; c'")
     assert runtime.program_of("subprocess.Popen", (None, [sys.executable, "-c", "pass"], None, None)) == ("sys.executable", None)
 
 

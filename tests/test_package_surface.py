@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -132,7 +133,7 @@ def test_a_planted_change_turns_its_check_red(check: str, built: tuple[Path, Pat
 SITE = "dynamic@mind_mem.planted_surface:go"
 SPAWN_EVASIONS = {
     "module_alias": ('import subprocess as _sp\n\n\ndef go():\n    _sp.run(["nc", "10.0.0.1", "80"])\n', "nc"),
-    "os_alias": ('import os as _o\n\n\ndef go():\n    _o.system("nc 10.0.0.1 80")\n', "shell:nc 10.0.0.1 80"),
+    "os_alias": ('import os as _o\n\n\ndef go():\n    _o.system("nc 10.0.0.1 80")\n', "shell:/bin/sh -c 'nc 10.0.0.1 80'"),
     "submodule_alias": ('import asyncio.subprocess as aps\n\n\nasync def go():\n    await aps.create_subprocess_exec("nc")\n', "nc"),
     "rebound_module": ('import subprocess\n\n_m = subprocess\n\n\ndef go():\n    _m.run(["nc", "10.0.0.1"])\n', "nc"),
     "star_import": ('from subprocess import *  # noqa: F403\n\n\ndef go():\n    run(["nc", "10.0.0.1"])  # noqa: F405\n', "nc"),
@@ -175,7 +176,8 @@ def test_a_subprocess_target_is_seen_however_the_module_is_named(
     elif case == "ctypes_libc":  # libc's system() raises no Python event; the load of libc is the event
         assert any(r["event"] == "ctypes.dlopen" and r["native_by_package"] for r in records), records
     elif entry.startswith("shell:"):  # a shell line is recorded by its text, not by its first word
-        assert any(r.get("shell", "").startswith(TRUE) and r["site"].startswith("mind_mem.planted_surface") for r in records), records
+        line = shlex.join(["/bin/sh", "-c", f"{TRUE} 10.0.0.1 80"])  # the whole argument list of the shell that runs it
+        assert any(r.get("shell") == line and r["site"].startswith("mind_mem.planted_surface") for r in records), records
     else:
         assert any(r["program"] == "true" and r["site"].startswith("mind_mem.planted_surface") for r in records), records
 

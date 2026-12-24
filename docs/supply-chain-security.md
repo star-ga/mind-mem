@@ -93,12 +93,13 @@ packages expose against the reviewed allow-list `security/package-surface.json`:
 - network hosts named in code (docstrings and comments do not count)
 - subprocess targets, native library loads through `ctypes`, and dynamic
   execution (`eval`, `exec`, `compile`)
-- shell lines: shipped code starts no shell line (`os.system`, `os.popen`,
-  `shell=True`, the `*_shell` calls, a shell with `-c` among its options such
-  as `sh -ec`, `bash -lc` or `sh -o pipefail -c`). A shell start fails both legs
-  unless the allow-list holds its exact full text, and a line whose text is
-  computed, or a call whose `**` mapping the scan cannot read, fails whatever
-  the list holds
+- shell lines: shipped code starts no shell. A start whose program is a shell
+  by its name (`sh`, `bash`, `dash`, `zsh`, `ksh`, `busybox`, `cmd`,
+  `powershell`, `pwsh`, also behind `env`), whatever its options, and
+  `os.system`, `os.popen`, `shell=True` and the `*_shell` calls, fails both
+  legs unless the allow-list holds its whole argument list word for word. A
+  computed word, or a call whose `**` mapping the scan cannot read, fails
+  whatever the list holds
 - star imports from a module of the scan's table, which fail whatever the list
   holds
 - encoded blobs over 1 KiB
@@ -121,8 +122,10 @@ start fails the gate. The child start-up that installs the hook leaves the
 child to import its own modules from its own path, as it would without it. A
 started program is its resolved path: a declared name matches only the file
 that the gate's own `PATH`, kept when the gate starts, gives for that name, so
-`/tmp/x/git` is not `git`, also when the call brings its own `PATH` or names a
-relative path, which is read against the child's working folder. The shipped
+`/tmp/x/git` is not `git`. A start that the gate cannot resolve fails: a
+relative path, a bare name in a call that does not search `PATH`, an
+environment that is not an exact `dict` of strings with an absolute `PATH`,
+and a name that the search does not find. The shipped
 names come from the wheel's list of files, so a start in `mcp_server.py` or any
 other top-level module of the wheel is the package's.
 Each run makes one known control start in a child process and needs its

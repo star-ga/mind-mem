@@ -21,40 +21,13 @@ import ast
 import hashlib
 import re
 
-from package_surface_programs import literal_shell
+from package_surface_programs import STARTS, SYSTEM_SHELL, shell_line, shell_program
 
 BLOB_LIMIT = 1024
 _URL = re.compile(r"\b(?:https?|wss?|ftp)://([A-Za-z0-9.-]+)")
 _BLOB = re.compile(r"[A-Za-z0-9+/=_-]+")
-_SUBPROCESS = {
-    "subprocess": {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"},
-    "os": {
-        "system",
-        "popen",
-        "execv",
-        "execve",
-        "execvp",
-        "execvpe",
-        "execl",
-        "execle",
-        "execlp",
-        "execlpe",
-        "spawnv",
-        "spawnve",
-        "spawnvp",
-        "spawnvpe",
-        "spawnl",
-        "spawnle",
-        "spawnlp",
-        "spawnlpe",
-        "posix_spawn",
-        "posix_spawnp",
-        "startfile",
-    },
-    "asyncio": {"create_subprocess_exec", "create_subprocess_shell"},
-    "asyncio.subprocess": {"create_subprocess_exec", "create_subprocess_shell"},
-    "pty": {"spawn"},
-}
+#: The start functions of the standard library: the one table that the run-time leg reads too.
+_SUBPROCESS = {module: set(functions) for module, functions in STARTS.items() if module != "loop"}
 #: Calls that reach a module by a name computed at run time.
 _DYNAMIC_IMPORTS = {"__import__", "importlib.import_module", "importlib.__import__", "builtins.__import__", "__builtins__.__import__"}
 #: Names whose import ``from`` a module is a second name of a computed import or of the module table.
@@ -82,17 +55,6 @@ _TABLE = {
     "builtins",
     "importlib",
 }
-#: Calls whose program is a shell line, with the index of that line.
-_SHELL_CALLS = {
-    "os.system": 0,
-    "os.popen": 0,
-    "subprocess.getoutput": 0,
-    "subprocess.getstatusoutput": 0,
-    "asyncio.create_subprocess_shell": 0,
-    "asyncio.subprocess.create_subprocess_shell": 0,
-}
-#: Event-loop methods that start a program; the program is the argument after the protocol factory.
-_LOOP_SPAWN = {"subprocess_exec", "subprocess_shell"}
 #: Calls whose result is a namespace that can hold a spawn module.
 _NAMESPACES = {"globals", "locals", "vars"}
 #: Native library loaders: a loaded library can start a program with no Python call at all.
@@ -314,49 +276,82 @@ class Scan(ast.NodeVisitor):
         if len(value) >= BLOB_LIMIT and _BLOB.fullmatch(value):
             self.blobs.add(f"{self.site()}:{hashlib.sha256(value.encode()).hexdigest()[:16]}")
 
-    def _shell(self, node: ast.Call, name: str | None) -> int | None:
-        """The index of the shell line of a call that runs one, else None."""
-        full = self.from_names.get(name or "", name)
-        if full in _SHELL_CALLS:
-            return _SHELL_CALLS[full]
-        if isinstance(node.func, ast.Attribute) and node.func.attr == "subprocess_shell":
-            return 1  # loop.subprocess_shell(protocol_factory, cmd)
-        if not self._is_spawn(node.func):
+    def _start(self, node: ast.Call, name: str | None) -> tuple[str, ast.expr | None, list[ast.expr | None]] | None:
+        """``(kind, program, argument list)`` of a call of :data:`STARTS`, None for a word that it cannot see."""
+        func, args, kw = node.func, list(node.args), {k.arg: k.value for k in node.keywords if k.arg}
+        if isinstance(func, ast.Attribute) and func.attr in STARTS["loop"]:
+            module, attr, args = "loop", func.attr, args[1:]  # loop.subprocess_exec(protocol_factory, program, ...)
+        elif self._is_spawn(func):
+            full = name if not isinstance(func, ast.Name) else self.from_names.get(func.id) or f"{self.from_imports[func.id]}.{func.id}"
+            module, _, attr = str(full).rpartition(".")
+        else:
             return None
-        shell = next((k.value for k in node.keywords if k.arg == "shell"), None)
-        for mapping in (k.value for k in node.keywords if k.arg is None):  # **{"shell": True}, or a mapping it cannot read
-            if not isinstance(mapping, ast.Dict) or None in mapping.keys:
-                return -1
-            shell = next((v for k, v in zip(mapping.keys, mapping.values) if isinstance(k, ast.Constant) and k.value == "shell"), shell)
-        if shell is not None and not (isinstance(shell, ast.Constant) and not shell.value):
-            return 0  # shell=True, or a shell flag the scan cannot read
-        return -2 if literal_shell(self._first(node)) is not None else None  # a shell with -c, read as the run time reads it
+        kind = STARTS.get(module, {}).get(attr, "search")
+        listed = lambda n: [None if isinstance(e, ast.Starred) else e for e in n.elts] if isinstance(n, (ast.List, ast.Tuple)) else [n]  # noqa: E731
+        plain = [None if isinstance(a, ast.Starred) else a for a in args]
+        args = args[1:] if module == "os" and attr.startswith("spawn") else args  # the mode
+        first = args[0] if args else next(iter(v for k, v in kw.items() if k in {"args", "cmd", "command", "path", "argv"}), None)
+        if module == "subprocess" and kind == "search":
+            shell = kw.get("shell")
+            for mapping in (k.value for k in node.keywords if k.arg is None):  # **{"shell": True}, or a mapping it cannot read
+                if not isinstance(mapping, ast.Dict) or None in mapping.keys:
+                    return "shell", ast.Constant(SYSTEM_SHELL), [None]
+                shell = next((v for k, v in zip(mapping.keys, mapping.values) if isinstance(k, ast.Constant) and k.value == "shell"), shell)
+            if shell is not None and not (isinstance(shell, ast.Constant) and not shell.value):
+                kind = "shell"
+            elif "executable" in kw:
+                return "exact", kw["executable"], listed(first)
+        if kind == "shell":
+            return kind, ast.Constant(SYSTEM_SHELL), [ast.Constant(SYSTEM_SHELL), ast.Constant("-c"), *listed(first)]
+        if module in {"asyncio", "asyncio.subprocess", "loop"}:
+            return kind, plain[0] if plain else None, plain
+        if module in {"subprocess", "pty"} or attr == "startfile":
+            return kind, listed(first)[0], listed(first)
+        rest, words = args[1:], []  # type: list[ast.expr], list[ast.expr | None]
+        if attr.startswith("posix_spawn") or "v" in attr.removeprefix("exec").removeprefix("spawn"):
+            words = listed(rest[0]) if rest else [None]
+        else:
+            words = [None if isinstance(a, ast.Starred) else a for a in (rest[:-1] if attr.endswith("e") else rest)]
+        return kind, first, words
 
-    def _first(self, node: ast.Call) -> ast.AST | None:
-        return node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in {"args", "cmd"}), None)
+    def _words(self, nodes: list[ast.expr | None]) -> list[str | None]:
+        out: list[str | None] = []
+        for item in nodes:
+            if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                out.append(item.value)
+            elif (
+                isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and (item.value.id, item.attr) == ("sys", "executable")
+            ):
+                out.append("sys.executable")
+            else:
+                out.append(None)
+        return out
 
-    def _shell_line(self, node: ast.Call, index: int) -> str:
-        line = literal_shell(self._first(node)) if index == -2 else None
-        if index < 0:  # -1: the shell flag is hidden in a mapping; -2: the line of ``sh -c``, computed or not
-            return line if isinstance(line, str) else f"shell@{self.site()}"
-        arg = node.args[index] if len(node.args) > index else next((k.value for k in node.keywords if k.arg in {"args", "cmd"}), None)
-        if isinstance(arg, (ast.List, ast.Tuple)) and arg.elts:
-            arg = arg.elts[0]
-        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            return arg.value
-        return f"shell@{self.site()}"  # computed: no entry can allow it
+    def _record_start(self, kind: str, given: ast.expr | None, nodes: list[ast.expr | None]) -> None:
+        """A shell start by its whole argument list, a computed one as ``shell@`` or ``dynamic@``, else its program."""
+        words = self._words(nodes)
+        program = self._words([given])[0]
+        if program is not None and kind != "shell" and len(words) == 1 and program.strip():
+            program = program.split()[0]  # a command given as one string: its first word is the program
+        if not program or not program.strip():
+            self.targets.add(f"dynamic@{self.site()}")  # a computed start: no entry but its own site allows it
+            return
+        is_shell = kind == "shell" or shell_program(words, program)
+        line = shell_line(words) if is_shell else None
+        if is_shell is None or (is_shell and line is None):
+            self.shells.add(f"shell@{self.site()}")  # computed: no entry can allow it
+        elif is_shell:
+            self.shells.add(str(line))
+        else:
+            self.targets.add(program)
 
     def visit_Call(self, node: ast.Call) -> None:
         func = node.func
         self.called.add(id(func))
         name = self._dotted(func) if isinstance(func, (ast.Name, ast.Attribute)) else None
-        shell = self._shell(node, name)
-        if shell is not None:
-            self.shells.add(self._shell_line(node, shell))
-        elif self._is_spawn(func):
-            self.targets.add(self._program(node))
-        elif isinstance(func, ast.Attribute) and func.attr in _LOOP_SPAWN:
-            self.targets.add(self._program(node, skip=1))  # loop.subprocess_exec(protocol_factory, program, ...)
+        start = self._start(node, name)
+        if start is not None:
+            self._record_start(*start)
         first = node.args[0] if node.args else None
         named = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else None
         if name is not None and any(name == n or (n.endswith(".") and name.startswith(n)) for n in _NATIVE):
@@ -388,13 +383,3 @@ class Scan(ast.NodeVisitor):
         if isinstance(func, ast.Name) and func.id in {"eval", "exec", "compile"} and computed:
             self.dynamic.add(f"{func.id}@{self.site()}")
         self.generic_visit(node)
-
-    def _program(self, node: ast.Call, skip: int = 0) -> str:
-        arg = node.args[skip] if len(node.args) > skip else next((k.value for k in node.keywords if k.arg in {"args", "path", "cmd"}), None)
-        if isinstance(arg, (ast.List, ast.Tuple)) and arg.elts:
-            arg = arg.elts[0]
-        if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and arg.value.strip():
-            return arg.value.split()[0]
-        if isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name) and (arg.value.id, arg.attr) == ("sys", "executable"):
-            return "sys.executable"
-        return f"dynamic@{self.site()}"

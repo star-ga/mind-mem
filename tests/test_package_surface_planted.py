@@ -53,7 +53,7 @@ SHELL_ROWS = ["os.popen", "os.system", "subprocess.getoutput", "subprocess.getst
 @pytest.mark.parametrize("call", SHELL_ROWS)
 def test_each_shell_call_is_a_shell_line(call: str) -> None:
     module = call.rsplit(".", 1)[0]
-    assert _scan(f"import {module}\n{call}('id')\n").shells == {"id"}
+    assert _scan(f"import {module}\n{call}('id')\n").shells == {"/bin/sh -c id"}
 
 
 @pytest.mark.parametrize(
@@ -176,7 +176,7 @@ PROGRAM_ROWS = [
 @pytest.mark.parametrize(("executable", "argv", "shell"), PROGRAM_ROWS, ids=[" ".join(r[1]) + f" as {r[0]}" for r in PROGRAM_ROWS])
 def test_a_start_is_judged_by_the_program_that_it_runs(executable: str, argv: list[str], shell: bool) -> None:
     program, line = runtime.program_of("subprocess.Popen", (executable, argv, None, None))
-    assert (program == "shell" and line == "id") is shell
+    assert (program == "shell" and line == " ".join(argv)) is shell  # a shell by its name: its whole argument list
 
 
 def _record(**fields: object) -> dict[str, object]:

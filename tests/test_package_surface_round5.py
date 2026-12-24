@@ -46,10 +46,9 @@ def _evil(tmp_path: Path, name: str = "git") -> Path:
     [
         "subprocess.run(['git'], env={'PATH': EVIL})",
         "subprocess.run([EVIL + '/git'], env={'PATH': EVIL})",
-        "subprocess.run(['./git'], cwd=EVIL)",
         "os.environ['PATH'] = EVIL; subprocess.run(['git'])",
     ],
-    ids=["own PATH", "full path with its own PATH", "relative path in the child folder", "PATH changed at run time"],
+    ids=["own PATH", "full path with its own PATH", "PATH changed at run time"],
 )
 def test_a_declared_name_matches_only_the_file_of_the_gates_path(tmp_path: Path, call: str) -> None:
     evil = _evil(tmp_path)
@@ -79,17 +78,17 @@ def test_the_gate_keeps_its_path_for_its_children(monkeypatch: pytest.MonkeyPatc
     ids=["sh -ec", "sh -e -c", "bash -lc", "sh -o pipefail -c", "busybox sh -c"],
 )
 def test_a_shell_with_options_before_its_command_is_a_shell_line_in_both_legs(argv: list[str]) -> None:
-    assert runtime.program_of("subprocess.Popen", ("/bin/" + argv[0], argv, None, None)) == ("shell", "id")
+    assert runtime.program_of("subprocess.Popen", ("/bin/" + argv[0], argv, None, None)) == ("shell", " ".join(argv))
     scan = Scan("mind_mem.planted")
     scan.visit(ast.parse(f"import subprocess\n\n\ndef go():\n    subprocess.run({argv!r})\n"))
-    assert scan.shells == {"id"} and scan.targets == set()
+    assert scan.shells == {" ".join(argv)} and scan.targets == set()  # the whole argument list, its flags unread
 
 
 @pytest.mark.parametrize(
     ("call", "shells"),
     [
         ("subprocess.run(['sh', '-c', make()])", {"shell@mind_mem.planted:go"}),
-        ("subprocess.Popen('id', **{'shell': True})", {"id"}),
+        ("subprocess.Popen('id', **{'shell': True})", {"/bin/sh -c id"}),
         ("subprocess.Popen(['git'], **options)", {"shell@mind_mem.planted:go"}),
         ("subprocess.Popen(['git'], **{**options})", {"shell@mind_mem.planted:go"}),
     ],
@@ -101,9 +100,10 @@ def test_a_hidden_shell_flag_or_line_is_a_shell_line_of_the_scan(call: str, shel
     assert scan.shells == shells
 
 
-def test_a_script_run_by_a_shell_without_c_is_no_shell_line() -> None:
-    assert programs.shell_command(["sh", "script.sh"]) is None
-    assert programs.shell_command(["sh", "-e", "script.sh"]) is None
+def test_a_script_run_by_a_shell_is_a_shell_start_too() -> None:
+    """A shell is read by its name, never by its flags: ``sh script.sh`` runs what the script holds."""
+    assert programs.shell_program(["sh", "script.sh"]) is True
+    assert programs.shell_program(["sh", "-e", "script.sh"]) is True
 
 
 @pytest.mark.parametrize(

@@ -15,12 +15,11 @@ tree and no package frame is the test's own. A start with a frame of a file
 outside the package (a tool script that imports it), or in a process that has
 loaded no shipped module (the pip process of the install test), has that
 process as its site (``process:<name>``). Any other start is unattributed, and
-an unattributed start is red. A started program is its resolved path: a
-declared name matches only the file that ``PATH`` gives for that name at that
-moment. A shell line (``os.system``, ``shell=True``, ``sh -c``) is red unless
-the allow-list holds its exact text. A native load is the package's when the
-first frame outside the standard library is a package frame, and unattributed
-when no frame is outside it.
+an unattributed start is red. :mod:`package_surface_programs` names the program;
+a start that it cannot resolve is red, and a shell start passes only when its
+whole argument list is listed. A native load is the package's when the first
+frame outside the standard library is a package frame, and unattributed when
+no frame is outside it.
 
 This module is standard library only. It is loaded by the test session plugin,
 by the start-up file of the child processes the tests start, and by the smoke
@@ -50,17 +49,11 @@ def _sibling(name: str) -> Any:
 
 
 _programs = _sibling("package_surface_programs")
-SHELLS, program_of, resolve = _programs.SHELLS, _programs.program_of, _programs.resolve
-
-#: Audit events that start a program or load native code. Each one is seen red
-#: by its own cell in tests/test_package_surface_runtime.py on Linux CPython.
+SHELLS, program_of, resolve, EVENTS = _programs.SHELLS, _programs.program_of, _programs.resolve, _programs.EVENTS
+#: Each event of EVENTS is seen red by its own cell in tests/test_package_surface_runtime.py on Linux CPython.
 #: ``os.spawn*`` raises ``os.fork`` and then ``os.exec`` in the child on POSIX.
-EVENTS = ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.fork", "os.forkpty", "pty.spawn", "ctypes.dlopen")
-#: Paths that start a process with no audit event (measured, Python 3.12 and 3.13):
-#: ``_posixsubprocess.fork_exec`` called directly, and ``multiprocessing`` with the
-#: ``spawn`` or ``forkserver`` start method. The source scan lists each import of
-#: these modules in shipped code as a ``process@`` site.
-SILENT_PATHS = ("_posixsubprocess.fork_exec", "multiprocessing spawn", "multiprocessing forkserver")
+#: ``_posixsubprocess.fork_exec`` called directly and ``multiprocessing`` spawn or forkserver start a process with no
+#: audit event (measured, Python 3.12 and 3.13): the source scan lists each import of them in shipped code.
 LOG_ENV = "MIND_MEM_SURFACE_AUDIT_LOG"
 TESTS_ENV = "MIND_MEM_SURFACE_TEST_ROOT"
 #: Folders whose frames are package frames, set only by a test that runs planted package code.
@@ -230,8 +223,7 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
             "test": os.environ.get("PYTEST_CURRENT_TEST", ""),
             "control": os.environ.get(CONTROL_ENV, ""),
         }
-        if shell is not None:
-            record["shell"] = shell
+        record.update({"shell": shell} if program == "shell" else {})
         if attribution == "unattributed":
             record["stack"] = _stack(sys._getframe(1))
             record["thread"] = threading.current_thread().name
@@ -280,8 +272,11 @@ def unmatched(records: Iterable[dict[str, Any]], allowed: dict[str, Any], contro
             if counted and f"native@{site}" not in targets:
                 found.add(f"native@{site} (loads {program or 'the process itself'})")
             continue
+        if str(program).startswith(_programs.UNRESOLVED):
+            found.add(f"{program}@{site} ({record['event']})")  # red whatever the list holds: repair the call, not the gate
+            continue
         if "shell" in record:
-            if record["shell"] not in shells:
+            if record["shell"] is None or record["shell"] not in shells:
                 found.add(f"shell@{site}: {record['shell']!r} ({record['event']})")
             continue
         if attribution == "unattributed":

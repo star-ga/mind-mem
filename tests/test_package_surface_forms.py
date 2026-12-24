@@ -66,7 +66,7 @@ SPAWN_FORMS = {
     "comprehension_variable": ("import subprocess\n\nOUT = [_m.run(['ncat', 'x']) for _m in [subprocess]]\n", "ncat"),
     "loop_subprocess_shell": (
         "async def go(loop, protocol):\n    await loop.subprocess_shell(protocol, 'nc 10.0.0.1 80')\n",
-        "nc 10.0.0.1 80",
+        "/bin/sh -c 'nc 10.0.0.1 80'",
     ),
     "multiprocessing": ("import multiprocessing\n", "process@mind_mem.planted_surface:<module>"),
     "process_pool": ("from concurrent.futures import ProcessPoolExecutor\n", "process@mind_mem.planted_surface:<module>"),
