@@ -3,7 +3,7 @@
 
 In a workspace root that cannot be written, the lock file and the key folder
 both fail. The store starts before the lock, so the cause of the start is the
-answer. With a store that starts, a lock file that cannot be made is named as
+answer: the lost keys of the sealed files, not the mode of the root. With a store that starts, a lock file that cannot be made is named as
 that, and only a held lock is reported as a running apply.
 """
 
@@ -51,7 +51,7 @@ def test_with_a_good_start_a_lock_file_that_cannot_be_made_is_not_a_running_appl
 
 
 @pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="needs a folder that this user cannot write")
-def test_in_a_read_only_root_with_no_key_folder_the_cause_is_the_key_folder(templates, tmp_path, monkeypatch) -> None:  # noqa: F811
+def test_in_a_read_only_root_with_no_key_folder_the_cause_is_the_lost_salt(templates, tmp_path, monkeypatch) -> None:  # noqa: F811
     env = _sealed(templates, tmp_path, monkeypatch, "backend")
     shutil.rmtree(os.path.join(env["ws"], ".mind-mem-keys"))
     os.chmod(env["ws"], 0o500)
@@ -60,4 +60,4 @@ def test_in_a_read_only_root_with_no_key_folder_the_cause_is_the_key_folder(temp
             apply_engine.rollback(env["ws"], env["ts"], reason=REASON)
     finally:
         os.chmod(env["ws"], 0o700)
-    assert raised.value.cause == "key_dir_unwritable"
+    assert raised.value.cause == "salt_missing"
