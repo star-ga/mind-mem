@@ -775,8 +775,7 @@ def _withhold_inadmissible(
                 except Exception as exc:  # fail closed for unverified cache rows
                     pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
                     _log.warning("remote_vector_admission_failed", source=source, error=type(exc).__name__)
-            # ``admit_read`` copies rows. Replace each original remote row
-            # with its canonicalized admitted copy, preserving score/order;
+            # ``admit_read`` copies rows. Replace each original remote row with its canonicalized admitted copy, preserving score/order;
             # queue values keep duplicate cache records source-safe.
             admitted_by_key: dict[tuple[object, object, object], list[dict]] = {}
             for item in admitted_remote:
