@@ -209,6 +209,15 @@ that refuses to start answers with its refusal body and nothing else.
 | no corpus, a derived block is live | the erase is finished: `source_removed` is true |
 | no corpus, no derived block is live | not found (404) |
 
+**A copy that no door reads.** A `restore --force` with other keys moves the present files to
+`.mind-mem-aside/restore-<time>/`. An erase does not look into such a folder and deletes nothing
+there. While one holds a file, the reply of each delete and clear that erased something, whole or
+partial, names it:
+
+```json
+{"ok": true, "id": "D-20260101-001", "admission": "...", "copy_may_be_in": [".mind-mem-aside/restore-20260101-120000"]}
+```
+
 When a partial erase removed the root block and a namespace holds that id, the same call finds no
 block to start from. Then `error` says to delete each id of `still_live`. A block of `still_live`
 that `other_copies` names is in a file of that namespace: the operator removes it there by hand.

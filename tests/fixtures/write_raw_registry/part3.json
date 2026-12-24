@@ -44,11 +44,6 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/namespaces.py::SharedLedger.append_fact::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "shared ledger and ACL files of a multi-agent workspace"
- },
  "src/mind_mem/namespaces.py::init_multi_agent_workspace::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -153,11 +148,6 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/rollback_finish.py::_receipt_written::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the rollback's lines in its apply receipt (moved out of apply_engine.rollback)"
  },
  "src/mind_mem/rollback_rows.py::create_snapshot::os.rmdir": {
   "class": "NON_CORPUS",

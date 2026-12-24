@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-from mind_mem import bootstrap_corpus, governance_gate, session_summarizer
+from mind_mem import bootstrap_corpus, governance_gate, sealed_text, session_summarizer
 from mind_mem.init_workspace import init
 from mind_mem.transcript_capture import parse_transcript, scan_messages
 
@@ -184,7 +184,7 @@ def test_a_summary_append_error_reaches_the_caller(tmp_path, monkeypatch) -> Non
             raise OSError(errno.ENOSPC, "No space left on device")
         return real_open(file, mode, *args, **kwargs)
 
-    monkeypatch.setattr("mind_mem.sealed_text.open", failing_open, raising=False)
+    monkeypatch.setattr(sealed_text, "open", failing_open, raising=False)  # the seam appends to a file that may be sealed
     with pytest.raises(OSError) as caught:
         _bootstrap(workspace, transcript, monkeypatch)
     assert caught.value.errno == errno.ENOSPC

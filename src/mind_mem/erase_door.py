@@ -23,10 +23,11 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final
 
 from .admission import GovernanceBypassError
+from .aside import aside_copies
 from .derivation_closure import ERASE, ClosureRefused, ErasePlan, derivation_closure, is_tombstoned
 from .derivation_sources import workspace_path
 from .erase_log import logged_cause
@@ -69,7 +70,8 @@ class EraseState:
     read again: the lists then hold what the writes reported, and a derived block not named here can be live.
     *landed* is false when the new read shows that no tombstone and no removal of this call is in the store.
     *elsewhere* names the namespaces that hold a live block of a source or of *still_live*. *by_id* is true when a
-    block of *still_live* needs a delete of its own: no delete of a source reaches it any more.
+    block of *still_live* needs a delete of its own: no delete of a source reaches it any more. *aside* is the reply
+    field of the folders of a forced restore that can hold a copy (:mod:`mind_mem.aside`).
     """
 
     source_removed: bool
@@ -80,6 +82,7 @@ class EraseState:
     landed: bool = True
     elsewhere: Mapping[str, list[str]] = field(default_factory=dict)
     by_id: bool = False
+    aside: Mapping[str, list[str]] = field(default_factory=dict)
 
     def fields(self) -> dict[str, Any]:
         """The fixed fields of :data:`INCOMPLETE_KEY`."""
@@ -116,7 +119,7 @@ class EraseIncomplete(RuntimeError):
     def reply(self, removed: tuple[str, ...] = ()) -> dict[str, Any]:
         """The reply body of a partial erase, the same on every door."""
         body = {"error": self.state.advice(removed), "detail": self.detail, INCOMPLETE_KEY: self.state.fields()}
-        return {**body, **_named(self.state.elsewhere)}
+        return {**body, **_named(self.state.elsewhere), **self.state.aside}
 
 
 def _named(elsewhere: Mapping[str, list[str]]) -> dict[str, Any]:
@@ -205,12 +208,14 @@ def _read_state(workspace: str, plan: ErasePlan, gone: frozenset[str]) -> EraseS
         again = derivation_closure(workspace, (bid for bid in plan.sources if bid in left or bid not in held), blocks)
     except Exception as exc:  # the reader that stopped the erase can still be broken
         _log.error("erase_state_unread", **logged_cause(exc, workspace))
-        return _ledger_state(plan, gone)
+        return replace(_ledger_state(plan, gone), aside=aside_copies(workspace))
     dead = {bid: all(is_tombstoned(copy.status) for copy in copies[bid]) for bid in sorted(reached) if bid in copies}
     live = tuple(bid for bid in dead if not dead[bid])
     landed = bool(plan.written or gone) or _dead_copies(plan.attempted, copies) > _dead_copies(plan.attempted, plan.copies)
     elsewhere, by_id = other_copies(copies, {*plan.sources, *live}), any(bid not in again for bid in live)
-    return EraseState(not left, tuple(bid for bid in dead if dead[bid]), live, True, left, landed, elsewhere, by_id)
+    return EraseState(
+        not left, tuple(bid for bid in dead if dead[bid]), live, True, left, landed, elsewhere, by_id, aside_copies(workspace)
+    )
 
 
 def _ledger_state(plan: ErasePlan, gone: frozenset[str]) -> EraseState:
@@ -277,7 +282,8 @@ def erase_block(workspace: str, request: EraseRequest, **scope: Any) -> Erased:
         if isinstance(exc, (FileNotFoundError, KeyError)) and _is_absent(workspace, request.store, block_id):
             raise AbsentBlockError(block_id) from exc
         raise
-    return Erased(receipt, bool(outcome.removed), request.tombstoned(), request.others())
+    held = aside_copies(workspace) if outcome.removed or request.tombstoned() else {}
+    return Erased(receipt, bool(outcome.removed), request.tombstoned(), {**request.others(), **held})
 
 
 def _is_absent(workspace: str, store: Any, block_id: str) -> bool:

@@ -52,6 +52,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from . import key_check
+from .aside import ASIDE_DIR
 from .encryption import (
     _SALT_SIZE,
     _derive_pair,
@@ -208,7 +209,7 @@ def _stage_value_files(em: EncryptionManager, files: list[str], keys: tuple[byte
 
 def _unlisted_sealed_files(root: str, listed: set[str]) -> tuple[list[str], list[str]]:
     """Each file reached from *root* that holds sealed bytes and whose real path is not in *listed*, and each path that
-    could not be read or listed. A link is followed, once, and named with its target: its target is sealed data too."""
+    could not be read or listed. A folder that a restore moved aside has its own keys and is left out. A link is followed, once, and named with its target: its target is sealed data too."""
     from .sealed_graph_rows import sealed_entry
     from .sealed_values import holds_value
 
@@ -225,7 +226,7 @@ def _unlisted_sealed_files(root: str, listed: set[str]) -> tuple[list[str], list
             dirnames[:] = []
             continue
         seen.add(real_dir)
-        dirnames[:] = sorted(d for d in dirnames if d != ".mind-mem-keys")
+        dirnames[:] = sorted(d for d in dirnames if d != ".mind-mem-keys" and not (d == ASIDE_DIR and dirpath == root))
         for name in sorted(filenames):
             path = os.path.join(dirpath, name)
             real = os.path.realpath(path)

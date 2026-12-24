@@ -3162,10 +3162,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import os as _os
     import sqlite3 as _sqlite3
 
-    from .doctor_cache import failed_checks, index_build_command, is_store_workspace, rebuild, second_keys, store_health, store_parity
+    from .doctor_cache import failed_checks, index_build_command, is_store_workspace, key_folders, rebuild, store_health, store_parity
 
     ws = _workspace()
-    report: dict[str, Any] = {"workspace": ws, "actions": [], **second_keys(ws)}  # an old second key folder, named
+    report: dict[str, Any] = {"workspace": ws, "actions": [], **key_folders(ws)}
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:

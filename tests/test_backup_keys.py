@@ -140,6 +140,19 @@ def test_a_forced_restore_with_other_keys_moves_the_present_files_aside(ws: Path
     assert again["moved_aside"] is None, "the keys are the same now: nothing is moved"
 
 
+def test_a_folder_that_was_moved_aside_stops_no_rotation_and_is_no_second_key(ws: Path, tmp_path: Path) -> None:
+    from mind_mem.doctor_cache import key_folders
+
+    archive = backup_workspace(str(_make(tmp_path / "other", "other")), str(tmp_path / "b.tar.gz"))
+    aside = Path(restore_workspace(str(ws), archive, force=True)["moved_aside"])
+    held = {path: path.read_bytes() for path in aside.rglob("*") if path.is_file()}
+    assert sorted(key_folders(str(ws))) == ["moved_aside"]
+    assert EncryptionManager(str(ws), GOOD).rotate_key(NEXT, [str(ws / rel) for rel in SEALED]) == len(SEALED)
+    assert _read(ws, SEALED[0], NEXT) == _text(SEALED[0], "other")
+    assert {path: path.read_bytes() for path in aside.rglob("*") if path.is_file()} == held
+    assert _read(aside, SEALED[0]) == _text(SEALED[0], "first")
+
+
 def test_a_stop_after_the_present_files_moved_loses_none(ws: Path, tmp_path: Path, monkeypatch) -> None:
     from mind_mem import encryption
 

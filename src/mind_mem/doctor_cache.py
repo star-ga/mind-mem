@@ -38,9 +38,16 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from .aside import aside_report
 from .operator_text import index_build_hint, redact_dsn
-from .salt_place import second_key_folders as second_keys  # noqa: F401  (mm doctor names an old second key folder)
+from .salt_place import second_key_folders as second_keys
 from .schema_step import without_schema_step
+
+
+def key_folders(workspace: str) -> dict[str, Any]:
+    """The report fields of the folders with keys of their own: an old second one, and those that a restore moved aside."""
+    return {**second_keys(workspace), **aside_report(workspace)}
+
 
 REBUILD_ADVICE = "run `mm doctor --rebuild-cache` to rebuild the recall cache from the block store"
 PARITY_SKIPPED = "skipped: the block store ping is not ok (see block_store_health)"

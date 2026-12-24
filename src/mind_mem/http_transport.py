@@ -1448,7 +1448,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     from .block_cas import delete_unchanged, door_read
     from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
-    from .erase_door import INTERNAL_ERROR, REFUSED_ERROR, EraseRequest, batch_failure, batch_kept
+    from .erase_door import INTERNAL_ERROR, REFUSED_ERROR, EraseRequest, aside_copies, batch_failure, batch_kept
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
 
@@ -1547,7 +1547,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         ]
     if kept and (partial := batch_kept(request, receipt, workspace)) is not None:  # a derived block is withheld while a source stays
         return (409, {**partial, **out})
-    return (200, {**out, **request.others()})
+    return (200, {**out, **request.others(), **(aside_copies(workspace) if deleted else {})})
 
 
 # --------------------------------------------------------------------------- Request dispatcher — single class, all endpoints

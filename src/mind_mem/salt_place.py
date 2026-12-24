@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 
+from .aside import ASIDE_DIR
+
 
 def refuse_second_salt(workspace: str, keys_dir: str) -> None:
     """Refuse a new salt in *workspace* when it lies inside another workspace and has no config of its own.
@@ -42,7 +44,7 @@ def workspace_above(folder: str) -> str | None:
     return None
 
 
-_SKIP = {".git", ".mind-mem-index", "node_modules", "__pycache__"}
+_SKIP = {".git", ASIDE_DIR, ".mind-mem-index", "node_modules", "__pycache__"}
 
 
 def second_key_folders(workspace: str) -> dict[str, list[dict[str, object]]]:
