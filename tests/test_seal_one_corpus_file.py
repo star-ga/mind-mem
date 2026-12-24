@@ -5,7 +5,7 @@ index, its write-ahead log, the vector index and the knowledge graph. For a
 corpus file it now calls the one function that the seal run calls for each
 file: the key is checked, the derived rows go, the file is sealed, the sealed
 bytes must open to the text that was read, and the index is counted and
-scrubbed. A file outside the corpus is sealed as before.
+scrubbed. A file outside the corpus is refused (see test_sealed_set.py).
 """
 
 from __future__ import annotations
@@ -52,12 +52,13 @@ def test_a_file_renamed_after_the_build_and_sealed_by_the_tool_keeps_no_row(tmp_
     assert rows_of(ws, SEALED_REL) == {}  # the ids parsed from the file find the rows that its old path left
 
 
-def test_a_file_outside_the_corpus_is_sealed_as_before(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_file_outside_the_corpus_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = graph_workspace(tmp_path, monkeypatch, with_graph=False)
     other = ws / "notes.txt"
     other.write_text("a note outside the corpus\n", encoding="utf-8")
-    assert _tool(other, monkeypatch).get("encrypted") is True
-    assert EncryptionManager(str(ws), PASSPHRASE).decrypt(other.read_bytes()) == b"a note outside the corpus\n"
+    reply = _tool(other, monkeypatch)
+    assert "encrypted" not in reply and "'notes.txt' is not one" in str(reply["error"])
+    assert other.read_bytes() == b"a note outside the corpus\n"
 
 
 def test_a_seal_whose_bytes_do_not_open_to_the_text_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

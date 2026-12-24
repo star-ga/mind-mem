@@ -33,6 +33,7 @@ from .corpus_registry import CORPUS_DIRS
 from .file_share import open_bytes, read_text
 from .observability import get_logger
 from .sealed_graph_rows import move_graph_rows
+from .sealed_place import digest_logged_queries
 from .storage.corpus_files import sealed_refusing_reader
 
 _log = get_logger("sealed_purge")
@@ -44,12 +45,17 @@ def _index_path(workspace: str) -> str:
     return os.path.join(os.path.abspath(workspace), _INDEX_REL)
 
 
-def _connect(workspace: str) -> sqlite3.Connection | None:
+#: One row when an index was built in the file.
+_BUILT = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'"
+
+
+def _connect(workspace: str, *, side: bool = False) -> sqlite3.Connection | None:
+    """The recall index, or None when none was built; with *side* also a file that holds the side tables only."""
     path = _index_path(workspace)
     if not os.path.isfile(path):
         return None
     conn = sqlite3.connect(path, timeout=30.0)
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone():
+    if not side and not conn.execute(_BUILT).fetchone():
         conn.close()  # side tables only (calibration, retrieval log): no index was built, so no row to remove
         return None
     conn.execute("PRAGMA secure_delete = ON")  # a removed row's bytes are zeroed in the page
@@ -113,11 +119,18 @@ def remove_derived(workspace: str, rel: str, ids: list[str], em: Any) -> None:
 
 
 def scrub(workspace: str) -> None:
-    """Drop the bytes that removed rows left in ``recall.db``: merge each FTS index, rebuild, truncate the WAL."""
-    conn = _connect(workspace)
+    """Drop the bytes that removed rows left in ``recall.db``: merge each FTS index, rebuild, truncate the WAL.
+
+    The search words in the logs of that file become digests first: a search can be the text of a record.
+    """
+    conn = _connect(workspace, side=True)
     if conn is None:
         return
     try:
+        with conn:
+            digests = digest_logged_queries(conn)
+        if not digests and not conn.execute(_BUILT).fetchone():
+            return  # side tables only, with no search words in the clear: the file stays as it is
         fts = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%fts5%'")]
         with conn:
             for table in fts:

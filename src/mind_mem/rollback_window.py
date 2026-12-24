@@ -9,8 +9,8 @@ Postgres the write gate alone (:func:`_write_gate`; every row write and
 delete holds it shared), from its plan through its writes.
 :func:`restore_window` takes those paths from the sealed journal of a
 snapshot, for a caller that needs the window without an undo.
-:func:`unsealed` holds the sealed files of an encrypted workspace in
-plaintext inside the window, so a retry or a replay can read them.
+:func:`keyed` holds the key for the sealed files of an encrypted workspace
+inside the window; they stay sealed on disk.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
 from .mind_filelock import LockTimeout
@@ -73,7 +73,7 @@ def _encryption_of(ws: str) -> Any:
 
 
 def _mark(ws: str, path: str) -> str:
-    """A marker that *path* was sealed when an undo window unsealed it: a crash in the window leaves it, the next window seals."""
+    """The marker that an undo window of 5.0.4 or older left for the sealed file *path* when it stopped with the file open."""
     import hashlib
 
     name = hashlib.sha256(os.path.realpath(path).encode("utf-8")).hexdigest()[:32]
@@ -81,29 +81,27 @@ def _mark(ws: str, path: str) -> str:
 
 
 @contextmanager
-def unsealed(ws: str, paths: Iterable[str], em: Any) -> Iterator[None]:
-    """Inside the undo window (its locks held and marked): each sealed file of *paths* in plaintext, sealed again at exit.
+def keyed(ws: str, paths: Iterable[str], em: Any) -> Iterator[None]:
+    """Inside the undo window (its locks held and marked): each sealed file of *paths* is read and written with *em*.
 
-    *em* is the key of the window (see :func:`_encryption_of`), so the window derives it one time."""
-    marks = {p: _mark(ws, p) for p in paths} if em is not None else {}
-    sealed = [p for p, mark in marks.items() if os.path.isfile(p) and (em.is_encrypted(p) or os.path.exists(mark))]
-    if sealed:  # each check before the first change of a file: a window that cannot seal again opens nothing
+    No file is plain on disk at any time. A file that a stopped window of an older release left plain (its marker is
+    there) is sealed first. *em* is the key of the window (see :func:`_encryption_of`), so the window derives it one time.
+    """
+    from .sealed_text import key_held
+
+    paths = list(paths)
+    marks = {path: mark for path in paths if os.path.exists(mark := _mark(ws, path))} if em is not None else {}
+    if em is not None and (marks or any(os.path.isfile(path) and em.is_encrypted(path) for path in paths)):
         from . import key_check
 
-        if not key_check.holds(em):
+        if not key_check.holds(em):  # before the first change of a file
             raise key_check.WorkspaceKeyError(
                 "the rotation lock must be held before the undo window opens a sealed file; nothing was opened"
             )
         key_check.refuse(em)
-    try:
-        for path in sealed:
-            os.makedirs(os.path.dirname(marks[path]), exist_ok=True)
-            open(marks[path], "w", encoding="utf-8").close()
-            em.decrypt_file_in_place(path)  # its lock is the window's: encryption takes it through the held-aware file_lock
+    for path, mark in marks.items():
+        if os.path.isfile(path):
+            em.encrypt_file(path)  # its lock is the window's: encryption takes it through the held-aware file_lock
+        os.remove(mark)
+    with key_held(em, paths) if em is not None else nullcontext():
         yield
-    finally:
-        for path in sealed:
-            if os.path.isfile(path):
-                em.encrypt_file(path)
-            if os.path.exists(marks[path]):
-                os.remove(marks[path])

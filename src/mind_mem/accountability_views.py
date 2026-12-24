@@ -115,6 +115,7 @@ from .outcome_attribution import OUTCOME_FAILURE, OUTCOME_SUCCESS
 from .recall_digests import query_hash
 from .retention_class import PROTECTED, RETENTION_CLASSES, protected_reason, retention_class
 from .retrieval_graph import graph_db_path
+from .sealed_place import logged_digest
 from .served_ledger import ledger_enabled, read_served_runs, run_id
 from .storage.corpus_files import cli_door, pass_refusal
 
@@ -289,8 +290,7 @@ def _observed_from_retrieval_log(conn: sqlite3.Connection) -> tuple[ObservedRun,
     with no domain tag — a third spelling of "the query", and not the one
     the ledger and the attestation agree on. It is deliberately ignored
     here and the canonical :func:`~mind_mem.recall_digests.query_hash` is
-    recomputed from the stored ``query_text``, so a retrieval-log row and a
-    ledger row for the same question land on the same key.
+    recomputed from the stored ``query_text`` (or read from it: a sealed workspace logs that digest), so both rows match.
     """
     runs: list[ObservedRun] = []
     for row in _rows(conn, "SELECT query_text, mem_ids, intent_type FROM retrieval_log"):
@@ -300,7 +300,7 @@ def _observed_from_retrieval_log(conn: sqlite3.Connection) -> tuple[ObservedRun,
             continue
         runs.append(
             ObservedRun(
-                query_hash=query_hash(str(row["query_text"] or "")),
+                query_hash=logged_digest(str(row["query_text"] or "")) or query_hash(str(row["query_text"] or "")),
                 intent=str(row["intent_type"] or "") or INTENT_UNKNOWN,
                 ids=ids,
                 source=SOURCE_RETRIEVAL_LOG,

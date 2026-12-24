@@ -79,12 +79,12 @@ def _digest(segment: str | None) -> str:
 def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> Any:
     """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): journal the changed records, then stamp ids.
 
-    Returns the key of *path* when it is sealed now, so the caller writes *text* sealed too; ``None`` for a plain file.
+    Returns the key of *path* when it is sealed now or is made sealed, so the caller writes *text* sealed too; ``None`` for a plain file.
     """
     if not path.endswith(".md"):
         return None
     from . import undo_journal, write_ids
-    from .sealed_text import text_and_key
+    from .sealed_text import birth_key, text_and_key
 
     real, key = os.path.realpath(path), None
     try:
@@ -95,6 +95,7 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> Any:
         if undo_journal.in_op_span():  # an apply write never runs on a before-image it could not read
             raise UnreadableBeforeImage(f"the apply cannot read {real} before it writes it ({exc}); nothing was written") from exc
         before_text, existed = "", os.path.exists(real)  # outside an apply: the write ids become unknown (conservative)
+    key = key or birth_key(real)  # a file that this write makes in a sealed workspace
     stamp = tuple(stamp)
     # Only the tails from the last header both texts share are scanned (record_diff): seeding a file stays linear.
     before, after, gaps_before, gaps_after = write_parts(before_text, text, stamp)  # gaps: the text between records too
@@ -106,7 +107,7 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> Any:
     trail = len(before_text) - len(before_text.rstrip("\n"))
     journaled = {**new_wids, **{key: "" for key in moved}}
     live = write_ids.read(real)
-    undo_journal.capture_file(real, existed, {**before, **gaps_before}, {**after, **gaps_after}, live, journaled, trail)  # (1) fsynced
+    undo_journal.capture_file(real, existed, {**before, **gaps_before}, {**after, **gaps_after}, live, journaled, trail, key)  # (1) fsynced
     fire("after_journal")
     write_ids.stamp(real, new_wids, changed - after.keys())  # (2) write ids; (3) the caller replaces the file
     fire("after_stamp")

@@ -13,7 +13,8 @@ file's path relative to the workspace on Markdown, so an undo in a copied
 folder never writes the original one, and ``""`` for a Postgres row), the
 journal holds:
 
-* ``before``: R's text (Markdown) or row (Postgres), or ``None`` when absent,
+* ``before``: R's text (Markdown; of a sealed file one sealed value, see
+  :mod:`mind_mem.sealed_values`) or row (Postgres), or ``None`` when absent,
   read from the live record at the apply's FIRST write of R, under that
   write's lock, and ``before_wid``, R's write id then;
 * ``wrote`` and ``wrote_wid``: R as the apply left it after its LAST write;
@@ -47,6 +48,7 @@ from typing import Any
 from .file_share import read_text, replace_file
 from .observability import get_logger
 from .path_redact import public_cause
+from .sealed_values import seal_value
 from .write_ids import ensure_wal_dir
 
 _log = get_logger("undo_journal")
@@ -156,8 +158,12 @@ def capture_file(
     live_wids: dict[str, str],
     new_wids: dict[str, str],
     trail: int = 0,
+    key: Any = None,
 ) -> None:
-    """Under the file lock, before the stamp and the replace: journal each changed record of *real* (fsynced)."""
+    """Under the file lock, before the stamp and the replace: journal each changed record of *real* (fsynced).
+
+    *key* is the key of *real* when it is sealed: the text of a record is then a sealed value in the journal.
+    """
     from .apply_writes import digest_of
 
     state = _state()
@@ -170,16 +176,16 @@ def capture_file(
         state["files_seen"].add(real)
         _append(path, {"k": "file", "where": where, "created": not existed, "trail": trail})
     for bid in sorted(new_wids.keys() | (before.keys() - after.keys())):
-        key = (real, bid)
+        slot = (real, bid)
         line: dict[str, Any] = {"k": "cap", "where": where, "id": bid, "wrote": digest_of(bid, after.get(bid))}
         line["wrote_wid"] = new_wids.get(bid, "")
-        prior = mirror.get(key)
+        prior = mirror.get(slot)
         if prior is None:
-            line.update(first=True, before=before.get(bid), before_wid=live_wids.get(bid, ""))
+            line.update(first=True, before=seal_value(before.get(bid), key), before_wid=live_wids.get(bid, ""))
         elif live_wids.get(bid, "") != prior["wrote_wid"] or digest_of(bid, before.get(bid)) != prior["wrote"]:
             line["foreign"] = True  # another writer wrote the record between two writes of this apply (B32)
         _append(path, line)
-        mirror[key] = {"wrote": line["wrote"], "wrote_wid": line["wrote_wid"]}
+        mirror[slot] = {"wrote": line["wrote"], "wrote_wid": line["wrote_wid"]}
 
 
 def set_status(path: str, status: str, **extra: Any) -> None:

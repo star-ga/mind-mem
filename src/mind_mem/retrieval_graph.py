@@ -25,6 +25,7 @@ from .lineage_kinds import edges_have_kinds
 from .observability import get_logger
 from .path_redact import public_cause
 from .scoring_instant import resolve_scoring_instant
+from .sealed_place import logged_query
 
 _log = get_logger("retrieval_graph")
 
@@ -210,8 +211,7 @@ def log_retrieval(
             "(query_text, query_hash, mem_ids, scores, top_k, intent_type, stage_counts, credits) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                query,
-                qhash,
+                *(logged_query(workspace, query), qhash),
                 json.dumps(mem_ids),
                 json.dumps(scores),
                 len(results),

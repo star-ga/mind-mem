@@ -154,7 +154,7 @@ class TestWriteSurface:
         would prove nothing if the inner store could write through
         ciphertext on its own. It opens the sealed text with the key of the
         workspace, but it writes only inside the rotation lock, which
-        ``_decrypted_target`` takes: outside it the write stops and the file
+        ``_keyed_target`` takes: outside it the write stops and the file
         stays as it is. The error is a ``ValueError``, so ``execute_op``'s
         mid-transaction rollback catches it.
         """
@@ -164,7 +164,7 @@ class TestWriteSurface:
             yield
 
         before = _decisions(workspace).read_bytes()
-        object.__setattr__(store, "_decrypted_target", _no_unseal)
+        object.__setattr__(store, "_keyed_target", _no_unseal)
         with _admitted(workspace), pytest.raises(WorkspaceKeyError, match="nothing was written") as excinfo:
             store.write_block({"_id": "D-20260410-002", "Date": "2026-04-13", "Status": "active", "Rationale": "second"})
         assert _decisions(workspace).read_bytes() == before

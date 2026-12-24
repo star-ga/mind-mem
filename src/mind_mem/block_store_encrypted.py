@@ -3,10 +3,10 @@
 corpora (v3.0.0 — GH #504).
 
 Wraps any :class:`BlockStore` with an EncryptionManager: reads decrypt
-a ciphertext file on the way through the parser, and writes unseal the
-target file for the inner store's read-modify-write and re-seal it
-afterwards, so a governed apply against an encrypted workspace behaves
-exactly as it does against a plain one.
+a ciphertext file on the way through the parser, and writes give the
+inner store the key for its read-modify-write, so a sealed file stays
+sealed on disk and a governed apply against an encrypted workspace
+behaves exactly as it does against a plain one.
 
 Activation is opt-in via the ``MIND_MEM_ENCRYPTION_PASSPHRASE`` env
 var. Unset, the factory returns the plain BlockStore; set, it returns this
@@ -29,7 +29,7 @@ store or raises :class:`BlockStoreError`, never the plain store.
   operator has left in plaintext leaves it in plaintext. A corpus
   file that does not exist yet follows its neighbours — created
   sealed in a migrated workspace, plain in one that holds no
-  ciphertext yet (see :meth:`EncryptedBlockStore._decrypted_target`).
+  ciphertext yet (see :meth:`EncryptedBlockStore._keyed_target`).
 
 - ``encrypt_workspace(workspace)`` is provided as a one-shot
   migration helper that walks every Markdown file under the corpus
@@ -51,6 +51,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .file_share import open_bytes
 from .observability import get_logger
+from .sealed_text import key_held
 from .storage.refusal import StoreRefused, cause_of_start
 
 _log = get_logger("block_store_encrypted")
@@ -71,8 +72,7 @@ class EncryptedBlockStore(InnerCreateMixin):
 
     Implements the whole :class:`~mind_mem.block_store.BlockStore`
     surface — read, write, snapshot and lock — by delegating to an inner
-    store with the ciphertext opened around the calls that need
-    plaintext. The write and snapshot halves are not optional
+    store with the key at hand in the calls that need plaintext. The write and snapshot halves are not optional
     decoration: ``get_block_store`` hands this object to the apply
     engine, which takes a ``snapshot()`` before applying a proposal and
     calls ``write_block()`` inside it, so a wrapper that implements only
@@ -90,10 +90,9 @@ class EncryptedBlockStore(InnerCreateMixin):
     as a file that happens to hold no blocks.
 
     **Write.** ``write_block`` / ``delete_block`` need the inner store's
-    read-modify-write to see Markdown, so the target file is unsealed
-    for the call and re-sealed in a ``finally`` — see
-    :meth:`_decrypted_target` for which files end up encrypted and for
-    the two properties that dance does not have.
+    read-modify-write to see Markdown: it opens the sealed target in
+    memory with the key of this store and writes it back sealed. See
+    :meth:`_keyed_target` for which files end up encrypted.
 
     **Snapshot / lock.** ``snapshot`` / ``restore`` / ``diff`` / ``lock``
     are byte- or path-level: they never parse block text, so they
@@ -175,10 +174,8 @@ class EncryptedBlockStore(InnerCreateMixin):
     def write_block(self, block: dict[str, Any]) -> str:
         """Persist or replace a block, leaving its file as it found it.
 
-        The inner store rewrites the target as UTF-8 text, which is meaningless against ciphertext: reading it
-        raises ``UnicodeDecodeError`` at the first non-UTF-8 envelope byte, and a ciphertext that did happen to
-        decode would be overwritten with plaintext, destroying every block already in the file. So the target is
-        unsealed for the duration of the delegated call — see :meth:`_decrypted_target`.
+        The inner store reads the target with the key of this store and writes it back sealed when it was sealed:
+        see :meth:`_keyed_target`.
 
         Raises:
             UngatedWriteError: no governance admission is open for this
@@ -190,10 +187,10 @@ class EncryptedBlockStore(InnerCreateMixin):
         if not block_id:
             raise ValueError("block is missing '_id'; cannot write")
         # Enforced here as well as on the inner store: this wrapper is a BlockStore in its own right, so a caller holding
-        # only the encrypted store must not get a laxer write surface than one holding the plain store. It runs BEFORE the
-        # unseal so an ungated caller cannot make this wrapper drop plaintext on disk.
+        # only the encrypted store must not get a laxer write surface than one holding the plain store. It runs before the
+        # file is looked at.
         require_admission(str(block_id), status=block.get("Status"), provenance=extract_provenance(block))
-        with self._decrypted_target(str(block_id)):
+        with self._keyed_target(str(block_id)):
             return self._inner.write_block(block)
 
     def delete_block(self, block_id: str) -> bool:
@@ -208,7 +205,7 @@ class EncryptedBlockStore(InnerCreateMixin):
         discover it.
 
         The admission check runs **before** the unseal for the same
-        reason :meth:`write_block` checks before it: ``_decrypted_target``
+        reason :meth:`write_block` checks before it: ``_keyed_target``
         writes the corpus file back out in plaintext for the duration of
         the operation, so relying on the inner store to refuse would let
         an ungated caller put plaintext on disk first and be told "no"
@@ -217,7 +214,7 @@ class EncryptedBlockStore(InnerCreateMixin):
         one chain record however it was reached.
         """
         require_delete_admission(str(block_id))
-        with self._decrypted_target(str(block_id)):
+        with self._keyed_target(str(block_id)):
             return self._inner.delete_block(block_id)
 
     # ------------------------------------------------------------------
@@ -297,64 +294,38 @@ class EncryptedBlockStore(InnerCreateMixin):
     # ------------------------------------------------------------------
 
     @contextmanager
-    def _decrypted_target(self, block_id: str) -> Iterator[None]:
-        """Hold the canonical file for *block_id* in plaintext for one write.
+    def _keyed_target(self, block_id: str) -> Iterator[None]:
+        """Hold the key for the canonical file of *block_id* for one write. The file is never plain on disk in between.
 
-        Which files end up encrypted afterwards:
+        The inner store reads a sealed file with that key and writes it back sealed, through a temp file that is sealed
+        too (:mod:`mind_mem.sealed_text`). A process that stops at any point leaves the old sealed file or the new one,
+        and a reader in another process never sees plain text. Up to 5.0.4 the file was opened on disk for the call.
 
-        * already ciphertext → unsealed for the write, re-sealed after;
-        * present with plaintext content → left plaintext. A workspace
-          mid-rollout keeps whatever the operator has not migrated;
-          :func:`encrypt_workspace` is the one-shot that brings it over.
-        * absent, or present but zero-length → this store is creating the
-          file's content, so it follows the corpus around it: born sealed
-          in a migrated workspace, born plain in one that has no
-          ciphertext yet (:meth:`_corpus_is_sealed`). Writing a new block
-          must not be the thing that seals the first file in a workspace
-          — a plaintext-only reader would then go quiet on a file it read
-          a moment ago. Zero-length counts as absent on purpose:
-          ``delete_block`` can empty a file, and reading the empty result
-          as "plaintext the operator chose" would drop that file out of
-          the sealed set on its next write.
+        Which files are sealed afterwards:
 
-        Two properties this does not have, stated rather than papered
-        over:
+        * already ciphertext: it stays sealed;
+        * present with plain content: it stays plain. A workspace mid-rollout keeps whatever the operator has not
+          migrated; :func:`encrypt_workspace` is the one-shot that brings it over;
+        * absent, or present but zero-length: this store makes the file's content, so it follows the corpus around it:
+          born sealed in a migrated workspace, born plain in one that has no ciphertext yet (:meth:`_corpus_is_sealed`).
+          Zero-length counts as absent: ``delete_block`` can empty a file, and reading the empty result as "plaintext
+          the operator chose" would drop that file out of the sealed set on its next write.
 
-        * **A plaintext window exists on disk** between the unseal and
-          the re-seal. The ``finally`` bounds it, and no rotation runs
-          inside it, but a crash there leaves the file plain. That is recoverable rather than lossy: the read
-          path handles plain files, and ``encrypt_workspace`` re-seals
-          them. The alternative, reproducing the inner store's
-          read-modify-write here so the file is never written in the
-          clear, buys a smaller window with a second copy of the write
-          semantics to keep in sync.
-        * **It is not atomic against a concurrent writer.** The inner
-          store's per-file :class:`~mind_mem.mind_filelock.FileLock`
-          covers its own read-modify-write, not this unseal/re-seal
-          around it, and cannot: that lock is not reentrant, so taking
-          it here would deadlock against the inner call. Callers needing
-          the whole sequence serialized take :meth:`lock` first.
+        The rotation lock is held for the whole call and is taken first, so whether the file is sealed is read under it:
+        a second writer, a seal run or a rotation never changes the answer in between.
         """
         target = _resolve_block_file(self._workspace, block_id)
         if target is None:
-            # Unmapped prefix: the inner store refuses the write (or
-            # reports "not found" for a delete). No file to unseal.
+            # Unmapped prefix: the inner store refuses the write (or reports "not found" for a delete).
             yield
             return
-
-        had_content = os.path.isfile(target) and os.path.getsize(target) > 0
-        was_sealed = had_content and self._em.is_encrypted(target)
-        seal_after = was_sealed or (not had_content and self._corpus_is_sealed())  # the corpus probe: create path only
-        with key_check.sealing(self._em) if seal_after else nullcontext():  # no rotation runs until the re-seal
-            if seal_after:
-                key_check.refuse(self._em)  # before the file is unsealed or written: a refusal writes nothing
-            if was_sealed:
-                self._em.decrypt_file_in_place(target)
-            try:
+        with key_check.sealing(self._em):
+            had_content = os.path.isfile(target) and os.path.getsize(target) > 0
+            sealed = self._em.is_encrypted(target) if had_content else self._corpus_is_sealed()  # the corpus probe: create path only
+            if sealed:
+                key_check.refuse(self._em)  # before the file is read or written: a refusal writes nothing
+            with key_held(self._em, [target], birth=target) if sealed else nullcontext():
                 yield
-            finally:
-                if seal_after and os.path.isfile(target):
-                    self._em.encrypt_file(target)  # a no-op on a sealed or empty file: safe to call blind
 
     def _corpus_is_sealed(self) -> bool:
         """True when any block file the inner store manages is ciphertext.

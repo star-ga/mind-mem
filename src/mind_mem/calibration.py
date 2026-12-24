@@ -60,12 +60,8 @@ from typing import Any
 from ._conn_lease import ConnLeases
 from .connection_manager import ConnectionManager
 from .observability import get_logger, metrics
-from .outcome_attribution import (
-    OUTCOME_FAILURE,
-    OUTCOME_NEUTRAL,
-    OUTCOME_SUCCESS,
-    OutcomeSignal,
-)
+from .outcome_attribution import OUTCOME_FAILURE, OUTCOME_NEUTRAL, OUTCOME_SUCCESS, OutcomeSignal
+from .sealed_place import logged_query
 
 _log = get_logger("calibration")
 
@@ -362,7 +358,7 @@ class CalibrationManager:
             raise ValueError(f"Invalid feedback_type: {feedback_type}")
 
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        recorded = 0
+        recorded, query_text = 0, logged_query(self._workspace, query_text)
 
         with self._mgr.write_lock:
             conn = self._mgr.get_write_connection()

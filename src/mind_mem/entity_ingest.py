@@ -382,7 +382,7 @@ def main() -> None:
         if not args.dry_run:
             signals = entities_to_signals(unique_entities, "entity_ingest")
             today = datetime.now().strftime("%Y-%m-%d")
-            written = append_signals(ws, signals, today)
+            written = append_signals(ws, signals, today, sources=[os.path.join(ws, rel) for _name, rel, _text in texts])
             print(f"{written} entity signal(s) written to SIGNALS.md")
             metrics.inc("entities_detected", len(unique_entities))
             metrics.inc("entity_signals_written", written)

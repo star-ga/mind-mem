@@ -25,7 +25,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -34,6 +34,7 @@ from .capture_block import SignalLanding, _one_line, _signal_block, _signal_stat
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .sealed_place import seal_target
 from .sealed_text import text_by, text_of
 from .storage.corpus_files import Reader, cli_door, held_store, reader_of, start_reader, starts_once
 
@@ -359,6 +360,7 @@ def land_signals(
     date_str: str,
     *,
     provenance: Mapping[str, object] | None = None,
+    sources: Iterable[str] = (),
 ) -> SignalLanding:
     """Land captured signals as governed ``SIG-`` blocks. Returns a :class:`SignalLanding`.
 
@@ -389,21 +391,16 @@ def land_signals(
     and the scanner could not see that a conditional expression had an
     ungated arm — which is why that scanner now rejects the shape.
 
-    There is no fallback now, by construction rather than by an
-    ``except`` clause someone must remember to keep narrow: nothing here
-    can write a corpus file, because nothing here opens one. A gate that
-    cannot open cannot mint a receipt, and ``write_block`` without a
-    receipt raises :class:`~mind_mem.admission.UngatedWriteError`. The
-    caller sees the failure instead of a count.
+    There is no fallback now, by construction rather than by an ``except`` clause someone must remember to keep narrow:
+    nothing here can write a corpus file, because nothing here opens one. A gate that cannot open cannot mint a receipt,
+    and ``write_block`` without a receipt raises :class:`~mind_mem.admission.UngatedWriteError`. The caller sees the
+    failure instead of a count.
 
-    The daily counter starts from ``intelligence/SIGNALS.md`` on disk,
-    which is authoritative only while ``get_block_store`` resolves to the
-    Markdown backend (the default). On any other backend the file stops
-    changing, so :func:`_free_signal_ids` asks the store for each
-    candidate id and skips the taken ones. Before that check, a
-    Postgres-backed workspace gave every signal of a day the id ``-001``
-    and ``write_block`` replaced the block written before it: one SIG
-    block survived per day while every call returned 1.
+    The daily counter starts from ``intelligence/SIGNALS.md`` on disk, which is authoritative only while
+    ``get_block_store`` resolves to the Markdown backend (the default). On any other backend the file stops changing, so
+    :func:`_free_signal_ids` asks the store for each candidate id and skips the taken ones. Before that check, a
+    Postgres-backed workspace gave every signal of a day the id ``-001`` and ``write_block`` replaced the block written
+    before it: one SIG block survived per day while every call returned 1.
 
     deferred: on a non-Markdown backend the ``ContentHash`` dedup covers the
     file plus today's run of store blocks (:func:`_store_day_run`), so an
@@ -415,18 +412,18 @@ def land_signals(
     against 0.005 s for the file read on a 2,750-block workspace, on a
     path that includes the ``observe_signal`` MCP tool).
 
-    **Ids are claimed, not assumed.** Each block is written with
-    :func:`~mind_mem.block_create.create_block`, which stores a block only
-    when its id is free. The counter is read from the file and the store, but
-    another writer (a second workspace folder on the same Postgres database,
-    another host) can take an id between that read and the write; the write
-    then fails, the round ends and the signals not yet landed are planned
-    again from a fresh read. No stored signal is replaced, and every landed
-    block is read back by its id before the call returns.
+    **Ids are claimed, not assumed.** Each block is written with :func:`~mind_mem.block_create.create_block`, which stores
+    a block only when its id is free. The counter is read from the file and the store, but another writer (a second
+    workspace folder on the same Postgres database, another host) can take an id between that read and the write; the
+    write then fails, the round ends and the signals not yet landed are planned again from a fresh read. No stored signal
+    is replaced, and every landed block is read back by its id before the call returns.
 
-    **Retries are told apart from new content.** A signal whose :func:`signal_key` is already
-    stored lands nothing and is reported in ``SignalLanding.duplicates`` with the id that holds
-    it. A signal that shares only its opening words with a stored one is a new signal.
+    **Retries are told apart from new content.** A signal whose :func:`signal_key` is already stored lands nothing and is
+    reported in ``SignalLanding.duplicates`` with the id that holds it. A signal that shares only its opening words with a
+    stored one is a new signal.
+
+    *sources* are the files whose text the signals carry: when one is sealed, SIGNALS.md is sealed before the write
+    (:func:`~mind_mem.sealed_place.seal_target`).
     """
     signals_path = os.path.join(workspace, "intelligence", "SIGNALS.md")
     try:  # no SIGNALS.md: nothing lands; every other stat error reaches the caller
@@ -448,6 +445,7 @@ def land_signals(
         # must not leave an authorisation record behind for a write that
         # never happened.
         store = held_store(workspace) or get_block_store(workspace)  # an open block's store: no new key
+        seal_target(workspace, sources, signals_path, store)
 
         def plan(pending: Any) -> list[tuple[dict, dict[str, Any]]]:
             # Re-read on every round: a writer that took an id since the last
@@ -507,14 +505,15 @@ def append_signals(
     date_str: str,
     *,
     provenance: Mapping[str, object] | None = None,
+    sources: Iterable[str] = (),
 ) -> int:
     """Land captured signals as governed ``SIG-`` blocks. Returns the count that landed.
 
-    See :func:`land_signals` for the ids, the dedup rule and the read-back.
+    See :func:`land_signals` for the ids, the dedup rule, the read-back and *sources*.
     """
     # The number of blocks that actually landed, not ``len(signals)``: the two
     # differ once the daily cap bites or a signal is already stored.
-    return len(land_signals(workspace, signals, date_str, provenance=provenance).landed)
+    return len(land_signals(workspace, signals, date_str, provenance=provenance, sources=sources).landed)
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -544,7 +543,7 @@ def main(argv: list[str] | None = None):
             for log_path, date_str in logs:
                 signals = scan_log(log_path, read)
                 if signals:
-                    written = append_signals(workspace, signals, date_str)
+                    written = append_signals(workspace, signals, date_str, sources=[log_path])
                     total_detected += len(signals)
                     total_written += written
             _log.info("batch_scan_complete", logs=len(logs), detected=total_detected, written=total_written)
@@ -562,7 +561,7 @@ def main(argv: list[str] | None = None):
                 print(f"capture: {date_str} — 0 uncaptured items")
                 return
 
-            written = append_signals(workspace, signals, date_str)
+            written = append_signals(workspace, signals, date_str, sources=[log_path])
             _log.info("scan_complete", date=date_str, detected=len(signals), written=written)
             metrics.inc("signals_detected", len(signals))
             metrics.inc("signals_written", written)

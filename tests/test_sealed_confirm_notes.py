@@ -22,6 +22,7 @@ from test_sealed_proposal_append import GOOD, NEW, _seal, sealed_workspace
 from mind_mem import key_check
 from mind_mem.encryption import EncryptionManager
 from mind_mem.mind_filelock import FileLock
+from mind_mem.sealed_text import text_of
 from mind_mem.storage.refusal import StoreRefused
 
 WRONG = "another passphrase long enough for the kdf"
@@ -43,7 +44,7 @@ def test_an_undo_window_that_cannot_seal_again_refuses_before_it_opens_the_file(
     before = _sealed_bytes(path)
     marks = os.path.join(ws, ".mind-mem-wal", "unsealed")
     with FileLock(path), held_paths([path]), pytest.raises(key_check.WorkspaceKeyError, match="rotation lock"):  # the file's lock alone
-        with rollback_window.unsealed(ws, [path], rollback_window._encryption_of(ws)):
+        with rollback_window.keyed(ws, [path], rollback_window._encryption_of(ws)):
             pass
     assert _sealed_bytes(path) == before
     assert not os.path.isdir(marks) or os.listdir(marks) == []
@@ -58,14 +59,14 @@ def test_an_undo_window_with_another_passphrase_refuses_before_it_opens_the_file
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", WRONG)
     em = EncryptionManager(ws, WRONG)
     with key_check.sealing(em), FileLock(path), held_paths([path]), pytest.raises(key_check.WorkspaceKeyError):
-        with rollback_window.unsealed(ws, [path], rollback_window._encryption_of(ws)):
+        with rollback_window.keyed(ws, [path], rollback_window._encryption_of(ws)):
             pass
     marks = os.path.join(ws, ".mind-mem-wal", "unsealed")
     assert _sealed_bytes(path) == before and (not os.path.isdir(marks) or os.listdir(marks) == [])
 
 
 def test_an_undo_window_in_the_right_order_opens_and_seals_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Control: under the rotation lock and then the file's lock, the window opens the file and seals it at its end."""
+    """Control: under the rotation lock and then the file's lock, the window reads the file, which stays sealed on disk."""
     from mind_mem import rollback_window
     from mind_mem.apply_restore_record import held_paths
 
@@ -75,9 +76,10 @@ def test_an_undo_window_in_the_right_order_opens_and_seals_again(tmp_path: Path,
         key_check.sealing(em),
         FileLock(path),
         held_paths([path]),
-        rollback_window.unsealed(ws, [path], rollback_window._encryption_of(ws)),
+        rollback_window.keyed(ws, [path], rollback_window._encryption_of(ws)),
     ):
-        assert "Proposed Edits" in Path(path).read_text(encoding="utf-8")
+        assert "Proposed Edits" in text_of(path)
+        _sealed_bytes(path)
     _sealed_bytes(path)
 
 

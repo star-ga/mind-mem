@@ -1,7 +1,8 @@
 """Passphrase rotation of a sealed workspace: the phases behind ``EncryptionManager.rotate_key``.
 
-What rotates: each file that the caller names, and each file of sealed lines
-(:data:`mind_mem.sealed_graph_rows.SEALED_LINE_FILES`), whose sealed fields are
+What rotates: each file that the caller names, each file of sealed lines
+(:data:`mind_mem.sealed_graph_rows.SEALED_LINE_FILES`) and each journal of an apply
+(:func:`mind_mem.sealed_values.value_files`), whose sealed fields are
 re-sealed in place while every other byte stays equal. Before anything is
 written, every regular file under the workspace root is checked: a sealed file
 or a sealed line that is neither named by the caller nor a file of sealed lines
@@ -47,6 +48,7 @@ import contextlib
 import hashlib
 import hmac
 import os
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from . import key_check
@@ -152,15 +154,21 @@ def _stage_caller_files(
     return staged
 
 
-def _stage_line_files(em: EncryptionManager, files: list[str], keys: tuple[bytes, bytes]) -> tuple[dict[str, bytes], int]:
-    """The new bytes of each file of sealed lines that holds a line under the outgoing key."""
-    from .sealed_graph_rows import reseal_lines
+def _opener(em: EncryptionManager) -> Callable[[bytes], bytes | None]:
+    """Opens sealed bytes under the outgoing key; None when it does not."""
 
     def open_old(sealed: bytes) -> bytes | None:
         try:
             return em.decrypt(sealed)
         except ValueError:
             return None
+
+    return open_old
+
+
+def _stage_line_files(em: EncryptionManager, files: list[str], keys: tuple[bytes, bytes]) -> tuple[dict[str, bytes], int]:
+    """The new bytes of each file of sealed lines that holds a line under the outgoing key."""
+    from .sealed_graph_rows import reseal_lines
 
     staged: dict[str, bytes] = {}
     total = 0
@@ -171,7 +179,7 @@ def _stage_line_files(em: EncryptionManager, files: list[str], keys: tuple[bytes
             data = fh.read()
         label = os.path.relpath(path, em.workspace)
         try:
-            fresh, count = reseal_lines(data, label, open_old, lambda s: _open_with(keys, s), lambda p: _seal_with(keys, p))
+            fresh, count = reseal_lines(data, label, _opener(em), lambda s: _open_with(keys, s), lambda p: _seal_with(keys, p))
         except RuntimeError as exc:
             raise RuntimeError(f"key rotation aborted: {exc}") from exc
         if count:
@@ -180,10 +188,29 @@ def _stage_line_files(em: EncryptionManager, files: list[str], keys: tuple[bytes
     return staged, total
 
 
+def _stage_value_files(em: EncryptionManager, files: list[str], keys: tuple[bytes, bytes]) -> dict[str, bytes]:
+    """The new bytes of each journal that holds a sealed value under the outgoing key."""
+    from .sealed_values import reseal_values
+
+    staged: dict[str, bytes] = {}
+    for path in files:
+        with open_bytes(path) as fh:
+            data = fh.read()
+        label = os.path.relpath(path, os.path.realpath(em.workspace))
+        try:
+            fresh, count = reseal_values(data, label, _opener(em), lambda s: _open_with(keys, s), lambda p: _seal_with(keys, p))
+        except RuntimeError as exc:
+            raise RuntimeError(f"key rotation aborted: {exc}") from exc
+        if count:
+            staged[path] = fresh
+    return staged
+
+
 def _unlisted_sealed_files(root: str, listed: set[str]) -> tuple[list[str], list[str]]:
     """Each file reached from *root* that holds sealed bytes and whose real path is not in *listed*, and each path that
     could not be read or listed. A link is followed, once, and named with its target: its target is sealed data too."""
     from .sealed_graph_rows import sealed_entry
+    from .sealed_values import holds_value
 
     found: list[str] = []
     unreadable: list[str] = []
@@ -210,7 +237,7 @@ def _unlisted_sealed_files(root: str, listed: set[str]) -> tuple[list[str], list
             except OSError as exc:
                 unreadable.append(f"{os.path.relpath(path, root)} ({type(exc).__name__})")
                 continue
-            if has_magic(data) or any(sealed_entry(raw) is not None for raw in data.splitlines()):
+            if has_magic(data) or holds_value(data) or any(sealed_entry(raw) is not None for raw in data.splitlines()):
                 named = os.path.relpath(path, root)
                 found.append(named if real == os.path.abspath(path) else f"{named} (a link to {real})")
     return found, unreadable
@@ -244,6 +271,7 @@ def _write_staged(staged: dict[str, bytes]) -> dict[str, str]:
 def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) -> int:
     """Re-seal the workspace of *em* under *new_passphrase*; return the count of caller files re-sealed."""
     from .sealed_graph_rows import SEALED_LINE_FILES
+    from .sealed_values import value_files
 
     if new_passphrase != new_passphrase.strip():
         raise ValueError("key rotation refused: the new passphrase has blanks at its ends, which no store would use; nothing was written")
@@ -263,6 +291,9 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
         for path in line_files:
             if os.path.isdir(os.path.dirname(path)):
                 held.enter_context(FileLock(path))
+        values = value_files(em.workspace)
+        if set(callers) & set(values):
+            raise ValueError("key rotation refused: the journal of an apply is re-sealed value by value; leave it out of the file list")
         salt, keys, resumed, stale = _incoming(em, new_passphrase)
         clean = not resumed and not os.path.exists(os.path.join(keys_dir, "salt.previous"))
         if clean and (why := key_check.problem(em)) is not None:  # the old passphrase is the workspace's, unless resumed
@@ -273,7 +304,8 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
         callers_staged = len(staged)
         line_staged, lines = _stage_line_files(em, line_files, keys)
         staged.update(line_staged)
-        unlisted, unreadable = _unlisted_sealed_files(em.workspace, set(callers) | set(line_files))
+        staged.update(_stage_value_files(em, values, keys))
+        unlisted, unreadable = _unlisted_sealed_files(em.workspace, set(callers) | set(line_files) | set(values))
         if unreadable:
             raise RuntimeError(
                 "key rotation refused: these paths could not be checked for sealed data, which would be left under a key "

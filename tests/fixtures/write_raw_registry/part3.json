@@ -164,15 +164,10 @@
   "count": 1,
   "reason": "an empty snapshot folder whose id another folder on the schema holds"
  },
- "src/mind_mem/rollback_window.py::unsealed::open": {
+ "src/mind_mem/rollback_window.py::keyed::os.remove": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext, so the next window seals it after a crash"
- },
- "src/mind_mem/rollback_window.py::unsealed::os.remove": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext, so the next window seals it after a crash"
+  "reason": "a marker under .mind-mem-wal/unsealed that a stopped undo window of 5.0.4 or older left; its file is sealed again first"
  },
  "src/mind_mem/schema_version.py::_migrate_v1_to_v2::open": {
   "class": "NON_CORPUS",

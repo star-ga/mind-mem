@@ -382,10 +382,10 @@ class PrimaryCreateMixin:
 
 
 class InnerCreateMixin:
-    """``create_block`` for the encrypted wrapper: unseal the target, delegate."""
+    """``create_block`` for the encrypted wrapper: hold the key for the target, delegate."""
 
     def create_block(self, block: dict[str, Any]) -> str:
-        with _claim(block) as block_id, self._decrypted_target(block_id):  # type: ignore[attr-defined]
+        with _claim(block) as block_id, self._keyed_target(block_id):  # type: ignore[attr-defined]
             return create_block(self._inner, block)  # type: ignore[attr-defined]
 
 

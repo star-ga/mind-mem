@@ -19,8 +19,9 @@ that is not the workspace's key now; nothing is written.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from . import key_check
@@ -28,7 +29,9 @@ from .sealed_root import key_root
 
 __all__ = [
     "append_text",
+    "birth_key",
     "blocks_reader",
+    "key_held",
     "key_root",
     "open_sealed",
     "rewrite_text",
@@ -43,6 +46,29 @@ __all__ = [
     "write_lock",
     "write_text",
 ]
+
+
+#: The key that an open :func:`key_held` gives, the real paths that it is for, and the one of them that is made sealed.
+_HELD: contextvars.ContextVar[tuple[Any, frozenset[str], str | None] | None] = contextvars.ContextVar("mind_mem_held_key", default=None)
+
+
+@contextlib.contextmanager
+def key_held(key: Any, paths: Iterable[str], *, birth: str | None = None) -> Iterator[None]:
+    """In this block a sealed file of *paths* is read and written with *key*: no second store starts, and the file stays
+    sealed on disk the whole time. The missing or empty file *birth* is made sealed by the first write to it.
+    """
+    real = None if birth is None else os.path.realpath(birth)
+    token = _HELD.set((key, frozenset(os.path.realpath(path) for path in paths), real))
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+
+
+def birth_key(path: str) -> Any:
+    """The key for the file *path* that a write makes now, when the open :func:`key_held` says that it is made sealed."""
+    held = _HELD.get()
+    return held[0] if held is not None and held[2] == os.path.realpath(path) else None
 
 
 @contextlib.contextmanager
@@ -101,6 +127,9 @@ def _store_key(path: str) -> Any:
     from .storage.corpus_files import start_reader
     from .storage.refusal import StoreRefused
 
+    held = _HELD.get()
+    if held is not None and os.path.realpath(path) in held[1]:
+        return held[0]
     root = key_root(path) or os.path.dirname(os.path.abspath(path))
     key = getattr(getattr(start_reader(root), "__self__", None), "_em", None)  # inside starts_once: the key that is there
     if key is None:

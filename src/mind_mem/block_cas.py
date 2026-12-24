@@ -221,7 +221,7 @@ def check_file_expect(store: Any, path: str, block_id: str) -> None:
     from .block_lookup import get_by_id_in_file
 
     # Neither read parses a file whose text does not name the id (a full parse of every file made each create O(corpus)).
-    stored = get_by_id_in_file(path, block_id) if os.path.isfile(path) else None
+    stored = get_by_id_in_file(path, block_id, getattr(store, "find_sealed", None)) if os.path.isfile(path) else None
     if stored is None:  # a record the store holds in another of its files
         stored = store.get_by_id(block_id)
     _check(block_id, expect, stored)

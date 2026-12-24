@@ -52,8 +52,8 @@ def test_the_builder_connection_zeroes_a_removed_row(tmp_path: Path, monkeypatch
 def _short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     real = sealed_purge._connect
 
-    def connect(workspace: str) -> sqlite3.Connection | None:
-        conn = real(workspace)
+    def connect(workspace: str, *, side: bool = False) -> sqlite3.Connection | None:
+        conn = real(workspace, side=side)
         if conn is not None:
             conn.execute("PRAGMA busy_timeout = 300")  # the checkpoint waits this long for the reader, not 30 seconds
         return conn

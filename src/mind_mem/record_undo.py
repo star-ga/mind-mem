@@ -52,6 +52,7 @@ from .record_gaps import digest as gap_digest
 from .record_gaps import gaps, is_gap
 from .record_gaps import name as gap_name
 from .record_gaps import splice as splice_gap
+from .sealed_values import open_value
 from .undo_journal import Journal, Record
 
 _log = get_logger("record_undo")
@@ -157,19 +158,19 @@ def resolved(ws: str, journal: Journal) -> tuple[Journal, dict[str, str], list[s
 
 
 @contextmanager
-def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
+def window(ws: str, journal: Journal, target: Any, em: Any = None) -> Iterator[None]:
     """Hold every lock the undo of *journal* (resolved) writes under; raise :class:`UndoWindowBusy` when one is not free in time.
 
-    On an encrypted workspace each sealed file is unsealed after its lock is held, and sealed again at exit.
+    On an encrypted workspace a sealed file is read and written with its key *em* (the store's own when none is given).
     """
     from . import key_check
     from .apply_restore_record import held_paths
     from .mind_filelock import LockTimeout
-    from .rollback_window import _encryption_of, _write_gate, unsealed
+    from .rollback_window import _encryption_of, _write_gate, keyed
     from .sealed_text import write_lock
 
     paths = sorted({where for where, _bid in journal.records if where} | set(journal.created_files))
-    em = _encryption_of(ws)
+    em = em or _encryption_of(ws)
     with ExitStack() as held:
         try:
             for path in paths:
@@ -181,9 +182,9 @@ def window(ws: str, journal: Journal, target: Any) -> Iterator[None]:
             held.close()
             raise UndoWindowBusy(f"the undo could not take its locks ({public_cause(exc)}); nothing was written") from exc
         if em is not None and key_check.holds(em):
-            key_check.refuse(em)  # before a file is unsealed
+            key_check.refuse(em)  # before a sealed file is read
         held.enter_context(held_paths(paths))
-        held.enter_context(unsealed(ws, paths, em))
+        held.enter_context(keyed(ws, paths, em))
         yield
 
 
@@ -326,13 +327,17 @@ def undo_records(
     Raises :class:`UndoWindowBusy` when a lock is not free in time, or (Postgres) when a row moved
     after the plan; nothing was written then.
     """
+    from .rollback_window import _encryption_of
+
     journal, kept, outside_files = resolved(ws, journal)
+    em = _encryption_of(ws)
+    journal = replace(journal, records={k: replace(r, before=open_value(r.before, em, ws)) for k, r in journal.records.items()})
     root = os.path.realpath(ws)
 
     def named(key: tuple[str, str]) -> str:
         return gap_name(os.path.relpath(key[0], root).replace(os.sep, "/"), key[1]) if is_gap(key[1]) else key[1]  # one name on every OS
 
-    with window(ws, journal, target):
+    with window(ws, journal, target, em):
         decisions = plan(ws, journal, target)
         fire("undo_plan")
         restore = [journal.records[k] for k, d in sorted(decisions.items()) if d == "restore"]

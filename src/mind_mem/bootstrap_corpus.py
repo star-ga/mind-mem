@@ -217,7 +217,7 @@ def _phase_logs(
         signals = scan_log(log_path, read)
         detected += len(signals)
         if signals and not dry_run:
-            written += append_signals(workspace, signals, date_str)
+            written += append_signals(workspace, signals, date_str, sources=[log_path])
         entity_text.append(text_by(read, log_path))  # a read error reaches the caller
 
     print(f"  Logs done: {detected} signals detected, {written} written", file=out)
@@ -275,19 +275,17 @@ def _phase_entities(
     entities = extract_entities("\n".join(entity_text))
     new_entities = filter_new_entities(entities, existing_entities)
 
-    seen: set[tuple[str, str]] = set()
-    unique_entities = []
+    seen: dict[tuple[str, str], dict] = {}
     for ent in new_entities:
-        key = (ent["entity_type"], ent["slug"])
-        if key not in seen:
-            seen.add(key)
-            unique_entities.append(ent)
+        seen.setdefault((ent["entity_type"], ent["slug"]), ent)
+    unique_entities = list(seen.values())
 
     print(f"  Entities found: {len(entities)} total, {len(unique_entities)} new", file=out)
 
     written = 0
     if unique_entities and not dry_run:
-        written = append_signals(workspace, entities_to_signals(unique_entities, "bootstrap_corpus"), today)
+        logs = [path for path, _date in find_all_logs(workspace, days=_ALL_TIME_DAYS)]  # the text of phase 2
+        written = append_signals(workspace, entities_to_signals(unique_entities, "bootstrap_corpus"), today, sources=logs)
         print(f"  Entity signals written: {written}", file=out)
     elif unique_entities and dry_run:
         for ent in unique_entities[:20]:

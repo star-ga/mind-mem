@@ -594,10 +594,10 @@ def test_the_encrypted_wrapper_refuses_before_it_unseals(tmp_path: Path, monkeyp
     the inner store would unseal first and refuse second, putting the
     plaintext on disk for the length of the call — a window that a
     second process, a backup, or a crash can see. The check therefore
-    runs in the wrapper, before ``_decrypted_target``.
+    runs in the wrapper, before ``_keyed_target``.
 
     The *unseal itself* is what this test observes, not the file
-    afterwards: ``_decrypted_target`` re-seals on the way out even when
+    afterwards: ``_keyed_target`` re-seals on the way out even when
     the body raises, so a post-hoc file check would pass whether or not
     the plaintext was ever written. Positive control: the same spy shows
     the unseal happening for the admitted delete two lines later.
@@ -608,7 +608,7 @@ def test_the_encrypted_wrapper_refuses_before_it_unseals(tmp_path: Path, monkeyp
     store = case.store
 
     unseals: list[str] = []
-    real_target = store._decrypted_target
+    real_target = store._keyed_target
 
     @contextlib.contextmanager
     def spying_target(block_id: str) -> Iterator[None]:
@@ -616,7 +616,7 @@ def test_the_encrypted_wrapper_refuses_before_it_unseals(tmp_path: Path, monkeyp
         with real_target(block_id):
             yield
 
-    monkeypatch.setattr(store, "_decrypted_target", spying_target)
+    monkeypatch.setattr(store, "_keyed_target", spying_target)
 
     try:
         with pytest.raises(UngatedDeleteError):
