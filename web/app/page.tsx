@@ -2,10 +2,11 @@
 
 import { useCallback, useState } from "react";
 
+import ConsoleSignIn from "@/components/ConsoleSignIn";
 import FactList from "@/components/FactList";
 import GraphView from "@/components/GraphView";
 import TimelineView from "@/components/TimelineView";
-import { recallBundle } from "@/lib/api";
+import { SignInRequired, recallBundle } from "@/lib/api";
 import type { EvidenceBundle, MindMemBlock } from "@/lib/api";
 
 export default function HomePage() {
@@ -13,6 +14,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [bundle, setBundle] = useState<EvidenceBundle | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [signInNeeded, setSignInNeeded] = useState(false);
   const [selected, setSelected] = useState<MindMemBlock | null>(null);
 
   const runQuery = useCallback(async () => {
@@ -24,6 +26,7 @@ export default function HomePage() {
       const b = await recallBundle(query, { limit: 18 });
       setBundle(b);
     } catch (err) {
+      setSignInNeeded(err instanceof SignInRequired);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
@@ -77,6 +80,15 @@ export default function HomePage() {
           {loading ? "Querying…" : "Recall"}
         </button>
       </form>
+
+      {signInNeeded && (
+        <ConsoleSignIn
+          onSignedIn={() => {
+            setSignInNeeded(false);
+            void runQuery();
+          }}
+        />
+      )}
 
       {error && (
         <div
