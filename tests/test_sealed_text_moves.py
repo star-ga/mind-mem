@@ -60,7 +60,8 @@ def test_a_sealed_crlf_file_rewrites_like_its_plain_twin(tmp_path: Path, monkeyp
             _seal(str(ws), str(path))
         first.append(text_of(str(path)))  # what the id scan and the backlog count read
         write_proposal_status(str(path), "P-20261223-001", "rejected", [("Reason", "a reason here")])
-        texts.append(_opened(str(ws), str(path)) if side == "sealed" else path.read_bytes().decode())
+        landed = _opened(str(ws), str(path)) if side == "sealed" else path.read_bytes().decode().replace(os.linesep, "\n")
+        texts.append(landed)  # the plain file has the line ends of the system
         assert text_of(str(path)).count("ProposalId: P-20261223-001\n") == 1
     assert first[0] == first[1] and "\r" not in first[1]
     assert texts[0] == texts[1] and "Status: rejected" in texts[1]

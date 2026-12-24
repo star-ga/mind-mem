@@ -151,10 +151,15 @@ def test_a_failed_start_refuses_a_plain_archive_before_the_first_write(ws: Path,
     assert tree(ws) == before
 
 
+def _damaged(data: bytes) -> bytes:
+    """*data* with another last byte. A fixed byte is the same one in 1 of 256 runs."""
+    return data[:-1] + bytes([data[-1] ^ 1])
+
+
 def test_a_damaged_file_of_the_workspace_goes_aside_and_is_named(ws: Path) -> None:
     """The restore is the repair of a damaged file, so that file never stops it and is never written over without a copy."""
     archive = backup(ws)
-    broken = (ws / SEALED[0]).read_bytes()[:-1] + b"?"
+    broken = _damaged((ws / SEALED[0]).read_bytes())
     (ws / SEALED[0]).write_bytes(broken)
     got = restore_workspace(str(ws), archive, force=True)
     assert got["closed_here"] == [SEALED[0]] and read(ws, SEALED[0]) == text(SEALED[0], "first")
@@ -164,7 +169,7 @@ def test_a_damaged_file_of_the_workspace_goes_aside_and_is_named(ws: Path) -> No
 @pytest.mark.parametrize("force", [False, True])
 def test_a_damaged_file_beside_a_lost_key_folder_is_named_and_kept(ws: Path, force: bool) -> None:
     archive = backup(ws)
-    broken = (ws / SEALED[0]).read_bytes()[:-1] + b"?"
+    broken = _damaged((ws / SEALED[0]).read_bytes())
     (ws / SEALED[0]).write_bytes(broken)
     shutil.rmtree(ws / KEYS)
     got = restore_workspace(str(ws), archive, force=force)
