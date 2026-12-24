@@ -4,6 +4,37 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- `mm http-serve` opens its admin routes (`/clear`, `DELETE /memories/<id>`, `/consolidate`, the
+  federation writes) only to `MIND_MEM_ADMIN_TOKEN`, as the MCP and REST servers do. **Action for a
+  deployment with one token:** set `MIND_MEM_ADMIN_TOKEN`, or write
+  `MIND_MEM_HTTP_SINGLE_TIER=1` to give that one token full access
+  (`tests/test_http_admin_routes_need_admin.py`).
+- `mm ingest-serve` asks for the credential of `mm http-serve` when one is configured, and does not
+  start on a routable address without one. **Action:** producers send `X-MindMem-Token` or a bearer.
+  An event that is answered `503` leaves no record, and the log has a size limit
+  (`tests/test_ingest_door_rules.py`).
+- An API key that was created or rotated over REST is one party with its issuer, and with the other
+  keys of that issuer, in the two-party approval. **Action:** issue the keys of approvers with
+  `python3 -m mind_mem.api.issue_key`; a key from before this version counts as issued by the admin
+  token ([details](docs/governance.md#separation-of-duties), `tests/test_key_issuer_approval.py`).
+- An OIDC principal is the `sub` claim only. The names of the static tokens are reserved: no API key
+  and no OIDC subject carries one. A revoked API key cannot be rotated.
+- The web console asks for `MIND_MEM_CONSOLE_TOKEN` on every bind: the page signs in once and keeps a
+  session cookie, a script sends the token as a bearer. `npm run dev` and `npm start` bind
+  `127.0.0.1` and make a token for the run when none is set ([details](web/README.md)).
+- The compose deployment reaches the model service by `OLLAMA_HOST` over its own network and
+  publishes no port for it.
+
+### Added
+
+- A loopback server without a token (`mind-mem-mcp`, `mm serve`, `mm http-serve`, `mm view`,
+  `mm ingest-serve`) serves only requests addressed to its own loopback name and port
+  (`tests/test_door_host_rule.py`).
+- Each stdlib HTTP server waits at most 30 seconds for the next bytes of a client and holds at most
+  128 connections. The REST server takes a body of at most 1 MiB (`tests/test_door_limits.py`).
+
 ### Fixed
 
 - `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
