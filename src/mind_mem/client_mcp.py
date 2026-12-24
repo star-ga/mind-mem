@@ -77,10 +77,10 @@ def refused_result(agent: str, path: str, snippet: Any, reason: str) -> dict:
     return {"agent": agent, "path": path, "written": False, "content": text, "merged": False, "skipped": True, "reason": reason}
 
 
-def write_result(agent: str, path: str, serialised: str, merged: bool) -> dict:
+def write_result(agent: str, path: str, serialised: str, merged: bool, step: str = "") -> dict:
     """Back up an existing file, write atomically, and describe the write."""
     text = serialised if serialised.endswith("\n") else serialised + "\n"
-    backup = write_config(path, text)
+    backup = write_config(path, text, step)
     result = {"agent": agent, "path": path, "written": True, "content": serialised, "merged": merged, "skipped": False}
     if backup is not None:
         result["backup"] = backup
@@ -237,7 +237,7 @@ def _uninstall_one(spec: AgentSpec, path: str, *, dry_run: bool) -> dict:
     if is_skeleton(fmt, serialised):
         os.unlink(os.path.realpath(path))
         return {**base, "removed": True, "deleted": True, "content": ""}
-    return {**write_result(agent, path, serialised, merged=True), "removed": True}
+    return {**write_result(agent, path, serialised, merged=True, step="uninstall"), "removed": True}
 
 
 def uninstall_mcp_config(agent: str, workspace: str, *, dry_run: bool = False) -> dict:

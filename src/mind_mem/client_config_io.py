@@ -73,9 +73,9 @@ def read_json_object(path: str) -> dict[str, Any] | None:
     return loaded
 
 
-def backup_file(path: str) -> str:
-    """Copy *path* to a unique timestamped sibling and return its path."""
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+def backup_file(path: str, step: str = "") -> str:
+    """Copy *path* to a unique timestamped sibling and return its path. *step* ("uninstall") goes into its name."""
+    stamp = (f"{step}-" if step else "") + time.strftime("%Y%m%d-%H%M%S")
     dest = f"{path}{BACKUP_INFIX}{stamp}"
     n = 1
     while os.path.exists(dest):
@@ -103,14 +103,14 @@ def atomic_write_text(path: str, text: str) -> None:
         raise
 
 
-def write_config(path: str, text: str) -> str | None:
+def write_config(path: str, text: str, step: str = "") -> str | None:
     """Back up *path* if it exists, then write *text* atomically.
 
     Writes through a symlink to its target. Returns the backup path, or
     ``None`` when the file did not exist before.
     """
     target = os.path.realpath(path)
-    backup = backup_file(target) if os.path.isfile(target) else None
+    backup = backup_file(target, step) if os.path.isfile(target) else None
     atomic_write_text(target, text)
     return backup
 

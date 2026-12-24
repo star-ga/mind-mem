@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2287 | **Est. tokens:** ~6,128,189
-**Generated:** 2026-12-24 09:08 UTC
+**Files:** 2287 | **Est. tokens:** ~6,128,232
+**Generated:** 2026-12-24 12:43 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,363 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 340 | ~1,280,788 |
+| `src/mind_mem/` | 340 | ~1,280,831 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -886,9 +886,9 @@
 - `chat_generators.py` (~2047 tok, huge) — Pluggable answer generators for the conversational chat layer.
 - `chat_memory.py` (~10943 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
-- `client_config_io.py` (~1115 tok, large) — # Copyright 2026 STARGA, Inc.
-- `client_hooks.py` (~2031 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `client_mcp.py` (~3051 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_config_io.py` (~1143 tok, large) — # Copyright 2026 STARGA, Inc.
+- `client_hooks.py` (~2036 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_mcp.py` (~3061 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_paths.py` (~291 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `client_registry_data.py` (~6091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_registry.py` (~347 tok, medium) — # Copyright 2026 STARGA, Inc.

@@ -170,4 +170,4 @@ def uninstall_config(agent: str, workspace: str, *, dry_run: bool = False) -> di
     if not text.strip():  # nothing but what the install wrote
         os.unlink(os.path.realpath(path))
         return {**base, "removed": True, "deleted": True, "content": ""}
-    return {**write_result(agent, path, text, merged=True), "removed": True}
+    return {**write_result(agent, path, text, merged=True, step="uninstall"), "removed": True}
