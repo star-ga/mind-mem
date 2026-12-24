@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
+from .archive_limits import ArchiveRefused, BoundedMember
+
 # ---------------------------------------------------------------------------
 # Format versioning
 # ---------------------------------------------------------------------------
@@ -305,14 +307,19 @@ def load_core(
         raise CoreLoadError(f"core file not found: {os.path.basename(path)}")
 
     try:
-        tf = tarfile.open(path, "r:gz")
-    except tarfile.TarError as exc:
+        tf = tarfile.open(path, "r:gz", tarinfo=BoundedMember)
+    except (tarfile.TarError, ArchiveRefused) as exc:
         raise CoreLoadError(f"cannot open core archive: {exc}") from exc
 
     try:
-        members = [m for m in tf.getmembers() if m.isfile()]
-        if len(members) > max_entries:
-            raise CoreLoadError(f"core archive has too many entries ({len(members)} > {max_entries})")
+        members = []
+        for info in tf:  # each size is checked before the bytes behind it are unpacked
+            if info.size > max_entry_bytes:
+                raise CoreLoadError(f"core entry {info.name!r} exceeds {max_entry_bytes} bytes ({info.size})")
+            if len(members) + 1 > max_entries:
+                raise CoreLoadError(f"core archive has too many entries (> {max_entries})")
+            members.append(info)
+        members = [m for m in members if m.isfile()]
         names = [m.name for m in members]
         for name in names:
             if name not in _KNOWN_ENTRIES:
@@ -322,14 +329,14 @@ def load_core(
 
         entries: dict[str, bytes] = {}
         for info in members:
-            if info.size > max_entry_bytes:
-                raise CoreLoadError(f"core entry {info.name!r} exceeds {max_entry_bytes} bytes ({info.size})")
             reader = tf.extractfile(info)
             if reader is None:
                 continue
             entries[info.name] = reader.read(max_entry_bytes + 1)
             if len(entries[info.name]) > max_entry_bytes:
                 raise CoreLoadError(f"core entry {info.name!r} exceeds {max_entry_bytes} bytes on read (possible size-header lie)")
+    except ArchiveRefused as exc:
+        raise CoreLoadError(f"cannot read core archive: {exc}") from exc
     finally:
         tf.close()
 

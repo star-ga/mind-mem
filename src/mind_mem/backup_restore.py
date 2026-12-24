@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import secrets
@@ -27,9 +28,11 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 
+from .archive_limits import BoundedMember, check_free_space, open_archive
 from .archive_members import ArchiveRefused, read_members
 from .backup_keys import KeyRecorder, names_of, not_held, what_it_holds
 from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive
+from .backup_private import config_for_archive, open_owner_only
 from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
 from .file_share import replace_file
@@ -79,7 +82,8 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
             default: a workspace holding none of ``BACKUP_DIRS`` /
             ``BACKUP_FILES`` is almost always a mistyped path, and an
             empty archive is only discovered at restore time.
-        say: Takes each line about the sealed files of the archive (see :func:`mind_mem.backup_keys.what_it_holds`).
+        say: Takes each line about the sealed files of the archive (see :func:`mind_mem.backup_keys.what_it_holds`) and
+            about the passwords that are not in it.
 
     Returns:
         Path to created backup file
@@ -89,7 +93,7 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
         ValueError: nothing matched and ``allow_empty`` is False, or a passphrase rotation ran meanwhile.
 
     The archive is written under a temporary name beside *output* and takes its place at the end, so a backup that fails
-    leaves an older archive of that name as it was.
+    leaves an older archive of that name as it was. Only its owner can read it. The passwords of the config are masked in it.
 
     A backup that holds a sealed file holds the key folder too, and a manifest that says so (see :mod:`mind_mem.backup_keys`).
     """
@@ -118,7 +122,8 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
         kept = _exclude_ledger_targets(info, ws)
         return kept and keys.saw(kept)
 
-    with _whole_file(output) as fresh, tarfile.open(fresh, "x:gz") as tar:
+    masked: list[str] = []
+    with _whole_file(output) as fresh, open(fresh, "xb", opener=open_owner_only) as out, tarfile.open(fileobj=out, mode="w:gz") as tar:
         own |= {os.path.realpath(fresh), os.path.realpath(output)}  # an output inside of the workspace is no part of itself
         for d in BACKUP_DIRS:
             path = os.path.join(ws, d)
@@ -129,7 +134,11 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
         for f in BACKUP_FILES:
             path = os.path.join(ws, f)
             if os.path.isfile(path):
-                tar.add(path, arcname=f)
+                body, names = config_for_archive(path)
+                info = tar.gettarinfo(path, arcname=f)
+                info.size = len(body)
+                tar.addfile(info, io.BytesIO(body))
+                masked += [f"{f}: {name}" for name in names]
                 archived.append(f)
 
         for rel in ledgers:
@@ -139,10 +148,10 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
             _log.error("backup_empty", workspace=ws, output=output)
             expected = ", ".join(list(BACKUP_DIRS) + BACKUP_FILES)
             raise ValueError(f"backup captured nothing from {ws} — no corpus directory or config file found (expected one of: {expected})")
-        if keys.sealed:
-            os.chmod(fresh, 0o600)  # it holds key material, as the 0700 key folder does
 
     lines = what_it_holds(output) if keys.sealed else []
+    if masked:
+        lines.append(f"The passwords of the config are not in the archive, set them again after a restore: {', '.join(masked)}")
     if missing := not_held(ws):
         lines.append(
             f"WARNING: {len(missing)} sealed file(s) of the workspace are outside of its folders and not in the backup: {names_of(missing)}"
@@ -205,7 +214,7 @@ def export_jsonl(workspace: str, output: str) -> int:
         "signals": "intelligence/SIGNALS.md",
     }
 
-    with open(output, "w", encoding="utf-8") as out:
+    with open(output, "w", encoding="utf-8", opener=open_owner_only) as out:
         for label, rel_path in corpus_files.items():
             path = os.path.join(ws, rel_path)
             if not os.path.isfile(path):
@@ -291,16 +300,18 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
 
     Raises:
         GovernanceBypassError: the gate refused; nothing was extracted.
-        ArchiveRefused: sealed files would not open after the restore, or two members are one file; nothing was written.
+        ArchiveRefused: sealed files would not open after the restore, two members are one file, or the archive expands to more
+            than its size allows or than the disk has free; nothing was written.
         KeysBusy: a writer, an apply or a rotation did not end in time; nothing was written.
         RestoreStopped: it stopped after the present files moved aside; the text names their folder.
     """
     ws, backup_path = os.path.abspath(workspace), os.path.abspath(backup_path)
     with open(backup_path, "rb") as handle:
-        digest = hashlib.sha256(handle.read()).hexdigest()
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
         handle.seek(0)
-        with tarfile.open(fileobj=handle, mode="r:gz") as tar:
+        with open_archive(handle) as tar:
             members = read_members(tar, ws)
+            check_free_space(ws, members.write, force)
             with restoring(ws, members):
                 plan = plan_restore(ws, tar, members, force)
                 try:
@@ -429,8 +440,10 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
 def _is_archive(path: str) -> bool:
     """True when *path* opens as a backup archive."""
     try:
-        with tarfile.open(path, "r:gz"):
+        with tarfile.open(path, "r:gz", tarinfo=BoundedMember):
             return True
+    except ArchiveRefused:  # the restore says why
+        return True
     except (OSError, EOFError, tarfile.TarError):
         return False
 

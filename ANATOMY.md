@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2273 | **Est. tokens:** ~6,114,974
-**Generated:** 2026-12-24 06:54 UTC
+**Files:** 2277 | **Est. tokens:** ~6,118,728
+**Generated:** 2026-12-24 06:55 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 336 | ~1,275,864 |
+| `src/mind_mem/` | 338 | ~1,277,343 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1181 | ~3,020,213 |
+| `tests/` | 1183 | ~3,022,488 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -821,6 +821,7 @@
 - `apply_undo.py` (~4427 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `apply_writes.py` (~1695 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `approval_identity.py` (~3944 tok, huge) — Separation of duties: the approver is not the proposer.
+- `archive_limits.py` (~869 tok, large) — # Copyright 2026 STARGA, Inc.
 - `archive_members.py` (~2266 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `aside.py` (~773 tok, large) — # Copyright 2026 STARGA, Inc.
 - `audit_chain.py` (~6668 tok, huge) — mind-mem field-level audit sidecar — tamper-evident append-only ledger.
@@ -830,6 +831,7 @@
 - `axis_recall.py` (~5249 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `backup_keys.py` (~2790 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `backup_members.py` (~964 tok, large) — # Copyright 2026 STARGA, Inc.
+- `backup_private.py` (~610 tok, large) — # Copyright 2026 STARGA, Inc.
 - `backup_restore.py` (~6039 tok, huge) — mind-mem Backup & Restore CLI. Zero external deps.
 - `baseline_snapshot.py` (~4223 tok, huge) — Baseline snapshot for intent drift detection.
 ### `src/mind_mem/bench/`
@@ -1512,6 +1514,7 @@
 - `test_apply_runs_after_an_erase.py` (~2228 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_approver_not_proposer.py` (~3090 tok, huge) — Separation of duties: the identity that proposed a change cannot approve it.
 - `test_approver_precedence.py` (~2058 tok, huge) — The approval identity rules: each argument-precedence rule and each comparison is pinned.
+- `test_archive_limits.py` (~1273 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_arch_mind_argument_guards.py` (~1530 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_arch_mind_fixture_provenance.py` (~3452 tok, huge) — Provenance of the arch-mind governance fixtures.
 - `test_arch_mind_rules_gate.py` (~4959 tok, huge) — Mechanical enforcement of ``.arch-mind/rules.mind``.
@@ -1527,6 +1530,7 @@
 - `test_b34_second_process.py` (~1018 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_backpressure_recovery.py` (~1081 tok, large) — Two defects the slice-3 verifier reproduced, pinned so they cannot return.
 - `test_backpressure_wiring.py` (~5799 tok, huge) — ``v4/backpressure`` wired into the producer loops that can drown the store.
+- `test_backup_is_private.py` (~1002 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_backup_keys.py` (~3448 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_backup_restore.py` (~3504 tok, huge) — Tests for backup_restore.py — zero external deps (stdlib unittest)."""
 - `test_bandit_gate.py` (~5280 tok, huge) — # Copyright 2026 STARGA, Inc.
