@@ -342,7 +342,15 @@ The `recall` section controls the search and retrieval engine. All keys are nest
 
 When `init_workspace.py` creates the config, it sets `recall.backend` to `"bm25"`. The MCP server and CLI resolve the backend at query time: CLI flag takes precedence over config, which takes precedence over the default.
 
-Every door runs the same searches for one value: Python `recall()`, `mm recall`, `mind-mem-recall`, and the MCP, REST and gRPC recall. `"hybrid"` runs BM25 and vector search, `"vector"` runs vector search only, and every other value, or none, runs BM25 only (the FTS5 index when it is built, else the in-memory scan), whatever `recall.vector_enabled` says. A request to MCP `recall` with `backend` set to `"bm25"` or `"hybrid"` still runs what it names.
+Every door runs the same searches for one setting: Python `recall()`, `mm recall`, `mind-mem-recall`, and the MCP, REST and gRPC recall. `recall.vector_enabled: true` switches the vector search on; an explicit `false` switches it off, but for `"vector"`, where nothing else would be left. BM25 is the FTS5 index when it is built, else the in-memory scan.
+
+| `recall.backend` | `vector_enabled: true` | `vector_enabled: false` | not set |
+| --- | --- | --- | --- |
+| `"bm25"`, `"scan"`, `"tfidf"`, `"sqlite"` or none | BM25 + vector | BM25 | BM25 |
+| `"hybrid"` | BM25 + vector | BM25, and the answer says the vector leg is off | BM25 + vector |
+| `"vector"` | vector | vector | vector |
+
+An unknown `recall.backend` is read as not set, and the answer names it. A missing vector index or model is marked as degraded in the answer, never an error. A request to MCP `recall` with `backend` set to `"bm25"` or `"hybrid"` still runs what it names.
 
 | Backend Value | Description | Dependencies |
 | --- | --- | --- |
@@ -376,7 +384,7 @@ These settings control the vector/embedding-based search component.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `recall.vector_enabled` | bool | `false` | Enable the vector search backend. When `false`, hybrid mode falls back to BM25-only. |
+| `recall.vector_enabled` | bool | not set | `true` switches the vector search on for every `recall.backend`; `false` turns the vector leg of `"hybrid"` off. See Backend Selection. |
 | `recall.vector_model` | string | `"all-MiniLM-L6-v2"` | Embedding model name for the hybrid backend. Used by `HybridBackend`. |
 | `recall.onnx_backend` | bool | `false` | Use ONNX runtime for local embedding inference instead of PyTorch. |
 | `recall.ollama_url` | string | `""` | Ollama endpoint for `embed_ollama` (v4.3.1). Accepts `host:port` or a full `http[s]://` URL. Precedence: this key > `OLLAMA_HOST` env var > `http://localhost:11434`. Lets a fleet node use a central Ollama server. |

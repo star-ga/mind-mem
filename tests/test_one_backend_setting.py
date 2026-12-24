@@ -21,18 +21,27 @@ from mind_mem import _recall_core, sqlite_index
 from mind_mem.recall_vector import VectorBackend
 
 #: The legs each value of the setting names.
-LEGS = {"hybrid": {"bm25", "vector"}, "vector": {"vector"}}
-VALUES = [None, "scan", "bm25", "tfidf", "sqlite", "vector", "hybrid"]
+VALUES = [None, "scan", "bm25", "tfidf", "sqlite", "vector", "hybrid", "hybird"]
+ENABLED = [True, False, None]  # ``recall.vector_enabled``: true, false, or not set
+BOTH, WORD = {"bm25", "vector"}, {"bm25"}
 
 
-def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None) -> str:
-    """A workspace with a full-text and a vector index, vector recall enabled, and ``recall.backend`` set to *value*."""
+def legs_of(value: str | None, enabled: bool | None) -> set[str]:
+    """The table: ``vector`` alone; both legs when vector recall is on, and for ``hybrid`` also when it is not set."""
+    if value == "vector":
+        return {"vector"}
+    return BOTH if enabled is True or (value == "hybrid" and enabled is None) else WORD
+
+
+def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None, enabled: bool | None = True) -> str:
+    """A workspace with a full-text and a vector index, ``recall.backend`` set to *value*, ``vector_enabled`` to *enabled*."""
     root = make(tmp_path, monkeypatch, "hybrid")
     path = Path(root, "mind-mem.json")
     config = json.loads(path.read_text(encoding="utf-8"))
-    config["recall"].pop("backend", None)
-    if value is not None:
-        config["recall"]["backend"] = value
+    for key, given in (("backend", value), ("vector_enabled", enabled)):
+        config["recall"].pop(key, None)
+        if given is not None:
+            config["recall"][key] = given
     path.write_text(json.dumps(config), encoding="utf-8")
     return root
 
@@ -103,19 +112,29 @@ def _grpc(root: str) -> None:
 DOORS = {"python": _python, "mm recall": _mm, "recall command": _command, "mcp": _mcp, "rest": _rest, "grpc": _grpc}
 
 
-@pytest.mark.parametrize("door", list(DOORS))
-@pytest.mark.parametrize("value", VALUES, ids=[str(v) for v in VALUES])
-def test_the_setting_gives_the_same_legs_at_every_door(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], value: str | None, door: str
-) -> None:
+def _open_doors(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("MIND_MEM_API_KEY_DB", "MIND_MEM_TOKEN", "MIND_MEM_ADMIN_TOKEN", "OIDC_ISSUER", "OIDC_AUDIENCE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST", "1")
-    root = _workspace(tmp_path, monkeypatch, value)
     monkeypatch.setattr(sys, "argv", list(sys.argv))
+
+
+@pytest.mark.parametrize("door", list(DOORS))
+@pytest.mark.parametrize("enabled", ENABLED, ids=[f"vector_enabled={e}" for e in ENABLED])
+@pytest.mark.parametrize("value", VALUES, ids=[str(v) for v in VALUES])
+def test_the_setting_gives_the_same_legs_at_every_door(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    value: str | None,
+    enabled: bool | None,
+    door: str,
+) -> None:
+    _open_doors(monkeypatch)
+    root = _workspace(tmp_path, monkeypatch, value, enabled)
     ran = _legs(monkeypatch, lambda: DOORS[door](root))
     capsys.readouterr()
-    assert ran == LEGS.get(str(value), {"bm25"}), f"recall.backend={value!r} at {door}: {sorted(ran)}"
+    assert ran == legs_of(value, enabled), f"recall.backend={value!r}, vector_enabled={enabled!r} at {door}: {sorted(ran)}"
 
 
 def test_the_hybrid_search_s_own_bm25_leg_runs_the_scan_and_not_the_hybrid_search_again(
@@ -160,12 +179,12 @@ def test_recall_with_the_hybrid_setting_applies_the_validity_gate_once(tmp_path:
     assert calls == [1]
 
 
-def test_the_serving_default_with_vector_recall_enabled_runs_bm25_once_and_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hybrid_with_vector_recall_off_runs_bm25_once_and_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The hybrid search runs with its vector leg off; no second BM25 search follows, and the answer names ``bm25``."""
     from mind_mem.mcp.infra.workspace import use_workspace
     from mind_mem.mcp.tools.recall import _recall_impl
 
-    root = _workspace(tmp_path, monkeypatch, None)
+    root = _workspace(tmp_path, monkeypatch, "hybrid", False)
     with use_workspace(root):
         answer = json.loads(_recall_impl(QUERY))
     assert answer["results"] and answer["backend"] == "bm25", answer.get("backend")

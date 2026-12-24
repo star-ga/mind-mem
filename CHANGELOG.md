@@ -191,14 +191,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
-- `recall.backend` gives the same searches at every door. With `"hybrid"`, Python `recall()`,
-  `mm recall` and `mind-mem-recall` ran the BM25 scan alone and said so only in a log line; they now
-  run BM25 and vector search with rank fusion, as the MCP, REST and gRPC recall do. Those three ran the
-  hybrid search with its vector leg for every value; they now run vector search only for `"vector"`,
-  and for every other value or none the hybrid search with its vector leg off, so BM25 only, as
-  `recall()` does; the answer then names its backend `"bm25"`. A workspace that set
-  `recall.vector_enabled` without `recall.backend` `"hybrid"` therefore gets BM25 results at the MCP,
-  REST and gRPC recall; set `recall.backend` to `"hybrid"` to keep both searches there.
+- `recall.backend` with `recall.vector_enabled` gives the same searches at every door: Python
+  `recall()`, `mm recall`, `mind-mem-recall`, and the MCP, REST and gRPC recall.
+  `vector_enabled: true` switches the vector search on for every value but `"vector"`, which runs
+  vector search alone; `"hybrid"` runs both searches also when `vector_enabled` is not set, and BM25
+  alone when it is false. A missing vector index or model is marked as degraded, never an error.
+  For the MCP, REST and gRPC recall, these rows change: `"hybrid"` with `vector_enabled` not set now
+  runs both searches, not BM25 alone, and `"vector"` now runs vector search alone, not both searches
+  (with `vector_enabled: true`) or BM25 alone (with it false or not set). For `recall()`, `mm recall`
+  and `mind-mem-recall`, every value with `vector_enabled: true`, and `"hybrid"` with it not set, now
+  runs both searches; before, they ran BM25 alone and said so only in a log line.
+  `"hybrid"` with `vector_enabled: false` says in the answer that the vector leg is off, and an unknown
+  `recall.backend` is read as not set, and the answer names it. A workspace that `mind-mem-init`
+  made writes `"bm25"`, so `vector_enabled: true` alone now brings the vector search at every door.
 
 ## [5.0.4] - 2026-12-23
 

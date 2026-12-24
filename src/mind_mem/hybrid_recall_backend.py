@@ -13,12 +13,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from contextvars import ContextVar
 from typing import Any
 
 from ._recall_core import RecallBackend
-
-_IN_LEG: ContextVar[bool] = ContextVar("mind_mem_hybrid_leg", default=False)
+from .recall_setting import _IN_LEG
 
 
 class HybridRecallBackend(RecallBackend):
@@ -52,10 +50,3 @@ def bm25_leg() -> Iterator[None]:
 def hybrid_recall_backend(recall_cfg: dict[str, Any]) -> HybridRecallBackend | None:
     """The backend for ``recall.backend = "hybrid"``, or None inside the hybrid search's own BM25 leg."""
     return None if _IN_LEG.get() else HybridRecallBackend(recall_cfg)
-
-
-def configured_legs(config: object) -> str:
-    """The legs that ``recall.backend`` names: ``hybrid`` (BM25 and vector), ``vector`` (vector only), else ``bm25``."""
-    recall_cfg = config.get("recall") if isinstance(config, dict) else None
-    value = recall_cfg.get("backend") if isinstance(recall_cfg, dict) else None
-    return value if value in ("hybrid", "vector") else "bm25"

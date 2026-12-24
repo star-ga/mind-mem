@@ -74,6 +74,7 @@ from .index_serving import scan_forced
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
 from .query_config_scope import query_traced as _traced  # one read of mind-mem.json for each recall
+from .recall_setting import resolve, says_the_setting, with_setting_marker
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
 from .recall_supersede import edges_from_blocks, order_by_supersession, reapply_supersession, resolve_heads
 from .retrieval_graph import (
@@ -792,15 +793,12 @@ def _withhold_inadmissible(
                 if queue:
                     replaced.append(queue.pop(0))
             items = replaced
-        # A workspace-wide id -> status map is unsafe for a source-bound
-        # remote row: another namespace may reuse the same id.  Refresh only
-        # ordinary indexed hits here; the remote rows already went through
-        # source-bound ``admit_read`` above.
+        # A workspace-wide id -> status map is unsafe for a source-bound remote row: another namespace may reuse the same id.  Refresh only
+        # ordinary indexed hits here; the remote rows already went through source-bound ``admit_read`` above.
         remote_item_ids = {id(item) for item in items if item.get("_remote_vector") is True}
         # Rows that carry a source identity have already been refreshed and
         # admitted against that exact source above.  Applying the historical
-        # workspace-wide id -> status map to them would let a duplicate ID in
-        # another source overwrite that source-bound decision.  Keep the
+        # workspace-wide id -> status map to them would let a duplicate ID in another source overwrite that source-bound decision.  Keep the
         # legacy map for genuinely unbound rows only.
         source_bound_ids = {id(item) for item in items if id(item) not in remote_item_ids and _indexed_source_ref(item) is not None}
         ordinary = [item for item in items if id(item) not in remote_item_ids and id(item) not in source_bound_ids]
@@ -1003,8 +1001,7 @@ def _prefilter_corpus(
 
 # ``None`` is a meaningful value here: the dispatch seam uses it to clear a
 # carrier's untrusted/self-declared marker for custom backends.  A sentinel
-# distinguishes that explicit clear from callers that merely want inherited
-# metadata while projecting a result list.
+# distinguishes that explicit clear from callers that merely want inherited metadata while projecting a result list.
 _EXECUTION_BACKEND_UNSET = object()
 
 
@@ -1279,8 +1276,7 @@ def _apply_post_filters(
     the filtered hits untouched.
     """
     carrier = hits
-    # Admissibility first: a block recall may not serve must never occupy
-    # a result slot, whatever the other filters decide.
+    # Admissibility first: a block recall may not serve must never occupy a result slot, whatever the other filters decide.
     hits = _withhold_inadmissible(hits, workspace, status_key="status", leg="funnel", allow=admission_allow)
     if since is not None or until is not None:
         hits = _apply_date_filter(hits, since, until)
@@ -1292,13 +1288,11 @@ def _apply_post_filters(
         hits = _apply_min_maturity_filter(hits, min_maturity)
     hits = _rank_replaced_below_live(hits)
     # A stage after the leg may have re-sorted by score (validity, fusion,
-    # a score-only sort). Restore supersession order from the chain each
-    # retired hit carries before the cut, so the cut can never keep a
+    # a score-only sort). Restore supersession order from the chain each retired hit carries before the cut, so the cut can never keep a
     # superseded block and drop its superseder.
     hits = reapply_supersession(hits)
     # Apply the full conjunction before making the single result-size decision.
-    # Slicing after each predicate can discard a later hit that satisfies all
-    # filters and makes the answer depend on predicate order.
+    # Slicing after each predicate can discard a later hit that satisfies all filters and makes the answer depend on predicate order.
     if len(hits) > limit:
         hits = hits[:limit]
     if as_of is not None and workspace is not None:
@@ -1315,6 +1309,7 @@ def _apply_post_filters(
 
 @_traced("recall")
 @_left_out.marked  # a corpus file it could not read: the answer says how many
+@says_the_setting(lambda ws: _get_config(ws))  # an unknown recall.backend, or the vector leg off by the setting: the answer says so
 def recall(
     workspace: str,
     query: str,
@@ -3037,6 +3032,7 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
         return None
     cfg = _get_config(workspace)
     recall_backend: str | None = None
+    recall_cfg: object = None
     if isinstance(cfg, dict):
         recall_cfg = cfg.get("recall", {})
         # Defensive: an old or hand-edited mind-mem.json can have
@@ -3053,8 +3049,11 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
             recall_backend = recall_cfg.get("backend", "scan")
             # The diagnostic of an unknown value waits for the block-store route: ``hybrid`` goes to
             # PostgreSQL's own hybrid search on a postgres store, else to the hybrid search below.
-            if recall_backend == "sqlite":
-                return "sqlite"
+            if recall_backend == "sqlite":  # its index, or the hybrid search when vector recall is on (not in its own leg)
+                from .hybrid_recall_backend import hybrid_recall_backend
+
+                both = resolve(recall_cfg)[0] == "hybrid"
+                return (hybrid_recall_backend({**recall_cfg, "vector_enabled": True}) if both else None) or "sqlite"
             if recall_backend == "vector":
                 try:
                     from .recall_vector import VectorBackend
@@ -3090,10 +3089,11 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
             )
         return PostgresRecallBackend(workspace, config=cfg)
 
-    if recall_backend == "hybrid" and isinstance(recall_cfg, dict):
+    if isinstance(recall_cfg, dict):
         from .hybrid_recall_backend import hybrid_recall_backend
 
-        return hybrid_recall_backend(recall_cfg)  # the legs of the other doors; None inside the hybrid search's own BM25 leg
+        if resolve(recall_cfg)[0] == "hybrid":  # the legs of every door; None inside the hybrid search's own BM25 leg
+            return hybrid_recall_backend({**recall_cfg, "vector_enabled": True})
     if isinstance(recall_backend, str) and recall_backend not in _KNOWN_RECALL_BACKENDS:
         _log.warning("unknown_recall_backend", backend=recall_backend, known=sorted(_KNOWN_RECALL_BACKENDS), fallback="bm25_scan")
 
@@ -3334,7 +3334,7 @@ def main():
                 elif cfg_backend is not None and isinstance(cfg_backend, RecallBackend):
                     # Vector or other custom backend
                     try:
-                        results = cfg_backend.search(workspace, args.query, args.limit, args.active_only)
+                        results = with_setting_marker(cfg_backend.search(workspace, args.query, args.limit, args.active_only), _snap_config)
                     except (OSError, ValueError, TypeError) as e:
                         print(f"recall: backend error ({e}), falling back to scan", file=sys.stderr)
                         backend = "scan"

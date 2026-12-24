@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/core_deps-zero-brightgreen?style=flat-square" alt="Zero Core Dependencies">
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="https://github.com/star-ga/mind-mem/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/star-ga/mind-mem/release.yml?style=flat-square&label=Release" alt="Release"></a>
-  <img src="https://img.shields.io/badge/test_functions-15%2C555-brightgreen?style=flat-square" alt="Test functions: 15,555">
+  <img src="https://img.shields.io/badge/test_functions-15%2C558-brightgreen?style=flat-square" alt="Test functions: 15,558">
   <img src="https://img.shields.io/badge/MCP_tools-107-blue?style=flat-square" alt="MCP Tools: 107">
   <img src="https://img.shields.io/badge/clients-69-blueviolet?style=flat-square" alt="AI Clients: 69">
   <img src="https://img.shields.io/badge/backends-markdown_%7C_postgres_%7C_encrypted-teal?style=flat-square" alt="Storage: Markdown + Postgres + Encrypted">
@@ -253,8 +253,8 @@ Scans Claude Code transcript files for user corrections, convention discoveries,
 ### MCP Server (107 tools, 8 resources)
 Full [Model Context Protocol](https://modelcontextprotocol.io/) server with 107 distinct tools and 8 read-only resources (6 static + 2 templated). Works with Claude Code, Claude Desktop, Cursor, Windsurf, and any MCP-compatible client. HTTP and stdio transports; HTTP requires bearer-token auth (fail-closed) — see [Token Auth (HTTP)](#token-auth-http). v3.8.11 added `mic_convert_tool` / `mic_inspect_tool` (MIC/MAP wire format); v3.9.0 added `compile_truth_walkthrough`, `recall_with_persona`, `pipeline_status`, and `reindex_dirty`; v3.11.0 added `validate_block`, `block_lineage`, and `add_block_edge` (deterministic quality gates + typed lineage edges).
 
-### Structural Validation + 15,555 Test Functions
-`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 15,555 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
+### Structural Validation + 15,558 Test Functions
+`validate.sh` checks schemas, cross-references, ID formats, status values, supersede chains, ConstraintSignatures, and more. The repository contains 15,558 test functions across the core and optional surfaces; collected case counts also depend on parametrization, optional dependencies and test selectors.
 
 ### Audit Trail
 Every applied proposal logged with timestamp, receipt, and DIFF. Full traceability from signal → proposal → decision.
@@ -1081,7 +1081,7 @@ your-workspace/
 | Hybrid retrieval | BM25F + vector + RRF | Semantic + BM25 + entity, additive<sup>h</sup> | Vector<sup>i</sup> | Graph + BM25 + vector, RRF / cross-encoder | FTS5 only | FTS5 + vector, score fusion | Vector, optional rerank; BM25 / sparse only with hosted VikingDB |
 | Governance (propose/review/apply) | Yes | No | No | No | No | No | No |
 | Contradiction detection | Yes | Platform only<sup>j</sup> | LLM prompt only | Yes<sup>k</sup> | Agent-judged | No | LLM, at merge |
-| Test functions | 15,555 test functions | - | - | - | - | - | - |
+| Test functions | 15,558 test functions | - | - | - | - | - | - |
 | LoCoMo benchmark (full 10-conv, Acc>=50)¹ | 73.8% | 66.9%² | 74.0% | - | - | - | -³ |
 | MCP tools | 107 distinct<sup>l</sup> | Hosted<sup>m</sup> | Client only | 13 | 23 | 27 | 24 |
 | Core dependencies | 0 | Many | Many | Many | 0<sup>n</sup> | Many | Many |
@@ -1287,18 +1287,16 @@ BM25F scoring (k1=1.2, b=0.75) with per-field weighting, bigram phrase matching,
 ### Hybrid Search (BM25 + Vector + RRF)
 
 ```json
-{
-  "recall": {
-    "backend": "hybrid",
-    "vector_enabled": true,
-    "rrf_k": 60,
-    "bm25_weight": 1.0,
-    "vector_weight": 1.0
-  }
-}
+{"recall": {"backend": "hybrid", "rrf_k": 60, "bm25_weight": 1.0, "vector_weight": 1.0}}
 ```
 
-Thread-parallel BM25 and vector retrieval fused via RRF: `score(doc) = bm25_w / (k + bm25_rank) + vec_w / (k + vec_rank)`. Deduplicates by block ID. Falls back to BM25-only when vector backend is unavailable.
+Thread-parallel BM25 and vector retrieval fused via RRF: `score(doc) = bm25_w / (k + bm25_rank) + vec_w / (k + vec_rank)`. Deduplicates by block ID. A missing vector index or model is marked as degraded in the answer. Every door runs the same searches for one setting; an unknown `recall.backend` is read as not set, and the answer names it:
+
+| `recall.backend` | `vector_enabled: true` | `vector_enabled: false` | not set |
+| --- | --- | --- | --- |
+| `"bm25"`, `"scan"`, `"tfidf"`, `"sqlite"` or none | BM25 + vector | BM25 | BM25 |
+| `"hybrid"` | BM25 + vector | BM25, and the answer says the vector leg is off | BM25 + vector |
+| `"vector"` | vector | vector | vector |
 
 ### Graph-Based (2-hop cross-reference boost)
 
@@ -1565,12 +1563,12 @@ All settings in `mind-mem.json` (created by `init_workspace.py`):
 | `auto_capture`                  | `true`               | Run capture engine on session end (`hooks/session-end.sh`)   |
 | `auto_recall`                   | `true`               | Show health/recall context on session start (`hooks/session-start.sh`) |
 | `governance_mode`               | `"detect_only"`      | Governance mode (`detect_only`, `propose`, `enforce`)        |
-| `recall.backend`                | `"bm25"`             | `"bm25"` (BM25), `"hybrid"` (BM25+Vector+RRF), or `"vector"` |
+| `recall.backend`                | `"bm25"`             | `"bm25"`, `"hybrid"` or `"vector"`; see Hybrid Search        |
 | `recall.rrf_k`                  | `60`                 | RRF fusion parameter k                                       |
 | `recall.bm25_weight`            | `1.0`                | BM25 weight in RRF fusion                                    |
 | `recall.vector_weight`          | `1.0`                | Vector weight in RRF fusion                                  |
 | `recall.vector_model`           | `"all-MiniLM-L6-v2"` | Embedding model for vector search                            |
-| `recall.vector_enabled`         | `false`              | Enable vector search backend                                 |
+| `recall.vector_enabled`         | not set              | `true` switches the vector search on; see Hybrid Search      |
 | `recall.onnx_backend`           | `false`              | Use ONNX for local embeddings (no server needed)             |
 | `proposal_budget.per_run`       | `3`                  | Max proposals generated per scan                             |
 | `proposal_budget.per_day`       | `6`                  | Max proposals per day                                        |

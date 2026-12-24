@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 from mind_mem import left_out
 from mind_mem.error_codes import ErrorCode
-from mind_mem.hybrid_recall_backend import configured_legs
+from mind_mem.hybrid_recall import _merge_leg_markers as _merge_markers
 from mind_mem.partial_answer import sentence as _marker_sentence
 from mind_mem.path_redact import public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
@@ -39,6 +39,7 @@ from mind_mem.recall import recall as recall_engine
 from mind_mem.recall_abstention import abstention_requested, assess, resolve_policy, validate_intended_use
 from mind_mem.recall_cache import corpus_stamp as _corpus_stamp
 from mind_mem.recall_cache import retrieval_config_fingerprint
+from mind_mem.recall_setting import resolve as resolve_legs
 from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
 from mind_mem.sqlite_index import _index_present as fts_index_present
@@ -171,8 +172,7 @@ def _anticipation_envelope(
     # Clamp to the SAME ceiling the store path applies. A second door that
     # serves results must enforce the same policy as the first, or the operator
     # limit is only advisory: without this an anticipation-served recall could
-    # return more hits than ``limits.max_recall_results`` allows, purely by
-    # being answered locally.
+    # return more hits than ``limits.max_recall_results`` allows, purely by being answered locally.
     limit = max(1, min(limit, _get_limits(ws)["max_recall_results"]))
     decision = get_cache().lookup(
         ws,
@@ -1134,7 +1134,7 @@ def _recall_impl_uncached(
         backend = "auto"
     # The default runs the legs that recall.backend names, as recall() does: the vector search alone for
     # "vector", else the hybrid search, with its vector leg off unless the setting is "hybrid".
-    legs = configured_legs(_load_config(ws)) if backend == "auto" else backend
+    legs, setting_marker = resolve_legs(_load_config(ws).get("recall")) if backend == "auto" else (backend, None)
     warnings: list[str] = []
     config_warnings: list[str] = []
     used_backend = "scan"
@@ -1153,9 +1153,9 @@ def _recall_impl_uncached(
             recall_cfg = config.get("recall", {})
             if not isinstance(recall_cfg, dict):
                 recall_cfg = {}
-            vector_off = legs == "bm25" and bool(recall_cfg.get("vector_enabled"))
-            if vector_off:
-                recall_cfg = {**recall_cfg, "vector_enabled": False}
+            vector_off = legs == "bm25"
+            if backend == "auto" and recall_cfg.get("vector_enabled") is not (not vector_off):  # the legs the setting names
+                recall_cfg = {**recall_cfg, "vector_enabled": not vector_off}
                 config = {**config, "recall": recall_cfg}
             schema_errors = validate_recall_config(recall_cfg)
             if schema_errors:
@@ -1178,7 +1178,7 @@ def _recall_impl_uncached(
             # unavailable / timed out / failed, ``search`` returns BM25-only
             # results tagged with ``.degraded`` so a caller can tell the
             # "hybrid" label did NOT mean a two-leg fusion this time.
-            hybrid_degraded = getattr(results, "degraded", None)
+            hybrid_degraded = _merge_markers(getattr(results, "degraded", None), setting_marker)
             # Per-feature attribution, when the operator opted in: which of the
             # conditional retrieval features actually fired on THIS request and
             # what each one added. ``None`` unless

@@ -248,15 +248,15 @@ class TestLibraryEntryAttestsTheDenseLeg:
         assert "vector" in record["legs_ran"], f"dense leg under-claimed: {record['legs_ran']}"
 
     def test_a_lexical_workspace_still_claims_only_bm25(self, tmp_path) -> None:
-        """The behaviour the old hard-coded default got right is preserved.
+        """A workspace with vector recall off claims the BM25 leg alone, with no vector leg marked DEGRADED.
 
-        A workspace with vector recall enabled for some other surface must not
-        get a vector leg marked DEGRADED on every scan-backed call.
+        ``vector_enabled: true`` switches the vector search on at every door, so a lexical workspace is one
+        that sets it false.
         """
         import mind_mem.recall as recall_mod
 
-        ws = _write_workspace(str(tmp_path / "ws"), {"vector_enabled": True})
-        assert recall_mod.resolve_vector_flags(ws, "auto") == (True, True), "fixture cannot exercise the defect"
+        ws = _write_workspace(str(tmp_path / "ws"), {"vector_enabled": False})
+        assert not isinstance(recall_mod._load_backend(ws), recall_mod.RecallBackend), "fixture cannot exercise the defect"
 
         record = attest_and_record(ws, "attestation backend provenance", [{"_id": "SRVB-002", "score": 1.0}], generation="__not_bound__")
         assert record is not None
