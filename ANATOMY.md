@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2282 | **Est. tokens:** ~6,124,744
-**Generated:** 2026-12-24 07:52 UTC
+**Files:** 2284 | **Est. tokens:** ~6,126,667
+**Generated:** 2026-12-24 08:09 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,363 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 340 | ~1,280,647 |
+| `src/mind_mem/` | 340 | ~1,280,730 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1186 | ~3,026,499 |
+| `tests/` | 1187 | ~3,027,390 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -112,7 +112,7 @@
 | `tests/red_team/` | 3 | ~806 |
 | `tests/red_team/transcripts/` | 1 | ~0 |
 | `tests/write_class/` | 8 | ~11,282 |
-| `train/` | 37 | ~89,310 |
+| `train/` | 38 | ~90,259 |
 | `web/` | 6 | ~1,759 |
 | `web/app/` | 2 | ~1,204 |
 | `web/app/console/` | 1 | ~1,169 |
@@ -973,7 +973,7 @@
 - `guardrails.py` (~6282 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `guardrail_surface.py` (~1704 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `hash_chain_v2.py` (~11066 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `hook_installer.py` (~5699 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `hook_installer.py` (~5782 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/importers/`
 
 - `engine.py` (~9904 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1516,7 +1516,7 @@
 - `test_apply_runs_after_an_erase.py` (~2228 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_approver_not_proposer.py` (~3090 tok, huge) — Separation of duties: the identity that proposed a change cannot approve it.
 - `test_approver_precedence.py` (~2058 tok, huge) — The approval identity rules: each argument-precedence rule and each comparison is pinned.
-- `test_archive_limits.py` (~1273 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_archive_limits.py` (~1279 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_arch_mind_argument_guards.py` (~1530 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_arch_mind_fixture_provenance.py` (~3452 tok, huge) — Provenance of the arch-mind governance fixtures.
 - `test_arch_mind_rules_gate.py` (~4959 tok, huge) — Mechanical enforcement of ``.arch-mind/rules.mind``.
@@ -2162,6 +2162,7 @@
 - `test_pipeline_hash.py` (~3381 tok, huge) — Tests for v3.9 hash-of-code pipeline invalidation."""
 - `test_plan_on_a_bare_thread.py` (~627 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_plan_reads_on_two_threads.py` (~865 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_pod_host_key.py` (~885 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_postgres_active_admission.py` (~6732 tok, huge) — R2-06 — on Postgres, ``blocks.active`` must mean what admission means.
 - `test_postgres_block_store.py` (~8651 tok, huge) — v3.2.0 §1.4 PR-5 — PostgresBlockStore integration tests.
 - `test_postgres_partial_import.py` (~992 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2637,6 +2638,7 @@
 - `Modelfile.v4.0.0` (~576 tok, large) — Model serving configuration.
 - `Modelfile.v4.1.0` (~395 tok, medium) — Model serving configuration.
 - `Modelfile.v4.1.1` (~440 tok, medium) — Model serving configuration.
+- `pod_host_key.py` (~949 tok, large) — Pin the SSH host keys of a training pod before the first login.
 - `post_train_chain.sh` (~1325 tok, large) — Post-training chain: wait for deploy → verify scp + SHA256 + pod-destroy markers → run eval.
 - `post_train_pipeline.sh` (~611 tok, large) — Post-training pipeline for mind-mem-4b v3.9.2 (augmented-corpus retrain).
 - `qlora_local_3080.py` (~1176 tok, large) — Local QLoRA fallback on RTX 3080 (10GB VRAM).

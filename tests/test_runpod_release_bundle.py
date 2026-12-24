@@ -129,7 +129,7 @@ def test_release_bundle_preserves_train_src_and_eval_dependencies(monkeypatch):
     assert "/workspace/eval_harness.py" not in staged
 
 
-def test_all_remote_eval_and_release_commands_share_explicit_paths(monkeypatch):
+def test_all_remote_eval_and_release_commands_share_explicit_paths(monkeypatch, capsys):
     commands: list[str] = []
     monkeypatch.setattr(deploy, "_ssh_cmd", lambda ip, port, command: commands.append(command) or "")
 
@@ -140,7 +140,8 @@ def test_all_remote_eval_and_release_commands_share_explicit_paths(monkeypatch):
         "eval_holdout.py",
     ]
     assert commands[2].endswith("python3 -u train/build_model_card.py")
-    assert "train/upload_to_hf.py" in commands[3]
+    assert len(commands) == 3  # the publication is no command of the pod
+    assert "python3 train/upload_to_hf.py" in capsys.readouterr().out
     for command in commands:
         assert f"MM_TRAIN_ROOT={deploy.REMOTE_TRAIN_ROOT}" in command
         assert f"MM_FULLFT_DIR={deploy.REMOTE_FULLFT_DIR}" in command
@@ -179,12 +180,12 @@ def test_skip_upload_still_runs_both_evals_and_builds_card(monkeypatch, capsys):
     assert "NOT pushing to HF" in capsys.readouterr().out
 
 
-def test_training_command_uses_same_paths_without_token_value(monkeypatch):
+def test_training_command_uses_same_paths_and_no_token(monkeypatch):
     monkeypatch.setenv("MM_BASE_MODEL", "Qwen/Qwen3.5-4B")
     command = deploy._training_launch_command()
 
     assert "train/runpod_full_ft.py" in command
-    assert 'export HF_TOKEN="$(cat' in command
+    assert "TOKEN" not in command
     assert "exec python3 -u train/runpod_full_ft.py" in command
     assert "nohup bash -lc" in command
     assert " env " not in command
@@ -199,15 +200,8 @@ def test_training_command_uses_same_paths_without_token_value(monkeypatch):
         assert f"{name}={value}" in command
 
 
-def test_training_shell_exports_token_without_env_argv_secret(monkeypatch, tmp_path):
-    """Execute the generated inner shell with a fake Python worker.
-
-    The worker records its argv and environment. The fixture token must arrive
-    only through the environment; an ``env TOKEN=...`` wrapper would expose it
-    in the worker launcher argv on the way to Python.
-    """
-    token_file = tmp_path / "hf-token"
-    token_file.write_text(SECRET, encoding="utf-8")
+def test_training_shell_runs_the_worker_without_a_token(monkeypatch, tmp_path):
+    """Execute the generated inner shell with a fake Python worker, which records its argv and environment."""
     capture = tmp_path / "capture.txt"
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
@@ -220,34 +214,28 @@ def test_training_shell_exports_token_without_env_argv_secret(monkeypatch, tmp_p
     # The generated command is for a POSIX shell on the Linux pod even when
     # this test itself runs on Windows.  Use slash-form paths at that boundary.
     monkeypatch.setattr(deploy, "REMOTE_SOURCE_ROOT", _bash_path(tmp_path / "source"))
-    monkeypatch.setattr(deploy, "REMOTE_TOKEN_FILE", _bash_path(token_file))
     monkeypatch.setattr(deploy, "REMOTE_TRAIN_ROOT", _bash_path(tmp_path / "output"))
     monkeypatch.setattr(deploy, "REMOTE_FULLFT_DIR", _bash_path(tmp_path / "output" / "full-ft"))
     monkeypatch.setattr(deploy, "REMOTE_HOLDOUT_REPORT", _bash_path(tmp_path / "output" / "holdout.json"))
     monkeypatch.setattr(deploy, "REMOTE_CORPUS", _bash_path(tmp_path / "output" / "corpus.jsonl"))
     monkeypatch.setenv("MM_CAPTURE", _bash_path(capture))
-    bash = _bash_executable()
-    run_env = os.environ.copy()
+    monkeypatch.delenv("HF_TOKEN", raising=False)
     fake_bin_posix = _bash_path(fake_bin)
     wrapped_command = f"PATH={shlex.quote(fake_bin_posix)}:$PATH; export PATH; " + deploy._training_command_body()
 
     completed = subprocess.run(
-        [bash, "-c", wrapped_command],
+        [_bash_executable(), "-c", wrapped_command],
         check=True,
         capture_output=True,
         text=True,
-        env=run_env,
+        env=os.environ.copy(),
         encoding="utf-8",
         timeout=30,
     )
 
     assert completed.stdout == ""
     assert completed.stderr == ""
-    recorded = capture.read_text(encoding="utf-8")
-    assert "argv=-u train/runpod_full_ft.py" in recorded
-    assert f"HF_TOKEN={SECRET}" in recorded
-    assert SECRET not in recorded.splitlines()[0]
-    assert SECRET not in deploy._training_launch_command()
+    assert capture.read_text(encoding="utf-8").splitlines() == ["argv=-u train/runpod_full_ft.py", "HF_TOKEN="]
 
 
 def test_staging_smoke_bare_import_and_receipt_sources(monkeypatch, tmp_path):
@@ -311,25 +299,43 @@ def test_staging_smoke_bare_import_and_receipt_sources(monkeypatch, tmp_path):
     assert (remote_source / "train/build_corpus.py").is_file()
 
 
-def test_token_is_copied_as_a_file_and_never_embedded_in_command(monkeypatch, tmp_path, capsys):
-    token_file = tmp_path / "hf-token"
-    token_file.write_text(SECRET, encoding="utf-8")
-    scp_calls: list[tuple[str, str]] = []
-    ssh_commands: list[str] = []
-    monkeypatch.setattr(deploy, "HF_TOKEN_FILE", token_file)
-    monkeypatch.setattr(
-        deploy,
-        "_scp_to",
-        lambda ip, port, local, remote: scp_calls.append((local, remote)),
-    )
-    monkeypatch.setattr(deploy, "_ssh_cmd", lambda ip, port, command: ssh_commands.append(command) or "")
+def _whole_run(monkeypatch, tmp_path, *flags: str) -> tuple[list[str], list[str]]:
+    """Every remote command and every copied file of a whole run of the driver, with no machine behind it."""
+    from train.spend_guard import launch_config_sha256  # noqa: F401  (the driver binds it at import)
 
-    deploy._stage_hf_token("203.0.113.10", 2200)
+    commands: list[str] = []
+    copied: list[str] = []
 
-    assert scp_calls == [(str(token_file), deploy.REMOTE_TOKEN_FILE)]
-    assert ssh_commands == [f"chmod 600 {deploy.REMOTE_TOKEN_FILE}"]
-    assert SECRET not in " ".join(ssh_commands)
-    assert SECRET not in capsys.readouterr().out
+    def fake_ssh(ip, port, command):
+        commands.append(command)
+        return "training complete — full-FT weights saved\n---\n" if "tail -c" in command else ""
+
+    for name in ("corpus.jsonl", "id", "id.pub", "approval.yml"):
+        (tmp_path / name).write_text("{}\n", encoding="utf-8")
+    monkeypatch.setenv("MM_BASE_MODEL", "Qwen/Qwen3.5-4B")
+    monkeypatch.setenv("HF_TOKEN", SECRET)
+    monkeypatch.setattr(deploy, "CORPUS", tmp_path / "corpus.jsonl")
+    monkeypatch.setattr(deploy, "SSH_KEY", tmp_path / "id")
+    monkeypatch.setattr(deploy, "WEIGHTS_OUT", tmp_path / "weights" / "full-ft")
+    monkeypatch.setattr(deploy, "validate_approval", lambda *_a, **_k: type("Approval", (), {"tag": "t", "budget_usd": "1"}))
+    monkeypatch.setattr(deploy, "provision", lambda **_k: "pod")
+    monkeypatch.setattr(deploy, "wait_ssh", lambda _pod: ("203.0.113.10", 2200))
+    monkeypatch.setattr(deploy, "pin_host", lambda *_a, **_k: commands.append("PIN"), raising=False)
+    monkeypatch.setattr(deploy, "_ssh_cmd", fake_ssh)
+    monkeypatch.setattr(deploy, "_scp_to", lambda ip, port, local, remote: copied.append(local))
+    monkeypatch.setattr(deploy, "_scp_from", lambda *_a: None)
+    monkeypatch.setattr(deploy.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(sys, "argv", ["deploy", "--approval-file", str(tmp_path / "approval.yml"), "--budget-usd", "1", *flags])
+    deploy.main()
+    return commands, copied
+
+
+@pytest.mark.parametrize("flags", [(), ("--skip-upload",)])
+def test_a_whole_run_pins_the_host_first_and_sends_no_token(monkeypatch, tmp_path, capsys, flags):
+    commands, copied = _whole_run(monkeypatch, tmp_path, *flags)
+    assert commands[0] == "PIN" and len(commands) > 5
+    assert "TOKEN" not in " ".join(commands) and SECRET not in " ".join(commands) + capsys.readouterr().out
+    assert set(copied) == {str(tmp_path / "corpus.jsonl"), *(str(REPO / name) for name in deploy.RELEASE_FILES)}
 
 
 class _ResumePlan:
@@ -749,9 +755,11 @@ fi
 printf 'LAUNCH_SEEN\\n' >> {log_q}
 exit 0
 """
-    path = bin_dir / "ssh"
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
+    scan = f"#!/bin/bash\nprintf 'KEYSCAN\\n' >> {log_q}\necho '[203.0.113.10]:4022 ssh-ed25519 AAAA'\n"
+    for name, body in (("ssh", text), ("ssh-keyscan", scan)):
+        path = bin_dir / name
+        path.write_text(body, encoding="utf-8")
+        path.chmod(0o755)
 
 
 def _run_resume_ssh(tmp_path: Path, pip_rc: int, ls_rc: str = ""):
@@ -768,7 +776,7 @@ def _run_resume_ssh(tmp_path: Path, pip_rc: int, ls_rc: str = ""):
     _write_fake_ssh(bin_dir, log_path, pip_rc, ls_rc)
     path = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
     with _resume_server(plan) as base:
-        completed = _run_resume(tmp_path, base, plan, extra_env={"PATH": path})
+        completed = _run_resume(tmp_path, base, plan, extra_env={"PATH": path, "MM_POD_KNOWN_HOSTS": str(tmp_path / "known_hosts")})
     log = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
     assert "fixture-token" not in log
     assert "fixture-api-key" not in log
@@ -787,6 +795,8 @@ def test_resume_confirms_launch_when_pip_install_succeeds(tmp_path: Path):
     assert completed.returncode == 0 and "Resume launched" in completed.stdout
     assert _bodies(plan, "/action") == ['{"action":"start"}']
     assert "PIP_SSH_RC=0" in log and "LAUNCH_SEEN" in log
+    assert log.startswith("KEYSCAN\n") and "TOKEN" not in log
+    assert (tmp_path / "known_hosts").read_text(encoding="utf-8") == "[203.0.113.10]:4022 ssh-ed25519 AAAA\n"
 
 
 def test_resume_fresh_start_when_no_checkpoint_matches(tmp_path: Path):

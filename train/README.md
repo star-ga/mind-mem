@@ -120,6 +120,7 @@ from the safetensors release until those controls are implemented.
 - A suitable GPU and disk budget for the selected base and checkpoint.
 - A local `llama.cpp` checkout with `convert_hf_to_gguf.py` and its quantizer
   for GGUF conversion.
-- A Hugging Face token with write scope for upload. Training still requires
+- A Hugging Face token with write scope for upload, on your own machine only:
+  no script copies it to a rented one. Training still requires
   access to the selected base model; this README does not assert that a model
   identifier is available.
