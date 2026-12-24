@@ -53,5 +53,35 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the empty key folder that the same call made, when the start refused"
+ },
+ "src/mind_mem/recall_vector.py::save_local_index::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_vector.py::save_local_index::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/vector_sqlite_generation.py::_drop_old_meta_files::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/vector_sqlite_generation.py::_switch::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/vector_sqlite_generation.py::_write_meta::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/vector_sqlite_generation.py::_write_meta::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  }
 }

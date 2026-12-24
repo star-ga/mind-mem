@@ -538,15 +538,15 @@ def reindex(include_vectors: bool = False) -> str:
 
     if include_vectors:
         try:
-            from mind_mem.recall_vector import rebuild_index
+            from mind_mem.recall_vector import IndexBuildError, rebuild_index
 
             rebuild_index(ws)
             results["vectors"] = True
         except ImportError:
             results["vectors_error"] = "sentence-transformers not installed"
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, IndexBuildError) as exc:
             _log.warning("reindex_vectors_failed", error=str(exc))
-            results["vectors_error"] = "Vector index rebuild failed"
+            results["vectors_error"] = getattr(type(exc), "reply", "Vector index rebuild failed")  # fixed words, no exception text
 
     try:
         from mind_mem.category_distiller import CategoryDistiller

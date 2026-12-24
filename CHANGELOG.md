@@ -6,6 +6,23 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- A vector index rebuild keeps the old index until the new one is complete. With the `sqlite_vec`
+  provider a model change dropped the table before the new embeddings existed, and each rebuild
+  committed an empty table before the inserts: a provider that failed, or a stop, left no index and
+  the call returned as if nothing had happened. The new vectors are now built in a second table and
+  become live, with their metadata, in one transaction. A failed or partial build is an error: the
+  index build raises it, `recall_vector --index` exits 1, and `reindex` answers `vectors: false`
+  with the reason. The local JSON index is replaced in one step, and `mm migrate-store
+  --with-embeddings` writes every vector or none and exits 1. (`tests/test_vector_rebuild_*.py`)
+- A rebuild that covers fewer blocks than the live index, or whose vectors come from a fallback
+  model, is refused and the old index is kept. `recall_vector --index --force` builds it anyway and
+  the index metadata records that. A deleted or withheld block is not lost coverage.
+- A query is embedded with the model that made the index, or the vector leg is reported as degraded
+  (`index_model_mismatch`). Before, the vectors of two models were compared. The embedding cache is
+  keyed by the model that made each vector, so a changed `ollama_embed_model` embeds again.
+- `reindex` with vectors covers the same files as `recall_vector --index`, and with the
+  `sqlite_vec` provider it rebuilds the index that recall serves from.
+
 - `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
   workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
   passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,

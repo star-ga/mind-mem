@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import types
+import uuid
 from pathlib import Path
 from typing import Callable
 from unittest import mock
@@ -35,6 +36,7 @@ from mind_mem import (
     memory_index,
     recall_vector,
     served_ledger,
+    vector_sqlite_generation,
     write_ahead_log,
 )
 from mind_mem.agent_bridge import VaultBridge
@@ -120,16 +122,22 @@ def test_a_read_waits_for_the_replace_of_its_file(site, tmp_path, clock, monkeyp
 
 
 class _VectorTable:
-    """A connection to the vector table: it takes each write and answers a search with one row."""
+    """A connection to the vector tables: it takes each write, keeps the metadata rows and answers a search with one row."""
 
-    def execute(self, sql: str, *_args: object) -> _VectorTable:
+    def __init__(self, meta: dict) -> None:
+        self.meta = meta
+
+    def execute(self, sql: str, params: tuple = ()) -> _VectorTable:
         self.sql = sql
+        if "INTO vec_meta_info" in sql:
+            self.meta[params[0]] = params[1]
         return self
 
-    def fetchall(self) -> list[tuple[str, float]]:
-        return [("D-20261221-001", 0.0)] if "MATCH" in self.sql else []
+    def fetchall(self) -> list[tuple]:
+        if "MATCH" in self.sql:
+            return [("D-20261221-001", 0.0)]
+        return list(self.meta.items()) if "FROM vec_meta_info" in self.sql else []
 
-    fetchone = lambda self: None  # noqa: E731
     commit = close = lambda self: None  # noqa: E731
 
 
@@ -137,17 +145,19 @@ def test_the_vector_metadata_is_written_and_read_while_the_other_side_has_it_ope
     """The real index build and the real search; only the vector extension and the embedder are stood in for."""
     ws = _workspace(tmp_path)
     monkeypatch.setitem(sys.modules, "sqlite_vec", types.SimpleNamespace(serialize_float32=lambda _vector: b""))
+    monkeypatch.setattr(vector_sqlite_generation, "uuid4", lambda: uuid.UUID(int=1))  # the name of the metadata file
     backend = recall_vector.VectorBackend({"provider": "sqlite_vec"})
+    meta_rows: dict = {}
     stand_ins = {
-        "_connect_sqlite_vec": lambda *_a, **_k: _VectorTable(),
+        "_connect_sqlite_vec": lambda *_a, **_k: _VectorTable(meta_rows),
         "_ensure_cache_tables": lambda _conn: None,
-        "_check_dimension_match": lambda _conn: True,
         "_get_cached_embedding": lambda *_a: [1.0],
+        "_invalidate_cache_for_model": lambda *_a: 0,
         "_embed_for_provider": lambda texts: [[1.0] for _text in texts],
     }
     for name, stand_in in stand_ins.items():
         monkeypatch.setattr(backend, name, stand_in)
-    path = _put(os.path.join(ws, ".mind-mem-index", "vec_meta.json"), {})
+    path = _put(vector_sqlite_generation.meta_path(ws, uuid.UUID(int=1).hex), {})
     replaced = _refuse_replace(monkeypatch, path, 3)
     backend._index_sqlite_vec(ws, [{**RECORD, "excerpt": "the kept block", "status": "active"}], ["text"])
     assert len(replaced) == 3 and clock.sleeps == 3

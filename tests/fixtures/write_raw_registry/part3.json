@@ -84,16 +84,6 @@
   "count": 1,
   "reason": "the proposal sink: a staged proposal append and the one Status rewrite (read back, never journaled)"
  },
- "src/mind_mem/recall_vector.py::VectorBackend._index_sqlite_vec::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/recall_vector.py::VectorBackend._index_sqlite_vec::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
  "src/mind_mem/recall_vector.py::save_local_index::open": {
   "class": "NON_CORPUS",
   "count": 1,
