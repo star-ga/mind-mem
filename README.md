@@ -1815,13 +1815,19 @@ agents or `default_policy: deny` (or is invalid), the anonymous server refuses
 every tool call and resource read; set `MIND_MEM_TOKEN` and grant
 `mind-mem-user` in the ACL, or use stdio.
 
-The standalone `mm http-serve` adapter also enforces route privileges when
-`MIND_MEM_ADMIN_TOKEN` is configured. Send either credential through
+A loopback server without a token answers only to its own loopback name and
+port: a request with another `Host`, or with the `Origin` of another page,
+gets HTTP 403. This holds for `mind-mem-mcp`, `mm serve`, `mm http-serve`,
+`mm view` and `mm ingest-serve`.
+
+The standalone `mm http-serve` adapter also enforces route privileges. Its
+admin routes need `MIND_MEM_ADMIN_TOKEN`. Send either credential through
 `X-MindMem-Token`: the user token can access user routes, while the admin
 token also authenticates and may access admin routes. A user request to an
-admin route receives HTTP 404. Setting the admin variable to an empty or
-comma-only value keeps admin routes closed; leaving it unset preserves
-legacy single-token full access. Authentication and route authorization
+admin route receives HTTP 404. With the admin variable unset, empty or
+comma-only the admin routes stay closed. A deployment that wants its one
+token to have full access leaves the admin variable unset and sets
+`MIND_MEM_HTTP_SINGLE_TIER=1`. Authentication and route authorization
 share one credential snapshot per request, refreshed for each request on
 a persistent connection, so a token rotation takes effect on the next request.
 

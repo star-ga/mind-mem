@@ -68,6 +68,14 @@ SEED_ID = "D-20260904-001"
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _one_tier() -> Iterator[None]:
+    """These tests drive the admin handlers with one credential, or none: the operator's written choice of one tier."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")
+        yield
+
+
 def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

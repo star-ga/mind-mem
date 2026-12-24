@@ -108,6 +108,14 @@ _PRE_HANDLER_REFUSALS = frozenset(
 )
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _one_tier() -> Iterator[None]:
+    """These tests drive the admin handlers with one credential, or none: the operator's written choice of one tier."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")
+        yield
+
+
 def _refused_before_the_handler(status: int, body: dict[str, Any]) -> bool:
     """True when the response was produced without reaching a handler."""
     error = body.get("error")

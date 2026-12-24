@@ -132,7 +132,8 @@ def test_the_admin_token_does_reach_it(separated):
 
 
 def test_legacy_single_token_keeps_full_access(tmp_path, monkeypatch):
-    """Documented compatibility: one credential, no separation, full access."""
+    """Documented compatibility: one credential, and the operator wrote that it has full access."""
+    monkeypatch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")
     monkeypatch.delenv("MIND_MEM_TOKENS", raising=False)
     monkeypatch.delenv("MIND_MEM_ADMIN_TOKEN", raising=False)
     monkeypatch.setenv("MIND_MEM_TOKEN", USER)
@@ -461,6 +462,7 @@ def test_emptying_the_admin_set_also_lets_the_user_through(separated, monkeypatc
         "_capture_auth_snapshot",
         lambda *, fallback: http_transport._RequestAuthSnapshot((USER,), (), False),
     )
+    monkeypatch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")
     with _serve(separated, token=USER) as port:
         code = _post(port, PATH_CLEAR, USER, {"confirm": "wrong-confirm-string", "rationale": "sec02 mutation"})
     assert code == 400, f"emptying the admin set did not reopen the route (got {code})"

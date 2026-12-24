@@ -125,7 +125,8 @@ def _consolidate_stamp(ws: str, monkeypatch: pytest.MonkeyPatch, token: str) -> 
 def test_the_stdlib_http_transport_binds_the_canonical_principal_at_the_stamp_writer(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """``POST /consolidate`` reaches a stamp writer: its proposer is the canonical principal, not a token digest."""
     assert _consolidate_stamp(ws, monkeypatch, ADMIN_TOKEN) == [ADMIN_PRINCIPAL]
-    monkeypatch.delenv("MIND_MEM_ADMIN_TOKEN")  # no privilege separation: the user token reaches the admin route
+    monkeypatch.delenv("MIND_MEM_ADMIN_TOKEN")
+    monkeypatch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")  # the operator's choice: the user token reaches the admin route
     assert _consolidate_stamp(ws, monkeypatch, USER_TOKEN) == [USER_PRINCIPAL]
 
 

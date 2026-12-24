@@ -19,7 +19,8 @@ HTTP transport convention). Credentials are captured once per request from
 ``MIND_MEM_TOKENS`` / ``MIND_MEM_TOKEN`` and ``MIND_MEM_ADMIN_TOKEN``.
 When the admin variable is configured, user credentials cannot invoke
 admin routes; an empty or comma-only admin value keeps those routes closed.
-When it is unset, legacy single-token full access remains supported.
+When it is unset, admin routes answer 404 unless the operator sets
+``MIND_MEM_HTTP_SINGLE_TIER=1``, which gives every admitted caller full access.
 Localhost-only by default; ``--allow-unauthenticated-localhost`` permits
 unauthenticated loopback access only when no credentials are configured.
 
@@ -184,6 +185,8 @@ DEFAULT_RATE_MAX_CALLS = 120
 DEFAULT_RATE_WINDOW_SECS = 60
 MAX_TRACKED_CLIENTS = 1024  # LRU cap to bound limiter memory under attack
 _AUTH_ENV_UNSET = object()
+#: The operator's written choice of one tier: with no admin token configured, every admitted caller reaches the admin routes.
+SINGLE_TIER_ENV = "MIND_MEM_HTTP_SINGLE_TIER"
 
 
 # -- Token rotation primitive (roadmap v4.0.x) -----------------------------
@@ -222,11 +225,16 @@ def _read_admin_auth_state() -> _AdminAuthState:
 
     raw = os.environ.get("MIND_MEM_ADMIN_TOKEN")
     if raw is None:
-        # UNSET: this deployment has no privilege separation. Legacy single-token full access, which stays supported.
+        # UNSET: no admin credential exists. Admin routes stay closed unless the operator chose one tier (_single_tier_chosen).
         return _AdminAuthState((), False)
     toks = tuple(t for t in (part.strip() for part in raw.split(",")) if t)
     # SET BUT EMPTY OR MALFORMED: configured remains true, so admin routes deny, while the empty value is never inserted into a bearer set.
     return _AdminAuthState(toks, True)
+
+
+def _single_tier_chosen() -> bool:
+    """Whether the operator wrote that every admitted caller of this door is an admin."""
+    return os.environ.get(SINGLE_TIER_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _active_admin_tokens() -> list[str]:
@@ -2316,22 +2324,17 @@ def build_handler(
             #
             # Denial is 404, not 403: a user-scope caller learns nothing about
             # which admin routes exist, matching how an unmatched path answers.
-            # Enforced ONLY when the operator has configured an admin
-            # credential. That is not a softening -- it is where the defect
-            # actually lives. With one token there is no privilege separation
-            # to breach: the operator issued one credential with full access
-            # and got exactly that. The hole is an operator who configures
-            # MIND_MEM_ADMIN_TOKEN, hands out the user-tier token, and finds
-            # this transport IGNORING the distinction they set up, so the user
-            # token reaches POST /clear. Enforcing unconditionally would instead
-            # make every existing single-token deployment lose its admin routes
-            # on upgrade, which breaks public compatibility to fix a hole those
-            # deployments do not have.
+            # One credential has one authority on every door: the MCP and REST
+            # doors read MIND_MEM_TOKEN as user scope whether or not an admin
+            # credential exists, so this door does too. A deployment that wants
+            # its one token to reach the admin routes says so in writing
+            # (MIND_MEM_HTTP_SINGLE_TIER); that choice never overrides a
+            # configured MIND_MEM_ADMIN_TOKEN.
             auth_snapshot = self._auth_snapshot()
             _admin_tokens = auth_snapshot.admin_tokens
             if (
                 route.scope == "admin"
-                and auth_snapshot.admin_configured
+                and (auth_snapshot.admin_configured or not _single_tier_chosen())
                 and not _caller_is_admin(self.headers.get(AUTH_HEADER, ""), _admin_tokens)
             ):
                 _log.warning(
