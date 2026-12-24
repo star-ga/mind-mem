@@ -32,6 +32,7 @@ a writer never wait for each other.
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import hmac
 import os
@@ -40,6 +41,7 @@ from contextvars import ContextVar
 from typing import Any
 
 from .file_share import open_bytes
+from .lock_owner import named
 from .mind_filelock import FileLock, LockTimeout
 from .storage.refusal import StoreRefused
 
@@ -140,6 +142,9 @@ def problem(em: Any) -> _Why | None:
 def rotation_lock(keys_dir: str, refusal: str | None = None, *, wait: float = 10.0) -> Iterator[None]:
     """Hold the rotation lock of the keys in *keys_dir*; a holder in this context takes it again at no cost.
 
+    A writer that may not write the key folder holds the lock beside that folder instead (:func:`beside`), and a change of
+    the keys holds both (:func:`change_lock`), so a read-only key folder does not refuse a write.
+
     A wait of more than *wait* seconds raises :class:`LockTimeout`, or :class:`WorkspaceKeyError` with *refusal* when one is given.
     """
     path = os.path.realpath(os.path.join(keys_dir, ROTATION_LOCK))
@@ -147,19 +152,47 @@ def rotation_lock(keys_dir: str, refusal: str | None = None, *, wait: float = 10
         yield
         return
     _lock_order(keys_dir)
-    lock = FileLock(path, timeout=wait)
     try:
-        lock.acquire()
+        lock = _acquired(FileLock(path, timeout=wait), FileLock(beside(keys_dir), timeout=wait))
     except LockTimeout as exc:
         if refusal is None:
             raise
-        raise WorkspaceKeyError(refusal, workspace=os.path.dirname(os.path.realpath(keys_dir))) from exc
+        why, _, end = refusal.partition(":")
+        raise WorkspaceKeyError(f"{why} ({named(path + '.lock')}):{end}", workspace=os.path.dirname(os.path.realpath(keys_dir))) from exc
     token = _HELD.set(_HELD.get() | {path})
     try:
         yield
     finally:
         _HELD.reset(token)
         lock.release()
+
+
+@contextlib.contextmanager
+def change_lock(keys_dir: str, *, wait: float = 10.0) -> Iterator[None]:
+    """Hold both locks of the keys in *keys_dir*: a rotation or a restore changes them, and no writer runs beside it."""
+    with rotation_lock(keys_dir, wait=wait), contextlib.ExitStack() as held:
+        with contextlib.suppress(PermissionError):  # this user writes in the key folder, and nobody can write beside it
+            held.enter_context(FileLock(beside(keys_dir), timeout=wait))
+        yield
+
+
+def beside(keys_dir: str) -> str:
+    """The lock path beside the key folder, for a writer that may not write in it."""
+    return os.path.realpath(keys_dir) + "." + ROTATION_LOCK
+
+
+def _acquired(lock: FileLock, other: FileLock) -> FileLock:
+    """*lock*, or *other* when this user may not write the folder of *lock*, acquired."""
+    try:
+        lock.acquire()
+        return lock
+    except OSError as exc:
+        if exc.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+            raise
+    if os.path.lexists(lock.lock_path):  # a rotation runs: its lock is there, and this user cannot take it over
+        raise LockTimeout(named(lock.lock_path))
+    other.acquire()
+    return other
 
 
 def _lock_order(keys_dir: str) -> None:
@@ -208,7 +241,8 @@ def refuse(em: Any) -> None:
                     cause="decrypt_failed",
                     workspace=workspace,
                 ) from exc
-        write(em._keys_dir, em._salt, em._mac_key, only_new=True)
+        with contextlib.suppress(PermissionError):  # a read-only key folder: the key is looked at again before the next seal
+            write(em._keys_dir, em._salt, em._mac_key, only_new=True)
 
 
 def _a_sealed_file(root: str) -> str | None:
@@ -224,4 +258,17 @@ def _a_sealed_file(root: str) -> str | None:
     return None
 
 
-__all__ = ["CHECK_NAME", "ROTATION_LOCK", "WorkspaceKeyError", "holds", "problem", "refuse", "rotation_lock", "sealing", "value", "write"]
+__all__ = [
+    "CHECK_NAME",
+    "ROTATION_LOCK",
+    "WorkspaceKeyError",
+    "beside",
+    "change_lock",
+    "holds",
+    "problem",
+    "refuse",
+    "rotation_lock",
+    "sealing",
+    "value",
+    "write",
+]

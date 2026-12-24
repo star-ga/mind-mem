@@ -17,6 +17,7 @@ from contextlib import ExitStack, contextmanager
 
 from . import key_check
 from .apply_restore_record import file_lock
+from .lock_owner import named
 from .mind_filelock import LockTimeout
 
 __all__ = ["FILE_WAIT", "KeysBusy", "exclusive", "wait_for_the_keys"]
@@ -54,14 +55,15 @@ def exclusive(workspace: str, keys_dirs: Iterable[str]) -> Iterator[None]:
     with ExitStack() as held:
         try:
             for folder in folders:
-                held.enter_context(key_check.rotation_lock(folder, wait=CHANGE_WAIT))
+                path = os.path.join(folder, key_check.ROTATION_LOCK)
+                held.enter_context(key_check.change_lock(folder, wait=CHANGE_WAIT))
             for rel in SEALED_LINE_FILES if folders else ():
                 path = os.path.realpath(os.path.join(workspace, rel))
                 if os.path.isdir(os.path.dirname(path)):
                     held.enter_context(file_lock(path, timeout=CHANGE_WAIT))
         except LockTimeout:
             raise KeysBusy(
-                "another process writes to a sealed file, restores or rotates the passphrase of this workspace, and did not end: "
-                "stop it and try again; nothing was written"
+                "another process writes to a sealed file, restores or rotates the passphrase of this workspace, and did not end "
+                f"({named(path + '.lock')}): stop it and try again; nothing was written"
             ) from None
         yield

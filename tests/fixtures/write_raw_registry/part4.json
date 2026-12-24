@@ -68,5 +68,20 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "opens read-only (O_RDONLY, no link followed) to read a 6-byte ciphertext header; writes nothing"
+ },
+ "src/mind_mem/sealed_text.py::append_text::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends to a plain proposals file (the resolver's advisory batch) or a plain yearly log archive (compaction); a sealed file is written back whole by rewrite_text"
+ },
+ "src/mind_mem/salt_file.py::load_or_make::os.rmdir": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the empty key folder that the same call made, when the start refused"
+ },
+ "src/mind_mem/salt_file.py::_make::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the check value of a salt that is gone, before a new salt is made"
  }
 }

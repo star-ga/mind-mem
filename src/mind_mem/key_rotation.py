@@ -287,7 +287,7 @@ def rotate(em: EncryptionManager, new_passphrase: str, file_paths: list[str]) ->
     created_pending = created_previous = False
     with contextlib.ExitStack() as held:
         try:  # the rotation lock first: a seal takes it before the file's lock, and the sealing pass before the record's
-            held.enter_context(key_check.rotation_lock(keys_dir))
+            held.enter_context(key_check.change_lock(keys_dir))
         except LockTimeout as exc:
             raise RuntimeError("key rotation refused: the workspace is being sealed; run the rotation again when that ends") from exc
         for path in line_files:

@@ -5,7 +5,7 @@ Each sealed file of the archive is opened in memory with the keys that will be t
 open is never written over a file of the workspace. The keys of the archive go in place in one of two cases:
 
 * they are the keys of this workspace: its key folder is lost or damaged, and they open its sealed files. They are put
-  back before a store starts, and no file moves;
+  back before a store starts, and no file moves. The salt goes back also when another key record is still there;
 * they are other keys: the restore refuses, and with *force* it first moves the present files and their keys aside.
 """
 
@@ -23,6 +23,7 @@ from .aside import ASIDE_DIR
 from .backup_keys import Opener, closed_members, key_files, names_of, passphrase, why_closed
 from .corpus_registry import BACKUP_DIRS, is_ledger_target
 from .file_share import open_bytes, replace_file
+from .key_check import CHECK_NAME
 from .key_guard import FILE_WAIT
 from .mind_filelock import FileLock
 from .observability import get_logger
@@ -209,6 +210,51 @@ def _closed_files(ws: str, names: list[str], opener: Opener) -> set[str]:
     return out
 
 
+def _with_salt_of(files: dict[str, bytes], archived: dict[str, bytes]) -> dict[str, bytes]:
+    """The key folder *files* with the salt of the *archived* one and its check value, and with what else is only there."""
+    salt = archived["salt"]
+    check = next((f[CHECK_NAME] for f in (files, archived) if f.get(CHECK_NAME, b"").startswith(salt)), None)
+    out = {**archived, **files, "salt": salt, CHECK_NAME: check}
+    return {name: data for name, data in out.items() if data is not None}
+
+
+def _put_its_salt_back(
+    ws: str, tar: tarfile.TarFile, members: Members, live: Keys, here: list[str], by_live: list[str], force: bool
+) -> RestorePlan | None:
+    """The plan for a workspace whose key folder holds a key record and no good salt; ``None`` when that is not the case.
+
+    Each record counts by itself. A retained salt or a data key can open every file, and still no store starts while the salt
+    is gone. The salt of the archive goes back when the archive is one of this workspace: the records that are here open all
+    of its files, or its keys open a file that is here. What is here stays, and the archive fills the other gaps.
+    """
+    from .encryption import _SALT_SIZE
+
+    def good(files: dict[str, bytes]) -> bool:
+        return len(files.get("salt", b"")) == _SALT_SIZE
+
+    lacks = [f for f, files in live.items() if files and not good(files) and good(members.keys.get(f, {}))]
+    if not lacks:
+        return None
+    theirs = Opener(members.keys, passphrase())
+    closed_members(tar, members.sealed, theirs)
+    if by_live and len(_closed_files(ws, here, theirs)) == len(here):
+        return None
+    keys = {f: _with_salt_of(live[f], members.keys[f]) for f in lacks if f in theirs.used}
+    after = Opener({**live, **keys}, passphrase())
+    left = closed_members(tar, members.sealed, after)
+    if not keys or (left and not force):
+        return None
+    for folder in keys:
+        if os.path.islink(os.path.join(ws, folder, KEYS_DIR)):
+            raise ArchiveRefused(
+                f"the salt of this workspace is missing, and its key folder {KEYS_DIR} is a link to another folder, through which a "
+                f"restore never writes: copy {KEYS_DIR}/salt from the archive into that folder"
+            )
+    members.left_out += [f"{folder}/{KEYS_DIR}/" for folder in members.keys if folder and folder not in keys]
+    damaged = {folder: live[folder] for folder in keys if "salt" in live[folder]}
+    return RestorePlan(ws, members, keys, left, damaged, same_keys=True, closed_here=sorted(_closed_files(ws, here, after)))
+
+
 def plan_restore(ws: str, tar: tarfile.TarFile, members: Members, force: bool) -> RestorePlan:
     """Open each sealed file of the archive in memory, and say what the restore does about the keys. Writes nothing in *ws*.
 
@@ -229,6 +275,8 @@ def plan_restore(ws: str, tar: tarfile.TarFile, members: Members, force: bool) -
         raise ArchiveRefused(f"the archive holds {count} and MIND_MEM_ENCRYPTION_PASSPHRASE is not set, so they cannot be checked")
     ours, theirs = Opener(live, word), Opener(members.keys, word)
     by_live = closed_members(tar, members.sealed, ours)
+    if (mended := _put_its_salt_back(ws, tar, members, live, here, by_live, force)) is not None:
+        return mended
     if not by_live:  # the keys that are there open every file: they stay
         members.left_out += [f"{folder}/{KEYS_DIR}/".lstrip("/") for folder in members.keys if folder]
         return RestorePlan(ws, members, closed_here=sorted(_closed_files(ws, here, ours)), opened=ours.opened)
