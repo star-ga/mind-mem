@@ -240,20 +240,26 @@ def _cmd_abstention_eval(args: argparse.Namespace) -> int:
     return 3 if report["verdict"] == "no_signal" else 0
 
 
+def _said(results: Any) -> Any:
+    """*results*, after the partial answer's sentence and the files this local command could not read, on stderr."""
+    from mind_mem.partial_answer import note
+
+    if said := note(results):
+        print(f"recall: {said}", file=sys.stderr)  # a partial answer says what it left out: stdout stays the rows
+    for name in left_out.files():
+        print(f"recall: not read now: {name}", file=sys.stderr)
+    return results
+
+
 @left_out.scoped
 def _cmd_recall(args: argparse.Namespace) -> int:
     # v4 cognitive kernels are opt-in per invocation: with no --kernel no feature flag is read.
     if getattr(args, "kernel", None):
         return _cmd_kernel_recall(args)
-    from mind_mem.partial_answer import note
     from mind_mem.recall import recall
 
     since, until = getattr(args, "since", None), getattr(args, "until", None)
-    results = recall(_workspace(), args.query, limit=args.limit, active_only=args.active_only, since=since, until=until)
-    if said := note(results):
-        print(f"recall: {said}", file=sys.stderr)  # a partial answer says what it left out: stdout stays the rows
-    for name in left_out.files():  # this local command names the files it could not read
-        print(f"recall: not read now: {name}", file=sys.stderr)
+    results = _said(recall(_workspace(), args.query, limit=args.limit, active_only=args.active_only, since=since, until=until))
     if getattr(args, "intended_use", None):
         return _print_recall_with_abstention(args, results)
     if getattr(args, "receipt_envelope", False):
@@ -276,11 +282,12 @@ def _cmd_recall(args: argparse.Namespace) -> int:
     return 0
 
 
+@left_out.scoped
 def _cmd_context(args: argparse.Namespace) -> int:
     from mind_mem.cognitive_forget import pack_to_budget
     from mind_mem.recall import recall
 
-    results = recall(_workspace(), args.query, limit=args.limit, active_only=False)
+    results = _said(recall(_workspace(), args.query, limit=args.limit, active_only=False))
     if not isinstance(results, list):
         results = [results] if isinstance(results, dict) else []
     packed = pack_to_budget(results, max_tokens=args.max_tokens)
@@ -311,12 +318,13 @@ def _cmd_context(args: argparse.Namespace) -> int:
     return 0
 
 
+@left_out.scoped
 def _cmd_inject(args: argparse.Namespace) -> int:
     from mind_mem.agent_bridge import AgentFormatter
     from mind_mem.recall import recall
 
     fmt = AgentFormatter(max_blocks=args.limit)
-    results = recall(_workspace(), args.query, limit=args.limit, active_only=False)
+    results = _said(recall(_workspace(), args.query, limit=args.limit, active_only=False))
     if not isinstance(results, list):
         results = [results] if isinstance(results, dict) else []
     rendered = fmt.inject(args.agent, args.query, results)
@@ -1013,8 +1021,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     os.replace(modelfile_tmp, modelfile)  # atomic; no half-file race
     output["modelfile"] = modelfile
 
-    # 4. Ollama import — args.name and modelfile are validated above;
-    # we resolve `ollama` to its absolute path and pass argv as a list
+    # 4. Ollama import — args.name and modelfile are validated above; we resolve `ollama` to its absolute path and pass argv as a list
     # (never shell=True) so B603/B607 do not apply.
     ollama_bin = shutil.which("ollama")
     if not ollama_bin:
@@ -1041,8 +1048,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
         print(json.dumps(output, indent=2))
         return 6
 
-    # 5. Smoke test (warm the model + keep-alive). Pass a minimal env —
-    # don't leak the user's full env (ANTHROPIC_API_KEY, HF_TOKEN, etc.)
+    # 5. Smoke test (warm the model + keep-alive). Pass a minimal env — don't leak the user's full env (ANTHROPIC_API_KEY, HF_TOKEN, etc.)
     # to the Ollama process which may log it.
     smoke_env = {
         "OLLAMA_KEEP_ALIVE": args.keep_alive,
@@ -1361,12 +1367,10 @@ def _cmd_vault_write(args: argparse.Namespace) -> int:
 # Migration importers (roadmap Group G) — local file + directory subset
 # ---------------------------------------------------------------------------
 
-# ``mm import --from`` choices. Literal (not imported from
-# ``mind_mem.importers``) so building the parser stays import-light; the
+# ``mm import --from`` choices. Literal (not imported from ``mind_mem.importers``) so building the parser stays import-light; the
 # lockstep with ``importers.ALL_SYSTEMS`` is test-enforced. The deferred
 # endpoint-backed systems are listed on purpose — accepting them here is
-# what lets ``_cmd_import`` refuse them with an explicit message instead
-# of an opaque argparse choice error.
+# what lets ``_cmd_import`` refuse them with an explicit message instead of an opaque argparse choice error.
 _IMPORT_SYSTEM_CHOICES: tuple[str, ...] = (
     "agentmem",
     "chatjson",
@@ -1381,8 +1385,7 @@ _IMPORT_SYSTEM_CHOICES: tuple[str, ...] = (
 
 # Flag-gated importers: a slug the parser offers only while its v4 flag is
 # ON. Literal for the same reason as _IMPORT_SYSTEM_CHOICES (parser build
-# stays import-light — reaching ``mind_mem.importers`` here would cost ~10 ms
-# on every ``mm`` invocation); the lockstep with
+# stays import-light — reaching ``mind_mem.importers`` here would cost ~10 ms on every ``mm`` invocation); the lockstep with
 # ``importers.GATED_SYSTEMS`` is test-enforced.
 _IMPORT_GATED_CHOICES: dict[str, str] = {"okf": "core_export"}
 
@@ -1466,8 +1469,7 @@ def _cmd_import(args: argparse.Namespace) -> int:
         print(f"mm import: {exc}", file=sys.stderr)
         return IMPORT_EXIT_UNSUPPORTED
     except ImporterError as exc:
-        # Covers ImportParseError (unreadable / malformed dump) and any
-        # other importer-level failure.
+        # Covers ImportParseError (unreadable / malformed dump) and any other importer-level failure.
         print(f"mm import: {exc}", file=sys.stderr)
         return IMPORT_EXIT_BAD_DUMP
 
@@ -1603,10 +1605,8 @@ def _cmd_explain(args: argparse.Namespace) -> int:
             cfg_path = os.path.join(ws, "mind-mem.json")
             if os.path.isfile(cfg_path):
                 cfg = json.loads(read_text(cfg_path)).get("recall", {})
-            # HybridBackend.search is (query, workspace, ...) -- these were
-            # swapped, and the call sits inside a bare `except Exception`
-            # that falls back to plain recall, so the hybrid leg failed
-            # SILENTLY and degraded with no signal to the operator.
+            # HybridBackend.search is (query, workspace, ...) -- these were swapped, and the call sits inside a bare `except Exception`
+            # that falls back to plain recall, so the hybrid leg failed SILENTLY and degraded with no signal to the operator.
             results = HybridBackend(cfg).search(args.query, ws, limit=limit)
         except Exception:
             from mind_mem.recall import recall as _recall

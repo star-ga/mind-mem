@@ -170,8 +170,7 @@ def _anticipation_envelope(
     # Clamp to the SAME ceiling the store path applies. A second door that
     # serves results must enforce the same policy as the first, or the operator
     # limit is only advisory: without this an anticipation-served recall could
-    # return more hits than ``limits.max_recall_results`` allows, purely by
-    # being answered locally.
+    # return more hits than ``limits.max_recall_results`` allows, purely by being answered locally.
     limit = max(1, min(limit, _get_limits(ws)["max_recall_results"]))
     decision = get_cache().lookup(
         ws,
@@ -1708,22 +1707,24 @@ def recall_with_axis(
         weight_obj = AxisWeights.uniform(allowed)
 
     try:
-        result = _axis_recall(
-            ws,
-            query,
-            weights=weight_obj,
-            limit=limit,
-            active_only=active_only,
-            adversarial=adversarial,
-            allow_rotation=allow_rotation,
-            # Every axis is a ranked recall pass, so they must all score
-            # against one instant — otherwise a multi-axis observation can
-            # straddle a UTC midnight and fuse two differently-dated rankings.
-            recall_kwargs={
-                **({"scoring_instant": scoring_instant} if scoring_instant else {}),
-                "agent_id": bound_agent,
-            },
-        )
+        with left_out.scope():  # every axis pass: the corpus files this observation could not read
+            result = _axis_recall(
+                ws,
+                query,
+                weights=weight_obj,
+                limit=limit,
+                active_only=active_only,
+                adversarial=adversarial,
+                allow_rotation=allow_rotation,
+                # Every axis is a ranked recall pass, so they must all score
+                # against one instant — otherwise a multi-axis observation can
+                # straddle a UTC midnight and fuse two differently-dated rankings.
+                recall_kwargs={
+                    **({"scoring_instant": scoring_instant} if scoring_instant else {}),
+                    "agent_id": bound_agent,
+                },
+            )
+            axis_marker = left_out.marker(None)
     except ValueError as exc:
         return json.dumps({"error": caller_text("recall_with_axis_refused", exc)})
 
@@ -1740,7 +1741,15 @@ def recall_with_axis(
         "attestation": result.get("attestation"),
         "_schema_version": "1.0",
     }
-    return json.dumps(envelope, indent=2, default=str)
+    return json.dumps(_say_left_out(envelope, axis_marker), indent=2, default=str)
+
+
+def _say_left_out(answer: dict[str, Any], marker: dict[str, Any] | None) -> dict[str, Any]:
+    """*answer* with the marker of the files it left out, in its own sentence, also when no row is left."""
+    if not marker:
+        return answer
+    said = _marker_sentence(marker)
+    return {**answer, "degraded": marker, "warnings": [said], **({} if answer["results"] else {"message": said})}
 
 
 @mcp_tool_observe
@@ -2184,17 +2193,8 @@ def prefetch(signals: str, limit: int = 5) -> str:
             anchor_resolved=_prefetch_resolution.resolved,
             anchor_error=_prefetch_resolution.reason,
         )
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "signals": signal_list,
-                "count": len(results),
-                "results": results,
-                "attestation": attestation,
-            },
-            indent=2,
-            default=str,
-        )
+        answer = {"_schema_version": MCP_SCHEMA_VERSION, "signals": signal_list, "count": len(results), "results": results}
+        return json.dumps(_say_left_out({**answer, "attestation": attestation}, getattr(results, "degraded", None)), indent=2, default=str)
     except Exception as exc:
         pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
         import traceback

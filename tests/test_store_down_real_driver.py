@@ -25,14 +25,20 @@ SECRET = "postgresql://dbreader:PASSWORDMARKER@127.0.0.1:1/notesdb?connect_timeo
 MARKS = ("PASSWORDMARKER", "dbreader", "127.0.0.1", "notesdb")
 
 
+#: The loggers whose records the cells do not read, by name only: the pool of psycopg writes the host in its
+#: own records (docs/storage-backends.md says so); mind-mem masks the password there and does not own them.
+NOT_OURS = frozenset({"psycopg.pool"})
+
+
 @pytest.fixture
 def logged(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
-    """Every log record of this process, at its source (the loggers of the package do not propagate)."""
+    """Every log record of this process, at its source (the loggers of the package do not propagate), but NOT_OURS."""
     lines: list[str] = []
     real = logging.Logger.callHandlers
 
     def keep(self: logging.Logger, record: logging.LogRecord) -> None:
-        lines.append(f"{record.getMessage()} {getattr(record, 'data', '')} {record.exc_text or ''}")
+        if record.name not in NOT_OURS:
+            lines.append(f"{record.getMessage()} {getattr(record, 'data', '')} {record.exc_text or ''}")
         real(self, record)
 
     monkeypatch.setattr(logging.Logger, "callHandlers", keep)
@@ -135,3 +141,11 @@ def test_the_commands_exit_1_with_the_cause(
     out = capsys.readouterr()
     assert code == 1 and "store_unavailable" in out.err, out
     _clean(out.out + out.err + "\n".join(logged))
+
+
+def test_only_the_pool_of_psycopg_is_left_out(logged: list[str]) -> None:
+    """The one logger that the cells do not read is the pool's, by its name: psycopg's other loggers and ours are read."""
+    assert NOT_OURS == {"psycopg.pool"}
+    for name in ("psycopg.pool", "psycopg", "psycopg.pool.child", "mind-mem.block_store_postgres"):
+        logging.getLogger(name).warning("host 127.0.0.1 from %s", name)
+    assert [line.split(" from ")[1].strip() for line in logged] == ["psycopg", "psycopg.pool.child", "mind-mem.block_store_postgres"]

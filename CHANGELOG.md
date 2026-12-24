@@ -28,8 +28,10 @@ All notable changes to MIND-Mem are documented in this file.
 - A corpus file that cannot be read now (no right to read it, a damaged sealed
   file) holds back its rows, as before, and now every door says how many files
   it could not read, in the answer's `degraded` marker and its sentence, an
-  empty answer too. `mm recall`, `mind-mem-recall` and `recall_vector --query`
-  also name the files on stderr; MCP, REST and gRPC never do.
+  empty answer too, also MCP `recall_with_axis` and `prefetch`, and Python
+  `prefetch_context`. `mm recall`, `mm context`, `mm inject`, `mind-mem-recall`
+  and `recall_vector --query` also name the files on stderr; MCP, REST and gRPC
+  never do.
 - A vector row of a block that changed after the vector build is no longer
   served with its current text and the score of its old text, as 5.0.4 did: it
   stays out of the vector answer until the next vector build, and every door

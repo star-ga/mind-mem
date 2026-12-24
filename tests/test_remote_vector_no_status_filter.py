@@ -88,3 +88,27 @@ def test_recall_carries_the_count_and_the_sentence(tmp_path: Path, monkeypatch: 
     found = recall(str(workspace), "canonical source", limit=2, active_only=True)
     assert list(found) == [] and getattr(found, "rows_withheld", 0) == 40
     assert (getattr(found, "degraded", None) or {}).get("reason") == "remote_fetch_limit"
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_the_public_recall_carries_the_count_and_the_sentence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
+    """``mind_mem.recall.recall``, the recall that MCP, REST and gRPC serve, keeps the count of the core's answer."""
+    from mind_mem import vector_remote_rows
+    from mind_mem.recall import recall as public_recall
+
+    monkeypatch.setattr(vector_remote_rows, "REMOTE_FETCH_LIMIT", 40)
+    workspace, row = _workspace(tmp_path, provider=provider)
+    _search(workspace, monkeypatch, provider, [*_dead(row, 60), row], 2)
+    found = public_recall(str(workspace), "canonical source", limit=2, active_only=True)
+    assert list(found) == [] and getattr(found, "rows_withheld", 0) == 40
+    assert (getattr(found, "degraded", None) or {}).get("reason") == "remote_fetch_limit"
+
+
+def test_remote_bound_keeps_the_count_of_the_rows_that_did_not_bind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import vector_remote_rows
+
+    monkeypatch.setattr(vector_remote_rows, "REMOTE_FETCH_LIMIT", 8)
+    workspace, row = _workspace(tmp_path)
+    dead = [{**r, "_source_file": r["file"], "_source_digest": r["source_digest"], "_remote_vector": True} for r in _dead(row, 20)]
+    found = vector_remote_rows.remote_bound(str(workspace), lambda k: dead[:k], 2, "vector", active_only=True)
+    assert list(found) == [] and getattr(found, "rows_withheld", 0) == 8
