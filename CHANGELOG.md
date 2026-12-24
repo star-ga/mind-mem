@@ -9,10 +9,11 @@ All notable changes to MIND-Mem are documented in this file.
 - `recall.backend` gives the same searches at every door. With `"hybrid"`, Python `recall()`,
   `mm recall` and `mind-mem-recall` ran the BM25 scan alone and said so only in a log line; they now
   run BM25 and vector search with rank fusion, as the MCP, REST and gRPC recall do. Those three ran the
-  hybrid search for every value; they now run vector search only for `"vector"` and BM25 only for
-  every other value or none, as `recall()` does. A workspace that set `recall.vector_enabled` without
-  `recall.backend` `"hybrid"` therefore gets BM25 results at the MCP, REST and gRPC recall; set
-  `recall.backend` to `"hybrid"` to keep both searches there.
+  hybrid search with its vector leg for every value; they now run vector search only for `"vector"`,
+  and for every other value or none the hybrid search with its vector leg off, so BM25 only, as
+  `recall()` does; the answer then names its backend `"bm25"`. A workspace that set
+  `recall.vector_enabled` without `recall.backend` `"hybrid"` therefore gets BM25 results at the MCP,
+  REST and gRPC recall; set `recall.backend` to `"hybrid"` to keep both searches there.
 
 ## [5.0.4] - 2026-12-23
 

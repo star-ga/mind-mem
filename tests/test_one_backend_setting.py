@@ -158,3 +158,14 @@ def test_recall_with_the_hybrid_setting_applies_the_validity_gate_once(tmp_path:
             monkeypatch.setattr(module, "apply_validity_gate", counted)
     assert list(recall(root, QUERY, limit=5))
     assert calls == [1]
+
+
+def test_the_serving_default_with_vector_recall_enabled_runs_bm25_once_and_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The hybrid search runs with its vector leg off; no second BM25 search follows, and the answer names ``bm25``."""
+    from mind_mem.mcp.infra.workspace import use_workspace
+    from mind_mem.mcp.tools.recall import _recall_impl
+
+    root = _workspace(tmp_path, monkeypatch, None)
+    with use_workspace(root):
+        answer = json.loads(_recall_impl(QUERY))
+    assert answer["results"] and answer["backend"] == "bm25", answer.get("backend")

@@ -1134,8 +1134,9 @@ def _recall_impl_uncached(
     recall_start = time.monotonic()
     if backend not in ("auto", "bm25", "hybrid"):
         backend = "auto"
-    if backend == "auto":  # the legs that recall.backend names, as recall() and the recall command run them
-        backend = configured_legs(_load_config(ws))
+    # The default runs the legs that recall.backend names, as recall() does: the vector search alone for
+    # "vector", else the hybrid search, with its vector leg off unless the setting is "hybrid".
+    legs = configured_legs(_load_config(ws)) if backend == "auto" else backend
     warnings: list[str] = []
     config_warnings: list[str] = []
     used_backend = "scan"
@@ -1146,7 +1147,7 @@ def _recall_impl_uncached(
     recall_cfg: dict[str, Any] = {}
     validity_on = False
 
-    if backend == "hybrid":
+    if legs in ("hybrid", "bm25") and backend != "bm25":
         try:
             from mind_mem.hybrid_recall import HybridBackend, resolve_rerank_depth, validate_recall_config
 
@@ -1154,18 +1155,17 @@ def _recall_impl_uncached(
             recall_cfg = config.get("recall", {})
             if not isinstance(recall_cfg, dict):
                 recall_cfg = {}
+            vector_off = legs == "bm25" and bool(recall_cfg.get("vector_enabled"))
+            if vector_off:
+                recall_cfg = {**recall_cfg, "vector_enabled": False}
+                config = {**config, "recall": recall_cfg}
             schema_errors = validate_recall_config(recall_cfg)
             if schema_errors:
                 config_warnings = schema_errors
                 _log.warning("recall_config_errors", errors=schema_errors)
             hb = HybridBackend.from_config(config)
-            # How many fused candidates the reranker may see. Resolved from
-            # ``recall.rerank_depth`` (default ``min(50, 5 * limit)``) by the
-            # SAME function the backend would call, so the surface and the
-            # engine cannot hold two opinions of the depth. Passing only
-            # ``limit`` meant the reranker's pool WAS the response set, and a
-            # reranker over its own output cannot change what is recalled.
-            # Costs nothing unless a reranker actually runs.
+            # The reranker's pool: ``recall.rerank_depth`` (default ``min(50, 5 * limit)``) by the SAME function the
+            # backend calls, so surface and engine hold one depth; a pool of ``limit`` could change nothing.
             results = hb.search(
                 query,
                 ws,
@@ -1175,7 +1175,7 @@ def _recall_impl_uncached(
                 scoring_instant=scoring_instant,
                 agent_id=agent_id,
             )
-            used_backend = "hybrid"
+            used_backend = "bm25" if vector_off else "hybrid"  # the label the attestation reads its legs from
             # Surface an in-band degradation marker: when the vector leg was
             # unavailable / timed out / failed, ``search`` returns BM25-only
             # results tagged with ``.degraded`` so a caller can tell the
@@ -1198,12 +1198,12 @@ def _recall_impl_uncached(
             if backend == "hybrid":
                 warnings.append("Hybrid search failed — falling back to BM25; see the server log")
 
-    if used_backend != "hybrid":
+    if used_backend not in ("hybrid", "bm25"):  # "bm25": the hybrid search ran with its vector leg off
         try:
             # The FTS schema is the question, not the file: recall.db is created by
             # side tables on the first recall and would otherwise divert every later
             # recall off the scan leg while holding no index.
-            if backend != "vector" and fts_index_present(ws):
+            if legs != "vector" and fts_index_present(ws):
                 config = _load_config(ws)
                 loaded_recall_cfg = config.get("recall", {})
                 recall_cfg = loaded_recall_cfg if isinstance(loaded_recall_cfg, dict) else {}
@@ -1254,8 +1254,8 @@ def _recall_impl_uncached(
                     min_maturity=min_maturity,
                     agent_id=agent_id,
                 )
-                used_backend = "vector" if backend == "vector" else "scan"  # the engine runs the configured vector backend
-                if backend != "vector":
+                used_backend = "vector" if legs == "vector" else "scan"  # the engine runs the configured vector backend
+                if legs != "vector":
                     warnings.append("FTS5 index not found — using full scan. Run 'reindex' tool for faster queries.")
         except sqlite3.OperationalError as exc:
             if _is_db_locked(exc):

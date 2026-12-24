@@ -129,7 +129,7 @@ def test_hybrid_scan_fallback_applies_semantic_ttl_once(tmp_path: Path, monkeypa
         recall_tool._recall_impl_ranked(
             "orchid",
             limit=10,
-            backend="hybrid",
+            backend="auto",
             scoring_instant=NOW,
         )
     )
@@ -183,7 +183,7 @@ def test_hybrid_rrf_applies_semantic_ttl_once_after_fusion(tmp_path: Path, monke
         recall_tool._recall_impl_ranked(
             "orchid",
             limit=10,
-            backend="hybrid",
+            backend="auto",
             scoring_instant=NOW,
         )
     )
@@ -299,7 +299,7 @@ def test_hybrid_rrf_gates_before_limit_cut(tmp_path: Path, monkeypatch) -> None:
         recall_tool._recall_impl_ranked(
             "orchid",
             limit=1,
-            backend="hybrid",
+            backend="auto",
             scoring_instant=NOW,
         )
     )
