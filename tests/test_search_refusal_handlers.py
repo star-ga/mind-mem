@@ -109,3 +109,14 @@ def test_the_mcp_prefetch_answers_with_the_refusal(tmp_path: Path, monkeypatch: 
     with use_workspace(root):
         answer = json.loads(prefetch(QUERY))
     assert "store_unavailable" in json.dumps(answer) and answer.get("error") != "Prefetch failed", answer
+
+
+def test_a_refusal_in_a_signal_alone_is_the_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no category to pull in, only the recall of a signal meets the refusal: the prefetch still raises it."""
+    from mind_mem.category_distiller import CategoryDistiller
+
+    root = make(tmp_path, monkeypatch, "sqlite")
+    monkeypatch.setattr(CategoryDistiller, "get_categories_for_query", lambda self, query: [])
+    monkeypatch.setattr(_recall_core, "recall", _refuse)
+    with pytest.raises(StoreRefused):
+        _recall_core.prefetch_context(root, [QUERY, "plan"], limit=3)

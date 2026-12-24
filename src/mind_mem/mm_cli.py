@@ -5940,7 +5940,7 @@ _NO_STORE_VERBS: Final = frozenset(
     {"uninstall-all", "install-model", "detect", "self-update"}
     | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
-#: Verbs that stay up: each search they serve opens its own key scope, never one kept for the process.
+#: Verbs that stay up (but for one pass: ``--once``, ``--replay-only``): each search they serve opens its own key scope.
 _SERVING_VERBS: Final = frozenset({"serve", "http-serve", "ingest-serve", "daemon"})
 
 
@@ -5954,7 +5954,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
     with cli_door(*([] if args.cmd in _NO_STORE_VERBS else named or [_workspace()])):  # a failed start refuses first
         _run_auto_update_hook(args)
-        with search_key.outside() if args.cmd in _SERVING_VERBS else nullcontext():
+        stays_up = args.cmd in _SERVING_VERBS and not (getattr(args, "once", False) or getattr(args, "replay_only", False))
+        with search_key.outside() if stays_up else nullcontext():
             return int(args.func(args))
 
 

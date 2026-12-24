@@ -83,7 +83,7 @@ def _rotate(root: str) -> None:
 def _running(root: str, argv: list[str], log: Path) -> object:
     env = {**os.environ, "MIND_MEM_WORKSPACE": root, "MIND_MEM_ENCRYPTION_PASSPHRASE": PASSPHRASE}
     env["PYTHONPATH"] = os.pathsep.join([str(Path(encryption.__file__).parents[1]), env.get("PYTHONPATH", "")])
-    with log.open("w+") as out:
+    with log.open("w+", encoding="utf-8") as out:
         child = subprocess.Popen([sys.executable, "-u", "-c", CHILD, *argv], env=env, cwd=root, stdout=out, stderr=out)
         try:
             yield child
@@ -121,10 +121,10 @@ def test_mm_serve_answers_every_search_with_one_derivation_after_three_rotations
             if rotation:
                 _rotate(root)
             for _ in range(2):
-                before = log.read_text().count("DERIVED")
+                before = log.read_text(encoding="utf-8").count("DERIVED")
                 code, body = _post(f"http://127.0.0.1:{port}/v1/recall", {"query": "zebra launch", "limit": 10})
                 assert (code, [w in body for w in WORDS]) == (200, [True] * 3), (rotation, body[:300])
-                assert log.read_text().count("DERIVED") - before == 1, (rotation, log.read_text()[-600:])
+                assert log.read_text(encoding="utf-8").count("DERIVED") - before == 1, (rotation, log.read_text(encoding="utf-8")[-600:])
 
 
 def test_mm_ingest_serve_stores_every_event_after_three_rotations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -143,8 +143,8 @@ def test_mm_ingest_serve_stores_every_event_after_three_rotations(tmp_path: Path
                     break
                 time.sleep(0.15)
             else:
-                pytest.fail(f"the event after rotation {rotation} was not stored: {log.read_text()[-600:]}")
-            assert child.poll() is None, log.read_text()[-600:]  # type: ignore[attr-defined]
+                pytest.fail(f"the event after rotation {rotation} was not stored: {log.read_text(encoding='utf-8')[-600:]}")
+            assert child.poll() is None, log.read_text(encoding="utf-8")[-600:]  # type: ignore[attr-defined]
 
 
 def _plain(root: str, path: Path) -> str:
