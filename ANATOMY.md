@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2284 | **Est. tokens:** ~6,126,667
-**Generated:** 2026-12-24 08:09 UTC
+**Files:** 2287 | **Est. tokens:** ~6,128,076
+**Generated:** 2026-12-24 08:36 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~76,485 |
+| `./` | 41 | ~76,864 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1187 | ~3,027,390 |
+| `tests/` | 1188 | ~3,028,420 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -153,6 +153,8 @@
 - `PROJECT.md` (~4445 tok, huge) — MIND-Mem — Persistent AI Memory System
 - `pyproject.toml` (~4074 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
+- `requirements-build.in` (~66 tok, small) — # Direct roots for requirements-build.txt, the hash-pinned build tools of the re
+- `requirements-build.txt` (~313 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
 - `requirements-optional.txt` (~25419 tok, huge) — # mind-mem optional ML stack — universal, marker-aware SHA256 lock.
 - `.run-ledger.jsonl` (~148 tok, small) — {"ended_at": "2026-05-11T03:10:20+00:00", "eval_summary": "127/131 (109 main + 1
@@ -872,7 +874,7 @@
 - `boundary_witness.py` (~3874 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `calibration.py` (~8306 tok, huge) — Calibration feedback loop — track retrieval quality and adjust block ranking.
 - `capture_block.py` (~1562 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `capture.py` (~6357 tok, huge) — mind-mem Auto-Capture Engine with Structured Extraction. Zero external deps.
+- `capture.py` (~6415 tok, huge) — mind-mem Auto-Capture Engine with Structured Extraction. Zero external deps.
 - `category_distiller.py` (~6311 tok, huge) — mind-mem Category Distiller — auto-generates thematic summary files from memory blocks.
 - `causal_confidence.py` (~1199 tok, large) — Confidence along causal-dependency chains, for ``traverse_graph``.
 - `causal_graph.py` (~4692 tok, huge) — mind-mem Temporal Causal Graph — directed dependency tracking with staleness.
@@ -1420,7 +1422,7 @@
 - `part1.json` (~3859 tok, huge) — Keys: src/mind_mem/agent_bridge.py::VaultBridge.write::open, src/mind_mem/agent_bridge.py::VaultBridge.write::replace_file, src/mind_mem/append_only.py::ensure_append_only::os.open, src/mind_mem/append_only.py::is_append_only::os.open, src/mind_mem/apply_engine.py::_cleanup_orphan_files::os.remove
 - `part2.json` (~3781 tok, huge) — Keys: src/mind_mem/encryption.py::_replace_corpus_file::os.fdopen, src/mind_mem/encryption.py::_replace_corpus_file::replace_file, src/mind_mem/encryption.py::_replace_corpus_file::os.unlink, src/mind_mem/encryption.py::_write_key_material::replace_file, src/mind_mem/encryption.py::_write_key_material::os.unlink
 - `part3.json` (~3963 tok, huge) — Keys: src/mind_mem/mm_cli.py::_write_private_key::os.open, src/mind_mem/mm_cli.py::_write_private_key::os.unlink, src/mind_mem/mm_cli.py::config_set::open, src/mind_mem/mm_cli.py::config_set::replace_file, src/mind_mem/model_gate.py::_atomic_write_json::os.fdopen
-- `part4.json` (~689 tok, large) — Keys: src/mind_mem/client_hooks.py::uninstall_config::os.unlink, src/mind_mem/file_share.py::replace_file::os.replace, src/mind_mem/acl_file.py::_create_exclusive::os.fdopen, src/mind_mem/acl_file.py::_create_exclusive::os.open, src/mind_mem/acl_file.py::_open_regular::os.open
+- `part4.json` (~744 tok, large) — Keys: src/mind_mem/backup_private.py::open_owner_only::os.open, src/mind_mem/client_hooks.py::uninstall_config::os.unlink, src/mind_mem/file_share.py::replace_file::os.replace, src/mind_mem/acl_file.py::_create_exclusive::os.fdopen, src/mind_mem/acl_file.py::_create_exclusive::os.open
 ### `tests/`
 
 - `_header_reads.py` (~1482 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2583,6 +2585,7 @@
 - `test_withheld_not_in_stats.py` (~8186 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_witness_pin_race.py` (~2540 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_witness_writer_receipt_truth.py` (~3052 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_workflow_rights.py` (~1030 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_contextvar.py` (~1047 tok, large) — v3.2.1 — regression test for per-request workspace ContextVar scoping.
 - `test_workspace_init.py` (~502 tok, large) — Tests for workspace initialization."""
 - `test_workspace_structure.py` (~550 tok, large) — Tests for workspace directory structure."""
