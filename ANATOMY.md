@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2270 | **Est. tokens:** ~6,111,810
-**Generated:** 2026-12-24 09:04 UTC
+**Files:** 2270 | **Est. tokens:** ~6,111,971
+**Generated:** 2026-12-24 11:23 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1179 | ~3,018,300 |
+| `tests/` | 1179 | ~3,018,461 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1033,10 +1033,12 @@
 
 - `__init__.py` (~215 tok, medium) — v3.2.0 §1.2 decomposition namespace — subpackage for MCP server modules.
 - `resources.py` (~4538 tok, huge) — MCP ``@mcp.resource`` declarations.
-- `server.py` (~3751 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
 ### `src/mind_mem/`
 
 - `mcp_server.py` (~2378 tok, huge) — Mind-Mem MCP Server — public facade (v3.2.0 §1.2 PR-final shim).
+### `src/mind_mem/mcp/`
+
+- `server.py` (~3751 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
 ### `src/mind_mem/mcp/tools/`
 
 - `agent.py` (~3315 tok, huge) — Agent-bridge + vault MCP tools.
@@ -1512,7 +1514,7 @@
 - `test_arch_mind_argument_guards.py` (~1530 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_arch_mind_fixture_provenance.py` (~3452 tok, huge) — Provenance of the arch-mind governance fixtures.
 - `test_arch_mind_rules_gate.py` (~4959 tok, huge) — Mechanical enforcement of ``.arch-mind/rules.mind``.
-- `test_aside_is_named.py` (~1110 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_aside_is_named.py` (~1129 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_atomicity_maintenance_scope.py` (~1325 tok, large) — v3.2.0 §2.2 — regression test for the ``maintenance/`` atomicity fix.
 - `test_audit_chain.py` (~2552 tok, huge) — Tests for mind-mem hash-chain mutation log (audit_chain.py)."""
 - `test_audit_pinned.py` (~3323 tok, huge) — Pinned-model audit pipeline — release-CI gate.
@@ -1904,7 +1906,7 @@
 - `test_guardrail_surface_never_grows.py` (~1279 tok, large) — Guardrail surfacing must never return more hits than it was given.
 - `test_hash_chain_v2.py` (~5528 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_health_embedding_coverage.py` (~3068 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_healthy_workspaces_start.py` (~2306 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_healthy_workspaces_start.py` (~2313 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_hook_installer_client_roundtrip.py` (~2367 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_hook_installer_client_sources.py` (~1085 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_hook_installer_force_preserves_siblings.py` (~703 tok, large) — Regression test for the --force clobber bug in hook_installer."""
@@ -2326,7 +2328,7 @@
 - `test_restore_is_gated_at_the_seam.py` (~5004 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_key_service.py` (~1154 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_restore_lost_keys.py` (~2899 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_restore_member_names.py` (~2001 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_restore_member_names.py` (~2129 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_record_manifest_containment.py` (~2247 tok, huge) — A snapshot MANIFEST.json cannot make the restore record name foreign blocks.
 - `test_restore_whole_files.py` (~1993 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_retention_class.py` (~2883 tok, huge) — RA.4 — the retention class, and the two things it must refuse to be.
@@ -2367,7 +2369,7 @@
 - `test_sdk_response_contract.py` (~1235 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_route_conformance.py` (~1778 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sealed_appends.py` (~2799 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_sealed_proposal_append.py` (~4134 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_sealed_proposal_append.py` (~4141 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sealed_set.py` (~1814 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sealed_text_moves.py` (~1432 tok, large) — Text moved between files keeps its seal, and a sealed file that cannot be read says why in public words.
 - `test_search_exit_rows.py` (~4360 tok, huge) — # Copyright 2026 STARGA, Inc.
