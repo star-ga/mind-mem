@@ -64,6 +64,7 @@ NOT_FACTORIES: dict[str, str] = {
     "corpus_files.block_reader": "the reader that the open starts_once block keeps; starts none",
     "corpus_files.held_store": "the store behind that kept reader; starts none",
     "corpus_files.encryption_selected": "the predicate",
+    "corpus_files.has_seal": "a predicate on the first bytes of a file: it reads no text",
     "corpus_files.is_refusal": "a predicate on an exception",
     "corpus_files.is_workspace": "a predicate on a folder",
     "corpus_files.pass_refusal": "raises an exception it is given",
