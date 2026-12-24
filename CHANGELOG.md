@@ -6,6 +6,9 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The in-process `transformers` backend loads weights and settings of a model, not its code files.
+  A model that needs its own code loads from a local folder with `MIND_MEM_TRUST_WITHOUT_AUDIT=1`
+  (`tests/test_model_loader_arguments.py`). The training scripts follow the same rule.
 - `install-bootstrap.sh` names the GitHub repository in its usage and documentation lines
   (`tests/test_public_install_lines.py`).
 - `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
