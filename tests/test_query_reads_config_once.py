@@ -261,3 +261,30 @@ def test_a_plain_scan_with_the_cross_encoder_on_records_its_hard_negatives(tmp_p
     assert recall(ws, Q, limit=3)
     with sqlite3.connect(retrieval_graph._db_path(ws)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM hard_negatives").fetchone()[0] > 0
+
+
+@pytest.mark.parametrize("door", ["hybrid with a vector leg", "search_batch alone"])
+def test_a_search_with_a_vector_leg_opens_the_configuration_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, door: str) -> None:
+    """The worker threads of the hybrid search and a batch called alone take one read, as every other door, cold too."""
+    global _OPENED
+    from _search_exits import QUERY, make
+
+    from mind_mem import _recall_core
+    from mind_mem.hybrid_recall import HybridBackend
+    from mind_mem.recall_vector import search_batch
+
+    ws = make(tmp_path, monkeypatch, "hybrid")
+    config = Path(ws) / "mind-mem.json"
+    hybrid = HybridBackend.from_config(json.loads(config.read_text(encoding="utf-8")))
+    run = (lambda: hybrid.search(QUERY, ws, limit=5)) if door.startswith("hybrid") else lambda: search_batch(ws, QUERY, limit=5)
+    run()
+    _recall_core._config_cache.clear()  # cold, as in a new process: every reader goes to the file
+    _recall_core._config_mtime.clear()
+    config.write_text(config.read_text(encoding="utf-8") + " ", encoding="utf-8")
+    _OPENED = []
+    try:
+        assert run()
+        opened = list(_OPENED)
+    finally:
+        _OPENED = None
+    assert len(opened) == 1, opened

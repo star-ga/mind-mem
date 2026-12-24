@@ -42,6 +42,7 @@ from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
 from mind_mem.sqlite_index import _index_present as fts_index_present
 from mind_mem.sqlite_index import query_index as fts_query
+from mind_mem.storage.corpus_files import pass_refusal
 
 from ..infra.config import QUERY_TIMEOUT_SECONDS, _get_limits, _load_config
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -2194,7 +2195,8 @@ def prefetch(signals: str, limit: int = 5) -> str:
             indent=2,
             default=str,
         )
-    except Exception:
+    except Exception as exc:
+        pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
         import traceback
 
         _log.warning("prefetch_failed", signals=signal_list, traceback=traceback.format_exc())

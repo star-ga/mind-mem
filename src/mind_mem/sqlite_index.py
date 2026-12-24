@@ -162,7 +162,10 @@ def _bm25_weights() -> str:
 _FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
 
 
-# --------------------------------------------------------------------------- Admission — which blocks the index may carry statistics for
+# ---------------------------------------------------------------------------
+
+
+# Admission — which blocks the index may carry statistics for
 # ---------------------------------------------------------------------------
 #
 # The searchable table (``blocks_fts``) is the STATISTICS surface: SQLite's
@@ -192,6 +195,7 @@ def _release_set(workspace: str | None) -> frozenset[str]:
     try:
         return workspace_release_ids(workspace)
     except Exception as exc:  # pragma: no cover — defensive
+        pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
         _log.warning("release_lookup_failed", error=type(exc).__name__)
         return frozenset()
 
@@ -253,7 +257,10 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
     return conn
 
 
-# --------------------------------------------------------------------------- Connection Manager — pooled read/write separation (#466)
+# ---------------------------------------------------------------------------
+
+
+# Connection Manager — pooled read/write separation (#466)
 # ---------------------------------------------------------------------------
 
 # BOUNDED, and closed on eviction. Each ConnectionManager holds an open
@@ -273,8 +280,7 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
 # extra type: ``d[k] = d.pop(k)`` moves an entry to the end and the oldest
 # key is ``next(iter(d))``. The evicted manager is CLOSED, not merely
 # dropped -- dropping the reference would leave the descriptors held until
-# the collector happened to run, which is precisely the non-determinism this
-# is meant to end.
+# the collector happened to run, which is precisely the non-determinism this is meant to end.
 _CONN_MANAGER_CACHE_MAX = 32
 
 _conn_managers: dict[str, ConnectionManager] = {}
@@ -341,22 +347,17 @@ def _get_conn_manager(workspace: str) -> ConnectionManager:
     with _conn_managers_lock:
         mgr = _conn_managers.get(path)
         if mgr is not None and not os.path.isfile(path):
-            # DB file was removed (workspace deleted between runs). Drop the
-            # cache entry so a fresh manager is created below, producing a
-            # new on-disk file. ``close()`` here is best-effort: it closes
-            # the calling thread's pooled connections; any other thread's
-            # thread-local connection to the now-unlinked inode is harmless
-            # (the manager is removed from the cache, so no new caller can
-            # reach it, and the OS reclaims the inode once those fds close).
-            # (Retired, not closed outright, if a query is still using it.)
+            # DB file was removed (workspace deleted between runs). Drop the cache entry so a fresh manager is created below, producing a
+            # new on-disk file. ``close()`` here is best-effort: it closes the calling thread's pooled connections; any other thread's
+            # thread-local connection to the now-unlinked inode is harmless (the manager is removed from the cache, so no new caller can
+            # reach it, and the OS reclaims the inode once those fds close). (Retired, not closed outright, if a query is still using it.)
             stale.append(mgr)
             mgr = None
         if mgr is None:
             mgr = ConnectionManager(path)
             _conn_managers[path] = mgr
         else:
-            # Touch: most-recently-used goes to the end, so eviction takes
-            # the genuinely cold entries rather than whichever was created
+            # Touch: most-recently-used goes to the end, so eviction takes the genuinely cold entries rather than whichever was created
             # first.
             _conn_managers[path] = _conn_managers.pop(path)
         stale.extend(_evict_conn_managers_locked())
@@ -395,8 +396,7 @@ def leased_conn_manager(workspace: str) -> Iterator[ConnectionManager]:
 # of calling ``_init_schema`` (a write) on a read-only connection — recall.db
 # is frequently created by side-tables (calibration, retrieval_log) before
 # ``build_index`` ever runs, leaving it without these tables. On the Postgres
-# backend the FTS schema is often never built at all, making the read-only
-# CREATE TABLE crash reliable. See audit bugs 13 & 14.
+# backend the FTS schema is often never built at all, making the read-only CREATE TABLE crash reliable. See audit bugs 13 & 14.
 _INDEX_SCHEMA_TABLES: frozenset[str] = frozenset({"blocks", "meta"})
 
 
@@ -482,8 +482,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
 
     # Create standalone FTS5 virtual tables (we manage sync ourselves).
     #
-    # TWO of them, and the split is the admission boundary. ``bm25()``
-    # averages over every row of the table it is given and no WHERE clause
+    # TWO of them, and the split is the admission boundary. ``bm25()`` averages over every row of the table it is given and no WHERE clause
     # narrows that, so which table a block sits in IS the decision about
     # whether it shapes other blocks' scores. ``blocks_fts`` holds the
     # admitted set and is what queries score against; ``blocks_fts_withheld``
@@ -2799,6 +2798,7 @@ def ensure_index(workspace: str, *, enabled: bool) -> dict | None:
     try:
         summary = build_index(ws, incremental=False)
     except Exception as exc:
+        pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
         _log.warning("auto_build_index_failed", workspace=ws, error=type(exc).__name__)
         return None
     _log.info(

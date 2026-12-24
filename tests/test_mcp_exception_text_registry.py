@@ -28,6 +28,7 @@ GRAPH = "graph messages name the caller's arguments and graph ids; no OS error i
 
 #: ``file::function`` -> (uses, reason).
 KEPT: dict[str, tuple[int, str]] = {
+    "infra/workspace.py::_check_store_backend": (1, "the fixed message of StoreRefused, through refusal_body"),
     "infra/raised_errors.py::_guarded": (4, "read by _public_text, its text compared and rewritten, and chained as the cause"),
     "tools/agent.py::agent_inject": (1, ARGUMENT),
     "tools/agent.py::vault_scan": (1, "rewritten to the caller's own spelling of the vault root"),
@@ -78,6 +79,7 @@ LOCAL_FILE = "names the config or the binding file and a parser position; the re
 
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
 KEPT_BELOW: dict[str, tuple[int, str]] = {
+    "_recall_core.py::recall": (1, "the fixed refusal of an unreachable database, from its error type only"),
     "_recall_workspace.py::probe_block_count": (3, f"{COMMAND_LINE} (the note of an empty recall on stderr)"),
     "acl_file.py::_entry_signature": (1, "the error number is part of a cache key"),
     "apply_engine.py::_apply_proposal_locked": (1, "ApplyAborted carries the message that the apply itself wrote"),
@@ -90,6 +92,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
         1,
         "the message of StoreRefused; a door answers with refusal_body",
     ),
+    "block_store_postgres.py::_ensure_schema": (1, "the name of the error type; an unreachable database is the fixed refusal"),
     "block_store_postgres.py::ping": (4, "the MCP workspace check logs the status text and answers with a fixed one; mm doctor prints it"),
     "compliance/reason_screen.py::screen_reason": (6, f"the result object, and {POLICY}"),
     "cross_ledger.py::_archive_matches": (1, "the name of the error type"),

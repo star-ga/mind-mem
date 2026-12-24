@@ -120,7 +120,10 @@ def _embed_timeout_seconds(config: dict | None) -> float:
     return max(0.5, min(val, 120.0))
 
 
-# --------------------------------------------------------------------------- Local vector index — ONE canonical on-disk shape, ONE writer
+# ---------------------------------------------------------------------------
+
+
+# Local vector index — ONE canonical on-disk shape, ONE writer
 # ---------------------------------------------------------------------------
 
 #: Tag stamped into every index written by :func:`save_local_index`, the single
@@ -325,6 +328,8 @@ def load_local_index(workspace: str, index_path: str) -> tuple[dict[str, Any] | 
 
 
 # ---------------------------------------------------------------------------
+
+
 # Vector Backend Implementation
 # ---------------------------------------------------------------------------
 
@@ -345,8 +350,7 @@ def _looks_like_cache_miss(exc: BaseException) -> bool:
     except ImportError:
         pass
     text = str(exc).lower()
-    # A mention of offline mode is not evidence of a missing model: corrupt
-    # files and permission errors can mention the same loader setting.
+    # A mention of offline mode is not evidence of a missing model: corrupt files and permission errors can mention the same loader setting.
     return any(
         phrase in text
         for phrase in (
@@ -428,8 +432,7 @@ class VectorBackend(RecallBackend):
         self.config = config
         self.provider = str(config.get("provider", "local"))
         self.model_name = str(config.get("model", "all-MiniLM-L6-v2"))
-        # Set only while the LAST-RESORT fallback is running. It makes the
-        # sentence-transformers load cache-only, so a path reached because
+        # Set only while the LAST-RESORT fallback is running. It makes the sentence-transformers load cache-only, so a path reached because
         # every configured provider declined can never start a download.
         self._st_cache_only = False
         self.index_path = str(config.get("index_path", ".mind-mem-vectors"))
@@ -448,10 +451,8 @@ class VectorBackend(RecallBackend):
         self.pinecone_index_name = str(config.get("pinecone_index", "mind-mem"))
         self.pinecone_namespace = str(config.get("pinecone_namespace", "default"))
 
-        # Circuit breakers for the embedding fallback chain — one generic
-        # v4 CircuitBreaker per provider (created lazily). Driven via
-        # ``guarded_call`` so the protection is always on, independent of
-        # the optional ``circuit_breaker`` v4 feature flag. Replaces the
+        # Circuit breakers for the embedding fallback chain — one generic v4 CircuitBreaker per provider (created lazily). Driven via
+        # ``guarded_call`` so the protection is always on, independent of the optional ``circuit_breaker`` v4 feature flag. Replaces the
         # previous ad-hoc windowed breaker (``_provider_failures`` dict).
         self._provider_breakers: dict[str, CircuitBreaker] = {}
         self._provider_breakers_lock = threading.Lock()
@@ -566,10 +567,8 @@ class VectorBackend(RecallBackend):
         """Lazy-load embedding model on first access."""
         if not self._model_loaded:
             try:
-                # Temporarily remove scripts/ from sys.path so that
-                # sentence_transformers can find the real `filelock` package
-                # (mind_filelock.py shadows it). We remove by realpath
-                # to catch both relative and absolute path variants.
+                # Temporarily remove scripts/ from sys.path so that sentence_transformers can find the real `filelock` package
+                # (mind_filelock.py shadows it). We remove by realpath to catch both relative and absolute path variants.
                 _scripts_real = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
                 _saved = list(sys.path)
                 sys.path[:] = [p for p in sys.path if os.path.realpath(p) != _scripts_real]
@@ -581,10 +580,8 @@ class VectorBackend(RecallBackend):
                 device = self.config.get("vector_device", "cpu")
                 st_kwargs: dict[str, Any] = {"cache_folder": cache_dir, "device": device}
                 if self._st_cache_only:
-                    # Older sentence-transformers may not accept this. Refusing
-                    # the last resort is correct there: we cannot promise
-                    # cache-only, and an unbounded download is what we are
-                    # preventing. Only rejection of this constructor keyword
+                    # Older sentence-transformers may not accept this. Refusing the last resort is correct there: we cannot promise
+                    # cache-only, and an unbounded download is what we are preventing. Only rejection of this constructor keyword
                     # is a version incompatibility; encoder errors are not.
                     st_kwargs["local_files_only"] = True
                 try:
@@ -1952,6 +1949,7 @@ def rebuild_index(workspace: str) -> int:
                 try:
                     in_file = _parse(os.path.join(d, fn))
                 except Exception as exc:
+                    pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
                     _log.debug("corpus_file_parse_skipped", error=type(exc).__name__)
                     continue
                 for b in in_file:
@@ -2112,7 +2110,8 @@ def main():
                 backend.index(workspace)
                 print(f"Index built successfully at {backend._get_index_path(workspace)}")
             except Exception as e:
-                print(f"recall_vector: indexing failed: {e}", file=sys.stderr)
+                pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+                print(f"recall_vector: indexing failed ({type(e).__name__})", file=sys.stderr)
                 sys.exit(1)
             return
 
@@ -2124,7 +2123,8 @@ def main():
         try:
             results = current_rows(backend.search(workspace, args.query, args.limit, args.active_only), workspace)
         except Exception as e:
-            print(f"recall_vector: search failed: {e}", file=sys.stderr)
+            pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+            print(f"recall_vector: search failed ({type(e).__name__})", file=sys.stderr)
             sys.exit(1)
 
         if said := partial_note(results):  # partial, also with no row: never "nothing found"; this command names the files

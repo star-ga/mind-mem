@@ -54,6 +54,7 @@ from .storage.corpus_files import pass_refusal, starts_once
 _log = get_logger("hybrid_recall")
 
 # ---------------------------------------------------------------------------
+
 # Schema validation
 # ---------------------------------------------------------------------------
 
@@ -145,6 +146,8 @@ def resolve_rerank_depth(config: dict[str, Any] | None, limit: int) -> int:
 
 
 # ---------------------------------------------------------------------------
+
+
 # RRF Fusion
 # ---------------------------------------------------------------------------
 
@@ -204,8 +207,7 @@ def rrf_fuse(
     if not ranked_lists:
         return []
 
-    # Audit R-3: count non-empty source lists; if only one survived,
-    # emit a metric so dashboards can flag degenerate fusion.
+    # Audit R-3: count non-empty source lists; if only one survived, emit a metric so dashboards can flag degenerate fusion.
     non_empty = sum(1 for r in ranked_lists if r)
     if non_empty <= 1 and len(ranked_lists) > 1:
         try:
@@ -245,10 +247,8 @@ def rrf_fuse(
             if existing is None:
                 block_data[bid] = item
                 continue
-            # Audit R-1: prefer the dict whose Date metadata is more
-            # recent. Date comes from frontmatter and is typically
-            # ISO-8601. We compare as strings (ISO ordering is correct
-            # lexicographically) and fall back to first-seen on ties
+            # Audit R-1: prefer the dict whose Date metadata is more recent. Date comes from frontmatter and is typically
+            # ISO-8601. We compare as strings (ISO ordering is correct lexicographically) and fall back to first-seen on ties
             # or when either side is missing.
             new_date = item.get("Date") or item.get("date")
             old_date = existing.get("Date") or existing.get("date")
@@ -260,10 +260,8 @@ def rrf_fuse(
 
     # Total-order tie-break (score, block_id): equal fused scores are common
     # (RRF sums are coarse w/(k+rank)), and without the block_id secondary key
-    # ties fall back to dict-insertion = BM25-vs-vector arrival order =
-    # non-reproducible recall. Matches the (score, _id) discipline used
-    # throughout _recall_core / _recall_reranking, so the fused order is a pure
-    # function of the input ranked-list multiset.
+    # ties fall back to dict-insertion = BM25-vs-vector arrival order = non-reproducible recall. Matches the (score, _id) discipline used
+    # throughout _recall_core / _recall_reranking, so the fused order is a pure function of the input ranked-list multiset.
     sorted_ids = sorted(scores, key=lambda x: (scores[x], x), reverse=True)
     fused = []
     for bid in sorted_ids:
@@ -276,8 +274,7 @@ def rrf_fuse(
         # ONE SCORE CONTRACT: ``score`` is the sort key at every stage exit.
         # Before this, fusion wrote ``rrf_score`` and left ``score`` holding
         # whichever leg's raw value happened to survive the dict copy above --
-        # an unbounded BM25F number on some hits and a [0,1] cosine on others,
-        # in the SAME column. Every consumer that reads ``score`` (the
+        # an unbounded BM25F number on some hits and a [0,1] cosine on others, in the SAME column. Every consumer that reads ``score`` (the
         # cross-encoder's min-max normalisation, session_boost's re-sort,
         # dedup's chunk-winner, _explain) was reading a mixed-scale column.
         # The fusion stage sets the scale it produced, and the raw leg values
@@ -1659,6 +1656,7 @@ class HybridBackend:
         try:
             releases = workspace_release_ids(workspace)
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
             _log.warning("release_lookup_failed", error=type(exc).__name__)
             releases = frozenset()
         return admit_leg(hits, status_key="status", releases=releases, leg=leg.value)

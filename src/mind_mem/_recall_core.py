@@ -85,7 +85,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import pass_refusal, start_reader
 from .validity_gate import apply_validity_gate
 
 if TYPE_CHECKING:
@@ -211,8 +211,7 @@ def _filter_indexed_hits_for_agent(
     if agent_id is None or agent_id == "":
         return hits
     if namespace_manager is None:
-        # An authenticated namespace request must fail closed if its ACL
-        # authority cannot be imported; it must never become workspace-wide.
+        # An authenticated namespace request must fail closed if its ACL authority cannot be imported; it must never become workspace-wide.
         return []
     return [hit for hit in hits if _indexed_hit_is_readable(workspace, hit, namespace_manager, check_realpath=check_realpath)]
 
@@ -261,6 +260,8 @@ def _get_config(workspace: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+
+
 # Batched per-candidate lookups
 #
 # Both the scan leg (below) and the FTS leg (``sqlite_index.query_index``) used
@@ -321,6 +322,8 @@ __all__ = [
 
 
 # ---------------------------------------------------------------------------
+
+
 # Knee score cutoff — adaptive top-K truncation
 # ---------------------------------------------------------------------------
 
@@ -365,8 +368,7 @@ def knee_cutoff(
     best_cut = max(min_results, best_cut)
 
     # Also filter by absolute minimum score.  An explicit namespace floor
-    # (numeric or ``none``) owns this threshold; applying the global minimum
-    # after it would silently override the declaration.
+    # (numeric or ``none``) owns this threshold; applying the global minimum after it would silently override the declaration.
     filtered = [r for r in results[:best_cut] if r.get("score", 0) >= min_score or r.get("_namespace_floor_override") is True]
     return filtered if filtered else results[:min_results]
 
@@ -386,8 +388,7 @@ class RecallBackend(ABC):
     """
 
     # A backend may opt into a known runtime execution label.  The serving
-    # attestation must never infer this from the requested config after the
-    # search has run; unknown/custom implementations remain unbound.
+    # attestation must never infer this from the requested config after the search has run; unknown/custom implementations remain unbound.
     execution_backend: str | None = None
 
     @abstractmethod
@@ -427,16 +428,14 @@ def _pg_block_to_hit(block: dict[str, Any], score: float) -> dict[str, Any]:
         "line": int(block.get("_line", 0) or 0),
         "status": block.get("Status", "") or "",
     }
-    # Pass through the fields the recall post-filters operate on so the
-    # date / lifecycle / event_id / min_maturity contract works on PG too.
+    # Pass through the fields the recall post-filters operate on so the date / lifecycle / event_id / min_maturity contract works on PG too.
     for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID"):
         val = block.get(key)
         if val:
             hit[key] = val
     # Carry the store's honest retrieval-source label through so callers —
     # and the MCP `warnings` surface (the only thing a caller sees) — can
-    # tell a genuine two-leg fusion (``hybrid_pgvector``) from a degraded
-    # BM25-only fallback (``bm25_fallback``) instead of trusting a stamp
+    # tell a genuine two-leg fusion (``hybrid_pgvector``) from a degraded BM25-only fallback (``bm25_fallback``) instead of trusting a stamp
     # that lied whenever the embedding column was empty. Audit 1b + 7.
     src = block.get("_retrieval_source")
     if src:
@@ -464,8 +463,7 @@ class PostgresRecallBackend(RecallBackend):
 
     # PostgreSQL may serve BM25 or server-side hybrid depending on the actual
     # returned provenance.  Keep this intentionally unbound here; the result
-    # carrier is stamped at the dispatch seam only when a concrete leg can be
-    # established.
+    # carrier is stamped at the dispatch seam only when a concrete leg can be established.
     execution_backend: str | None = None
 
     def __init__(self, workspace: str, config: dict[str, Any] | None = None) -> None:
@@ -485,16 +483,14 @@ class PostgresRecallBackend(RecallBackend):
         from .storage import get_block_store
 
         store = get_block_store(workspace, config=self._config)
-        # PostgresBlockStore (and its replicated variant) expose
-        # hybrid_search; fall back to plain full-text search() if not.
+        # PostgresBlockStore (and its replicated variant) expose hybrid_search; fall back to plain full-text search() if not.
         if hasattr(store, "hybrid_search"):
             blocks = self._hybrid_blocks(store, query, limit)
         else:  # pragma: no cover — defensive; PG stores always have it
             blocks = store.search(query, limit=limit)
         hits: list[dict[str, Any]] = []
         for block in blocks:
-            # hybrid_search annotates each block with ``_score`` (RRF);
-            # plain search() does not, so fall back to a descending rank.
+            # hybrid_search annotates each block with ``_score`` (RRF); plain search() does not, so fall back to a descending rank.
             score = block.get("_score")
             if score is None:
                 score = 1.0 / (len(hits) + 1)
@@ -527,14 +523,12 @@ class PostgresRecallBackend(RecallBackend):
                     fused: list[dict[str, Any]] = store.hybrid_search(query, query_embedding=emb, limit=limit, rrf_k=rrf_k)
                     return fused
                 except Exception as exc:
+                    pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
                     _log.warning("pg_hybrid_vector_failed_fallback_bm25", error=type(exc).__name__)
             else:
-                # vector_enabled but the embedder produced nothing (cold /
-                # down / circuit-broken) → the pgvector leg cannot run. Fall
-                # back to BM25 but LABEL the hits ``bm25_fallback`` so the
-                # degradation is visible to the caller (it bubbles into the
-                # MCP ``warnings`` array via _pg_block_to_hit) instead of
-                # silently masquerading as a healthy ``bm25_only``. Audit
+                # vector_enabled but the embedder produced nothing (cold / down / circuit-broken) → the pgvector leg cannot run. Fall
+                # back to BM25 but LABEL the hits ``bm25_fallback`` so the degradation is visible to the caller (it bubbles into the
+                # MCP ``warnings`` array via _pg_block_to_hit) instead of silently masquerading as a healthy ``bm25_only``. Audit
                 # findings 1b / 7 / 13 — "vector leg down" must be LOUD.
                 _log.warning("pg_query_embed_unavailable_bm25_fallback", query=query)
                 degraded: list[dict[str, Any]] = store.hybrid_search(query, limit=limit)
@@ -685,6 +679,7 @@ def _refresh_stale_index_sources(
                 source_file=source,
             )
         except Exception as exc:  # source resolution failure must not serve cache
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
             _log.warning("indexed_source_admission_failed", source=source, error=type(exc).__name__)
             continue
         for admitted in decision.admitted:
@@ -778,6 +773,7 @@ def _withhold_inadmissible(
                     )
                     admitted_remote.extend(decision.admitted)
                 except Exception as exc:  # fail closed for unverified cache rows
+                    pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
                     _log.warning("remote_vector_admission_failed", source=source, error=type(exc).__name__)
             # ``admit_read`` copies rows. Replace each original remote row
             # with its canonicalized admitted copy, preserving score/order;
@@ -812,6 +808,7 @@ def _withhold_inadmissible(
         try:
             ordinary = with_live_statuses(ordinary, live_statuses(workspace), status_key=status_key)
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
             _log.warning("live_status_refresh_failed", error=type(exc).__name__)
         ordinary_iter = iter(ordinary)
         items = [item if id(item) in remote_item_ids or id(item) in source_bound_ids else next(ordinary_iter) for item in items]
@@ -822,6 +819,7 @@ def _withhold_inadmissible(
         try:
             releases = workspace_release_ids(workspace)
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
             _log.warning("release_lookup_failed", error=type(exc).__name__)
     return admit_leg(items, status_key=status_key, releases=releases, allow=allow, leg=leg)
 
@@ -1641,6 +1639,7 @@ def recall(
                     execution_backend=_execution_backend,
                 )
         except Exception as exc:
+            pass_refusal(exc)  # a store that refuses is the answer of every backend, never a scan in its place
             if isinstance(_cfg_backend, PostgresRecallBackend):  # a source-of-record failure stays visible, never a scan
                 from .store_unavailable import is_unreachable, refused
 
@@ -1812,6 +1811,7 @@ def recall(
                     # sees a loud failure rather than a silent empty result.
                     raise
                 except Exception as e:
+                    pass_refusal(e)  # a store that refuses is the answer, never a smaller one
                     _log.warning("sub_query_recall_failed", sub_query=sq, error=type(e).__name__)
                     continue
                 for r in sub_results:
@@ -3172,6 +3172,7 @@ def prefetch_context(
         except RecursionError:
             raise  # structural cycle — never swallow silently
         except Exception as e:
+            pass_refusal(e)  # a store that refuses is the answer, never a smaller one
             _log.warning("prefetch_recall_failed", signal=sig, error=type(e).__name__)
             return []
 
@@ -3196,6 +3197,7 @@ def prefetch_context(
                 # rather than letting it be masked as an empty prefetch.
                 raise
             except Exception as e:  # noqa: BLE001 — one bad signal must not sink prefetch
+                pass_refusal(e)  # a store that refuses is the answer, never a smaller one
                 _log.warning("prefetch_future_failed", error=type(e).__name__)
                 ordered_hits[idx] = []
 
@@ -3255,6 +3257,7 @@ def prefetch_context(
             except RecursionError:
                 raise  # structural cycle — never swallow silently
             except Exception as e:
+                pass_refusal(e)  # a store that refuses is the answer, never a smaller one
                 _log.warning("prefetch_category_recall_failed", error=type(e).__name__)
     except ImportError:
         _log.debug("category_distiller_unavailable", hint="prefetch categories skipped")
