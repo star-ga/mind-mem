@@ -4,27 +4,27 @@
     "intra_package_edges": 153,
     "longest_path": 5,
     "max_mcp_tool_overlap": 3,
-    "module_count": 533,
-    "pure_modules": 381,
-    "redundancy_body_tokens": 519138,
+    "module_count": 546,
+    "pure_modules": 390,
+    "redundancy_body_tokens": 526217,
     "redundancy_duplicate_functions": 57,
     "redundancy_duplicate_groups": 23,
-    "redundancy_excess": 32,
-    "redundancy_functions_analysed": 3969,
+    "redundancy_excess": 31,
+    "redundancy_functions_analysed": 4039,
     "redundancy_redundant_tokens": 1673,
-    "sum_abs_symbol_diffs": 2249936,
-    "sum_decision_points": 30201,
+    "sum_abs_symbol_diffs": 2333030,
+    "sum_decision_points": 30697,
     "sum_evidence_calls": 302,
     "sum_protected_decls": 9,
-    "sum_symbols": 4376,
+    "sum_symbols": 4455,
     "total_edges": 153,
     "total_mcp_tools": 45
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 519138,
-    "functions_analysed": 3969,
+    "body_tokens_total": 526217,
+    "functions_analysed": 4039,
     "groups": [
       {
         "copies": 5,
@@ -157,7 +157,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 138,
+            "line": 140,
             "name": "_extract_date",
             "path": "src/mind_mem/conflict_resolver.py"
           },
@@ -288,7 +288,7 @@
             "path": "src/mind_mem/importers/quarantine.py"
           },
           {
-            "line": 85,
+            "line": 86,
             "name": "_one_line",
             "path": "src/mind_mem/lint_autofix.py"
           }
@@ -500,7 +500,7 @@
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9968,
+    "redundancy_score": 9969,
     "redundant_tokens": 1673
   },
   "_repo_root": ".",
@@ -531,7 +531,7 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1745,
+      "python": 1775,
       "rust": 0,
       "typescript": 17
     },
