@@ -129,6 +129,14 @@ class TestKeyService:
         (ws / KEYS / "salt").unlink()
         assert [read(ws, rel) for rel in SEALED] == [text(rel, "first") for rel in SEALED]
 
+    def test_a_lost_salt_beside_the_data_key_starts_with_an_undo_mark(self, ws: Path) -> None:
+        """The mark names a sealed file that an undo left plain. That file needs the data key too, not the salt."""
+        marks = ws / ".mind-mem-wal" / "unsealed"
+        marks.mkdir(parents=True)
+        (marks / "mark").write_text(SEALED[0], encoding="utf-8")
+        (ws / KEYS / "salt").unlink()
+        assert [read(ws, rel) for rel in SEALED] == [text(rel, "first") for rel in SEALED]
+
     def test_with_the_data_key_gone_too_it_refuses(self, ws: Path) -> None:
         for name in ("salt", _KMS_DEK_FILE):
             (ws / KEYS / name).unlink()
