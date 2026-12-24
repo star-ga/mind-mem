@@ -33,7 +33,8 @@ except ImportError as _err:  # pragma: no cover
 
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
-from mind_mem.api.principals import oidc_principal
+from mind_mem.api.api_keys import KeyRevokedError
+from mind_mem.api.principals import checked_key_name, oidc_principal
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from mind_mem.door_guard import BodyLimit, OwnNameOnly
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
@@ -718,6 +719,11 @@ class CreateAPIKeyRequest(BaseModel):
     scopes: list[str] = Field(default_factory=list, description="Access scopes")
     expires_in_days: int = Field(90, ge=1, le=3650, description="Key validity in days")
 
+    @field_validator("agent_id")
+    @classmethod
+    def _validate_agent_name(cls, v: str) -> str:
+        return checked_key_name(v)
+
 
 class RecallRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=8192, description="Search query")
@@ -1382,6 +1388,7 @@ def create_app(
         summary="Create a new per-agent API key (admin scope required)",
     )
     def create_api_key(
+        request: Request,
         body: CreateAPIKeyRequest,
         _token: Annotated[str | None, Depends(_require_admin)],
     ) -> JSONResponse:
@@ -1390,6 +1397,7 @@ def create_app(
             agent_id=body.agent_id,
             scopes=body.scopes,
             expires_in_days=body.expires_in_days,
+            issued_by=getattr(request.state, "mindmem_authenticated_agent", ""),
         )
         return JSONResponse(
             {"key": raw_key, "agent_id": body.agent_id, "scopes": body.scopes},
@@ -1433,12 +1441,15 @@ def create_app(
         summary="Rotate an API key — revoke old, issue new (admin scope required)",
     )
     def rotate_api_key(
+        request: Request,
         key_id: str,
         _token: Annotated[str | None, Depends(_require_admin)],
     ) -> JSONResponse:
         store = _require_api_key_store()
         try:
-            new_key = store.rotate(key_id)
+            new_key = store.rotate(key_id, issued_by=getattr(request.state, "mindmem_authenticated_agent", ""))
+        except KeyRevokedError:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"API key is revoked: {key_id}")
         except KeyError:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

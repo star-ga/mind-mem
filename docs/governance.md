@@ -165,7 +165,14 @@ approve nothing; use `mm review` or a transport that authenticates the caller.
 One credential is one identity on every transport: `MIND_MEM_ADMIN_TOKEN` is
 `mind-mem-admin` and `MIND_MEM_TOKEN` is `mind-mem-user` on MCP HTTP, REST and
 the stdlib HTTP transport, and the older names `admin` and `user` are the same
-identity. A record with no stamp (legacy or hand-written) is approved only
+identity. An API key is one party with the credential that created or rotated
+it over REST, with every issuer of that credential, and with the other keys that
+it issued: none of them approves what another proposed. A key from before the
+issuer was recorded counts as issued by the admin token. A key that the operator
+issues in a shell (`python3 -m mind_mem.api.issue_key`) has no issuer and is a
+party of its own. Each server reads this record from `MIND_MEM_API_KEY_DB`, so
+give every server of one workspace the same value. An OIDC principal is the `sub` claim; a token without one is
+refused. A record with no stamp (legacy or hand-written) is approved only
 through an operator door that the code grants by name: `mm review`, the apply
 CLI and `mm graph-backfill --approve`, which approve as the local operator. The
 rule separates each transport principal from every other principal and from the

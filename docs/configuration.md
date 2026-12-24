@@ -211,7 +211,18 @@ DELETE /v1/admin/api_keys/{key_id}      → revoke
 POST   /v1/admin/api_keys/{key_id}/rotate → rotate (revoke old, issue new)
 ```
 
-All admin endpoints require the `MIND_MEM_ADMIN_TOKEN` credential.
+All admin endpoints require an admin credential. A revoked key cannot be
+rotated (`409`). The names `mind-mem-admin`, `mind-mem-user`, `admin`, `user`,
+`anonymous` and `oidc-user` are reserved and get no key.
+
+A key created or rotated over REST belongs to the party of the caller that asked
+for it, and that party does not approve its own proposals
+([Separation of duties](governance.md#separation-of-duties)). To give a person or
+an agent a key that approves for others, issue it from a shell:
+
+```bash
+MIND_MEM_API_KEY_DB=/path/to/keys.db python3 -m mind_mem.api.issue_key --agent-id alice --scope admin
+```
 
 ### Audit Attribution
 
