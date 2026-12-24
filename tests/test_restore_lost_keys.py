@@ -128,6 +128,27 @@ def test_what_moved_aside_does_not_count_as_a_sealed_file_of_the_workspace(ws: P
     assert (ws / KEYS / "salt").is_file()
 
 
+@pytest.mark.parametrize("archive", ["not there", "no archive"])
+def test_with_no_archive_to_read_the_command_says_so(ws: Path, tmp_path: Path, monkeypatch, capsys, archive: str) -> None:
+    path = tmp_path / "b.tar.gz"
+    if archive == "no archive":
+        path.write_bytes(b"hello")
+    before = tree(ws)
+    assert _command(monkeypatch, "restore", str(ws), "--input", str(path)) == 1
+    said = capsys.readouterr().err
+    assert "nothing was written" in said and str(path) in said and "Traceback" not in said and tree(ws) == before
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_a_failed_start_refuses_a_plain_archive_before_the_first_write(ws: Path, tmp_path: Path, monkeypatch, force: bool) -> None:
+    archive = backup(make(tmp_path / "plain", "other", sealed=False))
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "short")
+    before = tree(ws)
+    with pytest.raises(StoreRefused):
+        restore_workspace(str(ws), archive, force=force)
+    assert tree(ws) == before
+
+
 def test_a_damaged_file_of_the_workspace_goes_aside_and_is_named(ws: Path) -> None:
     """The restore is the repair of a damaged file, so that file never stops it and is never written over without a copy."""
     archive = backup(ws)

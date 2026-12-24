@@ -238,6 +238,7 @@ while not os.path.exists(stop):
         with FileLock(path):
             append_text(path, f"word {name}-{n}.\\n")
         ok.append(n)
+        open(stop + "." + name, "w").close()
     except StoreRefused:
         refused += 1
     time.sleep(0.005)
@@ -254,7 +255,10 @@ def test_each_write_answered_ok_is_in_a_file_that_opens(ws: Path, tmp_path: Path
     argv = [sys.executable, "-c", _WRITER, str(ws)]
     writers = [subprocess.Popen([*argv, name, str(stop)], env=env, stdout=subprocess.PIPE, encoding="utf-8") for name in "ab"]
     try:
-        time.sleep(1.0)
+        end = time.monotonic() + 60
+        while not all(os.path.exists(f"{stop}.{name}") for name in "ab"):
+            assert time.monotonic() < end, "a writer did not start"
+            time.sleep(0.02)
         for number in range(8):
             assert restore_workspace(str(ws), second if number % 2 else first, force=True)["moved_aside"]
             time.sleep(0.1)
