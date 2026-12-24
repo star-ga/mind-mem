@@ -227,7 +227,7 @@ _WRITER = """
 import json, os, sys, time
 from mind_mem import encryption
 encryption._pbkdf2.__defaults__ = (10,)
-from mind_mem.mind_filelock import FileLock
+from mind_mem.mind_filelock import FileLock, LockTimeout
 from mind_mem.sealed_text import append_text
 from mind_mem.storage.refusal import StoreRefused
 ws, name, stop = sys.argv[1:]
@@ -239,7 +239,7 @@ while not os.path.exists(stop):
             append_text(path, f"word {name}-{n}.\\n")
         ok.append(n)
         open(stop + "." + name, "w").close()
-    except StoreRefused:
+    except (StoreRefused, LockTimeout):  # both say no: the write was not answered ok
         refused += 1
     time.sleep(0.005)
 print(json.dumps([ok, refused]))

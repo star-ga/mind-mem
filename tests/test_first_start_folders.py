@@ -101,7 +101,7 @@ def test_a_folder_that_cannot_be_read_refuses_with_that_cause(ws: Path, monkeypa
 def test_a_command_names_the_folder_that_it_cannot_read(ws: Path, monkeypatch, capsys, door) -> None:
     _nobody_reads(_folder(ws, "unreadable") / "decisions", monkeypatch)
     assert door(ws, monkeypatch) == 1
-    said = capsys.readouterr().err
+    said = capsys.readouterr().err.replace("\\\\", "\\")  # a path in quotes has two of them on Windows
     assert "cause: workspace_unreadable" in said and str(ws / "decisions") in said and "backup" not in said
     assert not (ws / ".mind-mem-keys").exists()
 

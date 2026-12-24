@@ -64,7 +64,7 @@ def test_the_sink_keeps_a_sealed_file_sealed_and_every_proposal_readable(sealed)
 
     ws, path = sealed
     written = stage_proposal_block(path, NEW)
-    text = _opened(ws, path)
+    text = _opened(ws, path).replace("\r\n", "\n")  # the plain file was written with the line ends of the system
     assert text == "# Proposed Edits\n" + OLD + written and "P-20261223-099" in written and "ProposedBy:" in written
 
 

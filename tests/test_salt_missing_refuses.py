@@ -98,7 +98,7 @@ def test_a_missing_salt_over_sealed_content_refuses_and_changes_nothing(tmp_path
         EncryptionManager(str(ws), GOOD)
     message = str(caught.value)
     assert repr(str(salt)) in message and "restore it from a backup" in message.lower()
-    assert str(found) in message, "the refusal names what it found"
+    assert str(found) in message or repr(str(found)) in message, "the refusal names what it found"
     assert _tree(ws) == before, "nothing was made or changed"
     assert isinstance(caught.value, ValueError) and caught.value.cause == "salt_missing"
 
@@ -213,6 +213,7 @@ def test_the_walk_does_not_follow_a_link_out_of_the_workspace(tmp_path) -> None:
     assert sealed_presence.find_sealed(str(ws), str(ws / ".mind-mem-keys")) is None
 
 
+@pytest.mark.skipif(os.name == "nt", reason="no owner, group and other modes there")
 @pytest.mark.parametrize("mode", [0o500, 0o750])
 def test_the_mode_of_a_key_folder_that_exists_is_not_changed(tmp_path, mode) -> None:
     ws = _workspace(tmp_path)
@@ -226,6 +227,7 @@ def test_the_mode_of_a_key_folder_that_exists_is_not_changed(tmp_path, mode) -> 
         os.chmod(keys, 0o700)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="no owner, group and other modes there")
 def test_a_new_key_folder_is_owner_only(tmp_path) -> None:
     ws = _workspace(tmp_path)
     EncryptionManager(str(ws), GOOD)
@@ -245,7 +247,8 @@ def test_a_key_folder_that_cannot_be_written_gives_its_own_error(tmp_path, monke
         with pytest.raises(OSError) as caught:
             EncryptionManager(str(ws), GOOD)
         assert repr(str(keys)) in str(caught.value) and "cannot be written" in str(caught.value)
-        assert stat.S_IMODE(os.stat(keys).st_mode) == 0o500 and not (keys / "salt").exists()
+        assert os.name == "nt" or stat.S_IMODE(os.stat(keys).st_mode) == 0o500
+        assert not (keys / "salt").exists()
     finally:
         os.chmod(keys, 0o700)
 
