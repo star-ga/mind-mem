@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2240 | **Est. tokens:** ~6,052,497
-**Generated:** 2026-12-23 17:26 UTC
+**Files:** 2271 | **Est. tokens:** ~6,114,573
+**Generated:** 2026-12-24 08:38 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~78,121 |
+| `./` | 39 | ~78,143 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~827 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 99 | ~252,143 |
+| `docs/` | 99 | ~253,733 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -58,14 +58,14 @@
 | `.github/ISSUE_TEMPLATE/` | 2 | ~179 |
 | `.github/scripts/` | 1 | ~1,332 |
 | `.github/workflows/` | 14 | ~25,429 |
-| `hooks/` | 3 | ~1,150 |
-| `hooks/openclaw/mind-mem/` | 2 | ~1,211 |
+| `hooks/` | 3 | ~1,433 |
+| `hooks/openclaw/mind-mem/` | 2 | ~1,150 |
 | `intelligence/` | 1 | ~113 |
 | `intelligence/state/snapshots/` | 1 | ~114 |
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,640 |
 | `.roo/` | 1 | ~22 |
-| `scripts/` | 31 | ~93,478 |
+| `scripts/` | 31 | ~93,532 |
 | `sdk/go/` | 11 | ~9,912 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
@@ -79,24 +79,24 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~20,316 |
+| `skills/mind-mem/references/` | 6 | ~20,545 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 322 | ~1,253,571 |
+| `src/mind_mem/` | 335 | ~1,275,520 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
-| `src/mind_mem/importers/` | 10 | ~34,541 |
-| `src/mind_mem/mcp/` | 3 | ~8,504 |
+| `src/mind_mem/importers/` | 10 | ~34,545 |
+| `src/mind_mem/mcp/` | 3 | ~8,579 |
 | `src/mind_mem/mcp/infra/` | 13 | ~28,142 |
-| `src/mind_mem/mcp/tools/` | 28 | ~111,860 |
+| `src/mind_mem/mcp/tools/` | 28 | ~112,007 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,068 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 4 | ~14,916 |
+| `src/mind_mem/storage/` | 4 | ~15,264 |
 | `src/mind_mem/templates/` | 19 | ~1,081 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
-| `src/mind_mem/v4/` | 24 | ~96,908 |
+| `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1162 | ~2,981,951 |
+| `tests/` | 1180 | ~3,019,046 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -107,12 +107,12 @@
 | `tests/fixtures/importers/vault/.obsidian/` | 1 | ~7 |
 | `tests/fixtures/importers/vault/templates/` | 1 | ~18 |
 | `tests/fixtures/public_names_5_0_3/` | 3 | ~2,140 |
-| `tests/fixtures/write_raw_registry/` | 4 | ~11,773 |
+| `tests/fixtures/write_raw_registry/` | 4 | ~12,066 |
 | `tests/integration/` | 2 | ~1,982 |
 | `tests/red_team/` | 3 | ~806 |
 | `tests/red_team/transcripts/` | 1 | ~0 |
 | `tests/write_class/` | 8 | ~11,282 |
-| `train/` | 37 | ~89,611 |
+| `train/` | 37 | ~89,613 |
 | `web/` | 6 | ~1,759 |
 | `web/app/` | 2 | ~1,204 |
 | `web/app/console/` | 1 | ~1,169 |
@@ -141,7 +141,7 @@
 - `.gitattributes` (~252 tok, medium) — # Auto-detect text files and normalize line endings
 - `.gitignore` (~455 tok, medium) — *.pyc
 - `.gitleaks.toml` (~314 tok, medium) — title = "mind-mem gitleaks config"
-- `install-bootstrap.sh` (~1820 tok, huge) — mind-mem one-command bootstrap installer
+- `install-bootstrap.sh` (~1842 tok, huge) — mind-mem one-command bootstrap installer
 - `install.sh` (~6115 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
 - `INVENTORY.md` (~373 tok, medium) — Public benchmark inventory
 - `LICENSE` (~2695 tok, huge)
@@ -325,7 +325,7 @@
 - `agent-comm.md` (~1275 tok, large) — Agent-to-agent messaging (`mm send` / `mm inbox`)
 - `AGENTIC-MEMORY-SOTA.md` (~1675 tok, huge) — mind-mem → SOTA Agentic Memory (v4.5.0+ design brief)
 - `agent-memory-protocol.md` (~700 tok, large) — Agent Memory Protocol — canonical system-prompt snippet
-- `api-reference.md` (~7774 tok, huge) — API Reference
+- `api-reference.md` (~7830 tok, huge) — API Reference
 - `append-only-audit-logs.md` (~1626 tok, huge) — Append-Only Audit Logs — Operator Runbook
 - `architecture.md` (~3508 tok, huge) — Architecture
 ### `docs/audit/`
@@ -420,12 +420,12 @@
 - `ci-workflows.md` (~986 tok, large) — CI Workflows
 - `claude-desktop-setup.md` (~807 tok, large) — Claude Desktop Setup Guide
 - `client-integrations.md` (~15022 tok, huge) — Client Integrations
-- `cli-reference.md` (~9163 tok, huge) — CLI Reference
+- `cli-reference.md` (~9291 tok, huge) — CLI Reference
 - `companion-tools.md` (~1224 tok, large) — Companion Tools
 - `comparison.md` (~596 tok, large) — Comparison with Alternatives
 - `competitive-analysis-persistent-memory-2026.md` (~5464 tok, huge) — Comprehensive Competitive Analysis: Persistent Memory Systems for AI Coding Agents (2025–2026)
 - `computed-abstention.md` (~2322 tok, huge) — Computed abstention
-- `configuration.md` (~19368 tok, huge) — Configuration Reference
+- `configuration.md` (~20660 tok, huge) — Configuration Reference
 - `content-lifecycle.md` (~1035 tok, large) — Content-category lifetimes
 ### `docs/decisions/`
 
@@ -468,7 +468,7 @@
 - `getting-started.md` (~493 tok, medium) — Getting Started
 - `glossary.md` (~263 tok, medium) — Glossary
 - `governance.md` (~3577 tok, huge) — MIND-Mem — governance implementation and boundaries
-- `GOVERNED_WRITES.md` (~5888 tok, huge) — Governed writes
+- `GOVERNED_WRITES.md` (~5999 tok, huge) — Governed writes
 - `guardrails.md` (~1920 tok, huge) — GUARDRAIL blocks
 - `hf-mind-mem-4b-v2-README.md` (~2437 tok, huge) — mind-mem-4b v2 (2026-04-21)
 - `HYPEREDGE_DESIGN_2026-06-17.md` (~1344 tok, large) — Hyperedge + temporal-anchor design
@@ -547,7 +547,7 @@
 - `v3.2.0-atomicity-scope-plan.md` (~1678 tok, huge) — v3.2.0 — Atomicity scope plan (§2.2)
 - `v3.2.0-blockstore-routing-plan.md` (~2113 tok, huge) — v3.2.0 — Apply engine → BlockStore routing plan
 - `v3.2.0-mcp-decomposition-plan.md` (~2575 tok, huge) — v3.2.0 — MCP server decomposition plan
-- `v3.2.0-release-notes.md` (~1883 tok, huge) — MIND-Mem v3.2.0 — Production Deployment Release
+- `v3.2.0-release-notes.md` (~1886 tok, huge) — MIND-Mem v3.2.0 — Production Deployment Release
 - `v3.2.1-release-notes.md` (~1302 tok, large) — MIND-Mem v3.2.1 release notes
 - `v3.3.0-release-notes.md` (~1129 tok, large) — MIND-Mem v3.3.0 release notes
 - `v3.4.0-release-notes.md` (~1189 tok, large) — MIND-Mem v3.4.0 release notes
@@ -612,12 +612,12 @@
 - `hooks.json` (~79 tok, small) — Keys: hooks
 ### `hooks/openclaw/mind-mem/`
 
-- `handler.js` (~941 tok, large) — Resolve MIND_MEM_WORKSPACE from hook config env, process env, or default
-- `HOOK.md` (~270 tok, medium) — Mind Mem
+- `handler.js` (~835 tok, large) — The workspace of the hook config, else of the process. A relative one would be the folder the gateway runs in: none.
+- `HOOK.md` (~315 tok, medium) — Mind Mem
 ### `hooks/`
 
-- `session-end.sh` (~556 tok, large) — mind-mem Stop hook — runs auto-capture if enabled
-- `session-start.sh` (~515 tok, large) — mind-mem SessionStart hook — prints health summary for context injection
+- `session-end.sh` (~624 tok, large) — mind-mem Stop hook — runs auto-capture if enabled
+- `session-start.sh` (~730 tok, large) — mind-mem SessionStart hook — prints health summary for context injection
 ### `intelligence/`
 
 - `BRIEFINGS.md` (~113 tok, small) — Intelligence Briefings
@@ -681,7 +681,7 @@
 - `count_mcp_tools.py` (~6317 tok, huge) — Count registered MCP tools and assert the count matches PROJECT.md.
 - `docs-alignment-hook.sh` (~455 tok, medium) — docs-alignment-hook.sh — Git pre-commit step to refresh derived doc counts.
 - `fetch_test_model.py` (~653 tok, large) — Put the pinned embedding model in the local model cache for the test run.
-- `gen_skill_cli_reference.py` (~3037 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `gen_skill_cli_reference.py` (~3091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `native_code.py` (~651 tok, large) — # Copyright 2026 STARGA, Inc.
 - `pre-commit-hook.sh` (~556 tok, large) — Author guard (chained first: a wrong-identity commit must never be created).
 - `pre-push-hook.sh` (~472 tok, medium) — pre-push-hook.sh — the last LOCAL gate before an identity becomes public.
@@ -775,7 +775,7 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~14373 tok, huge) — `mm` command reference
+- `cli.md` (~14602 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
@@ -816,17 +816,21 @@
 - `append_only.py` (~3657 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `apply_created.py` (~634 tok, large) — # Copyright 2026 STARGA, Inc.
 - `apply_create.py` (~955 tok, large) — # Copyright 2026 STARGA, Inc.
-- `apply_restore_record.py` (~394 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `apply_restore_record.py` (~404 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `apply_state.py` (~762 tok, large) — # Copyright 2026 STARGA, Inc.
-- `apply_undo.py` (~4407 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `apply_undo.py` (~4427 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `apply_writes.py` (~1695 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `approval_identity.py` (~3944 tok, huge) — Separation of duties: the approver is not the proposer.
+- `archive_members.py` (~2414 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `aside.py` (~773 tok, large) — # Copyright 2026 STARGA, Inc.
 - `audit_chain.py` (~6668 tok, huge) — mind-mem field-level audit sidecar — tamper-evident append-only ledger.
 - `audit_context.py` (~4198 tok, huge) — Request-scoped audit attribution for mind-mem's network transports.
 - `audit_pinned.py` (~3198 tok, huge) — Pinned-model audit pipeline — release-CI gate for ``mind-mem.json``.
 - `auto_resolver.py` (~3194 tok, huge) — mind-mem Automatic Contradiction Resolution Suggestions.
 - `axis_recall.py` (~5249 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `backup_restore.py` (~5362 tok, huge) — mind-mem Backup & Restore CLI. Zero external deps.
+- `backup_keys.py` (~2790 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `backup_members.py` (~964 tok, large) — # Copyright 2026 STARGA, Inc.
+- `backup_restore.py` (~5947 tok, huge) — mind-mem Backup & Restore CLI. Zero external deps.
 - `baseline_snapshot.py` (~4223 tok, huge) — Baseline snapshot for intent drift detection.
 ### `src/mind_mem/bench/`
 
@@ -858,7 +862,7 @@
 - `block_metadata.py` (~5685 tok, huge) — mind-mem A-MEM — auto-evolving block metadata.
 - `block_parser.py` (~8854 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
 - `block_provenance.py` (~2729 tok, huge) — Provenance-rich blocks — optional actor/session/tool/source metadata.
-- `block_store_encrypted.py` (~6051 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `block_store_encrypted.py` (~6039 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `block_store_postgres.py` (~22275 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
 - `block_store_postgres_replica.py` (~3624 tok, huge) — v3.2.0 — read-replica routing for PostgresBlockStore.
 - `block_store.py` (~16802 tok, huge) — BlockStore abstraction — decouples block access from storage format.
@@ -867,7 +871,7 @@
 - `calibration.py` (~8306 tok, huge) — Calibration feedback loop — track retrieval quality and adjust block ranking.
 - `capture_block.py` (~1562 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `capture.py` (~6312 tok, huge) — mind-mem Auto-Capture Engine with Structured Extraction. Zero external deps.
-- `category_distiller.py` (~6311 tok, huge) — mind-mem Category Distiller — auto-generates thematic summary files from memory blocks.
+- `category_distiller.py` (~6313 tok, huge) — mind-mem Category Distiller — auto-generates thematic summary files from memory blocks.
 - `causal_confidence.py` (~1199 tok, large) — Confidence along causal-dependency chains, for ``traverse_graph``.
 - `causal_graph.py` (~4692 tok, huge) — mind-mem Temporal Causal Graph — directed dependency tracking with staleness.
 - `causal_lm_loader.py` (~552 tok, large) — Load causal language models with the narrow Qwen3.5 config workaround.
@@ -886,11 +890,11 @@
 - `client_registry_schema.py` (~2375 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_restore.py` (~1500 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_writers.py` (~5543 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `closed_slots.py` (~6538 tok, huge) — Closed, versioned fact slots on the governed Markdown store.
+- `closed_slots.py` (~6542 tok, huge) — Closed, versioned fact slots on the governed Markdown store.
 - `codepoint_sanitize.py` (~2006 tok, huge) — Invisible-Unicode codepoint sanitization for block ingestion (security).
 - `coding_schemas.py` (~2127 tok, huge) — mind-mem Coding-Native Memory Schemas.
 - `cognitive_forget.py` (~3179 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `compaction.py` (~6626 tok, huge) — mind-mem Compaction & GC Engine. Zero external deps.
+- `compaction.py` (~6653 tok, huge) — mind-mem Compaction & GC Engine. Zero external deps.
 - `compiled_truth.py` (~8465 tok, huge) — mind-mem Compiled Truth — synthesized entity pages with append-only evidence.
 ### `src/mind_mem/compliance/`
 
@@ -905,17 +909,17 @@
 ### `src/mind_mem/`
 
 - `compressors.py` (~2270 tok, huge) — Real `Compressor` implementations for mind_mem.recompaction. Zero new deps.
-- `conflict_resolver.py` (~5923 tok, huge) — mind-mem Automated Conflict Resolution Pipeline. Zero external deps. Goes beyond contradiction detection to graduated re
+- `conflict_resolver.py` (~5954 tok, huge) — mind-mem Automated Conflict Resolution Pipeline. Zero external deps. Goes beyond contradiction detection to graduated re
 - `connection_manager.py` (~3185 tok, huge) — SQLite connection manager with read/write separation and WAL mode.
 - `_conn_lease.py` (~599 tok, large) — In-flight protection for cached ConnectionManagers.
 - `consensus_vote.py` (~2067 tok, huge) — Quorum-based consensus voting on contradictions (v3.3.0).
 - `consolidation_maturity_gate.py` (~2590 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `content_lifecycle.py` (~3292 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `context_core.py` (~4321 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `contradiction_detector.py` (~7441 tok, huge) — mind-mem Contradiction Detector — Surface conflicts at the governance gate.
+- `contradiction_detector.py` (~7444 tok, huge) — mind-mem Contradiction Detector — Surface conflicts at the governance gate.
 - `contradiction_summary.py` (~585 tok, large) — Summaries of a statement-level contradiction scan, for the ``scan`` tool.
 - `core_export.py` (~8336 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `corpus_registry.py` (~5767 tok, huge) — Central corpus path registry for mind-mem.
+- `corpus_registry.py` (~5813 tok, huge) — Central corpus path registry for mind-mem.
 - `corroboration.py` (~2189 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `cron_runner.py` (~3737 tok, huge) — mind-mem Cron Runner — single entry point for all periodic jobs. Zero external deps.
 - `cross_encoder_reranker.py` (~1613 tok, huge) — mind-mem Optional Cross-Encoder Reranker.
@@ -928,17 +932,17 @@
 - `derivation_closure.py` (~5028 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `derivation_corpora.py` (~2343 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `derivation_sources.py` (~1558 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `doctor_cache.py` (~2252 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `dream_cycle.py` (~15473 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
+- `doctor_cache.py` (~2278 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `dream_cycle.py` (~15476 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
 - `drift_detector.py` (~5786 tok, huge) — mind-mem Semantic Belief Drift Detection.
 - `edge_grounded_answer.py` (~6356 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `edge_proposal_claim.py` (~881 tok, large) — # Copyright 2026 STARGA, Inc.
-- `encryption.py` (~8471 tok, huge) — mind-mem Encryption at Rest — optional authenticated encryption for blocks.
-- `entity_ingest.py` (~3616 tok, huge) — mind-mem Entity Ingestion — regex-based entity extraction. Zero external deps.
+- `encryption.py` (~8081 tok, huge) — mind-mem Encryption at Rest — optional authenticated encryption for blocks.
+- `entity_ingest.py` (~3619 tok, huge) — mind-mem Entity Ingestion — regex-based entity extraction. Zero external deps.
 - `entity_merge_claim.py` (~1202 tok, large) — # Copyright 2026 STARGA, Inc.
 - `entity_prefetch.py` (~3151 tok, huge) — Entity-graph prefetch for recall (v3.3.0 Tier 3 #8).
 - `enums.py` (~3698 tok, huge) — Centralised enum definitions for mind-mem.
-- `erase_door.py` (~4891 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `erase_door.py` (~4995 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `erase_log.py` (~563 tok, large) — # Copyright 2026 STARGA, Inc.
 - `error_codes.py` (~1918 tok, huge) — mind-mem Error Codes — structured error classification.
 - `event_fanout.py` (~4866 tok, huge) — Governance event fan-out (v4.0 prep).
@@ -966,7 +970,7 @@
 - `guardrails.py` (~6282 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `guardrail_surface.py` (~1704 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `hash_chain_v2.py` (~11066 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `hook_installer.py` (~5612 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `hook_installer.py` (~5840 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/importers/`
 
 - `engine.py` (~9904 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -976,7 +980,7 @@
 - `okf_source.py` (~1885 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `parsers.py` (~4018 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `qdrant_source.py` (~2324 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `quarantine.py` (~5618 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `quarantine.py` (~5622 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `records.py` (~1082 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_shared.py` (~947 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/`
@@ -987,24 +991,27 @@
 - `ingestion_pipeline.py` (~8063 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `ingest_landing.py` (~431 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~1030 tok, large) — # Mind Mem — Memory + Immune System for AI agents
-- `init_workspace.py` (~6676 tok, huge) — mind-mem workspace initializer. Zero external deps (Postgres optional).
+- `init_workspace.py` (~6815 tok, huge) — mind-mem workspace initializer. Zero external deps (Postgres optional).
 - `intel_ids.py` (~486 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `intel_scan.py` (~15008 tok, huge) — Mind Mem Intelligence Scanner v2.0 — Self-hosted, zero external dependencies.
+- `intel_scan.py` (~15075 tok, huge) — Mind Mem Intelligence Scanner v2.0 — Self-hosted, zero external dependencies.
 - `intent_router.py` (~3143 tok, huge) — mind-mem Intent Router — 9-type adaptive query intent classification.
 - `interaction_signals.py` (~4437 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `iterative_recall.py` (~2856 tok, huge) — Iterative chain-of-retrieval for multi-hop evidence (v3.4.0).
 - `kalman_belief.py` (~4672 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `key_guard.py` (~2015 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `key_service.py` (~735 tok, large) — # Copyright 2026 STARGA, Inc.
 - `kg_fusion.py` (~2131 tok, huge) — Typed knowledge-graph fusion into recall (opt-in, default OFF).
 - `knowledge_graph.py` (~22545 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `ledger_anchor.py` (~1951 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `lifecycle_evidence.py` (~4747 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `lineage_kinds.py` (~1064 tok, large) — Every explicit lineage kind of a block pair, kept apart from the one-row ``co_retrieval`` edge.
 - `lineage_staleness.py` (~2108 tok, huge) — Lineage→staleness propagation (v3.12.0, Theme C).
-- `lint_autofix.py` (~2148 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `lint_autofix.py` (~2151 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `lint.py` (~3879 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `llm_extractor.py` (~10385 tok, huge) — mind-mem LLM Entity & Fact Extractor (Optional, config-gated).
+- `llm_extractor.py` (~10537 tok, huge) — mind-mem LLM Entity & Fact Extractor (Optional, config-gated).
 - `llm_noise_profile.py` (~5230 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `maintenance_migrate.py` (~2895 tok, huge) — v3.2.0 §2.2 — one-shot migration helper for ``maintenance/`` subdivision.
+- `lock_owner.py` (~678 tok, large) — # Copyright 2026 STARGA, Inc.
+- `maintenance_migrate.py` (~2890 tok, huge) — v3.2.0 §2.2 — one-shot migration helper for ``maintenance/`` subdivision.
 - `maturity_breadth_scan.py` (~3066 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `mcp_entry.py` (~495 tok, medium) — Thin entry point for the ``mind-mem-mcp`` console script.
 ### `src/mind_mem/mcp/infra/`
@@ -1026,10 +1033,12 @@
 
 - `__init__.py` (~215 tok, medium) — v3.2.0 §1.2 decomposition namespace — subpackage for MCP server modules.
 - `resources.py` (~4538 tok, huge) — MCP ``@mcp.resource`` declarations.
-- `server.py` (~3751 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
 ### `src/mind_mem/`
 
 - `mcp_server.py` (~2378 tok, huge) — Mind-Mem MCP Server — public facade (v3.2.0 §1.2 PR-final shim).
+### `src/mind_mem/mcp/`
+
+- `server.py` (~3826 tok, huge) — FastMCP instance + ``main()`` entry point for the Mind-Mem MCP server.
 ### `src/mind_mem/mcp/tools/`
 
 - `agent.py` (~3315 tok, huge) — Agent-bridge + vault MCP tools.
@@ -1040,7 +1049,7 @@
 - `chat.py` (~1183 tok, large) — Chat surface — grounded question answering over the workspace.
 - `consolidation.py` (~8652 tok, huge) — Memory-consolidation MCP tools.
 - `core.py` (~3281 tok, huge) — Context-core MCP tools — ``.mmcore`` bundle lifecycle.
-- `encryption.py` (~2737 tok, huge) — At-rest encryption MCP tools — ``encrypt_file`` / ``decrypt_file``.
+- `encryption.py` (~2884 tok, huge) — At-rest encryption MCP tools — ``encrypt_file`` / ``decrypt_file``.
 - `frames.py` (~2195 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `governance.py` (~17798 tok, huge) — Governance MCP tools — propose / apply / rollback / scan / contradictions / memory_evolution.
 - `graph.py` (~10167 tok, huge) — Knowledge-graph + causal-graph MCP tools.
@@ -1070,7 +1079,7 @@
 - `mic_map.py` (~8384 tok, huge) — MIC/MAP — STARGA-native serialization for MIND IR graphs.
 - `migrate_copy.py` (~730 tok, large) — # Copyright 2026 STARGA, Inc.
 - `mind_ffi.py` (~7785 tok, huge) — mind-mem FFI bridge — loads an optional native scoring library.
-- `mind_filelock.py` (~10125 tok, huge) — mind-mem file locking — cross-platform advisory locks. Zero external deps.
+- `mind_filelock.py` (~10214 tok, huge) — mind-mem file locking — cross-platform advisory locks. Zero external deps.
 - `mind_kernels.py` (~3107 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `mm_cli_receipts.py` (~408 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `model_audit.py` (~4937 tok, huge) — Model checkpoint audit — scan for remote-code hooks, unsafe pickle, tokenizer injection.
@@ -1081,7 +1090,7 @@
 - `mrs.py` (~5300 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `multi_modal.py` (~3180 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `namespace_retrieval.py` (~5503 tok, huge) — Configuration and enforcement for namespace retrieval properties.
-- `namespaces.py` (~5223 tok, huge) — mind-mem Multi-Agent Namespace & ACL Engine. Zero external deps.
+- `namespaces.py` (~5189 tok, huge) — mind-mem Multi-Agent Namespace & ACL Engine. Zero external deps.
 - `novel_term_gate.py` (~1729 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `observability.py` (~3834 tok, huge) — mind-mem Observability Module. Zero external deps.
 - `observation_axis.py` (~3925 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1103,7 +1112,7 @@
 - `preimage.py` (~1547 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `project_key.py` (~3203 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `project_profile.py` (~1681 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `proposal_sink.py` (~2629 tok, huge) — The one writer of a staged governance proposal's proposer stamp.
+- `proposal_sink.py` (~2837 tok, huge) — The one writer of a staged governance proposal's proposer stamp.
 - `proposal_status.py` (~1400 tok, large) — # Copyright 2026 STARGA, Inc.
 - `protection.py` (~2372 tok, huge) — Runtime protection layer for mind-mem (v3.3.0+).
 - `provenance_class.py` (~2682 tok, huge) — Provenance class — the FIFTH deterministic component of the validity gate.
@@ -1130,8 +1139,8 @@
 - `recall_supersede.py` (~2789 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_temporal.py` (~2214 tok, huge) — Recall engine temporal filtering — resolve relative time references and filter blocks."""
 - `_recall_tokenization.py` (~784 tok, large) — Recall engine tokenization — Porter stemmer and tokenizer."""
-- `recall_vector.py` (~24532 tok, huge) — mind-mem Vector Recall Backend (Semantic Search with Embeddings).
-- `_recall_workspace.py` (~2110 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `recall_vector.py` (~24539 tok, huge) — mind-mem Vector Recall Backend (Semantic Search with Embeddings).
+- `_recall_workspace.py` (~2208 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recompact_cli.py` (~4094 tok, huge) — Safe CLI orchestration for proposal-only memory recompaction.
 - `recompaction.py` (~2489 tok, huge) — mind-mem Iterative Re-Compression ("sleep") Engine. Zero external deps.
 - `record_diff.py` (~985 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1143,6 +1152,8 @@
 - `replay_check.py` (~4365 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `request_context.py` (~2388 tok, huge) — One immutable policy context per request, consumed by the engine itself.
 - `rerank_ensemble.py` (~4393 tok, huge) — Reranker ensemble via Borda count (v3.3.0 Tier 4 #9).
+- `restore_files.py` (~909 tok, large) — # Copyright 2026 STARGA, Inc.
+- `restore_plan.py` (~3691 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `resume_brief.py` (~2720 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `retention_class.py` (~1840 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `retrieval_graph.py` (~8396 tok, huge) — Retrieval logger + co-retrieval graph for usage-based score propagation.
@@ -1156,20 +1167,24 @@
 - `review_queue.py` (~2640 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_render.py` (~1836 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `review_session.py` (~1739 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `rollback_finish.py` (~1647 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `rollback_finish.py` (~1664 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_rows.py` (~3020 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
+- `salt_file.py` (~1198 tok, large) — # Copyright 2026 STARGA, Inc.
 - `schema_step.py` (~301 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
+- `sealed_presence.py` (~1883 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `sealed_set.py` (~820 tok, large) — # Copyright 2026 STARGA, Inc.
+- `sealed_text.py` (~1658 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `search_exits.py` (~2370 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `self_update.py` (~5247 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `semantic_capability.py` (~219 tok, medium) — Explicit capability boundary for semantic answer verification.
 - `served_ledger.py` (~13343 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `session_boost.py` (~1511 tok, huge) — Session-boundary preservation for recall (v3.3.0 Tier 2 #5).
 - `session_expansion.py` (~2104 tok, huge) — Session expansion: answer from whole conversation sessions instead of isolated turns.
-- `session_summarizer.py` (~4172 tok, huge) — mind-mem Session Summarizer. Zero external deps.
+- `session_summarizer.py` (~4162 tok, huge) — mind-mem Session Summarizer. Zero external deps.
 - `skill_bundle.py` (~1083 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/skill_opt/`
 
@@ -1206,9 +1221,9 @@
 - `status_cell.py` (~421 tok, medium) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
-- `corpus_files.py` (~2649 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `corpus_files.py` (~2935 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~5248 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
-- `refusal.py` (~864 tok, large) — # Copyright 2026 STARGA, Inc.
+- `refusal.py` (~926 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).
 ### `src/mind_mem/`
 
@@ -1272,7 +1287,7 @@
 - `circuit_breaker.py` (~4577 tok, huge) — v4 circuit breaker (round 5 audit, Mistral + GLM 9.9→10 gap).
 - `cognitive_kernel.py` (~2851 tok, huge) — v4 Cognitive Mind Kernel — composable retrieval strategies (Group A).
 - `embedding_pipeline.py` (~2377 tok, huge) — v4 embedding auto-derivation pipeline (Group A — closes the
-- `feature_flags.py` (~6337 tok, huge) — v4.0 feature-flag registry.
+- `feature_flags.py` (~6383 tok, huge) — v4.0 feature-flag registry.
 - `federation_client.py` (~5276 tok, huge) — Federation wire-transport client for mind-mem v4.
 - `federation.py` (~7339 tok, huge) — v4 federated cross-agent consistency (Group D).
 - `flag_registry.py` (~8516 tok, huge) — Three-state registry for every declared v4 feature flag.
@@ -1324,7 +1339,7 @@
 - `anon_http_harness.py` (~1497 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_applied_state.py` (~425 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_census_reason_fixtures.py` (~693 tok, large) — # Copyright 2026 STARGA, Inc.
-- `conftest.py` (~4624 tok, huge) — Shared test fixtures.
+- `conftest.py` (~4733 tok, huge) — Shared test fixtures.
 - `_create_only_callers.py` (~395 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_doctor_store.py` (~1801 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
@@ -1332,13 +1347,13 @@
 - `_erase_truth.py` (~1368 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_exception_text_scan.py` (~1375 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `_f6_counts.py` (~2692 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_counts.py` (~2716 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_entries.py` (~4278 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_lists.py` (~3570 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_lists.py` (~3591 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~1111 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_sites.py` (~2072 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_sweep.py` (~4276 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_sweep.py` (~4399 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_work.py` (~3224 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_work_rows.py` (~5356 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `tests/fixtures/`
@@ -1397,10 +1412,13 @@
 - `write_door_registry.json` (~3498 tok, huge) — Keys: src/mind_mem/agent_messaging.py::send_message::create_block, src/mind_mem/anchoring.py::restamp_unanchored::write_unchanged, src/mind_mem/api/grpc_server.py::handle_governance::getattr(?), src/mind_mem/apply_engine.py::_op_append_block::create_new_blocks, src/mind_mem/apply_engine.py::_op_append_list_item::write_unchanged
 ### `tests/fixtures/write_raw_registry/`
 
-- `part1.json` (~3558 tok, huge) — Keys: src/mind_mem/agent_bridge.py::VaultBridge.write::open, src/mind_mem/agent_bridge.py::VaultBridge.write::replace_file, src/mind_mem/append_only.py::ensure_append_only::os.open, src/mind_mem/append_only.py::is_append_only::os.open, src/mind_mem/apply_engine.py::_cleanup_orphan_files::os.remove
+- `part1.json` (~3814 tok, huge) — Keys: src/mind_mem/agent_bridge.py::VaultBridge.write::open, src/mind_mem/agent_bridge.py::VaultBridge.write::replace_file, src/mind_mem/append_only.py::ensure_append_only::os.open, src/mind_mem/append_only.py::is_append_only::os.open, src/mind_mem/apply_engine.py::_cleanup_orphan_files::os.remove
 - `part2.json` (~3655 tok, huge) — Keys: src/mind_mem/encryption.py::_replace_corpus_file::os.fdopen, src/mind_mem/encryption.py::_replace_corpus_file::replace_file, src/mind_mem/encryption.py::_replace_corpus_file::os.unlink, src/mind_mem/encryption.py::_write_key_material::replace_file, src/mind_mem/encryption.py::_write_key_material::os.unlink
-- `part3.json` (~4094 tok, huge) — Keys: src/mind_mem/mm_cli.py::_write_private_key::os.open, src/mind_mem/mm_cli.py::_write_private_key::os.unlink, src/mind_mem/mm_cli.py::config_set::open, src/mind_mem/mm_cli.py::config_set::replace_file, src/mind_mem/model_gate.py::_atomic_write_json::os.fdopen
-- `part4.json` (~466 tok, medium) — Keys: src/mind_mem/file_share.py::replace_file::os.replace, src/mind_mem/acl_file.py::_create_exclusive::os.fdopen, src/mind_mem/acl_file.py::_create_exclusive::os.open, src/mind_mem/acl_file.py::_open_regular::os.open, src/mind_mem/acl_file.py::_write_temp::os.unlink
+- `part3.json` (~3963 tok, huge) — Keys: src/mind_mem/mm_cli.py::_write_private_key::os.open, src/mind_mem/mm_cli.py::_write_private_key::os.unlink, src/mind_mem/mm_cli.py::config_set::open, src/mind_mem/mm_cli.py::config_set::replace_file, src/mind_mem/model_gate.py::_atomic_write_json::os.fdopen
+- `part4.json` (~634 tok, large) — Keys: src/mind_mem/file_share.py::replace_file::os.replace, src/mind_mem/acl_file.py::_create_exclusive::os.fdopen, src/mind_mem/acl_file.py::_create_exclusive::os.open, src/mind_mem/acl_file.py::_open_regular::os.open, src/mind_mem/acl_file.py::_write_temp::os.unlink
+### `tests/`
+
+- `_header_reads.py` (~1482 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `tests/integration/`
 
 - `__init__.py` (~0 tok, tiny)
@@ -1432,6 +1450,7 @@
 - `_restore_scope.py` (~540 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_review_autoapprove_scan.py` (~1369 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_review_fixtures.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_sealed_ws.py` (~636 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_search_exits.py` (~1892 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_status_forms.py` (~1570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stdio_reach_fixture.py` (~1098 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1495,6 +1514,7 @@
 - `test_arch_mind_argument_guards.py` (~1530 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_arch_mind_fixture_provenance.py` (~3452 tok, huge) — Provenance of the arch-mind governance fixtures.
 - `test_arch_mind_rules_gate.py` (~4959 tok, huge) — Mechanical enforcement of ``.arch-mind/rules.mind``.
+- `test_aside_is_named.py` (~1110 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_atomicity_maintenance_scope.py` (~1325 tok, large) — v3.2.0 §2.2 — regression test for the ``maintenance/`` atomicity fix.
 - `test_audit_chain.py` (~2552 tok, huge) — Tests for mind-mem hash-chain mutation log (audit_chain.py)."""
 - `test_audit_pinned.py` (~3323 tok, huge) — Pinned-model audit pipeline — release-CI gate.
@@ -1506,6 +1526,7 @@
 - `test_b34_second_process.py` (~1018 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_backpressure_recovery.py` (~1081 tok, large) — Two defects the slice-3 verifier reproduced, pinned so they cannot return.
 - `test_backpressure_wiring.py` (~5799 tok, huge) — ``v4/backpressure`` wired into the producer loops that can drown the store.
+- `test_backup_keys.py` (~3448 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_backup_restore.py` (~3504 tok, huge) — Tests for backup_restore.py — zero external deps (stdlib unittest)."""
 - `test_bandit_gate.py` (~5280 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_baseline_snapshot.py` (~3033 tok, huge) — Tests for baseline snapshot and drift detection (#431)."""
@@ -1691,19 +1712,19 @@
 - `test_encrypted_start_cli_cwd_roots.py` (~1125 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_door.py` (~2025 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_cli_placements.py` (~2472 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_entry_sweep.py` (~3792 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_entry_sweep.py` (~3797 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_good_run.py` (~2235 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_hybrid_guards.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_hybrid_guards.py` (~2063 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_network_decoy.py` (~2057 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_entry_guards.py` (~2262 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_store_verbs.py` (~1659 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_public_factories.py` (~2984 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_readers.py` (~3163 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses_doors.py` (~3884 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_public_factories.py` (~3023 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_readers.py` (~3191 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses_doors.py` (~4110 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses.py` (~3067 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses_scan.py` (~824 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_refuses_sites.py` (~1980 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses_scan.py` (~837 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_refuses_sites.py` (~2016 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rest_body.py` (~819 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rollback_lock.py` (~721 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_rows_direct.py` (~2897 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1827,11 +1848,12 @@
 - `test_field_extraction.py` (~201 tok, medium) — Tests for field token extraction."""
 - `test_field_value_escape.py` (~4054 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_filelock_exited_owner.py` (~643 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_filelock.py` (~7529 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
+- `test_filelock.py` (~7548 tok, huge) — Tests for filelock.py — cross-platform advisory locking."""
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
 - `test_file_share.py` (~3403 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_file_share_reads.py` (~2767 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_file_share_state_files.py` (~3311 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_file_share_state_files.py` (~3374 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_first_start_folders.py` (~1153 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_flag_registry.py` (~8442 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_frames_disclosure.py` (~3138 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1884,11 +1906,12 @@
 - `test_guardrail_surface_never_grows.py` (~1279 tok, large) — Guardrail surfacing must never return more hits than it was given.
 - `test_hash_chain_v2.py` (~5528 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_health_embedding_coverage.py` (~3068 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_healthy_workspaces_start.py` (~2183 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_hook_installer_client_roundtrip.py` (~2367 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_hook_installer_client_sources.py` (~1085 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_hook_installer_force_preserves_siblings.py` (~703 tok, large) — Regression test for the --force clobber bug in hook_installer."""
 - `test_hook_installer_mcp_force_preserves_siblings.py` (~1561 tok, huge) — Regression test: install_mcp_config(force=True) must merge, not clobber.
-- `test_hook_installer_registry.py` (~5324 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_hook_installer_registry.py` (~5352 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_http_auth_fail_closed.py` (~1884 tok, huge) — v3.7.0 H4: HTTP / REST auth must fail CLOSED by default.
 - `test_http_auth_optin_not_honoured_when_auth_configured.py` (~1049 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_http_memories_etag.py` (~380 tok, medium) — # Copyright 2026 STARGA, Inc.
@@ -1931,7 +1954,7 @@
 - `test_ingest_tiers.py` (~4614 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_init_workspace_postgres.py` (~1650 tok, huge) — Postgres regression tests for ``init_workspace`` (audit bug #8).
 - `test_init_workspace.py` (~4105 tok, huge) — Tests for init_workspace — config validation and workspace scaffolding."""
-- `test_injection_framing_e2e.py` (~4894 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_injection_framing_e2e.py` (~4908 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_install_script.py` (~918 tok, large) — # pip --user honours PYTHONUSERBASE on every platform; without it a
 - `test_install_unparseable_configs.py` (~2518 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_integration.py` (~1386 tok, large) — Integration test: full mind-mem lifecycle init → capture → scan → recall."""
@@ -1957,7 +1980,7 @@
 - `test_knowledge_graph_workspace_path.py` (~541 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_late_refusal_recorded.py` (~2623 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ledger_hierarchy.py` (~8001 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_ledger_path_identity.py` (~3177 tok, huge) — Regression controls for ledger refusal across path aliases."""
+- `test_ledger_path_identity.py` (~3260 tok, huge) — Regression controls for ledger refusal across path aliases."""
 - `test_legacy_restore_symlink_confinement.py` (~1152 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_lifecycle_evidence.py` (~5244 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_lifecycle_filter.py` (~1781 tok, huge) — Unit tests for the optional lifecycle block field and recall filter.
@@ -1974,6 +1997,7 @@
 - `test_llm_extractor.py` (~1842 tok, huge) — Tests for the optional LLM entity/fact extractor module."""
 - `test_llm_noise_profile.py` (~2359 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_llm_noise_profile_wiring.py` (~7834 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_lock_owner.py` (~1415 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_locomo_bench_ingest.py` (~542 tok, large) — LoCoMo benchmark ingestion: shared-image descriptions are part of a turn; evidence budget scales with top_k."""
 - `test_locomo_suite.py` (~2743 tok, huge) — Tests for the LoCoMo recall harness (self-asserting adapters).
 - `test_longmemeval_full_run.py` (~1696 tok, huge) — The full-run driver must score the same pool the canonical harness does.
@@ -2000,7 +2024,7 @@
 - `test_mcp_db_error_backstop.py` (~1717 tok, huge) — The MCP tool decorator must not let a backend DB error crash the server.
 - `test_mcp_delete_reply_table.py` (~2471 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_entity_merge.py` (~4741 tok, huge) — Governed RA.4 entity equivalence controls.
-- `test_mcp_exception_text_registry.py` (~2709 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mcp_exception_text_registry.py` (~2743 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_export_corpus_boundary.py` (~936 tok, large) — MCP export must use the same configured, admitted corpus as other exports.
 - `test_mcp_failure_replies.py` (~4253 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_graph_hitl.py` (~1868 tok, huge) — MCP-surface tests for the HITL typed-edge flow + provenance (v4.4.0 Finding 1)
@@ -2138,12 +2162,13 @@
 - `test_pre_push_hook_published_commits.py` (~938 tok, large) — # Copyright (c) 2026 STARGA, Inc. All rights reserved.
 - `test_proposal_field_screening.py` (~1229 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_proposal_rewrite_bounds.py` (~2175 tok, huge) — The proposal sink: each comparison field and each scan boundary is pinned.
-- `test_proposal_rewrite.py` (~3959 tok, huge) — Every change of a staged proposal file passes the one rewrite, and the stamp never moves.
-- `test_proposal_sink.py` (~3793 tok, huge) — Every staged proposal passes one writer, and that writer stamps ``ProposedBy``.
+- `test_proposal_rewrite.py` (~4043 tok, huge) — Every change of a staged proposal file passes the one rewrite, and the stamp never moves.
+- `test_proposal_sink.py` (~3891 tok, huge) — Every staged proposal passes one writer, and that writer stamps ``ProposedBy``.
 - `test_proposal_status_lock.py` (~1398 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_propose_retry_and_readback.py` (~2031 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_proposer_stamp.py` (~2231 tok, huge) — The proposer of a staged proposal is the identity the transport bound.
 - `test_protection.py` (~2068 tok, huge) — Tests for mind_mem.protection (v3.3.0+)."""
+- `test_public_install_lines.py` (~699 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_public_mcp_acl.py` (~2718 tok, huge) — Public MCP recall binds verified transport principals before retrieval."""
 - `test_public_release_bundle.py` (~1478 tok, large) — Offline validation of the committed reproducible benchmark kit.
 - `test_public_text_gates.py` (~4009 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2299,9 +2324,14 @@
 - `test_rest_hardening_batch.py` (~2443 tok, huge) — REST-layer defects found inside files that also carried a HIGH finding.
 - `test_rest_local_anonymous_capability.py` (~834 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_restore44_parked_modules.py` (~6243 tok, huge) — The parked modules from the 5.0.0 restore: still here, still whole, still parked.
-- `test_restore_does_not_rewind.py` (~10762 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_restore_beside_writers.py` (~2873 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_restore_does_not_rewind.py` (~10763 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_is_gated_at_the_seam.py` (~5004 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_restore_key_service.py` (~1154 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_restore_lost_keys.py` (~2899 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_restore_member_names.py` (~2001 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_record_manifest_containment.py` (~2247 tok, huge) — A snapshot MANIFEST.json cannot make the restore record name foreign blocks.
+- `test_restore_whole_files.py` (~1993 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_retention_class.py` (~2883 tok, huge) — RA.4 — the retention class, and the two things it must refuse to be.
 - `test_retrieval_diagnostics.py` (~2428 tok, huge) — Tests for retrieval diagnostics (#428), corpus isolation (#429), and intent instrumentation (#430)."""
 - `test_retrieval_graph.py` (~2242 tok, huge) — Tests for retrieval_graph.py — retrieval logging, co-retrieval graph, hard negatives."""
@@ -2327,6 +2357,7 @@
 - `test_rollback_restores_memory_only.py` (~899 tok, large) — Rolling back a correction restores memory, never the configuration.
 - `test_rrf_fuse_metadata_union.py` (~456 tok, medium) — RRF fusion keeps every leg's metadata, not only the dict it picked.
 - `test_runpod_release_bundle.py` (~8079 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""
+- `test_salt_missing_refuses.py` (~2790 tok, huge) — A missing salt file over sealed content refuses; it is never made again.
 - `test_schema_version.py` (~2454 tok, huge) — Tests for schema_version.py — zero external deps (stdlib unittest)."""
 - `test_scope_outcome_is_truthful.py` (~6893 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_scoring_ledger_boundary.py` (~1120 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2338,6 +2369,10 @@
 - `test_sdk_release_versioning.py` (~1752 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_response_contract.py` (~1235 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sdk_route_conformance.py` (~1778 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_sealed_appends.py` (~2799 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_sealed_proposal_append.py` (~4134 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_sealed_set.py` (~1814 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_sealed_text_moves.py` (~1432 tok, large) — Text moved between files keeps its seal, and a sealed file that cannot be read says why in public words.
 - `test_search_exit_rows.py` (~4360 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_search_exits_serve_current_blocks.py` (~658 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_live_request_parity.py` (~5192 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2412,7 +2447,7 @@
 - `test_streaming_front_gate.py` (~5460 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_streaming.py` (~2023 tok, huge) — v3.3.0 — back-pressure-aware streaming ingest queue."""
 - `test_summary_hash_ascii_hex.py` (~1128 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_summary_read_errors_class.py` (~4583 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_summary_read_errors_class.py` (~4600 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_summary_worker_transcript_rewrite.py` (~3160 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_supersede_pointer.py` (~1697 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_tags_field_shapes.py` (~3422 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2461,7 +2496,7 @@
 - `test_transcript_read_faults.py` (~3314 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_transcript_read_parity.py` (~2778 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_transcript_reference_corpus.py` (~2891 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_transcript_second_read.py` (~2504 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_transcript_second_read.py` (~2518 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_transcript_text_transforms.py` (~1670 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_trust_scores.py` (~4581 tok, huge) — Standalone trust surface — determinism, zero-regression, poisoning.
 - `test_trust_signals.py` (~1433 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2581,7 +2616,7 @@
 - `_causal_lm_import.py` (~493 tok, medium) — Import the shared causal loader from a checkout or a deployed RunPod file."""
 - `CORPUS_HASH_v3.11.0` (~21 tok, tiny) — 02b3ba6a1433e25bdbefe3cebf992ca961734850d1e3550e9496905abbadb3b7  build_corpus.p
 - `CORPUS_HASH_v3.12.0-fullft` (~21 tok, tiny) — 568d1559631a590e44eeec6716081b4534a40ab5f3047feb622cc225ead9ad01  build_corpus.p
-- `eval_harness.py` (~8822 tok, huge) — Eval harness for mind-mem-4b.
+- `eval_harness.py` (~8823 tok, huge) — Eval harness for mind-mem-4b.
 - `eval_holdout.py` (~2551 tok, huge) — Held-out paraphrase eval set — runs AFTER training, BEFORE ship.
 - `eval_receipt.py` (~6551 tok, huge) — Content-addressed receipts binding a 4B evaluation report to its inputs.
 - `export_gguf.py` (~1769 tok, huge) — Export the trained model to GGUF for Ollama / LM Studio / llama.cpp.
@@ -2599,7 +2634,7 @@
 - `resume_pod_train.sh` (~4049 tok, huge) — Recovery: wake the training pod, reinstall deps (the image layer is
 - `RETRAIN_v3.9.0.md` (~1405 tok, large) — mind-mem-4b — v3.9.0 retrain plan
 - `runpod_deploy.py` (~7282 tok, huge) — End-to-end RunPod driver for full-FT on an explicitly configured base.
-- `runpod_full_ft.py` (~2671 tok, huge) — Full fine-tune of Qwen3.5-4B on RunPod (A100/H100) for mind-mem-4b.
+- `runpod_full_ft.py` (~2672 tok, huge) — Full fine-tune of Qwen3.5-4B on RunPod (A100/H100) for mind-mem-4b.
 - `ship_gguf_ollama_v4.1.0.py` (~1754 tok, huge) — GGUF + Ollama shipper for mind-mem-4b v4.1.0.
 - `ship_gguf_ollama_v4.1.1.py` (~1804 tok, huge) — GGUF + Ollama shipper for mind-mem-4b v4.1.1.
 - `source-corpus.md` (~485 tok, medium) — Source MCP contract corpus (preparation only)
