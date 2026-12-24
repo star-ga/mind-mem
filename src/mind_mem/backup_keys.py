@@ -21,7 +21,7 @@ import tarfile
 import time
 from typing import Any
 
-from .archive_members import MANIFEST, Keys, read_members
+from .archive_members import MANIFEST, ArchiveRefused, Keys, read_members
 from .corpus_registry import BACKUP_DIRS
 from .file_share import open_bytes
 from .key_service import KeyServiceProblem, cipher_of
@@ -61,6 +61,8 @@ def key_files(folder: str) -> dict[str, bytes]:
     where, out = os.path.join(folder, KEYS_DIR), {}
     for name in sorted(os.listdir(where)) if os.path.isdir(where) else []:
         path = os.path.join(where, name)
+        if name == "salt" and os.path.isdir(path):
+            raise ArchiveRefused(f"{KEYS_DIR}/salt of {folder!r} is a folder, and the salt is a file: move that folder away and try again")
         if os.path.isfile(path) and not os.path.islink(path) and not name.endswith(".lock") and not name.startswith("."):
             with open_bytes(path) as handle:
                 out[name] = handle.read()

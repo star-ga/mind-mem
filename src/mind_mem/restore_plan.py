@@ -27,6 +27,7 @@ from .key_check import CHECK_NAME
 from .key_guard import FILE_WAIT
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .restore_watch import running
 from .sealed_set import KEYS_DIR
 from .storage.corpus_files import has_seal
 
@@ -118,6 +119,8 @@ class RestorePlan:
 
     def aside_folder(self) -> str:
         """The folder of this restore below ``.mind-mem-aside/``, made at its first use."""
+        if self.aside is None:
+            running(self.workspace)
         stamp = time.strftime("restore-%Y%m%d-%H%M%S", time.gmtime())
         for number in range(1000) if self.aside is None else ():
             where = os.path.join(self.workspace, ASIDE_DIR, stamp + (f"-{number}" if number else ""))

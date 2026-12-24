@@ -29,11 +29,6 @@
   "count": 1,
   "reason": "key material, salt and directory fsync of the key folder"
  },
- "src/mind_mem/evidence_objects.py::EvidenceChain._append_to_file::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
- },
  "src/mind_mem/evidence_objects.py::EvidenceChain.export_jsonl::open": {
   "class": "NON_CORPUS",
   "count": 1,

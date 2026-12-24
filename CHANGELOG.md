@@ -274,6 +274,19 @@ All notable changes to MIND-Mem are documented in this file.
   date, its file count and its size, and the reply of a delete or a clear names in
   `copy_may_be_in` the folders in which a copy of the block can be. Nothing deletes them
   (`tests/test_aside_is_named.py`).
+- A read beside a `restore --force` gives every block or refuses with the cause `keys_changed`.
+  While the files were on their way it gave 0, 2 or 3 of 4 blocks as if these were all
+  (`tests/test_read_beside_restore.py`).
+- A backup and a restore name each file that is not there after it. The second name of a
+  hard-linked file is in the backup as a file, and was dropped by the restore without a word. A
+  member that a restore does not write is named, and for an archive with no other member the
+  command fails in place of "Restored: 0 file(s)" and the exit code 0. A restore warns when the settings of the workspace do not open the
+  files it wrote. What a killed backup or restore left is in no backup and goes at the next run. A
+  `salt` that is a folder is named, and no longer called a bad archive. The result has the new
+  fields `blocked_names` and `not_opening` (`tests/test_restore_says_everything.py`).
+- A full disk leaves no half line at the end of `memory/evidence_chain.jsonl`: the write fails and
+  the next one works. The refusal over a damaged ledger names `mm chain recover`
+  (`tests/test_restore_says_everything.py`).
 - `mind-mem-backup restore` puts a lost or damaged key folder back when the keys of the archive
   open the sealed files that are there, and moves no file. It started a store first, and that start
   made a new salt. A lost salt goes back also when a retained salt or the data key is still there

@@ -14,6 +14,7 @@ therefore gives that answer for a real refusal only.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import time
@@ -88,6 +89,24 @@ def read_watched(path: str) -> str:
 def open_bytes(path: str | os.PathLike[str]) -> BinaryIO:
     """``open(path, "rb")``, waiting for a replace of *path* where it can refuse the open."""
     return _until_free(lambda: open(path, "rb"), OPEN_WAIT_SECONDS)
+
+
+def append_whole(path: str | os.PathLike[str], data: bytes) -> None:
+    """Append *data* to *path* and sync it, whole or not at all: a write that fails takes its first part away again.
+
+    The caller holds the lock of the file. A full disk left half a line at the end, and nothing could be added after it.
+    """
+    with open(path, "ab", buffering=0) as handle:
+        start = os.fstat(handle.fileno()).st_size
+        try:
+            rest = memoryview(data)
+            while rest:
+                rest = rest[handle.write(rest) :]
+            os.fsync(handle.fileno())
+        except BaseException:
+            with contextlib.suppress(OSError):  # a file that only grows by the rule of the system keeps the part
+                handle.truncate(start)
+            raise
 
 
 def open_append(path: str | os.PathLike[str]) -> BinaryIO:

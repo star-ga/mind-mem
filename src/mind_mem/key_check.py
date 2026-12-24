@@ -213,7 +213,12 @@ def _lock_order(keys_dir: str) -> None:
 
 def holds(em: Any) -> bool:
     """True when this context holds the rotation lock of the workspace of the manager *em* (see :func:`sealing`)."""
-    return os.path.realpath(os.path.join(em._keys_dir, ROTATION_LOCK)) in _HELD.get()
+    return is_held(em._keys_dir)
+
+
+def is_held(keys_dir: str) -> bool:
+    """True when this context holds the rotation lock of the keys in *keys_dir*."""
+    return os.path.realpath(os.path.join(keys_dir, ROTATION_LOCK)) in _HELD.get()
 
 
 def sealing(em: Any) -> contextlib.AbstractContextManager[None]:
@@ -265,6 +270,7 @@ __all__ = [
     "beside",
     "change_lock",
     "holds",
+    "is_held",
     "problem",
     "refuse",
     "rotation_lock",

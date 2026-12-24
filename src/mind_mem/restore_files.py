@@ -10,7 +10,6 @@ then takes it, so a stop or a full disk never leaves half a file.
 from __future__ import annotations
 
 import os
-import secrets
 import shutil
 import tarfile
 from collections.abc import Iterator
@@ -18,6 +17,7 @@ from contextlib import ExitStack, contextmanager, suppress
 
 from .apply_state import ROLLBACK_LOCK_WAIT
 from .archive_members import Members
+from .backup_temp import fresh_name
 from .file_share import replace_file
 from .key_guard import FILE_WAIT, KeysBusy, exclusive
 from .mind_filelock import FileLock, LockTimeout
@@ -67,7 +67,7 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
     source = tar.extractfile(member)
     if source is None:
         return
-    fresh = os.path.join(os.path.dirname(dest), f".restore-{secrets.token_hex(8)}.tmp")
+    fresh = fresh_name("restore", os.path.dirname(dest))
     try:
         with source, open(fresh, "xb") as handle:
             shutil.copyfileobj(source, handle)

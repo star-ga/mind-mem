@@ -64,16 +64,6 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/backup_restore.py::_whole_file::os.unlink": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the backup archive the operator asked for: a temporary file beside it, which takes its place at the end or is removed"
- },
- "src/mind_mem/backup_restore.py::_whole_file::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the backup archive the operator asked for: a temporary file beside it, which takes its place at the end or is removed"
- },
  "src/mind_mem/backup_restore.py::backup_workspace::tarfile.open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -388,5 +378,15 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "deletion journal memory/deleted_blocks.jsonl (append)"
+ },
+ "src/mind_mem/backup_temp.py::whole_file::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the backup archive the operator asked for: a temporary file beside it, which takes its place at the end or is removed"
+ },
+ "src/mind_mem/backup_temp.py::whole_file::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the backup archive the operator asked for: a temporary file beside it, which takes its place at the end or is removed"
  }
 }

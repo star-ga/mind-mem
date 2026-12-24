@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from .backup_members import LEDGER_ARCHIVE_PREFIX, is_safe_tar_member
+from .backup_temp import is_temp
 from .corpus_registry import is_ledger_path, is_ledger_target
 from .sealed_set import KEYS_DIR
 
@@ -163,6 +164,8 @@ def read_members(tar: tarfile.TarFile, ws: str | None) -> Members:
         key = _key_file(name) if name is not None and info.isfile() else None
         member = copy.copy(info)
         member.name = name or info.name
+        if name is not None and info.isfile() and is_temp(name):
+            continue  # what a killed restore left, packed by an older version
         if name is None or not (info.isfile() or info.isdir()) or (key is None and ws is not None and not is_safe_tar_member(member, ws)):
             out.blocked.append(info.name)
             continue

@@ -51,6 +51,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .file_share import open_bytes
 from .observability import get_logger
+from .restore_watch import refuse_if_restored, settled
 from .sealed_text import key_held
 from .storage.refusal import StoreRefused, cause_of_start
 
@@ -111,7 +112,9 @@ class EncryptedBlockStore(InnerCreateMixin):
         # folder, a preview sandbox) uses the keys of its workspace root (*key_root*): no salt is made under it.
         from .encryption import EncryptionManager
 
-        self._em = EncryptionManager(key_root or workspace, passphrase)
+        self._root = key_root or workspace
+        self._opened = self._state = settled(self._root)  # before the key is read: see mind_mem.restore_watch
+        self._em = EncryptionManager(self._root, passphrase)
 
     def beside(self, path: str) -> EncryptedBlockStore:
         """The store of the namespace folder *path* with the key that this store holds: no new derivation."""
@@ -152,8 +155,13 @@ class EncryptedBlockStore(InnerCreateMixin):
         return matches
 
     def list_blocks(self) -> list[str]:
-        """v3.2.0 §1.4: forwards to the underlying store's list_blocks."""
-        return self._inner.list_blocks()
+        """The paths that the underlying store lists, while no restore moves them (:mod:`mind_mem.restore_watch`)."""
+        if (state := settled(self._root)) != self._state:
+            self.invalidate_cache()
+            self._state = state
+        paths = self._inner.list_blocks()
+        refuse_if_restored(self._root, state)
+        return paths
 
     def list_files(self) -> list[str]:
         """Deprecated alias for :meth:`list_blocks` — removed in v4.0."""
@@ -353,8 +361,10 @@ class EncryptedBlockStore(InnerCreateMixin):
             # Raced with a delete between list_blocks and here — the file
             # genuinely holds no blocks. Any other OSError (permissions,
             # I/O) propagates: a file we cannot read is not a file with
-            # nothing in it.
+            # nothing in it. A restore that moved it aside refuses.
+            refuse_if_restored(self._root, self._state)
             return []
+        refuse_if_restored(self._root, self._state)
         if not has_magic(data):
             return parse_bytes(data, fpath)
         try:
@@ -370,6 +380,7 @@ class EncryptedBlockStore(InnerCreateMixin):
             #
             # The refusal deliberately does not subclass ValueError: the corpus walk skips a single
             # unreadable file on OSError/ValueError, and a passphrase failure is the whole workspace.
+            refuse_if_restored(self._root, self._opened)  # the key is the one of before: not a damaged file
             _log.error("encrypted_read_failed", path=fpath, error=str(exc))
             raise StoreRefused(
                 f"cannot decrypt {os.path.basename(fpath)!r}: {exc}. The workspace passphrase "

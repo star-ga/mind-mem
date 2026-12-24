@@ -83,5 +83,25 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the check value of a salt that is gone, before a new salt is made"
+ },
+ "src/mind_mem/backup_temp.py::_drop::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a temporary file that a killed backup or restore left, by its own name"
+ },
+ "src/mind_mem/file_share.py::append_whole::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the evidence chain: one line at its end, whole or not at all"
+ },
+ "src/mind_mem/restore_watch.py::running::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the empty mark of a restore that moves files"
+ },
+ "src/mind_mem/restore_watch.py::clear::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the empty mark of a restore that moves files"
  }
 }

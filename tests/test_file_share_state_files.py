@@ -284,7 +284,7 @@ SHARED = {
     "agent_bridge.py::VaultBridge.write",
     "apply_engine.py::_live_config_kept",
     "apply_engine.py::_save_intel_state",
-    "backup_restore.py::_whole_file",  # a program that copies the older archive away can have it open
+    "backup_temp.py::whole_file",  # a program that copies the older archive away can have it open
     "block_store.py::_atomic_write",
     "category_distiller.py::CategoryDistiller._write_category_file",
     "category_distiller.py::CategoryDistiller.distill",

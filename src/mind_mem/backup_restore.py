@@ -16,25 +16,26 @@ import argparse
 import hashlib
 import json
 import os
-import secrets
 import sys
 import tarfile
-from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager, suppress
+from collections.abc import Callable, Iterable
 from datetime import datetime
 
 from .archive_members import ArchiveRefused, read_members
 from .backup_keys import KeyRecorder, names_of, not_held, what_it_holds
 from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive
+from .backup_temp import drop_old_restores, is_temp, whole_file
 from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
-from .file_share import replace_file
 from .key_guard import KeysBusy, wait_for_the_keys
 from .observability import get_logger, metrics
 from .path_redact import public_cause
 from .preimage import id_set_digest as _id_digest
 from .restore_files import RestoreStopped, restoring, write_file
 from .restore_plan import RestorePlan, plan_restore
+from .restore_report import not_opening
+from .restore_report import say as say_result
+from .restore_watch import clear
 from .sealed_set import KEYS_DIR
 from .sealed_text import sealed_by, write_text
 from .storage.corpus_files import cli_door, pass_refusal, start_reader
@@ -110,12 +111,15 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
     own: set[str] = set()
 
     def member(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
-        if os.path.realpath(os.path.join(ws, info.name)) in own:
+        path = os.path.join(ws, info.name)
+        if os.path.realpath(path) in own or is_temp(info.name):
             return None
+        if info.islnk():  # a second name of a file that is packed already: it gets the text too, since a restore writes no link
+            info.type, info.linkname, info.size = tarfile.REGTYPE, "", os.lstat(path).st_size
         kept = _exclude_ledger_targets(info, ws)
         return kept and keys.saw(kept)
 
-    with _whole_file(output) as fresh, tarfile.open(fresh, "x:gz") as tar:
+    with whole_file(output) as fresh, tarfile.open(fresh, "x:gz") as tar:
         own |= {os.path.realpath(fresh), os.path.realpath(output)}  # an output inside of the workspace is no part of itself
         for d in BACKUP_DIRS:
             path = os.path.join(ws, d)
@@ -161,19 +165,6 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
     )
     metrics.inc("backups_created")
     return output
-
-
-@contextmanager
-def _whole_file(path: str) -> Iterator[str]:
-    """A new name beside *path* for the body to write; it takes the place of *path* when the body ends, and is removed when it fails."""
-    fresh = os.path.join(os.path.dirname(path), f".backup-{secrets.token_hex(8)}.tmp")
-    try:
-        yield fresh
-        replace_file(fresh, path)
-    except BaseException:
-        with suppress(OSError):
-            os.unlink(fresh)
-        raise
 
 
 def export_jsonl(workspace: str, output: str) -> int:
@@ -301,7 +292,7 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
         handle.seek(0)
         with tarfile.open(fileobj=handle, mode="r:gz") as tar:
             members = read_members(tar, ws)
-            with restoring(ws, members):
+            with restoring(ws, members), clear(ws):
                 plan = plan_restore(ws, tar, members, force)
                 try:
                     return _restore(tar, plan, os.path.basename(backup_path), digest, force)
@@ -376,6 +367,7 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
         _live_config_kept(ws, fill_missing=True),
     ):
         plan.put_keys(force)
+        drop_old_restores(ws)
         for member in members.write:
             dest = os.path.join(ws, member.name)
             if plan.skips(member.name):
@@ -393,10 +385,12 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
 
         admission = receipt.entry_id
 
+    written = [member.name for member in members.sealed if not plan.skips(member.name)] if restored else []
     result: dict = {
         "restored": restored,
         "skipped": skipped,
         "blocked": blocked,
+        "blocked_names": members.blocked,
         "conflicts": conflicts,
         "refused_ledgers": refused_ledgers,
         "ledger_archive": ledger_archive,
@@ -405,6 +399,7 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
         "left_in_archive": plan.left,
         "left_out": members.left_out,
         "closed_here": plan.closed_here,
+        "not_opening": not_opening(ws, written),
     }
     _log.info(
         "restore_complete",
@@ -503,23 +498,8 @@ def main() -> None:
             except RestoreStopped as exc:
                 print(f"Restore stopped: {exc}", file=sys.stderr)
                 raise SystemExit(1) from exc
-            print(f"Restored: {result['restored']} file(s)")
-            if result["skipped"]:
-                print(f"Skipped: {result['skipped']} (existing files)")
-            if result["conflicts"]:
-                print("Conflicts (use --force to overwrite):")
-                for c in result["conflicts"][:10]:
-                    print(f"  {c}")
-            if result["moved_aside"]:
-                print(f"The files that were here and do not open with the keys of the archive are in {result['moved_aside']}")
-            if result["left_out"]:
-                print(f"Left out (never restored from an archive): {names_of(result['left_out'])}")
-            if result["closed_here"]:
-                print(f"WARNING: no key at hand opens these files of the workspace: {names_of(result['closed_here'])}", file=sys.stderr)
-            if result["left_in_archive"]:
-                print(f"WARNING: {len(result['left_in_archive'])} sealed file(s) do not open and stay in the archive:", file=sys.stderr)
-                for name in result["left_in_archive"]:
-                    print(f"  {name}", file=sys.stderr)
+            if not say_result(result):
+                raise SystemExit(1)
 
         elif not run_command(args):
             parser.print_help()

@@ -58,6 +58,7 @@ from typing import TYPE_CHECKING, NoReturn, Union
 from uuid import uuid4
 
 from .admission import GovernanceBypassError
+from .file_share import append_whole
 from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger, metrics
 from .payload_admission import admit_payload
@@ -1036,7 +1037,7 @@ class EvidenceChain:
         raise EvidenceChainCompromisedError(
             f"EvidenceChain refuses to append to {self._store_path!r}: {reason}. "
             "No hash is ever rewritten to repair this — archive the stored "
-            "chain and re-anchor it as a deliberate operation."
+            "chain and re-anchor it as a deliberate operation: mm chain recover."
         )
 
     def _read_disk_tail_hash(self) -> str | None:
@@ -1233,7 +1234,8 @@ class EvidenceChain:
                 f"its stored history did not load intact ({self._load_failure}). "
                 "The in-memory chain is empty, so proceeding would fork the "
                 "ledger at the genesis hash and invalidate the whole audit "
-                "history. Repair or archive the stored chain first."
+                "history. 'mm chain recover' shows the damage, and with --confirm "
+                "it archives the stored chain and starts a new one that names it."
             )
 
     def _append_to_file(self, ev: EvidenceObject) -> None:
@@ -1249,12 +1251,9 @@ class EvidenceChain:
         :attr:`_store_offset` moves past it; otherwise the next append
         would re-absorb our own record and see it as somebody else's.
         """
-        line = json.dumps(ev.to_dict(), separators=(",", ":")) + "\n"
-        with open(self._store_path, "a", encoding="utf-8") as fh:  # type: ignore[arg-type]
-            fh.write(line)
-            fh.flush()
-            os.fsync(fh.fileno())
-        self._store_offset += len(line.encode("utf-8"))
+        line = (json.dumps(ev.to_dict(), separators=(",", ":")) + "\n").encode("utf-8")
+        append_whole(str(self._store_path), line)
+        self._store_offset += len(line)
 
     _MAX_LOAD_ENTRIES: int = 1_000_000
     _MAX_LOAD_LINE_BYTES: int = 1_048_576  # 1 MiB per JSONL line
