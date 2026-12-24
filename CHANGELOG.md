@@ -4,6 +4,19 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A folder that nobody named is a workspace only when you took it as yours. `mm`, the recall and
+  maintenance modules, the session hooks and the stdio MCP server used the current folder when
+  `MIND_MEM_WORKSPACE` was not set. They still do for a folder that `mind-mem-init` created or that
+  `mm trust` took, and for a folder with no memory in it. Any other one is named, not read, and
+  the command exits 1. **After an update, run `mm trust <folder>` once for each workspace that you
+  use as the current folder**, or set `MIND_MEM_WORKSPACE` to its absolute path
+  (`tests/test_workspace_registry.py`).
+- `mm install-all` writes the workspace into the Claude Code hook commands
+  (`mm status --workspace <path>`) and replaces its older commands. It keeps the other keys and the
+  `env` of the OpenClaw entry and sets `MIND_MEM_WORKSPACE` there.
+
 ### Fixed
 
 - `mind-mem-backup restore` writes only names that a backup holds, and counts any other name in

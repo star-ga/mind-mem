@@ -2346,7 +2346,7 @@ if __name__ == "__main__":
     ws = os.path.abspath(args.workspace)
     from .storage.corpus_files import cli_door
 
-    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
         os.chdir(ws)
 
         if args.rollback:

@@ -23,7 +23,7 @@ OWNED = (
 #: Public text and scripts. A new file under these globs is read at once.
 GLOBS = ("*.md", "*.sh", "src/**/*.sh", "scripts/**/*.sh") + tuple(f"{top}/**/*.md" for top in ("docs", "hooks", "skills", "sdk", "deploy"))
 _PIPED = re.compile(r"\b(?:curl|wget)\s+(?P<args>[^|`]*?)\s*\|\s*(?:#\s*)?(?:sudo\s+)?(?:ba|z|da)?sh\b")
-_DOCS = re.compile(r"\bDocs:\s+(?P<url>\S+)")
+_DOCS = re.compile(r"\bDocs:\s+(?P<url>https?://\S+)")
 
 
 def _is_owned(url: str) -> bool:

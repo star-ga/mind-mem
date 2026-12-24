@@ -3335,11 +3335,10 @@ def main():
     # recall CLI was the one component that never honoured the env var or
     # discovered the workspace, unlike mm_cli / mcp / api.)
     from ._recall_workspace import resolve_workspace
-
-    workspace = resolve_workspace(args.workspace)
     from .storage.corpus_files import cli_door
 
-    with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(lambda: resolve_workspace(args.workspace)):  # a refused start: ERROR, the cause and the workspace on stderr, exit 1
+        workspace = resolve_workspace(args.workspace)
         # The CLI is a door: what it prints is served to whoever ran it, so it owes the same proof every other door owes.
         # The scope is claimed for the whole retrieval below because the sqlite
         # branch can fall back into the serving entry from underneath (a missing

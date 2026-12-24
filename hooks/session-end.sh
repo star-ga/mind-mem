@@ -6,6 +6,12 @@ PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { pr
 WS="${MIND_MEM_WORKSPACE:-.}"
 CONFIG="$WS/mind-mem.json"
 
+# A relative path is a path of the folder that the session runs in: read it only when the user took that folder as a workspace.
+case "$WS" in
+  /* | [A-Za-z]:[\\/]*) ;;
+  *) if [ -e "$CONFIG" ]; then python3 -P -m mind_mem.mm_cli trust --check "$WS" || exit 0; fi ;;
+esac
+
 # Check if auto_capture is enabled (use python3 for robust JSON parsing)
 # Also check auto_ingest.enabled for the ingestion pipeline
 # Pass path via env var to prevent injection from paths with special chars

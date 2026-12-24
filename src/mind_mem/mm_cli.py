@@ -40,10 +40,14 @@ from mind_mem.operator_text import redact_dsn, redact_one_dsn
 
 
 def _workspace() -> str:
-    ws = os.environ.get("MIND_MEM_WORKSPACE", "").strip()
-    if not ws:
-        ws = os.getcwd()
-    return os.path.realpath(ws)
+    from mind_mem.workspace_registry import selected_workspace
+
+    return selected_workspace()
+
+
+def _named_workspace(args: argparse.Namespace) -> str:
+    """The folder of ``--workspace``, else :func:`_workspace`."""
+    return os.path.realpath(os.path.expanduser(args.workspace)) if getattr(args, "workspace", None) else _workspace()
 
 
 # --------------------------------------------------------------------------- Subcommand implementations
@@ -402,7 +406,7 @@ def _cmd_resume_on_start(args: argparse.Namespace) -> int:
     from mind_mem.resume_brief import render_resume_brief, resume_brief
 
     try:
-        ws = _workspace()
+        ws = _named_workspace(args)
         brief = resume_brief(ws, policy=_frame_policy(ws))
         body = render_resume_brief(brief).rstrip()
     except Exception as exc:  # noqa: BLE001 — a hook must not break the session
@@ -467,7 +471,7 @@ def _cmd_dead_ends(args: argparse.Namespace) -> int:
 
 
 def _cmd_status(args: argparse.Namespace) -> int:
-    ws = _workspace()
+    ws = _named_workspace(args)
     info: dict[str, Any] = {"workspace": ws, "exists": os.path.isdir(ws)}
     cfg_path = os.path.join(ws, "mind-mem.json")
     info["config_exists"] = os.path.isfile(cfg_path)
@@ -1113,8 +1117,9 @@ def _cmd_install_all(args: argparse.Namespace) -> int:
 def _cmd_uninstall_all(args: argparse.Namespace) -> int:
     """Remove only the mind-mem MCP entry from each named or detected client."""
     from mind_mem.hook_installer import detect_installed_agents, uninstall_all
+    from mind_mem.workspace_registry import selected_path
 
-    ws = _workspace()
+    ws = selected_path()  # it reads no file of a workspace
     agents = args.agent or None  # None → auto-detect
     results = uninstall_all(ws, dry_run=args.dry_run, agents=agents)
     errored = sum(1 for r in results if "error" in r)
@@ -1257,8 +1262,9 @@ def _cmd_lint(args: argparse.Namespace) -> int:
 def _cmd_detect(args: argparse.Namespace) -> int:
     """List AI clients detected on the current machine."""
     from mind_mem.hook_installer import AGENT_REGISTRY, detect_installed_agents
+    from mind_mem.workspace_registry import selected_path
 
-    ws = _workspace()
+    ws = selected_path()  # it reads no file of a workspace
     detected = detect_installed_agents(ws)
     out = {
         "workspace": ws,
@@ -4604,8 +4610,9 @@ def build_parser() -> argparse.ArgumentParser:
     # resume-on-start — the query-free SessionStart hook verb (5.0.2)
     p_resume_start = sub.add_parser(
         "resume-on-start",
-        help="Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0.",
+        help="Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0.",
     )
+    p_resume_start.add_argument("--workspace", default=None, help="Workspace to read (default: $MIND_MEM_WORKSPACE or cwd).")
     p_resume_start.set_defaults(func=_cmd_resume_on_start)
 
     # dead-ends — negative action-space memory (v4.10.1)
@@ -4628,7 +4635,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     # status
     p_status = sub.add_parser("status", help="Print workspace status as JSON.")
+    p_status.add_argument("--workspace", default=None, help="Workspace to read (default: $MIND_MEM_WORKSPACE or cwd).")
     p_status.set_defaults(func=_cmd_status)
+
+    from .workspace_registry import add_command as add_trust
+
+    add_trust(sub)  # mm trust: take a folder as a workspace of the user
 
     # index — auto-generated hierarchical index (Group C)
     p_index = sub.add_parser(
@@ -5942,9 +5954,10 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
 
 
 #: Verbs that do not start the workspace store at the door: they serve no workspace content (client detection and
-#: removal, models, MIC files, the release channel), or they are a server (each request starts the store at its own door).
+#: removal, the list of the user's workspaces, models, MIC files, the release channel), or they are a server (each
+#: request starts the store at its own door).
 _NO_STORE_VERBS: Final = frozenset(
-    {"uninstall-all", "install-model", "detect", "self-update"}
+    {"uninstall-all", "install-model", "detect", "self-update", "trust"}
     | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
 
@@ -5954,7 +5967,10 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
     named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
-    with cli_door(*([] if args.cmd in _NO_STORE_VERBS else named or [_workspace()])):  # a failed start refuses first
+    if named in ([], ["."]) and getattr(args, "store", ""):  # ``mm chain ... --store FILE`` serves the folder of that file
+        named = [os.path.dirname(os.path.realpath(os.path.expanduser(args.store)))]
+    roots: Sequence[Any] = () if args.cmd in _NO_STORE_VERBS else named or (_workspace,)
+    with cli_door(*roots):  # a failed start refuses first
         _run_auto_update_hook(args)
         return int(args.func(args))
 

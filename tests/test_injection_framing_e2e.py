@@ -30,6 +30,7 @@ what a single-pass strip leaves behind.
 from __future__ import annotations
 
 import json
+import shlex
 import textwrap
 
 import pytest
@@ -389,7 +390,7 @@ class TestTheHookInstallsTheVerb:
 
         content = json.loads(install_config("claude-code", str(tmp_path), dry_run=True)["content"])
         commands = [inner.get("command") for entry in content["hooks"]["SessionStart"] for inner in entry.get("hooks", [])]
-        assert "mm resume-on-start" in commands, commands
+        assert f"mm resume-on-start --workspace {shlex.quote(str(tmp_path))}" in commands, commands
 
     def test_the_installed_verb_actually_runs(self, tmp_path, capsys, monkeypatch) -> None:
         """Registered is not wired. Take the command string the installer

@@ -264,6 +264,7 @@ SEALED_DONE: dict[str, str] = {
     "sub:mm send": "sent: MSG-",
     "sub:mm skill install": "would_install",
     "sub:mm status": "decisions_dir_exists: true",
+    "sub:mm trust": "registered: true",
     "sub:mm token rotate": "new_token",
     "sub:mm usage": "model-call tokens",
 }

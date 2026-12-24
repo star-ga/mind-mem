@@ -7,6 +7,12 @@ WS="${MIND_MEM_WORKSPACE:-.}"
 STATE="$WS/memory/intel-state.json"
 CONFIG="$WS/mind-mem.json"
 
+# A relative path is a path of the folder that the session runs in: read it only when the user took that folder as a workspace.
+case "$WS" in
+  /* | [A-Za-z]:[\\/]*) ;;
+  *) if [ -e "$STATE" ] || [ -e "$CONFIG" ]; then python3 -P -m mind_mem.mm_cli trust --check "$WS" || exit 0; fi ;;
+esac
+
 # `auto_recall` is the documented switch for this hook: "show recall context
 # automatically on session start". It shipped in DEFAULT_CONFIG and in the
 # config tables of README.md and docs/configuration.md, and NOTHING read it —

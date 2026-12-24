@@ -1570,7 +1570,7 @@ def main() -> None:
     ws = os.path.abspath(args.workspace)
     from .storage.corpus_files import cli_door
 
-    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
         print(f"mind-mem dream cycle: {ws}")
         if args.dry_run:
             print("  (dry-run mode)")

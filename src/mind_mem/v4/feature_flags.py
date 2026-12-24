@@ -170,7 +170,7 @@ def _config_path() -> Path:
     Search order:
         1. ``$MIND_MEM_CONFIG`` env var (explicit override)
         2. ``$MIND_MEM_WORKSPACE/mind-mem.json`` (workspace-local)
-        3. ``./mind-mem.json`` (cwd)
+        3. ``./mind-mem.json`` (cwd), when the user took that folder as a workspace (:mod:`mind_mem.workspace_registry`)
         4. ``~/.mind-mem/mind-mem.json`` (user-level)
 
     Returns the first path that exists; if nothing is found, the user-level
@@ -188,7 +188,10 @@ def _config_path() -> Path:
 
     cwd = Path.cwd() / "mind-mem.json"
     if cwd.is_file():
-        return cwd
+        from ..workspace_registry import is_registered
+
+        if is_registered(str(cwd.parent)):
+            return cwd
 
     user = Path.home() / ".mind-mem" / "mind-mem.json"
     return user

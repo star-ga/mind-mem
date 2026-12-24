@@ -30,7 +30,9 @@ from typing import Any
 from . import __version__ as _pkg_version
 from .file_share import read_text
 from .observability import get_logger
+from .operator_text import command_hint
 from .spec_binding import SpecBindingManager, record_arming
+from .workspace_registry import is_registered, register
 
 _log = get_logger("init_workspace")
 
@@ -503,6 +505,12 @@ def init(
     # Recorded for an existing binding too: that workspace is armed as well.
     if os.path.isfile(binding_path) and not os.path.islink(binding_path):
         record_arming(config_path, ws)
+    # The user made this folder a workspace. One that came with its config is not taken here: ``mm trust`` does it.
+    if wrote_config:
+        try:
+            register(ws)
+        except OSError as exc:
+            _log.warning("workspace_not_registered", workspace=ws, error=str(exc))
 
     # Create empty weekly summary placeholder
     placeholder = os.path.join(ws, "summaries/weekly/.gitkeep")
@@ -611,6 +619,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
         print(f"\nDone. Run 'bash maintenance/validate.sh {ws}' to verify.")
+        if not is_registered(ws):
+            print("To use it as the current folder, when you know who wrote it: " + command_hint("mm", "trust", os.path.abspath(ws)))
         return 0
 
 

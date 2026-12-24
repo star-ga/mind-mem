@@ -21,7 +21,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm context` | Recall + token-budget pack into a context snippet (JSON). |
 | `mm inject` | Render a context snippet in the format a specific agent expects. |
 | `mm resume` | Print the resume brief for the active task frame, with dead-end warnings. |
-| `mm resume-on-start` | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
+| `mm resume-on-start` | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0. |
 | `mm dead-ends` | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | `mm review` | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
 | `mm record-integrity` | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
@@ -30,6 +30,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm wal-resolve` | Settle one refused WAL entry |
 | `mm apply-undo` | Retry the pending undo of a failed apply |
 | `mm status` | Print workspace status as JSON. |
+| `mm trust` | Take a folder as a workspace of yours, so that mm serves it as the current folder. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | `mm usage` | Model-call token counts per day (local ledger; no egress). |
 | `mm tool-run` | Run a command; keep its large output out of context, print a summary+handle. |
@@ -90,7 +91,12 @@ mm --help
 ```
 
 All commands read the workspace from the `MIND_MEM_WORKSPACE` environment variable
-(falls back to the current working directory).
+(an absolute path), else from the current working directory. A current folder that holds
+a workspace is served only when you took it as yours: `mind-mem-init` does that for the
+folder that it creates, and `mm trust` for one that is there already, for example a folder
+that came with a repository. Otherwise the command names the folder, reads nothing of it
+and exits 1. The list is in `~/.mind-mem/workspaces/`; `mm trust --remove <folder>` takes a
+folder off it.
 
 ### Qdrant migration import
 

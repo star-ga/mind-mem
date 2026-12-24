@@ -3236,7 +3236,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main():
     args = build_parser().parse_args()
-    with cli_door(os.path.abspath(args.workspace) if args.command else None) as read:  # every verb serves the workspace
+    with cli_door(args.workspace if args.command else None) as read:  # every verb serves the workspace
         if args.command == "build":
             ws = os.path.abspath(args.workspace)
             result = build_index(ws, incremental=not args.full)

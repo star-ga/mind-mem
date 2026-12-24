@@ -508,7 +508,7 @@ def main() -> None:
     ws = os.path.abspath(args.workspace)
     from .storage.corpus_files import cli_door
 
-    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
         if args.analyze or not args.propose:
             resolutions = resolve_contradictions(ws)
             if not resolutions:

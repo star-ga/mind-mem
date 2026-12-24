@@ -316,6 +316,10 @@ def main() -> None:
             "`MIND_MEM_TOKEN=$(cat /run/secrets/mindmem.token) mind-mem-mcp ...`."
         )
 
+    from mind_mem.workspace_registry import exit_unless_selected
+
+    exit_unless_selected("mind-mem-mcp")  # with no MIND_MEM_WORKSPACE the folder of the client is nobody's choice
+
     if args.transport == "http":
         _enforce_http_auth_or_localhost(args.host, args.allow_unauthenticated_localhost)
         if args.allow_unauthenticated_localhost and not _http_auth_is_enforceable():

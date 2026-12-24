@@ -21,6 +21,8 @@ from pathlib import Path
 
 import pytest
 
+from mind_mem.workspace_registry import register
+
 
 @pytest.fixture()
 def pg_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -30,6 +32,7 @@ def pg_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "recall": {"backend": "sqlite"},
     }
     (tmp_path / "mind-mem.json").write_text(json.dumps(cfg), encoding="utf-8")
+    register(str(tmp_path))  # the user took it as a workspace
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)
     return tmp_path

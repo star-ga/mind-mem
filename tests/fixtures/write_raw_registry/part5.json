@@ -1,0 +1,12 @@
+{
+ "src/mind_mem/workspace_registry.py::forget::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "takes a folder off the user's list of workspaces, a file in the home of the user"
+ },
+ "src/mind_mem/workspace_registry.py::register::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "puts a folder on the user's list of workspaces, a file in the home of the user"
+ }
+}

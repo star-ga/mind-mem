@@ -31,6 +31,7 @@ from mind_mem.block_store_encrypted import encrypt_workspace
 from mind_mem.corpus_registry import CORPUS_DIRS
 from mind_mem.encryption import EncryptionManager
 from mind_mem.init_workspace import init
+from mind_mem.workspace_registry import register
 
 GOOD = "a-passphrase-long-enough-for-the-kdf"
 SHORT = "short1"
@@ -151,6 +152,7 @@ def _sealed(templates, tmp_path, monkeypatch, mode: str) -> dict[str, str]:
     template = templates(mode)
     ws = str(tmp_path / "ws")
     shutil.copytree(template["ws"], ws, symlinks=True)
+    register(ws)  # a workspace of the user, also as the current folder
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", ADMIN)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)

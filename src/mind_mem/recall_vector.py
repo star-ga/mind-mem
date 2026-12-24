@@ -2207,8 +2207,8 @@ def main():
     from ._recall_workspace import resolve_workspace
     from .search_exits import current_rows
 
-    workspace = resolve_workspace(args.workspace)
-    with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(lambda: resolve_workspace(args.workspace)):  # a refused start: ERROR, the cause and the workspace on stderr, exit 1
+        workspace = resolve_workspace(args.workspace)
         # Load config
         config_path = os.path.join(workspace, "mind-mem.json")
         config = {}

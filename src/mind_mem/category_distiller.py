@@ -707,7 +707,7 @@ def main() -> None:
         sys.exit(1)
     from .storage.corpus_files import cli_door
 
-    with cli_door(workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
         distiller = CategoryDistiller()
 
         if args.query:

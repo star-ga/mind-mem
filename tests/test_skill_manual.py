@@ -305,9 +305,10 @@ class TestSkillInstall:
         assert report["status"] == "missing_bundle"
         assert not any(tmp_path.iterdir())
 
-    def test_cli_entry_point(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def test_cli_entry_point(self, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
         from mind_mem.mm_cli import main
 
+        monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path / "ws"))
         assert main(["skill", "install", "--target", str(tmp_path)]) == 0
         report = json.loads(capsys.readouterr().out)
         assert report["status"] == "installed"
