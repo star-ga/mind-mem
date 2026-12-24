@@ -7777,6 +7777,8 @@ Status: Proposed; implementation and validation pending. Based on recent researc
 
 Today, when the configured embedding model differs from the stored one, the sqlite-vec index drops its table and commits before the new embeddings exist. If embedding then fails, the call logs an error and returns, and the workspace has no vector table.
 
+The same loss is possible with no model change. Each rebuild drops the live table and commits the new empty table before it inserts the first row. A process that stops between that commit and the last one leaves an empty table, while the metadata still describes the earlier complete build.
+
 Owned work:
 - Build the new vectors beside the live table and switch in one transaction after each block has a vector. A failed or partial build leaves the live table and its metadata unchanged.
 - A rebuild with fewer covered blocks, or with a fallback model in place of the configured one, is refused with the reason. An explicit option allows it, and the index metadata records that choice.
@@ -7787,6 +7789,7 @@ Owned work:
 Acceptance:
 - With an embedding provider that fails after the model change, the table and its metadata are equal before and after the call, and the call reports the failure to its caller. Mutation control: the drop before the build turns this test red.
 - A provider that returns vectors for only a part of the blocks gives the same result.
+- With no model change, a process that is killed after the first insert and before the switch leaves the earlier table, its rows and its metadata unchanged, and a query still gives vector hits. Mutation control: a commit between the drop and the inserts turns this test red.
 - Positive control: a complete rebuild with the new model switches the table and serves vector hits.
 - Blocks that were deleted from the workspace do not count as lost coverage.
 - A block is deleted and the rebuild is then refused: the block is not in any result.
