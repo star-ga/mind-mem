@@ -23,9 +23,9 @@ from typing import Any, Callable, Iterator
 from fastmcp.server.dependencies import get_access_token
 
 from mind_mem.mcp.infra.anon_http import unbound_status
-from mind_mem.mcp.infra.sealed_graph_readers import SEALERS, VIEWERS
 from mind_mem.observability import get_logger, metrics
 from mind_mem.scopes import ADMIN_SCOPES  # the single definition
+from mind_mem.sealed_graph_readers import SEALERS, VIEWERS
 
 _log = get_logger("mcp_server")
 

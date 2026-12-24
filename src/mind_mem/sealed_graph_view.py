@@ -27,8 +27,8 @@ from . import key_check
 from .file_share import open_bytes
 from .knowledge_graph import PROPOSAL_STAGED, EntityRegistry, KnowledgeGraph, _canonicalise, default_db_path
 from .sealed_graph_rows import GRAPH_REL, RECORD_REL, SealedRecordError, append_rows, open_line
-from .sealed_index import is_sealed
 from .sealed_place import DIGEST, holds_sealed, key_of, text_files
+from .storage.corpus_files import file_of_block, has_seal, starts_once
 
 __all__ = [
     "SealedGraph",
@@ -321,6 +321,7 @@ def exported_edges(db_path: str) -> tuple[list[dict[str, Any]], int]:
     return [row for name, row in rows.items() if name not in held], len(rows.keys() & held.keys())
 
 
+@starts_once()  # the record and the look for the source block share one store start, so one key
 def write_graph(db_path: str, *, source: str = "", names: Iterable[str] = (), proposal: str = "", out_of: str = "") -> KnowledgeGraph:
     """The graph of *db_path* for one write: the record's when the row holds text of a sealed file, the graph file otherwise.
 
@@ -344,7 +345,7 @@ def write_graph(db_path: str, *, source: str = "", names: Iterable[str] = (), pr
             any((proposal,) in graph.held[table] for table in ("edge_proposals", "entity_merge_proposals"))
             or any(graph.names(name) for name in names)
         )
-        sealed = held or (out_of and is_sealed(out_of)) or (source and _in_a_sealed_file(workspace, source))
+        sealed = held or (out_of and has_seal(out_of)) or (source and _in_a_sealed_file(workspace, source))
     except BaseException:
         graph.close()
         raise
@@ -356,11 +357,5 @@ def write_graph(db_path: str, *, source: str = "", names: Iterable[str] = (), pr
 
 def _in_a_sealed_file(workspace: str, source: str) -> bool:
     """True when the block that *source* names, or the block before its ``::``, is in a sealed file. Plain files come first."""
-    from .storage.corpus_files import start_reader
-
-    wanted = {source.strip(), source.strip().split("::", 1)[0]}
-    read = start_reader(workspace)
-    for path in sorted(text_files(workspace), key=is_sealed):
-        if any(block.get("_id") in wanted for block in read(path)):
-            return is_sealed(path)
-    return False
+    path = file_of_block(workspace, text_files(workspace), {source.strip(), source.strip().split("::", 1)[0]})
+    return path is not None and has_seal(path)

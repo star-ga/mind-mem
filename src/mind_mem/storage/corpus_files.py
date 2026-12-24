@@ -13,7 +13,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from typing import Any
 
 from ..block_store import BlockStore, BlockStoreError
@@ -365,6 +365,17 @@ def corpus_blocks(workspace: str, *, skip: Callable[[Exception], None]) -> list[
 def has_seal(path: str) -> bool:
     """True when the file at *path* opens with a ciphertext header. No text is read, so no store starts for it."""
     return seal_kind(path) != ""
+
+
+def first_sealed(paths: Iterable[str]) -> str | None:
+    """The first of *paths* that has a seal, or ``None``. No text is read, so no store starts for it."""
+    return next((path for path in paths if has_seal(path)), None)
+
+
+def file_of_block(workspace: str, paths: Iterable[str], wanted: Collection[str]) -> str | None:
+    """The first of *paths*, the plain ones first, that holds a block with an id in *wanted*; ``None`` when none does."""
+    read = start_reader(workspace)
+    return next((path for path in sorted(paths, key=has_seal) if any(b.get("_id") in wanted for b in read(path))), None)
 
 
 def seal_kind(path: str) -> str:

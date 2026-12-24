@@ -165,14 +165,15 @@ def purge_gone(conn: sqlite3.Connection, workspace: str) -> dict[str, list[str]]
 
 def drop_sealed_sources(workspace: str, blocks: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """*blocks* less those whose ``_source_file`` is a sealed file: a derived store on disk takes none."""
+    from .storage.corpus_files import has_seal
+
     sealed: dict[str, bool] = {}
     kept: list[dict[str, Any]] = []
     for block in blocks:
         source = block.get("_source_file")
         if isinstance(source, str) and source:
             if source not in sealed:
-                path = os.path.join(workspace, source)
-                sealed[source] = os.path.isfile(path) and is_sealed(path)
+                sealed[source] = has_seal(os.path.join(workspace, source))
             if sealed[source]:
                 continue
         kept.append(block)

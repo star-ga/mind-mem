@@ -657,14 +657,14 @@ DELEGATES = "delegates"
 SANCTIONED_EDGE_COMMITTERS: dict[tuple[str, str], str] = {
     # The HITL flow's committer. It resolves the proposal and hands the tuple
     # to add_edge, which is where the receipt is required; the scope belongs
-    # to its door (mcp.tools.graph.approve_edge, below).
+    # to its door (mcp.tools.graph.approve_edge, below). The second is the same call on the graph of a sealed workspace.
     ("src/mind_mem/knowledge_graph.py", "KnowledgeGraph.approve_edge"): DELEGATES,
+    ("src/mind_mem/sealed_graph_view.py", "SealedGraph.approve_edge"): DELEGATES,
     # One operator approval of one staged relation signal: admit_proposal
     # covering the edge AND the signal's move to a served status.
     ("src/mind_mem/graph_ingest.py", "approve_relation_signals"): LOCAL,
-    # The admin-scoped direct write. Its scope records origin="direct_admin",
-    # so the chain says an admin bypassed review rather than merely that an
-    # edge appeared.
+    # The admin-scoped direct write. Its scope records origin="direct_admin", so the chain
+    # says an admin bypassed review rather than merely that an edge appeared.
     ("src/mind_mem/mcp/tools/graph.py", "graph_add_edge"): LOCAL,
     # The approval door. Resolves the proposal first, outside the scope, so an
     # approval that cannot happen mints no authorisation.

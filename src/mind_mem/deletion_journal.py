@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .file_share import read_text
-from .sealed_text import sealed_key, write_lock
+from .sealed_text import write_lock
 from .sealed_values import is_value, open_value, seal_value
 
 __all__ = ["JOURNAL", "deleted_blocks", "record_deletion"]
@@ -23,14 +23,17 @@ __all__ = ["JOURNAL", "deleted_blocks", "record_deletion"]
 JOURNAL = os.path.join("memory", "deleted_blocks.jsonl")
 
 
-def record_deletion(workspace: str, block_id: str, content: str, source: str) -> None:
-    """Append the line of the block *block_id*, whose text *content* leaves the file *source*. The caller holds its lock."""
+def record_deletion(workspace: str, block_id: str, content: str, key: Any) -> None:
+    """Append the line of the block *block_id* with its text *content*, sealed with *key*, the key of its file (``None``: plain).
+
+    The caller holds the lock of that file.
+    """
     path = os.path.join(workspace, JOURNAL)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     entry = {
         "block_id": block_id,
         "deleted_at": datetime.now(timezone.utc).isoformat(),
-        "content": seal_value(content, sealed_key(source)),
+        "content": seal_value(content, key),
     }
     with write_lock(path), open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, default=str) + "\n")

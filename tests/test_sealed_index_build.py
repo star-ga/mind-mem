@@ -27,7 +27,7 @@ from _sealed_workspace import (
     unseal,
 )
 
-from mind_mem.encryption import _MAGIC
+from mind_mem.encryption import _MAGIC, EncryptionManager
 from mind_mem.sqlite_index import build_index, index_status
 
 
@@ -53,6 +53,7 @@ def test_a_header_only_file_writes_no_content_row(tmp_path: Path) -> None:
     the same text without the header, is the control.
     """
     ws = make_workspace(tmp_path)
+    EncryptionManager(str(ws), PASSPHRASE)  # the keys are there: with none, the store refuses beside a sealed file
     (ws / "tasks" / "TASKS.md").write_bytes(_MAGIC + b"\n" + block(SEALED_ID, f"the {SEALED_TOKEN} task").encode("utf-8"))
     build_index(str(ws), incremental=False)
     assert rows_naming(ws, SEALED_ID) == {}

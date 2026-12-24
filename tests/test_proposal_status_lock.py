@@ -111,9 +111,7 @@ def test_a_deletion_journal_append_waits_for_the_journal_lock(tmp_path):
     os.makedirs(os.path.dirname(journal))
     held = FileLock(journal)
     held.acquire()
-    append = threading.Thread(
-        target=record_deletion, args=(ws, "D-20261201-001", "deleted content", os.path.join(ws, "decisions", "DECISIONS.md"))
-    )
+    append = threading.Thread(target=record_deletion, args=(ws, "D-20261201-001", "deleted content", None))
     append.start()
     try:
         append.join(0.5)

@@ -90,7 +90,7 @@ COUNTS: dict[str, int] = {
     "mcp:get_mind_kernel": 1,
     "mcp:governance_health_bench": 5,
     "mcp:graph": 2,
-    "mcp:graph_add_edge": 1,
+    "mcp:graph_add_edge": 2,  # the second: the sealed files are opened to see in which one the source block stands
     "mcp:graph_query": 2,
     "mcp:graph_stats": 2,
     "mcp:hybrid_search": 4,
@@ -123,7 +123,7 @@ COUNTS: dict[str, int] = {
     "mcp:prefetch": 2,
     "mcp:project_profile": 2,
     "mcp:propagate_staleness": 2,
-    "mcp:propose_edge": 1,
+    "mcp:propose_edge": 2,  # as graph_add_edge
     "mcp:propose_entity_merge": 2,
     "mcp:propose_slot_update": 1,
     "mcp:propose_update": 1,

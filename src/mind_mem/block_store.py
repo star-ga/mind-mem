@@ -46,7 +46,7 @@ from .deletion_journal import record_deletion
 from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
-from .sealed_text import text_of, write_fd, write_lock
+from .sealed_text import sealed_key, text_of, write_fd, write_lock
 
 
 def _safe_child_path(root: str, relative: str) -> str:
@@ -1083,7 +1083,7 @@ class MarkdownBlockStore(CorpusFileReads, MarkdownCreateMixin):
                 new_text = "\n".join(new_lines)
                 if new_text and not new_text.endswith("\n"):
                     new_text += "\n"
-                record_deletion(self._workspace, block_id, removed, target)
+                record_deletion(self._workspace, block_id, removed, sealed_key(target))
                 _atomic_write(target, new_text)
 
             receipt.record_removal(str(block_id), removed)

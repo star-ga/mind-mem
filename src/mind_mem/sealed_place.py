@@ -18,7 +18,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from .corpus_registry import CORPUS_DIRS
-from .sealed_index import is_sealed
+from .storage.corpus_files import first_sealed, has_seal
 
 __all__ = [
     "DIGEST",
@@ -43,7 +43,7 @@ def holds_sealed(workspace: str) -> bool:
     """True when a corpus file or a daily log of *workspace* is sealed. With no salt there is none, and no file is opened."""
     if not os.path.isfile(os.path.join(workspace, ".mind-mem-keys", "salt")):
         return False
-    return any(is_sealed(path) for path in text_files(workspace))
+    return first_sealed(text_files(workspace)) is not None
 
 
 def text_files(workspace: str) -> Iterator[str]:
@@ -116,8 +116,8 @@ def seal_target(workspace: str, sources: Iterable[str], target: str, store: Any 
     Raises:
         StoreRefused: the store has no key: nothing of the source is written.
     """
-    source = next((path for path in sources if is_sealed(path)), None)
-    if source is None or not os.path.isfile(target) or is_sealed(target):
+    source = first_sealed(sources)
+    if source is None or not os.path.isfile(target) or has_seal(target):
         return
     from .sealed_purge import seal_one
 

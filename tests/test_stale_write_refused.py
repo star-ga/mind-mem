@@ -124,8 +124,8 @@ def test_a_restamp_skips_a_block_changed_after_its_read(ws, monkeypatch) -> None
 
 
 def test_a_relation_approval_refuses_a_signal_changed_after_its_read(tmp_path, monkeypatch) -> None:
-    from mind_mem import graph_ingest
     from mind_mem.graph_ingest import RelationTriple, approve_relation_signals, pending_relation_signals, stage_relation_signals
+    from mind_mem.knowledge_graph import KnowledgeGraph
 
     path = str(tmp_path / "md")
     os.makedirs(path)
@@ -133,7 +133,7 @@ def test_a_relation_approval_refuses_a_signal_changed_after_its_read(tmp_path, m
     triple = RelationTriple(subject="starga", predicate="depends_on", object="mindc", source_block_id=BID, confidence=0.7)
     stage_relation_signals(path, [triple], "2026-12-04")
     sig_id = pending_relation_signals(path)[0]["signal_id"]
-    real_add = graph_ingest.KnowledgeGraph.add_edge
+    real_add = KnowledgeGraph.add_edge
 
     def add_edge_then_race(self, *args, **kwargs):  # another writer edits the signal between the read and the write
         edge = real_add(self, *args, **kwargs)
@@ -144,7 +144,7 @@ def test_a_relation_approval_refuses_a_signal_changed_after_its_read(tmp_path, m
             handle.write(text.replace(f"[{sig_id}]\n", f"[{sig_id}]\nReviewNote: held by the operator\n", 1))
         return edge
 
-    monkeypatch.setattr(graph_ingest.KnowledgeGraph, "add_edge", add_edge_then_race)
+    monkeypatch.setattr(KnowledgeGraph, "add_edge", add_edge_then_race)
     report = approve_relation_signals(path, [sig_id])
     assert report["applied"] == [] and "changed after it was read" in report["errors"][sig_id], report
     held = storage.get_block_store(path).get_by_id(sig_id)
