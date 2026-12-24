@@ -127,6 +127,15 @@ def reader_of(store: BlockStore) -> Reader:
     return store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else parse_file
 
 
+def read_kept(read: Reader, path: str) -> list[dict[str, Any]]:
+    """The blocks of *path*: from the bytes that this search's stale check read when *read* is ``parse_file``, else by *read*."""
+    from .. import query_reads
+    from ..block_parser import _parse_content, parse_file
+
+    text = query_reads.text_of(path) if read is parse_file else None
+    return _parse_content(text, path) if text is not None else read(path)
+
+
 def start_reader(workspace: str, *, root: str | None = None) -> Reader:
     """Start the store of *workspace*, then give ``parse_file``: the reader of a walk whose blocks go to disk or a provider.
 
@@ -222,23 +231,26 @@ def cli_door(*roots: str | None) -> Iterator[Reader | None]:
     import os
     import sys
 
-    first: Reader | None = None
-    try:
-        started: set[str] = set()
-        for i, path in enumerate(roots):
-            root = store_root(path) if path else None
-            if root is None or root in started:
-                continue
-            started.add(root)
-            read = start_reader(root)
-            if i == 0 and root == os.path.realpath(str(path)):
-                first = read
-        yield first
-    except BlockStoreError as exc:
-        if not is_refusal(exc):
-            raise
-        print(refusal_line(exc, next((r for r in roots if r), ".")), file=sys.stderr)
-        raise SystemExit(1) from exc
+    from ..search_key import key_scope
+
+    with key_scope():  # one key derivation per workspace for the start and the body
+        first: Reader | None = None
+        try:
+            started: set[str] = set()
+            for i, path in enumerate(roots):
+                root = store_root(path) if path else None
+                if root is None or root in started:
+                    continue
+                started.add(root)
+                read = start_reader(root)
+                if i == 0 and root == os.path.realpath(str(path)):
+                    first = read
+            yield first
+        except BlockStoreError as exc:
+            if not is_refusal(exc):
+                raise
+            print(refusal_line(exc, next((r for r in roots if r), ".")), file=sys.stderr)
+            raise SystemExit(1) from exc
 
 
 def corpus_files(workspace: str, *, root: str | None = None) -> tuple[list[str], Reader]:

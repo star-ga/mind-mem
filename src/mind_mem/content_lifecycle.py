@@ -160,13 +160,15 @@ def _safe_source_path(workspace: str, source: str) -> str | None:
     return resolved if os.path.isfile(resolved) else None
 
 
-def _identity_blocks(blocks: list[dict[str, Any]], workspace: str) -> dict[ContentIdentity, dict[str, Any]]:
-    """Re-read the exact source files named by already ACL-selected rows."""
-    from .request_context import context_config_for
-    from .storage import _backend_name, _corpus_parse_fn
+def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str | None = None) -> dict[ContentIdentity, dict[str, Any]]:
+    """Re-read the exact source files named by already ACL-selected rows, through *backend*'s reader (the query's when None)."""
+    from .storage import _corpus_parse_fn
 
-    bound = context_config_for(workspace)
-    config = dict(bound) if bound is not None else None
+    if backend is None:
+        from .index_serving import backend_in_query
+
+        backend = backend_in_query(workspace)
+    from .storage.corpus_files import read_kept
 
     sources: dict[str, str] = {}
     for block in blocks:
@@ -175,12 +177,15 @@ def _identity_blocks(blocks: list[dict[str, Any]], workspace: str) -> dict[Conte
             path = _safe_source_path(workspace, source)
             if path is not None:
                 sources.setdefault(path, source.replace("\\", "/"))
-    read = _corpus_parse_fn(workspace, _backend_name(workspace, config), sources=sources.values())
+    read = _corpus_parse_fn(workspace, backend, sources=sources.values())
     out: dict[ContentIdentity, dict[str, Any]] = {}
     for path, source in sources.items():
         try:
-            parsed = read(path)
+            parsed = read_kept(read, path)  # the bytes that this search's stale check read, when it read them
         except (OSError, UnicodeDecodeError, ValueError):
+            from .left_out import note
+
+            note(source)  # its rows are not checked, so none is served, and the answer says that a file was not read
             continue
         for row in parsed:
             row["_source_file"] = source
@@ -209,14 +214,13 @@ def live_content_blocks(
         # filesystem helper is correct for Markdown, but consulting it for a
         # Postgres row can either miss the live row or borrow a stale/shadow
         # Markdown copy. Re-read the same backend and bind by full identity.
-        from .request_context import context_config_for
-        from .storage import _MARKDOWN_BACKENDS, _backend_name
+        from .index_serving import backend_in_query
+        from .storage import _MARKDOWN_BACKENDS
 
-        bound = context_config_for(workspace)
-        config = dict(bound) if bound is not None else None
-        if _backend_name(workspace, config) not in _MARKDOWN_BACKENDS:
+        backend = backend_in_query(workspace)  # one read of the configuration per indexed query
+        if backend not in _MARKDOWN_BACKENDS:
             return live_content_blocks(workspace)
-        return _identity_blocks(blocks, workspace)
+        return _identity_blocks(blocks, workspace, backend)
     from .request_context import context_config_for
     from .storage import iter_blocks
 

@@ -72,7 +72,7 @@ def store_health(store: Any, workspace: str) -> dict[str, Any] | None:
     try:
         health = dict(store.ping(timeout=_PING_SECONDS))
     except Exception as exc:  # defensive: ping() is documented to not raise
-        health = {"backend": "postgres", "ok": False, "error": str(exc)}
+        health = {"backend": "postgres", "ok": False, "error": type(exc).__name__}
     error = health.get("error")
     return {**health, "error": redact_dsn(error, workspace)} if isinstance(error, str) else health
 
@@ -132,7 +132,7 @@ def store_parity(workspace: str, db_path: str, health: dict[str, Any] | None = N
     except StoreRefused:  # a refused start is the answer of the door. Any other store error is a line of the report.
         raise
     except Exception as exc:  # the store or the cache cannot be read: say so, not in sync
-        report["parity_error"] = f"{type(exc).__name__}: {redact_dsn(str(exc), workspace)}"
+        report["parity_error"] = type(exc).__name__  # never the text: a store's error names its host
         report["in_sync"] = False
         return report
     report["pg_only_count"] = len(expected - cached)
@@ -162,7 +162,7 @@ def rebuild(workspace: str, db_path: str, health: dict[str, Any] | None = None) 
     except StoreRefused:
         raise
     except Exception as exc:  # loud: the caller exits non-zero with this entry
-        return False, {"error_class": type(exc).__name__, "error": redact_dsn(str(exc), workspace)}
+        return False, {"error_class": type(exc).__name__, "error": f"the rebuild failed ({type(exc).__name__})"}  # never the text
     return True, {
         "written": summary.get("blocks_indexed", 0),
         "errors": 0,
@@ -179,7 +179,10 @@ def failed_checks(report: dict[str, Any], *, rebuild_failed: bool = False) -> li
     fail. A declaration that does not parse counts: the write path skips it, so
     nothing else says that its field is no longer enforced.
     """
+    health = report.get("block_store_health") or {}
     checks = {
+        # The store is named first when it cannot be read: its ping fails, or a read of its rows fails.
+        "block_store": health.get("ok", True) is False or "parity_error" in report,
         "rebuild_cache": rebuild_failed,
         "in_sync": not report.get("in_sync", False),
         "fts_index_empty": report.get("fts_index_empty", False),

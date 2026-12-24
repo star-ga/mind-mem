@@ -21,12 +21,13 @@ CAUSES: tuple[str, ...] = (
     "key_dir_unwritable",
     "start_failed",
     "decrypt_failed",
+    "store_unavailable",
 )
 REFUSAL_CODE = "encrypted_store_refused"
 #: The configuration fields that a refusal can name.
 FIELDS: tuple[str, ...] = ("block_store", "block_store.backend")
 
-__all__ = ["CAUSES", "REFUSAL_CODE", "StoreConfigRefused", "StoreRefused", "cause_of_start", "refusal_body"]
+__all__ = ["CAUSES", "REFUSAL_CODE", "StoreConfigRefused", "StoreRefused", "cause_of_start", "refusal_body", "refusal_status"]
 
 
 class StoreRefused(BlockStoreError):
@@ -75,10 +76,16 @@ def refusal_body(exc: BaseException) -> dict[str, Any]:
     cause = getattr(exc, "cause", None)
     workspace = getattr(exc, "workspace", "") or ""
     field = getattr(exc, "field", "")
+    unavailable = cause == "store_unavailable"  # a store that is down: nothing could be checked, so nothing is served
     return {
-        "error": "encrypted store cannot start",
-        "code": REFUSAL_CODE,
+        "error": "the store cannot be read now" if unavailable else "encrypted store cannot start",
+        "code": "store_unavailable" if unavailable else REFUSAL_CODE,
         "cause": cause if cause in CAUSES else "start_failed",
         "workspace": os.path.basename(os.path.normpath(workspace)) if workspace else "",
         **({"field": field} if field in FIELDS else {}),
     }
+
+
+def refusal_status(exc: BaseException) -> int:
+    """The HTTP status of a refusal: 503 for a store that cannot be read now (a retry can succeed), else 500."""
+    return 503 if getattr(exc, "cause", None) == "store_unavailable" else 500

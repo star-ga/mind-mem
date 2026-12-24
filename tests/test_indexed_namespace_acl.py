@@ -94,24 +94,15 @@ def test_real_sqlite_index_is_filtered_before_return(tmp_path: Path) -> None:
     relative = "agents/bob/decisions/DECISIONS.md"
     _block(workspace / relative, "D-BOB-1", "private bob indexed fact")
 
-    manager = sqlite_index._get_conn_manager(str(workspace))
-    with manager.write_lock:
-        connection = manager.get_write_connection()
-        connection.row_factory = sqlite_index.sqlite3.Row
-        sqlite_index._init_schema(connection)
-        sqlite_index._index_file(
-            connection,
-            str(workspace),
-            "bob-private",
-            relative,
-            {"D-BOB-1"},
-            force=True,
-        )
-        connection.commit()
+    # The whole workspace is indexed so the index is fresh and serves the query
+    # (a stale index gives every query to the scan leg).
+    sqlite_index.build_index(str(workspace))
+    assert not sqlite_index.is_stale(str(workspace))
 
     denied = recall(str(workspace), "private bob indexed", agent_id="alice", rerank=False)
     allowed = recall(str(workspace), "private bob indexed", agent_id="bob", rerank=False)
-    assert denied == []
+    assert [h["_id"] for h in denied if str(h.get("file", "")).startswith("agents/bob/")] == []
+    assert "D-BOB-1" not in [h["_id"] for h in denied]
     assert allowed and allowed[0]["_id"] == "D-BOB-1"
     assert math.isfinite(float(allowed[0]["score"]))
 

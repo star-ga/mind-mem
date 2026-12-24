@@ -15,13 +15,12 @@ Usage::
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from ..block_store import BlockStore, MarkdownBlockStore
-from ..file_share import open_bytes, read_text
+from ..file_share import open_bytes
 from ..observability import get_logger
 from ..path_redact import config_value
 from .refusal import config_refused
@@ -42,7 +41,7 @@ _log = get_logger("storage")
 
 
 def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, Any]:
-    """Load ``mind-mem.json`` from *workspace*; empty dict on failure.
+    """Load ``mind-mem.json`` from *workspace*, read once for each query (:mod:`mind_mem.query_config_scope`); empty dict on failure.
 
     The empty dict is a load-bearing *degrade*: with no config the store is
     the local Markdown corpus, so a Postgres workspace with a corrupt config
@@ -56,12 +55,13 @@ def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, 
     selection keeps the default warning; merely checking whether an inactive
     feature runs must not report a storage-backend fallback that never occurred.
     """
+    from ..query_config_scope import read_config
+
     config_path = os.path.join(os.path.abspath(workspace), "mind-mem.json")
-    if not os.path.isfile(config_path):
+    exists, raw, exc = read_config(workspace)
+    if not exists:
         return {}
-    try:
-        raw: Any = json.loads(read_text(config_path))
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+    if exc is not None:
         if not quiet:
             _log.warning(
                 "workspace_config_unreadable",

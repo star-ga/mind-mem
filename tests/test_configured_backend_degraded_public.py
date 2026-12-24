@@ -41,6 +41,18 @@ def _workspace(root: Path, records: list[dict], *, canonical: bool) -> Path:
         json.dumps({"recall": {"backend": "vector", "vector": {"provider": "local"}}}),
         encoding="utf-8",
     )
+    if canonical:  # each canonical row names a block of the corpus and holds its digest, so it can bind
+        from mind_mem.block_parser import parse_file
+        from mind_mem.recall_vector import source_content_digest
+
+        with open(root / "decisions" / "DECISIONS.md", "a", encoding="utf-8") as fh:
+            fh.writelines(
+                f"[{r['_id']}]\nStatement: {r['excerpt']}\nStatus: {r['status']}\nDate: 2026-09-09\n\n"
+                for r in records
+                if r["_id"] != "D-1"
+            )
+        blocks = {b["_id"]: b for b in parse_file(str(root / "decisions" / "DECISIONS.md"))}
+        records = [{**r, "file": "decisions/DECISIONS.md", "source_digest": source_content_digest(blocks[r["_id"]])} for r in records]
     vector_dir = root / ".mind-mem-vectors"
     vector_dir.mkdir()
     payload = {"blocks": records, "embeddings": [[0.1] * 8] * len(records)} if canonical else records
@@ -96,7 +108,7 @@ def test_real_legacy_provider_marks_empty_fallback_in_envelope_and_attestation(t
     envelope = _public_recall(workspace, monkeypatch, "retrieval carrier protocol")
     assert envelope["count"] > 0, "positive control: lexical fallback must answer"
     assert envelope["degraded"]["leg"] == "vector"
-    assert envelope["degraded"]["reason"] == "status_absent"
+    assert envelope["degraded"]["reason"] == "no_source_digest"
     assert envelope["degraded"]["index_shape"] == "legacy_list_shape"
     assert envelope["attestation"]["degraded"] == envelope["degraded"]
 
@@ -106,7 +118,7 @@ def test_real_marker_replays_unchanged_on_cache_hit(tmp_path: Path, monkeypatch,
     first = _public_recall(workspace, monkeypatch, "retrieval carrier protocol cache")
     second = _public_recall(workspace, monkeypatch, "retrieval carrier protocol cache")
     assert first["degraded"] == second["degraded"]
-    assert second["degraded"]["reason"] == "status_absent"
+    assert second["degraded"]["reason"] == "no_source_digest"
 
 
 def test_direct_bm25_surface_keeps_configured_backend_marker_through_filter(tmp_path: Path, monkeypatch, deterministic_model) -> None:
@@ -119,7 +131,7 @@ def test_direct_bm25_surface_keeps_configured_backend_marker_through_filter(tmp_
         lifecycle="durable",
     )
     assert envelope["count"] > 0
-    assert envelope["degraded"]["reason"] == "status_absent"
+    assert envelope["degraded"]["reason"] == "no_source_digest"
     assert envelope["attestation"]["degraded"] == envelope["degraded"]
 
 

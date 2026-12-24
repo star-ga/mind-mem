@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from . import index_build_pass, index_serving, left_out, query_reads
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
@@ -46,9 +47,19 @@ from .connection_manager import ConnectionManager
 from .corpus_registry import corpus_label_for, discover_corpus_files
 from .derivation_closure import is_tombstoned
 from .enums import TaskStatus
-from .extractor import extract_facts
+from .index_row_source import (
+    _as_text,
+    _extract_fts_fields,
+    _with_live_supplement,
+    current_block_rows,
+    fact_cards,
+    fetch_current,
+)
+from .index_row_source import mark_bound as mark_index_bound
+from .index_row_source import query_scope as index_row_query_scope
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .query_config_scope import config_scope
 from .recall import (
     _BLOCK_ID_RE,
     _QUERY_TYPE_PARAMS,
@@ -68,7 +79,7 @@ from .recall import (
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
-from .storage.corpus_files import Reader, cli_door, start_reader, starts_once
+from .storage.corpus_files import Reader, cli_door, pass_refusal, start_reader, starts_once
 
 _log = get_logger("sqlite_index")
 
@@ -97,8 +108,9 @@ _BLOCK_ID_WEIGHT = 1.0
 #: ``blocks_fts_facts`` surface so a derived row stops reweighting its parent.
 #: v4 indexes every namespace recall can serve (``shared/``, ``agents/<id>/``,
 #: declared custom namespaces), each on its own statistics surface, and the
-#: ``supersede_edges`` table recall resolves supersession chains from.
-_FTS_SCHEMA_VERSION = "4"
+#: ``supersede_edges`` table recall resolves supersession chains from. v5 leaves out
+#: a root block whose id another root file holds (``index_serving``).
+_FTS_SCHEMA_VERSION = "5"
 
 
 #: How many blocks one dialogue may contribute before later ones are held
@@ -150,7 +162,10 @@ def _bm25_weights() -> str:
 _FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
 
 
-# --------------------------------------------------------------------------- Admission — which blocks the index may carry statistics for
+# ---------------------------------------------------------------------------
+
+
+# Admission — which blocks the index may carry statistics for
 # ---------------------------------------------------------------------------
 #
 # The searchable table (``blocks_fts``) is the STATISTICS surface: SQLite's
@@ -180,7 +195,8 @@ def _release_set(workspace: str | None) -> frozenset[str]:
     try:
         return workspace_release_ids(workspace)
     except Exception as exc:  # pragma: no cover — defensive
-        _log.warning("release_lookup_failed", error=str(exc))
+        pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+        _log.warning("release_lookup_failed", error=type(exc).__name__)
         return frozenset()
 
 
@@ -241,7 +257,10 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
     return conn
 
 
-# --------------------------------------------------------------------------- Connection Manager — pooled read/write separation (#466)
+# ---------------------------------------------------------------------------
+
+
+# Connection Manager — pooled read/write separation (#466)
 # ---------------------------------------------------------------------------
 
 # BOUNDED, and closed on eviction. Each ConnectionManager holds an open
@@ -261,8 +280,7 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
 # extra type: ``d[k] = d.pop(k)`` moves an entry to the end and the oldest
 # key is ``next(iter(d))``. The evicted manager is CLOSED, not merely
 # dropped -- dropping the reference would leave the descriptors held until
-# the collector happened to run, which is precisely the non-determinism this
-# is meant to end.
+# the collector happened to run, which is precisely the non-determinism this is meant to end.
 _CONN_MANAGER_CACHE_MAX = 32
 
 _conn_managers: dict[str, ConnectionManager] = {}
@@ -329,22 +347,17 @@ def _get_conn_manager(workspace: str) -> ConnectionManager:
     with _conn_managers_lock:
         mgr = _conn_managers.get(path)
         if mgr is not None and not os.path.isfile(path):
-            # DB file was removed (workspace deleted between runs). Drop the
-            # cache entry so a fresh manager is created below, producing a
-            # new on-disk file. ``close()`` here is best-effort: it closes
-            # the calling thread's pooled connections; any other thread's
-            # thread-local connection to the now-unlinked inode is harmless
-            # (the manager is removed from the cache, so no new caller can
-            # reach it, and the OS reclaims the inode once those fds close).
-            # (Retired, not closed outright, if a query is still using it.)
+            # DB file was removed (workspace deleted between runs). Drop the cache entry so a fresh manager is created below, producing a
+            # new on-disk file. ``close()`` here is best-effort: it closes the calling thread's pooled connections; any other thread's
+            # thread-local connection to the now-unlinked inode is harmless (the manager is removed from the cache, so no new caller can
+            # reach it, and the OS reclaims the inode once those fds close). (Retired, not closed outright, if a query is still using it.)
             stale.append(mgr)
             mgr = None
         if mgr is None:
             mgr = ConnectionManager(path)
             _conn_managers[path] = mgr
         else:
-            # Touch: most-recently-used goes to the end, so eviction takes
-            # the genuinely cold entries rather than whichever was created
+            # Touch: most-recently-used goes to the end, so eviction takes the genuinely cold entries rather than whichever was created
             # first.
             _conn_managers[path] = _conn_managers.pop(path)
         stale.extend(_evict_conn_managers_locked())
@@ -383,8 +396,7 @@ def leased_conn_manager(workspace: str) -> Iterator[ConnectionManager]:
 # of calling ``_init_schema`` (a write) on a read-only connection — recall.db
 # is frequently created by side-tables (calibration, retrieval_log) before
 # ``build_index`` ever runs, leaving it without these tables. On the Postgres
-# backend the FTS schema is often never built at all, making the read-only
-# CREATE TABLE crash reliable. See audit bugs 13 & 14.
+# backend the FTS schema is often never built at all, making the read-only CREATE TABLE crash reliable. See audit bugs 13 & 14.
 _INDEX_SCHEMA_TABLES: frozenset[str] = frozenset({"blocks", "meta"})
 
 
@@ -470,8 +482,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
 
     # Create standalone FTS5 virtual tables (we manage sync ourselves).
     #
-    # TWO of them, and the split is the admission boundary. ``bm25()``
-    # averages over every row of the table it is given and no WHERE clause
+    # TWO of them, and the split is the admission boundary. ``bm25()`` averages over every row of the table it is given and no WHERE clause
     # narrows that, so which table a block sits in IS the decision about
     # whether it shapes other blocks' scores. ``blocks_fts`` holds the
     # admitted set and is what queries score against; ``blocks_fts_withheld``
@@ -546,6 +557,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_blocks_file ON blocks(file)")
 
     _init_namespace_schema(conn)
+    index_serving.ensure_skip_table(conn)
     conn.commit()
 
 
@@ -638,13 +650,18 @@ def _file_hash(path: str) -> str:
     gate (:func:`is_stale`) passes ``False``; the build path keeps the full
     hash, unconditionally.
     """
+    kept: list[bytes] | None = [] if query_reads.active() else None
     h = hashlib.sha256()
     try:
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(_FILE_HASH_CHUNK), b""):
                 h.update(chunk)
+                if kept is not None:
+                    kept.append(chunk)
     except OSError:
         return ""
+    if kept is not None:
+        query_reads.keep(path, b"".join(kept))  # the row check of this search parses from these bytes
     return h.hexdigest()
 
 
@@ -832,44 +849,6 @@ def _compute_block_hash(block: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _as_text(value: object) -> str:
-    """A field value as index text: list items one per line, anything else via str()."""
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (list, tuple)):
-        return "\n".join(_as_text(v) for v in value)
-    if isinstance(value, dict):
-        return json.dumps(value, sort_keys=True, default=str)
-    return str(value)
-
-
-def _extract_fts_fields(block: dict) -> dict:
-    """Extract FTS5 column values from a block.
-
-    Every column is bound as text: a list-valued field (``Statement:\n- a\n- b``)
-    is indexed one item per line instead of failing the whole build.
-    """
-
-    def field(*names: str) -> str:
-        for name in names:
-            text = _as_text(block.get(name))
-            if text:
-                return text
-        return ""
-
-    return {
-        "statement": field("Statement"),
-        "title": field("Title", "Name"),
-        "name": field("Name"),
-        "description": field("Description", "Summary"),
-        "tags": normalise_tags(block.get("Tags", "") or block.get("Keywords", "")),
-        "context": field("Context", "Rationale"),
-        "all_text": " ".join(_as_text(block.get(f)) for f in SEARCH_FIELDS if block.get(f)),
-    }
-
-
 def _extract_xrefs(block: dict, all_block_ids: set) -> list[str]:
     """Extract cross-reference IDs from a block."""
     texts = []
@@ -928,6 +907,7 @@ def _index_file(
     full_path = os.path.join(ws, rel_path)
 
     counts = {"new": 0, "modified": 0, "deleted": 0, "unchanged": 0, "total": 0}
+    index_serving.forget_file(conn, rel_path)
 
     # Load existing block hashes + admission verdicts for this file
     existing_hashes = {}
@@ -1001,7 +981,9 @@ def _index_file(
         _delete_blocks(conn, list(modified_ids), rel_path)
 
     # Insert new + modified blocks
-    for bid in new_ids | modified_ids:
+    for bid in sorted(new_ids | modified_ids):  # a stable order, whatever the hash seed
+        if index_serving.claimed_elsewhere(conn, bid, rel_path):
+            continue
         block, content_hash = current_blocks[bid]
         _insert_block(conn, block, bid, rel_path, all_block_ids, admitted=bid in admitted_ids)
         conn.execute(
@@ -1011,8 +993,8 @@ def _index_file(
             (rel_path, bid, content_hash, 1 if bid in admitted_ids else 0),
         )
 
-    # Update index_meta for unchanged blocks (keep existing entries)
-    # No-op — they're already correct in index_meta
+    for bid in sorted(unchanged_ids):  # same content, maybe a new place in the file: the row takes the new line, not a change
+        index_build_pass.set_line(conn, bid, rel_path, current_blocks[bid][0].get("_line", 0))
 
     # Clean up index_meta for deleted blocks
     if deleted_ids:
@@ -1111,88 +1093,45 @@ def _insert_block(
         )
 
     # --- Feature 2: Extract and index atomic fact cards as sub-blocks ---
-    statement = _as_text(block.get("Statement"))
-    if statement and len(statement) > 15:
-        block_date = block.get("Date", "")
-        try:
-            facts = extract_facts(statement, speaker=speaker, date=block_date, source_id=bid)
-        except (ValueError, TypeError):
-            facts = []
-        for i, card in enumerate(facts):
-            fact_id = f"{bid}::F{i + 1}"
-            fact_tags = card.get("type", "FACT")
-            if card.get("speaker"):
-                fact_tags += f", {card['speaker']}"
-            fact_block = {
-                "Statement": card["content"],
-                # NOT the parent's text.
-                #
-                # d487549 copied the whole parent statement into this card's
-                # Context so a card would stay reachable by the language it was
-                # extracted from -- a real problem: a turn reading "my internet
-                # speed has been really good ... I upgraded to 500 Mbps" yields
-                # the card "upgraded to 500 Mbps about three weeks ago", which
-                # carries none of "speed", "internet" or "plan".
-                #
-                # Measured, that cure was far worse. On one LongMemEval haystack
-                # the fact surface went from 14,426 indexed characters to
-                # 448,559 (31x) and the database from 4 KB to 5.2 MB, because a
-                # card's searchable text grew from 37 characters to 1,221 -- the
-                # card became a COPY of its parent. Which is also why it stopped
-                # working: a card that contains its parent's words can only
-                # match when the parent already matched, so the small-to-big
-                # injection branch below has nothing left to contribute. On a
-                # 488-parent corpus injections went 338 to 0. No recall gain was
-                # measured in exchange.
-                #
-                # The parent's language is already searchable on the parent
-                # surface, which is queried separately. A card earns its place by
-                # being SMALL and specific; making it big is the one thing that
-                # cannot help.
-                "Tags": fact_tags,
-                "Date": card.get("date", block_date),
-                "Status": block.get("Status", "active"),
-                "_id": fact_id,
-                "_parent_id": bid,
-            }
-            conn.execute(
-                """INSERT OR REPLACE INTO blocks
-                   (id, type, file, line, status, date, speaker, tags, dia_id, parent_id, json_blob)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    fact_id,
-                    card.get("type", "FACT"),
-                    rel_path,
-                    block.get("_line", 0),
-                    status_cell(block.get("Status", "active")),
-                    canonical_day(card.get("date", block_date)),
-                    card.get("speaker", ""),
-                    fact_tags,
-                    _as_text(block.get("DiaID", "")),
-                    bid,
-                    json.dumps(fact_block, default=str),
-                ),
-            )
-            fact_fts = _extract_fts_fields(fact_block)
-            # The FACT surface, never the parent one -- see the table creation
-            # comment: sharing it would put this derived row into the length
-            # average and document count that score its own parent.
-            fact_fts_table = f"{fts_table}_facts" if fts_table == "blocks_fts" else "blocks_fts_facts_withheld"
-            conn.execute(
-                f"""INSERT INTO {fact_fts_table} (block_id, statement, title, name,
-                   description, tags, context, all_text)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",  # nosec B608 — see above: two literals, chosen by the admission verdict
-                (
-                    fact_id,
-                    fact_fts["statement"],
-                    fact_fts["title"],
-                    fact_fts["name"],
-                    fact_fts["description"],
-                    fact_fts["tags"],
-                    fact_fts["context"],
-                    fact_fts["all_text"],
-                ),
-            )
+    for fact_id, card, fact_block in index_serving.free_cards(conn, fact_cards(block, bid), rel_path):
+        conn.execute(
+            """INSERT OR REPLACE INTO blocks
+               (id, type, file, line, status, date, speaker, tags, dia_id, parent_id, json_blob)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                fact_id,
+                card.get("type", "FACT"),
+                rel_path,
+                block.get("_line", 0),
+                status_cell(block.get("Status", "active")),
+                canonical_day(fact_block["Date"]),
+                card.get("speaker", ""),
+                fact_block["Tags"],
+                _as_text(block.get("DiaID", "")),
+                bid,
+                json.dumps(fact_block, default=str),
+            ),
+        )
+        fact_fts = _extract_fts_fields(fact_block)
+        # The FACT surface, never the parent one -- see the table creation
+        # comment: sharing it would put this derived row into the length
+        # average and document count that score its own parent.
+        fact_fts_table = f"{fts_table}_facts" if fts_table == "blocks_fts" else "blocks_fts_facts_withheld"
+        conn.execute(
+            f"""INSERT INTO {fact_fts_table} (block_id, statement, title, name,
+               description, tags, context, all_text)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",  # nosec B608 — see above: two literals, chosen by the admission verdict
+            (
+                fact_id,
+                fact_fts["statement"],
+                fact_fts["title"],
+                fact_fts["name"],
+                fact_fts["description"],
+                fact_fts["tags"],
+                fact_fts["context"],
+                fact_fts["all_text"],
+            ),
+        )
 
 
 def _delete_blocks(
@@ -1603,7 +1542,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                             if bid:
                                 all_block_ids.add(bid)
                     except (OSError, UnicodeDecodeError, ValueError) as e:
-                        _log.debug("xref_scan_parse_failed", file=rel_path, error=str(e))
+                        _log.debug("xref_scan_parse_failed", file=rel_path, error=type(e).__name__)
 
             # The governance release set decides admissibility alongside the
             # block's own status, so it is resolved ONCE per pass and threaded
@@ -1648,53 +1587,20 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                     changed = list(corpus_rows) + ns_rows
             else:
                 changed = list(corpus_rows) + ns_rows
-                # Clear the index for a full rebuild — the SAME set of tables
-                # ``_build_index_from_store`` clears, which is where this list
-                # comes from. Clearing only file_state/index_meta made every
-                # block "new" while its old rows survived, and ``blocks_fts``
-                # has no primary key to absorb the second copy: three full
-                # rebuilds of a one-block corpus left blocks=1 and
-                # blocks_fts=3 (measured). Duplicated documents inflate the
-                # bm25 document count and the length average — the same
-                # corpus-statistics distortion this module's admission split
-                # exists to prevent, arriving from the other direction — and
-                # they double up in the result list. Stale rows for blocks
-                # since deleted from the corpus were never dropped either.
-                conn.execute("DELETE FROM file_state")
-                conn.execute("DELETE FROM index_meta")
-                conn.execute("DELETE FROM blocks")
-                conn.execute("DELETE FROM blocks_fts")
-                conn.execute("DELETE FROM blocks_fts_withheld")
-                conn.execute("DELETE FROM blocks_fts_facts")
-                conn.execute("DELETE FROM blocks_fts_facts_withheld")
-                conn.execute("DELETE FROM xref_edges")
-                _clear_namespace_index(conn)
-
-            total_blocks = 0
-            total_new = 0
-            total_modified = 0
-            total_deleted = 0
-            total_unchanged = 0
-            for label, rel_path in changed:
-                if _namespace_of(rel_path) is not None:
-                    counts = _index_namespace_file(conn, workspace, rel_path, releases, read=read)
-                else:
-                    counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases, read=read)
-                total_blocks += counts["total"]
-                total_new += counts["new"]
-                total_modified += counts["modified"]
-                total_deleted += counts["deleted"]
-                total_unchanged += counts["unchanged"]
-                # Chunked commit: commit after each file to reduce lock hold time
-                conn.commit()
-                _log.info(
-                    "indexed_file",
-                    file=rel_path,
-                    new=counts["new"],
-                    modified=counts["modified"],
-                    deleted=counts["deleted"],
-                    unchanged=counts["unchanged"],
-                )
+            with index_serving.known_skips(conn):
+                if incremental and changed and index_serving.has_skips(conn):  # no file changed: no build, contested or not
+                    incremental = False  # a contested id: the full build decides its holder, whatever the history
+                    changed = list(corpus_rows) + ns_rows
+                if not incremental:
+                    index_build_pass.clear_for_rebuild(conn)
+                totals = index_build_pass.visit_files(conn, workspace, changed, all_block_ids, force, releases, read=read)
+                if incremental and changed and index_serving.has_skips(conn):
+                    incremental = False  # this pass contested an id: build it again in full, so no history decides
+                    changed = list(corpus_rows) + ns_rows
+                    index_build_pass.clear_for_rebuild(conn)
+                    totals = index_build_pass.visit_files(conn, workspace, changed, all_block_ids, force, releases, read=read)
+            total_blocks, total_new, total_modified, total_deleted, total_unchanged = totals
+            duplicates = index_serving.record_count(conn)
 
             # Update metadata
             conn.execute(
@@ -1728,6 +1634,8 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 "blocks_deleted": total_deleted,
                 "blocks_unchanged": total_unchanged,
                 "elapsed_ms": round(elapsed, 1),
+                "duplicate_root_ids": duplicates,
+                "contested_ids": index_serving.contested(conn),  # each once, so that a person can end the state
             }
 
             # Count the blocks in the index, and SAY WHICH SET each number
@@ -1849,6 +1757,7 @@ def _aggregate_facts_to_parents(
             f"SELECT * FROM blocks WHERE id IN ({placeholders}) AND parent_id = ''",  # nosec B608 — placeholders is `? * N`, values passed as bind params
             list(missing),
         ).fetchall()
+        rows = current_block_rows(workspace, rows)  # a parent reached by its card serves the row of its file now
         admitted = _admit_ids([(r["id"], r["status"]) for r in rows], workspace=workspace)
 
         # Score the injected parents on the PARENT surface, not by rescaling a
@@ -2072,7 +1981,7 @@ def _index_head_fetcher(conn: sqlite3.Connection, workspace: str, view: _CallerV
         for row in rows:
             if not view.readable(str(row["namespace"] or ""), str(row["file"])):
                 continue
-            if not _admit_ids([(row["id"], row["status"])], workspace=workspace):
+            if not _admit_ids([(row["id"], row["status"])], workspace=workspace) or not current_block_rows(workspace, [row]):
                 continue
             return _row_to_hit(row, 0.0)
         return None
@@ -2108,7 +2017,7 @@ def _supersession_view(workspace: str, hits: list[dict], agent_id: str | None = 
             view = _caller_view(conn, workspace, agent_id)
             return _apply_index_supersession(conn, workspace, hits, view)
     except sqlite3.Error as exc:
-        _log.debug("supersession_view_skipped", error=str(exc))
+        _log.debug("supersession_view_skipped", error=type(exc).__name__)
         return hits
 
 
@@ -2189,9 +2098,18 @@ def _query_index_impl(
         )
         return []
 
+    # The scan leg of a stale, missing or failing index, in one form: a limit of max(limit, return_k), validity left to the caller.
+    _scan_args: dict[str, Any] = {"active_only": active_only, "graph_boost": graph_boost, "retrieve_wide_k": retrieve_wide_k}
+    _scan_args.update(
+        rerank=rerank, rerank_debug=rerank_debug, scoring_instant=scoring_instant, since=since, until=until, agent_id=agent_id
+    )
+    _scan_args["limit"] = limit if return_k is None else max(limit, return_k)
+    _markdown = index_serving.markdown_in_query(workspace)  # the configuration is read once for the whole query
     db_path = _db_path(workspace)
     if not os.path.isfile(db_path):
         _log.info("index_missing_fallback", db=db_path)
+        if _markdown:
+            return index_serving.scan_leg(workspace, query, **_scan_args)
         from .recall import recall
 
         _active.add(workspace)
@@ -2228,10 +2146,10 @@ def _query_index_impl(
     except (ImportError, Exception) as _cal_err:
         _log.debug("calibration_unavailable_in_fts", error=str(_cal_err))
 
-    # Staleness check: warn but don't auto-rebuild (#34)
-    if is_stale(workspace):
-        _log.info("index_stale", hint="Run 'reindex' tool to update the FTS5 index")
-        metrics.inc("index_stale_queries")
+    # A stale index, or one that left a duplicate root id out, gives the WHOLE
+    # query to the scan leg: index and file state decide, never the query (#34).
+    if index_serving.serve_reason(workspace, _markdown) is not None:
+        return index_serving.scan_leg(workspace, query, **_scan_args)
 
     query_tokens = tokenize(query)
     if not query_tokens:
@@ -2350,42 +2268,50 @@ def _query_index_impl(
         rows = []
         fact_rows = []
         if view.root_files != ():
-            rows = conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
+            rows = fetch_current(
+                conn,
+                workspace,
+                "blocks_fts",
+                f"""SELECT b.*, f.rank as fts_rank, f.rowid as fts_rowid,
                            -bm25(blocks_fts, {weights}) as bm25_score
                     FROM blocks_fts f
                     JOIN blocks b ON b.id = f.block_id
                     WHERE blocks_fts MATCH ?{date_sql}{root_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — `weights` is a comma-separated list of floats derived from FTS5_COLUMNS (a static constant), never from user input; `date_sql` / `root_sql` are fixed fragments whose values are bound parameters
-                (fts_query, *date_params, *root_params, fetch_k),
-            ).fetchall()
+                (fts_query, *date_params, *root_params),
+                fetch_k,
+            )
             # The FACT surface is queried SEPARATELY so each side's bm25 is computed
             # over its own corpus. Fact scores are on a different scale from parent
             # scores by construction -- a fact card is tens of characters where a
             # session parent is thousands -- so they are never compared numerically
             # against parents. They identify WHICH parents matched; those parents are
             # then scored on the PARENT surface in _aggregate_facts_to_parents.
-            fact_rows = conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
+            fact_rows = fetch_current(
+                conn,
+                workspace,
+                "blocks_fts_facts",
+                f"""SELECT b.*, f.rank as fts_rank, f.rowid as fts_rowid,
                            -bm25(blocks_fts_facts, {weights}) as bm25_score
                     FROM blocks_fts_facts f
                     JOIN blocks b ON b.id = f.block_id
                     WHERE blocks_fts_facts MATCH ?{date_sql}{root_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 -- same provenance as the parent query above
-                (fts_query, *date_params, *root_params, fetch_k),
-            ).fetchall()
+                (fts_query, *date_params, *root_params),
+                fetch_k,
+            )
             rows = _with_live_supplement(
-                conn, "blocks_fts", rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, workspace, "blocks_fts", rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
             )
             fact_rows = _with_live_supplement(
-                conn, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, workspace, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
             )
             rows = (
                 list(rows)
                 + list(fact_rows)
-                + _released_withheld_rows(
+                + index_serving.released_withheld_rows(
                     conn,
                     workspace,
                     fts_query,
@@ -2398,40 +2324,32 @@ def _query_index_impl(
         # Each namespace the caller reads, on its own statistics surface.
         for _namespace, ns_table, ns_files in view.namespaces:
             ns_sql, ns_params = _file_filter(ns_files)
-            rows += conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
+            rows += fetch_current(
+                conn,
+                workspace,
+                ns_table,
+                f"""SELECT b.*, f.rank as fts_rank, f.rowid as fts_rowid,
                            -bm25({ns_table}, {weights}) as bm25_score
                     FROM {ns_table} f
                     JOIN ns_blocks b ON b.file = f.file AND b.id = f.block_id
                     WHERE {ns_table} MATCH ?{date_sql}{ns_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — ns_table is a validated generated name; weights / fragments as above
-                (fts_query, *date_params, *ns_params, fetch_k),
-            ).fetchall()
+                (fts_query, *date_params, *ns_params),
+                fetch_k,
+            )
     except sqlite3.OperationalError as e:
         _log.warning(
             "fts_query_error_fallback",
-            error=str(e),
+            error=type(e).__name__,
             query=fts_query,
             msg="FTS5 query failed, falling back to in-memory BM25 scan",
         )
         # Fallback to filesystem scan — results are still valid but may be slower
         from .recall import recall
 
-        fallback_results = recall(
-            workspace,
-            query,
-            limit=limit,
-            active_only=active_only,
-            graph_boost=graph_boost,
-            retrieve_wide_k=retrieve_wide_k,
-            rerank=rerank,
-            rerank_debug=rerank_debug,
-            scoring_instant=scoring_instant,
-            since=since,
-            until=until,
-            agent_id=agent_id,
-        )
+        _same_args = {**_scan_args, "limit": limit}  # the old form of a store that is not Markdown
+        fallback_results = index_serving.scan_leg(workspace, query, **_scan_args) if _markdown else recall(workspace, query, **_same_args)
         for r in fallback_results:
             r["_fallback"] = "bm25_scan"
         return fallback_results
@@ -2451,7 +2369,7 @@ def _query_index_impl(
 
             _cal_weights = batch_calibration_weights(_cal_mgr, [row["id"] for row in rows], now=_scoring_moment)
         except Exception as exc:
-            _log.debug("calibration_weight_skipped", blocks=len(rows), error=str(exc))  # graceful degradation; non-fatal
+            _log.debug("calibration_weight_skipped", blocks=len(rows), error=type(exc).__name__)  # graceful degradation; non-fatal
 
     results = []
     for row in rows:
@@ -2647,17 +2565,13 @@ def _query_index_impl(
 
 @functools.wraps(_query_index_impl)
 def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
-    # Lease the workspace's manager for the whole query so an LRU eviction on
-    # another thread cannot close the raw read connection under it.
-    with leased_conn_manager(workspace):
-        return _query_index_impl(workspace, *args, **kwargs)
+    # Lease the manager for the whole query: an LRU eviction on another thread cannot close the read connection under it.
+    with leased_conn_manager(workspace), index_row_query_scope(), config_scope(), query_reads.scope(), left_out.scope():
+        return left_out.mark(mark_index_bound(workspace, _query_index_impl(workspace, *args, **kwargs)))  # an unread file is said
 
 
-#: How much wider the FTS fetch goes when the caller still holds a filter this
-#: leg cannot evaluate in SQL (lifecycle / event id / maturity all live inside
-#: ``json_blob``). Applied only when ``query_index`` is given a ``return_k``,
-#: so an unfiltered query fetches exactly ``max(retrieve_wide_k, limit)`` rows
-#: as it always has.
+#: How much wider the FTS fetch goes when the caller holds a filter this leg cannot evaluate in SQL (lifecycle, event
+#: id, maturity live in ``json_blob``); only with a ``return_k``, so an unfiltered query fetches ``max(retrieve_wide_k, limit)``.
 _FILTERED_OVERFETCH: int = 5
 
 #: Hard ceiling on that widened fetch. Over-fetch trades latency for recall on
@@ -2695,112 +2609,6 @@ def _date_predicate(since: str | None, until: str | None) -> tuple[str, tuple[st
         fragment += " AND b.date <= ?"
         params.append(until)
     return fragment, tuple(params)
-
-
-def _with_live_supplement(
-    conn: sqlite3.Connection,
-    fts_table: str,
-    rows: list[sqlite3.Row],
-    fts_query: str,
-    weights: str,
-    fetch_k: int,
-    date_sql: str,
-    date_params: tuple[str, ...],
-    file_sql: str = "",
-    file_params: tuple[str, ...] = (),
-) -> list[sqlite3.Row]:
-    """*rows* plus the live rows a saturated fetch left out because dead rows filled it.
-
-    The FTS fetch is cut at ``fetch_k`` before any demotion can run, so once
-    ``fetch_k`` superseded/revoked rows out-score a live replacement the
-    replacement is never fetched and no later demotion can bring it back.
-    When the fetch came back full AND holds a dead row, a second fetch over
-    live rows only adds every live row a live-only fetch of ``fetch_k`` would
-    have held; rows already present are not repeated. An unsaturated fetch, or
-    one with no dead row, is returned untouched (no extra query runs).
-    """
-    from ._recall_core import _REPLACED_STATUSES
-
-    def _dead(row: sqlite3.Row) -> bool:
-        return str(row["status"] or "").strip().lower() in _REPLACED_STATUSES
-
-    if len(rows) < fetch_k or not any(_dead(r) for r in rows):
-        return rows
-    dead = sorted(_REPLACED_STATUSES)
-    placeholders = ",".join("?" for _ in dead)
-    live_rows = conn.execute(
-        f"""SELECT b.*, f.rank as fts_rank,
-                   -bm25({fts_table}, {weights}) as bm25_score
-            FROM {fts_table} f
-            JOIN blocks b ON b.id = f.block_id
-            WHERE {fts_table} MATCH ?{date_sql}{file_sql}
-              AND LOWER(TRIM(COALESCE(b.status, ''))) NOT IN ({placeholders})
-            ORDER BY bm25_score DESC
-            LIMIT ?""",  # nosec B608 -- fts_table is one of two module constants; weights/date_sql/file_sql as in query_index; values are bound
-        (fts_query, *date_params, *file_params, *dead, fetch_k),
-    ).fetchall()
-    seen = {r["id"] for r in rows}
-    return list(rows) + [r for r in live_rows if r["id"] not in seen]
-
-
-def _released_withheld_rows(
-    conn: sqlite3.Connection,
-    workspace: str,
-    fts_query: str,
-    weights: str,
-    limit: int,
-    *,
-    date_sql: str = "",
-    date_params: tuple[str, ...] = (),
-) -> list:
-    """Hits for blocks a governance RELEASE has admitted since the last index pass.
-
-    A release names ids in ``decisions/DECISIONS.md``; it does not touch
-    the file holding the released block, and it must take effect with no
-    reindex — the index anchor is attested and a release must not churn
-    it. Those blocks live in ``blocks_fts_withheld``, so this is where
-    they come back from.
-
-    They are matched in their own table, which is the point: a withheld
-    document must not be a document of the admitted corpus, whatever the
-    release set later says, or the corpus statistics would leak it in the
-    window before the release. The consequence is that a just-released
-    block is scored against the withheld pool until the next index pass
-    moves it across — a transient scoring difference for the released
-    block alone, never a perturbation of the admitted blocks' scores.
-
-    Costs nothing when nothing is withheld: one indexed probe of an empty
-    table, and the release set (a ``stat``, cached) is resolved only if
-    that probe finds something. An index built before this table existed
-    raises ``OperationalError``, which is caught here rather than
-    escaping into the caller's full-scan fallback — such an index still
-    carries withheld blocks in ``blocks_fts``, where the release path
-    worked without any help from this function.
-    """
-    try:
-        if conn.execute("SELECT 1 FROM blocks_fts_withheld LIMIT 1").fetchone() is None:
-            return []
-        released = _release_set(workspace)
-        if not released:
-            return []
-        ids = sorted(released)
-        placeholders = ",".join("?" for _ in ids)
-        conn.create_function("mm_is_tombstoned", 1, is_tombstoned, deterministic=True)  # the one predicate, ahead of LIMIT
-        return list(
-            conn.execute(
-                f"""SELECT b.*, f.rank as fts_rank,
-                           -bm25(blocks_fts_withheld, {weights}) as bm25_score
-                    FROM blocks_fts_withheld f
-                    JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}) AND NOT mm_is_tombstoned(b.status){date_sql}
-                    ORDER BY bm25_score DESC
-                    LIMIT ?""",  # nosec B608 — `weights` is floats from the static FTS5_COLUMNS; `placeholders` is `? * N` with every id bound; `date_sql` is a fixed fragment whose bounds are bound parameters
-                [fts_query, *ids, *date_params, limit],
-            ).fetchall()
-        )  # a release never readmits an erase's tombstone, and a tombstone never takes a place in the window
-    except sqlite3.OperationalError as exc:
-        _log.debug("withheld_release_probe_skipped", error=str(exc))
-        return []
 
 
 def _apply_graph_boost(
@@ -2889,7 +2697,7 @@ def _apply_graph_boost(
                 f"SELECT * FROM blocks WHERE id IN ({placeholders})",  # nosec B608 — placeholders is `? * N`, values passed as bind params
                 new_ids,
             ).fetchall()
-            for row in rows:
+            for row in current_block_rows(workspace, rows):
                 block_data = json.loads(row["json_blob"]) if row["json_blob"] else {}
                 results.append(
                     {
@@ -2990,7 +2798,8 @@ def ensure_index(workspace: str, *, enabled: bool) -> dict | None:
     try:
         summary = build_index(ws, incremental=False)
     except Exception as exc:
-        _log.warning("auto_build_index_failed", workspace=ws, error=str(exc))
+        pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+        _log.warning("auto_build_index_failed", workspace=ws, error=type(exc).__name__)
         return None
     _log.info(
         "auto_build_index",
@@ -3172,8 +2981,7 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
         conn = _connect(workspace, readonly=True)
         # Do NOT call _init_schema here — the connection is read-only.
         # When recall.db exists but the index schema has not been built
-        # (only side-tables present), report "built but empty" without
-        # attempting any DDL.
+        # (only side-tables present), report "built but empty" without attempting any DDL.
         if not _index_schema_present(conn):
             return {
                 "exists": True,
@@ -3199,6 +3007,7 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
         }
         if include_withheld:
             status["withheld"] = withheld_count
+        status.update(index_serving.status_counts(conn, workspace))
         return status
     finally:
         if conn is not None:
@@ -3239,7 +3048,11 @@ def main():
     with cli_door(os.path.abspath(args.workspace) if args.command else None) as read:  # every verb serves the workspace
         if args.command == "build":
             ws = os.path.abspath(args.workspace)
-            result = build_index(ws, incremental=not args.full)
+            try:
+                result = build_index(ws, incremental=not args.full)
+            except Exception as exc:  # a refusal is the door's answer; any other error by its type: a store's text names its host
+                pass_refusal(exc)
+                raise SystemExit(f"sqlite_index: build failed ({type(exc).__name__})") from None
             print("Index build complete:")
             print(f"  Files checked: {result['files_checked']}")
             print(f"  Files indexed: {result['files_indexed']}")

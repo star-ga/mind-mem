@@ -4,6 +4,191 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A partial answer says in words what it left out. The warning of an MCP or
+  REST recall now gives the sentence of the answer's own marker (for example
+  that some blocks changed after the last vector build), where it said that a
+  leg "was not used" although the leg ran. `mm recall` prints the same
+  sentence on stderr; stdout stays the rows.
+- With encryption selected, one call can derive the key (600,000 rounds of
+  PBKDF2-HMAC-SHA256) only once for each workspace that it reads: a search
+  keeps the key for its door, its legs and its exit, and so do the worker
+  threads that it starts. The key is bound to the bytes of `salt`: a rotation,
+  which writes the salt and then the check value, is one change. When the
+  salt changes during the search, the key is derived once more; when it
+  changes a second time, the search refuses at every door, never with an
+  empty answer.
+  Nothing is kept from one search to the next, and two searches with two
+  passphrases never share a key: `mm serve`, `mm http-serve`,
+  `mm ingest-serve` and `mm daemon` run outside any key scope, so each search
+  that they serve derives its own key, also after many rotations of the salt
+  (`tests/test_search_key_servers.py`). Two key folders in one search keep a
+  key each, and two legs that start at once wait for one derivation. On the test workspaces of the suite, on calls
+  that did their work, we measured up to 1 derivation for an MCP `recall` (1
+  for a question that it does not split into parts), 1 for a `propose_update`,
+  1 for one with `supersedes`, 1 for an applied `approve_apply`, 1 for `scan`,
+  1 for one index build and 1 for `mm anchor`
+  (`tests/test_encrypted_start_work_counts.py`); 5.0.4 needed up to 21. A plain
+  workspace (no passphrase and no `encrypted` backend) derives no key.
+- A search whose store cannot be read now (a Postgres store that is down)
+  serves no row of that store, because the index cannot tell whether a row was
+  erased. Rows of other sources are still served, with the answer marked
+  degraded. A search left with no row refuses with the cause
+  `store_unavailable`: MCP gives the refusal body, the CLI exits 1, REST
+  answers 503 and gRPC `UNAVAILABLE`. A refusal passes every step of the
+  search, the BM25 leg of the hybrid search and the vector row check included,
+  so the default request (`auto`) and `hybrid` refuse too, and a PostgreSQL
+  database that cannot be reached (the driver's `OperationalError`, the pool's
+  timeout) gives the same refusal at every door. No answer, report or log line
+  of mind-mem holds the store's error text or its host: they give the error's
+  type. The connection pool of `psycopg` writes log lines of its own (logger
+  `psycopg.pool`) that name the host; mind-mem masks the password there and
+  does not own them. `mm doctor` names the store as the first failed check.
+- A corpus file that cannot be read now (no right to read it, a damaged sealed
+  file) holds back its rows, as before, and now every door says how many files
+  it could not read, in the answer's `degraded` marker and its sentence, an
+  empty answer too. `mm recall`, `mind-mem-recall` and `recall_vector --query`
+  also name the files on stderr; MCP, REST and gRPC never do.
+- A vector row of a block that changed after the vector build is no longer
+  served with its current text and the score of its old text, as 5.0.4 did: it
+  stays out of the vector answer until the next vector build, and every door
+  says so with one sentence (in the `degraded` marker, and on stderr for the
+  two command lines), also when no row is left, which is then a partial answer
+  and not "No results found.". The hybrid search finds such a block by its
+  words, with no vector part in its score, and now keeps the marker of its
+  vector leg. Each row is bound to its block once: the leg binds its rows to
+  the block that the file holds now, the exit takes those rows with no second
+  read and binds only the rows that no leg bound, and the read admission stays
+  at the exit for every row. An indexed search parses its hits from the bytes
+  that its stale check read, up to 32 MiB a search
+  (`tests/test_search_one_bind.py`).
+- The FTS5 index serves an indexed hit only while the file that the hit names
+  still holds the matched text. Before ranking, each indexed leg (root blocks,
+  fact cards, namespaces, the live-row supplement and released withheld rows)
+  compares the matched full-text row and its `blocks` row with the rows the
+  indexer derives now from the block of that id in the named file, read
+  through the store's read path; a fact card is compared with the card of the
+  same number that the fact extractor derives now from its parent. A row that
+  differs, or whose file cannot be read, is withheld, and a withheld row leaves
+  its slot to the next one. The reply carries no count or warning for it;
+  `index_status` reports `rows_withheld_source_mismatch` (this process), and one
+  query logs one warning `index_rows_withheld` with the count of the rows it
+  withheld and the file and id of the first ten, never the text. The reads
+  that one query shares are kept apart by workspace.
+  The query now reads each file that its hits name, once.
+- A stale index (a corpus file's size, `mtime_ns`, `ctime_ns` or inode moved
+  since the last build) no longer serves: the indexed leg and the BM25 leg of
+  hybrid give the whole query to the scan leg, as the missing index does, with
+  the same reply keys and backend and validity applied once. A governed write
+  leaves the index stale until the next build, so queries after a write are
+  scanned until then.
+- The index builder makes no row that one block id shares between two root
+  files. When `blocks` already holds an id for another root file, the second
+  block gets no row in any table; the build counts it (`duplicate_root_ids` in
+  the build summary, in `meta` and in `index_status`) and logs
+  `index_duplicate_root_id` with the file and the id. While the count is above
+  0 the index gives every query to the scan leg, so both blocks are found, and
+  the next build indexes the block it left out once the id is free. A root
+  block whose id is a fact-card id of another block, in another file or the
+  same one, is left out and counted the same way, and so is a card whose id a
+  root block already holds; once the id is free the next build indexes that
+  file whole, cards included. The build inserts the blocks of a file in id
+  order, so which of two blocks with one id is left out does not depend on the
+  hash seed, and a build with no edit retries no file while a block of the same
+  file holds the id. After each build the stored skips, and the block that holds
+  a contested id, are what a full build of the same bytes records: an
+  incremental build that finds a contested id before or after its pass is built
+  again in full, once, so no order of earlier edits decides
+  (`tests/test_index_skips_follow_the_full_build.py`). A block whose own `index_meta` row is gone is no
+  duplicate of itself, nor are its fact cards. A stored count that is not a whole number at or above 0
+  stops the index serving, and `index_status` reports it as -1. The FTS
+  schema version is 5, so an existing index is rebuilt in full once
+  (`tests/test_index_root_id_guard.py`, `tests/test_index_row_source_check.py`,
+  `tests/test_index_stale_whole_query_scan.py`, `tests/test_index_forged_claim_lifecycle.py`).
+- A missing index and an index whose full-text query fails give the query to
+  the scan leg too, for a Markdown store, in the form of a stale index. With
+  `recall.backend` set to `sqlite`, a missing index answered nothing and a
+  failing index entered the indexed leg again until the recursion limit. The
+  failing index keeps its `_fallback` mark, and validity runs once. A store
+  that is not Markdown keeps the old form (`tests/test_index_fallbacks_scan_leg.py`).
+  The scan leg that stands in for the index logs no retrieval, as the index
+  logs none, and the retrieval graph's readers make no table (a missing table
+  is an empty graph), so a recall against a stale index writes nothing to
+  `.mind-mem-index/recall.db`, with the cross-encoder on too (it records no hard
+  negatives there), and the recall cache can hold its answer. A plain
+  scan recall still logs its retrieval, and records its hard negatives with the
+  cross-encoder on. One query reads `mind-mem.json` once in core recall, MCP
+  recall, `query_index`, the hybrid search with its vector leg (its worker
+  threads take the query's read) and `search_batch` called alone, on a fresh,
+  a stale and a cold cache: inside the query each reader gets that one read and keeps its own rule
+  for a missing or broken file, and a request-bound configuration names the
+  backend (an encrypted store counts as Markdown)
+  (`tests/test_index_scan_leg_leaves_index_file.py`,
+  `tests/test_index_card_order_and_reads.py`, `tests/test_query_reads_config_once.py`).
+  A search still opens a corpus file more than once (MCP recall on a hybrid
+  index six times, core recall three): each reader of the file reads it.
+- A hit that the index reaches by id and not by a match takes the same check as
+  a matched row: a parent injected because one of its fact cards matched, the
+  live head of a chain that a retired hit names (also when another leg asks for
+  the heads, and on a stale index), and a neighbour that the cross-reference
+  graph adds. Its `blocks` row must equal the current block of that id in the
+  file it names, or the hit is not injected, pulled or added; the count and the
+  log line are those of a matched row (`tests/test_index_reached_rows_check.py`).
+- Both vector producers, `VectorBackend.index` and the `rebuild_index` that the
+  MCP `reindex(include_vectors=True)` tool calls, write each local row with one
+  builder, so each row holds the block id, its file and the digest of its
+  content. A vector build gives one row to one block id: a block whose id an
+  earlier block of the build holds gets no row, the build counts it
+  (`duplicate_ids` in the local index and in the sqlite-vec metadata, reported
+  as `vector_duplicate_ids` by `index_status`) and logs `vector_duplicate_id`
+  with the file and the id. Before, the local forms kept a row for each copy
+  and the sqlite-vec build failed on its primary key and left an empty table
+  (`tests/test_vector_build_duplicate_ids.py`).
+- Each vector row is served bound to the block that its file holds now, for
+  the local JSON index, sqlite-vec, Qdrant and Pinecone, below every door
+  (`search`, `search_batch`, core recall, hybrid, MCP recall and the two
+  command lines). The leg reads the named file and serves a row only when the
+  current block of that id gives the digest the row holds; every served field
+  (excerpt, type, file, line, status, date, and the speaker and dialogue id
+  where a row carries them) comes from that block, and with `active_only` the
+  status that counts is the current block's. A row with
+  another digest, no digest, or a file claim to another root file or outside
+  the workspace is withheld, counted (`vector_rows_withheld_source_mismatch`
+  in `index_status`) and logged in one warning `vector_rows_withheld` for each
+  search, with the count and the file and id of the first ten, never the text. Before, a local row served its build-time excerpt after an
+  edit. A withheld row leaves its slot to the next one: sqlite-vec widens its
+  fetch up to the 4,096 rows that one `vec0` query takes, then ranks the rows
+  past them by the same L2 distance, nearest first; Qdrant and Pinecone are
+  asked with no status filter and fetch further, in steps of four times the
+  fetch before, up to 2048 rows (`REMOTE_FETCH_LIMIT`); a reply that ends there
+  with fewer rows than asked says so in its `degraded` marker, and
+  `rows_withheld` holds the count, at `recall()` too. With
+  `active_only` a row is kept when its current block is active, and the row's
+  own status decides nothing (`tests/test_vector_rows_status_and_tail.py`,
+  `tests/test_remote_vector_no_status_filter.py`). The status boost of the
+  local index (1.2 active, 1.1 an open task) comes from the current block too:
+  rows are bound before the boost, so a row below the cut that its block lifts
+  in is served. An index in which no row holds a digest (one built before rows held
+  one, or a legacy list file) serves nothing from the leg until the next
+  vector build: the leg sets `last_index_diagnostic` to `no_source_digest`,
+  logs a warning with the remedy on each query and marks the reply `degraded` with that
+  reason; the legacy list file's marker reason changes from `status_absent`
+  to `no_source_digest`. When a provider gives rows and none binds, the engine
+  serves nothing and does not scan in their place. After an edit
+  the edited block is out of the vector leg until a vector build; hybrid finds
+  it by its words. Each vector query reads the files its rows name once more
+  (`tests/test_vector_rows_bound.py`, `tests/test_vector_rows_bound_doors.py`,
+  `tests/test_vector_rows_serve_current_text.py`).
+- While an id is contested, an index build in which no file changed since the
+  last build does nothing, where it built every file again; a build with an
+  edit stays a full one. The build summary names each contested id once, with
+  the file that holds it and the files that were skipped (`contested_ids`), so
+  that a person can end the state. A block that only moved in its file gets its
+  new line in the index and is not counted as changed. A query whose engine
+  cache of `mind-mem.json` is cold, or whose file is broken, and
+  `search_batch` inside a query, read the file once with the rest of the query.
+
 ### Fixed
 
 - `recall.backend` gives the same searches at every door. With `"hybrid"`, Python `recall()`,

@@ -21,6 +21,7 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
+from .index_serving import scan_forced
 from .lineage_kinds import edges_have_kinds
 from .observability import get_logger
 from .path_redact import public_cause
@@ -192,7 +193,7 @@ def log_retrieval(
         intent_type: IntentRouter classification (e.g. "WHY", "WHEN").
         stage_counts: Per-stage candidate counts from the pipeline.
     """
-    if not results:
+    if not results or scan_forced():  # the index's scan leg stands in for the index, which logs no retrieval
         return
     conn = None
     try:
@@ -290,8 +291,7 @@ def propagate_scores(
     """
     conn = None
     try:
-        conn = _connect(workspace)
-        conn.executescript(_SCHEMA_SQL)
+        conn = _connect(workspace)  # a reader: a missing table is an empty graph, and no schema is made here
     except Exception as exc:
         _log.debug("propagate_scores_failed", error=str(exc))
         if conn:
@@ -437,8 +437,7 @@ def get_hard_negative_ids(
     cutoff = resolve_scoring_instant(scoring_instant) - timedelta(days=max_age_days)
     conn = None
     try:
-        conn = _connect(workspace)
-        conn.executescript(_SCHEMA_SQL)
+        conn = _connect(workspace)  # a reader: a missing table gives no ids, and no schema is made here
         rows = conn.execute(
             # Lexicographic comparison against the stored
             # ``YYYY-MM-DD HH:MM:SS`` timestamps, which is why the cutoff

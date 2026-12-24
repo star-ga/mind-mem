@@ -171,6 +171,7 @@ def test_the_dense_leg_without_a_batch_door_is_checked_too(tmp_path, monkeypatch
 def test_recall_serves_a_pending_vector_row_only_to_the_call_that_asks(tmp_path, monkeypatch) -> None:
     root = make(tmp_path, monkeypatch, "local")
     _corpus(root, blk(SRC).replace("active", "pending") + blk(KEPT))
+    VectorBackend(BACKENDS["local"]).index(root)  # a vector row binds only to the block it was built from; the exit admits it
     assert set(shown(recall(root, QUERY))) == {KEPT, OTHER}
     assert set(shown(recall(root, QUERY, include_pending=True))) == {SRC, KEPT, OTHER}
 

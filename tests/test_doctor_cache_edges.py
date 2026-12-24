@@ -243,16 +243,18 @@ def _fail_with_a_password_fragment(_monkeypatch: pytest.MonkeyPatch, store: Any)
 
 
 DOWN = {"backend": "postgres", "ok": False, "error": "connection to <dsn> failed"}
+#: A store error that the doctor itself catches is named by its type only: its text can name the host of the store.
+RAISED = {"backend": "postgres", "ok": False, "error": "RuntimeError"}
 
 
 @pytest.mark.parametrize(
     ("fault", "field", "expected"),
     [
-        (_fail_store_construction, "block_store_error", "connection to <dsn> failed"),
+        (_fail_store_construction, "block_store_error", "RuntimeError"),
         (_fail_store_import, "block_store_error", "No module named 'psycopg' (<dsn>)"),
         (_fail_ping_text, "block_store_health", DOWN),
-        (_fail_ping_raise, "block_store_health", DOWN),
-        (_fail_with_a_password_fragment, "parity_error", "RuntimeError: bad option password=*** and PASSWORD=*** and password = ***"),
+        (_fail_ping_raise, "block_store_health", RAISED),
+        (_fail_with_a_password_fragment, "parity_error", "RuntimeError"),
     ],
     ids=["store-construction", "store-import", "ping-error", "ping-raises", "password-fragment"],
 )
@@ -268,7 +270,7 @@ def test_no_store_error_in_the_report_holds_a_connection_string(
     for flags in ((), ("--rebuild-cache",)):
         _rc, report, out = doctor(monkeypatch, capsys, *flags)
         assert "PASSWORDMARKER" not in out, out
-        assert report[field] == expected, report  # the text stays, the secret goes
+        assert report[field] == expected, report  # a status text of the store stays with its secret masked; a raised error is its type
 
 
 @pytest.mark.parametrize("error", ["server is down", None], ids=["text", "no-text"])
@@ -333,7 +335,7 @@ def test_a_failed_parity_read_gets_no_driver_hint(
     ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")])
     store.fail = RuntimeError("server is down")
     rc, report, _out = doctor(monkeypatch, capsys)
-    assert (rc, report["parity_error"], "install_hint" in report) == (1, "RuntimeError: server is down", False), report
+    assert (rc, report["parity_error"], "install_hint" in report) == (1, "RuntimeError", False), report
 
 
 @pytest.mark.parametrize("flags", [(), ("--rebuild-cache",)], ids=["read-only", "rebuild"])
@@ -343,7 +345,7 @@ def test_a_refused_start_is_the_answer_of_the_door_and_a_store_error_is_a_report
     ws, store = store_ws(tmp_path / "ws", monkeypatch, [row(A_ID, "zebras note")], dsn=MARKED_DSN)
     store.fail = BlockStoreError(f"get_all failed: connection to {MARKED_DSN} failed")
     rc, report, out = doctor(monkeypatch, capsys, *flags)  # control: every store error is a BlockStoreError too
-    assert (rc, report["parity_error"]) == (1, "BlockStoreError: get_all failed: connection to <dsn> failed"), report
+    assert (rc, report["parity_error"]) == (1, "BlockStoreError"), report  # the type only: the text can name the host
     assert "PASSWORDMARKER" not in out
     store.fail, get_all = None, store.get_all
     refusals = [StoreRefused("the store cannot start", cause="salt_damaged", workspace=ws)]  # one: the next read would succeed

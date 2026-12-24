@@ -4,14 +4,13 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from argparse import Namespace
 from datetime import date
 from pathlib import Path
 
 from mind_mem.init_workspace import init
 from mind_mem.mcp.tools import recall as recall_tool
-from mind_mem.sqlite_index import _db_path, build_index
+from mind_mem.sqlite_index import build_index
 
 NOW = date(2026, 9, 14)
 
@@ -368,38 +367,3 @@ def test_mcp_indexed_bm25_validity_widens_before_limit_cut(tmp_path: Path, monke
     assert fts_limits == [1]
     assert [row["_id"] for row in disabled["results"]] == ["D-20260901-001"]
     assert "validity" not in disabled["results"][0]
-
-
-def test_mcp_stale_index_cannot_borrow_namespace_lifecycle_or_revoked_status(tmp_path: Path, monkeypatch) -> None:
-    workspace = _workspace(tmp_path)
-    shared = Path(workspace) / "shared" / "decisions"
-    shared.mkdir(parents=True)
-    shared.joinpath("DECISIONS.md").write_text(
-        "[D-20260901-001]\nStatus: active\nStatement: orchid shared duplicate\nContentCategory: status\nContentValidFrom: 2026-09-01\n\n",
-        encoding="utf-8",
-    )
-    build_index(workspace)
-
-    # Simulate an old index carrying a source claim from the shared namespace.
-    # The FTS content remains the original root row; lifecycle must follow the
-    # claimed source's current bytes, never an ID-only workspace map.
-    with sqlite3.connect(_db_path(workspace)) as conn:
-        conn.execute(
-            "UPDATE blocks SET file = ? WHERE id = ?",
-            ("shared/decisions/DECISIONS.md", "D-20260901-001"),
-        )
-        conn.commit()
-
-    corpus = Path(workspace) / "decisions/DECISIONS.md"
-    corpus.write_text(
-        corpus.read_text(encoding="utf-8").replace("[D-20260901-004]\nStatus: active", "[D-20260901-004]\nStatus: revoked"),
-        encoding="utf-8",
-    )
-
-    envelope = _mcp_indexed_recall(workspace, monkeypatch)
-    by_id = {row["_id"]: row for row in envelope["results"]}
-
-    assert by_id["D-20260901-001"]["file"] == "shared/decisions/DECISIONS.md"
-    assert by_id["D-20260901-001"]["validity"]["content_lifecycle"]["state"] == "stale"
-    assert "D-20260901-004" not in by_id
-    assert "D-20260901-002" in by_id

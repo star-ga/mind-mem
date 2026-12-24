@@ -77,6 +77,7 @@ from mind_mem.admission import admit_read
 from mind_mem.block_parser import get_active
 from mind_mem.block_store import BlockStoreError
 from mind_mem.observability import get_logger
+from mind_mem.query_config_scope import config_scope
 from mind_mem.read_authz import CallerUnresolved, caller_principal, readable_blocks, source_readable
 from mind_mem.recall import recall as recall_engine
 from mind_mem.storage.corpus_files import is_refusal, start_reader
@@ -329,7 +330,7 @@ def _gated(fn: Callable[..., str]) -> Callable[..., str]:
 
     @functools.wraps(fn)
     def _resource(*args: Any, **kwargs: Any) -> str:
-        with bind_auth_snapshot() as auth:
+        with bind_auth_snapshot() as auth, config_scope():  # one config read and one key derivation for the read
             if auth.status == "denied":
                 return check_tool_acl(name, "deny") or json.dumps({"error": "Permission denied"})
             if auth.status == "refused":

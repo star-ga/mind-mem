@@ -113,6 +113,10 @@ def _config(root: str) -> dict[str, Any]:
     return config
 
 
+#: What the command lines wrote to stderr, for each run of a command form: a partial answer says so there.
+ERRS: list[str] = []
+
+
 def _printed(main: Callable[[], None], argv: list[str], capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
     """The rows of ``--json``, after the text form of the same command gave the same ids and no other text."""
     rows: list[dict[str, Any]] = []
@@ -121,7 +125,9 @@ def _printed(main: Callable[[], None], argv: list[str], capsys: pytest.CaptureFi
             patch.setattr(sys, "argv", ["exit", *argv, *form])
             capsys.readouterr()
             main()
-            out = capsys.readouterr().out
+            captured = capsys.readouterr()
+            out = captured.out
+            ERRS.append(captured.err)
             if form:
                 rows = json.loads(out)
             else:
@@ -175,6 +181,32 @@ PAIRS = [
     *(("sqlite_vec", name) for name in _VECTOR_EXITS),
     ("hybrid", "HybridBackend.search"),
 ]
+
+
+#: The backends whose rows are vectors: a row of a block that changed after the vector build waits for the next build.
+VECTOR_BACKENDS = ("local", "sqlite_vec")
+
+
+def named(rows: Any) -> bool:
+    """Whether the last exit said that blocks changed after the vector build: in its marker, or on stderr for a command."""
+    from mind_mem.vector_row_source import CHANGED_SENTENCE, changed_note
+
+    said = changed_note(rows) is not None or any(CHANGED_SENTENCE in err for err in ERRS)
+    ERRS.clear()
+    return said
+
+
+def unbound(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Patch out every bind of a row to its current block: the leg's (full text and vector) and the exit's.
+
+    The stale check goes too: a full-text index whose files changed sends its query to the scan, which reads the corpus.
+    """
+    from mind_mem import index_row_source, index_serving, search_exits, vector_row_source
+
+    monkeypatch.setattr(index_serving, "serve_reason", lambda *_a, **_k: None)
+    monkeypatch.setattr(index_row_source, "_keep_current", lambda _ws, _table, rows, _ok: list(rows))
+    monkeypatch.setattr(vector_row_source, "bind_rows", lambda _ws, rows, *_a, **_k: [dict(r) for r in rows])
+    monkeypatch.setattr(search_exits, "current_rows", lambda rows, *_a, **_k: rows)
 
 
 def shown(rows: list[dict[str, Any]]) -> dict[str, str]:

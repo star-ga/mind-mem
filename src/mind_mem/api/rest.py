@@ -865,7 +865,7 @@ def _parse_tool_json(raw: str) -> Any:
 
         _get_logger("rest").warning("tool_output_not_json", output=str(raw)[:2000])
         return {"error": "tool returned an unreadable response; see the server log"}
-    if isinstance(parsed, dict) and parsed.get("code") == REFUSAL_CODE:  # the tool's refusal body: answered as a 500
+    if isinstance(parsed, dict) and parsed.get("code") in (REFUSAL_CODE, "store_unavailable"):  # a refusal: 500, or 503
         raise StoreRefused.of_body(parsed)
     return _strip_sensitive_fields(parsed)
 
@@ -874,10 +874,9 @@ def _parse_tool_json(raw: str) -> Any:
 # ---------------------------------------------------------------------------
 
 
-# These four live above ``create_app`` rather than beside the launcher
-# they otherwise belong to: the module ends with a module-level
-# ``app = create_app()``, so anything the constructor consults must
-# already be bound by the time that line executes.
+# These four live above ``create_app`` rather than beside the launcher they otherwise belong to:
+# the module ends with a module-level ``app = create_app()``, so anything the constructor
+# consults must already be bound by the time that line executes.
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -1061,14 +1060,14 @@ def create_app(
     async def _answer_refusal(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
         """A refusal of the store: the code and the cause (never the path or the error text); any other store error: generic."""
         from mind_mem.storage.corpus_files import is_refusal
-        from mind_mem.storage.refusal import refusal_body
+        from mind_mem.storage.refusal import refusal_body, refusal_status
 
         if not is_refusal(exc):
             return await _sanitise_unhandled(request, exc)
         from mind_mem.observability import get_logger as _get_logger
 
         _get_logger("rest").error("store_refused", path=str(request.url.path), error=str(exc))
-        return _JSONResponse(status_code=500, content=refusal_body(exc))
+        return _JSONResponse(status_code=refusal_status(exc), content=refusal_body(exc))
 
     @application.exception_handler(Exception)
     async def _sanitise_unhandled(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
@@ -1168,8 +1167,9 @@ def create_app(
     def recall(request: Request, body: RecallRequest, _token: Annotated[str | None, Depends(_require_auth)]) -> Any:
         from mind_mem.mcp.infra.workspace import _door_refusal
         from mind_mem.mcp.tools.recall import _recall_impl
+        from mind_mem.search_key import key_scope
 
-        with _reading_as(request):
+        with _reading_as(request), key_scope():  # one key derivation for the door start and the search
             if (refused := _door_refusal("recall")) is not None:  # the door start: before the index is opened
                 return _parse_tool_json(refused)
             raw = _recall_impl(

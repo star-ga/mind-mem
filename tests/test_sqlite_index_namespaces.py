@@ -233,16 +233,22 @@ def test_supersede_edges_are_built_from_admitted_blocks_at_index_time(tmp_path: 
     ]
 
 
-def test_indexed_query_parses_no_corpus_file(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_indexed_query_reads_only_the_file_its_hits_name(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Supersession comes from the index edges; the only corpus read is the row check of the named file."""
     body = _blk("D-20261006-001", "orchid ledger old " * 3) + _blk("D-20261008-001", "moved", extra="Supersedes: D-20261006-001\n")
     ws = _ws(tmp_path, "w", {"decisions/DECISIONS.md": body})
     build_index(ws)
 
-    def _refuse(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("query path parsed a corpus file")
-
     import mind_mem.block_parser as block_parser
 
-    monkeypatch.setattr(block_parser, "parse_file", _refuse)
+    read: list[str] = []
+    real = block_parser._parse_content
+
+    def _count(content: str, path: str, *a: Any, **k: Any) -> Any:  # a parse from a read, or from the bytes the search kept
+        read.append(os.path.relpath(str(path), ws).replace(os.sep, "/"))
+        return real(content, path, *a, **k)
+
+    monkeypatch.setattr(block_parser, "_parse_content", _count)
     got = _ids(_q(ws, "orchid ledger"))
     assert got[:2] == ["D-20261008-001", "D-20261006-001"]
+    assert read == ["decisions/DECISIONS.md"]

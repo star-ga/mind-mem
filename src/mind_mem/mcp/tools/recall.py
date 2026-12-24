@@ -29,8 +29,10 @@ import time
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from mind_mem import left_out
 from mind_mem.error_codes import ErrorCode
 from mind_mem.hybrid_recall_backend import configured_legs
+from mind_mem.partial_answer import sentence as _marker_sentence
 from mind_mem.path_redact import public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
 from mind_mem.recall import recall as recall_engine
@@ -41,6 +43,7 @@ from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
 from mind_mem.sqlite_index import _index_present as fts_index_present
 from mind_mem.sqlite_index import query_index as fts_query
+from mind_mem.storage.corpus_files import pass_refusal
 
 from ..infra.config import QUERY_TIMEOUT_SECONDS, _get_limits, _load_config
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -498,15 +501,10 @@ def _recall_impl_ranked(
     # separately and then filling that entry with the UNFILTERED answer is the
     # same bug wearing a different hat.
     def _inner(query, limit, backend, active_only, **kwargs):
-        return _recall_impl_uncached(
-            query,
-            limit=limit,
-            active_only=active_only,
-            backend=backend,
-            scoring_instant=resolved_instant,
-            agent_id=agent_id,
-            **kwargs,
-        )
+        with left_out.scope():
+            return _recall_impl_uncached(
+                query, limit=limit, active_only=active_only, backend=backend, scoring_instant=resolved_instant, agent_id=agent_id, **kwargs
+            )
 
     # Attribution tracing bypasses the recall cache. A cache HIT runs none of
     # the retrieval features, so a trace replayed out of the cached envelope
@@ -1317,6 +1315,7 @@ def _recall_impl_uncached(
         if filtered_degraded != hybrid_degraded:
             hybrid_degraded = _merge_leg_markers(hybrid_degraded, filtered_degraded)
         hybrid_trace = hybrid_trace or getattr(results, "trace", None)
+    hybrid_degraded = left_out.marker(hybrid_degraded)  # a corpus file this search could not read: how many, never which
 
     recall_elapsed = time.monotonic() - recall_start
     if recall_elapsed > timeout_seconds:
@@ -1373,16 +1372,14 @@ def _recall_impl_uncached(
     # as the run's other in-band self-description. Absent by default.
     if hybrid_trace:
         envelope["trace"] = hybrid_trace
-    # In-band degradation marker (local hybrid path): a "hybrid" backend that
-    # actually served BM25-only because the vector leg was unavailable / timed
-    # out / failed. Silent degradation is the bug — make it a first-class,
-    # machine-readable envelope field, not just a log line.
+    # In-band degradation marker: a leg that was not used, or rows a leg held back (a partial answer, said in the
+    # marker's own sentence). Silent degradation is the bug: a first-class envelope field, not just a log line.
     if hybrid_degraded:
         envelope["degraded"] = hybrid_degraded
         warnings.append(
-            f"Recall degraded to BM25-only: the {hybrid_degraded.get('leg', 'vector')} leg "
-            f"was not used (reason: {hybrid_degraded.get('reason', 'unknown')}). "
-            "Results are BM25-only, not hybrid."
+            _marker_sentence(hybrid_degraded)
+            or f"Recall degraded to BM25-only: the {hybrid_degraded.get('leg', 'vector')} leg "
+            f"was not used (reason: {hybrid_degraded.get('reason', 'unknown')}). Results are BM25-only, not hybrid."
         )
     # NOTE: the runtime recall attestation is injected into this envelope
     # POST-cache by ``_apply_attestation`` (Finding 2) — deliberately not here,
@@ -1391,8 +1388,8 @@ def _recall_impl_uncached(
         envelope["warnings"] = warnings
     if config_warnings:
         envelope["config_warnings"] = config_warnings
-    if not results:
-        envelope["message"] = "No matching blocks found. Try broader terms or check workspace."
+    if not results:  # an answer that left rows out says so, never "nothing found"
+        envelope["message"] = _marker_sentence(hybrid_degraded) or "No matching blocks found. Try broader terms or check workspace."
     return json.dumps(envelope, indent=2, default=str)
 
 
@@ -2197,7 +2194,8 @@ def prefetch(signals: str, limit: int = 5) -> str:
             indent=2,
             default=str,
         )
-    except Exception:
+    except Exception as exc:
+        pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
         import traceback
 
         _log.warning("prefetch_failed", signals=signal_list, traceback=traceback.format_exc())

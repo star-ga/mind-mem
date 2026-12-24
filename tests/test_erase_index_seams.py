@@ -5,7 +5,7 @@
 The shared admission predicate refuses a tombstone ahead of the release set.
 The index has its own admission seams: ``_admit_ids`` (which rows go to the
 searchable table, supersede edges, chain heads, graph neighbours),
-``_released_withheld_rows`` (released ids pulled back from the withheld table)
+``index_serving.released_withheld_rows`` (released ids pulled back from the withheld table)
 and ``_indexed_block_counts`` (the served block count). Each must refuse a
 tombstone even when a release decision names it, or the sqlite backend and the
 recall CLI serve erased text.
@@ -80,12 +80,12 @@ def test_admit_ids_refuses_a_tombstone_that_a_release_names() -> None:
 
 
 def test_the_released_withheld_rows_skip_a_tombstoned_block(canary: Path) -> None:
-    from mind_mem import sqlite_index
+    from mind_mem import index_serving, sqlite_index
 
     _erase_release_reindex(canary)
     with sqlite3.connect(sqlite_index._db_path(str(canary))) as conn:
         conn.row_factory = sqlite3.Row
-        rows = sqlite_index._released_withheld_rows(conn, str(canary), "zqD6DONEcanary", weights=sqlite_index._bm25_weights(), limit=10)
+        rows = index_serving.released_withheld_rows(conn, str(canary), "zqD6DONEcanary", weights=sqlite_index._bm25_weights(), limit=10)
         status = conn.execute("SELECT status FROM blocks WHERE id = ?", (D1,)).fetchone()["status"]
         parked = conn.execute("SELECT COUNT(*) FROM blocks_fts_withheld WHERE block_id = ?", (D1,)).fetchone()[0]
     assert status == "tombstoned" and parked == 1, "the tombstone must be indexed in the withheld table, not the searchable one"
@@ -109,7 +109,7 @@ def test_the_served_block_count_does_not_count_a_released_tombstone(canary: Path
 
 
 def test_the_strongest_released_live_rows_fill_the_window(tmp_path: Path) -> None:
-    from mind_mem import sqlite_index
+    from mind_mem import index_serving, sqlite_index
     from mind_mem.block_store import _render_block
     from mind_mem.init_workspace import init
 
@@ -136,7 +136,7 @@ def test_the_strongest_released_live_rows_fill_the_window(tmp_path: Path) -> Non
     with sqlite3.connect(sqlite_index._db_path(str(root))) as conn:
         conn.row_factory = sqlite3.Row
         parked = conn.execute("SELECT COUNT(*) FROM blocks_fts_withheld").fetchone()[0]
-        rows = sqlite_index._released_withheld_rows(conn, str(root), term, weights=sqlite_index._bm25_weights(), limit=3)
+        rows = index_serving.released_withheld_rows(conn, str(root), term, weights=sqlite_index._bm25_weights(), limit=3)
     assert parked >= 30, f"positive control: every released row waits in the withheld table ({parked})"
     assert [row["id"] for row in rows] == ids[2:5], "the window held weaker rows or a tombstone, not the strongest live rows"
     narrow = [hit["_id"] for hit in sqlite_index.query_index(str(root), term, limit=3, rerank=False, retrieve_wide_k=3)]

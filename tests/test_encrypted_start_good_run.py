@@ -23,6 +23,7 @@ import gc
 import os
 import shutil
 import tempfile
+import threading
 
 import pytest
 from _f6_counts import COUNTS
@@ -168,7 +169,11 @@ def test_control_a_second_start_planted_in_a_swept_entry_is_above_its_ceiling(se
     real = governance.start_reader
 
     def twice(workspace, *, root=None):
-        real(workspace, root=root)
+        # A second start in the same search derives no key now; a start in a bare thread, outside the search's
+        # key scope, derives one more, and the sweep must see it.
+        extra = threading.Thread(target=real, args=(workspace,), kwargs={"root": root})
+        extra.start()
+        extra.join()
         return real(workspace, root=root)
 
     monkeypatch.setattr(governance, "start_reader", twice)

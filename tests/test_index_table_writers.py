@@ -25,7 +25,7 @@ from pathlib import Path
 import mind_mem
 
 SRC = Path(mind_mem.__file__).resolve().parent
-ALLOWED = {"sqlite_index.py", "v4/block_kinds.py"}
+ALLOWED = {"sqlite_index.py", "index_build_pass.py", "v4/block_kinds.py"}  # the builder and its own pass, split out of it
 _WRITE = re.compile(
     r"\b(?:(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|DELETE\s+FROM|UPDATE)\s+[\"'`]?(?<![.\w])(blocks|blocks_fts\w*|ns_blocks)\b",
     re.IGNORECASE,
