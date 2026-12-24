@@ -345,11 +345,8 @@ def call_child(
         timeout=60,  # under the per-test limit of CI: an entry that waits fails its own test, not the whole session
         stdin=subprocess.DEVNULL,
     )
-    pins = (
-        json.loads(out_file.read_text(encoding="utf-8"))
-        if out_file.exists()
-        else {"opens": [["<no record>", "<no record>"]], "built": [], "readers": []}
-    )
+    none = {"opens": [["<no record>", "<no record>"]], "built": [], "readers": []}
+    pins = json.loads(out_file.read_text(encoding="utf-8")) if out_file.exists() else none
     pins["opens"] = [tuple(o) for o in pins["opens"]]
     _header_reads.check(pins.get("headers", []), pins.get("reads", []), pins.get("walks", 0))
     return json.dumps({"rc": proc.returncode, "out": proc.stdout[-3000:], "err": proc.stderr[-3000:]}), pins
@@ -364,11 +361,8 @@ def refusal_of(kind: str, answer: str, cause: str, ws: str | None = None) -> str
             body = json.loads(answer)
         except ValueError:
             return "not a JSON envelope"
-        return (
-            None
-            if isinstance(body, dict) and body.get("code") == "encrypted_store_refused" and body.get("cause") == cause
-            else "no refusal body"
-        )
+        right = isinstance(body, dict) and body.get("code") == "encrypted_store_refused" and body.get("cause") == cause
+        return None if right else "no refusal body"
     if kind in ("rest", "http"):
         try:
             got = json.loads(answer)
@@ -399,9 +393,7 @@ def cli_refusal(answer: str, cause: str, ws: str | None) -> str | None:
 def no_leak(answer: str, ws: str, token: str) -> str | None:
     if GOOD in answer or SHORT in answer:
         return "a passphrase in the answer"
-    if token in answer:
-        return "the planted token in the answer"
-    return None
+    return "the planted token in the answer" if token in answer else None
 
 
 def cause_code(case: str) -> str:
