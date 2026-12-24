@@ -60,6 +60,7 @@ FACTORIES: dict[str, Callable[[str], Any]] = {
 NOT_FACTORIES: dict[str, str] = {
     "corpus_files.Reader": "a type",
     "corpus_files.encryption_selected": "the predicate",
+    "corpus_files.has_seal": "a predicate on the first bytes of a file: it reads no text",
     "corpus_files.is_refusal": "a predicate on an exception",
     "corpus_files.is_workspace": "a predicate on a folder",
     "corpus_files.pass_refusal": "raises an exception it is given",
