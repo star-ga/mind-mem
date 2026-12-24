@@ -51,10 +51,11 @@ from .capture import append_signals
 from .graph_schema import METADATA_KEY as SCHEMA_METADATA_KEY
 from .graph_schema import current_version as current_schema_version
 from .graph_schema import is_schema_version
-from .knowledge_graph import KnowledgeGraph, Predicate, default_db_path, edge_id
+from .knowledge_graph import Predicate, edge_id
 from .observability import get_logger
 from .path_redact import public_cause
 from .relation_review import attach_source_excerpts  # noqa: F401 — re-exported for the CLI and tests
+from .sealed_graph_view import default_db_path, open_graph, write_graph
 from .sealed_index import drop_sealed_sources
 from .storage.corpus_files import start_reader
 
@@ -366,37 +367,34 @@ def approve_relation_signals(
     errors: dict[str, str] = {}
     who = resolve_approver(approver)
     gate: Optional[GovernanceGate] = None
-    kg: Optional[KnowledgeGraph] = None
-    try:
-        for sig_id in signal_ids:
-            entry = staged.get(sig_id)
-            if entry is None:
-                errors[sig_id] = "no relation signal with this id"
-                continue
-            rel, block = entry
-            if rel["status"] != "pending":
-                errors[sig_id] = f"signal is not pending (status={rel['status']!r})"
-                continue
-            if refusal := approval_refusal(block, who, sig_id):
-                errors[sig_id] = refusal
-                continue
-            try:
-                eid = edge_id(rel["subject"], rel["predicate"], rel["object"], rel["source_block_id"])
-            except ValueError as exc:
-                errors[sig_id] = public_cause(exc)
-                continue
-            if gate is None:
-                gate = get_gate(workspace)
-            if kg is None:
-                kg = KnowledgeGraph(default_db_path(workspace))
-            approved_block = {**block, "Status": APPLIED_STATUS}
-            # The signal's extraction-time schema id, when it carries one: ``add_edge`` keeps a
-            # stamp it is handed and mints the live one only when there is none.
-            edge_metadata: dict[str, Any] = {"origin": EDGE_ORIGIN, "signal_id": sig_id}
-            if rel.get("schema_version"):
-                edge_metadata[SCHEMA_METADATA_KEY] = rel["schema_version"]
-            try:
-                with gate.admit_edge(
+    for sig_id in signal_ids:
+        entry = staged.get(sig_id)
+        if entry is None:
+            errors[sig_id] = "no relation signal with this id"
+            continue
+        rel, block = entry
+        if rel["status"] != "pending":
+            errors[sig_id] = f"signal is not pending (status={rel['status']!r})"
+            continue
+        if refusal := approval_refusal(block, who, sig_id):
+            errors[sig_id] = refusal
+            continue
+        try:
+            eid = edge_id(rel["subject"], rel["predicate"], rel["object"], rel["source_block_id"])
+        except ValueError as exc:
+            errors[sig_id] = public_cause(exc)
+            continue
+        if gate is None:
+            gate = get_gate(workspace)
+        approved_block = {**block, "Status": APPLIED_STATUS}
+        # The signal's extraction-time schema id, when it carries one: ``add_edge`` keeps a
+        # stamp it is handed and mints the live one only when there is none.
+        edge_metadata: dict[str, Any] = {"origin": EDGE_ORIGIN, "signal_id": sig_id}
+        if rel.get("schema_version"):
+            edge_metadata[SCHEMA_METADATA_KEY] = rel["schema_version"]
+        try:
+            with (
+                gate.admit_edge(
                     edge_id=eid,
                     content=f"{rel['subject']}\t{rel['predicate']}\t{rel['object']}\t{rel['source_block_id']}",
                     block_ids=(str(approved_block.get("_id", "")),),
@@ -413,39 +411,42 @@ def approve_relation_signals(
                         "status_from": rel["status"],
                         "status_to": APPLIED_STATUS,
                     },
-                ):
-                    kg.add_edge(
-                        rel["subject"],
-                        rel["predicate"],
-                        rel["object"],
-                        source_block_id=rel["source_block_id"],
-                        confidence=rel["confidence"],
-                        valid_from=valid_from,
-                        metadata=edge_metadata,
-                    )
-                    write_unchanged(store, approved_block, record_digest(block))  # StaleBlockError is a ValueError
-            except GovernanceBypassError as exc:
-                # Refused authorisation: no edge, no status change. Reported per signal rather than raised, because
-                # this function's contract is a per-id error map and a refusal is an outcome for one id, not a crash
-                # for the batch.
-                errors[sig_id] = f"governance refused the approval: {public_cause(exc)}"
-                continue
-            except ValueError as exc:
-                errors[sig_id] = public_cause(exc)
-                continue
-            applied.append(sig_id)
-            _log.info(
-                "relation_signal_applied",
-                signal_id=sig_id,
-                edge_id=eid,
-                subject=rel["subject"],
-                predicate=rel["predicate"],
-                object=rel["object"],
-                source_block_id=rel["source_block_id"],
-            )
-    finally:
-        if kg is not None:
-            kg.close()
+                ),
+                write_graph(  # for each signal: a row with the text of a sealed file has another place
+                    default_db_path(workspace),
+                    source=rel["source_block_id"],
+                    names=(rel["subject"], rel["object"]),
+                    out_of=_signals_path(workspace),
+                ) as kg,
+            ):
+                kg.add_edge(
+                    rel["subject"],
+                    rel["predicate"],
+                    rel["object"],
+                    source_block_id=rel["source_block_id"],
+                    confidence=rel["confidence"],
+                    valid_from=valid_from,
+                    metadata=edge_metadata,
+                )
+                write_unchanged(store, approved_block, record_digest(block))  # StaleBlockError is a ValueError
+        except GovernanceBypassError as exc:
+            # Refused authorisation: no edge, no status change. Reported per signal rather than raised, because this
+            # function's contract is a per-id error map and a refusal is an outcome for one id, not a crash for the batch.
+            errors[sig_id] = f"governance refused the approval: {public_cause(exc)}"
+            continue
+        except ValueError as exc:
+            errors[sig_id] = public_cause(exc)
+            continue
+        applied.append(sig_id)
+        _log.info(
+            "relation_signal_applied",
+            signal_id=sig_id,
+            edge_id=eid,
+            subject=rel["subject"],
+            predicate=rel["predicate"],
+            object=rel["object"],
+            source_block_id=rel["source_block_id"],
+        )
     return {"applied": applied, "errors": errors}
 
 
@@ -471,7 +472,7 @@ def stale_schema_blocks(workspace: str, *, current: Optional[str] = None) -> lis
     db_path = default_db_path(workspace)
     if not os.path.isfile(db_path):
         return []
-    kg = KnowledgeGraph(db_path)
+    kg = open_graph(db_path)
     try:
         return kg.stale_schema_source_blocks(current=current)
     finally:
@@ -497,7 +498,7 @@ def schema_report(workspace: str, *, current: Optional[str] = None) -> dict:
             "stale_edges": 0,
             "stale_blocks": [],
         }
-    kg = KnowledgeGraph(db_path)
+    kg = open_graph(db_path)
     try:
         stale = kg.stale_schema_edges(current=live)
         return {

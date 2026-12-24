@@ -39,6 +39,7 @@ from typing import Any
 from mind_mem import causal_confidence as _causal
 from mind_mem.approval_identity import bound_identity, graph_approval_refusal
 from mind_mem.entity_merge_claim import readable_entity_sources as _readable_entity_sources
+from mind_mem.sealed_graph_view import evidence_name, has_record, open_graph, write_graph
 from mind_mem.spec_binding import SpecBindingCorruptedError
 
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -75,7 +76,7 @@ def graph_add_edge(
     appeared, but that an admin put it there without review. A refused
     authorisation is reported as a refusal and writes no edge.
     """
-    from mind_mem.knowledge_graph import EDGE_ORIGIN_DIRECT_ADMIN, KnowledgeGraph, Predicate, edge_id
+    from mind_mem.knowledge_graph import EDGE_ORIGIN_DIRECT_ADMIN, Predicate, edge_id
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -105,7 +106,7 @@ def graph_add_edge(
 
     from mind_mem.governance_gate import GovernanceBypassError, get_gate
 
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), source=source_block_id, names=(subject, object))
     try:
         with get_gate(ws).admit_edge(
             edge_id=eid,
@@ -152,7 +153,7 @@ def propose_edge(
     the reply carries the stored row's digest, read back after the write.
     """
     from mind_mem.edge_proposal_claim import edge_reply
-    from mind_mem.knowledge_graph import KnowledgeGraph, Predicate
+    from mind_mem.knowledge_graph import Predicate
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -174,7 +175,7 @@ def propose_edge(
     if pred.value == "same_as":
         return json.dumps({"error": "SAME_AS edges require propose_entity_merge and admin approval"})
 
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), source=source_block_id, names=(subject, object))
     try:
         proposal, created = kg.propose_edge_ex(
             subject,
@@ -214,7 +215,7 @@ def approve_edge(proposal_id: str) -> str:
     stamped; a self-approval is refused before the scope opens too
     (:func:`mind_mem.approval_identity.graph_approval_refusal`).
     """
-    from mind_mem.knowledge_graph import EDGE_ORIGIN_HITL_APPROVED, PROPOSAL_REJECTED, KnowledgeGraph, edge_id
+    from mind_mem.knowledge_graph import EDGE_ORIGIN_HITL_APPROVED, PROPOSAL_REJECTED, edge_id
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -227,7 +228,7 @@ def approve_edge(proposal_id: str) -> str:
     pid = proposal_id.strip()
     from mind_mem.governance_gate import GovernanceBypassError, get_gate
 
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), proposal=pid)
     try:
         # Resolve first, outside the scope: the id the receipt names is
         # derived from the proposal's own tuple, and a proposal that
@@ -277,7 +278,6 @@ def reject_edge(proposal_id: str) -> str:
     rejected (its edge is committed); rejecting an already-rejected proposal is
     idempotent.
     """
-    from mind_mem.knowledge_graph import KnowledgeGraph
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -287,7 +287,7 @@ def reject_edge(proposal_id: str) -> str:
     if not isinstance(proposal_id, str) or not proposal_id.strip():
         return json.dumps({"error": "proposal_id must be a non-empty string"})
 
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), proposal=proposal_id.strip())
     try:
         proposal = kg.reject_edge(proposal_id.strip())
     except KeyError as exc:
@@ -378,7 +378,6 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
         PROPOSAL_APPLIED,
         PROPOSAL_REJECTED,
         PROPOSAL_STAGED,
-        KnowledgeGraph,
     )
 
     ws = _workspace()
@@ -401,7 +400,7 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
             indent=2,
         )
 
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = open_graph(_kg_path(ws))
     try:
         proposals = kg.list_edge_proposals(status=None if status == "all" else status)
     finally:
@@ -422,7 +421,7 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
 def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
     """Stage an explicit winner/loser ``SAME_AS`` proposal (user-scope)."""
     from mind_mem.entity_merge_claim import claim_entity_merge
-    from mind_mem.knowledge_graph import EntityMergeError, KnowledgeGraph
+    from mind_mem.knowledge_graph import EntityMergeError
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -435,7 +434,7 @@ def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
     scope, denied = _read_scope_or_denied(ws)
     if denied is not None:
         return denied
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), names=(winner_id, loser_id))
     try:
         sources: list[str] = []
         if scope.restricted and not scope.whole:
@@ -470,7 +469,6 @@ def list_entity_merge_proposals(status: str = "staged", limit: int = 64) -> str:
         PROPOSAL_APPLIED,
         PROPOSAL_REJECTED,
         PROPOSAL_STAGED,
-        KnowledgeGraph,
     )
 
     ws = _workspace()
@@ -487,7 +485,7 @@ def list_entity_merge_proposals(status: str = "staged", limit: int = 64) -> str:
         return json.dumps({"error": "limit must be in [1, 256]"})
     if not os.path.isfile(_kg_path(ws)):
         return json.dumps({"status": status, "count": 0, "proposals": [], "_schema_version": "1.0"}, indent=2)
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = open_graph(_kg_path(ws))
     try:
         proposals = kg.list_entity_merge_proposals(status=None if status == "all" else status)
     finally:
@@ -510,7 +508,6 @@ def approve_entity_merge(proposal_id: str) -> str:
     from mind_mem.knowledge_graph import (
         PROPOSAL_REJECTED,
         EntityMergeError,
-        KnowledgeGraph,
         _validate_entity_merge_identity,
         edge_id,
     )
@@ -522,7 +519,7 @@ def approve_entity_merge(proposal_id: str) -> str:
     if not isinstance(proposal_id, str) or not proposal_id.strip():
         return json.dumps({"error": "proposal_id must be a non-empty string"})
     pid = proposal_id.strip()
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), proposal=pid)
     try:
         proposal = kg.get_entity_merge_proposal(pid)
         if proposal is None:
@@ -541,8 +538,8 @@ def approve_entity_merge(proposal_id: str) -> str:
                 "door": "mcp.approve_entity_merge",
                 "operation": "entity_merge",
                 "proposal_id": pid,
-                "winner_id": proposal.winner_id,
-                "loser_id": proposal.loser_id,
+                "winner_id": evidence_name(kg, proposal.winner_id),
+                "loser_id": evidence_name(kg, proposal.loser_id),
             },
         ):
             updated = kg.approve_entity_merge(pid, approver=bound_identity())
@@ -562,7 +559,6 @@ def reverse_entity_merge(proposal_id: str) -> str:
     from mind_mem.knowledge_graph import (
         PROPOSAL_APPLIED,
         EntityMergeError,
-        KnowledgeGraph,
         _validate_entity_merge_identity,
         edge_id,
     )
@@ -574,7 +570,7 @@ def reverse_entity_merge(proposal_id: str) -> str:
     if not isinstance(proposal_id, str) or not proposal_id.strip():
         return json.dumps({"error": "proposal_id must be a non-empty string"})
     pid = proposal_id.strip()
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), proposal=pid)
     try:
         proposal = kg.get_entity_merge_proposal(pid)
         if proposal is None:
@@ -590,8 +586,8 @@ def reverse_entity_merge(proposal_id: str) -> str:
                 "door": "mcp.reverse_entity_merge",
                 "operation": "entity_merge_reverse",
                 "proposal_id": pid,
-                "winner_id": proposal.winner_id,
-                "loser_id": proposal.loser_id,
+                "winner_id": evidence_name(kg, proposal.winner_id),
+                "loser_id": evidence_name(kg, proposal.loser_id),
             },
         ):
             updated = kg.reverse_entity_merge(pid)
@@ -614,7 +610,6 @@ def entity_add_observation(entity: str, fact: str) -> str:
     fact is a deterministic no-op. Admin-scoped because it mutates the entity
     registry.
     """
-    from mind_mem.knowledge_graph import KnowledgeGraph
     from mind_mem.v4.feature_flags import FeatureDisabledError
 
     ws = _workspace()
@@ -629,7 +624,7 @@ def entity_add_observation(entity: str, fact: str) -> str:
     if len(entity) > 512:
         return json.dumps({"error": "entity name must be ≤512 chars"})
 
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = write_graph(_kg_path(ws), names=(entity,))
     try:
         observations = kg.entities.add_observation(entity, fact)
     except FeatureDisabledError as exc:
@@ -670,7 +665,6 @@ def entity_observations(entity: str) -> str:
     row; unknown / never-observed entities return ``[]``. Requires the v4
     ``entity_observations`` flag.
     """
-    from mind_mem.knowledge_graph import KnowledgeGraph
     from mind_mem.v4.feature_flags import FeatureDisabledError, require_enabled
 
     ws = _workspace()
@@ -701,10 +695,10 @@ def entity_observations(entity: str) -> str:
         require_enabled("entity_observations")
     except FeatureDisabledError as exc:
         return json.dumps({"error": str(exc)})
-    if not _has_observations_column(_kg_path(ws)):
+    if not (_has_observations_column(_kg_path(ws)) or has_record(_kg_path(ws))):
         return empty
 
-    kg = KnowledgeGraph(_kg_path(ws))
+    kg = open_graph(_kg_path(ws))
     try:
         observations = kg.entities.observations(entity)
     except FeatureDisabledError as exc:
@@ -727,7 +721,7 @@ def graph_query(
     resolve_same_as: bool = False,
 ) -> str:
     """N-hop traversal from *entity*."""
-    from mind_mem.knowledge_graph import KnowledgeGraph, Predicate
+    from mind_mem.knowledge_graph import Predicate
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -764,7 +758,7 @@ def graph_query(
     kg_file = _kg_path(ws)
     neighbours: list = []
     if os.path.isfile(kg_file):
-        kg = KnowledgeGraph(kg_file)
+        kg = open_graph(kg_file)
         try:
             if kg.entities.lookup(entity) is not None:
                 neighbours = kg.neighbors(
@@ -795,7 +789,6 @@ def graph_query(
 @mcp_tool_observe
 def graph_stats() -> str:
     """Aggregated knowledge-graph stats for the active workspace."""
-    from mind_mem.knowledge_graph import KnowledgeGraph
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -813,7 +806,7 @@ def graph_stats() -> str:
             {"entities": 0, "edges": 0, "predicates": {}, "orphan_entities": 0, "_schema_version": "1.0"},
             indent=2,
         )
-    kg = KnowledgeGraph(kg_file)
+    kg = open_graph(kg_file)
     try:
         stats = kg.stats().as_dict()
     finally:

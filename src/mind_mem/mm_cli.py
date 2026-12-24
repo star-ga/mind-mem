@@ -2149,7 +2149,7 @@ def _cmd_graph_answer(args: argparse.Namespace) -> int:
     import os as _os
 
     from mind_mem.edge_grounded_answer import answer, corpus_block_ids
-    from mind_mem.knowledge_graph import KnowledgeGraph, default_db_path
+    from mind_mem.sealed_graph_view import default_db_path, open_graph
 
     ws = _workspace()
     db_path = default_db_path(ws)
@@ -2158,7 +2158,7 @@ def _cmd_graph_answer(args: argparse.Namespace) -> int:
         # here would CREATE the database as a side effect of a question.
         print(f"no knowledge graph at {db_path}; run `mm graph-backfill --write` first")
         return 1
-    kg = KnowledgeGraph(db_path)
+    kg = open_graph(db_path)
     try:
         result = answer(
             kg,

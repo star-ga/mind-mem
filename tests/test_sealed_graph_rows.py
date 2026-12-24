@@ -189,7 +189,7 @@ def test_a_crash_at_any_step_loses_no_row_and_seals_no_file_with_a_row(tmp_path:
     encrypt_workspace(str(ws))
     assert _sealed(ws / SEALED_REL) and rows_naming(ws) == {} and graph_files_holding(ws, GRAPH_TOKEN) == []
     lines = [r["rows"] for r in read_records(str(ws), PASSPHRASE)]
-    assert lines == ([moved, moved] if point == "after-append" else [moved])
+    assert lines == [moved]  # the next run finds the rows in the record and appends no second line
 
 
 # --- the one graph delete outside a merge reversal ---------------------------

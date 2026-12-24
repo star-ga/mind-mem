@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .aside import ASIDE_DIR
-from .backup_members import LEDGER_ARCHIVE_PREFIX, is_safe_tar_member
+from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive, is_safe_tar_member
 from .corpus_registry import BACKUP_DIRS, is_ledger_target
 from .file_share import open_bytes, replace_file
 from .observability import get_logger
@@ -180,15 +180,24 @@ class _Opener:
                 self._made[folder] = None
         return self._made[folder]
 
-    def opens(self, name: str, data: bytes) -> bool:
-        """True when a key folder of the member's own folder, or of one above it, opens *data*."""
+    def key_of(self, name: str, data: bytes) -> Any:
+        """The key that opens *data*: of a key folder in the member's own folder or in one above it. ``None`` when none does."""
         folder = os.path.dirname(name)
         while True:
             if "salt" in self._keys.get(folder, {}) and (made := self._manager(folder)) is not None and _opened(*made, data):
-                return True
+                return made[0]
             if not folder:
-                return False
+                return None
             folder = os.path.dirname(folder)
+
+    def opened(self, name: str, data: bytes) -> bytes | None:
+        """The plain bytes of the member *name*: *data* itself when it is not sealed, ``None`` when no key opens it."""
+        from .encryption import has_magic
+
+        if not has_magic(data[:6]):
+            return data
+        key = self.key_of(name, data)
+        return None if key is None else bytes(key.decrypt(data))
 
 
 @contextmanager
@@ -243,6 +252,8 @@ class RestorePlan:
     left: list[str] = field(default_factory=list)
     #: The key folders of the workspace that the archive's replace.
     replaced: Keys = field(default_factory=dict)
+    #: The ids of the blocks that the restore brings back, sealed files included.
+    block_ids: list[str] = field(default_factory=list)
     #: The folder that holds the present files, when they were moved aside.
     aside: str | None = None
 
@@ -318,7 +329,7 @@ def _check(tar: tarfile.TarFile, sealed: list[tarfile.TarInfo], opener: _Opener)
     bad = []
     for member in sealed:
         handle = tar.extractfile(member) if member.size <= _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE else None
-        if handle is None or not opener.opens(member.name, handle.read()):
+        if handle is None or opener.key_of(member.name, handle.read()) is None:
             bad.append(member.name)
     return bad
 
@@ -339,38 +350,46 @@ def plan_restore(ws: str, backup_path: str, force: bool) -> RestorePlan:
         ArchiveRefused: a sealed file does not open (with *force*: none does), or the archive has other keys than the
             sealed files of the workspace and *force* is off.
     """
-    plan = RestorePlan(ws)
     with _scratch() as scratch, tarfile.open(backup_path, "r:gz") as tar:
-        keys, sealed = _read_archive(tar, ws)
-        if not sealed:
-            return plan
-        count = f"{len(sealed)} sealed file(s)"
-        if not (passphrase := _passphrase()):
-            raise ArchiveRefused(f"the archive holds {count} and MIND_MEM_ENCRYPTION_PASSPHRASE is not set, so they cannot be checked")
-        folders = {""} | {folder for m in sealed for folder in _above(m.name)}
-        live = {folder: files for folder in folders if (files := _key_files(os.path.join(ws, folder)))}
-        by_live = _check(tar, sealed, _Opener(live, passphrase, scratch)) if live else [m.name for m in sealed]
-        if not by_live:
-            return plan  # the keys that are there open every file: they stay
-        opener = _Opener(keys, passphrase, scratch)
-        bad = _check(tar, sealed, opener) if keys else by_live
-        if bad and (not force or len(bad) == len(sealed)):
-            why = "; ".join(opener.unusable)
-            has = "the keys in the archive" if keys else "the archive holds no key material (a backup of 5.0.4 or older), and the keys here"
-            raise ArchiveRefused(
-                f"{has} do not open {len(bad)} of its {count} with the passphrase at hand: {_names(bad)}{f' ({why})' if why else ''}"
-            )
-        plan.left = bad
-        if not keys:
-            return plan
-        plan.keys = keys
-        plan.replaced = {folder: files for folder, files in live.items() if folder in keys and files != keys[folder]}
-        if plan.replaced and not force and any(has_seal(os.path.join(ws, rel)) for rel in _present(ws)):
-            raise ArchiveRefused(
-                f"the archive has other keys than this workspace, whose sealed files would not open any more: restore into an empty "
-                f"folder, or use --force, which moves the present files to {ASIDE_DIR}/ first"
-            )
+        plan, opener = _planned(tar, ws, force, scratch)
+        plan.block_ids = block_ids_in_archive(tar, ws, opener.opened)
     return plan
+
+
+def _planned(tar: tarfile.TarFile, ws: str, force: bool, scratch: str) -> tuple[RestorePlan, _Opener]:
+    """The plan of :func:`plan_restore`, and what opens the members that it writes."""
+    plan = RestorePlan(ws)
+    keys, sealed = _read_archive(tar, ws)
+    if not sealed:
+        return plan, _Opener({}, "", scratch)
+    count = f"{len(sealed)} sealed file(s)"
+    if not (passphrase := _passphrase()):
+        raise ArchiveRefused(f"the archive holds {count} and MIND_MEM_ENCRYPTION_PASSPHRASE is not set, so they cannot be checked")
+    folders = {""} | {folder for m in sealed for folder in _above(m.name)}
+    live = {folder: files for folder in folders if (files := _key_files(os.path.join(ws, folder)))}
+    here = _Opener(live, passphrase, scratch)
+    by_live = _check(tar, sealed, here) if live else [m.name for m in sealed]
+    if not by_live:
+        return plan, here  # the keys that are there open every file: they stay
+    opener = _Opener(keys, passphrase, scratch)
+    bad = _check(tar, sealed, opener) if keys else by_live
+    if bad and (not force or len(bad) == len(sealed)):
+        why = "; ".join(opener.unusable)
+        has = "the keys in the archive" if keys else "the archive holds no key material (a backup of 5.0.4 or older), and the keys here"
+        raise ArchiveRefused(
+            f"{has} do not open {len(bad)} of its {count} with the passphrase at hand: {_names(bad)}{f' ({why})' if why else ''}"
+        )
+    plan.left = bad
+    if not keys:
+        return plan, here
+    plan.keys = keys
+    plan.replaced = {folder: files for folder, files in live.items() if folder in keys and files != keys[folder]}
+    if plan.replaced and not force and any(has_seal(os.path.join(ws, rel)) for rel in _present(ws)):
+        raise ArchiveRefused(
+            f"the archive has other keys than this workspace, whose sealed files would not open any more: restore into an empty "
+            f"folder, or use --force, which moves the present files to {ASIDE_DIR}/ first"
+        )
+    return plan, opener
 
 
 def _above(name: str) -> Iterator[str]:

@@ -27,7 +27,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from .backup_keys import ArchiveRefused, KeyRecorder, plan_restore, what_it_holds
-from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive, is_safe_tar_member
+from .backup_members import LEDGER_ARCHIVE_PREFIX, is_safe_tar_member
 from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
 from .observability import get_logger, metrics
@@ -280,8 +280,7 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
         archive_digest = hashlib.sha256(fh.read()).hexdigest()
 
     plan = plan_restore(ws, backup_path, force)  # before the first write: each sealed file of the archive opens, or this refuses
-    with tarfile.open(backup_path, "r:gz") as prescan:
-        reinstated = block_ids_in_archive(prescan, ws)
+    reinstated = plan.block_ids
 
     # A ``force`` restore overwrites the live corpus with the archive's
     # version, so anything live and absent from the archive dies here. Only

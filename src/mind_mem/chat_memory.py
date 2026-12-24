@@ -492,7 +492,7 @@ def _graph_context_for_chat(
     if len(seed) > 512:
         raise ValueError("graph_seed must be ≤512 characters")
     from .edge_grounded_answer import build_context
-    from .knowledge_graph import KnowledgeGraph, default_db_path
+    from .sealed_graph_view import default_db_path, open_graph
 
     db_path = default_db_path(workspace)
     if not os.path.isfile(db_path):
@@ -503,7 +503,7 @@ def _graph_context_for_chat(
     except (OSError, ValueError, TypeError) as exc:
         return None, _graph_evidence_payload(None, error=f"graph provenance unavailable: {public_cause(exc)}")
     try:
-        graph = KnowledgeGraph.open_read_only(db_path)
+        graph = open_graph(db_path, read_only=True)
         try:
             context = build_context(
                 graph,

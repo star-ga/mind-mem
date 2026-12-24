@@ -17,6 +17,8 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .block_create import BlockStoreError
+
 MAX_BLOCKS = 10_000
 MAX_QUERY = 256
 MAX_ID = 512
@@ -219,7 +221,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._reject(HTTPStatus.BAD_REQUEST, "request parameters are invalid")
         except LookupError:
             self._reject(HTTPStatus.NOT_FOUND, "block not found")
-        except (OSError, UnicodeError, sqlite3.Error):
+        except (OSError, UnicodeError, sqlite3.Error, BlockStoreError):
             self._reject(HTTPStatus.SERVICE_UNAVAILABLE, "configured corpus is unavailable")
 
     def do_POST(self) -> None:  # noqa: N802
@@ -273,8 +275,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 HTTPStatus.NOT_IMPLEMENTED,
             )
             return
-        from .knowledge_graph import KnowledgeGraph
         from .mcp.tools._helpers import _kg_path
+        from .sealed_graph_view import open_graph
 
         path = _kg_path(self.state.workspace)
         if not os.path.isfile(path):
@@ -282,7 +284,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         kg = None
         try:
-            kg = KnowledgeGraph.open_read_only(path)
+            kg = open_graph(path, read_only=True)
             canonical = kg.entities.lookup(entity)
             if canonical is None:
                 self._send_json({"entity": entity, "neighbors": [], "available": True, "reason": "entity is unknown"})

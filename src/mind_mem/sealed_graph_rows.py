@@ -18,15 +18,16 @@ tables stay as they are.
 The order, for each file: append the sealed line and flush it, delete the rows
 in one transaction, drop the bytes that the deleted rows leave in free pages and
 in the WAL, and only then may the caller seal the file. A failure before the
-seal leaves the file plain. A crash after the append and before the delete
-gives a second, equal line on the next run. A crash after the delete leaves the
+seal leaves the file plain. After a crash between the append and the delete, the
+next run finds the rows in the record and only deletes them. A crash after the delete leaves the
 rows in the record, so nothing is lost.
 
 This is a storage step, not a graph decision: the same rows go into the record
 of the file that they came from, so no admission is opened. The record line
 keeps the time, the file path, the row count of each table and the SHA-256 of
 the sealed bytes in plain form; the rows themselves are one sealed field.
-:func:`read_records` is the one reader. No MCP, REST or CLI door serves it.
+:func:`read_records` reads it with a passphrase, and :mod:`mind_mem.sealed_graph_view` puts its rows back beside the
+rows that stayed, for each door of the graph.
 """
 
 from __future__ import annotations
@@ -241,7 +242,10 @@ def move_graph_rows(workspace: str, rel: str, ids: list[str], em: Any) -> dict[s
         moved = _collect(conn, set(ids))
         if not moved:
             return {}
-        _append(workspace, RECORD_REL, rel, moved, em)
+        from .sealed_graph_view import not_in_the_record
+
+        if new := not_in_the_record(workspace, moved, em):  # a row that a door changed in the record is newer than this one
+            _append(workspace, RECORD_REL, rel, new, em)
         _delete_rows(conn, moved)
         _drop_freed(conn)
     finally:
@@ -249,6 +253,11 @@ def move_graph_rows(workspace: str, rel: str, ids: list[str], em: Any) -> dict[s
     counts = _counts(moved)
     _log.info("graph_rows_sealed", path=rel, counts=counts)
     return counts
+
+
+def append_rows(workspace: str, rel: str, rows: dict[str, list[dict[str, Any]]], em: Any) -> None:
+    """Append one line with *rows*, that a door of the graph wrote and that hold text of a sealed file, sealed with *em*."""
+    _append(workspace, RECORD_REL, rel, {table: [(0, row) for row in kept] for table, kept in rows.items()}, em)
 
 
 def read_records(workspace: str, passphrase: str | None, *, broken: list[int] | None = None) -> list[dict[str, Any]]:
@@ -275,22 +284,33 @@ def read_records(workspace: str, passphrase: str | None, *, broken: list[int] | 
     for n, raw in enumerate(lines, start=1):
         if not raw.strip():
             continue
-        try:
-            line = json.loads(raw)
-            sealed = base64.b64decode(line["rows"], validate=True)
-        except (ValueError, KeyError, TypeError):
-            _log.warning("sealed_record_line_broken", line=n)  # an append that stopped: the line holds no whole entry
-            if broken is not None:
-                broken.append(n)
-            continue
-        if hashlib.sha256(sealed).hexdigest() != line.get("sha256"):
-            raise SealedRecordError(f"line {n} of the sealed graph record does not match its digest")
-        try:
-            rows = json.loads(em.decrypt(sealed).decode("utf-8"))
-        except ValueError as exc:
-            raise SealedRecordError(f"line {n} of the sealed graph record does not open with this passphrase") from exc
-        out.append({"time": line.get("time"), "file": line.get("file"), "counts": line.get("counts"), "rows": rows})
+        entry = open_line(n, raw, em)
+        if entry is not None:
+            out.append(entry)
+        elif broken is not None:
+            broken.append(n)
     return out
+
+
+def open_line(n: int, raw: str | bytes, em: Any) -> dict[str, Any] | None:
+    """Line *n* of the record with its rows opened by *em*, or None for a line that an append left part way (logged).
+
+    Raises:
+        SealedRecordError: a whole line whose digest does not match, or that *em* does not open.
+    """
+    try:
+        line = json.loads(raw)
+        sealed = base64.b64decode(line["rows"], validate=True)
+    except (ValueError, KeyError, TypeError):
+        _log.warning("sealed_record_line_broken", line=n)  # an append that stopped: the line holds no whole entry
+        return None
+    if hashlib.sha256(sealed).hexdigest() != line.get("sha256"):
+        raise SealedRecordError(f"line {n} of the sealed graph record does not match its digest")
+    try:
+        rows = json.loads(em.decrypt(sealed).decode("utf-8"))
+    except ValueError as exc:
+        raise SealedRecordError(f"line {n} of the sealed graph record does not open with this passphrase") from exc
+    return {"time": line.get("time"), "file": line.get("file"), "counts": line.get("counts"), "rows": rows}
 
 
 def sealed_entry(raw: bytes) -> bytes | None:
@@ -357,7 +377,9 @@ __all__ = [
     "RECORD_REL",
     "SEALED_LINE_FILES",
     "SealedRecordError",
+    "append_rows",
     "move_graph_rows",
+    "open_line",
     "read_records",
     "reseal_lines",
     "sealed_entry",

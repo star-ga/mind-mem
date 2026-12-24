@@ -118,6 +118,7 @@ _STAMP_EXCLUDED_INDEX_NAMES = frozenset({"usage.json"})
 _STAMP_EXTRA_FILES = (
     "memory/knowledge_graph.db",
     "memory/knowledge_graph.db-wal",
+    "memory/graph_sealed_rows.jsonl",
     # v4 PQ side store (``mind_mem.v4.pq``), written by a vector rebuild.
     "index.db",
     "index.db-wal",

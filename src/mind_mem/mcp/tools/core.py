@@ -61,10 +61,11 @@ def build_core(namespace: str, version: str, filename: str = "") -> str:
             ``<namespace>-<version>.mmcore`` under ``memory/cores/``).
 
     Returns:
-        JSON envelope with the bundle path and manifest summary.
+        JSON envelope with the bundle path and manifest summary. ``sealed_edges_left_out``
+        counts the graph edges of sealed files: a bundle is a plain file, so they stay out.
     """
     from mind_mem.context_core import build_core as _build_core
-    from mind_mem.knowledge_graph import KnowledgeGraph
+    from mind_mem.sealed_graph_view import exported_edges
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -88,31 +89,10 @@ def build_core(namespace: str, version: str, filename: str = "") -> str:
         pass
 
     edges: list[dict] = []
+    left_out = 0
     kg_file = _kg_path(ws)
     if os.path.isfile(kg_file):
-        kg = KnowledgeGraph(kg_file)
-        try:
-            fallback_edges: list[Any] = []
-            for e in kg.edges_from("__all__") if False else fallback_edges:
-                edges.append(e.as_dict())
-            rows = kg._conn.execute(
-                "SELECT subject, predicate, object, source_block_id, confidence, valid_from, valid_until, metadata FROM edges"
-            ).fetchall()
-            for row in rows:
-                edges.append(
-                    {
-                        "subject": row["subject"],
-                        "predicate": row["predicate"],
-                        "object": row["object"],
-                        "source_block_id": row["source_block_id"],
-                        "confidence": row["confidence"],
-                        "valid_from": row["valid_from"],
-                        "valid_until": row["valid_until"],
-                        "metadata": row["metadata"],
-                    }
-                )
-        finally:
-            kg.close()
+        edges, left_out = exported_edges(kg_file)
 
     out_name = filename.strip() or f"{namespace.strip()}-{version.strip()}.mmcore"
     if any(ch in out_name for ch in "/\\"):
@@ -130,10 +110,10 @@ def build_core(namespace: str, version: str, filename: str = "") -> str:
     except ValueError as exc:
         return json.dumps({"error": str(exc)})
 
-    return json.dumps(
-        {"path": out_path, "manifest": manifest.as_dict(), "_schema_version": "1.0"},
-        indent=2,
-    )
+    reply = {"path": out_path, "manifest": manifest.as_dict(), "_schema_version": "1.0"}
+    if left_out:  # a bundle is a plain file: the text of a sealed file does not go into it, and the reply says so
+        reply["sealed_edges_left_out"] = left_out
+    return json.dumps(reply, indent=2)
 
 
 @mcp_tool_observe

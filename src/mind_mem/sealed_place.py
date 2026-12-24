@@ -14,13 +14,23 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from .corpus_registry import CORPUS_DIRS
 from .sealed_index import is_sealed
 
-__all__ = ["DIGEST", "holds_sealed", "digest_logged_queries", "logged_digest", "logged_query", "place_key", "seal_target"]
+__all__ = [
+    "DIGEST",
+    "digest_logged_queries",
+    "holds_sealed",
+    "key_of",
+    "logged_digest",
+    "logged_query",
+    "place_key",
+    "seal_target",
+    "text_files",
+]
 
 #: The folders whose Markdown files can be sealed and are read by a door: the corpus and the daily logs.
 _FOLDERS = (*CORPUS_DIRS, "memory")
@@ -33,12 +43,15 @@ def holds_sealed(workspace: str) -> bool:
     """True when a corpus file or a daily log of *workspace* is sealed. With no salt there is none, and no file is opened."""
     if not os.path.isfile(os.path.join(workspace, ".mind-mem-keys", "salt")):
         return False
+    return any(is_sealed(path) for path in text_files(workspace))
+
+
+def text_files(workspace: str) -> Iterator[str]:
+    """Each Markdown file of *workspace* that can be sealed and is read by a door."""
     for folder in _FOLDERS:
         for root, dirs, names in os.walk(os.path.join(workspace, folder)):
             dirs[:] = sorted(d for d in dirs if d != "applied")  # snapshots: copies of files that are looked at here
-            if any(name.endswith(".md") and is_sealed(os.path.join(root, name)) for name in sorted(names)):
-                return True
-    return False
+            yield from (os.path.join(root, name) for name in sorted(names) if name.endswith(".md"))
 
 
 def place_key(workspace: str) -> Any:
@@ -47,10 +60,10 @@ def place_key(workspace: str) -> Any:
     Raises:
         StoreRefused: a corpus file is sealed and the store of the workspace has no key: the text is not written plain.
     """
-    return _key(workspace, None, os.path.join(workspace, CORPUS_DIRS[0])) if holds_sealed(workspace) else None
+    return key_of(workspace, None, os.path.join(workspace, CORPUS_DIRS[0])) if holds_sealed(workspace) else None
 
 
-def _key(workspace: str, store: Any, sealed: str) -> Any:
+def key_of(workspace: str, store: Any, sealed: str) -> Any:
     """The key of *store*, or of the store of *workspace* when none is given; refused, with the name of *sealed*, without one."""
     from .storage.corpus_files import start_reader
     from .storage.refusal import refuse_sealed
@@ -108,6 +121,6 @@ def seal_target(workspace: str, sources: Iterable[str], target: str, store: Any 
         return
     from .sealed_purge import seal_one
 
-    key = _key(workspace, store, source)
+    key = key_of(workspace, store, source)
     root = os.path.realpath(workspace)
     seal_one(workspace, key, target, os.path.relpath(os.path.realpath(target), root).replace(os.sep, "/"))

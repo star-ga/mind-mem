@@ -336,16 +336,14 @@ def _build_links_section(block_id: str, kg_path: Optional[str]) -> str:
 
     import logging
 
-    try:
-        from mind_mem.knowledge_graph import KnowledgeGraph
-    except ImportError:
-        logging.getLogger(__name__).warning("mind_mem.knowledge_graph not importable; skipping links")
-        return ""
+    from mind_mem.sealed_graph_view import open_graph
+    from mind_mem.storage.corpus_files import pass_refusal
 
     try:
-        with KnowledgeGraph(kg_path) as kg:
+        with open_graph(kg_path) as kg:
             edges = kg.edges_from(block_id)
-    except Exception:
+    except Exception as exc:
+        pass_refusal(exc)  # rows of a sealed file and no key: never a note that looks whole
         logging.getLogger(__name__).warning("KG query failed for %r; skipping links", block_id, exc_info=True)
         return ""
 

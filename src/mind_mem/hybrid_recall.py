@@ -1835,7 +1835,7 @@ class HybridBackend:
                 kg_expand,
                 resolve_kg_fusion_config,
             )
-            from .knowledge_graph import KnowledgeGraph, default_db_path
+            from .sealed_graph_view import default_db_path, open_graph
 
             if not is_kg_fusion_enabled(self._config):
                 return results
@@ -1850,7 +1850,7 @@ class HybridBackend:
                 all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("kg_expand_block_parse_skipped", error=str(exc)))
             params = resolve_kg_fusion_config(self._config)
             with _step("kg_expand", max_hops=params["max_hops"]) as rec:
-                with KnowledgeGraph(db_path) as kg:
+                with open_graph(db_path) as kg:
                     expanded = kg_expand(results, all_blocks, kg, query, workspace=workspace, **params)
                 rec["added_count"] = len(expanded) - len(results)
                 rec["top_score_delta"] = _top_score(expanded) - _top_score(results)

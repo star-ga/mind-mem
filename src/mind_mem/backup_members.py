@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import tarfile
+from collections.abc import Callable
 
 from .block_parser import parse_blocks
 from .corpus_registry import is_ledger_path
@@ -69,12 +70,14 @@ def is_safe_tar_member(member: tarfile.TarInfo, ws: str) -> bool:
 _MAX_PRESCAN_MEMBER_BYTES = 8 * 1024 * 1024
 
 
-def block_ids_in_archive(tar: tarfile.TarFile, ws: str) -> list[str]:
+def block_ids_in_archive(tar: tarfile.TarFile, ws: str, opened: Callable[[str, bytes], bytes | None]) -> list[str]:
     """Block ids the archive will reinstate, read from the archive itself.
 
     Read *before* extraction, because the scope has to be open before the
     workspace changes and afterwards the archive's version and the live
-    version are the same thing.
+    version are the same thing. *opened* gives the plain bytes of a member,
+    by its name: a sealed one is opened, and ``None`` is one that does not
+    open and that the restore leaves in the archive.
     """
     ids: list[str] = []
     seen: set[str] = set()
@@ -90,7 +93,10 @@ def block_ids_in_archive(tar: tarfile.TarFile, ws: str) -> list[str]:
             continue
         with handle:
             try:
-                text = handle.read().decode("utf-8")
+                data = opened(member.name, handle.read())
+                if data is None:
+                    continue
+                text = data.decode("utf-8")
             except (UnicodeDecodeError, OSError):
                 continue
         try:
