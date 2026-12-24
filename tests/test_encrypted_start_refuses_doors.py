@@ -1,16 +1,12 @@
 # Copyright 2026 STARGA, Inc.
 """Each door refuses a failed encrypted start and touches no corpus file.
 
-A workspace sealed by the shipped ``encrypt_workspace``, with one applied
-proposal (its receipt is the rollback target) and one staged proposal. Two
-modes select the encrypted store: the ``encrypted`` backend, and the passphrase
-alone on a workspace with no backend set. Four start causes: a passphrase under
-8 characters, a damaged salt file, a key directory that cannot be created, and
-the backend with no passphrase (backend mode only: with no passphrase and no
-backend the plain store opens as before). Each cause must give
-:class:`BlockStoreError` through a real entry of every door (MCP, REST, CLI,
-the apply engine, the rollback path), with 0 opens of a file under a corpus
-folder (each subfolder too) and each such file's bytes, inode and mtime unchanged.
+A workspace sealed by the shipped ``encrypt_workspace``, with one applied proposal (its receipt is the rollback
+target) and one staged proposal. Two modes select the encrypted store: the ``encrypted`` backend, and the passphrase
+alone on a workspace with no backend set. Five start causes: a passphrase under 8 characters, a damaged salt file, a
+missing salt file, a key directory that cannot be created, and the backend with no passphrase (backend mode only).
+Each gives :class:`BlockStoreError` through every door (MCP, REST, CLI, apply engine, rollback path), with 0 opens of a
+file under a corpus folder (each subfolder too; a missing salt reads headers only: :mod:`_header_reads`), bytes unchanged.
 """
 
 from __future__ import annotations
@@ -25,6 +21,7 @@ import sys
 from collections.abc import Callable, Iterator
 from unittest.mock import patch
 
+import _header_reads
 import pytest
 from test_apply_rollback_rows import _apply, _propose_mode, _seed, _stage
 
@@ -48,7 +45,9 @@ _WATCH: set[str] = set()
 def _audit(event: str, args: tuple) -> None:
     if event == "open" and _WATCH and isinstance(args[0], (str, bytes)):
         path = os.path.realpath(os.fsdecode(args[0]))
-        if path in _WATCH:
+        if _header_reads.in_header_read():  # the one exception, held by _header_reads.check
+            _header_reads.note_open(path, args[2] if len(args) > 2 else None)
+        elif path in _WATCH:
             _OPENS.append(path)
 
 
@@ -58,11 +57,13 @@ sys.addaudithook(_audit)  # inert while _WATCH is empty
 @contextlib.contextmanager
 def _counting_opens(paths: set[str]) -> Iterator[list[str]]:
     _OPENS.clear()
+    _header_reads.restart()
     _WATCH.update(paths)
     try:
         yield _OPENS
     finally:
         _WATCH.clear()
+    _header_reads.check()
 
 
 def _corpus(ws: str) -> set[str]:
@@ -168,6 +169,11 @@ def _damaged_salt(ws: str, mp: pytest.MonkeyPatch) -> str:
     return "salt file"
 
 
+def _missing_salt(ws: str, mp: pytest.MonkeyPatch) -> str:
+    os.remove(os.path.join(ws, ".mind-mem-keys", "salt"))  # the workspace's corpus is sealed under it
+    return "Restore it from a backup"
+
+
 def _key_dir_unwritable(ws: str, mp: pytest.MonkeyPatch) -> str:
     keys = os.path.join(ws, ".mind-mem-keys")
     os.rename(keys, keys + ".kept")
@@ -184,6 +190,7 @@ def _no_passphrase(ws: str, mp: pytest.MonkeyPatch) -> str:
 CAUSES: dict[str, Callable[[str, pytest.MonkeyPatch], str]] = {
     "short-passphrase": _short,
     "damaged-salt": _damaged_salt,
+    "missing-salt": _missing_salt,
     "key-dir-unwritable": _key_dir_unwritable,
     "no-passphrase": _no_passphrase,
 }
@@ -191,6 +198,7 @@ CAUSES: dict[str, Callable[[str, pytest.MonkeyPatch], str]] = {
 CODES = {
     "short-passphrase": "passphrase_too_short",
     "damaged-salt": "salt_damaged",
+    "missing-salt": "salt_missing",
     "key-dir-unwritable": "key_dir_unwritable",
     "no-passphrase": "passphrase_missing",
 }
@@ -202,7 +210,7 @@ def _case(templates, tmp_path, monkeypatch, case: str) -> tuple[dict[str, str], 
     """The copied workspace of the case's mode, with the case's cause in place; returns it and the cause text."""
     mode, cause = case.split(":")
     env = _sealed(templates, tmp_path, monkeypatch, mode)
-    return env, CAUSES[cause](env["ws"], monkeypatch)
+    return env, _header_reads.begin(cause, env["ws"], CAUSES[cause](env["ws"], monkeypatch))
 
 
 def _as_admin(ws: str):
@@ -314,16 +322,19 @@ _CLI = """
 import json, os, runpy, sys
 watch = set(json.loads(os.environ.pop("F6_CORPUS")))
 out = os.environ.pop("F6_OPENS")
-opens = []
+rec = {"opens": []}
 def hook(event, args):
-    if event == "open" and isinstance(args[0], (str, bytes)) and os.path.realpath(os.fsdecode(args[0])) in watch:
-        opens.append(os.fsdecode(args[0]))
+    if event == "open" and isinstance(args[0], (str, bytes)) and in_header_read(sys._getframe(1)):
+        rec["headers"].append([os.path.realpath(os.fsdecode(args[0])), args[2] if len(args) > 2 else None])
+    elif event == "open" and isinstance(args[0], (str, bytes)) and os.path.realpath(os.fsdecode(args[0])) in watch:
+        rec["opens"].append(os.fsdecode(args[0]))
 sys.addaudithook(hook)
 import atexit
-atexit.register(lambda: open(out, "w", encoding="utf-8").write(json.dumps(opens)))
+atexit.register(lambda: open(out, "w", encoding="utf-8").write(json.dumps(rec)))
 sys.argv = ["mind_mem.apply_engine", *sys.argv[1:]]
 runpy.run_module("mind_mem.apply_engine", run_name="__main__", alter_sys=True)
 """
+_CLI = _CLI.replace('rec = {"opens": []}\n', 'rec = {"opens": []}\n' + _header_reads.CHILD)
 
 
 def _cli_rollback(env: dict[str, str], tmp_path) -> tuple[subprocess.CompletedProcess, list[str]]:
@@ -339,7 +350,9 @@ def _cli_rollback(env: dict[str, str], tmp_path) -> tuple[subprocess.CompletedPr
         timeout=240,
     )
     with open(opens_file, encoding="utf-8") as fh:
-        return proc, json.load(fh)
+        rec = json.load(fh)
+    _header_reads.check(rec["headers"], rec["reads"], rec["walks"])
+    return proc, rec["opens"]
 
 
 @pytest.mark.parametrize("case", CASES)

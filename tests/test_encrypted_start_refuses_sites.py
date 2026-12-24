@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import shutil
 
+import _header_reads
 import pytest
 from _f6_sites import NAMESPACE_FILE, SITES, build, counting, state, watched
 from test_encrypted_start_refuses_doors import CASES, CAUSES, GOOD
@@ -59,7 +60,7 @@ def _copy(pairs, tmp_path, monkeypatch, mode: str, which: str = "ws") -> str:
 def test_each_site_refuses_each_cause_and_opens_no_corpus_file(pairs, tmp_path, monkeypatch, case, site) -> None:
     mode, cause = case.split(":")
     ws = _copy(pairs, tmp_path, monkeypatch, mode)
-    named = CAUSES[cause](ws, monkeypatch)
+    named = _header_reads.begin(cause, ws, CAUSES[cause](ws, monkeypatch))
     before = state(ws)
     with counting(ws) as opens, pytest.raises(BlockStoreError) as caught:
         SITES[site](ws)
@@ -111,7 +112,7 @@ def test_the_preview_refuses_before_it_copies_a_file(pairs, tmp_path, monkeypatc
     from mind_mem import review_preview
 
     ws = _copy(pairs, tmp_path, monkeypatch, "backend")
-    CAUSES["short-passphrase"](ws, monkeypatch)
+    _header_reads.begin("short-passphrase", ws, CAUSES["short-passphrase"](ws, monkeypatch))
     seeded: list[str] = []
     monkeypatch.setattr(review_preview, "_seed", lambda *a: seeded.append("seed"))
     with pytest.raises(BlockStoreError):
@@ -151,7 +152,7 @@ def test_control_the_counter_sees_a_read_of_the_namespace_file_and_a_proposal_fi
 def test_control_a_direct_plain_store_reads_the_corpus_on_a_failed_start(pairs, tmp_path, monkeypatch) -> None:
     """What the factory replaced: the plain store ignores the failed start and opens corpus files."""
     ws = _copy(pairs, tmp_path, monkeypatch, "backend")
-    CAUSES["short-passphrase"](ws, monkeypatch)
+    _header_reads.begin("short-passphrase", ws, CAUSES["short-passphrase"](ws, monkeypatch))
     with counting(ws) as opens:
         MarkdownBlockStore(ws).get_all()
     assert opens

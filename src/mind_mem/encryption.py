@@ -28,8 +28,8 @@ in until they are re-encrypted.
 Key management:
 - Key derived from passphrase via PBKDF2-HMAC-SHA256 (600k iterations)
 - Salt stored in workspace/.mind-mem-keys/salt (32 bytes), written atomically
-- A salt file of the wrong length is reported, never silently regenerated —
-  regenerating it would make every existing ciphertext unreadable forever
+- A salt file of the wrong length, or one missing over sealed content, is reported, never
+  silently regenerated — regenerating it would make every existing ciphertext unreadable forever
 - Key never written to disk
 - Key rotation via re-encryption with new passphrase
 
@@ -45,6 +45,7 @@ Zero external deps — hashlib, hmac, os, struct, tempfile (all stdlib).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import os
@@ -56,6 +57,7 @@ from .apply_restore_record import file_lock
 from .file_share import open_bytes, replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .sealed_presence import refuse_if_sealed
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .tenant_kms import MasterKey
@@ -119,14 +121,11 @@ def _fsync_dir(directory: str) -> None:
 def _write_key_material(path: str, data: bytes) -> None:
     """Write key material to ``path`` atomically and owner-only.
 
-    The salt is the one piece of key material that cannot be recomputed
-    from anything else, so it must never be observable in a half-written
-    state: a torn write leaves a wrong-length salt that a later run cannot
-    distinguish from deliberate corruption. Stage into a temp file in the
-    same directory (``mkstemp`` creates it 0600), fsync it, then
-    ``os.replace`` — atomic on POSIX and Windows — and fsync the directory
-    so the rename itself survives a crash. Any failure removes the temp
-    file and leaves the existing salt, if any, untouched.
+    The salt is the one piece of key material that cannot be recomputed from anything else, so it must never be
+    observable in a half-written state: a torn write leaves a wrong-length salt that a later run cannot distinguish
+    from deliberate corruption. Stage into a temp file in the same directory (``mkstemp`` creates it 0600), fsync
+    it, then ``os.replace`` — atomic on POSIX and Windows — and fsync the directory so the rename itself survives a
+    crash. Any failure removes the temp file and leaves the existing salt, if any, untouched.
     """
     directory = os.path.dirname(path) or "."
     fd, tmp_path = tempfile.mkstemp(prefix=".salt-", dir=directory)
@@ -401,24 +400,24 @@ class EncryptionManager:
             passphrase: User passphrase for key derivation.
 
         Raises:
-            ValueError: If passphrase is too short (< 8 chars), or if the
-                workspace salt file exists but has the wrong length.
+            ValueError: If passphrase is too short (< 8 chars), or the salt file has the wrong length or is missing.
         """
         if len(passphrase) < 8:
             raise ValueError("Passphrase must be at least 8 characters")
 
         self.workspace = os.path.realpath(workspace)
         self._keys_dir = os.path.join(self.workspace, ".mind-mem-keys")
-        # Owner-only (0700): the key-material directory must not be world- or
-        # group-readable on shared hosts. exist_ok tolerates a pre-existing
-        # dir; tighten its mode below in case it was created world-readable.
-        os.makedirs(self._keys_dir, mode=0o700, exist_ok=True)
-        try:
-            os.chmod(self._keys_dir, 0o700)
-        except OSError:  # nosec B110 — best-effort on filesystems w/o chmod
-            pass
+        # A new key folder is owner-only (0700, whatever the umask); one that exists keeps the operator's mode (a 0500
+        # one stays read-only). A folder gone entirely is a missing salt: the walk runs here, once, before anything is made.
+        gone = not os.path.lexists(self._keys_dir)
+        if gone:
+            refuse_if_sealed(self.workspace, self._keys_dir, os.path.join(self._keys_dir, "salt"))
+        if not os.path.isdir(self._keys_dir):
+            os.makedirs(self._keys_dir, mode=0o700)
+            with contextlib.suppress(OSError):  # nosec B110 — best-effort on filesystems w/o chmod
+                os.chmod(self._keys_dir, 0o700)
 
-        self._salt = self._get_or_create_salt()
+        self._salt = self._get_or_create_salt(walked=gone)
         self._passphrase = passphrase
         self._key = _pbkdf2(passphrase, self._salt)
 
@@ -426,25 +425,22 @@ class EncryptionManager:
         self._enc_key = hmac.new(self._key, b"encrypt", hashlib.sha256).digest()
         self._mac_key = hmac.new(self._key, b"authenticate", hashlib.sha256).digest()
 
-        # Opt-in KMS envelope provider. ``None`` — the default, and the only
-        # value a stock install ever sees — leaves every byte of the path
-        # below untouched.
+        # Opt-in KMS envelope provider. ``None`` — the default, and the only value a stock install ever sees — leaves
+        # every byte of the path below untouched.
         self._kms: _KmsEnvelopeCipher | None = _kms_envelope_cipher(self._keys_dir)
 
-    def _get_or_create_salt(self) -> bytes:
-        """Load the workspace salt, minting one only when none exists.
+    def _get_or_create_salt(self, *, walked: bool = False) -> bytes:
+        """Load the workspace salt, minting one only when none exists and nothing in the workspace is sealed.
 
-        A salt file that exists but is not exactly ``_SALT_SIZE`` bytes is
-        NEVER overwritten. The salt is half the key material and cannot be
-        recovered from anything else, so replacing a damaged one with fresh
-        entropy destroys every ciphertext in the workspace *and* disguises
-        the loss: each later ``decrypt`` fails MAC verification and reports
-        tampering, pointing the operator at an attacker instead of at their
-        own truncated file. Fail closed and name the file, so the salt that
-        is still on disk can be restored from backup.
+        The salt is half the key material and cannot be recovered from anything else. Replacing a damaged one, or
+        making one where it went missing over sealed content, destroys every ciphertext *and* disguises the loss:
+        each later ``decrypt`` fails MAC verification and reports tampering, pointing the operator at an attacker
+        instead of at their own lost file. Both fail closed and name the file, so it can be restored from backup.
 
         Raises:
-            ValueError: If the salt file exists with the wrong length.
+            ValueError: If the salt file exists with the wrong length; :class:`~mind_mem.sealed_presence.SaltMissing`
+                if it is absent and sealed content exists (:func:`~mind_mem.sealed_presence.find_sealed`).
+            OSError: If a salt must be made and the key folder cannot be written.
         """
         salt_path = os.path.join(self._keys_dir, "salt")
         with FileLock(salt_path):
@@ -460,14 +456,18 @@ class EncryptionManager:
                     actual_bytes=len(salt),
                 )
                 raise ValueError(
-                    f"salt file {salt_path!r} is {len(salt)} bytes, expected {_SALT_SIZE}: "
-                    "refusing to overwrite key material, which would make every "
-                    "already-encrypted file permanently unreadable. Restore the file "
+                    f"salt file {salt_path!r} is {len(salt)} bytes, expected {_SALT_SIZE}: refusing to overwrite key material, "
+                    "which would make every already-encrypted file permanently unreadable. Restore the file "
                     "from backup, or delete it if nothing was encrypted under it."
                 )
 
+            if not walked:  # one bounded walk, only when no salt is there
+                refuse_if_sealed(self.workspace, self._keys_dir, salt_path)
             salt = os.urandom(_SALT_SIZE)
-            _write_key_material(salt_path, salt)
+            try:
+                _write_key_material(salt_path, salt)
+            except OSError as exc:
+                raise OSError(f"key folder {self._keys_dir!r} cannot be written, so no salt can be made: {exc}") from exc
             _log.info("encryption_salt_created")
             return salt
 

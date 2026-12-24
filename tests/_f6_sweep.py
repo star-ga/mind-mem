@@ -1,11 +1,9 @@
 # Copyright 2026 STARGA, Inc.
 """The calls and the checks of the entry sweep (see ``tests/test_encrypted_start_entry_sweep.py``).
 
-Each call runs one entry on a copy of a template workspace (sealed, or its plain
-twin with the same selection) and returns what the run-time pins saw: the opens
-of a corpus file (with the first ``src/mind_mem`` frame of each), the frames that
-built the plain store, the frames that took a reader of the seam, and whether
-the entry reached store work (a corpus open, a store built, or an open of the index).
+Each call runs one entry on a copy of a template workspace (sealed, or its plain twin with the same selection) and
+returns what the run-time pins saw: the opens of a corpus file (with the first ``src/mind_mem`` frame of each), the
+frames that built the plain store, the frames that took a reader of the seam, and whether the entry reached store work.
 """
 
 from __future__ import annotations
@@ -22,6 +20,7 @@ import subprocess
 import sys
 from typing import Any
 
+import _header_reads
 from _f6_entries import GRPC_CALLS, HTTP_ARG, RESOURCE_ARG, REST_BODY, mcp_resources, mcp_tools
 from _f6_order import SharedStarts, share_starts, src_name
 from _f6_sites import watched
@@ -56,7 +55,9 @@ def _audit(event: str, args: tuple) -> None:
     if event != "open" or not _PIN["watch"] or not isinstance(args[0], (str, bytes)):
         return
     path = os.path.realpath(os.fsdecode(args[0]))
-    if path in _PIN["watch"]:
+    if _header_reads.in_header_read():  # the one exception, held by _header_reads.check
+        _header_reads.note_open(path, args[2] if len(args) > 2 else None)
+    elif path in _PIN["watch"]:
         frame = _first_src_frame(past=PASS_FILES)  # the reader frame (the frame rule)
         _PIN["opens"].append((path, frame))
         _PIN["events"].append(("open", path, frame))
@@ -130,6 +131,7 @@ def pinned(ws: str, watch: set[str] | None = None):
     files = watched(ws) if watch is None else watch
     _PIN.update(watch=files, index=os.path.realpath(_db_path(ws)), opens=[], built=[], readers=[], kdf=0, stores=[], events=[])
     seen: dict[str, Any] = {}
+    _header_reads.restart()
     try:
         yield seen
     finally:
@@ -137,6 +139,7 @@ def pinned(ws: str, watch: set[str] | None = None):
         seen["events"] = list(_PIN["events"])
         seen["stores"] = list(_PIN["stores"])  # weak references: the caller collects, then each must be dead
         _PIN["watch"] = set()
+    _header_reads.check()
 
 
 def everything(ws: str) -> set[str]:
@@ -165,6 +168,7 @@ def copy(template: dict[str, str], state: str, tmp_path, mp, case: str | None) -
     mp.setenv("MIND_MEM_WORKSPACE", ws)
     if case is not None:
         CAUSES[case.split(":")[1]](ws, mp)
+    _header_reads.begin(case.split(":")[1] if case else None, ws)
     return ws
 
 
@@ -252,7 +256,7 @@ watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
 index = os.environ.pop("F6_INDEX")
 out = os.environ.pop("F6_OUT")
 rec = {"opens": [], "built": [], "readers": [], "kdf": 0, "events": []}
-PASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py")
+HEADER_RULEPASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py")
 SEAM = ("storage/corpus_files.py", "storage/__init__.py")
 def frame(past=()):
     f = sys._getframe(2)
@@ -265,7 +269,9 @@ def frame(past=()):
 def hook(event, args):
     if event == "open" and isinstance(args[0], (str, bytes)):
         p = os.path.realpath(os.fsdecode(args[0]))
-        if p in watch:
+        if in_header_read(sys._getframe(1)):
+            rec["headers"].append([p, args[2] if len(args) > 2 else None])
+        elif p in watch:
             rec["opens"].append([p, frame(PASS)])
             rec["events"].append(["open", p, frame(PASS)])
         elif p == index:
@@ -306,6 +312,7 @@ else:
     sys.exit(getattr(importlib.import_module(module), func)())
 """
 )
+_CHILD = _CHILD.replace("HEADER_RULE", _header_reads.CHILD.lstrip("\n"))
 
 
 def call_child(
@@ -344,6 +351,7 @@ def call_child(
         else {"opens": [["<no record>", "<no record>"]], "built": [], "readers": []}
     )
     pins["opens"] = [tuple(o) for o in pins["opens"]]
+    _header_reads.check(pins.get("headers", []), pins.get("reads", []), pins.get("walks", 0))
     return json.dumps({"rc": proc.returncode, "out": proc.stdout[-3000:], "err": proc.stderr[-3000:]}), pins
 
 

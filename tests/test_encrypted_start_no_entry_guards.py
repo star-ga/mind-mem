@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
+import _header_reads
 import pytest
 from _f6_lists import NO_ENTRY_PATH
 from _f6_sites import NAMESPACE_FILE, TOKEN, build
@@ -167,8 +168,7 @@ def test_with_its_guard_on_the_entry_reaches_the_row_and_with_it_off_it_does_not
         assert reached[on] is on, f"{row} with the guard {'on' if on else 'off'}: reached={reached[on]} -> {answer[:300]}"
 
 
-@pytest.mark.parametrize("state", ["sealed", "unsealed"])
-@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize(("case", "state"), _header_reads.refusal_cases(CASES))
 @pytest.mark.parametrize("row", sorted(GUARDED))
 def test_with_its_guard_on_the_entry_refuses_each_case_and_touches_nothing(guarded, tmp_path, monkeypatch, row, case, state) -> None:
     entry, _guard, unbound = GUARDED[row]

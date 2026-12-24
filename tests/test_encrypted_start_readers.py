@@ -142,6 +142,7 @@ def _sealed_under_another_key(tmp_path) -> str:
     decisions = os.path.join(ws, "decisions", "DECISIONS.md")
     with open(decisions, "a", encoding="utf-8") as fh:
         fh.write("\n[D-20261201-001]\nStatement: Alice says the alpha service uses plan 1.\nStatus: active\nDate: 2026-12-01\n")
+    EncryptionManager(ws, GOOD)  # the workspace's own salt: a sealed file with no salt at all is a missing salt
     other = str(tmp_path / "other")
     os.makedirs(other)
     shutil.copy(decisions, os.path.join(other, "D.md"))
