@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2270 | **Est. tokens:** ~6,112,086
-**Generated:** 2026-12-24 15:16 UTC
+**Files:** 2270 | **Est. tokens:** ~6,112,153
+**Generated:** 2026-12-24 23:07 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1179 | ~3,018,576 |
+| `tests/` | 1179 | ~3,018,643 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2327,7 +2327,7 @@
 - `test_restore_does_not_rewind.py` (~10763 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_is_gated_at_the_seam.py` (~5004 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_key_service.py` (~1154 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_restore_lost_keys.py` (~2899 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_restore_lost_keys.py` (~2941 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_member_names.py` (~2129 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_record_manifest_containment.py` (~2247 tok, huge) — A snapshot MANIFEST.json cannot make the restore record name foreign blocks.
 - `test_restore_whole_files.py` (~1993 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2371,7 +2371,7 @@
 - `test_sealed_appends.py` (~2799 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sealed_proposal_append.py` (~4162 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_sealed_set.py` (~1814 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_sealed_text_moves.py` (~1432 tok, large) — Text moved between files keeps its seal, and a sealed file that cannot be read says why in public words.
+- `test_sealed_text_moves.py` (~1457 tok, large) — Text moved between files keeps its seal, and a sealed file that cannot be read says why in public words.
 - `test_search_exit_rows.py` (~4360 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_search_exits_serve_current_blocks.py` (~658 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_sec02_live_request_parity.py` (~5192 tok, huge) — # Copyright 2026 STARGA, Inc.
