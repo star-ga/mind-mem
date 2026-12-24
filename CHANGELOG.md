@@ -2,6 +2,16 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
+## [Unreleased]
+
+### Tests
+
+- Three cells passed alone and failed after other files. The ontology cells
+  now start from no registry, so a registry that an earlier file made no longer
+  carries the change of one cell to the next. The two kernel tests put the real
+  recall core back after their stub, so a later file no longer patches one copy
+  of it while recall runs another. `tests/test_cell_order.py` runs both orders.
+
 ## [5.0.4] - 2026-12-23
 
 ### Security

@@ -66,14 +66,14 @@ def _reset_rate_limiter():
 
 @pytest.fixture(autouse=True)
 def _isolate_ontology_registry():
-    """Restore the process-global ontology registry after each test.
+    """Start each test from no registry and restore the process-global one after it.
 
-    ``_ontology_registry`` is a lazy-init singleton shared by every tool in the
-    process, and ``ontology_load(make_active=True)`` mutates it. Leaking a
-    test-local ontology out of this file would leave a later test validating
-    against the wrong schema — a failure that would look like a validator bug.
+    ``_ontology_registry`` is a lazy-init singleton shared by every tool in the process, and ``ontology_load(make_active=True)``
+    mutates it in place: a registry that an earlier file made would carry one test's change to the next, and a leaked
+    test-local ontology would leave a later test validating against the wrong schema, which looks like a validator bug.
     """
     original = _helpers._ONTOLOGY_REGISTRY
+    _helpers._ONTOLOGY_REGISTRY = None
     yield
     _helpers._ONTOLOGY_REGISTRY = original
 
