@@ -72,23 +72,24 @@ def birth_key(path: str) -> Any:
 
 
 @contextlib.contextmanager
-def write_lock(path: str, **lock: Any) -> Iterator[None]:
+def write_lock(path: str, seal_with: Any = None, **lock: Any) -> Iterator[None]:
     """The rotation lock of the workspace of *path* when it has keys, then ``FileLock(path, **lock)``: the one order.
 
     A writer of a file that may be sealed takes this in place of the file's own lock, so a rotation never waits on
     the writer while the writer waits on the rotation. A folder with no keys of its own (the sandbox of a preview)
     holds a sealed file under the keys of the store that is open for it: then the lock is the one of that store.
+    *seal_with* is the key of a caller that has it already (:func:`append_text`): the lock is the one of its keys.
     """
     from .mind_filelock import FileLock
 
     refusal = "a passphrase rotation of this workspace is still running: try again later; nothing was written"
     rotation: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
     with contextlib.suppress(OSError):  # a file that cannot be opened is reported by the caller's own read
-        root = key_root(path)
+        root = key_root(path) if seal_with is None else None
         keys = os.path.join(root, ".mind-mem-keys") if root is not None else ""
         if keys and os.path.isdir(keys):
             rotation = key_check.rotation_lock(keys, refusal)
-        elif (key := sealed_key(path)) is not None:
+        elif (key := seal_with or sealed_key(path)) is not None:
             rotation = key_check.sealing(key)
     with rotation, FileLock(path, **lock):
         yield

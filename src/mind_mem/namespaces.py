@@ -389,7 +389,7 @@ class SharedLedger:
         ]
         if fact.get("source_block"):
             lines.append(f"SourceBlock: {fact['source_block']}")
-        with write_lock(self.ledger_path):
+        with write_lock(self.ledger_path, key):
             append_text(self.ledger_path, "\n".join([*lines, "Status: pending-review", "\n---"]) + "\n", seal_with=key)
 
         _log.info("fact_appended", agent=source_agent, confidence=fact.get("confidence"))
