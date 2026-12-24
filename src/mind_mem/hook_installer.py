@@ -299,8 +299,14 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
     # workspace resolves from the `MIND_MEM_WORKSPACE` env openclaw
     # exports to hook children (and the entry `workspace` field), so
     # neither flag is needed — `--agent generic` is the correct tag.
+    # The entry of the user keeps its other keys and variables.
+    present = hooks.get("mind-mem")
+    present = present if isinstance(present, dict) else {}
+    env = present.get("env")
     target = {
+        **present,
         "enabled": True,
+        "env": {**(env if isinstance(env, dict) else {}), "MIND_MEM_WORKSPACE": workspace},
         "workspace": workspace,
         "commands": {
             "inject": "mm inject --agent generic",
@@ -308,7 +314,7 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
             "status": "mm status",
         },
     }
-    changed = hooks.get("mind-mem") != target
+    changed = present != target
     if changed:
         hooks["mind-mem"] = target
     return out, changed

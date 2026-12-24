@@ -9,6 +9,11 @@ All notable changes to MIND-Mem are documented in this file.
 - `mind-mem-backup restore` writes only names that a backup holds, and counts any other name in
   `blocked`. The access list `mind-mem-acl.json` of a workspace stays as it is, like its config,
   also with `--force` (`tests/test_restore_member_set.py`).
+- The OpenClaw hook starts the capture module of the installed package with an argument list
+  (`python3 -P -m mind_mem.capture <workspace>`), follows `auto_capture`, and does nothing
+  without an absolute workspace path (`tests/test_openclaw_hook.py`).
+- The health line of the session-start hook and of the OpenClaw hook prints a known mode, a date
+  and counts, and `unknown` for any other value (`tests/test_session_start_line.py`).
 - The in-process `transformers` backend loads weights and settings of a model, not its code files.
   A model that needs its own code loads from a local folder with `MIND_MEM_TRUST_WITHOUT_AUDIT=1`
   (`tests/test_model_loader_arguments.py`). The training scripts follow the same rule.

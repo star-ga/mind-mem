@@ -34,16 +34,26 @@ if [ ! -f "$STATE" ]; then
   exit 0
 fi
 
-# Parse JSON with python3 (robust, no jq dependency)
-read -r MODE LAST CONTRADICTIONS < <(MIND_MEM_STATE="$STATE" python3 -P -c "
-import json, os, sys
-try:
-    d = json.load(open(os.environ['MIND_MEM_STATE']))
-    print(d.get('self_correcting_mode', d.get('governance_mode', 'unknown')),
-          d.get('last_scan', 'never'),
-          d.get('counters', {}).get('contradictions_open', 0))
-except Exception:
-    print('unknown never 0')
-")
+# Parse JSON with python3 (robust, no jq dependency). The state file is data of the
+# workspace: only a known mode, a date and a count go into the context of the agent.
+MIND_MEM_STATE="$STATE" python3 -P -c "
+import json, os, re
 
-echo "SessionStart:compact mind-mem health: mode=$MODE last_scan=$LAST contradictions=$CONTRADICTIONS"
+DATE = r'\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}([.]\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?'
+MODES = ('detect_only', 'propose', 'enforce')
+
+def shown(state):
+    mode = state.get('self_correcting_mode', state.get('governance_mode'))
+    yield mode if mode in MODES else 'unknown'
+    last = state.get('last_scan') or 'never'
+    yield last if last == 'never' or (isinstance(last, str) and re.fullmatch(DATE, last, re.ASCII)) else 'unknown'
+    counters = state.get('counters', {})
+    count = counters.get('contradictions_open', 0) if isinstance(counters, dict) else None
+    yield count if type(count) is int and count >= 0 else 'unknown'
+
+try:
+    values = list(shown(json.load(open(os.environ['MIND_MEM_STATE'], encoding='utf-8'))))
+except Exception:
+    values = ['unknown'] * 3
+print('SessionStart:compact mind-mem health: mode={} last_scan={} contradictions={}'.format(*values))
+"

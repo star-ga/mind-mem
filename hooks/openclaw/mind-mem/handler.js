@@ -2,112 +2,76 @@
  * Mind Mem hook handler for OpenClaw
  *
  * - agent:bootstrap  → injects health summary into bootstrap context
- * - command:new      → runs capture.py to extract session signals
+ * - command:new      → runs the capture module of the installed package to extract session signals
  */
 
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-// Resolve MIND_MEM_WORKSPACE from hook config env, process env, or default
+const MODES = new Set(["detect_only", "propose", "enforce"]);
+const DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+// The workspace of the hook config, else of the process. A relative one would be the folder the gateway runs in: none.
 function resolveWorkspace(event) {
-  const hookEnv = event.context?.cfg?.hooks?.internal?.entries?.["mind-mem"]?.env;
-  return (
-    hookEnv?.MIND_MEM_WORKSPACE ||
-    process.env.MIND_MEM_WORKSPACE ||
-    "."
-  );
+  const entry = event.context?.cfg?.hooks?.internal?.entries?.["mind-mem"];
+  const named = entry?.env?.MIND_MEM_WORKSPACE || entry?.workspace || process.env.MIND_MEM_WORKSPACE || "";
+  return typeof named === "string" && path.isAbsolute(named) ? named : null;
 }
 
-// Find mind-mem scripts directory (relative to workspace or standard locations)
-function resolveScriptsDir(workspace) {
-  // Check .mind-mem/scripts/ (cloned into project)
-  const dotMindMem = path.join(workspace, ".mind-mem", "scripts");
-  if (fs.existsSync(dotMindMem)) return dotMindMem;
-
-  // Check mind-mem/scripts/ in workspace parent
-  const parentMindMem = path.join(path.dirname(workspace), "mind-mem", "scripts");
-  if (fs.existsSync(parentMindMem)) return parentMindMem;
-
-  // Check MIND_MEM_HOME env var
-  const mindMemHome = process.env.MIND_MEM_HOME;
-  if (mindMemHome) {
-    const homeScripts = path.join(mindMemHome, "scripts");
-    if (fs.existsSync(homeScripts)) return homeScripts;
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf-8"));
+  } catch {
+    return null; // Not there or not readable: the workspace may not be initialized
   }
+}
 
-  return null;
+// The state file is data of the workspace: only a known mode, a date and a count go into the context of the agent.
+const asMode = (value) => (MODES.has(value) ? value : "unknown");
+const asDate = (value) => (value ? (typeof value === "string" && DATE.test(value) ? value : "unknown") : "never");
+const asCount = (value) => (value === undefined ? 0 : Number.isSafeInteger(value) && value >= 0 ? value : "unknown");
+
+// Run a module of the installed package. The path of the workspace is one argument, never shell text.
+function runModule(workspace, args, timeout) {
+  const pythonPath = (process.env.PYTHONPATH || "").split(path.delimiter).filter((entry) => path.isAbsolute(entry));
+  try {
+    execFileSync("python3", ["-P", "-m", ...args], {
+      timeout,
+      stdio: "pipe",
+      env: { ...process.env, MIND_MEM_WORKSPACE: workspace, PYTHONPATH: pythonPath.join(path.delimiter) },
+    });
+  } catch {
+    // Non-fatal — capture failures shouldn't block /new
+  }
 }
 
 const handler = async (event) => {
   const workspace = resolveWorkspace(event);
+  if (!workspace) return;
 
   if (event.type === "agent" && event.action === "bootstrap") {
     // Inject health summary into bootstrap context
-    const statePath = path.join(workspace, "memory", "intel-state.json");
-    try {
-      if (!fs.existsSync(statePath)) return;
+    const state = readJson(path.join(workspace, "memory", "intel-state.json"));
+    if (!state) return;
+    const mode = asMode(state.governance_mode || state.self_correcting_mode);
+    const contradictions = asCount(state.counters?.contradictions_open);
+    const drift = asCount(state.counters?.drift_signals_open);
+    const summary = `mind-mem health: mode=${mode} last_scan=${asDate(state.last_scan)} contradictions=${contradictions} drift=${drift}`;
 
-      const raw = fs.readFileSync(statePath, "utf-8");
-      const state = JSON.parse(raw);
-      const mode = state.governance_mode || state.self_correcting_mode || "unknown";
-      const lastScan = state.last_scan || "never";
-      const contradictions = state.counters?.contradictions_open || 0;
-      const drift = state.counters?.drift_signals_open || 0;
-
-      const summary = `mind-mem health: mode=${mode} last_scan=${lastScan} contradictions=${contradictions} drift=${drift}`;
-
-      // Push into bootstrap files if context supports it
-      if (event.context?.bootstrapFiles && Array.isArray(event.context.bootstrapFiles)) {
-        event.context.bootstrapFiles.push({
-          path: "mind-mem-health",
-          content: summary,
-          type: "system",
-        });
-      } else {
-        event.messages.push(summary);
-      }
-    } catch {
-      // Non-fatal — workspace may not be initialized
+    // Push into bootstrap files if context supports it
+    if (Array.isArray(event.context?.bootstrapFiles)) {
+      event.context.bootstrapFiles.push({ path: "mind-mem-health", content: summary, type: "system" });
+    } else {
+      event.messages.push(summary);
     }
     return;
   }
 
   if (event.type === "command" && event.action === "new") {
-    // Run capture.py on session end (/new)
-    const scriptsDir = resolveScriptsDir(workspace);
-    if (!scriptsDir) return;
-
-    const capturePy = path.join(scriptsDir, "capture.py");
-    if (!fs.existsSync(capturePy)) return;
-
-    try {
-      execSync(`python3 "${capturePy}" "${workspace}"`, {
-        timeout: 10_000,
-        stdio: "pipe",
-        env: { ...process.env, MIND_MEM_WORKSPACE: workspace },
-      });
-    } catch {
-      // Non-fatal — capture failures shouldn't block /new
-    }
-
-    // Run transcript_capture to scan recent transcripts for entity ingestion
-    const transcriptCapturePy = path.join(scriptsDir, "transcript_capture.py");
-    if (fs.existsSync(transcriptCapturePy)) {
-      try {
-        execSync(
-          `python3 "${transcriptCapturePy}" "${workspace}" --scan-recent --days 1`,
-          {
-            timeout: 30_000,
-            stdio: "pipe",
-            env: { ...process.env, MIND_MEM_WORKSPACE: workspace },
-          }
-        );
-      } catch {
-        // Non-fatal — transcript capture failures shouldn't block /new
-      }
-    }
-    return;
+    // The same switch as hooks/session-end.sh
+    if (readJson(path.join(workspace, "mind-mem.json"))?.auto_capture === false) return;
+    runModule(workspace, ["mind_mem.capture", workspace], 10_000);
   }
 };
 
