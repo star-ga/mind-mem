@@ -23,6 +23,7 @@ from typing import Any, Callable, Iterator
 from fastmcp.server.dependencies import get_access_token
 
 from mind_mem.mcp.infra.anon_http import unbound_status
+from mind_mem.mcp.infra.sealed_graph_readers import SEALERS, VIEWERS
 from mind_mem.observability import get_logger, metrics
 from mind_mem.scopes import ADMIN_SCOPES  # the single definition
 
@@ -523,26 +524,8 @@ _P = StoreReader("plumbing")
 _W = StoreReader("writer")
 _R = StoreReader("report")
 _S = StoreReader("schema")
-#: Sealing a corpus file moves its staged graph rows into its sealed record first: an operator step, nothing served.
 _SEALING = StoreReader("derived", why="moves the rows of a file into its sealed record before the file is sealed")
-_SEALERS = dict.fromkeys(
-    ("mind_mem.block_store_encrypted.encrypt_workspace", "mind_mem.sealed_purge.seal_workspace", "mind_mem.sealed_purge.last_pass")
-    + ("mind_mem.sealed_purge.remove_derived", "mind_mem.sealed_graph_rows.move_graph_rows", "mind_mem.sealed_graph_rows._collect")
-    + ("mind_mem.sealed_graph_rows._delete_rows",),
-    _SEALING,
-)
-#: The graph file and its sealed record as one graph: it serves nothing itself, the graph doors that open it are below.
 _VIEW = StoreReader("derived", why="puts the rows of the sealed record beside those of the graph file for the doors of the graph")
-_VIEWERS = dict.fromkeys(
-    (
-        f"mind_mem.sealed_graph_view.{name}"
-        for name in ("_held", "_newer", "_read", "not_in_the_record", "write_graph", "_Registry.add_observation")
-        + ("SealedGraph.__init__", "SealedGraph._append", "SealedGraph._load", "SealedGraph.add_edge", "SealedGraph.approve_edge")
-        + ("SealedGraph.approve_entity_merge", "SealedGraph.close", "SealedGraph.propose_edge_ex", "SealedGraph.reject_edge")
-        + ("SealedGraph.reverse_entity_merge", "SealedGraph.writing")
-    ),
-    _VIEW,
-)
 
 #: Every function that touches a staged store -- one a user-scope tool writes, or one taken out of user scope
 #: because a reader serves it -- directly, through plumbing, or through a module/class constant that names it,
@@ -610,8 +593,8 @@ STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
         "mind_mem.knowledge_graph.KnowledgeGraph.approve_edge": StoreReader("approval"),
         "mind_mem.knowledge_graph.KnowledgeGraph.reject_edge": StoreReader("approval"),
         "mind_mem.mcp.tools.graph.approve_edge": StoreReader("approval"),
-        **_SEALERS,
-        **_VIEWERS,
+        **dict.fromkeys(SEALERS, _SEALING),
+        **dict.fromkeys(VIEWERS, _VIEW),
     },
     "entity_merge_proposals": {
         "mind_mem.knowledge_graph.KnowledgeGraph.__init__": _S,
@@ -625,8 +608,8 @@ STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
         "mind_mem.knowledge_graph.KnowledgeGraph.reverse_entity_merge": StoreReader("approval"),
         "mind_mem.mcp.tools.graph.approve_entity_merge": StoreReader("approval"),
         "mind_mem.mcp.tools.graph.reverse_entity_merge": StoreReader("approval"),
-        **_SEALERS,
-        **_VIEWERS,
+        **dict.fromkeys(SEALERS, _SEALING),
+        **dict.fromkeys(VIEWERS, _VIEW),
     },
 }
 

@@ -66,8 +66,7 @@ _log = get_logger("recall_cache")
 # long an entry nobody will ask for again keeps occupying a slot.
 _DEFAULT_TTL_SECONDS = 3600
 
-# In-process LRU cap. Each entry averages ~8 KiB (envelope JSON) so
-# 1024 entries ≈ 8 MiB of process memory, which is negligible.
+# In-process LRU cap. Each entry averages ~8 KiB (envelope JSON), so 1024 entries ≈ 8 MiB of process memory: negligible.
 _LRU_MAX_ENTRIES = 1024
 
 

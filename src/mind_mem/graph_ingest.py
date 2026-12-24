@@ -34,9 +34,8 @@ does that in is ``admit_edge``, which names the edge id and the signal
 block id and nothing else — not ``admit_proposal``, which would have
 licensed the same approval to write any block in the corpus.
 
-The extractor is injected (``extract_fn``) so the loop proves out with
-zero model calls in CI; the default binds to the configured extraction
-model via :func:`mind_mem.llm_extractor.extract_relations`.
+The extractor is injected (``extract_fn``) so the loop proves out with zero model calls in CI; the default binds to
+the configured extraction model via :func:`mind_mem.llm_extractor.extract_relations`.
 """
 
 from __future__ import annotations

@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
 """mind-mem Backup & Restore CLI. Zero external deps.
 
-Provides:
-- Full workspace backup (tar.gz or JSON export)
-- Selective restore with conflict detection
-- Git-friendly export (structured JSON, one block per line)
-- WAL (write-ahead log) for crash-safe writes
+A workspace backup (tar.gz), a restore with conflict detection, an export (JSON, one block per line) and the write-ahead log.
 
 Usage:
     python3 -m mind_mem.backup_restore backup workspace/ --output backup.tar.gz
