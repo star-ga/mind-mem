@@ -2357,13 +2357,11 @@ def _cmd_ingest_serve(args: argparse.Namespace) -> int:
     if args.replay_only:
         return 0
 
-    door = open_ingest_door(
-        ws,
-        port=args.port,
-        host=args.host,
-        wal_path=wal_path,
-        capacity=args.capacity,
-    )
+    try:
+        door = open_ingest_door(ws, port=args.port, host=args.host, wal_path=wal_path, capacity=args.capacity)
+    except ValueError as exc:  # a bind the door refuses
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(
         f"mind-mem ingest-serve: workspace={ws} POST http://{args.host}:{args.port}/ingest "
         f"wal={wal_path or '(none, at-most-once)'} interval={args.interval}s"
