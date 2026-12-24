@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import tarfile
@@ -40,7 +41,10 @@ def fewer_rounds(monkeypatch) -> None:
     """Ten key rounds in place of the real number, for a cell that starts many stores in this process."""
     from mind_mem import encryption
 
-    monkeypatch.setattr(encryption._pbkdf2, "__defaults__", (10,))
+    def few(passphrase: str, salt: bytes) -> bytes:  # not by the default of the real one: another test may have wrapped it
+        return hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, 10, dklen=32)
+
+    monkeypatch.setattr(encryption, "_pbkdf2", few)
 
 
 def backup(ws: Path, name: str = "b.tar.gz") -> str:
