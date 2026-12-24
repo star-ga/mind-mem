@@ -29,6 +29,11 @@ fix is not a second implementation: ``chain_of_note`` now calls this too, so
 there is exactly one delimiter vocabulary in the product and a change to it
 cannot half-land.
 
+**The strip reads the delimiter as a reader does**, not as bytes: any case,
+white space or attributes inside of the tag, full-width and look-alike
+characters, characters that are not shown. Text that is not a spelling of the
+delimiter keeps every character.
+
 **The strip runs to a fixed point.** A single pass is not enough:
 ``<<evidence>evidence>`` contains ``<evidence>`` once, and deleting that one
 occurrence *reconstructs* the marker from what is left. So the strip repeats
@@ -43,6 +48,10 @@ on every platform.
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from functools import lru_cache
+
 #: Opening delimiter. Kept identical to the token ``chain_of_note`` has used
 #: since v3.4.0 so an operator reading a condensation prompt and an operator
 #: reading an injected snippet see the same vocabulary.
@@ -56,6 +65,20 @@ DATA_CLOSE = "</evidence>"
 #: delimiter inside itself even once; eight is far past any honest input.
 _MAX_STRIP_PASSES = 8
 
+#: Any spelling of either delimiter, in text that :func:`_plain` has folded. Each repeat stops at the next bracket: linear.
+_TAG = re.compile(
+    r"<\s*/[\s/\\]*evidence(?:[^\w<>-][^<>]*)?>"  # an end, whatever follows the name
+    r"|<\s*evidence(?:[\s/]*|\s+[\w:-]+\s*=[^<>]*)>",  # a start, also with attributes
+    re.IGNORECASE,
+)
+
+#: Characters that look like one of the delimiter's own and that NFKC keeps apart.
+_LOOK_ALIKES = str.maketrans(
+    "\u2039\u2329\u27e8\u3008\u276e\u2770\u02c2\u203a\u232a\u27e9\u3009\u276f\u2771\u02c3\u2044\u2215\u29f8"
+    "\u0435\u03b5\u0475\u03bd\u0456\u03b9\u0131\u0501\u0441\u03f2",
+    "<<<<<<<>>>>>>>///" + "eevviiidcc",
+)
+
 #: The sentence that turns the delimiter into a rule the reader can apply.
 #: Built from the marker constants so a change to one can never leave the
 #: other describing a token that is no longer emitted.
@@ -66,23 +89,45 @@ DATA_PREAMBLE = (
 )
 
 
+@lru_cache(maxsize=4096)
+def _plain(char: str) -> str:
+    """*char* as a reader takes it: compatibility form, lower case, look-alikes as the plain sign, nothing when it is not shown."""
+    folded = unicodedata.normalize("NFKC", char).casefold().translate(_LOOK_ALIKES)
+    return "".join(sign for sign in folded if unicodedata.category(sign) not in ("Cf", "Mn", "Me"))
+
+
+def _without_tags(text: str) -> str:
+    """One pass: *text* without each spelling of a delimiter; every other character stays as it is."""
+    if text.isascii():
+        return _TAG.sub("", text)
+    if not any("<" in _plain(char) for char in set(text)):
+        return text
+    plain = [_plain(char) for char in text]
+    at = [index for index, signs in enumerate(plain) for _ in signs]  # the place in *text* of each folded sign
+    kept, start = [], 0
+    for tag in _TAG.finditer("".join(plain)):
+        kept.append(text[start : at[tag.start()]])
+        start = at[tag.end() - 1] + 1
+    return "".join(kept) + text[start:]
+
+
 def strip_markers(text: str) -> str:
-    """Return *text* with every delimiter occurrence removed, to a fixed point.
+    """Return *text* with every spelling of a delimiter removed, to a fixed point.
 
     Removal repeats because deleting one occurrence can create another (see
-    the module docstring). On a payload that will not converge, the ``<`` and
-    ``>`` characters are dropped instead, which no arrangement of the
-    remaining characters can spell a delimiter out of.
+    the module docstring). On a payload that will not converge, every bracket
+    character is dropped instead, which no arrangement of the remaining
+    characters can spell a delimiter out of.
     """
     if not text:
         return text
     current = text
     for _ in range(_MAX_STRIP_PASSES):
-        stripped = current.replace(DATA_OPEN, "").replace(DATA_CLOSE, "")
+        stripped = _without_tags(current)
         if stripped == current:
             return stripped
         current = stripped
-    return current.replace("<", "").replace(">", "")
+    return "".join(char for char in current if not set(_plain(char)) & {"<", ">"})
 
 
 def mark(text: str) -> str:
