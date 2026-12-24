@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2272 | **Est. tokens:** ~6,115,730
-**Generated:** 2026-12-24 09:10 UTC
+**Files:** 2273 | **Est. tokens:** ~6,116,790
+**Generated:** 2026-12-24 09:33 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1181 | ~3,020,203 |
+| `tests/` | 1182 | ~3,021,263 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2331,6 +2331,7 @@
 - `test_restore_key_service.py` (~1154 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_restore_lost_keys.py` (~2899 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_restore_member_names.py` (~2001 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_restore_member_set.py` (~1060 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_restore_record_manifest_containment.py` (~2247 tok, huge) — A snapshot MANIFEST.json cannot make the restore record name foreign blocks.
 - `test_restore_whole_files.py` (~1993 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_retention_class.py` (~2883 tok, huge) — RA.4 — the retention class, and the two things it must refuse to be.

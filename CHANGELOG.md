@@ -6,6 +6,9 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- `mind-mem-backup restore` writes only names that a backup holds, and counts any other name in
+  `blocked`. The access list `mind-mem-acl.json` of a workspace stays as it is, like its config,
+  also with `--force` (`tests/test_restore_member_set.py`).
 - The in-process `transformers` backend loads weights and settings of a model, not its code files.
   A model that needs its own code loads from a local folder with `MIND_MEM_TRUST_WITHOUT_AUDIT=1`
   (`tests/test_model_loader_arguments.py`). The training scripts follow the same rule.

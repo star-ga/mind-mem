@@ -27,10 +27,11 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 
+from .acl_file import ACL_FILENAME
 from .archive_members import ArchiveRefused, read_members
 from .backup_keys import KeyRecorder, names_of, not_held, what_it_holds
 from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive
-from .corpus_registry import BACKUP_DIRS, is_ledger_path, is_ledger_target, iter_ledger_paths
+from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, is_ledger_path, is_ledger_target, iter_ledger_paths
 from .enums import IngestTier
 from .file_share import replace_file
 from .key_guard import KeysBusy, wait_for_the_keys
@@ -44,10 +45,6 @@ from .storage.corpus_files import cli_door, start_reader
 from .write_ahead_log import WAL  # noqa: F401  (moved; the WAL lives in write_ahead_log)
 
 _log = get_logger("backup_restore")
-
-# BACKUP_DIRS imported from corpus_registry
-
-BACKUP_FILES = ["mind-mem.json", "mind-mem-acl.json"]
 
 #: Verb the recorded restore writes. Classified by
 #: ``governance_gate._ACTION_MAP`` onto the EXISTING ``ROLLBACK`` evidence
@@ -137,7 +134,7 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
         keys.finish(tar)
         if not archived and not allow_empty:
             _log.error("backup_empty", workspace=ws, output=output)
-            expected = ", ".join(list(BACKUP_DIRS) + BACKUP_FILES)
+            expected = ", ".join(BACKUP_DIRS + BACKUP_FILES)
             raise ValueError(f"backup captured nothing from {ws} — no corpus directory or config file found (expected one of: {expected})")
         if keys.sealed:
             os.chmod(fresh, 0o600)  # it holds key material, as the 0700 key folder does
@@ -322,9 +319,13 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
     for name in members.refused_ledgers:
         _log.warning("restore_ledger_refused", member=name, reason="a restore may not overwrite a ledger of record")
     for name in members.blocked:
-        _log.warning("tar_member_blocked", member=name, reason="path traversal or unsafe member type")
+        _log.warning("tar_member_blocked", member=name, reason="path traversal, unsafe member type, or a name that no backup holds")
         metrics.inc("restore_workspace_blocked_members")
     blocked, refused_ledgers, ledger_archive = len(members.blocked), len(members.refused_ledgers), members.ledger_archive
+
+    # The access list is configuration, as the config is: it stays as it is, or absent, in a workspace that has a config.
+    live = (*_LIVE_GOVERNANCE_FILES, ACL_FILENAME)
+    keep_no_acl = os.path.lexists(os.path.join(ws, _LIVE_GOVERNANCE_FILES[0])) and not os.path.lexists(os.path.join(ws, ACL_FILENAME))
 
     plan.put_keys_first(force)  # the keys of this workspace were lost and the archive has them: they are there before a store starts
     if not force:
@@ -380,7 +381,11 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
             dest = os.path.join(ws, member.name)
             if plan.skips(member.name):
                 continue
-            if os.path.exists(dest) and (not force or member.name in _LIVE_GOVERNANCE_FILES):  # the live config stays, see above
+            if member.name == ACL_FILENAME and keep_no_acl:
+                _log.warning("restore_access_list_left_out", reason="the workspace has a config and no access list")
+                skipped += 1
+                continue
+            if os.path.exists(dest) and (not force or member.name in live):  # the live config stays, see above
                 skipped += 1
                 if not force:
                     conflicts.append(member.name)

@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from .backup_members import LEDGER_ARCHIVE_PREFIX, is_safe_tar_member
-from .corpus_registry import is_ledger_path, is_ledger_target
+from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, is_ledger_path, is_ledger_target
 from .sealed_set import KEYS_DIR
 
 __all__ = ["MANIFEST", "ArchiveRefused", "Keys", "Members", "fold", "ignores_case", "normal_name", "read_members"]
@@ -54,7 +54,7 @@ class Members:
     left_out: list[str] = field(default_factory=list)
     #: Members that name a ledger of record.
     refused_ledgers: list[str] = field(default_factory=list)
-    #: Members that point outside of the workspace, links and devices.
+    #: Members that point outside of the workspace or at a name that no backup holds (:func:`_in_a_backup`), links and devices.
     blocked: list[str] = field(default_factory=list)
     #: How many members ride under the ledger prefix.
     ledger_archive: int = 0
@@ -106,6 +106,13 @@ def _kept_out(name: str, ws: str | None, is_file: bool) -> str | None:
             if part in _STATE_BELOW or (at == 0 and part.startswith(_STATE)):
                 return "/".join(parts[: at + 1]) + ("" if is_file and at + 1 == len(parts) else "/")
     return name if fold(name).endswith(".lock") else None
+
+
+def _in_a_backup(name: str, one_case: bool) -> bool:
+    """True when a backup of ours can hold *name*: in a folder of ``BACKUP_DIRS``, a file of ``BACKUP_FILES`` in this
+    spelling (a restore knows the live config and access list by it), or a key folder in the root."""
+    top = name.split("/")[0]
+    return name in BACKUP_FILES or (fold(top) if one_case else top) in (*BACKUP_DIRS, KEYS_DIR)
 
 
 def _key_file(name: str) -> tuple[str, str] | None:
@@ -172,6 +179,9 @@ def read_members(tar: tarfile.TarFile, ws: str | None) -> Members:
         if key is None and (left := _kept_out(name, ws, info.isfile())) is not None:
             if left not in out.left_out:
                 out.left_out.append(left)
+            continue
+        if not _in_a_backup(name, one_case):
+            out.blocked.append(info.name)
             continue
         handle = tar.extractfile(info) if info.isfile() else None
         if key is not None:

@@ -718,6 +718,8 @@ Known limits of release 5.0.4:
 
 A backup that holds a sealed file also holds `.mind-mem-keys/` and a `backup-manifest.json` that says so. The key folder opens nothing without the passphrase. The passphrase is not in the archive, so keep it somewhere else.
 
+A restore writes only what a backup holds: the corpus folders, `memory/`, `summaries/`, `shared/`, `agents/`, `mind-mem.json` and `mind-mem-acl.json`. Any other name in the archive is counted in `blocked`. The config and the access list of a workspace that is there stay as they are, also with `--force`.
+
 A restore opens each sealed file of the archive in memory before it writes anything, so it needs `MIND_MEM_ENCRYPTION_PASSPHRASE` with the passphrase of the time of the backup:
 
 - A sealed file that does not open is a refusal, and nothing is written. With `--force` the files that open are restored, and the others stay in the archive and are named. When none opens, `--force` is refused too.

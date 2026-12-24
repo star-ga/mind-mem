@@ -26,6 +26,9 @@ MEMORY_DIRS: tuple[str, ...] = CORPUS_DIRS
 # Directories included in backup snapshots
 BACKUP_DIRS: tuple[str, ...] = CORPUS_DIRS + ("memory", "summaries", "shared", "agents")
 
+# Files of the workspace root included in a backup archive. With BACKUP_DIRS this is all that a restore writes.
+BACKUP_FILES: tuple[str, ...] = ("mind-mem.json", "mind-mem-acl.json")
+
 # Directories included in apply-engine rollback snapshots.
 #
 # v3.2.0 §2.2 atomicity-scope fix: ``maintenance/tracked/`` joins the
