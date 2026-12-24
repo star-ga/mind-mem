@@ -136,3 +136,15 @@ def test_a_damaged_file_of_the_workspace_goes_aside_and_is_named(ws: Path) -> No
     got = restore_workspace(str(ws), archive, force=True)
     assert got["closed_here"] == [SEALED[0]] and read(ws, SEALED[0]) == text(SEALED[0], "first")
     assert (Path(got["moved_aside"]) / SEALED[0]).read_bytes() == broken
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_a_damaged_file_beside_a_lost_key_folder_is_named_and_kept(ws: Path, force: bool) -> None:
+    archive = backup(ws)
+    broken = (ws / SEALED[0]).read_bytes()[:-1] + b"?"
+    (ws / SEALED[0]).write_bytes(broken)
+    shutil.rmtree(ws / KEYS)
+    got = restore_workspace(str(ws), archive, force=force)
+    assert got["closed_here"] == [SEALED[0]] and read(ws, SEALED[1]) == text(SEALED[1], "first")
+    kept = Path(got["moved_aside"]) / SEALED[0] if force else ws / SEALED[0]
+    assert kept.read_bytes() == broken

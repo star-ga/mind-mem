@@ -149,7 +149,7 @@ _GH = " measured, and the refusal of each case with the guard on: tests/test_enc
 _VIEW = "the caller's view: a stdio MCP call (unbound) or a caller granted every namespace; the sweep's MCP caller is bound"
 NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
     "apply_engine.py:_live_block_ids": (
-        ("apply_engine.py:rewind_snapshot", "backup_restore.py:restore_workspace"),
+        ("apply_engine.py:rewind_snapshot", "backup_restore.py:_restore"),
         "a snapshot rewind (no caller), or restore with force",
     ),
     "apply_engine.py:_op_supersede_decision": (
@@ -166,7 +166,7 @@ NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
         ("apply_undo.py:_replay_one",),
         "an undo journal that is not committed (a crash between the write and the commit)",
     ),
-    "backup_restore.py:_live_block_ids": (("apply_engine.py:rewind_snapshot", "backup_restore.py:restore_workspace"), "restore with force"),
+    "backup_restore.py:_live_block_ids": (("apply_engine.py:rewind_snapshot", "backup_restore.py:_restore"), "restore with force"),
     "closed_slots.py:_proposal_blocks": (("closed_slots.py:_pending_slot_proposal",), "propose_slot_update with its proposal file present"),
     "conflict_resolver.py:_load_consensus_votes": (("conflict_resolver.py:resolve_contradictions",), "the consensus config flag (enabled)"),
     "entity_prefetch.py:_load_entity_blocks": (("entity_prefetch.py:prefetch_entity_blocks",), _FUSED + _GH),

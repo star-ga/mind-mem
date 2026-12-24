@@ -147,6 +147,32 @@ def test_a_restore_waits_for_a_writer_that_has_its_file(ws: Path, monkeypatch) -
     assert order == ["writer", "restore"] and read(Path(got["moved_aside"]), SEALED[0]) == b"the last word\n"
 
 
+def test_a_restore_waits_while_a_block_is_written(ws: Path) -> None:
+    """The store holds a sealed file open as plain text for one write: no key changes between that and the seal."""
+    from mind_mem.block_store_encrypted import EncryptedBlockStore
+
+    archive = backup(ws)
+    other_keys(ws)
+    path, order, is_open = ws / SEALED[0], [], threading.Event()
+
+    def writer() -> None:
+        with EncryptedBlockStore(str(ws), passphrase=GOOD)._decrypted_target("D-20260101-001"):
+            is_open.set()
+            time.sleep(0.4)
+            path.write_bytes(b"the last word\n")
+            order.append("writer")
+
+    thread = threading.Thread(target=writer)
+    thread.start()
+    is_open.wait()
+    got = restore_workspace(str(ws), archive, force=True)
+    order.append("restore")
+    thread.join()
+    aside = Path(got["moved_aside"])
+    assert order == ["writer", "restore"] and read(aside, SEALED[0]) == b"the last word\n"
+    assert has_magic((aside / SEALED[0]).read_bytes()[:6]), "the text of a sealed file went aside as plain text"
+
+
 def test_a_writer_that_does_not_end_stops_the_restore_before_it_writes(ws: Path, monkeypatch) -> None:
     _short_waits(monkeypatch)
     archive = backup(ws)
