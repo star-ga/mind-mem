@@ -136,9 +136,9 @@ def test_the_live_config_is_never_out_of_its_place(ws: Path, monkeypatch) -> Non
 @pytest.mark.skipif(sys.platform == "win32", reason="no modes there")
 def test_a_file_keeps_the_mode_it_had(ws: Path) -> None:
     archive = backup(ws)
-    os.chmod(ws / FILES[2], 0o640)
+    os.chmod(ws / FILES[2], 0o700)
     restore_workspace(str(ws), archive, force=True)
-    assert os.stat(ws / FILES[2]).st_mode & 0o777 == 0o640
+    assert os.stat(ws / FILES[2]).st_mode & 0o777 == 0o700
 
 
 def test_a_stop_after_the_move_names_the_folder(ws: Path, monkeypatch, capsys) -> None:
