@@ -160,7 +160,6 @@ All notable changes to MIND-Mem are documented in this file.
   it by its words. Each vector query reads the files its rows name once more
   (`tests/test_vector_rows_bound.py`, `tests/test_vector_rows_bound_doors.py`,
   `tests/test_vector_rows_serve_current_text.py`).
-
 - While an id is contested, an index build in which no file changed since the
   last build does nothing, where it built every file again; a build with an
   edit stays a full one. The build summary names each contested id once, with
