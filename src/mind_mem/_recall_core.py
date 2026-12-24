@@ -1584,11 +1584,8 @@ def recall(
                 from .hybrid_recall import _merge_leg_markers
 
                 _degraded_marker = _merge_leg_markers(_degraded_marker, dict(_backend_marker))
-            # A PostgreSQL workspace has a database as its source of record.
-            # An empty result is a valid database answer, and a database
-            # outage is an error; neither may fall through to the local
-            # Markdown/custom-namespace walk below.  The generic fallback is
-            # retained for the historical optional recall backends.
+            # A PostgreSQL workspace's database is its source of record: an empty result is a valid answer and an outage an
+            # error, and neither falls through to the local walk below (kept for the historical optional backends).
             if not backend_hits and (isinstance(_cfg_backend, PostgresRecallBackend) or getattr(backend_source, "rows_withheld", False)):
                 return _project_recall_carrier(
                     backend_source,
@@ -1643,10 +1640,11 @@ def recall(
                     execution_backend=_execution_backend,
                 )
         except Exception as exc:
-            if isinstance(_cfg_backend, PostgresRecallBackend):
-                # A configured source-of-record failure must remain visible;
-                # scanning local files would disclose a shadow corpus and
-                # falsely report a successful database-backed recall.
+            if isinstance(_cfg_backend, PostgresRecallBackend):  # a source-of-record failure stays visible, never a scan
+                from .store_unavailable import is_unreachable, refused
+
+                if is_unreachable(exc):
+                    raise refused(workspace) from None
                 raise
             # A configured indexed backend that fails is not equivalent to a
             # clean scan: the answer below is a BM25 fallback.  Keep that

@@ -26,7 +26,23 @@ CAUSE = "store_unavailable"
 #: The words of the refusal and of the degraded marker: no host, user, database or error text.
 MESSAGE = "the store of this workspace cannot be read now: no row of it was checked, so none is served"
 
-__all__ = ["CAUSE", "MESSAGE", "grpc_answer", "judge", "pass_refusal"]
+__all__ = ["CAUSE", "MESSAGE", "grpc_answer", "is_unreachable", "judge", "pass_refusal", "refused"]
+
+#: The class names of a database that cannot be reached now, in the MRO of the error a driver raises:
+#: psycopg's ``OperationalError`` (a refused or timed-out connection) and the pool's ``PoolTimeout``, which is one.
+_UNREACHABLE = frozenset({"OperationalError", "PoolTimeout", "InterfaceError"})
+
+
+def is_unreachable(exc: BaseException) -> bool:
+    """Whether *exc* says that the database of the store cannot be reached now (a retry can succeed)."""
+    return isinstance(exc, (ConnectionError, TimeoutError)) or any(c.__name__ in _UNREACHABLE for c in type(exc).__mro__)
+
+
+def refused(workspace: str) -> BaseException:
+    """The refusal of a store that cannot be read now: the cause and the words, never the store's own error text."""
+    from .storage.refusal import StoreRefused
+
+    return StoreRefused(MESSAGE, cause=CAUSE, workspace=workspace)
 
 
 def pass_refusal(exc: BaseException, tally: dict[str, Any] | None) -> None:
@@ -61,12 +77,18 @@ def grpc_answer(context: Any, call: Callable[[], dict[str, Any]]) -> dict[str, A
     from .storage.refusal import StoreRefused, refusal_body
 
     try:
-        return call()
+        answer = call()
     except StoreRefused as exc:
         if exc.cause != CAUSE:
             raise
+        answer = {"payload": json.dumps(refusal_body(exc)), "took_ms": 0.0}
+    try:
+        body = json.loads(answer.get("payload") or "{}")
+    except (TypeError, ValueError):
+        body = {}
+    if isinstance(body, dict) and body.get("code") == CAUSE:  # also a refusal body that the tool answered with
         import grpc
 
         context.set_code(grpc.StatusCode.UNAVAILABLE)
         context.set_details(MESSAGE)
-        return {"payload": json.dumps(refusal_body(exc)), "took_ms": 0.0}
+    return answer

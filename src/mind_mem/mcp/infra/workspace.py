@@ -217,12 +217,18 @@ def _check_store_backend(ws: str, backend: str) -> str | None:
     never raises and reports a structured status); falls back to
     ``list_blocks()`` for stores without ``ping()``.
     """
+    from ...storage.refusal import StoreRefused, refusal_body
+    from ...store_unavailable import is_unreachable, refused
+
     try:
         from ...storage import get_block_store
 
         store = get_block_store(ws)
+    except StoreRefused as exc:
+        return json.dumps(refusal_body(exc))
     except Exception as exc:
-        return _store_failure(backend, "could not be initialised", exc)
+        unreachable = is_unreachable(exc)
+        return json.dumps(refusal_body(refused(ws))) if unreachable else _store_failure(backend, "could not be initialised", exc)
 
     ping = getattr(store, "ping", None)
     if callable(ping):
@@ -230,6 +236,8 @@ def _check_store_backend(ws: str, backend: str) -> str | None:
             status = ping()
         except Exception as exc:  # defensive: ping is documented never to raise
             return _store_failure(backend, "is unreachable", exc)
+        if isinstance(status, dict) and status.get("unreachable"):  # a store that cannot be read now: the refusal of every door
+            return json.dumps(refusal_body(refused(ws)))
         if isinstance(status, dict) and not status.get("ok", False):
             return _store_failure(backend, "is not ready", status.get("error") or "store reported not ok")
         return None
@@ -244,7 +252,12 @@ def _check_store_backend(ws: str, backend: str) -> str | None:
 
 def _store_failure(backend: str, problem: str, detail: object) -> str:
     """Log *detail* server-side and return the caller-safe error JSON."""
-    _log.warning("workspace_store_check_failed", backend=backend, problem=problem, detail=str(detail))
+    _log.warning(
+        "workspace_store_check_failed",
+        backend=backend,
+        problem=problem,
+        detail=detail if isinstance(detail, str) else type(detail).__name__,
+    )  # never an error's text
     return json.dumps(
         {
             "error": (

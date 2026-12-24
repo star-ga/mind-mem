@@ -229,17 +229,8 @@ _import_lock = threading.Lock()
 def _require_psycopg() -> tuple[Any, Any]:
     """Return (psycopg, psycopg_pool), importing once and caching."""
     global _psycopg, _psycopg_pool
-    # BOTH globals gate the cache, and NEITHER is assigned until BOTH
-    # imports succeed. Assigning _psycopg as soon as it imported meant a
-    # missing psycopg_pool left the module half-initialised: the first call
-    # raised the right ImportError, and every call after it short-circuited
-    # on the already-set _psycopg and returned (psycopg, None) WITHOUT
-    # raising. The caller then ran ConnectionPool(...) on None and got
-    # "TypeError: 'NoneType' object is not callable" -- which mind-mem-recall
-    # swallowed as "backend error, falling back to scan", so recall silently
-    # degraded to a linear scan and answered with unrelated blocks instead of
-    # naming the missing dependency. A guard that fires once and never again
-    # is worse than no guard.
+    # BOTH globals gate the cache, and NEITHER is assigned until BOTH imports succeed: a missing psycopg_pool once left
+    # (psycopg, None) cached, so every later call returned without raising and recall fell back to a scan in silence.
     if _psycopg is not None and _psycopg_pool is not None:
         return _psycopg, _psycopg_pool
     with _import_lock:
@@ -919,7 +910,10 @@ class PostgresBlockStore(PostgresCreateMixin):
                         return status
             status["ok"] = True
         except Exception as exc:
-            status["error"] = str(exc).strip() or exc.__class__.__name__
+            from .store_unavailable import is_unreachable
+
+            status["error"] = exc.__class__.__name__  # the type only: the text of a failed connection names the host
+            status["unreachable"] = is_unreachable(exc)
         return status
 
     def _ensure_schema(self) -> None:
@@ -955,11 +949,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                             self._vector_schema = vector_schema
                             try:
                                 conn.execute(_ddl_pgvector(self._schema, self._embedding_dim, vector_schema=vector_schema))
-                            except Exception as vec_exc:
-                                # Vector ext present but DDL failed (e.g. dim
-                                # mismatch with an existing column). Don't
-                                # fail the whole migration; degrade to
-                                # BM25-only and surface in the log.
+                            except Exception as vec_exc:  # e.g. a dim mismatch: BM25-only, in the log, never a failed migration
                                 self._has_vector = False
                                 _log.warning(
                                     "postgres_pgvector_ddl_failed",
@@ -975,7 +965,12 @@ class PostgresBlockStore(PostgresCreateMixin):
                     extra={"schema": self._schema, "has_vector": self._has_vector},
                 )
             except Exception as exc:
-                raise BlockStoreError(f"Schema migration failed: {exc}") from exc
+                from .store_unavailable import is_unreachable, refused
+
+                _log.warning("postgres_schema_step_failed", extra={"error_type": type(exc).__name__})  # never the text: it names the host
+                if is_unreachable(exc):  # a database that cannot be reached now: no row can be checked, so nothing is served
+                    raise refused(self._workspace or "") from None
+                raise BlockStoreError(f"Schema migration failed: {type(exc).__name__}") from None
 
     def _backfill_active_from_status(self, conn: Any) -> None:
         """One-time: derive ``blocks.active`` for rows written before it meant anything.
