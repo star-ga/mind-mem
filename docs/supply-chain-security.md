@@ -110,8 +110,11 @@ PR, and weekly schedule.
 Gitleaks scans the full commit history on every push and PR.
 
 - Config: `.github/workflows/security.yml` → `secrets-scan` job
-- Allowlist for test fixtures: `.gitleaks.toml` (dummy tokens, UUIDs,
-  in-memory SQLite URIs)
+- `scripts/secret_scan.sh` runs the default rules of gitleaks. Before each
+  scan it plants a token that it made at run time, in a source file, a test and
+  a document, and stops when the scan does not find all three.
+- `.gitleaks.toml` leaves out one table of published checksums.
+  `.gitleaksignore` names single places of the history that hold a made-up value
 - Local enforcement: `detect-secrets` pre-commit hook with baseline at
   `.secrets.baseline`
 
