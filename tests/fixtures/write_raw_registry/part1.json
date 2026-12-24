@@ -64,50 +64,20 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/backup_keys.py::RestorePlan._move_files::replace_file": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "restore with --force: a present file is moved whole into the aside folder before the archive's keys go in place"
- },
- "src/mind_mem/backup_keys.py::RestorePlan._move_files::shutil.copy2": {
+ "src/mind_mem/backup_restore.py::_whole_file::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "restore with --force: a copy of the access list goes into the aside folder"
+  "reason": "the backup archive the operator asked for: a temporary file beside it, which takes its place at the end or is removed"
  },
- "src/mind_mem/backup_keys.py::RestorePlan.put_keys::os.remove": {
+ "src/mind_mem/backup_restore.py::_whole_file::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "restore with --force: an old previous salt in the key folder, copied into the aside folder first"
- },
- "src/mind_mem/backup_keys.py::_Opener._manager::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "a copy of a key folder in an owner-only temporary folder, to try a key with no write beside the original"
- },
- "src/mind_mem/backup_keys.py::_scratch::shutil.rmtree": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the owner-only temporary folder of the copies of the key folders, made by the same call"
- },
- "src/mind_mem/backup_restore.py::backup_workspace::os.unlink": {
-  "class": "NON_CORPUS",
-  "count": 2,
-  "reason": "backup archive or JSONL export file the operator names (the corpus is only read)"
+  "reason": "the backup archive the operator asked for: a temporary file beside it, which takes its place at the end or is removed"
  },
  "src/mind_mem/backup_restore.py::backup_workspace::tarfile.open": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the backup archive the operator asked for, outside the corpus"
- },
- "src/mind_mem/backup_restore.py::restore_workspace::open": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "archive restore by the operator (--force to overwrite)"
- },
- "src/mind_mem/backup_restore.py::restore_workspace::shutil.copyfileobj": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "archive restore with --force (backup_restore.restore_workspace): an explicit operator rewind of whole files"
  },
  "src/mind_mem/baseline_snapshot.py::freeze_baseline::open": {
   "class": "NON_CORPUS",
@@ -364,19 +334,59 @@
   "count": 1,
   "reason": "operator encrypt, decrypt or key rotation of whole files"
  },
+ "src/mind_mem/restore_files.py::restoring::os.rmdir": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "an empty folder that the same call made for the lock of the keys, when the restore refused"
+ },
+ "src/mind_mem/restore_files.py::write_file::open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "archive restore by the operator: a member is written beside its place and takes it under the lock of the file"
+ },
+ "src/mind_mem/restore_files.py::write_file::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the temporary file of the same call, when the write did not end"
+ },
+ "src/mind_mem/restore_files.py::write_file::replace_file": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "archive restore by the operator: a member is written beside its place and takes it under the lock of the file"
+ },
+ "src/mind_mem/restore_files.py::write_file::shutil.copyfileobj": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "archive restore by the operator: a member is written beside its place and takes it under the lock of the file"
+ },
+ "src/mind_mem/restore_plan.py::RestorePlan._install::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore: an old previous salt in the key folder, copied into the aside folder first"
+ },
+ "src/mind_mem/restore_plan.py::RestorePlan._move_files::shutil.copy2": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: a copy of the access list goes into the aside folder"
+ },
+ "src/mind_mem/restore_plan.py::RestorePlan.move_aside::replace_file": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "restore with --force: a present file is moved whole into the aside folder before it would be closed or written over"
+ },
  "src/mind_mem/sealed_text.py::append_text::open": {
   "class": "STAGE_APPEND",
   "count": 1,
-  "reason": "appends to a plain proposals file (the resolver's advisory batch), a plain yearly log archive (compaction) or a plain day file of session summaries; a sealed file is written back whole by rewrite_text"
- },
- "src/mind_mem/sealed_text.py::write_text::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "writes a file that its caller names (a JSONL export, a compiled-truth page, an intelligence or dream-cycle report), in text mode, when no sealed source fed it; with a sealed source it goes to rewrite_text"
+  "reason": "appends to a plain proposals file (the resolver's advisory batch) or a plain yearly log archive (compaction); a sealed file is written back whole by rewrite_text"
  },
  "src/mind_mem/sealed_text.py::write_fd::os.fdopen": {
   "class": "CORPUS_PRIMITIVE",
   "count": 2,
   "reason": "the temp file of the store's atomic write (block_store._atomic_write): in text mode for a plain file, sealed for a sealed one"
+ },
+ "src/mind_mem/sealed_text.py::write_text::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes a file that its caller names (a JSONL export, a compiled-truth page, an intelligence or dream-cycle report), in text mode, when no sealed source fed it; with a sealed source it goes to rewrite_text"
  }
 }

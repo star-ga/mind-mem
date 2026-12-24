@@ -26,6 +26,7 @@ import json
 import os
 import shutil
 
+import _header_reads
 import pytest
 from _f6_entries import mcp_tools
 from _f6_lists import NO_ENTRY_PATH
@@ -169,8 +170,7 @@ def test_with_the_load_failure_the_own_read_row_is_reached_and_without_it_not(te
 
 
 @pytest.mark.parametrize("guard", ["fused", "own-read"])
-@pytest.mark.parametrize("state", ["sealed", "unsealed"])
-@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize(("case", "state"), _header_reads.refusal_cases(CASES))
 def test_with_each_guard_on_recall_refuses_each_case_and_touches_nothing(templates, tmp_path, monkeypatch, case, state, guard) -> None:
     template = templates(case.split(":")[0])
     ws = copy(template, state, tmp_path, monkeypatch, case)

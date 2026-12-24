@@ -300,7 +300,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `compiled_truth_contradictions` | user | `kernels` | `entity_id` | Detect contradictions in a compiled truth page. |
 | `compiled_truth_load` | user | `kernels` | `entity_id` | Load a compiled truth page for an entity. |
 | `core` | user | `public` | `action`, `[namespace]`, `[version]`, `[filename]`, `[verify]` | Unified .mmcore bundle lifecycle. |
-| `decrypt_file` | admin | `encryption` | `file_path` | Return plaintext bytes (base64-encoded) for an encrypted file. |
+| `decrypt_file` | admin | `encryption` | `file_path` | Return plaintext bytes (base64-encoded) for a sealed file of the workspace, wherever it stands. A file that is not sealed is refused by name, unless it is a Markdown file of the corpus. |
 | `delete_memory_item` | admin | `memory_ops` | `block_id`, `[rationale]` | Delete a block by ID from the workspace's blocks of record (admin-scope). |
 | `dream_cycle` | user | `consolidation` | `[auto_repair]`, `[lookback_days]`, `[stale_days]` | Run the dream cycle — autonomous memory enrichment. |
 | `encrypt_file` | admin | `encryption` | `file_path` | Encrypt one Markdown file of the corpus (`decisions/`, `tasks/`, `entities/`, `intelligence/`) at rest. Any other file is refused by name. |

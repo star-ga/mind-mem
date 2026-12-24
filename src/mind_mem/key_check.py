@@ -103,17 +103,17 @@ def problem(em: Any) -> str | None:
 
 
 @contextlib.contextmanager
-def rotation_lock(keys_dir: str, refusal: str | None = None) -> Iterator[None]:
+def rotation_lock(keys_dir: str, refusal: str | None = None, *, wait: float = 10.0) -> Iterator[None]:
     """Hold the rotation lock of the keys in *keys_dir*; a holder in this context takes it again at no cost.
 
-    A wait that runs out raises :class:`LockTimeout`, or :class:`WorkspaceKeyError` with *refusal* when one is given.
+    A wait of more than *wait* seconds raises :class:`LockTimeout`, or :class:`WorkspaceKeyError` with *refusal* when one is given.
     """
     path = os.path.realpath(os.path.join(keys_dir, ROTATION_LOCK))
     if path in _HELD.get():
         yield
         return
     _lock_order(keys_dir)
-    lock = FileLock(path)
+    lock = FileLock(path, timeout=wait)
     try:
         lock.acquire()
     except LockTimeout as exc:

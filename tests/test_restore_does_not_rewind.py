@@ -56,7 +56,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from mind_mem import backup_restore
+from mind_mem import archive_members
 from mind_mem import block_store as block_store_mod
 from mind_mem.apply_engine import (
     RESTORE_VERB,
@@ -834,8 +834,8 @@ class TestMutationTwin:
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(stale, arcname=EVIDENCE_REL)
 
-        monkeypatch.setattr(backup_restore, "is_ledger_path", lambda rel: False)
-        monkeypatch.setattr(backup_restore, "is_ledger_target", lambda *args, **kwargs: False)
+        monkeypatch.setattr(archive_members, "is_ledger_path", lambda rel: False)
+        monkeypatch.setattr(archive_members, "is_ledger_target", lambda *args, **kwargs: False)
         with pytest.raises(EvidenceChainCompromisedError):
             restore_workspace(workspace, str(archive), force=True)
 

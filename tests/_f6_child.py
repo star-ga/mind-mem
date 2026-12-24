@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import inspect
 
+import _header_reads
 from _f6_order import handed, src_name
 
 CHILD = (
@@ -17,7 +18,7 @@ watch = set(json.load(open(os.environ.pop("F6_WATCH"), encoding="utf-8")))
 index = os.environ.pop("F6_INDEX")
 out = os.environ.pop("F6_OUT")
 rec = {"opens": [], "built": [], "readers": [], "kdf": 0, "events": []}
-PASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py", "sealed_text.py")
+HEADER_RULEPASS = ("block_parser.py", "encryption.py", "block_create.py", "file_share.py", "sealed_index.py", "sealed_text.py")
 def frame(past=()):
     f = sys._getframe(2)
     while f is not None:
@@ -29,7 +30,9 @@ def frame(past=()):
 def hook(event, args):
     if event == "open" and isinstance(args[0], (str, bytes)):
         p = os.path.realpath(os.fsdecode(args[0]))
-        if p in watch:
+        if in_header_read(sys._getframe(1)):
+            rec["headers"].append([p, args[2] if len(args) > 2 else None])
+        elif p in watch:
             rec["opens"].append([p, frame(PASS)])
             rec["events"].append(["open", p, frame(PASS)])
         elif p == index:
@@ -75,3 +78,4 @@ else:
     sys.exit(getattr(importlib.import_module(module), func)())
 """
 )
+CHILD = CHILD.replace("HEADER_RULE", _header_reads.CHILD.lstrip("\n"))

@@ -26,6 +26,7 @@ import os
 import posixpath
 from collections import Counter
 
+import _header_reads
 import pytest
 from _f6_entries import (
     GRPC_CALLS,
@@ -121,7 +122,7 @@ def _cases(entry: str) -> list[str]:
     return list(SELECTION)
 
 
-PARAMS = [(e, c, s) for e in ENTRIES for c in _cases(e) for s in ("sealed", "unsealed")]
+PARAMS = [(e, c, s) for e in ENTRIES for c, s in _header_reads.refusal_cases(_cases(e))]
 
 
 @pytest.fixture(scope="module")

@@ -284,7 +284,7 @@ SHARED = {
     "agent_bridge.py::VaultBridge.write",
     "apply_engine.py::_live_config_kept",
     "apply_engine.py::_save_intel_state",
-    "backup_keys.py::RestorePlan._move_files",  # the file that moves away can have a reader; its target is new
+    "backup_restore.py::_whole_file",  # a program that copies the older archive away can have it open
     "block_store.py::_atomic_write",
     "category_distiller.py::CategoryDistiller._write_category_file",
     "category_distiller.py::CategoryDistiller.distill",
@@ -307,6 +307,8 @@ SHARED = {
     "proposal_sink.py::write_proposal_status",
     "recall_vector.py::VectorBackend._index_sqlite_vec",
     "sealed_vec_rows.py::_purge_meta",
+    "restore_files.py::write_file",
+    "restore_plan.py::RestorePlan.move_aside",  # the file that moves away can have a reader; its target is new
     "self_update.py::_write_state",
     "served_ledger.py::_write_head",
     "spec_binding.py::SpecBindingManager._persist",

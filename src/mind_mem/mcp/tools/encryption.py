@@ -22,7 +22,7 @@ import json
 import os
 
 from ...audit_context import current_agent
-from ...sealed_set import check_in_set
+from ...sealed_set import check_in_set, check_to_open
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
 from ..infra.replies import caller_text
@@ -220,7 +220,8 @@ def encrypt_file(file_path: str) -> str:
 def decrypt_file(file_path: str) -> str:
     """Return plaintext bytes (base64-encoded) for an encrypted file.
 
-    Takes the files that ``encrypt_file`` takes; any other file is refused by name.
+    Opens each file of the workspace that is sealed, wherever it stands. A file that is not sealed comes back as it is when
+    it is one that ``encrypt_file`` takes, and is refused by name when it is not.
     Does not modify the on-disk ciphertext. Admin-scope tool.
 
     Args:
@@ -242,7 +243,7 @@ def decrypt_file(file_path: str) -> str:
     ws = _workspace()
     try:
         safe_path = _safe_vault_path(ws, file_path)
-        check_in_set(ws, safe_path, "decrypt_file")
+        check_to_open(ws, safe_path, "decrypt_file")
     except (FileNotFoundError, ValueError) as exc:  # the text names the caller's own spelling of the path only
         return json.dumps({"error": f"path rejected: {exc}"})
     try:

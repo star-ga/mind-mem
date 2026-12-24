@@ -1,0 +1,131 @@
+# Copyright 2026 STARGA, Inc.
+"""Is anything in a workspace sealed? Asked only when the salt file is absent.
+
+The salt is half the key material and nothing else holds it. When the salt
+file is gone but the workspace still holds content sealed under it, a fresh
+salt gives another key: every sealed block becomes unreadable and each read
+reports tampering. So before a salt is made, :func:`find_sealed` looks for
+any kind of sealed content the store writes, and the start refuses on the
+first one found (:class:`SaltMissing`), changing nothing.
+
+The kinds it looks for:
+
+- a key record in the key folder: ``salt.previous`` (a rotation in flight or
+  cut short) and the wrapped data key of the KMS form;
+- a mark that an undo window left a sealed file in plaintext
+  (``.mind-mem-wal/unsealed``);
+- any file in the workspace whose first bytes are a ciphertext header, in
+  either record format: corpus files, their snapshots and WAL copies, KMS
+  records and ``encrypt_file`` output anywhere inside the workspace.
+
+The walk does not follow links (a link names content elsewhere), opens only
+regular files at least as long as the smallest sealed record, read-only and
+through :func:`_read_header` alone, reads the 6 bytes of each header and no
+more, and stops at the first find. A file or folder it cannot read is not
+proof of anything, so the start refuses there too and names it. It is bounded
+by :data:`WALK_LIMIT` entries: a larger workspace is not proved clean, so the
+start refuses and says why. When the salt file is present, none of this runs.
+"""
+
+from __future__ import annotations
+
+import os
+
+from .aside import ASIDE_DIR
+
+#: The most directory entries the walk looks at before it gives up proving the workspace clean.
+WALK_LIMIT = 1_000_000
+
+#: The key records that exist only when something was sealed.
+_KEY_RECORDS = ("salt.previous", "tenant-default.dek")
+
+__all__ = ["WALK_LIMIT", "SaltMissing", "find_sealed", "refuse_if_sealed"]
+
+
+class SaltMissing(ValueError):
+    """The salt file is absent and the workspace holds content sealed under it."""
+
+    cause = "salt_missing"
+
+
+def _smallest_record() -> int:
+    from .encryption import _KMS_RECORD_OVERHEAD, _MAC_SIZE, _MAGIC, _NONCE_SIZE
+
+    return min(_KMS_RECORD_OVERHEAD, len(_MAGIC) + _NONCE_SIZE + _MAC_SIZE)
+
+
+#: The one read of the walk; a test counts the bytes here, at the read.
+_read = os.read
+
+
+def _read_header(path: str, size: int) -> bytes:
+    """The first *size* bytes of *path*, opened read-only without following a link."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        return _read(fd, size)
+    finally:
+        os.close(fd)
+
+
+def _unreadable(keys_dir: str, what: str, exc: OSError) -> SaltMissing:
+    return SaltMissing(
+        f"the salt file in {keys_dir!r} is missing and {what} cannot be read ({type(exc).__name__}), so the workspace "
+        "cannot be proved free of sealed content: restore the salt file from a backup"
+    )
+
+
+def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> str | None:
+    """The first sealed file or key record found in *workspace*, or ``None``.
+
+    Raises:
+        SaltMissing: when the walk passes *limit* entries without a find, or meets a file or folder it cannot read.
+    """
+    from .encryption import _MAGIC, has_magic
+
+    for name in _KEY_RECORDS:
+        path = os.path.join(keys_dir, name)
+        if os.path.lexists(path):
+            return path
+    marks = os.path.join(workspace, ".mind-mem-wal", "unsealed")
+    if os.path.isdir(marks) and any(True for _ in os.scandir(marks)):
+        return marks
+    smallest, seen, pending = _smallest_record(), 0, [workspace]
+    while pending:
+        folder = pending.pop()
+        try:
+            entries = list(os.scandir(folder))
+        except OSError as exc:
+            raise _unreadable(keys_dir, repr(folder), exc) from exc
+        for entry in entries:
+            if folder == workspace and (entry.name == ASIDE_DIR or entry.path == keys_dir):
+                continue  # a forced restore put these files there with their own keys; the key records are looked at above
+            seen += 1
+            if seen > limit:
+                raise SaltMissing(
+                    f"the salt file in {keys_dir!r} is missing and the workspace has more than {limit} entries, "
+                    "too many to prove that nothing in it is sealed: restore the salt file from a backup or, if nothing "
+                    "was ever encrypted here, move the other files out of the workspace"
+                )
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+                    continue
+                if not entry.is_file(follow_symlinks=False) or entry.stat(follow_symlinks=False).st_size < smallest:
+                    continue
+                if has_magic(_read_header(entry.path, len(_MAGIC))):
+                    return entry.path
+            except FileNotFoundError:
+                continue  # gone between the listing and the read: nothing there to be sealed
+            except OSError as exc:
+                raise _unreadable(keys_dir, repr(entry.path), exc) from exc
+    return None
+
+
+def refuse_if_sealed(workspace: str, keys_dir: str, salt_path: str) -> None:
+    """Refuse to make a salt (raise :class:`SaltMissing`) when sealed content is found; change nothing."""
+    found = find_sealed(workspace, keys_dir)
+    if found is not None:
+        raise SaltMissing(
+            f"the salt file {salt_path!r} is missing and the workspace holds sealed content ({found!r}): "
+            "a new salt would make every sealed file unreadable. Restore it from a backup: mind-mem-backup restore puts it back."
+        )

@@ -217,10 +217,10 @@ All notable changes to MIND-Mem are documented in this file.
   workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
   passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,
   locks, ledgers and any other file are now refused by name and nothing is written.
-  `decrypt_file` takes the same files. A file outside of them that 5.0.4 sealed, such as a daily
-  log in `memory/`, is opened by the library call
-  `EncryptionManager(workspace, passphrase).decrypt_file_in_place(path)`. `encrypt_workspace` no longer seals through a link a file
-  that is outside of the corpus, and counts such a link as failed
+  `decrypt_file` opens each sealed file of the workspace, wherever it stands, so also one that
+  5.0.4 sealed outside of those folders. A file that is not sealed comes back as it is when it is a
+  Markdown file of the corpus, and is refused by name when it is not. `encrypt_workspace` no longer
+  seals through a link a file that is outside of the corpus, and counts such a link as failed
   (`tests/test_sealed_set.py`).
 - A backup of a sealed workspace can be restored. `mind-mem-backup backup` left the key folder
   out and did not say so, so in a new folder no sealed file opened. The archive now holds the
@@ -230,12 +230,34 @@ All notable changes to MIND-Mem are documented in this file.
   passphrase rotation wrote files that no passphrase opened over files that did. When the archive
   has other keys, `--force` first moves the present files and their keys to
   `.mind-mem-aside/restore-<time>/` and names that folder. A restore of a sealed archive now needs
-  `MIND_MEM_ENCRYPTION_PASSPHRASE`. The result has two new fields, `moved_aside` and
-  `left_in_archive` ([details](docs/configuration.md#backup-of-a-sealed-workspace),
+  `MIND_MEM_ENCRYPTION_PASSPHRASE`. The result has new fields: `moved_aside`, `left_in_archive`,
+  `left_out` and `closed_here` ([details](docs/configuration.md#backup-of-a-sealed-workspace),
   `tests/test_backup_keys.py`). `mm doctor` names each folder below `.mind-mem-aside/` with its
   date, its file count and its size, and the reply of a delete or a clear names in
   `copy_may_be_in` the folders in which a copy of the block can be. Nothing deletes them
   (`tests/test_aside_is_named.py`).
+- `mind-mem-backup restore` puts a lost or damaged key folder back when the keys of the archive
+  open the sealed files that are there, and moves no file. It started a store first, and that start
+  made a new salt (`tests/test_restore_lost_keys.py`).
+- A restore reads the names of an archive one time and in one spelling. An archive that was packed
+  again by hand (`./decisions/...`) is restored like the one that the backup made. Two members that
+  are one file are refused by name, and nothing is written. A key folder of the archive that opened
+  no file, undo journals, index files and `.mind-mem-aside/` are never written; the result names
+  them in `left_out` (`tests/test_restore_member_names.py`).
+- In key service mode (`v4.tenant_kms`) a backup and a restore go by the `mind-mem.json` of the
+  workspace that is named and by the records of the archive, not by `MIND_MEM_WORKSPACE`. A file
+  that does not open is reported with its cause: no master key, another one, or no `cryptography`.
+  The encrypted store takes the mode from the config of its own workspace too
+  (`tests/test_restore_key_service.py`).
+- No passphrase rotation, apply or write to a sealed file runs beside a forced restore. A writer
+  waits, or it refuses with the new cause `keys_changed` and writes nothing; a writer that opened
+  the workspace before its keys changed refuses in the same way. A write that was answered "ok"
+  beside a restore could be in no file that opened (`tests/test_restore_beside_writers.py`).
+- A restore writes each file beside its place first, so a stop or a full disk leaves no half file,
+  and it never writes over a live `mind-mem.json`. A backup is written under a temporary name, so a
+  failed one leaves the older archive of that name. A restore that stops names the folder of the
+  files that it moved. The backup names the sealed files that it does not hold
+  (`tests/test_restore_whole_files.py`).
 - `mm apply-undo`, a rollback and the replay of either keep a sealed `APPLY_RECEIPT.md` sealed.
   They wrote plain lines after its sealed bytes and said "done", and no passphrase opened the
   receipt any more. The receipt is now opened with its key and written back whole, and the
@@ -266,6 +288,23 @@ All notable changes to MIND-Mem are documented in this file.
   damaged, not the passphrase; a read error names no full path; and a sealed
   file with Windows line ends reads as its plain twin does
   (`tests/test_sealed_proposal_append.py`, `tests/test_sealed_text_moves.py`).
+- A missing salt file over a sealed workspace now refuses the start. Before, the
+  encrypted store made a new salt when the file was absent: that gave another
+  key, every sealed block became unreadable, and each read reported tampering.
+  Now, before a salt is made, the start looks for sealed content (a rotation
+  salt or the wrapped data key of the KMS form in the key folder, an undo
+  window's mark, or any file in the workspace that starts with a ciphertext
+  header, in either record format). It reads 6 bytes of each file's header and
+  stops at the first sealed one. When it finds one, or meets a file or folder it
+  cannot read, it refuses with the cause `salt_missing`, names the salt file and
+  what it found, says to restore it from a backup, and changes nothing. A key
+  folder that is gone entirely gets the same refusal before anything is made.
+  The walk stops after 1,000,000 entries; past that bound the refusal also says
+  that, if nothing was ever encrypted there, the other files can be moved out of
+  the workspace, for a first start in a very large folder. With nothing sealed, a salt is made as before; when the salt file is present
+  nothing is walked. The mode of a key folder that exists is no longer changed
+  (a new one is made 0700), and a folder that cannot be written gives its own
+  error. Every door answers the new cause as it answers the others.
 
 ## [5.0.4] - 2026-12-23
 

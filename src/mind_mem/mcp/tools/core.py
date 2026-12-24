@@ -110,7 +110,7 @@ def build_core(namespace: str, version: str, filename: str = "") -> str:
     except ValueError as exc:
         return json.dumps({"error": str(exc)})
 
-    reply = {"path": out_path, "manifest": manifest.as_dict(), "_schema_version": "1.0"}
+    reply: dict[str, Any] = {"path": out_path, "manifest": manifest.as_dict(), "_schema_version": "1.0"}
     if left_out:  # a bundle is a plain file: the text of a sealed file does not go into it, and the reply says so
         reply["sealed_edges_left_out"] = left_out
     return json.dumps(reply, indent=2)
