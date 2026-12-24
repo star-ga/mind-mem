@@ -331,6 +331,8 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
     blocked, refused_ledgers, ledger_archive = len(members.blocked), len(members.refused_ledgers), members.ledger_archive
 
     plan.put_keys_first(force)  # the keys of this workspace were lost and the archive has them: they are there before a store starts
+    if not force:
+        start_reader(ws)  # a failed encrypted start refuses before any write; with *force* the read of the live blocks starts it
     reinstated = block_ids_in_archive(tar, [member for member in members.write if not plan.skips(member.name)], plan.opened)
 
     # A ``force`` restore overwrites the live corpus with the archive's
@@ -428,6 +430,15 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
 # ---------------------------------------------------------------------------
 
 
+def _is_archive(path: str) -> bool:
+    """True when *path* opens as a backup archive."""
+    try:
+        with tarfile.open(path, "r:gz"):
+            return True
+    except (OSError, EOFError, tarfile.TarError):
+        return False
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="mind-mem Backup & Restore")
     sub = parser.add_subparsers(dest="command")
@@ -459,8 +470,9 @@ def main() -> None:
 
     args = parser.parse_args()
     # A failed start: ERROR, the cause and the workspace on stderr, exit 1. A restore reads the archive and the workspace before
-    # any store starts, since it is what puts a lost key folder back: it starts the store itself.
-    with cli_door(None if args.command == "restore" else args.workspace):
+    # any store starts, since it is what puts a lost key folder back: it starts the store itself. One with no archive to read
+    # has nothing to put back, and starts the store here.
+    with cli_door(None if args.command == "restore" and _is_archive(args.input) else args.workspace):
         if args.command == "backup":
             ws = os.path.abspath(args.workspace)
             output = args.output or f"mind-mem-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.tar.gz"
@@ -486,6 +498,9 @@ def main() -> None:
             ws = os.path.abspath(args.workspace)
             try:
                 result = restore_workspace(ws, args.input, args.force)
+            except (tarfile.TarError, EOFError, FileNotFoundError, IsADirectoryError) as exc:
+                print(f"Restore refused, nothing was written: {args.input} is no archive to read ({type(exc).__name__})", file=sys.stderr)
+                raise SystemExit(1) from exc
             except (ArchiveRefused, KeysBusy) as exc:
                 print(f"Restore refused, nothing was written: {exc}", file=sys.stderr)
                 raise SystemExit(1) from exc
