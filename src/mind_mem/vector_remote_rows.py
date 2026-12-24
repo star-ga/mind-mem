@@ -17,8 +17,10 @@ from .vector_row_source import bind_rows
 
 _log = get_logger("vector_remote_rows")
 
-#: A remote search fetches at most this many times its limit before it says that fewer rows bound.
-REMOTE_FETCH_FACTOR = 5
+#: The most rows that one remote search fetches; past it, an answer with fewer rows than its limit says so.
+REMOTE_FETCH_LIMIT = 2048
+#: How much each fetch widens the one before it, when too few of its rows bound.
+REMOTE_FETCH_STEP = 4
 
 
 def remote_bound(
@@ -28,17 +30,18 @@ def remote_bound(
 
     The request carries no status filter: a row's own status is a copy, and the
     current block decides *active_only* once the row is bound. So that dead rows
-    do not take the slots, the fetch widens (``fetch(k)`` returns the first *k*
-    rows) until *limit* rows bind, the store has no more, or *k* reaches
-    :data:`REMOTE_FETCH_FACTOR` times *limit*. A reply that ends there with fewer
-    rows says so, as a reply whose rows were all withheld does (``rows_withheld``).
+    do not take the slots, the fetch widens in steps (``fetch(k)`` returns the
+    first *k* rows) until *limit* rows bind, the store has no more, or *k*
+    reaches :data:`REMOTE_FETCH_LIMIT`. A reply that ends there with fewer rows
+    says so: its ``degraded`` marker holds the sentence and ``rows_withheld``
+    the count of the rows that did not bind.
     """
     if limit <= 0:
         return []
     kept: list[dict[str, Any]] = []
     seen: set[tuple[Any, Any]] = set()
     sources: dict[Any, Any] = {}
-    k, cap = limit, limit * REMOTE_FETCH_FACTOR
+    k, cap = limit, max(limit, REMOTE_FETCH_LIMIT)
     while True:
         found = fetch(k)
         fresh = [row for row in found if (row.get("_id"), row.get("_source_file")) not in seen]
@@ -48,12 +51,15 @@ def remote_bound(
             return kept[:limit]
         if k >= cap:
             break
-        k = min(k * 2, cap)
+        k = min(k * REMOTE_FETCH_STEP, cap)
     from .hybrid_recall import RecallResults
 
     _log.warning("vector_remote_fetch_bound", leg=leg, limit=limit, fetched=k, bound=len(kept))
     marked = RecallResults(kept)
-    setattr(marked, "rows_withheld", len(seen) - len(kept))  # noqa: B010 - a runtime field of this carrier only
+    left = len(seen) - len(kept)
+    setattr(marked, "rows_withheld", left)  # noqa: B010 - a runtime field of this carrier only
+    said = f"The vector store was read up to its first {k} rows; {left} of them belong to blocks that changed or are not active"
+    marked.degraded = {"leg": "vector", "reason": "remote_fetch_limit", "message": f"{said}, so fewer rows than asked came back"}
     return marked
 
 
@@ -73,4 +79,4 @@ def _pinecone_row(hit: dict[str, Any]) -> dict[str, Any]:
     return _remote_row(hit.get("_id", "?"), hit.get("fields", {}), hit.get("_score", 0.0), "block_type")
 
 
-__all__ = ["REMOTE_FETCH_FACTOR", "remote_bound"]
+__all__ = ["REMOTE_FETCH_LIMIT", "REMOTE_FETCH_STEP", "remote_bound"]

@@ -3,7 +3,8 @@
 The status in a Qdrant or Pinecone row is a copy made at the build. With
 ``active_only`` the current block decides, so an active block whose row says
 ``superseded`` is served. A row that does not bind leaves its slot: the fetch
-widens up to five times the limit, and a reply that still has fewer rows says so.
+widens in steps up to one named limit, and a reply that still has fewer rows says so
+(its marker and ``rows_withheld``), at ``recall()`` too.
 """
 
 from __future__ import annotations
@@ -57,14 +58,33 @@ def test_dead_rows_before_a_live_one_do_not_take_its_slot(tmp_path: Path, monkey
     workspace, row = _workspace(tmp_path, provider=provider)
     found = _search(workspace, monkeypatch, provider, [*_dead(row, 7), row], 2)
     assert [r["_id"] for r in found] == ["D-REMOTE-1"]
-    assert [sent["limit"] for sent in SENT] == [2, 4, 8, 10]  # widened until the store had no more rows
+    assert [sent["limit"] for sent in SENT] == [2, 8, 32]  # widened in steps of four until the store had no more rows
     assert not getattr(found, "rows_withheld", 0)  # the store ran out: nothing is left unread
+    assert getattr(found, "degraded", None) is None
 
 
 @pytest.mark.parametrize("provider", PROVIDERS)
-def test_a_reply_short_at_five_times_the_limit_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
+def test_a_reply_short_at_the_named_limit_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
+    from mind_mem import vector_remote_rows
+
+    monkeypatch.setattr(vector_remote_rows, "REMOTE_FETCH_LIMIT", 40)
     workspace, row = _workspace(tmp_path, provider=provider)
-    found = _search(workspace, monkeypatch, provider, [*_dead(row, 30), row], 2)
+    found = _search(workspace, monkeypatch, provider, [*_dead(row, 60), row], 2)
     assert list(found) == []
-    assert [sent["limit"] for sent in SENT] == [2, 4, 8, 10]  # never past five times the limit
-    assert getattr(found, "rows_withheld", 0) == 10
+    assert [sent["limit"] for sent in SENT] == [2, 8, 32, 40]  # never past the named limit
+    assert getattr(found, "rows_withheld", 0) == 40
+    marker = getattr(found, "degraded", None) or {}
+    assert marker.get("reason") == "remote_fetch_limit" and "first 40 rows" in str(marker.get("message"))
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_recall_carries_the_count_and_the_sentence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
+    from mind_mem import vector_remote_rows
+    from mind_mem._recall_core import recall
+
+    monkeypatch.setattr(vector_remote_rows, "REMOTE_FETCH_LIMIT", 40)
+    workspace, row = _workspace(tmp_path, provider=provider)
+    _search(workspace, monkeypatch, provider, [*_dead(row, 60), row], 2)
+    found = recall(str(workspace), "canonical source", limit=2, active_only=True)
+    assert list(found) == [] and getattr(found, "rows_withheld", 0) == 40
+    assert (getattr(found, "degraded", None) or {}).get("reason") == "remote_fetch_limit"

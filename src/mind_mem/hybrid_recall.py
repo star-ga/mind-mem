@@ -34,7 +34,7 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import date
 from typing import Any, Mapping
 
-from . import vector_inertness
+from . import left_out, vector_inertness
 from ._recall_constants import MAX_RERANK_CANDIDATES
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_create import BlockStoreError
@@ -49,11 +49,12 @@ from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import starts_once
+from .storage.corpus_files import pass_refusal, starts_once
 
 _log = get_logger("hybrid_recall")
 
 # ---------------------------------------------------------------------------
+
 # Schema validation
 # ---------------------------------------------------------------------------
 
@@ -145,6 +146,8 @@ def resolve_rerank_depth(config: dict[str, Any] | None, limit: int) -> int:
 
 
 # ---------------------------------------------------------------------------
+
+
 # RRF Fusion
 # ---------------------------------------------------------------------------
 
@@ -204,8 +207,7 @@ def rrf_fuse(
     if not ranked_lists:
         return []
 
-    # Audit R-3: count non-empty source lists; if only one survived,
-    # emit a metric so dashboards can flag degenerate fusion.
+    # Audit R-3: count non-empty source lists; if only one survived, emit a metric so dashboards can flag degenerate fusion.
     non_empty = sum(1 for r in ranked_lists if r)
     if non_empty <= 1 and len(ranked_lists) > 1:
         try:
@@ -245,10 +247,8 @@ def rrf_fuse(
             if existing is None:
                 block_data[bid] = item
                 continue
-            # Audit R-1: prefer the dict whose Date metadata is more
-            # recent. Date comes from frontmatter and is typically
-            # ISO-8601. We compare as strings (ISO ordering is correct
-            # lexicographically) and fall back to first-seen on ties
+            # Audit R-1: prefer the dict whose Date metadata is more recent. Date comes from frontmatter and is typically
+            # ISO-8601. We compare as strings (ISO ordering is correct lexicographically) and fall back to first-seen on ties
             # or when either side is missing.
             new_date = item.get("Date") or item.get("date")
             old_date = existing.get("Date") or existing.get("date")
@@ -260,10 +260,8 @@ def rrf_fuse(
 
     # Total-order tie-break (score, block_id): equal fused scores are common
     # (RRF sums are coarse w/(k+rank)), and without the block_id secondary key
-    # ties fall back to dict-insertion = BM25-vs-vector arrival order =
-    # non-reproducible recall. Matches the (score, _id) discipline used
-    # throughout _recall_core / _recall_reranking, so the fused order is a pure
-    # function of the input ranked-list multiset.
+    # ties fall back to dict-insertion = BM25-vs-vector arrival order = non-reproducible recall. Matches the (score, _id) discipline used
+    # throughout _recall_core / _recall_reranking, so the fused order is a pure function of the input ranked-list multiset.
     sorted_ids = sorted(scores, key=lambda x: (scores[x], x), reverse=True)
     fused = []
     for bid in sorted_ids:
@@ -276,8 +274,7 @@ def rrf_fuse(
         # ONE SCORE CONTRACT: ``score`` is the sort key at every stage exit.
         # Before this, fusion wrote ``rrf_score`` and left ``score`` holding
         # whichever leg's raw value happened to survive the dict copy above --
-        # an unbounded BM25F number on some hits and a [0,1] cosine on others,
-        # in the SAME column. Every consumer that reads ``score`` (the
+        # an unbounded BM25F number on some hits and a [0,1] cosine on others, in the SAME column. Every consumer that reads ``score`` (the
         # cross-encoder's min-max normalisation, session_boost's re-sort,
         # dedup's chunk-winner, _explain) was reading a mixed-scale column.
         # The fusion stage sets the scale it produced, and the raw leg values
@@ -405,13 +402,8 @@ def _merge_leg_markers(*markers: LegMarker | None) -> LegMarker | None:
     if not present:
         return None
     if len(present) == 1:
-        # A single marker keeps its own extra keys. Some carry EVIDENCE, not
-        # just a label -- the inertness marker ships the measured spread, the
-        # floor it failed, and the sample size, so a caller can argue with the
-        # verdict instead of taking "inert" on trust. Those keys are dropped
-        # below only when several legs are merged, because a spread from one
-        # leg attached to a union of two would be a lie about which leg it
-        # described.
+        # A single marker keeps its own extra keys (some carry EVIDENCE: the inertness marker's spread, floor and
+        # sample size). A merge drops them, as one leg's spread on a union of two would lie, but keeps each sentence.
         return dict(present[0])
     legs = sorted({str(m.get("leg", "")).strip() for m in present if m.get("leg")})
     reasons = sorted({str(m.get("reason", "")).strip() for m in present if m.get("reason")})
@@ -420,6 +412,8 @@ def _merge_leg_markers(*markers: LegMarker | None) -> LegMarker | None:
         out["leg"] = ",".join(legs)
     if reasons:
         out["reason"] = ",".join(reasons)
+    said = [str(m["message"]).strip().rstrip(".") for m in present if isinstance(m.get("message"), str) and str(m["message"]).strip()]
+    out.update({"message": ". ".join(dict.fromkeys(said))} if said else {})  # each partial answer still says what it left out
     return out or None
 
 
@@ -566,7 +560,7 @@ def _log_fanout_failure(event: str, exc: BaseException) -> str:
     emit = _log.error if kind == "thread_exhaustion" else _log.warning
     emit(
         event,
-        error=str(exc),
+        error=type(exc).__name__,
         failure_kind=kind,
         fallback="single_query",
     )
@@ -677,7 +671,7 @@ class HybridBackend:
 
             return detect_query_type(query)
         except Exception as exc:  # pragma: no cover — defensive
-            _log.debug("query_type_detect_skipped", error=str(exc))
+            _log.debug("query_type_detect_skipped", error=type(exc).__name__)
             return None
 
     def _check_vector(self) -> bool:
@@ -752,6 +746,7 @@ class HybridBackend:
     # -- search entry point -------------------------------------------------
 
     @per_query  # one read of mind-mem.json for each hybrid search
+    @left_out.marked  # a corpus file it could not read: the answer says how many
     @starts_once()
     def search(
         self,
@@ -994,8 +989,8 @@ class HybridBackend:
                 # continues on the original query -- but the classification is
                 # now the exception type itself.
                 _log.error("query_expansion_refused_daily_token_cap", detail=str(exc))
-            except Exception as exc:
-                # Unrelated failure: the documented fan-out fallback, unchanged.
+            except Exception as exc:  # a refusal is the answer; else the documented fan-out fallback
+                pass_refusal(exc)
                 _log_fanout_failure("query_expansion_failed", exc)
 
         # v3.3.0 Tier 1 #1 — query decomposition for multi-hop queries.
@@ -1048,6 +1043,7 @@ class HybridBackend:
                         **kwargs,
                     )
             except Exception as exc:
+                pass_refusal(exc)
                 _log_fanout_failure("query_decomposition_failed", exc)
 
         # Postgres workspaces fuse BM25 + pgvector SERVER-SIDE: the local
@@ -1327,7 +1323,7 @@ class HybridBackend:
                     dc = DedupConfig(dedup_cfg if isinstance(dedup_cfg, dict) else None)
                     result = deduplicate_results(result, config=dc)
                 except Exception as e:
-                    _log.warning("hybrid_dedup_failed", error=str(e))
+                    _log.warning("hybrid_dedup_failed", error=type(e).__name__)
 
             if not _skip_validity:
                 result = self._apply_validity(result, workspace, scoring_instant)
@@ -1526,7 +1522,7 @@ class HybridBackend:
                 rec["top_score_delta"] = _top_score(boosted) - _top_score(results)
             return boosted
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("session_boost_failed", error=str(exc))
+            _log.warning("session_boost_failed", error=type(exc).__name__)
             return results
 
     def _maybe_truth_score(self, results: list[dict]) -> list[dict]:
@@ -1547,7 +1543,7 @@ class HybridBackend:
                 rec["top_score_delta"] = _top_score(annotated) - _top_score(results)
             return annotated
         except Exception as exc:  # pragma: no cover
-            _log.warning("truth_score_failed", error=str(exc))
+            _log.warning("truth_score_failed", error=type(exc).__name__)
             return results
 
     def _maybe_trust_scores(
@@ -1586,7 +1582,7 @@ class HybridBackend:
                 rec["top_score_delta"] = _top_score(scored) - _top_score(results)
             return scored
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("trust_scores_failed", error=str(exc))
+            _log.warning("trust_scores_failed", error=type(exc).__name__)
             return results
 
     def _maybe_temporal_decay(self, results: list[dict], *, scoring_instant: date | None = None) -> list[dict]:
@@ -1628,7 +1624,7 @@ class HybridBackend:
             _log.info("temporal_decay_applied", count=len(decayed), half_life_days=half_life)
             return decayed
         except Exception as exc:  # pragma: no cover
-            _log.warning("temporal_decay_failed", error=str(exc))
+            _log.warning("temporal_decay_failed", error=type(exc).__name__)
         return results
 
     def _admit(
@@ -1660,7 +1656,8 @@ class HybridBackend:
         try:
             releases = workspace_release_ids(workspace)
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("release_lookup_failed", error=str(exc))
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+            _log.warning("release_lookup_failed", error=type(exc).__name__)
             releases = frozenset()
         return admit_leg(hits, status_key="status", releases=releases, leg=leg.value)
 
@@ -1684,7 +1681,7 @@ class HybridBackend:
         try:
             from .storage.corpus_files import corpus_blocks
 
-            blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("corpus_block_parse_skipped", error=str(exc)))
+            blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("corpus_block_parse_skipped", error=type(exc).__name__))
             # The graph / KG / prefetch legs resolve neighbour ids straight
             # out of this list, so filtering it here is what makes a withheld
             # block unresolvable to all three at once. Each of them filters
@@ -1695,7 +1692,7 @@ class HybridBackend:
         except BlockStoreError:
             raise  # a failed encrypted start (or a sealed file that does not decrypt) refuses the recall
         except Exception as exc:  # pragma: no cover
-            _log.warning("corpus_load_failed", error=str(exc))
+            _log.warning("corpus_load_failed", error=type(exc).__name__)
             return None
 
     def _maybe_entity_prefetch(
@@ -1757,7 +1754,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("entity_prefetch_failed", error=str(exc))
+            _log.warning("entity_prefetch_failed", error=type(exc).__name__)
             return results
 
     def _maybe_graph_expand(
@@ -1791,7 +1788,9 @@ class HybridBackend:
                 # Legacy path: caller didn't pre-load the corpus.
                 from .storage.corpus_files import corpus_blocks
 
-                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("graph_expand_block_parse_skipped", error=str(exc)))
+                all_blocks = corpus_blocks(
+                    workspace, skip=lambda exc: _log.debug("graph_expand_block_parse_skipped", error=type(exc).__name__)
+                )
             params = resolve_graph_config(self._config)
             with _step("graph_expand", max_hops=params["max_hops"]) as rec:
                 expanded = graph_expand(results, all_blocks, workspace=workspace, **params)
@@ -1808,7 +1807,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("graph_expand_failed", error=str(exc))
+            _log.warning("graph_expand_failed", error=type(exc).__name__)
             return results
 
     def _maybe_kg_expand(
@@ -1847,7 +1846,9 @@ class HybridBackend:
             else:
                 from .storage.corpus_files import corpus_blocks
 
-                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("kg_expand_block_parse_skipped", error=str(exc)))
+                all_blocks = corpus_blocks(
+                    workspace, skip=lambda exc: _log.debug("kg_expand_block_parse_skipped", error=type(exc).__name__)
+                )
             params = resolve_kg_fusion_config(self._config)
             with _step("kg_expand", max_hops=params["max_hops"]) as rec:
                 with KnowledgeGraph(db_path) as kg:
@@ -1865,7 +1866,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("kg_expand_failed", error=str(exc))
+            _log.warning("kg_expand_failed", error=type(exc).__name__)
             return results
 
     def _cross_encoder_config(self) -> dict[str, Any]:
@@ -1919,7 +1920,7 @@ class HybridBackend:
 
                 available = bool(CrossEncoderReranker.is_available())
             except Exception as exc:  # pragma: no cover — defensive
-                _log.debug("ce_availability_probe_failed", error=str(exc))
+                _log.debug("ce_availability_probe_failed", error=type(exc).__name__)
                 available = False
         # Announced only once a reranker will really run. Logging
         # "auto enabled" and then finding nothing to run announces a feature
@@ -2031,7 +2032,7 @@ class HybridBackend:
                 )
                 _log.info("reranker_ensemble_applied", candidates=len(candidates), depth=rerank_depth)
         except Exception as exc:
-            _log.warning("reranker_ensemble_failed", error=str(exc))
+            _log.warning("reranker_ensemble_failed", error=type(exc).__name__)
             reranked = None
         if reranked is None:
             try:
@@ -2057,7 +2058,7 @@ class HybridBackend:
             except ImportError as ie:
                 _log.warning("cross_encoder_import_failed", error=str(ie))
             except Exception as e:
-                _log.warning("cross_encoder_unavailable", error=str(e))
+                _log.warning("cross_encoder_unavailable", error=type(e).__name__)
         if reranked is None:
             return _demote_replaced(candidates)[:limit]
         if n_dead:
@@ -2164,18 +2165,17 @@ class HybridBackend:
         except ImportError:
             _log.debug("sqlite_index_not_available")
         except Exception as exc:
-            _log.warning("sqlite_index_fallback", error=str(exc))
+            pass_refusal(exc)  # a refusal (a store that is down, a refused start) is the answer, never "nothing found"
+            _log.warning("sqlite_index_fallback", error=type(exc).__name__)
 
         try:
             from .recall import recall
 
-            # The outer MCP hybrid surface owns the one final validity pass.
-            # This fallback is a hybrid leg, not an independent public recall;
-            # letting the core apply its gate here would demote these hits once
-            # before RRF/finalisation and again at the serving boundary.
+            # A hybrid leg, not a public recall: the outer surface owns the one final validity pass.
             return recall(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, _skip_validity=True, **kwargs)
         except Exception as exc:
-            _log.error("bm25_search_failed", error=str(exc))
+            pass_refusal(exc)
+            _log.error("bm25_search_failed", error=type(exc).__name__)
             return []
 
     def _bm25_empty_arm_marker(self, workspace: str) -> LegMarker | None:
@@ -2225,7 +2225,6 @@ class HybridBackend:
         store's blocks are counted, not the empty local corpus). ``False`` on any failure but a refusal, so an unavailable
         store never makes a false ``index_empty`` degradation on a fresh workspace. Only on the empty-FTS path.
         """
-        from .storage.corpus_files import pass_refusal
 
         try:
             from .storage import iter_active_blocks
@@ -2233,7 +2232,7 @@ class HybridBackend:
             return bool(iter_active_blocks(workspace, config=None))
         except Exception as exc:  # pragma: no cover — defensive
             pass_refusal(exc)  # a refused start is the answer of the recall, never "no blocks"
-            _log.debug("bm25_store_probe_failed", error=str(exc))
+            _log.debug("bm25_store_probe_failed", error=type(exc).__name__)
             return False
 
     def _vector_search(
@@ -2263,7 +2262,8 @@ class HybridBackend:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc
         except Exception as exc:
-            _log.error("vector_search_failed", error=str(exc))
+            pass_refusal(exc)  # a refused start is the answer of the search, not a vector leg that failed
+            _log.error("vector_search_failed", error=type(exc).__name__)
             raise VectorLegError("error") from exc
 
     # -- factory ------------------------------------------------------------

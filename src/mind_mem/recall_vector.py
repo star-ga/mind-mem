@@ -48,11 +48,14 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any, cast
 
+from . import left_out
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
 from .file_share import read_text, replace_file
 from .observability import get_logger, metrics, timed
+from .partial_answer import note as partial_note
 from .path_redact import config_value
+from .query_config_scope import per_query
 from .recall import (
     RecallBackend,
     date_score,
@@ -62,15 +65,13 @@ from .recall import (
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 
 # Import helpers from recall.py
-from .storage.corpus_files import cli_door, start_reader
+from .storage.corpus_files import cli_door, pass_refusal, start_reader
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 from .vector_remote_rows import _pinecone_row, _qdrant_row, remote_bound
 from .vector_row_source import (
     DUPLICATE_KEY,
     all_withheld,
     bind_boosted,
-    changed_message,
-    changed_note,
     nearest_bound,
     no_digest_reply,
     unique_blocks,
@@ -119,7 +120,10 @@ def _embed_timeout_seconds(config: dict | None) -> float:
     return max(0.5, min(val, 120.0))
 
 
-# --------------------------------------------------------------------------- Local vector index — ONE canonical on-disk shape, ONE writer
+# ---------------------------------------------------------------------------
+
+
+# Local vector index — ONE canonical on-disk shape, ONE writer
 # ---------------------------------------------------------------------------
 
 #: Tag stamped into every index written by :func:`save_local_index`, the single
@@ -192,7 +196,7 @@ def save_local_index(workspace: str, index_path: str, index: dict[str, Any]) -> 
             json.dump(index, f, indent=2)
         _log.info("index_saved", path=index_file, blocks=len(index.get("blocks", [])))
     except OSError as e:
-        _log.error("index_save_failed", path=index_file, error=str(e))
+        _log.error("index_save_failed", path=index_file, error=type(e).__name__)
         raise
 
 
@@ -292,7 +296,7 @@ def load_local_index(workspace: str, index_path: str) -> tuple[dict[str, Any] | 
             payload: Any = json.load(f)
     except (OSError, json.JSONDecodeError) as e:
         metrics.inc("vector_index_load_errors")
-        _log.error("index_load_failed", path=index_file, error=str(e))
+        _log.error("index_load_failed", path=index_file, error=type(e).__name__)
         return None, "unreadable"
 
     if is_canonical_local_index(payload):
@@ -324,6 +328,8 @@ def load_local_index(workspace: str, index_path: str) -> tuple[dict[str, Any] | 
 
 
 # ---------------------------------------------------------------------------
+
+
 # Vector Backend Implementation
 # ---------------------------------------------------------------------------
 
@@ -344,8 +350,7 @@ def _looks_like_cache_miss(exc: BaseException) -> bool:
     except ImportError:
         pass
     text = str(exc).lower()
-    # A mention of offline mode is not evidence of a missing model: corrupt
-    # files and permission errors can mention the same loader setting.
+    # A mention of offline mode is not evidence of a missing model: corrupt files and permission errors can mention the same loader setting.
     return any(
         phrase in text
         for phrase in (
@@ -427,8 +432,7 @@ class VectorBackend(RecallBackend):
         self.config = config
         self.provider = str(config.get("provider", "local"))
         self.model_name = str(config.get("model", "all-MiniLM-L6-v2"))
-        # Set only while the LAST-RESORT fallback is running. It makes the
-        # sentence-transformers load cache-only, so a path reached because
+        # Set only while the LAST-RESORT fallback is running. It makes the sentence-transformers load cache-only, so a path reached because
         # every configured provider declined can never start a download.
         self._st_cache_only = False
         self.index_path = str(config.get("index_path", ".mind-mem-vectors"))
@@ -447,10 +451,8 @@ class VectorBackend(RecallBackend):
         self.pinecone_index_name = str(config.get("pinecone_index", "mind-mem"))
         self.pinecone_namespace = str(config.get("pinecone_namespace", "default"))
 
-        # Circuit breakers for the embedding fallback chain — one generic
-        # v4 CircuitBreaker per provider (created lazily). Driven via
-        # ``guarded_call`` so the protection is always on, independent of
-        # the optional ``circuit_breaker`` v4 feature flag. Replaces the
+        # Circuit breakers for the embedding fallback chain — one generic v4 CircuitBreaker per provider (created lazily). Driven via
+        # ``guarded_call`` so the protection is always on, independent of the optional ``circuit_breaker`` v4 feature flag. Replaces the
         # previous ad-hoc windowed breaker (``_provider_failures`` dict).
         self._provider_breakers: dict[str, CircuitBreaker] = {}
         self._provider_breakers_lock = threading.Lock()
@@ -565,10 +567,8 @@ class VectorBackend(RecallBackend):
         """Lazy-load embedding model on first access."""
         if not self._model_loaded:
             try:
-                # Temporarily remove scripts/ from sys.path so that
-                # sentence_transformers can find the real `filelock` package
-                # (mind_filelock.py shadows it). We remove by realpath
-                # to catch both relative and absolute path variants.
+                # Temporarily remove scripts/ from sys.path so that sentence_transformers can find the real `filelock` package
+                # (mind_filelock.py shadows it). We remove by realpath to catch both relative and absolute path variants.
                 _scripts_real = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
                 _saved = list(sys.path)
                 sys.path[:] = [p for p in sys.path if os.path.realpath(p) != _scripts_real]
@@ -580,10 +580,8 @@ class VectorBackend(RecallBackend):
                 device = self.config.get("vector_device", "cpu")
                 st_kwargs: dict[str, Any] = {"cache_folder": cache_dir, "device": device}
                 if self._st_cache_only:
-                    # Older sentence-transformers may not accept this. Refusing
-                    # the last resort is correct there: we cannot promise
-                    # cache-only, and an unbounded download is what we are
-                    # preventing. Only rejection of this constructor keyword
+                    # Older sentence-transformers may not accept this. Refusing the last resort is correct there: we cannot promise
+                    # cache-only, and an unbounded download is what we are preventing. Only rejection of this constructor keyword
                     # is a version incompatibility; encoder errors are not.
                     st_kwargs["local_files_only"] = True
                 try:
@@ -604,7 +602,7 @@ class VectorBackend(RecallBackend):
                 self._model_loaded = True
                 _log.info("embedding_model_loaded", model=self.model_name)
             except ImportError as e:
-                _log.error("sentence_transformers_not_installed", error=str(e))
+                _log.error("sentence_transformers_not_installed", error=type(e).__name__)
                 raise ImportError("sentence-transformers not installed. Install with: pip install 'mind-mem[embeddings]'") from e
         return self._model
 
@@ -861,7 +859,7 @@ class VectorBackend(RecallBackend):
                 _log.warning(
                     "embed_provider_failed_fallback",
                     provider=provider,
-                    error=str(e),
+                    error=type(e).__name__,
                 )
                 return None
 
@@ -1147,7 +1145,7 @@ class VectorBackend(RecallBackend):
                 )
             check_conn.close()
         except Exception as exc:
-            _log.debug("vec_metadata_check_skipped", error=str(exc))  # non-fatal; don't block search
+            _log.debug("vec_metadata_check_skipped", error=type(exc).__name__)  # non-fatal; don't block search
 
         # Embed query
         query_emb = self._embed_for_provider([query])[0]
@@ -1252,7 +1250,7 @@ class VectorBackend(RecallBackend):
                     blocks = read(path)
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
-                    _log.warning("corpus_parse_error", file=rel_path, error=str(e))
+                    _log.warning("corpus_parse_error", file=rel_path, error=type(e).__name__)
                     continue
 
                 for b in blocks:
@@ -1375,7 +1373,7 @@ class VectorBackend(RecallBackend):
             from qdrant_client import QdrantClient
             from qdrant_client.models import Distance, PointStruct, VectorParams
         except ImportError as e:
-            _log.error("qdrant_client_not_installed", error=str(e))
+            _log.error("qdrant_client_not_installed", error=type(e).__name__)
             raise ImportError("qdrant-client not installed. Install with: pip install qdrant-client") from e
 
         url = self.config.get("qdrant_url", "http://localhost:6333")
@@ -1387,7 +1385,7 @@ class VectorBackend(RecallBackend):
         try:
             client.delete_collection(collection)
         except Exception as exc:
-            _log.debug("qdrant_delete_collection_skipped", collection=collection, error=str(exc))
+            _log.debug("qdrant_delete_collection_skipped", collection=collection, error=type(exc).__name__)
 
         client.create_collection(
             collection_name=collection,
@@ -1422,7 +1420,7 @@ class VectorBackend(RecallBackend):
         try:
             from pinecone import Pinecone
         except ImportError as e:
-            _log.error("pinecone_not_installed", error=str(e))
+            _log.error("pinecone_not_installed", error=type(e).__name__)
             raise ImportError("pinecone not installed. Install with: pip install pinecone") from e
 
         api_key = os.environ.get("PINECONE_API_KEY")
@@ -1474,6 +1472,7 @@ class VectorBackend(RecallBackend):
 
         _log.info("pinecone_indexed", index=self.pinecone_index_name, vectors=total)
 
+    @left_out.marked  # a corpus file it could not read: the answer says how many
     def search(
         self,
         workspace: str,
@@ -1550,9 +1549,7 @@ class VectorBackend(RecallBackend):
         from ._recall_core import _pg_block_to_hit
         from .storage import get_block_store
 
-        # config=None → get_block_store auto-loads the FULL workspace
-        # mind-mem.json (with its block_store/storage section). ``self.config``
-        # here is the recall-only section, which lacks the store DSN.
+        # config=None: the store loads the FULL mind-mem.json; ``self.config`` is the recall section, with no store DSN.
         store = get_block_store(workspace, config=None)
         if not hasattr(store, "vector_search"):
             _log.warning("pg_vector_search_unsupported_store", store=type(store).__name__)
@@ -1585,10 +1582,8 @@ class VectorBackend(RecallBackend):
         # Load index
         index = self._load_local_index(workspace)
         if not index:
-            # ``last_index_diagnostic`` carries WHICH failure this was —
-            # missing / unreadable / invalid_shape. Logging one flat
-            # "no index" for all three is what let a wrong-shaped index look
-            # like an empty corpus.
+            # ``last_index_diagnostic`` says WHICH failure (missing / unreadable / invalid_shape): one flat "no index"
+            # let a wrong-shaped index look like an empty corpus.
             _log.warning("no_index_available", workspace=workspace, reason=self.last_index_diagnostic)
             return []
 
@@ -1734,6 +1729,8 @@ class VectorBackend(RecallBackend):
 # ---------------------------------------------------------------------------
 
 
+@per_query  # one read of mind-mem.json for the call, also alone
+@left_out.marked
 def search_batch(
     workspace: str,
     query: str,
@@ -1773,12 +1770,8 @@ def search_batch(
         _exists, full, _error = read_config(workspace)
         config = full.get("recall", {}) if isinstance(full, dict) else {}
 
-    # The serving path must answer even when the dense leg cannot: a raise
-    # here takes down a recall that BM25 could still have served. But an
-    # empty list from a swallowed exception and an empty list from an honest
-    # miss used to be the same observation, which is why a wrong-shaped index
-    # degraded recall to lexical-only in silence. Both still return [] — they
-    # no longer LOOK the same.
+    # The serving path must answer even when the dense leg cannot (a raise here takes down a recall BM25 could serve);
+    # an empty list from a swallowed exception and from an honest miss both still return [], but no longer LOOK the same.
     backend: VectorBackend | None = None
     try:
         backend = VectorBackend(config)
@@ -1787,8 +1780,9 @@ def search_batch(
         _log.info("search_batch_unavailable", reason="sentence-transformers not installed")
         return []
     except Exception as e:
+        pass_refusal(e)  # a refused start is the answer of the search, never an empty list
         metrics.inc("vector_search_errors")
-        _log.error("search_batch_failed", error=str(e), error_type=type(e).__name__)
+        _log.error("search_batch_failed", error_type=type(e).__name__)  # the type only: a store's text can name its host
         return []
 
     if not results:
@@ -1955,7 +1949,8 @@ def rebuild_index(workspace: str) -> int:
                 try:
                     in_file = _parse(os.path.join(d, fn))
                 except Exception as exc:
-                    _log.debug("corpus_file_parse_skipped", error=str(exc))
+                    pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+                    _log.debug("corpus_file_parse_skipped", error=type(exc).__name__)
                     continue
                 for b in in_file:
                     # The canonical index carries the block's origin; without
@@ -2069,6 +2064,7 @@ def rebuild_index(workspace: str) -> int:
 # ---------------------------------------------------------------------------
 
 
+@left_out.scoped
 def main():
     parser = argparse.ArgumentParser(description="mind-mem Vector Recall Backend (Semantic Search)")
     parser.add_argument(
@@ -2114,7 +2110,8 @@ def main():
                 backend.index(workspace)
                 print(f"Index built successfully at {backend._get_index_path(workspace)}")
             except Exception as e:
-                print(f"recall_vector: indexing failed: {e}", file=sys.stderr)
+                pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+                print(f"recall_vector: indexing failed ({type(e).__name__})", file=sys.stderr)
                 sys.exit(1)
             return
 
@@ -2126,11 +2123,14 @@ def main():
         try:
             results = current_rows(backend.search(workspace, args.query, args.limit, args.active_only), workspace)
         except Exception as e:
-            print(f"recall_vector: search failed: {e}", file=sys.stderr)
+            pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+            print(f"recall_vector: search failed ({type(e).__name__})", file=sys.stderr)
             sys.exit(1)
 
-        if note := changed_note(results):
-            print(f"recall_vector: {changed_message(workspace)}", file=sys.stderr)  # partial, also with no row: never "nothing found"
+        if said := partial_note(results):  # partial, also with no row: never "nothing found"; this command names the files
+            print(f"recall_vector: {said}", file=sys.stderr)
+        for name in left_out.files():
+            print(f"recall_vector: not read now: {name}", file=sys.stderr)
         if args.json:
             print(json.dumps(results, indent=2))
         else:
@@ -2146,7 +2146,7 @@ def main():
                     )
                 elif health.is_empty_or_unbuilt:
                     print(empty_workspace_warning(health), file=sys.stderr)
-                if note is None:
+                if said is None:
                     print("No results found.")
             else:
                 for r in results:

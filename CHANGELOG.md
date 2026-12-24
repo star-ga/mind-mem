@@ -31,9 +31,20 @@ All notable changes to MIND-Mem are documented in this file.
   erased. Rows of other sources are still served, with the answer marked
   degraded. A search left with no row refuses with the cause
   `store_unavailable`: MCP gives the refusal body, the CLI exits 1, REST
-  answers 503 and gRPC `UNAVAILABLE`. No answer or log line holds the store's
-  error text, which can name a connection string. `mm doctor` names the store
-  as the first failed check.
+  answers 503 and gRPC `UNAVAILABLE`. A refusal passes every step of the
+  search, the BM25 leg of the hybrid search and the vector row check included,
+  so the default request (`auto`) and `hybrid` refuse too, and a PostgreSQL
+  database that cannot be reached (the driver's `OperationalError`, the pool's
+  timeout) gives the same refusal at every door. No answer, report or log line
+  of mind-mem holds the store's error text or its host: they give the error's
+  type. The connection pool of `psycopg` writes log lines of its own (logger
+  `psycopg.pool`) that name the host; mind-mem masks the password there and
+  does not own them. `mm doctor` names the store as the first failed check.
+- A corpus file that cannot be read now (no right to read it, a damaged sealed
+  file) holds back its rows, as before, and now every door says how many files
+  it could not read, in the answer's `degraded` marker and its sentence, an
+  empty answer too. `mm recall`, `mind-mem-recall` and `recall_vector --query`
+  also name the files on stderr; MCP, REST and gRPC never do.
 - A vector row of a block that changed after the vector build is no longer
   served with its current text and the score of its old text, as 5.0.4 did: it
   stays out of the vector answer until the next vector build, and every door
@@ -41,7 +52,7 @@ All notable changes to MIND-Mem are documented in this file.
   two command lines), also when no row is left, which is then a partial answer
   and not "No results found.". The hybrid search finds such a block by its
   words, with no vector part in its score, and now keeps the marker of its
-  vector leg. Each search reads a corpus file once: the leg binds its rows to
+  vector leg. Each row is bound to its block once: the leg binds its rows to
   the block that the file holds now, the exit takes those rows with no second
   read and binds only the rows that no leg bound, and the read admission stays
   at the exit for every row. An indexed search parses its hits from the bytes
@@ -102,13 +113,16 @@ All notable changes to MIND-Mem are documented in this file.
   `.mind-mem-index/recall.db`, with the cross-encoder on too (it records no hard
   negatives there), and the recall cache can hold its answer. A plain
   scan recall still logs its retrieval, and records its hard negatives with the
-  cross-encoder on. One query reads `mind-mem.json` once at every door (core
-  recall, MCP recall, hybrid and `query_index`), on a fresh and on a stale
-  index: inside the query each reader gets that one read and keeps its own rule
+  cross-encoder on. One query reads `mind-mem.json` once in core recall, MCP
+  recall, `query_index`, the hybrid search with its vector leg (its worker
+  threads take the query's read) and `search_batch` called alone, on a fresh,
+  a stale and a cold cache: inside the query each reader gets that one read and keeps its own rule
   for a missing or broken file, and a request-bound configuration names the
   backend (an encrypted store counts as Markdown)
   (`tests/test_index_scan_leg_leaves_index_file.py`,
   `tests/test_index_card_order_and_reads.py`, `tests/test_query_reads_config_once.py`).
+  A search still opens a corpus file more than once (MCP recall on a hybrid
+  index six times, core recall three): each reader of the file reads it.
 - A hit that the index reaches by id and not by a match takes the same check as
   a matched row: a parent injected because one of its fact cards matched, the
   live head of a chain that a retired hit names (also when another leg asks for
@@ -141,8 +155,10 @@ All notable changes to MIND-Mem are documented in this file.
   edit. A withheld row leaves its slot to the next one: sqlite-vec widens its
   fetch up to the 4,096 rows that one `vec0` query takes, then ranks the rows
   past them by the same L2 distance, nearest first; Qdrant and Pinecone are
-  asked with no status filter and fetch further, up to five times the limit,
-  and a reply that ends there with fewer rows says so (`rows_withheld`). With
+  asked with no status filter and fetch further, in steps of four times the
+  fetch before, up to 2048 rows (`REMOTE_FETCH_LIMIT`); a reply that ends there
+  with fewer rows than asked says so in its `degraded` marker, and
+  `rows_withheld` holds the count, at `recall()` too. With
   `active_only` a row is kept when its current block is active, and the row's
   own status decides nothing (`tests/test_vector_rows_status_and_tail.py`,
   `tests/test_remote_vector_no_status_filter.py`). The status boost of the
@@ -159,9 +175,6 @@ All notable changes to MIND-Mem are documented in this file.
   it by its words. Each vector query reads the files its rows name once more
   (`tests/test_vector_rows_bound.py`, `tests/test_vector_rows_bound_doors.py`,
   `tests/test_vector_rows_serve_current_text.py`).
-
-### Security
-
 - While an id is contested, an index build in which no file changed since the
   last build does nothing, where it built every file again; a build with an
   edit stays a full one. The build summary names each contested id once, with

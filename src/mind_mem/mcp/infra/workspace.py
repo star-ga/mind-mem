@@ -217,11 +217,16 @@ def _check_store_backend(ws: str, backend: str) -> str | None:
     never raises and reports a structured status); falls back to
     ``list_blocks()`` for stores without ``ping()``.
     """
+    from ...storage.refusal import refusal_body
+    from ...store_unavailable import CAUSE, is_unreachable, refused
+
     try:
         from ...storage import get_block_store
 
         store = get_block_store(ws)
-    except Exception as exc:
+    except Exception as exc:  # a store that cannot be reached is the refusal of every door; any other failure keeps its form
+        if getattr(exc, "cause", None) == CAUSE or is_unreachable(exc):
+            return json.dumps(refusal_body(refused(ws)))
         return _store_failure(backend, "could not be initialised", exc)
 
     ping = getattr(store, "ping", None)
@@ -230,6 +235,8 @@ def _check_store_backend(ws: str, backend: str) -> str | None:
             status = ping()
         except Exception as exc:  # defensive: ping is documented never to raise
             return _store_failure(backend, "is unreachable", exc)
+        if isinstance(status, dict) and status.get("unreachable"):  # a store that cannot be read now: the refusal of every door
+            return json.dumps(refusal_body(refused(ws)))
         if isinstance(status, dict) and not status.get("ok", False):
             return _store_failure(backend, "is not ready", status.get("error") or "store reported not ok")
         return None
@@ -244,7 +251,12 @@ def _check_store_backend(ws: str, backend: str) -> str | None:
 
 def _store_failure(backend: str, problem: str, detail: object) -> str:
     """Log *detail* server-side and return the caller-safe error JSON."""
-    _log.warning("workspace_store_check_failed", backend=backend, problem=problem, detail=str(detail))
+    _log.warning(
+        "workspace_store_check_failed",
+        backend=backend,
+        problem=problem,
+        detail=type(detail).__name__ if isinstance(detail, BaseException) else "status not ok",
+    )  # never an error's text, nor a status text of the store: both can name its host
     return json.dumps(
         {
             "error": (

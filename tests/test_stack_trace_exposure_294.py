@@ -112,7 +112,7 @@ def test_workspace_check_returns_a_generic_error_and_logs_the_detail(tmp_path: P
     assert SECRET not in result and "hunter2" not in result
     error = json.loads(result)["error"]
     assert "'postgres'" in error and "server log" in error
-    assert recorder.logged(SECRET), "the detail must stay available to the operator"
+    assert not recorder.logged(SECRET) and not recorder.logged("10.0.0.7"), "no log line of ours holds the store's error text"
 
 
 @pytest.mark.parametrize("case", sorted(_STORE_FAILURES))

@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
+from mind_mem import left_out
 from mind_mem.file_share import read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 from mind_mem.operator_text import redact_dsn, redact_one_dsn
@@ -239,6 +240,7 @@ def _cmd_abstention_eval(args: argparse.Namespace) -> int:
     return 3 if report["verdict"] == "no_signal" else 0
 
 
+@left_out.scoped
 def _cmd_recall(args: argparse.Namespace) -> int:
     # v4 cognitive kernels are opt-in per invocation: with no --kernel no feature flag is read.
     if getattr(args, "kernel", None):
@@ -246,16 +248,12 @@ def _cmd_recall(args: argparse.Namespace) -> int:
     from mind_mem.partial_answer import note
     from mind_mem.recall import recall
 
-    results = recall(
-        _workspace(),
-        args.query,
-        limit=args.limit,
-        active_only=args.active_only,
-        since=getattr(args, "since", None),
-        until=getattr(args, "until", None),
-    )
+    since, until = getattr(args, "since", None), getattr(args, "until", None)
+    results = recall(_workspace(), args.query, limit=args.limit, active_only=args.active_only, since=since, until=until)
     if said := note(results):
         print(f"recall: {said}", file=sys.stderr)  # a partial answer says what it left out: stdout stays the rows
+    for name in left_out.files():  # this local command names the files it could not read
+        print(f"recall: not read now: {name}", file=sys.stderr)
     if getattr(args, "intended_use", None):
         return _print_recall_with_abstention(args, results)
     if getattr(args, "receipt_envelope", False):
@@ -3184,7 +3182,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         from mind_mem.storage.corpus_files import pass_refusal
 
         pass_refusal(exc)  # a refused start is the answer of the door, never a report line
-        report["block_store_error"] = redact_dsn(str(exc), ws)
+        report["block_store_error"] = type(exc).__name__  # never the text: a store's error names its host
         bs = None
 
     # Backend health: actively probe Postgres so a configured-but-down

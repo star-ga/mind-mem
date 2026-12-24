@@ -865,7 +865,7 @@ def _parse_tool_json(raw: str) -> Any:
 
         _get_logger("rest").warning("tool_output_not_json", output=str(raw)[:2000])
         return {"error": "tool returned an unreadable response; see the server log"}
-    if isinstance(parsed, dict) and parsed.get("code") == REFUSAL_CODE:  # the tool's refusal body: answered as a 500
+    if isinstance(parsed, dict) and parsed.get("code") in (REFUSAL_CODE, "store_unavailable"):  # a refusal: 500, or 503
         raise StoreRefused.of_body(parsed)
     return _strip_sensitive_fields(parsed)
 

@@ -31,8 +31,10 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
+from . import left_out
 from .bound_rows import bound as mark_bound
 from .observability import get_logger, metrics
+from .storage.corpus_files import pass_refusal
 
 _log = get_logger("vector_row_source")
 
@@ -95,8 +97,11 @@ def all_withheld(results: list[dict[str, Any]], withheld: int, changed: int = 0,
     marked = results if isinstance(results, RecallResults) else RecallResults(results)
     if withheld and not results:
         setattr(marked, "rows_withheld", withheld)  # noqa: B010 - a runtime field of this carrier only
-    if changed and marked.degraded is None:
-        marked.degraded = {"leg": "vector", "reason": CHANGED, "message": changed_message(workspace) if workspace else CHANGED_SENTENCE}
+    if changed:  # beside the marker of a leg that failed, never in its place
+        from .hybrid_recall import _merge_leg_markers
+
+        said = changed_message(workspace) if workspace else CHANGED_SENTENCE
+        marked.degraded = _merge_leg_markers(marked.degraded, {"leg": "vector", "reason": CHANGED, "message": said})
     return marked
 
 
@@ -231,7 +236,9 @@ def bind_rows(
         try:
             for identity, block in live_content_blocks(workspace, blocks=[{"_id": "", "file": source}]).items():
                 known.setdefault(identity, block)
-        except Exception as exc:  # an unreadable file serves no row
+        except Exception as exc:  # a refusal is the answer; an unreadable file serves no row, and the answer says so
+            pass_refusal(exc)
+            left_out.note(source)
             _log.warning("vector_row_source_unreadable", file=source, error=type(exc).__name__)
     bound: list[dict[str, Any]] = []
     withheld: list[str] = []

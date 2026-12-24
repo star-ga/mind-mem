@@ -9,6 +9,7 @@ Python ``query_index`` raises.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import types
 from typing import Any
@@ -20,8 +21,28 @@ from mind_mem import sqlite_index
 from mind_mem.sqlite_index import query_index
 from mind_mem.storage.refusal import StoreRefused
 
+#: Each value of the request's backend: the default runs the hybrid search, whose BM25 leg must let the refusal through.
+BACKENDS = ("auto", "hybrid", "bm25")
 SECRET = "postgresql://reader:PASSWORDMARKER@db.internal:5432/notes"
 ID = "D-20261223-001"
+
+
+_LOGGED: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _every_log_line(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Each test ends with no log line of ours that holds the store's error text (the loggers do not propagate)."""
+    real = logging.Logger.callHandlers
+
+    def keep(self: logging.Logger, record: logging.LogRecord) -> None:
+        _LOGGED.append(f"{record.getMessage()} {getattr(record, 'data', '')} {record.exc_text or ''}")
+        real(self, record)
+
+    _LOGGED.clear()
+    monkeypatch.setattr(logging.Logger, "callHandlers", keep)
+    yield
+    _clean("\n".join(_LOGGED))
 
 
 def _down(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> str:
@@ -46,11 +67,14 @@ def test_python_raises_the_refusal(tmp_path: Any, monkeypatch: pytest.MonkeyPatc
     _clean(str(info.value))
 
 
-def test_mcp_gives_the_refusal_body(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_mcp_gives_the_refusal_body(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], backend: str
+) -> None:
     from mind_mem.mcp.tools.recall import recall
 
     _down(tmp_path, monkeypatch, capsys)
-    raw = recall(query="zebras", backend="bm25")
+    raw = recall(query="zebras", backend=backend)
     _clean(raw)
     body = json.loads(raw)
     assert (body["code"], body["cause"]) == ("store_unavailable", "store_unavailable"), body
@@ -68,7 +92,8 @@ def test_the_cli_exits_1_with_the_cause(tmp_path: Any, monkeypatch: pytest.Monke
     _clean(captured.out + captured.err)
 
 
-def test_rest_answers_503(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_rest_answers_503(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], backend: str) -> None:
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
@@ -80,13 +105,14 @@ def test_rest_answers_503(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys
     monkeypatch.setenv("MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST", "1")  # the unbound caller, as at the other doors here
     app = rest.create_app(ws, _local_anonymous_capability=rest._enforce_fail_closed("127.0.0.1", True))
     with TestClient(app, raise_server_exceptions=False) as client:
-        got = client.post("/v1/recall", json={"query": "zebras", "backend": "bm25"})
+        got = client.post("/v1/recall", json={"query": "zebras", "backend": backend})
     _clean(got.text)
     assert got.status_code == 503, got.text
     assert got.json()["code"] == "store_unavailable", got.text
 
 
-def test_grpc_answers_unavailable(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_grpc_answers_unavailable(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], backend: str) -> None:
     """With a stand-in for ``grpcio``, which this package does not install: the status the servicer sets."""
     from mind_mem.api.grpc_server import _build_servicer
 
@@ -109,7 +135,7 @@ def test_grpc_answers_unavailable(tmp_path: Any, monkeypatch: pytest.MonkeyPatch
             return ()
 
     context = Context()
-    answer = _build_servicer().Recall({"query": "zebras", "backend": "bm25"}, context)
+    answer = _build_servicer().Recall({"query": "zebras", "backend": backend}, context)
     assert context.code == "UNAVAILABLE", answer
     assert json.loads(answer["payload"])["code"] == "store_unavailable", answer
     _clean(json.dumps(answer) + context.details)

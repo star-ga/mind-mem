@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING, Any, Mapping, cast
 
+from . import left_out as _left_out
 from ._recall_constants import (
     _STOPWORDS,
     _VALID_RECALL_KEYS,
@@ -84,7 +85,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import pass_refusal, start_reader
 from .validity_gate import apply_validity_gate
 
 if TYPE_CHECKING:
@@ -210,8 +211,7 @@ def _filter_indexed_hits_for_agent(
     if agent_id is None or agent_id == "":
         return hits
     if namespace_manager is None:
-        # An authenticated namespace request must fail closed if its ACL
-        # authority cannot be imported; it must never become workspace-wide.
+        # An authenticated namespace request must fail closed if its ACL authority cannot be imported; it must never become workspace-wide.
         return []
     return [hit for hit in hits if _indexed_hit_is_readable(workspace, hit, namespace_manager, check_realpath=check_realpath)]
 
@@ -260,6 +260,8 @@ def _get_config(workspace: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+
+
 # Batched per-candidate lookups
 #
 # Both the scan leg (below) and the FTS leg (``sqlite_index.query_index``) used
@@ -320,6 +322,8 @@ __all__ = [
 
 
 # ---------------------------------------------------------------------------
+
+
 # Knee score cutoff — adaptive top-K truncation
 # ---------------------------------------------------------------------------
 
@@ -364,8 +368,7 @@ def knee_cutoff(
     best_cut = max(min_results, best_cut)
 
     # Also filter by absolute minimum score.  An explicit namespace floor
-    # (numeric or ``none``) owns this threshold; applying the global minimum
-    # after it would silently override the declaration.
+    # (numeric or ``none``) owns this threshold; applying the global minimum after it would silently override the declaration.
     filtered = [r for r in results[:best_cut] if r.get("score", 0) >= min_score or r.get("_namespace_floor_override") is True]
     return filtered if filtered else results[:min_results]
 
@@ -385,8 +388,7 @@ class RecallBackend(ABC):
     """
 
     # A backend may opt into a known runtime execution label.  The serving
-    # attestation must never infer this from the requested config after the
-    # search has run; unknown/custom implementations remain unbound.
+    # attestation must never infer this from the requested config after the search has run; unknown/custom implementations remain unbound.
     execution_backend: str | None = None
 
     @abstractmethod
@@ -426,16 +428,14 @@ def _pg_block_to_hit(block: dict[str, Any], score: float) -> dict[str, Any]:
         "line": int(block.get("_line", 0) or 0),
         "status": block.get("Status", "") or "",
     }
-    # Pass through the fields the recall post-filters operate on so the
-    # date / lifecycle / event_id / min_maturity contract works on PG too.
+    # Pass through the fields the recall post-filters operate on so the date / lifecycle / event_id / min_maturity contract works on PG too.
     for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID"):
         val = block.get(key)
         if val:
             hit[key] = val
     # Carry the store's honest retrieval-source label through so callers —
     # and the MCP `warnings` surface (the only thing a caller sees) — can
-    # tell a genuine two-leg fusion (``hybrid_pgvector``) from a degraded
-    # BM25-only fallback (``bm25_fallback``) instead of trusting a stamp
+    # tell a genuine two-leg fusion (``hybrid_pgvector``) from a degraded BM25-only fallback (``bm25_fallback``) instead of trusting a stamp
     # that lied whenever the embedding column was empty. Audit 1b + 7.
     src = block.get("_retrieval_source")
     if src:
@@ -463,8 +463,7 @@ class PostgresRecallBackend(RecallBackend):
 
     # PostgreSQL may serve BM25 or server-side hybrid depending on the actual
     # returned provenance.  Keep this intentionally unbound here; the result
-    # carrier is stamped at the dispatch seam only when a concrete leg can be
-    # established.
+    # carrier is stamped at the dispatch seam only when a concrete leg can be established.
     execution_backend: str | None = None
 
     def __init__(self, workspace: str, config: dict[str, Any] | None = None) -> None:
@@ -484,16 +483,14 @@ class PostgresRecallBackend(RecallBackend):
         from .storage import get_block_store
 
         store = get_block_store(workspace, config=self._config)
-        # PostgresBlockStore (and its replicated variant) expose
-        # hybrid_search; fall back to plain full-text search() if not.
+        # PostgresBlockStore (and its replicated variant) expose hybrid_search; fall back to plain full-text search() if not.
         if hasattr(store, "hybrid_search"):
             blocks = self._hybrid_blocks(store, query, limit)
         else:  # pragma: no cover — defensive; PG stores always have it
             blocks = store.search(query, limit=limit)
         hits: list[dict[str, Any]] = []
         for block in blocks:
-            # hybrid_search annotates each block with ``_score`` (RRF);
-            # plain search() does not, so fall back to a descending rank.
+            # hybrid_search annotates each block with ``_score`` (RRF); plain search() does not, so fall back to a descending rank.
             score = block.get("_score")
             if score is None:
                 score = 1.0 / (len(hits) + 1)
@@ -526,14 +523,12 @@ class PostgresRecallBackend(RecallBackend):
                     fused: list[dict[str, Any]] = store.hybrid_search(query, query_embedding=emb, limit=limit, rrf_k=rrf_k)
                     return fused
                 except Exception as exc:
-                    _log.warning("pg_hybrid_vector_failed_fallback_bm25", error=str(exc))
+                    pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+                    _log.warning("pg_hybrid_vector_failed_fallback_bm25", error=type(exc).__name__)
             else:
-                # vector_enabled but the embedder produced nothing (cold /
-                # down / circuit-broken) → the pgvector leg cannot run. Fall
-                # back to BM25 but LABEL the hits ``bm25_fallback`` so the
-                # degradation is visible to the caller (it bubbles into the
-                # MCP ``warnings`` array via _pg_block_to_hit) instead of
-                # silently masquerading as a healthy ``bm25_only``. Audit
+                # vector_enabled but the embedder produced nothing (cold / down / circuit-broken) → the pgvector leg cannot run. Fall
+                # back to BM25 but LABEL the hits ``bm25_fallback`` so the degradation is visible to the caller (it bubbles into the
+                # MCP ``warnings`` array via _pg_block_to_hit) instead of silently masquerading as a healthy ``bm25_only``. Audit
                 # findings 1b / 7 / 13 — "vector leg down" must be LOUD.
                 _log.warning("pg_query_embed_unavailable_bm25_fallback", query=query)
                 degraded: list[dict[str, Any]] = store.hybrid_search(query, limit=limit)
@@ -567,7 +562,7 @@ class PostgresRecallBackend(RecallBackend):
             if vecs and vecs[0]:
                 return list(vecs[0])
         except Exception as exc:
-            _log.warning("pg_query_embed_failed_fallback_bm25", error=str(exc))
+            _log.warning("pg_query_embed_failed_fallback_bm25", error=type(exc).__name__)
         return None
 
     def index(self, workspace):
@@ -684,7 +679,8 @@ def _refresh_stale_index_sources(
                 source_file=source,
             )
         except Exception as exc:  # source resolution failure must not serve cache
-            _log.warning("indexed_source_admission_failed", source=source, error=str(exc))
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+            _log.warning("indexed_source_admission_failed", source=source, error=type(exc).__name__)
             continue
         for admitted in decision.admitted:
             block_id = admitted.get("_id") or admitted.get("id")
@@ -777,9 +773,9 @@ def _withhold_inadmissible(
                     )
                     admitted_remote.extend(decision.admitted)
                 except Exception as exc:  # fail closed for unverified cache rows
-                    _log.warning("remote_vector_admission_failed", source=source, error=str(exc))
-            # ``admit_read`` copies rows. Replace each original remote row
-            # with its canonicalized admitted copy, preserving score/order;
+                    pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+                    _log.warning("remote_vector_admission_failed", source=source, error=type(exc).__name__)
+            # ``admit_read`` copies rows. Replace each original remote row with its canonicalized admitted copy, preserving score/order;
             # queue values keep duplicate cache records source-safe.
             admitted_by_key: dict[tuple[object, object, object], list[dict]] = {}
             for item in admitted_remote:
@@ -811,7 +807,8 @@ def _withhold_inadmissible(
         try:
             ordinary = with_live_statuses(ordinary, live_statuses(workspace), status_key=status_key)
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("live_status_refresh_failed", error=str(exc))
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+            _log.warning("live_status_refresh_failed", error=type(exc).__name__)
         ordinary_iter = iter(ordinary)
         items = [item if id(item) in remote_item_ids or id(item) in source_bound_ids else next(ordinary_iter) for item in items]
     if all(is_admissible_status(item.get(status_key)) for item in items):
@@ -821,7 +818,8 @@ def _withhold_inadmissible(
         try:
             releases = workspace_release_ids(workspace)
         except Exception as exc:  # pragma: no cover — defensive
-            _log.warning("release_lookup_failed", error=str(exc))
+            pass_refusal(exc)  # a store that refuses is the answer, never a smaller one
+            _log.warning("release_lookup_failed", error=type(exc).__name__)
     return admit_leg(items, status_key=status_key, releases=releases, allow=allow, leg=leg)
 
 
@@ -903,7 +901,7 @@ def _apply_as_of_projection(hits: list[dict], workspace: str, as_of: str) -> lis
         from .v4.block_versioning import FLAG, content_as_of
         from .v4.feature_flags import is_enabled
     except Exception as exc:  # pragma: no cover - defensive import guard
-        _log.warning("recall_as_of_unavailable", error=str(exc))
+        _log.warning("recall_as_of_unavailable", error=type(exc).__name__)
         return hits
     if not is_enabled(FLAG):
         _log.warning("recall_as_of_requires_self_editing", as_of=as_of)
@@ -916,7 +914,7 @@ def _apply_as_of_projection(hits: list[dict], workspace: str, as_of: str) -> lis
             try:
                 historical = content_as_of(workspace, block_id, as_of)
             except Exception as exc:  # one bad block must not sink recall
-                _log.warning("recall_as_of_block_failed", block_id=block_id, error=str(exc))
+                _log.warning("recall_as_of_block_failed", block_id=block_id, error=type(exc).__name__)
         if historical is None:
             projected.append(hit)
         else:
@@ -1040,10 +1038,9 @@ def _project_recall_carrier(
         backend = None
     if projected is source and marker == source_degraded and backend == source_backend:
         return source
-    # An explicit clear must not return the original carrier: that would
-    # preserve a forged attribute on ``projected is source`` and reintroduce
-    # the very inheritance this dispatch seam is meant to prevent.
-    if marker is None and trace is None and backend is None and source_backend is None:
+    # An explicit clear never returns the original carrier: a forged attribute on ``projected is source`` would stay.
+    withheld = getattr(source, "rows_withheld", None)  # rows of the index that no current block backs: the reply says so
+    if marker is None and trace is None and backend is None and source_backend is None and not withheld:
         return projected
 
     from .hybrid_recall import RecallResults
@@ -1052,6 +1049,8 @@ def _project_recall_carrier(
     carried.degraded = marker
     carried.execution_backend = backend
     carried.trace = trace
+    if withheld:
+        setattr(carried, "rows_withheld", withheld)  # noqa: B010 - a runtime field of this carrier only
     return carried
 
 
@@ -1315,6 +1314,7 @@ def _apply_post_filters(
 
 
 @_traced("recall")
+@_left_out.marked  # a corpus file it could not read: the answer says how many
 def recall(
     workspace: str,
     query: str,
@@ -1582,11 +1582,8 @@ def recall(
                 from .hybrid_recall import _merge_leg_markers
 
                 _degraded_marker = _merge_leg_markers(_degraded_marker, dict(_backend_marker))
-            # A PostgreSQL workspace has a database as its source of record.
-            # An empty result is a valid database answer, and a database
-            # outage is an error; neither may fall through to the local
-            # Markdown/custom-namespace walk below.  The generic fallback is
-            # retained for the historical optional recall backends.
+            # A PostgreSQL workspace's database is its source of record: an empty result is a valid answer and an outage an
+            # error, and neither falls through to the local walk below (kept for the historical optional backends).
             if not backend_hits and (isinstance(_cfg_backend, PostgresRecallBackend) or getattr(backend_source, "rows_withheld", False)):
                 return _project_recall_carrier(
                     backend_source,
@@ -1641,10 +1638,12 @@ def recall(
                     execution_backend=_execution_backend,
                 )
         except Exception as exc:
-            if isinstance(_cfg_backend, PostgresRecallBackend):
-                # A configured source-of-record failure must remain visible;
-                # scanning local files would disclose a shadow corpus and
-                # falsely report a successful database-backed recall.
+            pass_refusal(exc)  # a store that refuses is the answer of every backend, never a scan in its place
+            if isinstance(_cfg_backend, PostgresRecallBackend):  # a source-of-record failure stays visible, never a scan
+                from .store_unavailable import is_unreachable, refused
+
+                if is_unreachable(exc):
+                    raise refused(workspace) from None
                 raise
             # A configured indexed backend that fails is not equivalent to a
             # clean scan: the answer below is a BM25 fallback.  Keep that
@@ -1654,7 +1653,7 @@ def recall(
                 "leg": "vector" if getattr(_cfg_backend, "execution_backend", None) == "vector" else "backend",
                 "reason": "backend_error_fallback_to_scan",
             }
-            _log.warning("recall_backend_error_fallback_to_scan", error=str(exc))
+            _log.warning("recall_backend_error_fallback_to_scan", error=type(exc).__name__)
 
     # Load .mind kernel overrides if available
     _kernel_bm25_k1 = BM25_K1
@@ -1679,7 +1678,7 @@ def recall(
     except ImportError:
         _log.debug("mind_ffi_unavailable", hint="MIND kernels not installed")
     except Exception as e:
-        _log.warning("mind_kernel_load_failed", error=str(e))
+        _log.warning("mind_kernel_load_failed", error=type(e).__name__)
 
     # Apply cognitive kernel overrides to scoring constants
     _cog_scoring = _cognitive.get("scoring", {})
@@ -1724,7 +1723,7 @@ def recall(
             os.makedirs(meta_dir, mode=0o700, exist_ok=True)
             meta_mgr = BlockMetadataManager(meta_db)
         except Exception as e:
-            _log.warning("block_metadata_init_failed", error=str(e))
+            _log.warning("block_metadata_init_failed", error=type(e).__name__)
 
     # --- Calibration feedback loop (optional) ---
     cal_mgr = None
@@ -1732,7 +1731,7 @@ def recall(
         try:
             cal_mgr = CalibrationManager(workspace)
         except Exception as e:
-            _log.warning("calibration_init_failed", error=str(e))
+            _log.warning("calibration_init_failed", error=type(e).__name__)
 
     # --- Pipeline stage counters (#428) ---
     _stage_counts: dict[str, int | float] = {}
@@ -1755,7 +1754,7 @@ def recall(
                 query_type=query_type,
             )
         except Exception as e:
-            _log.warning("intent_classification_failed", error=str(e))
+            _log.warning("intent_classification_failed", error=type(e).__name__)
             query_type = detect_query_type(query)
     else:
         query_type = detect_query_type(query)
@@ -1811,7 +1810,8 @@ def recall(
                     # sees a loud failure rather than a silent empty result.
                     raise
                 except Exception as e:
-                    _log.warning("sub_query_recall_failed", sub_query=sq, error=str(e))
+                    pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+                    _log.warning("sub_query_recall_failed", sub_query=sq, error=type(e).__name__)
                     continue
                 for r in sub_results:
                     rid = r["_id"]
@@ -1894,7 +1894,8 @@ def recall(
         try:
             blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
-            _log.debug("corpus_parse_failed", file=rel_path, error=str(e))
+            _log.debug("corpus_parse_failed", file=rel_path, error=type(e).__name__)
+            _left_out.note(rel_path)  # its rows are left out, and the answer says that a file was not read
             continue
         if active_only:
             blocks = get_active(blocks)
@@ -1903,12 +1904,8 @@ def recall(
             b["_source_label"] = label
             all_blocks.append(b)
 
-    # If agent has namespace, search the ACL-visible shared corpus first.
-    # ``discover_corpus_files`` describes the workspace-root corpus only; the
-    # documented namespace layout stores the shared copy under
-    # ``shared/<corpus-file>``.  Keep this loop table-shaped and deterministic:
-    # it must not enumerate other agents, and each logical shared file is read
-    # at most once.
+    # With a namespace, search the ACL-visible shared corpus (``shared/<corpus-file>``) first: table-shaped and
+    # deterministic, never enumerating other agents, each logical shared file read at most once.
     if ns_manager and agent_id:
         seen_shared_paths: set[str] = set()
         for label, rel_path in CORPUS_FILES.items():
@@ -1936,7 +1933,8 @@ def recall(
             try:
                 blocks = read(candidate_real)
             except (OSError, UnicodeDecodeError, ValueError) as e:
-                _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
+                _log.debug("corpus_parse_failed", file=ns_path, error=type(e).__name__)
+                _left_out.note(ns_path)
                 continue
             if active_only:
                 blocks = get_active(blocks)
@@ -1979,7 +1977,8 @@ def recall(
             try:
                 blocks = read(safe_path)
             except (OSError, UnicodeDecodeError, ValueError) as e:
-                _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
+                _log.debug("corpus_parse_failed", file=ns_path, error=type(e).__name__)
+                _left_out.note(ns_path)
                 continue
             if active_only:
                 blocks = get_active(blocks)
@@ -2043,7 +2042,8 @@ def recall(
         try:
             blocks = custom_parse(candidate_real) if custom_parse is not None else []
         except (OSError, UnicodeDecodeError, ValueError) as e:
-            _log.debug("custom_namespace_parse_failed", namespace=namespace, file=rel_path, error=str(e))
+            _log.debug("custom_namespace_parse_failed", namespace=namespace, file=rel_path, error=type(e).__name__)
+            _left_out.note(rel_path)
             continue
         if active_only:
             blocks = get_active(blocks)
@@ -2352,12 +2352,12 @@ def recall(
             try:
                 _boosts = meta_mgr.get_importance_boosts(_weight_ids)
             except Exception as e:
-                _log.warning("amem_importance_boost_failed", blocks=len(_weight_ids), error=str(e))
+                _log.warning("amem_importance_boost_failed", blocks=len(_weight_ids), error=type(e).__name__)
         if cal_mgr:
             try:
                 _weights = batch_calibration_weights(cal_mgr, _weight_ids, now=_scoring_moment)
             except Exception as e:
-                _log.warning("calibration_weight_failed", blocks=len(_weight_ids), error=str(e))
+                _log.warning("calibration_weight_failed", blocks=len(_weight_ids), error=type(e).__name__)
         if _boosts or _weights:
             for _idx, _bid, _raw in _pending_weights:
                 _raw *= _boosts.get(_bid, 1.0)
@@ -2792,7 +2792,7 @@ def recall(
         except ImportError:
             _log.debug("cross_encoder_import_failed", hint="cross_encoder_reranker not installed")
         except Exception as e:
-            _log.warning("cross_encoder_unavailable", error=str(e))
+            _log.warning("cross_encoder_unavailable", error=type(e).__name__)
 
     # Stage 2.6: Hard negative penalty — demote blocks flagged as misleading
     # Pinned to the run's scoring instant, not the wall clock: this set
@@ -2891,7 +2891,7 @@ def recall(
             deduped = deduplicate_results(deduped, config=dc)
             _stage_counts["dedup_filter"] = pre_dedup - len(deduped)
         except Exception as e:
-            _log.warning("dedup_filter_failed", error=str(e))
+            _log.warning("dedup_filter_failed", error=type(e).__name__)
 
     top = deduped[:limit]
     _stage_counts["final"] = len(top)
@@ -2933,7 +2933,7 @@ def recall(
             for r in top:
                 meta_mgr.evolve_keywords(r["_id"], query_tokens, r.get("excerpt", ""))
         except Exception as e:
-            _log.warning("amem_access_record_failed", error=str(e))
+            _log.warning("amem_access_record_failed", error=type(e).__name__)
 
     # --- Optional LLM extraction enrichment (config-gated) ---
     if _HAS_LLM_EXTRACTOR and top:
@@ -2946,7 +2946,7 @@ def recall(
             _log.error("llm_enrichment_refused_daily_token_cap", detail=str(e))
         except Exception as e:
             # Unrelated failure keeps the documented fallback, unchanged.
-            _log.warning("llm_enrichment_failed", error=str(e))
+            _log.warning("llm_enrichment_failed", error=type(e).__name__)
 
     _log.info(
         "query_complete",
@@ -2971,7 +2971,7 @@ def recall(
             stage_counts=_stage_counts,
         )
     except Exception as exc:
-        _log.debug("retrieval_log_skipped", error=str(exc))
+        _log.debug("retrieval_log_skipped", error=type(exc).__name__)
 
     # --- Adaptive intent feedback (#470) ---
     if _HAS_INTENT_ROUTER and _intent_type:
@@ -2984,7 +2984,7 @@ def recall(
                 avg_score=avg_sc,
             )
         except Exception as exc:
-            _log.debug("intent_feedback_skipped", error=str(exc))
+            _log.debug("intent_feedback_skipped", error=type(exc).__name__)
 
     top = _apply_post_filters(
         top,
@@ -3078,7 +3078,7 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
         # this selector reread the mutable workspace file, allowing a backend/corpus switch mid-run.
         block_backend = _backend_name(workspace, cfg)
     except Exception as exc:  # pragma: no cover — config read is best-effort
-        _log.debug("block_store_backend_probe_failed", error=str(exc))
+        _log.debug("block_store_backend_probe_failed", error=type(exc).__name__)
         block_backend = "markdown"
     if block_backend == "postgres":
         if (
@@ -3171,7 +3171,8 @@ def prefetch_context(
         except RecursionError:
             raise  # structural cycle — never swallow silently
         except Exception as e:
-            _log.warning("prefetch_recall_failed", signal=sig, error=str(e))
+            pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+            _log.warning("prefetch_recall_failed", signal=sig, error=type(e).__name__)
             return []
 
     # Preserve signal order: collect results by index, then flatten in order
@@ -3195,7 +3196,8 @@ def prefetch_context(
                 # rather than letting it be masked as an empty prefetch.
                 raise
             except Exception as e:  # noqa: BLE001 — one bad signal must not sink prefetch
-                _log.warning("prefetch_future_failed", error=str(e))
+                pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+                _log.warning("prefetch_future_failed", error=type(e).__name__)
                 ordered_hits[idx] = []
 
     # Audit R-11: reserve slots for category-aware hits before
@@ -3254,7 +3256,8 @@ def prefetch_context(
             except RecursionError:
                 raise  # structural cycle — never swallow silently
             except Exception as e:
-                _log.warning("prefetch_category_recall_failed", error=str(e))
+                pass_refusal(e)  # a store that refuses is the answer, never a smaller one
+                _log.warning("prefetch_category_recall_failed", error=type(e).__name__)
     except ImportError:
         _log.debug("category_distiller_unavailable", hint="prefetch categories skipped")
 
@@ -3262,6 +3265,7 @@ def prefetch_context(
     return results[:limit]
 
 
+@_left_out.scoped  # one scope for the whole command: the files it could not read stay for it to name
 def main():
     parser = argparse.ArgumentParser(description="mind-mem Recall Engine (BM25 + Graph)")
     parser.add_argument("--query", "-q", required=True, help="Search query")
@@ -3363,27 +3367,23 @@ def main():
             workspace,
             args.query,
             results,
-            # ``scan`` and ``sqlite`` are the lexical engines — neither runs a dense
-            # leg — so reporting the config's vector flags for them would mark a leg
-            # degraded that this run never requested. A configured custom backend
-            # (the vector one) is the case where those flags ARE the run's own.
+            # ``scan`` and ``sqlite`` run no dense leg, so the config's vector flags are the run's own only for a custom backend.
             backend="bm25" if backend in ("scan", "sqlite") else "auto",
             config=_snap_config,
             config_hash=_snap_hash,
             index_anchor=_snap_anchor,
-            # Derived from the captured config, like every other door that holds a snapshot. This site
-            # used to pass the NOT_BOUND literal while ALSO passing config_hash above, which is the
-            # incoherence an independent control caught on the axis door: a recorded row carrying a
-            # bound hash beside an unbound generation. NOT_BOUND stays correct only for a door that
-            # captures nothing. ``None`` means "not derivable for this config" and the recorder turns it
-            # into an explicit unproven reference rather than a silent v1 downgrade.
+            # Derived from the captured config, as at every door that holds a snapshot (a bound hash beside an unbound
+            # generation is a mixed row); ``None`` means "not derivable" and the recorder makes it an unproven reference.
             generation=_snap_generation,
         )
 
         from .partial_answer import note as partial_note
 
+        results = _left_out.mark(results)  # this local command names the files it could not read; a remote door never does
         if said := partial_note(results):
             print(f"recall: {said}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
+        for name in _left_out.files():
+            print(f"recall: not read now: {name}", file=sys.stderr)
         if args.json:
             print(json.dumps(results, indent=2))
         else:

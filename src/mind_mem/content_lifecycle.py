@@ -183,6 +183,9 @@ def _identity_blocks(blocks: list[dict[str, Any]], workspace: str, backend: str 
         try:
             parsed = read_kept(read, path)  # the bytes that this search's stale check read, when it read them
         except (OSError, UnicodeDecodeError, ValueError):
+            from .left_out import note
+
+            note(source)  # its rows are not checked, so none is served, and the answer says that a file was not read
             continue
         for row in parsed:
             row["_source_file"] = source
