@@ -117,7 +117,7 @@ def test_a_plain_file_is_written_byte_for_byte_as_before(tmp_path: Path, monkeyp
     path.write_text(start, encoding="utf-8")
     written = stage_proposal_block(str(path), NEW)
     expected = start + ("\n" if ending == "" else "") + stamped_block(NEW)
-    assert path.read_bytes() == expected.encode("utf-8") and written == expected[len(start) :]
+    assert path.read_bytes() == expected.replace("\n", os.linesep).encode("utf-8") and written == expected[len(start) :]
 
 
 _KILL = """

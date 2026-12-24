@@ -46,7 +46,7 @@ def _doctor(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
 def test_the_doctor_names_each_folder_with_its_date_and_its_size(ws: str, capsys: pytest.CaptureFixture[str]) -> None:
     _aside(ws, LATER)
     held = _aside(ws)
-    size = len(blk(SRC).encode()) + 32
+    size = sum(len(data) for name, data in held.items() if Path(ASIDE_DIR, Path(FOLDER).name) in Path(name).parents)
     report = _doctor(capsys)["moved_aside"]
     assert report["folders"] == [
         {"folder": FOLDER, "date": "2026-01-02T03:04:05Z", "files": 2, "bytes": size},

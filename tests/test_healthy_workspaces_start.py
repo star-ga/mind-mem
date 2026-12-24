@@ -51,7 +51,7 @@ def test_a_key_folder_that_cannot_be_written_opens_for_a_start_and_a_read(tmp_pa
     try:
         assert read(ws, SEALED[0]) == text(SEALED[0], "first")
         assert get_block_store(str(ws)).get_all()
-        assert (ws / KEYS).stat().st_mode & 0o777 == 0o500
+        assert sys.platform == "win32" or (ws / KEYS).stat().st_mode & 0o777 == 0o500
     finally:
         os.chmod(ws / KEYS, 0o700)
 

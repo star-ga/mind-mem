@@ -131,7 +131,7 @@ def check(headers: list | None = None, reads: list | None = None, walks: int | N
         return
     assert walks == 1, f"the walk ran {walks} times for one start"
     assert len(reads) == len(opens) and all(n <= HEADER_BYTES for n in reads), f"header reads of {reads} bytes"
-    assert all(flags is None or flags & os.O_ACCMODE == os.O_RDONLY for _p, flags in opens), "a header open that can write"
+    assert all(flags is None or flags & (os.O_WRONLY | os.O_RDWR) == 0 for _p, flags in opens), "a header open that can write"
     sealed = []
     for path, _flags in opens:
         with open(path, "rb") as fh:
