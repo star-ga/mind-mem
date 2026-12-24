@@ -173,28 +173,22 @@ def context_was_consumed_for(workspace: str | os.PathLike[str]) -> bool:
 
 
 def bind_current(func: Callable[..., T]) -> Callable[..., T]:
-    """Wrap *func* so it runs under the context bound RIGHT NOW, wherever it later runs.
+    """Wrap *func* so it runs under the context of RIGHT NOW, wherever it later runs.
 
-    THE CAPTURE MUST HAPPEN HERE, IN THE SUBMITTING THREAD. This is the whole reason the function
-    exists and the reason it is not spelled ``bound_call(func, *args)``: a helper that reads the
-    active context when it is *invoked* reads it inside the worker, where the context is fresh and
-    empty, so it binds nothing and reports success. The context is therefore read while building
-    the wrapper — in the parent, at submit time — and closed over.
+    THE CAPTURE MUST HAPPEN HERE, IN THE SUBMITTING THREAD. A worker thread starts with an empty
+    context, so a helper that read the context when it is *invoked* would read the worker's and bind
+    nothing. The whole context is copied while building the wrapper -- in the parent, at submit time:
+    the bound request, and every scope of the search (its one configuration read, its file reads, its
+    row checks, what it left out), so the worker's reads and notes are the search's own. Each call runs
+    in a fresh copy of that context, so one wrapper may serve several workers at once.
 
     Use it as ``executor.submit(bind_current(fn), arg)`` or ``ex.map(bind_current(fn), items)``.
-    Submitting ``fn`` bare leaves the worker unbound and able to read live config. The diagnostic
-    counter does not prevent a caller from recording mismatched coordinates, so serving callers
-    must propagate the context explicitly.
-
-    Returns *func* unchanged when nothing is bound, so an unbound path pays no wrapper.
+    Submitting ``fn`` bare leaves the worker unbound and able to read live config.
     """
-    context = _ACTIVE.get()
-    if context is None:
-        return func
+    captured = contextvars.copy_context()
 
     @functools.wraps(func)
     def _bound(*args: Any, **kwargs: Any) -> T:
-        with bind_request_context(context):
-            return func(*args, **kwargs)
+        return captured.copy().run(func, *args, **kwargs)
 
     return _bound

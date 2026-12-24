@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING, Any, Mapping, cast
 
+from . import left_out as _left_out
 from ._recall_constants import (
     _STOPWORDS,
     _VALID_RECALL_KEYS,
@@ -1315,6 +1316,7 @@ def _apply_post_filters(
 
 
 @_traced("recall")
+@_left_out.marked  # a corpus file it could not read: the answer says how many
 def recall(
     workspace: str,
     query: str,
@@ -1894,7 +1896,8 @@ def recall(
         try:
             blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
-            _log.debug("corpus_parse_failed", file=rel_path, error=str(e))
+            _log.debug("corpus_parse_failed", file=rel_path, error=type(e).__name__)
+            _left_out.note(rel_path)  # its rows are left out, and the answer says that a file was not read
             continue
         if active_only:
             blocks = get_active(blocks)
@@ -1903,12 +1906,8 @@ def recall(
             b["_source_label"] = label
             all_blocks.append(b)
 
-    # If agent has namespace, search the ACL-visible shared corpus first.
-    # ``discover_corpus_files`` describes the workspace-root corpus only; the
-    # documented namespace layout stores the shared copy under
-    # ``shared/<corpus-file>``.  Keep this loop table-shaped and deterministic:
-    # it must not enumerate other agents, and each logical shared file is read
-    # at most once.
+    # With a namespace, search the ACL-visible shared corpus (``shared/<corpus-file>``) first: table-shaped and
+    # deterministic, never enumerating other agents, each logical shared file read at most once.
     if ns_manager and agent_id:
         seen_shared_paths: set[str] = set()
         for label, rel_path in CORPUS_FILES.items():
@@ -1936,7 +1935,8 @@ def recall(
             try:
                 blocks = read(candidate_real)
             except (OSError, UnicodeDecodeError, ValueError) as e:
-                _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
+                _log.debug("corpus_parse_failed", file=ns_path, error=type(e).__name__)
+                _left_out.note(ns_path)
                 continue
             if active_only:
                 blocks = get_active(blocks)
@@ -1979,7 +1979,8 @@ def recall(
             try:
                 blocks = read(safe_path)
             except (OSError, UnicodeDecodeError, ValueError) as e:
-                _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
+                _log.debug("corpus_parse_failed", file=ns_path, error=type(e).__name__)
+                _left_out.note(ns_path)
                 continue
             if active_only:
                 blocks = get_active(blocks)
@@ -2043,7 +2044,8 @@ def recall(
         try:
             blocks = custom_parse(candidate_real) if custom_parse is not None else []
         except (OSError, UnicodeDecodeError, ValueError) as e:
-            _log.debug("custom_namespace_parse_failed", namespace=namespace, file=rel_path, error=str(e))
+            _log.debug("custom_namespace_parse_failed", namespace=namespace, file=rel_path, error=type(e).__name__)
+            _left_out.note(rel_path)
             continue
         if active_only:
             blocks = get_active(blocks)
@@ -3262,6 +3264,7 @@ def prefetch_context(
     return results[:limit]
 
 
+@_left_out.scoped  # one scope for the whole command: the files it could not read stay for it to name
 def main():
     parser = argparse.ArgumentParser(description="mind-mem Recall Engine (BM25 + Graph)")
     parser.add_argument("--query", "-q", required=True, help="Search query")
@@ -3363,27 +3366,23 @@ def main():
             workspace,
             args.query,
             results,
-            # ``scan`` and ``sqlite`` are the lexical engines — neither runs a dense
-            # leg — so reporting the config's vector flags for them would mark a leg
-            # degraded that this run never requested. A configured custom backend
-            # (the vector one) is the case where those flags ARE the run's own.
+            # ``scan`` and ``sqlite`` run no dense leg, so the config's vector flags are the run's own only for a custom backend.
             backend="bm25" if backend in ("scan", "sqlite") else "auto",
             config=_snap_config,
             config_hash=_snap_hash,
             index_anchor=_snap_anchor,
-            # Derived from the captured config, like every other door that holds a snapshot. This site
-            # used to pass the NOT_BOUND literal while ALSO passing config_hash above, which is the
-            # incoherence an independent control caught on the axis door: a recorded row carrying a
-            # bound hash beside an unbound generation. NOT_BOUND stays correct only for a door that
-            # captures nothing. ``None`` means "not derivable for this config" and the recorder turns it
-            # into an explicit unproven reference rather than a silent v1 downgrade.
+            # Derived from the captured config, as at every door that holds a snapshot (a bound hash beside an unbound
+            # generation is a mixed row); ``None`` means "not derivable" and the recorder makes it an unproven reference.
             generation=_snap_generation,
         )
 
         from .partial_answer import note as partial_note
 
+        results = _left_out.mark(results)  # this local command names the files it could not read; a remote door never does
         if said := partial_note(results):
             print(f"recall: {said}", file=sys.stderr)  # a partial answer, also with no row: never "nothing found"
+        for name in _left_out.files():
+            print(f"recall: not read now: {name}", file=sys.stderr)
         if args.json:
             print(json.dumps(results, indent=2))
         else:

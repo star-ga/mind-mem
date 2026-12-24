@@ -532,6 +532,8 @@ def _carry_degraded(raw: Any, served: "ServedResults") -> None:
     degraded = getattr(raw, "degraded", None)
     if isinstance(degraded, dict):
         served.degraded = degraded
+    if getattr(raw, "rows_withheld", None):  # rows the index held that no current block backs: the reply says so
+        setattr(served, "rows_withheld", raw.rows_withheld)  # noqa: B010 - a runtime field of this carrier only
 
 
 def recall(
@@ -566,12 +568,8 @@ def recall(
     """
     kwargs["scoring_instant"] = resolve_scoring_instant(kwargs.get("scoring_instant"))
     if in_serving_scope() or _called_as_leg():
-        # The marker is carried on THIS branch too. It used to be dropped here
-        # and re-presented only below, which meant a degraded engine result
-        # lost its marker on exactly the path that serves it: ``hybrid_recall``
-        # and ``sqlite_index`` are both in ``LEG_MODULES``, so every recall
-        # reached through the hybrid arm or the FTS fallback took this return.
-        # A degradation that cannot survive the leg hop is not in-band.
+        # The marker is carried on THIS branch too: every recall reached through the hybrid arm or the FTS
+        # fallback (both in ``LEG_MODULES``) returns here, and a degradation that cannot survive the hop is not in-band.
         raw_leg = _engine_recall(workspace, query, *args, **kwargs)
         served_leg = ServedResults(raw_leg)
         _carry_degraded(raw_leg, served_leg)
@@ -580,15 +578,10 @@ def recall(
     from .storage.corpus_files import starts_once
 
     corpus_store(workspace)  # the serving door: a failed encrypted start refuses before the engine opens a corpus file
-    # SNAPSHOT BEFORE THE ENGINE RUNS. Captured after _engine_recall, a policy change between ranking and
-    # capture was recorded as if it had governed the retrieval (hash 4b586a38… ranked, 734aaf80… recorded).
+    # SNAPSHOT BEFORE THE ENGINE RUNS (after it, a policy change between ranking and capture was recorded as if it
+    # had governed the retrieval), AND BIND IT so the engine's own config reads answer from THIS mapping and the
+    # recorder gets the same snapshot's coordinates. The context's read counter is diagnostic only.
     _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
-    # AND BIND IT SO THE ENGINE READS IT. Capturing early is necessary and not sufficient: the
-    # engine loads policy on its own at eight `_get_config` sites plus `sqlite_index.query_index`,
-    # so a hash threaded only into the recorder describes the caller's moment, not the ranking's.
-    # Binding here makes those reads answer from THIS mapping; the recorder receives the same
-    # snapshot's coordinates. The context's read counter is diagnostic only and does not govern
-    # whether a ledger row is appended.
     _snap_generation = _derive_generation(_snap_config)
     _request_context = RequestContext(
         workspace=workspace,
@@ -600,9 +593,7 @@ def recall(
     with bind_request_context(_request_context), serving_scope(), starts_once(workspace):
         raw = _engine_recall(workspace, query, *args, **kwargs)
         served = ServedResults(raw)
-        # ``derive_legs`` reads the ``.degraded`` marker off the results object;
-        # re-presenting it here keeps a degraded vector leg visible through the
-        # wrapper instead of being lost with the engine's own return type.
+        # ``derive_legs`` reads the ``.degraded`` marker off the results object: keep it through the wrapper.
         _carry_degraded(raw, served)
 
         served.attestation = attest_and_record(

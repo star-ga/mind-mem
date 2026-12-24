@@ -29,6 +29,7 @@ import time
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from mind_mem import left_out
 from mind_mem.error_codes import ErrorCode
 from mind_mem.partial_answer import sentence as _marker_sentence
 from mind_mem.path_redact import public_cause
@@ -498,15 +499,10 @@ def _recall_impl_ranked(
     # separately and then filling that entry with the UNFILTERED answer is the
     # same bug wearing a different hat.
     def _inner(query, limit, backend, active_only, **kwargs):
-        return _recall_impl_uncached(
-            query,
-            limit=limit,
-            active_only=active_only,
-            backend=backend,
-            scoring_instant=resolved_instant,
-            agent_id=agent_id,
-            **kwargs,
-        )
+        with left_out.scope():
+            return _recall_impl_uncached(
+                query, limit=limit, active_only=active_only, backend=backend, scoring_instant=resolved_instant, agent_id=agent_id, **kwargs
+            )
 
     # Attribution tracing bypasses the recall cache. A cache HIT runs none of
     # the retrieval features, so a trace replayed out of the cached envelope
@@ -1319,6 +1315,7 @@ def _recall_impl_uncached(
         if filtered_degraded != hybrid_degraded:
             hybrid_degraded = _merge_leg_markers(hybrid_degraded, filtered_degraded)
         hybrid_trace = hybrid_trace or getattr(results, "trace", None)
+    hybrid_degraded = left_out.marker(hybrid_degraded)  # a corpus file this search could not read: how many, never which
 
     recall_elapsed = time.monotonic() - recall_start
     if recall_elapsed > timeout_seconds:
@@ -1391,8 +1388,8 @@ def _recall_impl_uncached(
         envelope["warnings"] = warnings
     if config_warnings:
         envelope["config_warnings"] = config_warnings
-    if not results:
-        envelope["message"] = "No matching blocks found. Try broader terms or check workspace."
+    if not results:  # an answer that left rows out says so, never "nothing found"
+        envelope["message"] = _marker_sentence(hybrid_degraded) or "No matching blocks found. Try broader terms or check workspace."
     return json.dumps(envelope, indent=2, default=str)
 
 

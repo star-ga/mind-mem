@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from . import index_build_pass, index_serving, query_reads
+from . import index_build_pass, index_serving, left_out, query_reads
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
@@ -2568,8 +2568,8 @@ def _query_index_impl(
 def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
     # Lease the workspace's manager for the whole query so an LRU eviction on
     # another thread cannot close the raw read connection under it.
-    with leased_conn_manager(workspace), index_row_query_scope(), config_scope(), query_reads.scope():
-        return mark_index_bound(workspace, _query_index_impl(workspace, *args, **kwargs))  # the exit reads its hits no more
+    with leased_conn_manager(workspace), index_row_query_scope(), config_scope(), query_reads.scope(), left_out.scope():
+        return left_out.mark(mark_index_bound(workspace, _query_index_impl(workspace, *args, **kwargs)))  # an unread file is said
 
 
 #: How much wider the FTS fetch goes when the caller still holds a filter this

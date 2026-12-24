@@ -48,11 +48,14 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any, cast
 
+from . import left_out
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
 from .file_share import read_text, replace_file
 from .observability import get_logger, metrics, timed
+from .partial_answer import note as partial_note
 from .path_redact import config_value
+from .query_config_scope import per_query
 from .recall import (
     RecallBackend,
     date_score,
@@ -62,15 +65,13 @@ from .recall import (
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 
 # Import helpers from recall.py
-from .storage.corpus_files import cli_door, start_reader
+from .storage.corpus_files import cli_door, pass_refusal, start_reader
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 from .vector_remote_rows import _pinecone_row, _qdrant_row, remote_bound
 from .vector_row_source import (
     DUPLICATE_KEY,
     all_withheld,
     bind_boosted,
-    changed_message,
-    changed_note,
     nearest_bound,
     no_digest_reply,
     unique_blocks,
@@ -1474,6 +1475,7 @@ class VectorBackend(RecallBackend):
 
         _log.info("pinecone_indexed", index=self.pinecone_index_name, vectors=total)
 
+    @left_out.marked  # a corpus file it could not read: the answer says how many
     def search(
         self,
         workspace: str,
@@ -1550,9 +1552,7 @@ class VectorBackend(RecallBackend):
         from ._recall_core import _pg_block_to_hit
         from .storage import get_block_store
 
-        # config=None → get_block_store auto-loads the FULL workspace
-        # mind-mem.json (with its block_store/storage section). ``self.config``
-        # here is the recall-only section, which lacks the store DSN.
+        # config=None: the store loads the FULL mind-mem.json; ``self.config`` is the recall section, with no store DSN.
         store = get_block_store(workspace, config=None)
         if not hasattr(store, "vector_search"):
             _log.warning("pg_vector_search_unsupported_store", store=type(store).__name__)
@@ -1585,10 +1585,8 @@ class VectorBackend(RecallBackend):
         # Load index
         index = self._load_local_index(workspace)
         if not index:
-            # ``last_index_diagnostic`` carries WHICH failure this was —
-            # missing / unreadable / invalid_shape. Logging one flat
-            # "no index" for all three is what let a wrong-shaped index look
-            # like an empty corpus.
+            # ``last_index_diagnostic`` says WHICH failure (missing / unreadable / invalid_shape): one flat "no index"
+            # let a wrong-shaped index look like an empty corpus.
             _log.warning("no_index_available", workspace=workspace, reason=self.last_index_diagnostic)
             return []
 
@@ -1734,6 +1732,8 @@ class VectorBackend(RecallBackend):
 # ---------------------------------------------------------------------------
 
 
+@per_query  # one read of mind-mem.json for the call, also alone
+@left_out.marked
 def search_batch(
     workspace: str,
     query: str,
@@ -1773,12 +1773,8 @@ def search_batch(
         _exists, full, _error = read_config(workspace)
         config = full.get("recall", {}) if isinstance(full, dict) else {}
 
-    # The serving path must answer even when the dense leg cannot: a raise
-    # here takes down a recall that BM25 could still have served. But an
-    # empty list from a swallowed exception and an empty list from an honest
-    # miss used to be the same observation, which is why a wrong-shaped index
-    # degraded recall to lexical-only in silence. Both still return [] — they
-    # no longer LOOK the same.
+    # The serving path must answer even when the dense leg cannot (a raise here takes down a recall BM25 could serve);
+    # an empty list from a swallowed exception and from an honest miss both still return [], but no longer LOOK the same.
     backend: VectorBackend | None = None
     try:
         backend = VectorBackend(config)
@@ -1787,8 +1783,9 @@ def search_batch(
         _log.info("search_batch_unavailable", reason="sentence-transformers not installed")
         return []
     except Exception as e:
+        pass_refusal(e)  # a refused start is the answer of the search, never an empty list
         metrics.inc("vector_search_errors")
-        _log.error("search_batch_failed", error=str(e), error_type=type(e).__name__)
+        _log.error("search_batch_failed", error_type=type(e).__name__)  # the type only: a store's text can name its host
         return []
 
     if not results:
@@ -2069,6 +2066,7 @@ def rebuild_index(workspace: str) -> int:
 # ---------------------------------------------------------------------------
 
 
+@left_out.scoped
 def main():
     parser = argparse.ArgumentParser(description="mind-mem Vector Recall Backend (Semantic Search)")
     parser.add_argument(
@@ -2129,8 +2127,10 @@ def main():
             print(f"recall_vector: search failed: {e}", file=sys.stderr)
             sys.exit(1)
 
-        if note := changed_note(results):
-            print(f"recall_vector: {changed_message(workspace)}", file=sys.stderr)  # partial, also with no row: never "nothing found"
+        if said := partial_note(results):  # partial, also with no row: never "nothing found"; this command names the files
+            print(f"recall_vector: {said}", file=sys.stderr)
+        for name in left_out.files():
+            print(f"recall_vector: not read now: {name}", file=sys.stderr)
         if args.json:
             print(json.dumps(results, indent=2))
         else:
@@ -2146,7 +2146,7 @@ def main():
                     )
                 elif health.is_empty_or_unbuilt:
                     print(empty_workspace_warning(health), file=sys.stderr)
-                if note is None:
+                if said is None:
                     print("No results found.")
             else:
                 for r in results:

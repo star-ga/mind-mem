@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from . import left_out
 from .observability import get_logger, metrics
 from .storage.corpus_files import starts_once
 
@@ -90,8 +91,10 @@ def current_rows(
                 if not database
                 else _served_of_database(group, workspace, allow)
             )
-        except Exception as exc:  # fail closed: what cannot be checked is not shown
+        except Exception as exc:  # fail closed: what cannot be checked is not shown, and the answer says so
             pass_refusal(exc)
+            if source:
+                left_out.note(source)
             _log.warning("search_exit_source_withheld", source=source, rows=len(group), error_type=type(exc).__name__)
     metrics.inc("search_exit_rows_withheld", len(rows) - len(served))
 

@@ -34,7 +34,7 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import date
 from typing import Any, Mapping
 
-from . import vector_inertness
+from . import left_out, vector_inertness
 from ._recall_constants import MAX_RERANK_CANDIDATES
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_create import BlockStoreError
@@ -49,7 +49,7 @@ from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import starts_once
+from .storage.corpus_files import pass_refusal, starts_once
 
 _log = get_logger("hybrid_recall")
 
@@ -405,13 +405,8 @@ def _merge_leg_markers(*markers: LegMarker | None) -> LegMarker | None:
     if not present:
         return None
     if len(present) == 1:
-        # A single marker keeps its own extra keys. Some carry EVIDENCE, not
-        # just a label -- the inertness marker ships the measured spread, the
-        # floor it failed, and the sample size, so a caller can argue with the
-        # verdict instead of taking "inert" on trust. Those keys are dropped
-        # below only when several legs are merged, because a spread from one
-        # leg attached to a union of two would be a lie about which leg it
-        # described.
+        # A single marker keeps its own extra keys (some carry EVIDENCE: the inertness marker's spread, floor and
+        # sample size). A merge drops them, as one leg's spread on a union of two would lie, but keeps each sentence.
         return dict(present[0])
     legs = sorted({str(m.get("leg", "")).strip() for m in present if m.get("leg")})
     reasons = sorted({str(m.get("reason", "")).strip() for m in present if m.get("reason")})
@@ -420,6 +415,8 @@ def _merge_leg_markers(*markers: LegMarker | None) -> LegMarker | None:
         out["leg"] = ",".join(legs)
     if reasons:
         out["reason"] = ",".join(reasons)
+    said = [str(m["message"]).strip().rstrip(".") for m in present if isinstance(m.get("message"), str) and str(m["message"]).strip()]
+    out.update({"message": ". ".join(dict.fromkeys(said))} if said else {})  # each partial answer still says what it left out
     return out or None
 
 
@@ -752,6 +749,7 @@ class HybridBackend:
     # -- search entry point -------------------------------------------------
 
     @per_query  # one read of mind-mem.json for each hybrid search
+    @left_out.marked  # a corpus file it could not read: the answer says how many
     @starts_once()
     def search(
         self,
@@ -994,8 +992,8 @@ class HybridBackend:
                 # continues on the original query -- but the classification is
                 # now the exception type itself.
                 _log.error("query_expansion_refused_daily_token_cap", detail=str(exc))
-            except Exception as exc:
-                # Unrelated failure: the documented fan-out fallback, unchanged.
+            except Exception as exc:  # a refusal is the answer; else the documented fan-out fallback
+                pass_refusal(exc)
                 _log_fanout_failure("query_expansion_failed", exc)
 
         # v3.3.0 Tier 1 #1 — query decomposition for multi-hop queries.
@@ -1048,6 +1046,7 @@ class HybridBackend:
                         **kwargs,
                     )
             except Exception as exc:
+                pass_refusal(exc)
                 _log_fanout_failure("query_decomposition_failed", exc)
 
         # Postgres workspaces fuse BM25 + pgvector SERVER-SIDE: the local
@@ -2164,18 +2163,17 @@ class HybridBackend:
         except ImportError:
             _log.debug("sqlite_index_not_available")
         except Exception as exc:
-            _log.warning("sqlite_index_fallback", error=str(exc))
+            pass_refusal(exc)  # a refusal (a store that is down, a refused start) is the answer, never "nothing found"
+            _log.warning("sqlite_index_fallback", error=type(exc).__name__)
 
         try:
             from .recall import recall
 
-            # The outer MCP hybrid surface owns the one final validity pass.
-            # This fallback is a hybrid leg, not an independent public recall;
-            # letting the core apply its gate here would demote these hits once
-            # before RRF/finalisation and again at the serving boundary.
+            # A hybrid leg, not a public recall: the outer surface owns the one final validity pass.
             return recall(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, _skip_validity=True, **kwargs)
         except Exception as exc:
-            _log.error("bm25_search_failed", error=str(exc))
+            pass_refusal(exc)
+            _log.error("bm25_search_failed", error=type(exc).__name__)
             return []
 
     def _bm25_empty_arm_marker(self, workspace: str) -> LegMarker | None:
@@ -2225,7 +2223,6 @@ class HybridBackend:
         store's blocks are counted, not the empty local corpus). ``False`` on any failure but a refusal, so an unavailable
         store never makes a false ``index_empty`` degradation on a fresh workspace. Only on the empty-FTS path.
         """
-        from .storage.corpus_files import pass_refusal
 
         try:
             from .storage import iter_active_blocks
@@ -2263,6 +2260,7 @@ class HybridBackend:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc
         except Exception as exc:
+            pass_refusal(exc)  # a refused start is the answer of the search, not a vector leg that failed
             _log.error("vector_search_failed", error=str(exc))
             raise VectorLegError("error") from exc
 
