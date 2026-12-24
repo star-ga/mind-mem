@@ -1473,7 +1473,7 @@ class TestStoreLockMutationTwin:
         thief = FileLock(str(target), timeout=0.2)
         thief.acquire()  # v5.0.1: breaks a lock that was mid-handshake
         try:
-            assert int(lockfile.read_text(encoding="utf-8").strip()) == os.getpid(), (
+            assert int(lockfile.read_text(encoding="utf-8").split()[0]) == os.getpid(), (
                 "the v5.0.1 verdict did not steal the lock — this twin proves nothing"
             )
         finally:
@@ -2362,7 +2362,7 @@ class TestBreakingIsAtomicAgainstAHandOff:
         assert lock._lock_identity == identity, "the adopter did not record the inode it judged"
         assert lock._lock_fd is not None, "the adopter did not keep the descriptor"
         with open(lock_path, encoding="utf-8") as fh:
-            assert int(fh.read().strip()) == os.getpid(), "the adopted lockfile does not name us"
+            assert int(fh.read().split()[0]) == os.getpid(), "the adopted lockfile does not name us"
 
         # And it really is locked, not merely rewritten: a fresh descriptor
         # on the same file is refused while the adopter holds it.

@@ -45,9 +45,7 @@ Usage:
     from filelock import FileLock
 
     with FileLock("path/to/file.md"):
-        # exclusive access to the file
-        ...
-
+        ...  # exclusive access to the file
     # Or manual:
     lock = FileLock("path/to/file.md", timeout=5.0)
     lock.acquire()
@@ -65,6 +63,8 @@ import sys
 import threading
 import time
 from types import TracebackType
+
+from . import lock_owner
 
 #: errnos that mean "this filesystem does not implement advisory locking".
 #: Not the same as "the lock is taken" (EWOULDBLOCK/EAGAIN), which must
@@ -188,8 +188,6 @@ def _seek_lock_region(fd: int) -> None:
 class LockTimeout(Exception):
     """Raised when lock acquisition times out."""
 
-    pass
-
 
 class FileLock:
     """Cross-platform advisory file lock.
@@ -235,12 +233,12 @@ class FileLock:
 
         if self.timeout == 0:
             if not tlock.acquire(blocking=False):
-                raise LockTimeout(f"Could not acquire lock: {self.lock_path}")
+                raise LockTimeout(f"Could not acquire lock: {lock_owner.named(self.lock_path)}")
         elif self.timeout < 0:
             tlock.acquire()
         else:
             if not tlock.acquire(timeout=remaining):
-                raise LockTimeout(f"Lock timeout ({self.timeout}s) for: {self.lock_path}")
+                raise LockTimeout(f"Lock timeout ({self.timeout}s) for: {lock_owner.named(self.lock_path)}")
         self._owns_thread_lock = True
 
         # Layer 2: Acquire cross-process file lock. BaseException, not
@@ -276,10 +274,10 @@ class FileLock:
                         continue
 
                 if self.timeout == 0:
-                    raise LockTimeout(f"Could not acquire lock: {self.lock_path}")
+                    raise LockTimeout(f"Could not acquire lock: {lock_owner.named(self.lock_path)}")
                 elapsed = time.monotonic() - start
                 if self.timeout > 0 and elapsed >= self.timeout:
-                    raise LockTimeout(f"Lock timeout ({self.timeout}s) for: {self.lock_path}")
+                    raise LockTimeout(f"Lock timeout ({self.timeout}s) for: {lock_owner.named(self.lock_path)}")
                 time.sleep(self.poll_interval)
                 continue
 
@@ -289,7 +287,7 @@ class FileLock:
             # lifetime of this process — every later acquire would find a
             # live-pid lockfile and block to LockTimeout.
             try:
-                os.write(fd, f"{os.getpid()}\n".encode())
+                os.write(fd, lock_owner.claim())
             except BaseException:
                 self._discard_lock_file(fd)
                 raise
@@ -344,10 +342,10 @@ class FileLock:
                 # propagate by name; only the lock attempt polls.
                 self._discard_lock_file(fd)
                 if self.timeout == 0:
-                    raise LockTimeout(f"Could not acquire lock: {self.lock_path}") from None
+                    raise LockTimeout(f"Could not acquire lock: {lock_owner.named(self.lock_path)}") from None
                 elapsed = time.monotonic() - start
                 if self.timeout > 0 and elapsed >= self.timeout:
-                    raise LockTimeout(f"Lock timeout ({self.timeout}s) for: {self.lock_path}") from None
+                    raise LockTimeout(f"Lock timeout ({self.timeout}s) for: {lock_owner.named(self.lock_path)}") from None
                 time.sleep(self.poll_interval)
                 continue
             except BaseException:
@@ -535,9 +533,10 @@ class FileLock:
           this read. There is nothing to break; the next create attempt
           will simply win.
         * **unreadable / not a pid** — junk on disk is not evidence the
-          owner died. Only after
-          :attr:`_UNREADABLE_LOCK_GRACE_SECONDS` of no change does it
-          become a corpse rather than a mystery.
+          owner died. Only after :attr:`_UNREADABLE_LOCK_GRACE_SECONDS` of
+          no change does it become a corpse rather than a mystery.
+
+        A living pid with another start time is a dead owner too (:mod:`mind_mem.lock_owner`).
 
         Measured before this distinction existed: six processes taking the
         same lock 400 times each recorded **155 mutual-exclusion
@@ -563,7 +562,7 @@ class FileLock:
             return identity
 
         try:
-            pid = int(pid_str)
+            pid, started = lock_owner.read_claim(pid_str)
         except ValueError:
             return identity if self._older_than_grace(st) else None
 
@@ -571,11 +570,11 @@ class FileLock:
             return identity if not self._pid_exists_win(pid) else None
         try:
             os.kill(pid, 0)
-            return None  # owner is alive
+            return identity if lock_owner.is_another(pid, started) else None  # alive: the owner, or a later process with its number
         except ProcessLookupError:
             return identity  # confirmed dead owner
-        except PermissionError:
-            return None  # alive, just not ours to signal
+        except PermissionError:  # alive, just not ours to signal
+            return identity if lock_owner.is_another(pid, started) else None
 
     def _corpse_is_gone(self, identity: tuple[int, int]) -> bool:
         """Whether the lockfile in *identity* is really no longer at the path.
@@ -667,8 +666,8 @@ class FileLock:
             return _BREAK_NOTHING
         try:
             fd = os.open(self.lock_path, os.O_RDWR)
-        except OSError:
-            return _BREAK_NOTHING  # vanished: nothing to break
+        except OSError:  # vanished: nothing to break
+            return _BREAK_NOTHING
         adopted = False
         try:
             # Identity BEFORE the lock, never after: between judging the
@@ -702,7 +701,7 @@ class FileLock:
             try:
                 os.ftruncate(fd, 0)
                 os.lseek(fd, 0, os.SEEK_SET)
-                os.write(fd, f"{os.getpid()}\n".encode())
+                os.write(fd, lock_owner.claim())
             except OSError as exc:
                 if not _is_lock_contention(exc):
                     raise

@@ -10,13 +10,21 @@ first one found (:class:`SaltMissing`), changing nothing.
 
 The kinds it looks for:
 
-- a key record in the key folder: ``salt.previous`` (a rotation in flight or
-  cut short) and the wrapped data key of the KMS form;
+- a retained salt in the key folder: ``salt.previous`` (a rotation in flight or
+  cut short);
 - a mark that an undo window left a sealed file in plaintext
   (``.mind-mem-wal/unsealed``);
 - any file in the workspace whose first bytes are a ciphertext header, in
   either record format: corpus files, their snapshots and WAL copies, KMS
   records and ``encrypt_file`` output anywhere inside the workspace.
+
+A record of the KMS form needs the data key and not the salt. So when the
+wrapped data key is in the key folder, such a record, or that key alone, is no
+reason to refuse.
+
+It does not go below a folder that has keys of its own: that is another
+workspace, and its files open with those keys. ``lost+found`` in the root is the
+file system's own folder, which only root can read, and is passed over.
 
 The walk does not follow links (a link names content elsewhere), opens only
 regular files at least as long as the smallest sealed record, read-only and
@@ -34,12 +42,16 @@ from __future__ import annotations
 import os
 
 from .aside import ASIDE_DIR
+from .sealed_set import KEYS_DIR
 
 #: The most directory entries the walk looks at before it gives up proving the workspace clean.
 WALK_LIMIT = 1_000_000
 
-#: The key records that exist only when something was sealed.
-_KEY_RECORDS = ("salt.previous", "tenant-default.dek")
+#: The files that make a key folder one that opens something: the two salts and the wrapped data key.
+_KEY_RECORDS = (_PREVIOUS, _DATA_KEY) = ("salt.previous", "tenant-default.dek")
+#: The folders of the root that hold nothing sealed under this workspace's keys: a forced restore puts files with their own
+#: keys into the first one, and the file system makes the second one.
+_PASSED_OVER = (ASIDE_DIR, "lost+found")
 
 __all__ = ["WALK_LIMIT", "SaltMissing", "WorkspaceUnreadable", "find_sealed", "refuse_if_sealed"]
 
@@ -82,6 +94,13 @@ def _unreadable(path: str, exc: OSError) -> WorkspaceUnreadable:
     )
 
 
+def _has_own_keys(folder: str, entries: list[os.DirEntry[str]]) -> bool:
+    """True when *folder* is a workspace inside this one: it has a key folder that holds a key."""
+    if not any(entry.name == KEYS_DIR for entry in entries):
+        return False
+    return any(os.path.isfile(os.path.join(folder, KEYS_DIR, name)) for name in ("salt", *_KEY_RECORDS))
+
+
 def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> str | None:
     """The first sealed file or key record found in *workspace*, or ``None``.
 
@@ -89,15 +108,14 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
         SaltMissing: when the walk passes *limit* entries without a find.
         WorkspaceUnreadable: when it meets a file or folder it cannot read.
     """
-    from .encryption import _MAGIC, has_magic
+    from .encryption import _MAGIC, _MAGIC_KMS, has_magic
 
-    for name in _KEY_RECORDS:
-        path = os.path.join(keys_dir, name)
-        if os.path.lexists(path):
-            return path
+    if os.path.lexists(os.path.join(keys_dir, _PREVIOUS)):
+        return os.path.join(keys_dir, _PREVIOUS)
+    data_key = os.path.lexists(os.path.join(keys_dir, _DATA_KEY))
     marks = os.path.join(workspace, ".mind-mem-wal", "unsealed")
     try:
-        if os.path.isdir(marks) and any(True for _ in os.scandir(marks)):
+        if not data_key and os.path.isdir(marks) and any(True for _ in os.scandir(marks)):
             return marks
     except OSError as exc:
         raise _unreadable(marks, exc) from exc
@@ -110,9 +128,11 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
             continue  # no workspace there yet, or a folder that is gone since the listing: nothing in it to be sealed
         except OSError as exc:
             raise _unreadable(folder, exc) from exc
+        if folder != workspace and _has_own_keys(folder, entries):
+            continue
         for entry in entries:
-            if folder == workspace and entry.name == ASIDE_DIR:
-                continue  # a forced restore put these files there with their own keys
+            if folder == workspace and entry.name in _PASSED_OVER:
+                continue
             seen += 1
             if seen > limit:
                 raise SaltMissing(
@@ -126,7 +146,8 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
                     continue
                 if not entry.is_file(follow_symlinks=False) or entry.stat(follow_symlinks=False).st_size < smallest:
                     continue
-                if has_magic(_read_header(entry.path, len(_MAGIC))):
+                header = _read_header(entry.path, len(_MAGIC))
+                if has_magic(header) and not (data_key and header == _MAGIC_KMS):
                     return entry.path
             except FileNotFoundError:
                 continue  # gone between the listing and the read: nothing there to be sealed

@@ -52,12 +52,6 @@ def _kms_record(ws: Path, em: EncryptionManager) -> Path:
     return path
 
 
-def _kms_key(ws: Path, em: EncryptionManager) -> Path:
-    path = ws / ".mind-mem-keys" / "tenant-default.dek"
-    path.write_bytes(os.urandom(64))
-    return path
-
-
 def _encrypt_file_output(ws: Path, em: EncryptionManager) -> Path:
     path = ws / "notes" / "deep" / "secret.txt"
     path.parent.mkdir(parents=True)
@@ -83,7 +77,6 @@ KINDS: dict[str, Callable[[Path, EncryptionManager], Path]] = {
     "corpus-file": _sealed_corpus,
     "snapshot-copy": _snapshot,
     "kms-record": _kms_record,
-    "kms-wrapped-key": _kms_key,
     "encrypt-file-output": _encrypt_file_output,
     "rotation-salt": _rotation_record,
     "undo-window-mark": _undo_mark,
@@ -135,7 +128,7 @@ def test_a_file_or_folder_the_walk_cannot_read_refuses_and_is_named(tmp_path, mo
         return real_open(path, *a, **k)
 
     def refused_scandir(path="."):  # type: ignore[no-untyped-def]
-        if os.fspath(path) == str(target):
+        if str(path) == str(target):
             raise PermissionError(13, "Permission denied", str(path))
         return real_scandir(path)
 
@@ -144,7 +137,9 @@ def test_a_file_or_folder_the_walk_cannot_read_refuses_and_is_named(tmp_path, mo
     with pytest.raises(WorkspaceUnreadable) as caught:
         EncryptionManager(str(ws), GOOD)
     message = str(caught.value)
-    assert repr(str(target)) in message and "cannot be read (PermissionError: Permission denied)" in message
+    assert repr(str(target)) in message
+    message = message.replace(str(tmp_path), "")
+    assert "cannot be read (PermissionError: Permission denied)" in message
     assert "salt" not in message and "backup" not in message, "it is no lost key"
     assert not (ws / ".mind-mem-keys" / "salt").exists(), "an unreadable file is not proof that nothing is sealed"
 

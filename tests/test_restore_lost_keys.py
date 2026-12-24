@@ -7,6 +7,8 @@ those of another workspace, and ``--force`` moved the files into a folder whose 
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import shutil
 import sys
@@ -19,7 +21,7 @@ from mind_mem import backup_restore, block_store_encrypted
 from mind_mem.archive_members import ArchiveRefused
 from mind_mem.aside import ASIDE_DIR
 from mind_mem.backup_restore import restore_workspace
-from mind_mem.encryption import EncryptionManager
+from mind_mem.encryption import _KMS_MASTER_ENV, EncryptionManager
 from mind_mem.storage.refusal import StoreRefused
 
 
@@ -169,3 +171,64 @@ def test_a_damaged_file_beside_a_lost_key_folder_is_named_and_kept(ws: Path, for
     assert got["closed_here"] == [SEALED[0]] and read(ws, SEALED[1]) == text(SEALED[1], "first")
     kept = Path(got["moved_aside"]) / SEALED[0] if force else ws / SEALED[0]
     assert kept.read_bytes() == broken
+
+
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("beside", ["salt.previous", "the data key", "both"])
+def test_a_lost_salt_comes_back_beside_another_key_record(ws: Path, monkeypatch, capsys, beside: str, force: bool) -> None:
+    """The record that is left opens every file, so nothing looked lost, and still no store starts."""
+    if beside != "salt.previous":
+        pytest.importorskip("cryptography")
+        monkeypatch.setenv(_KMS_MASTER_ENV, base64.b64encode(b"K" * 32).decode())
+        (ws / "mind-mem.json").write_text(json.dumps({"v4": {"tenant_kms": {"enabled": True}}}), encoding="utf-8")
+        for rel in SEALED:
+            (ws / rel).write_bytes(text(rel, "first"))
+            EncryptionManager(str(ws), GOOD).encrypt_file(str(ws / rel))
+    archive, salt = backup(ws), (ws / KEYS / "salt").read_bytes()
+    _newer(ws)
+    if beside != "the data key":
+        (ws / KEYS / "salt.previous").write_bytes(salt)
+    (ws / KEYS / "salt").unlink()
+    kept = {p.name: p.read_bytes() for p in (ws / KEYS).iterdir()}
+    assert _command(monkeypatch, "restore", str(ws), "--input", archive, *(["--force"] if force else [])) == 0, capsys.readouterr().err
+    assert {p.name: p.read_bytes() for p in (ws / KEYS).iterdir()} == {**kept, "salt": salt} and not (ws / ASIDE_DIR).exists()
+    assert read(ws, SEALED[1]) == text(SEALED[1], "first" if force else "newer")
+
+
+@pytest.mark.parametrize("left", ["nothing", "a retained salt"])
+def test_a_lost_salt_never_comes_from_the_archive_of_another_workspace(ws: Path, tmp_path: Path, left: str) -> None:
+    archive = backup(make(tmp_path / "other", "other"))
+    salt = (ws / KEYS / "salt").read_bytes()
+    (ws / KEYS / "salt").rename(ws / KEYS / ("salt.previous" if left != "nothing" else "salt.lost"))
+    before = tree(ws)
+    with pytest.raises(ArchiveRefused, match="other keys than this workspace"):
+        restore_workspace(str(ws), archive)
+    assert tree(ws) == before
+    if left != "nothing":
+        aside = Path(restore_workspace(str(ws), archive, force=True)["moved_aside"])
+        assert (aside / KEYS / "salt.previous").read_bytes() == salt and read(ws, SEALED[0]) == text(SEALED[0], "other")
+
+
+def test_a_retained_salt_keeps_the_files_open_that_only_it_opens(ws: Path) -> None:
+    """A rotation stopped half way and then the new salt was lost. The backup is from after the rotation of the first file."""
+    manager = EncryptionManager(str(ws), GOOD)
+    first = (ws / SEALED[0]).read_bytes()
+    old = manager._salt
+    other_keys(ws)
+    archive, salt = backup(ws), (ws / KEYS / "salt").read_bytes()
+    (ws / SEALED[0]).write_bytes(first)  # still under the old salt
+    (ws / KEYS / "salt.previous").write_bytes(old)
+    (ws / KEYS / "salt").unlink()
+    got = restore_workspace(str(ws), archive)
+    assert got["closed_here"] == [] and got["moved_aside"] is None
+    assert (ws / KEYS / "salt").read_bytes() == salt and [read(ws, rel) for rel in SEALED] == [text(rel, "first") for rel in SEALED]
+
+
+def test_a_linked_key_folder_with_no_salt_is_never_written_through(ws: Path, tmp_path: Path) -> None:
+    archive, there = backup(ws), tmp_path / "keys"
+    (ws / KEYS / "salt").rename(ws / KEYS / "salt.previous")
+    shutil.move(str(ws / KEYS), str(there))
+    (ws / KEYS).symlink_to(there, target_is_directory=True)
+    with pytest.raises(ArchiveRefused, match="copy .mind-mem-keys/salt from the archive"):
+        restore_workspace(str(ws), archive)
+    assert [p.name for p in there.iterdir()] == ["salt.previous"]

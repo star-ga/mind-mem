@@ -31,7 +31,8 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_aside_is_named.py`).
 - `mind-mem-backup restore` puts a lost or damaged key folder back when the keys of the archive
   open the sealed files that are there, and moves no file. It started a store first, and that start
-  made a new salt (`tests/test_restore_lost_keys.py`).
+  made a new salt. A lost salt goes back also when a retained salt or the data key is still there
+  (`tests/test_restore_lost_keys.py`).
 - A restore reads the names of an archive one time and in one spelling. An archive that was packed
   again by hand (`./decisions/...`) is restored like the one that the backup made. Two members that
   are one file are refused by name, and nothing is written. A key folder of the archive that opened
@@ -85,9 +86,11 @@ All notable changes to MIND-Mem are documented in this file.
   encrypted store made a new salt when the file was absent: that gave another
   key, every sealed block became unreadable, and each read reported tampering.
   Now, before a salt is made, the start looks for sealed content (a rotation
-  salt or the wrapped data key of the KMS form in the key folder, an undo
+  salt in the key folder, an undo
   window's mark, or any file in the workspace that starts with a ciphertext
-  header, in either record format). It reads 6 bytes of each file's header and
+  header, in either record format). A record of the KMS form is no reason to refuse
+  when its data key is there, and neither is a workspace inside this one that has
+  its own keys, or `lost+found` in the root. It reads 6 bytes of each file's header and
   stops at the first sealed one. When it finds one it refuses with the cause
   `salt_missing`, names the salt file and what it found, says to restore it from
   a backup, and changes nothing. A key folder that is gone entirely gets the same
@@ -101,6 +104,12 @@ All notable changes to MIND-Mem are documented in this file.
   nothing is walked. The mode of a key folder that exists is no longer changed
   (a new one is made 0700), and a folder that cannot be written gives its own
   error. Every door answers the new cause as it answers the others.
+- A key folder that this user cannot write opens for a read: a salt or a data key that is there is read
+  with no lock. Several first starts at once all succeed with one salt; one could end with
+  `FileExistsError` (`tests/test_healthy_workspaces_start.py`).
+- A lock file holds the start time of its process beside its number. After a power failure the lock of
+  a dead process could name a number that another program had, and it was held for good. A refusal
+  names the lock file and the process (`tests/test_lock_owner.py`).
 
 ## [5.0.4] - 2026-12-23
 

@@ -27,6 +27,7 @@ from typing import Any
 from .apply_restore_record import file_lock
 from .corpus_registry import BACKUP_DIRS, is_ledger_target
 from .file_share import open_bytes
+from .lock_owner import named
 from .mind_filelock import FileLock, LockTimeout
 
 __all__ = ["FILE_WAIT", "ROTATION_LOCK", "KeysBusy", "check", "exclusive", "sealing", "wait_for_the_keys", "window"]
@@ -78,7 +79,8 @@ def wait_for_the_keys(keys_dir: str, seconds: float = WRITER_WAIT) -> None:
         with FileLock(path, timeout=seconds):
             pass
     except LockTimeout:
-        raise _refused(keys_dir, "a restore or a passphrase rotation of this workspace is running: try again when it is done") from None
+        why = f"a restore or a passphrase rotation of this workspace is running ({named(path + '.lock')}): try again when it is done"
+        raise _refused(keys_dir, why) from None
 
 
 def check(manager: Any) -> None:
@@ -156,14 +158,17 @@ def exclusive(workspace: str, keys_dirs: Iterable[str]) -> Iterator[None]:
         with ExitStack() as held:
             try:
                 for folder in folders:
-                    held.enter_context(FileLock(_lock_of(folder), timeout=max(end - time.monotonic(), 0.1)))
+                    path = _lock_of(folder)
+                    held.enter_context(FileLock(path, timeout=max(end - time.monotonic(), 0.1)))
             except LockTimeout:
-                raise KeysBusy("another restore or passphrase rotation of this workspace is running; nothing was written") from None
+                running = f"another restore or passphrase rotation of this workspace is running ({named(path + '.lock')})"
+                raise KeysBusy(f"{running}; nothing was written") from None
             busy = _writers_done(workspace, ONE_FILE_WAIT if number < FIRST_TRIES else ONE_FILE_WAIT_LATER) if folders else None
             if busy is None:
                 with _as_mine(folders):
                     yield
                 return
         if time.monotonic() > end:
-            raise KeysBusy(f"another process writes {busy!r} and did not end: stop it and try again; nothing was written")
+            lock = named(os.path.join(workspace, busy) + ".lock")
+            raise KeysBusy(f"another process writes {busy!r} and did not end ({lock}): stop it and try again; nothing was written")
         time.sleep(LET_THEM_GO_ON)

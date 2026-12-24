@@ -45,7 +45,6 @@ Zero external deps — hashlib, hmac, os, struct, tempfile (all stdlib).
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import hmac
 import os
@@ -58,7 +57,7 @@ from .key_guard import exclusive, sealing
 from .key_service import workspace_mode
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .sealed_presence import refuse_if_sealed
+from .salt_file import SALT_SIZE, load_or_make
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .tenant_kms import MasterKey
@@ -67,7 +66,7 @@ _log = get_logger("encryption")
 
 # KDF parameters
 _KDF_ITERATIONS = 600_000  # OWASP recommendation for PBKDF2-SHA256
-_SALT_SIZE = 32
+_SALT_SIZE = SALT_SIZE
 _KEY_SIZE = 32  # 256-bit key
 _NONCE_SIZE = 16
 _MAC_SIZE = 32  # HMAC-SHA256
@@ -318,21 +317,28 @@ def _load_or_mint_tenant_dek(master: "MasterKey", keys_dir: str) -> bytes:
     from .tenant_kms import WrappedDEK, generate_tenant_dek, unwrap_tenant_dek  # noqa: PLC0415
 
     path = os.path.join(keys_dir, _KMS_DEK_FILE)
-    with FileLock(path):
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8") as fh:
-                blob = fh.read().strip()
-            try:
-                return unwrap_tenant_dek(master, WrappedDEK.from_b64(blob))
-            except Exception as exc:
-                _log.error("kms_tenant_dek_unwrap_failed", path=path)
-                raise ValueError(
-                    f"wrapped data key {path!r} could not be unwrapped with the master key in "
-                    f"{_KMS_MASTER_ENV} ({exc}). Refusing to mint a replacement, which would make "
-                    "every already-encrypted file permanently unreadable. Restore the blob from "
-                    "backup, or supply the master key it was wrapped under."
-                ) from exc
 
+    def there() -> bytes | None:  # written whole, so it is read with no lock: the key folder can be read-only
+        if not os.path.isfile(path):
+            return None
+        with open_bytes(path) as fh:
+            blob = fh.read().decode("utf-8", "replace").strip()
+        try:
+            return unwrap_tenant_dek(master, WrappedDEK.from_b64(blob))
+        except Exception as exc:
+            _log.error("kms_tenant_dek_unwrap_failed", path=path)
+            raise ValueError(
+                f"wrapped data key {path!r} could not be unwrapped with the master key in "
+                f"{_KMS_MASTER_ENV} ({exc}). Refusing to mint a replacement, which would make "
+                "every already-encrypted file permanently unreadable. Restore the blob from "
+                "backup, or supply the master key it was wrapped under."
+            ) from exc
+
+    if (held := there()) is not None:
+        return held
+    with FileLock(path):
+        if (held := there()) is not None:
+            return held
         dek, wrapped = generate_tenant_dek(master, _KMS_TENANT_ID)
         _write_key_material(path, wrapped.to_b64().encode("ascii"))
         _log.info("kms_tenant_dek_created", tenant_id=_KMS_TENANT_ID)
@@ -407,17 +413,7 @@ class EncryptionManager:
 
         self.workspace = os.path.realpath(workspace)
         self._keys_dir = os.path.join(self.workspace, ".mind-mem-keys")
-        # A new key folder is owner-only (0700, whatever the umask); one that exists keeps the operator's mode (a 0500
-        # one stays read-only). A folder gone entirely is a missing salt: the walk runs here, once, before anything is made.
-        gone = not os.path.lexists(self._keys_dir)
-        if gone:
-            refuse_if_sealed(self.workspace, self._keys_dir, os.path.join(self._keys_dir, "salt"))
-        if not os.path.isdir(self._keys_dir):
-            os.makedirs(self._keys_dir, mode=0o700)
-            with contextlib.suppress(OSError):  # nosec B110 — best-effort on filesystems w/o chmod
-                os.chmod(self._keys_dir, 0o700)
-
-        self._salt = self._get_or_create_salt(walked=gone)
+        self._salt = self._get_or_create_salt()
         self._passphrase = passphrase
         self._key = _pbkdf2(passphrase, self._salt)
 
@@ -429,47 +425,9 @@ class EncryptionManager:
         # every byte of the path below untouched.
         self._kms: _KmsEnvelopeCipher | None = _kms_envelope_cipher(self._keys_dir)
 
-    def _get_or_create_salt(self, *, walked: bool = False) -> bytes:
-        """Load the workspace salt, minting one only when none exists and nothing in the workspace is sealed.
-
-        The salt is half the key material and cannot be recovered from anything else. Replacing a damaged one, or
-        making one where it went missing over sealed content, destroys every ciphertext *and* disguises the loss:
-        each later ``decrypt`` fails MAC verification and reports tampering, pointing the operator at an attacker
-        instead of at their own lost file. Both fail closed and name the file, so it can be restored from backup.
-
-        Raises:
-            ValueError: If the salt file exists with the wrong length; :class:`~mind_mem.sealed_presence.SaltMissing`
-                if it is absent and sealed content exists (:func:`~mind_mem.sealed_presence.find_sealed`).
-            OSError: If a salt must be made and the key folder cannot be written.
-        """
-        salt_path = os.path.join(self._keys_dir, "salt")
-        with FileLock(salt_path):
-            if os.path.isfile(salt_path):
-                with open_bytes(salt_path) as f:
-                    salt = f.read()
-                if len(salt) == _SALT_SIZE:
-                    return salt
-                _log.error(
-                    "encryption_salt_corrupt",
-                    path=salt_path,
-                    expected_bytes=_SALT_SIZE,
-                    actual_bytes=len(salt),
-                )
-                raise ValueError(
-                    f"salt file {salt_path!r} is {len(salt)} bytes, expected {_SALT_SIZE}: refusing to overwrite key material, "
-                    "which would make every already-encrypted file permanently unreadable. Restore the file "
-                    "from backup, or delete it if nothing was encrypted under it."
-                )
-
-            if not walked:  # one bounded walk, only when no salt is there
-                refuse_if_sealed(self.workspace, self._keys_dir, salt_path)
-            salt = os.urandom(_SALT_SIZE)
-            try:
-                _write_key_material(salt_path, salt)
-            except OSError as exc:
-                raise OSError(f"key folder {self._keys_dir!r} cannot be written, so no salt can be made: {exc}") from exc
-            _log.info("encryption_salt_created")
-            return salt
+    def _get_or_create_salt(self) -> bytes:
+        """The workspace salt; a new one only when none exists and nothing in the workspace is sealed (see :mod:`mind_mem.salt_file`)."""
+        return load_or_make(self.workspace, self._keys_dir)
 
     def encrypt(self, plaintext: bytes) -> bytes:
         """Encrypt data.
