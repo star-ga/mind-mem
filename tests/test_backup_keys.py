@@ -18,7 +18,9 @@ import pytest
 from test_sealed_proposal_append import GOOD
 
 from mind_mem import backup_keys, backup_restore
-from mind_mem.backup_keys import ASIDE_DIR, MANIFEST, ArchiveRefused, manifest_of
+from mind_mem.archive_members import MANIFEST, ArchiveRefused
+from mind_mem.aside import ASIDE_DIR
+from mind_mem.backup_keys import manifest_of
 from mind_mem.backup_restore import backup_workspace, restore_workspace
 from mind_mem.encryption import EncryptionManager, has_magic
 

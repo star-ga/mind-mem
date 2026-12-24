@@ -274,12 +274,17 @@ def corpus_blocks(workspace: str, *, skip: Callable[[Exception], None]) -> list[
 
 
 def has_seal(path: str) -> bool:
-    """True when the file at *path* opens with the ciphertext header. No text is read, so no store starts for it."""
-    from ..encryption import has_magic
+    """True when the file at *path* opens with a ciphertext header. No text is read, so no store starts for it."""
+    return seal_kind(path) != ""
+
+
+def seal_kind(path: str) -> str:
+    """How the file at *path* is sealed: ``"passphrase"``, ``"key service"``, or ``""`` for a plain or missing file."""
+    from ..encryption import _MAGIC, _MAGIC_KMS
     from ..file_share import open_bytes
 
     try:
         with open_bytes(path) as handle:
-            return bool(has_magic(handle.read(6)))
+            return {_MAGIC: "passphrase", _MAGIC_KMS: "key service"}.get(handle.read(len(_MAGIC)), "")
     except OSError:
-        return False
+        return ""

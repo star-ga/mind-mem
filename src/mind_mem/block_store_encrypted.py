@@ -48,6 +48,7 @@ from .block_parser import get_active, get_by_id, parse_file
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .file_share import open_bytes
+from .key_guard import window
 from .observability import get_logger
 from .sealed_set import OutsideTheSet, sealable_files
 from .storage.refusal import StoreRefused, cause_of_start
@@ -340,19 +341,20 @@ class EncryptedBlockStore(InnerCreateMixin):
             yield
             return
 
-        had_content = os.path.isfile(target) and os.path.getsize(target) > 0
-        was_sealed = had_content and self._em.is_encrypted(target)
-        # Short-circuits: the corpus probe only runs on the create path.
-        seal_after = was_sealed or (not had_content and self._corpus_is_sealed())
-        if was_sealed:
-            self._em.decrypt_file_in_place(target)
-        try:
-            yield
-        finally:
-            if seal_after and os.path.isfile(target):
-                # encrypt_file is a no-op on an already-sealed or
-                # zero-length file, so this is safe to call blind.
-                self._em.encrypt_file(target)
+        with window(self._em, target):  # no restore and no rotation changes the keys between the unseal and the seal
+            had_content = os.path.isfile(target) and os.path.getsize(target) > 0
+            was_sealed = had_content and self._em.is_encrypted(target)
+            # Short-circuits: the corpus probe only runs on the create path.
+            seal_after = was_sealed or (not had_content and self._corpus_is_sealed())
+            if was_sealed:
+                self._em.decrypt_file_in_place(target)
+            try:
+                yield
+            finally:
+                if seal_after and os.path.isfile(target):
+                    # encrypt_file is a no-op on an already-sealed or
+                    # zero-length file, so this is safe to call blind.
+                    self._em.encrypt_file(target)
 
     def _corpus_is_sealed(self) -> bool:
         """True when any block file the inner store manages is ciphertext.

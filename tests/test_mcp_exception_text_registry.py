@@ -85,6 +85,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "apply_undo.py::retry_undo": (1, OWN_WORDS),
     "apply_undo.py::rollback_applied": (1, OWN_WORDS),
     "apply_undo.py::undo_failed_apply": (2, OWN_WORDS),
+    "backup_keys.py::_service_opens": (1, f"{COMMAND_LINE}; KeyServiceProblem is written from fixed words and the name of a variable"),
     "backup_restore.py::main": (1, COMMAND_LINE),
     "block_store_encrypted.py::start_encrypted_store": (
         1,

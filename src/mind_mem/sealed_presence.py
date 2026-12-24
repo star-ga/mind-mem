@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import os
 
+from .aside import ASIDE_DIR
+
 #: The most directory entries the walk looks at before it gives up proving the workspace clean.
 WALK_LIMIT = 1_000_000
 
@@ -95,6 +97,8 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
         except OSError as exc:
             raise _unreadable(keys_dir, repr(folder), exc) from exc
         for entry in entries:
+            if folder == workspace and entry.name == ASIDE_DIR:
+                continue  # a forced restore put these files there with their own keys
             seen += 1
             if seen > limit:
                 raise SaltMissing(
@@ -123,5 +127,5 @@ def refuse_if_sealed(workspace: str, keys_dir: str, salt_path: str) -> None:
     if found is not None:
         raise SaltMissing(
             f"the salt file {salt_path!r} is missing and the workspace holds sealed content ({found!r}): "
-            "a new salt would make every sealed file unreadable. Restore it from a backup."
+            "a new salt would make every sealed file unreadable. Restore it from a backup: mind-mem-backup restore puts it back."
         )

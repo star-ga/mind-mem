@@ -121,9 +121,15 @@ def blocks_reader(read: Any) -> Any:
 
 
 def rewrite_text(path: str, text: str, key: Any) -> None:
-    """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it."""
-    from .encryption import _replace_corpus_file
+    """Write *text* over *path*, sealed with *key*: checked in memory before the replace, and read back after it.
 
+    Raises:
+        StoreRefused: a restore or a rotation changes the keys now, or did after *key* was made; nothing is written.
+    """
+    from .encryption import _replace_corpus_file
+    from .key_guard import check
+
+    check(key)  # the caller holds the lock of the file: no restore and no rotation changes the keys before the replace
     data = key.encrypt(text.encode("utf-8"))
     if bytes(key.decrypt(data)) != text.encode("utf-8"):  # before the replace: a failed check leaves the file as it is
         raise ValueError(f"the sealed bytes for {os.path.basename(path)!r} do not open to the text: nothing was written")

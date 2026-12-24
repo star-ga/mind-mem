@@ -1,0 +1,74 @@
+# Copyright 2026 STARGA, Inc.
+"""A small sealed workspace and hand-made archives of it, for the cells on backup and restore."""
+
+from __future__ import annotations
+
+import io
+import os
+import tarfile
+from collections.abc import Callable
+from pathlib import Path
+
+from test_backup_keys import FILES, NEXT, SEALED, _make, _read, _text, _tree
+from test_sealed_proposal_append import GOOD
+
+from mind_mem.backup_restore import backup_workspace
+from mind_mem.encryption import EncryptionManager
+
+__all__ = [
+    "FILES",
+    "GOOD",
+    "KEYS",
+    "NEXT",
+    "SEALED",
+    "backup",
+    "extra",
+    "fewer_rounds",
+    "make",
+    "other_keys",
+    "read",
+    "repack",
+    "text",
+    "tree",
+]
+
+KEYS = ".mind-mem-keys"
+make, read, text, tree = _make, _read, _text, _tree
+
+
+def fewer_rounds(monkeypatch) -> None:
+    """Ten key rounds in place of the real number, for a cell that starts many stores in this process."""
+    from mind_mem import encryption
+
+    monkeypatch.setattr(encryption._pbkdf2, "__defaults__", (10,))
+
+
+def backup(ws: Path, name: str = "b.tar.gz") -> str:
+    return backup_workspace(str(ws), str(ws.parent / name))
+
+
+def repack(archive: str, out: Path, name: Callable[[str], str]) -> str:
+    """A copy of *archive* with each member under another spelling of its name."""
+    with tarfile.open(archive) as src, tarfile.open(out, "w:gz") as dst:
+        for member in src.getmembers():
+            data = src.extractfile(member) if member.isfile() else None
+            member.name = name(member.name)
+            dst.addfile(member, data)
+    return str(out)
+
+
+def extra(archive: str, out: Path, *more: tuple[str, bytes]) -> str:
+    """A copy of *archive* with the files *more* at its end."""
+    with tarfile.open(archive) as src, tarfile.open(out, "w:gz") as dst:
+        for member in src.getmembers():
+            dst.addfile(member, src.extractfile(member) if member.isfile() else None)
+        for name, data in more:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            dst.addfile(info, io.BytesIO(data))
+    return str(out)
+
+
+def other_keys(ws: Path) -> None:
+    """Seal the workspace under another salt with the same passphrase, as a rotation to it does."""
+    EncryptionManager(str(ws), GOOD).rotate_key(GOOD, [os.path.join(ws, rel) for rel in SEALED])

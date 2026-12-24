@@ -22,6 +22,7 @@ CAUSES: tuple[str, ...] = (
     "key_dir_unwritable",
     "start_failed",
     "decrypt_failed",
+    "keys_changed",
 )
 REFUSAL_CODE = "encrypted_store_refused"
 #: The configuration fields that a refusal can name.

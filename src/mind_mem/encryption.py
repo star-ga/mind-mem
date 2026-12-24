@@ -53,8 +53,9 @@ import struct
 import tempfile
 from typing import TYPE_CHECKING
 
-from .apply_restore_record import file_lock
 from .file_share import open_bytes, replace_file
+from .key_guard import exclusive, sealing
+from .key_service import workspace_mode
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .sealed_presence import refuse_if_sealed
@@ -346,8 +347,7 @@ def _kms_envelope_cipher(keys_dir: str) -> "_KmsEnvelopeCipher | None":
     no import, no log line:
 
     1. :data:`_KMS_MASTER_ENV` is set — the operator supplies the KEK;
-    2. the ``v4.tenant_kms`` flag is on (quiet probe: an OFF answer must leave
-       no trace);
+    2. the ``v4.tenant_kms`` flag is on, in the config of this workspace or in the active one (quiet: OFF leaves no trace);
     3. ``cryptography`` is importable.
 
     Condition 3 failing is a clean degrade, not a crash: the workspace keeps
@@ -361,7 +361,7 @@ def _kms_envelope_cipher(keys_dir: str) -> "_KmsEnvelopeCipher | None":
 
     from .v4.feature_flags import is_enabled_quiet  # noqa: PLC0415
 
-    if not is_enabled_quiet("tenant_kms"):
+    if not (workspace_mode(keys_dir) or is_enabled_quiet("tenant_kms")):
         return None
 
     from .tenant_kms import create_master_key_from_env, require_production_crypto  # noqa: PLC0415
@@ -584,7 +584,7 @@ class EncryptionManager:
     def encrypt_file(self, file_path: str) -> None:
         """Encrypt the file *file_path* in place (temp file and ``os.replace`` under its lock: a crash leaves either version)."""
         resolved = os.path.realpath(file_path)
-        with file_lock(resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
+        with sealing(self, resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES)
             with open(resolved, "rb") as f:
                 plaintext = f.read()
@@ -620,7 +620,7 @@ class EncryptionManager:
     def decrypt_file_in_place(self, file_path: str) -> None:
         """Decrypt the file *file_path* in place (temp file and ``os.replace`` under its lock)."""
         resolved = os.path.realpath(file_path)
-        with file_lock(resolved):
+        with sealing(self, resolved):
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
             with open(resolved, "rb") as f:
                 data = f.read()
@@ -643,15 +643,14 @@ class EncryptionManager:
             return False
 
     def rotate_key(self, new_passphrase: str, file_paths: list[str]) -> int:
-        """Rotate encryption key by re-encrypting files with a new passphrase.
+        """Re-encrypt the files *file_paths* under *new_passphrase* and a new salt; returns their number.
 
-        Args:
-            new_passphrase: New passphrase to derive key from.
-            file_paths: List of encrypted file paths to re-encrypt.
-
-        Returns:
-            Number of files re-encrypted.
+        No restore and no seal runs beside it (:func:`mind_mem.key_guard.exclusive`; ``KeysBusy`` when one does not end).
         """
+        with exclusive(self.workspace, [self._keys_dir]):
+            return self._rotate_key(new_passphrase, file_paths)
+
+    def _rotate_key(self, new_passphrase: str, file_paths: list[str]) -> int:
         if len(new_passphrase) < 8:
             raise ValueError("New passphrase must be at least 8 characters")
 

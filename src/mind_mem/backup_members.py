@@ -7,7 +7,6 @@ import os
 import tarfile
 
 from .block_parser import parse_blocks
-from .corpus_registry import is_ledger_path
 
 __all__ = ["LEDGER_ARCHIVE_PREFIX", "block_ids_in_archive", "is_safe_tar_member"]
 
@@ -69,8 +68,8 @@ def is_safe_tar_member(member: tarfile.TarInfo, ws: str) -> bool:
 _MAX_PRESCAN_MEMBER_BYTES = 8 * 1024 * 1024
 
 
-def block_ids_in_archive(tar: tarfile.TarFile, ws: str) -> list[str]:
-    """Block ids the archive will reinstate, read from the archive itself.
+def block_ids_in_archive(tar: tarfile.TarFile, members: list[tarfile.TarInfo]) -> list[str]:
+    """Block ids that the *members* a restore writes will reinstate, read from the archive itself.
 
     Read *before* extraction, because the scope has to be open before the
     workspace changes and afterwards the archive's version and the live
@@ -78,12 +77,8 @@ def block_ids_in_archive(tar: tarfile.TarFile, ws: str) -> list[str]:
     """
     ids: list[str] = []
     seen: set[str] = set()
-    for member in tar.getmembers():
-        if not member.isfile() or not member.name.endswith(".md"):
-            continue
-        if member.name.startswith(LEDGER_ARCHIVE_PREFIX + "/") or is_ledger_path(member.name):
-            continue
-        if not is_safe_tar_member(member, ws) or member.size > _MAX_PRESCAN_MEMBER_BYTES:
+    for member in members:
+        if not member.isfile() or not member.name.endswith(".md") or member.size > _MAX_PRESCAN_MEMBER_BYTES:
             continue
         handle = tar.extractfile(member)
         if handle is None:
