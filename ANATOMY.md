@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2277 | **Est. tokens:** ~6,118,728
-**Generated:** 2026-12-24 06:55 UTC
+**Files:** 2279 | **Est. tokens:** ~6,120,008
+**Generated:** 2026-12-24 07:35 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~78,121 |
+| `./` | 39 | ~76,485 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~827 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 99 | ~253,409 |
+| `docs/` | 99 | ~253,668 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -57,7 +57,7 @@
 | `.github/actions/test-model/` | 1 | ~252 |
 | `.github/ISSUE_TEMPLATE/` | 2 | ~179 |
 | `.github/scripts/` | 1 | ~1,332 |
-| `.github/workflows/` | 14 | ~25,429 |
+| `.github/workflows/` | 14 | ~25,533 |
 | `hooks/` | 3 | ~1,198 |
 | `hooks/openclaw/mind-mem/` | 2 | ~1,211 |
 | `intelligence/` | 1 | ~113 |
@@ -79,9 +79,9 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~20,316 |
+| `skills/mind-mem/references/` | 6 | ~20,363 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 338 | ~1,277,343 |
+| `src/mind_mem/` | 339 | ~1,278,616 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1183 | ~3,022,488 |
+| `tests/` | 1184 | ~3,023,794 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -107,12 +107,12 @@
 | `tests/fixtures/importers/vault/.obsidian/` | 1 | ~7 |
 | `tests/fixtures/importers/vault/templates/` | 1 | ~18 |
 | `tests/fixtures/public_names_5_0_3/` | 3 | ~2,140 |
-| `tests/fixtures/write_raw_registry/` | 4 | ~12,064 |
+| `tests/fixtures/write_raw_registry/` | 4 | ~12,292 |
 | `tests/integration/` | 2 | ~1,982 |
 | `tests/red_team/` | 3 | ~806 |
 | `tests/red_team/transcripts/` | 1 | ~0 |
 | `tests/write_class/` | 8 | ~11,282 |
-| `train/` | 37 | ~89,611 |
+| `train/` | 37 | ~89,310 |
 | `web/` | 6 | ~1,759 |
 | `web/app/` | 2 | ~1,204 |
 | `web/app/console/` | 1 | ~1,169 |
@@ -141,8 +141,8 @@
 - `.gitattributes` (~252 tok, medium) — # Auto-detect text files and normalize line endings
 - `.gitignore` (~455 tok, medium) — *.pyc
 - `.gitleaks.toml` (~314 tok, medium) — title = "mind-mem gitleaks config"
-- `install-bootstrap.sh` (~1820 tok, huge) — mind-mem one-command bootstrap installer
-- `install.sh` (~6115 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
+- `install-bootstrap.sh` (~1724 tok, huge) — mind-mem one-command bootstrap installer
+- `install.sh` (~4618 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
 - `INVENTORY.md` (~373 tok, medium) — Public benchmark inventory
 - `LICENSE` (~2695 tok, huge)
 - `Makefile` (~1097 tok, large) — .PHONY: test lint bench install dev clean smoke help regen-bash-literals
@@ -160,9 +160,9 @@
 - `SECURITY.md` (~3265 tok, huge) — Security Policy
 - `setup.py` (~397 tok, medium) — Conditional setup hook for the optional Cython accelerator.
 - `SPEC.md` (~6459 tok, huge) — Mind Mem Formal Specification v1.5.1
-- `train_mind7b_runpod.py` (~1659 tok, huge)
+- `train_mind7b_runpod.py` (~1483 tok, large)
 - `.trivyignore` (~137 tok, small) — # Trivy ignore file — intentionally empty.
-- `uninstall.sh` (~2059 tok, huge) — mind-mem uninstaller — removes the mind-mem MCP server entry from client configs.
+- `uninstall.sh` (~2192 tok, huge) — mind-mem uninstaller — removes what the installer wrote to client configs.
 - `.windsurfrules` (~18 tok, tiny) — # mind-mem
 ### `.agents/skills/mind-mem-development/`
 
@@ -325,7 +325,7 @@
 - `agent-comm.md` (~1275 tok, large) — Agent-to-agent messaging (`mm send` / `mm inbox`)
 - `AGENTIC-MEMORY-SOTA.md` (~1675 tok, huge) — mind-mem → SOTA Agentic Memory (v4.5.0+ design brief)
 - `agent-memory-protocol.md` (~700 tok, large) — Agent Memory Protocol — canonical system-prompt snippet
-- `api-reference.md` (~7830 tok, huge) — API Reference
+- `api-reference.md` (~7861 tok, huge) — API Reference
 - `append-only-audit-logs.md` (~1626 tok, huge) — Append-Only Audit Logs — Operator Runbook
 - `architecture.md` (~3508 tok, huge) — Architecture
 ### `docs/audit/`
@@ -419,8 +419,8 @@
 - `changelog-format.md` (~217 tok, medium) — Changelog Format Guide
 - `ci-workflows.md` (~986 tok, large) — CI Workflows
 - `claude-desktop-setup.md` (~807 tok, large) — Claude Desktop Setup Guide
-- `client-integrations.md` (~15022 tok, huge) — Client Integrations
-- `cli-reference.md` (~9163 tok, huge) — CLI Reference
+- `client-integrations.md` (~15114 tok, huge) — Client Integrations
+- `cli-reference.md` (~9167 tok, huge) — CLI Reference
 - `companion-tools.md` (~1224 tok, large) — Companion Tools
 - `comparison.md` (~596 tok, large) — Comparison with Alternatives
 - `competitive-analysis-persistent-memory-2026.md` (~5464 tok, huge) — Comprehensive Competitive Analysis: Persistent Memory Systems for AI Coding Agents (2025–2026)
@@ -472,7 +472,7 @@
 - `guardrails.md` (~1920 tok, huge) — GUARDRAIL blocks
 - `hf-mind-mem-4b-v2-README.md` (~2437 tok, huge) — mind-mem-4b v2 (2026-04-21)
 - `HYPEREDGE_DESIGN_2026-06-17.md` (~1344 tok, large) — Hyperedge + temporal-anchor design
-- `install-guide.md` (~2876 tok, huge) — Installation guide — every step + every option
+- `install-guide.md` (~2918 tok, huge) — Installation guide — every step + every option
 - `integrations.md` (~2529 tok, huge) — Integrations
 - `local-viewer.md` (~665 tok, large) — Local memory viewer
 - `locomo-v3.4-conv0-results.md` (~475 tok, medium) — LoCoMo v3.4.0 conv-0 results (2026-04-22)
@@ -486,7 +486,7 @@
 - `MIND_CONFIG_VS_MIND_LANG.md` (~722 tok, large) — Pipeline configuration and MIND language sources
 - `mind-kernels.md` (~398 tok, medium) — MIND Kernels
 - `mind-mem-4b-setup.md` (~3199 tok, huge) — Setting up the mind-mem-4b model
-- `mind-mem-4b-training-runbook.md` (~3653 tok, huge) — mind-mem-4b training runbook (post-v3.10.2 lessons)
+- `mind-mem-4b-training-runbook.md` (~3743 tok, huge) — mind-mem-4b training runbook (post-v3.10.2 lessons)
 - `mind-mem-4b-v2-training-recipe.md` (~2636 tok, huge) — mind-mem 4B full fine-tune — Qwen3.8-4B preparation plan
 - `odc-retrieval.md` (~834 tok, large) — Observer-Dependent Cognition in MIND-Mem
 - `performance-tuning.md` (~3162 tok, huge) — Performance Tuning
@@ -594,17 +594,17 @@
 ### `.github/workflows/`
 
 - `audit-pinned.yml` (~412 tok, medium) — name: Audit Pinned Models
-- `benchmark.yml` (~761 tok, large) — name: Benchmark
-- `ci.yml` (~10353 tok, huge) — name: CI
+- `benchmark.yml` (~769 tok, large) — name: Benchmark
+- `ci.yml` (~10352 tok, huge) — name: CI
 - `codeql.yml` (~265 tok, medium) — name: CodeQL
 - `dependency-review.yml` (~156 tok, small) — name: Dependency Review
 - `docs.yml` (~261 tok, medium) — name: Docs
 - `label-sync.yml` (~111 tok, small) — name: Label Sync
-- `pr-review.yml` (~1152 tok, large) — name: pr-review
+- `pr-review.yml` (~1164 tok, large) — name: pr-review
 - `public-text-gates.yml` (~335 tok, medium) — name: Public-text gates
 - `red-team.yml` (~385 tok, medium) — name: Red Team Audit
-- `release.yml` (~6927 tok, huge) — name: Release
-- `security.yml` (~3584 tok, huge) — name: Supply-Chain Security
+- `release.yml` (~7028 tok, huge) — name: Release
+- `security.yml` (~3568 tok, huge) — name: Supply-Chain Security
 - `stale.yml` (~242 tok, medium) — name: Stale Issues
 - `web.yml` (~485 tok, medium) — name: Web Console
 ### `hooks/`
@@ -775,7 +775,7 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~14373 tok, huge) — `mm` command reference
+- `cli.md` (~14420 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1365 tok, large) — Installing mind-mem
@@ -885,11 +885,11 @@
 - `chat_memory.py` (~10943 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
 - `client_config_io.py` (~1115 tok, large) — # Copyright 2026 STARGA, Inc.
-- `client_mcp.py` (~2905 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_mcp.py` (~3051 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_paths.py` (~291 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `client_registry_data.py` (~6077 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_registry_data.py` (~6091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_registry.py` (~347 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `client_registry_schema.py` (~2375 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_registry_schema.py` (~2423 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_restore.py` (~1500 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_writers.py` (~5543 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `closed_slots.py` (~6542 tok, huge) — Closed, versioned fact slots on the governed Markdown store.
@@ -972,7 +972,7 @@
 - `guardrails.py` (~6282 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `guardrail_surface.py` (~1704 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `hash_chain_v2.py` (~11066 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `hook_installer.py` (~5360 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `hook_installer.py` (~5699 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/importers/`
 
 - `engine.py` (~9904 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -993,7 +993,7 @@
 - `ingestion_pipeline.py` (~8063 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `ingest_landing.py` (~431 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~1030 tok, large) — # Mind Mem — Memory + Immune System for AI agents
-- `init_workspace.py` (~6676 tok, huge) — mind-mem workspace initializer. Zero external deps (Postgres optional).
+- `init_workspace.py` (~6705 tok, huge) — mind-mem workspace initializer. Zero external deps (Postgres optional).
 - `intel_ids.py` (~486 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `intel_scan.py` (~15031 tok, huge) — Mind Mem Intelligence Scanner v2.0 — Self-hosted, zero external dependencies.
 - `intent_router.py` (~3143 tok, huge) — mind-mem Intent Router — 9-type adaptive query intent classification.
@@ -1086,6 +1086,7 @@
 - `mm_cli_receipts.py` (~408 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `model_audit.py` (~4937 tok, huge) — Model checkpoint audit — scan for remote-code hooks, unsafe pickle, tokenizer injection.
 - `model_gate.py` (~7641 tok, huge) — Load-gate registry for ``mm audit-model`` checkpoints.
+- `model_pin.py` (~697 tok, large) — # Copyright 2026 STARGA, Inc.
 - `model_provenance.py` (~2127 tok, huge) — Provenance allowlist check for ``mm audit-model`` checkpoints.
 - `model_signing.py` (~2998 tok, huge) — Ed25519 manifest signing for ``mm audit-model`` checkpoints.
 - `module_spawn.py` (~771 tok, large) — The command and environment of a child interpreter that runs a module.
@@ -1415,10 +1416,10 @@
 - `write_door_registry.json` (~3498 tok, huge) — Keys: src/mind_mem/agent_messaging.py::send_message::create_block, src/mind_mem/anchoring.py::restamp_unanchored::write_unchanged, src/mind_mem/api/grpc_server.py::handle_governance::getattr(?), src/mind_mem/apply_engine.py::_op_append_block::create_new_blocks, src/mind_mem/apply_engine.py::_op_append_list_item::write_unchanged
 ### `tests/fixtures/write_raw_registry/`
 
-- `part1.json` (~3812 tok, huge) — Keys: src/mind_mem/agent_bridge.py::VaultBridge.write::open, src/mind_mem/agent_bridge.py::VaultBridge.write::replace_file, src/mind_mem/append_only.py::ensure_append_only::os.open, src/mind_mem/append_only.py::is_append_only::os.open, src/mind_mem/apply_engine.py::_cleanup_orphan_files::os.remove
-- `part2.json` (~3655 tok, huge) — Keys: src/mind_mem/encryption.py::_replace_corpus_file::os.fdopen, src/mind_mem/encryption.py::_replace_corpus_file::replace_file, src/mind_mem/encryption.py::_replace_corpus_file::os.unlink, src/mind_mem/encryption.py::_write_key_material::replace_file, src/mind_mem/encryption.py::_write_key_material::os.unlink
+- `part1.json` (~3859 tok, huge) — Keys: src/mind_mem/agent_bridge.py::VaultBridge.write::open, src/mind_mem/agent_bridge.py::VaultBridge.write::replace_file, src/mind_mem/append_only.py::ensure_append_only::os.open, src/mind_mem/append_only.py::is_append_only::os.open, src/mind_mem/apply_engine.py::_cleanup_orphan_files::os.remove
+- `part2.json` (~3781 tok, huge) — Keys: src/mind_mem/encryption.py::_replace_corpus_file::os.fdopen, src/mind_mem/encryption.py::_replace_corpus_file::replace_file, src/mind_mem/encryption.py::_replace_corpus_file::os.unlink, src/mind_mem/encryption.py::_write_key_material::replace_file, src/mind_mem/encryption.py::_write_key_material::os.unlink
 - `part3.json` (~3963 tok, huge) — Keys: src/mind_mem/mm_cli.py::_write_private_key::os.open, src/mind_mem/mm_cli.py::_write_private_key::os.unlink, src/mind_mem/mm_cli.py::config_set::open, src/mind_mem/mm_cli.py::config_set::replace_file, src/mind_mem/model_gate.py::_atomic_write_json::os.fdopen
-- `part4.json` (~634 tok, large) — Keys: src/mind_mem/file_share.py::replace_file::os.replace, src/mind_mem/acl_file.py::_create_exclusive::os.fdopen, src/mind_mem/acl_file.py::_create_exclusive::os.open, src/mind_mem/acl_file.py::_open_regular::os.open, src/mind_mem/acl_file.py::_write_temp::os.unlink
+- `part4.json` (~689 tok, large) — Keys: src/mind_mem/client_hooks.py::uninstall_config::os.unlink, src/mind_mem/file_share.py::replace_file::os.replace, src/mind_mem/acl_file.py::_create_exclusive::os.fdopen, src/mind_mem/acl_file.py::_create_exclusive::os.open, src/mind_mem/acl_file.py::_open_regular::os.open
 ### `tests/`
 
 - `_header_reads.py` (~1482 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1575,7 +1576,7 @@
 - `test_calibration_fd_bound.py` (~908 tok, large) — The calibration connection cache must stay bounded under workspace churn.
 - `test_calibration.py` (~3269 tok, huge) — Tests for calibration feedback loop.
 - `test_calibration_window_determinism.py` (~1159 tok, large) — The calibration window boundary is UTC-anchored and pinnable.
-- `test_captured_text_filter.py` (~1470 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_captured_text_filter.py` (~1473 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_capture_governed_signals.py` (~3277 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_capture.py` (~2193 tok, huge) — Tests for capture.py — zero external deps (stdlib unittest)."""
 - `test_capture_signal_id_store_collision.py` (~1826 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1859,7 +1860,7 @@
 - `test_filelock_stress.py` (~1196 tok, large) — Stress tests for mind-mem file locking under contention."""
 - `test_file_share.py` (~3403 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_file_share_reads.py` (~2767 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_file_share_state_files.py` (~3374 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_file_share_state_files.py` (~3398 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_first_start_folders.py` (~1153 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_flag_composition.py` (~6718 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_flag_registry.py` (~8442 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2093,6 +2094,7 @@
 - `test_model_audit_unreadable_files.py` (~1411 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_model_card_training_metrics.py` (~364 tok, medium) — Model cards must not replace missing run evidence with invented metrics."""
 - `test_model_gate.py` (~3410 tok, huge) — Tests for ``mind_mem.model_gate`` — load-gate registry."""
+- `test_model_pin.py` (~961 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_model_project_backend.py` (~1703 tok, huge) — Regression tests for the model-project backend (roadmap v4.0.15).
 - `test_model_provenance.py` (~2391 tok, huge) — Tests for ``mind_mem.model_provenance`` — base_model allowlist."""
 - `test_model_revert_reason_screened.py` (~1831 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2362,7 +2364,7 @@
 - `test_rollback_refusal_returned.py` (~899 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_rollback_restores_memory_only.py` (~899 tok, large) — Rolling back a correction restores memory, never the configuration.
 - `test_rrf_fuse_metadata_union.py` (~456 tok, medium) — RRF fusion keeps every leg's metadata, not only the dict it picked.
-- `test_runpod_release_bundle.py` (~8079 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""
+- `test_runpod_release_bundle.py` (~8436 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""
 - `test_salt_missing_refuses.py` (~2790 tok, huge) — A missing salt file over sealed content refuses; it is never made again.
 - `test_schema_version.py` (~2454 tok, huge) — Tests for schema_version.py — zero external deps (stdlib unittest)."""
 - `test_scope_outcome_is_truthful.py` (~6893 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2425,7 +2427,7 @@
 - `test_source_training_corpus.py` (~2617 tok, huge) — Controls for the source-only MCP contract preparation artifact."""
 - `test_spec_binding.py` (~3156 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_speculative_prefetch.py` (~3071 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_spend_approval_consumer.py` (~2487 tok, huge) — Controls for the approval parser and the RunPod launch boundary."""
+- `test_spend_approval_consumer.py` (~2448 tok, huge) — Controls for the approval parser and the RunPod launch boundary."""
 - `test_sqlite_handle_close_tool_output_hnsw.py` (~2197 tok, huge) — Every SQLite connection ``tool_output/store.py`` opens must be CLOSED before
 - `test_sqlite_index_backends.py` (~2781 tok, huge) — Backend-parity regression tests for ``sqlite_index`` (audit bugs 4, 9, 13, 14).
 - `test_sqlite_index_edit_detection.py` (~1781 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2633,14 +2635,14 @@
 - `Modelfile.v4.1.0` (~395 tok, medium) — Model serving configuration.
 - `Modelfile.v4.1.1` (~440 tok, medium) — Model serving configuration.
 - `post_train_chain.sh` (~1325 tok, large) — Post-training chain: wait for deploy → verify scp + SHA256 + pod-destroy markers → run eval.
-- `post_train_pipeline.sh` (~587 tok, large) — Post-training pipeline for mind-mem-4b v3.9.2 (augmented-corpus retrain).
+- `post_train_pipeline.sh` (~611 tok, large) — Post-training pipeline for mind-mem-4b v3.9.2 (augmented-corpus retrain).
 - `qlora_local_3080.py` (~1176 tok, large) — Local QLoRA fallback on RTX 3080 (10GB VRAM).
 - `qwen35_text_config_control.py` (~1075 tok, large) — Offline smoke control for the Qwen3.5 composite-config adapter.
-- `README.md` (~1367 tok, large) — mind-mem training pipeline
-- `resume_pod_train.sh` (~4049 tok, huge) — Recovery: wake the training pod, reinstall deps (the image layer is
+- `README.md` (~1383 tok, large) — mind-mem training pipeline
+- `resume_pod_train.sh` (~3815 tok, huge) — Recovery: wake the training pod, reinstall deps (the image layer is
 - `RETRAIN_v3.9.0.md` (~1405 tok, large) — mind-mem-4b — v3.9.0 retrain plan
-- `runpod_deploy.py` (~7282 tok, huge) — End-to-end RunPod driver for full-FT on an explicitly configured base.
-- `runpod_full_ft.py` (~2671 tok, huge) — Full fine-tune of Qwen3.5-4B on RunPod (A100/H100) for mind-mem-4b.
+- `runpod_deploy.py` (~7170 tok, huge) — End-to-end RunPod driver for full-FT on an explicitly configured base.
+- `runpod_full_ft.py` (~2676 tok, huge) — Full fine-tune of Qwen3.5-4B on RunPod (A100/H100) for mind-mem-4b.
 - `ship_gguf_ollama_v4.1.0.py` (~1754 tok, huge) — GGUF + Ollama shipper for mind-mem-4b v4.1.0.
 - `ship_gguf_ollama_v4.1.1.py` (~1804 tok, huge) — GGUF + Ollama shipper for mind-mem-4b v4.1.1.
 - `source-corpus.md` (~485 tok, medium) — Source MCP contract corpus (preparation only)

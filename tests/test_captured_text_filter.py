@@ -102,7 +102,9 @@ def test_a_cut_line_does_not_keep_half_of_a_credential(tmp_path: pathlib.Path) -
 
 def test_a_private_part_over_several_lines_gives_no_signal() -> None:
     content = "<private>\nwe decided to move the office\n</private>\nwe decided to keep the plan"
-    assert [s["text"] for s in scan_messages([{"line": 1, "role": "user", "content": content}], "t.jsonl")] == ["we decided to keep the plan"]
+    assert [s["text"] for s in scan_messages([{"line": 1, "role": "user", "content": content}], "t.jsonl")] == [
+        "we decided to keep the plan"
+    ]
 
 
 def test_a_session_summary_holds_no_credential() -> None:

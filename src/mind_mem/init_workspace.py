@@ -539,7 +539,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dsn",
         default=os.environ.get("MIND_MEM_DSN"),
-        help="Postgres connection string (required for --backend postgres). Override via MIND_MEM_DSN.",
+        help=(
+            "Postgres connection string (required for --backend postgres). Other users of the machine can read a command line: "
+            "set MIND_MEM_DSN instead when it holds a password."
+        ),
     )
     parser.add_argument(
         "--schema",

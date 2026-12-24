@@ -44,7 +44,7 @@ Conventions that hold for every command:
 | [`mm detect`](#mm-detect) | Auto-detect installed AI coding clients for this workspace. |
 | [`mm install`](#mm-install) | Configure mind-mem for one named AI coding client. |
 | [`mm install-all`](#mm-install-all) | Auto-detect + configure every installed AI coding client. |
-| [`mm uninstall-all`](#mm-uninstall-all) | Remove the mind-mem MCP entry from every detected (or named) AI client; other entries are kept. |
+| [`mm uninstall-all`](#mm-uninstall-all) | Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept. |
 | [`mm install-model`](#mm-install-model) | Download `mind-mem-4b` GGUF (~2.5GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
 | [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair. |
 | [`mm token`](#mm-token) | Federation/HTTP transport token management (rotation primitive). |
@@ -447,7 +447,7 @@ mm migrate-store --from {markdown} --to {postgres} [--dsn DSN] [--schema SCHEMA]
 | --- | --- |
 | `--from` | (required) Choices: `markdown`. |
 | `--to` | (required) Choices: `postgres`. |
-| `--dsn` | Postgres DSN, e.g. "postgresql://mindmem:***@127.0.0.1:5432/mindmem". |
+| `--dsn` | Postgres DSN, e.g. "postgresql://mindmem:***@127.0.0.1:5432/mindmem". Other users of the machine can read a command line: set MIND_MEM_DSN instead when the DSN holds a password. |
 | `--schema` | Postgres schema name (default: "mind_mem"). |
 | `--dry-run` | - |
 | `--execute` | - |
@@ -553,7 +553,7 @@ mm install-all --dry-run
 
 ## mm uninstall-all
 
-Remove the mind-mem MCP entry from every detected (or named) AI client; other entries are kept.
+Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept.
 
 ```text
 mm uninstall-all [--agent AGENT] [--dry-run]
@@ -580,7 +580,7 @@ mm install-model [--model MODEL] [--name NAME] [--dest DEST] [--keep-alive KEEP_
 
 | Argument | Meaning |
 | --- | --- |
-| `--model` | GGUF filename on HF. Default: mind-mem-4b-Q4_K_M.gguf |
+| `--model` | GGUF filename on HF, one whose SHA-256 ships in this version. Default: mind-mem-4b-Q4_K_M.gguf |
 | `--name` | Ollama tag to register. Default: mind-mem:4b |
 | `--dest` | Local path to download into. Default: ~/.cache/mind-mem/ |
 | `--keep-alive` | Ollama keep-alive value. -1 = forever (default), 30m, etc. |
