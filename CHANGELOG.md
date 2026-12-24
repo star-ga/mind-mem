@@ -303,10 +303,13 @@ All notable changes to MIND-Mem are documented in this file.
   salt or the wrapped data key of the KMS form in the key folder, an undo
   window's mark, or any file in the workspace that starts with a ciphertext
   header, in either record format). It reads 6 bytes of each file's header and
-  stops at the first sealed one. When it finds one, or meets a file or folder it
-  cannot read, it refuses with the cause `salt_missing`, names the salt file and
-  what it found, says to restore it from a backup, and changes nothing. A key
-  folder that is gone entirely gets the same refusal before anything is made.
+  stops at the first sealed one. When it finds one it refuses with the cause
+  `salt_missing`, names the salt file and what it found, says to restore it from
+  a backup, and changes nothing. A key folder that is gone entirely gets the same
+  refusal before anything is made. A file or folder that cannot be read refuses
+  with the cause `workspace_unreadable`, and the text names it and the error. A
+  workspace folder that does not exist, or is empty, starts as before
+  (`tests/test_first_start_folders.py`).
   The walk stops after 1,000,000 entries; past that bound the refusal also says
   that, if nothing was ever encrypted there, the other files can be moved out of
   the workspace, for a first start in a very large folder. With nothing sealed, a salt is made as before; when the salt file is present

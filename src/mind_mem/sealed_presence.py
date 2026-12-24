@@ -21,8 +21,10 @@ The kinds it looks for:
 The walk does not follow links (a link names content elsewhere), opens only
 regular files at least as long as the smallest sealed record, read-only and
 through :func:`_read_header` alone, reads the 6 bytes of each header and no
-more, and stops at the first find. A file or folder it cannot read is not
-proof of anything, so the start refuses there too and names it. It is bounded
+more, and stops at the first find. A workspace folder that does not exist holds
+nothing sealed. A file or folder it cannot read is not proof of anything, so the
+start refuses there too, names it and says why
+(:class:`WorkspaceUnreadable`). It is bounded
 by :data:`WALK_LIMIT` entries: a larger workspace is not proved clean, so the
 start refuses and says why. When the salt file is present, none of this runs.
 """
@@ -39,13 +41,19 @@ WALK_LIMIT = 1_000_000
 #: The key records that exist only when something was sealed.
 _KEY_RECORDS = ("salt.previous", "tenant-default.dek")
 
-__all__ = ["WALK_LIMIT", "SaltMissing", "find_sealed", "refuse_if_sealed"]
+__all__ = ["WALK_LIMIT", "SaltMissing", "WorkspaceUnreadable", "find_sealed", "refuse_if_sealed"]
 
 
 class SaltMissing(ValueError):
     """The salt file is absent and the workspace holds content sealed under it."""
 
     cause = "salt_missing"
+
+
+class WorkspaceUnreadable(ValueError):
+    """The salt file is absent, and a file or folder of the workspace cannot be read, so nobody knows what it holds."""
+
+    cause = "workspace_unreadable"
 
 
 def _smallest_record() -> int:
@@ -67,10 +75,10 @@ def _read_header(path: str, size: int) -> bytes:
         os.close(fd)
 
 
-def _unreadable(keys_dir: str, what: str, exc: OSError) -> SaltMissing:
-    return SaltMissing(
-        f"the salt file in {keys_dir!r} is missing and {what} cannot be read ({type(exc).__name__}), so the workspace "
-        "cannot be proved free of sealed content: restore the salt file from a backup"
+def _unreadable(path: str, exc: OSError) -> WorkspaceUnreadable:
+    return WorkspaceUnreadable(
+        f"{path!r} cannot be read ({type(exc).__name__}: {exc.strerror or 'no reason given'}), so the start cannot tell "
+        "whether the workspace holds sealed files. Nothing was made: let this user read it, then start again"
     )
 
 
@@ -78,7 +86,8 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
     """The first sealed file or key record found in *workspace*, or ``None``.
 
     Raises:
-        SaltMissing: when the walk passes *limit* entries without a find, or meets a file or folder it cannot read.
+        SaltMissing: when the walk passes *limit* entries without a find.
+        WorkspaceUnreadable: when it meets a file or folder it cannot read.
     """
     from .encryption import _MAGIC, has_magic
 
@@ -87,15 +96,20 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
         if os.path.lexists(path):
             return path
     marks = os.path.join(workspace, ".mind-mem-wal", "unsealed")
-    if os.path.isdir(marks) and any(True for _ in os.scandir(marks)):
-        return marks
+    try:
+        if os.path.isdir(marks) and any(True for _ in os.scandir(marks)):
+            return marks
+    except OSError as exc:
+        raise _unreadable(marks, exc) from exc
     smallest, seen, pending = _smallest_record(), 0, [workspace]
     while pending:
         folder = pending.pop()
         try:
             entries = list(os.scandir(folder))
+        except FileNotFoundError:
+            continue  # no workspace there yet, or a folder that is gone since the listing: nothing in it to be sealed
         except OSError as exc:
-            raise _unreadable(keys_dir, repr(folder), exc) from exc
+            raise _unreadable(folder, exc) from exc
         for entry in entries:
             if folder == workspace and (entry.name == ASIDE_DIR or entry.path == keys_dir):
                 continue  # a forced restore put these files there with their own keys; the key records are looked at above
@@ -117,7 +131,7 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
             except FileNotFoundError:
                 continue  # gone between the listing and the read: nothing there to be sealed
             except OSError as exc:
-                raise _unreadable(keys_dir, repr(entry.path), exc) from exc
+                raise _unreadable(entry.path, exc) from exc
     return None
 
 
