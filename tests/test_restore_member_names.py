@@ -72,14 +72,23 @@ def test_a_key_folder_below_the_root_that_opened_a_file_goes_in_place(ws: Path, 
     assert (there / "agents" / "coder" / KEYS / "salt").read_bytes() == (sub / KEYS / "salt").read_bytes()
 
 
+@pytest.mark.parametrize("one_case", [True, False])
 @pytest.mark.parametrize(
     "name", [".MIND-MEM-KEYS/salt", ".Mind-Mem-Keys/salt", f"{KEYS} /salt", f"{KEYS}./salt", ".mind-mem\u200b-keys/salt"]
 )
-def test_a_key_folder_in_another_spelling_is_never_written(ws: Path, tmp_path: Path, name: str) -> None:
-    """Such a name reaches the key folder on Windows and on macOS, so it is left out everywhere."""
-    archive = extra(backup(ws), tmp_path / "case.tar.gz", (name, b"y" * 32))
-    got = restore_workspace(str(ws), archive, force=True)
-    assert len(got["left_out"] + ["x"] * got["blocked"]) == 1  # Windows refuses the dot and the space at the end of a name
+def test_a_key_folder_in_another_spelling_is_never_written(
+    ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, one_case: bool
+) -> None:
+    """Such a name reaches the key folder on Windows and on macOS: refused where it is one file with the salt, left out elsewhere."""
+    archive, before = extra(backup(ws), tmp_path / "case.tar.gz", (name, b"y" * 32)), tree(ws)
+    monkeypatch.setattr(archive_members, "ignores_case", lambda _folder: one_case)
+    if one_case and normal_name(name) is not None:  # Windows refuses the dot and the space at the end of a name before that
+        with pytest.raises(ArchiveRefused, match="one file here"):
+            restore_workspace(str(ws), archive, force=True)
+        assert tree(ws) == before, "a refusal wrote something"
+    else:
+        got = restore_workspace(str(ws), archive, force=True)
+        assert len(got["left_out"] + ["x"] * got["blocked"]) == 1
     assert not any(data == b"y" * 32 for data in tree(ws).values())
     assert read(ws, SEALED[0]) == text(SEALED[0], "first")
 
