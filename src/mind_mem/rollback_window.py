@@ -95,9 +95,8 @@ def keyed(ws: str, paths: Iterable[str], em: Any) -> Iterator[None]:
         from . import key_check
 
         if not key_check.holds(em):  # before the first change of a file
-            raise key_check.WorkspaceKeyError(
-                "the rotation lock must be held before the undo window opens a sealed file; nothing was opened"
-            )
+            why = "the rotation lock must be held before the undo window opens a sealed file; nothing was opened"
+            raise key_check.WorkspaceKeyError(why, cause="start_failed")
         key_check.refuse(em)
     for path, mark in marks.items():
         if os.path.isfile(path):

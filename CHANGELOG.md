@@ -237,6 +237,10 @@ All notable changes to MIND-Mem are documented in this file.
 - Nothing is sealed while a passphrase rotation stands between its last two key writes. A file sealed
   there with a mistyped passphrase opened with no passphrase, and the rotation could not end. The
   refusal says to run the rotation again (`tests/test_rotation_key_check.py`).
+- A write that finds a rotation or a restore at work, or changed keys, is a refusal of the store at every
+  door, with the cause `keys_changed` (`decrypt_failed` for another passphrase). A proposal raised the
+  error out of the tool, and a delete answered `delete_failed` with no reason
+  (`tests/test_keys_changed_at_the_doors.py`).
 - A rollback of an apply that is older than the seal of the workspace runs. It opened the sealed receipt
   as text and stopped (`tests/test_sealed_places.py`).
 - A seal run works after a first index build that stopped part way. It failed for every file, and the

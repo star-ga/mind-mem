@@ -156,15 +156,17 @@ def test_a_check_value_that_cannot_be_read_refuses(tmp_path: Path, monkeypatch: 
     assert (ws / DECISIONS).read_bytes() == plain
 
 
-def test_limit_a_rotation_stopped_between_its_two_key_writes_compares_the_salt_only(
+def test_a_rotation_stopped_between_its_two_key_writes_seals_nothing_until_it_ended(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ws = _one_sealed(tmp_path, monkeypatch)
     tasks, decisions = str((ws / SEALED_REL).resolve()), str((ws / DECISIONS).resolve())
     assert rotate(ws, PASSPHRASE, NEW_PASSPHRASE, [tasks], point="key-after:salt.check").returncode == 17
-    EncryptionManager(str(ws), PASSPHRASE).encrypt_file(decisions)  # the salt on disk is still the outgoing one
-    assert _sealed(ws / DECISIONS)
-    assert rotate(ws, PASSPHRASE, NEW_PASSPHRASE, [tasks, decisions]).returncode == 0  # the second run finishes it
+    with pytest.raises(WorkspaceKeyError, match="run it again"):  # no key can be checked there: a mistyped one sealed too
+        EncryptionManager(str(ws), PASSPHRASE).encrypt_file(decisions)
+    assert not _sealed(ws / DECISIONS)
+    assert rotate(ws, PASSPHRASE, NEW_PASSPHRASE, [tasks]).returncode == 0  # the second run finishes it
+    EncryptionManager(str(ws), NEW_PASSPHRASE).encrypt_file(decisions)
     assert None not in open_all(ws, NEW_PASSPHRASE, [tasks, decisions]).values()
 
 

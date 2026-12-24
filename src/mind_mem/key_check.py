@@ -41,6 +41,7 @@ from typing import Any
 
 from .file_share import open_bytes
 from .mind_filelock import FileLock, LockTimeout
+from .storage.refusal import StoreRefused
 
 CHECK_NAME = "salt.check"
 ROTATION_LOCK = "rotation"
@@ -48,8 +49,26 @@ _LABEL = b"mind-mem workspace key check"
 _HELD: ContextVar[frozenset[str]] = ContextVar("mind_mem_rotation_locks_held", default=frozenset())
 
 
-class WorkspaceKeyError(ValueError):
-    """A manager that does not hold the workspace's key now was asked to seal."""
+class WorkspaceKeyError(StoreRefused, ValueError):
+    """A manager that does not hold the workspace's key now was asked to seal.
+
+    It is a refusal of the store, so each door answers it with its cause: ``keys_changed`` (the default: a restore or a
+    rotation runs, or changed the keys), ``decrypt_failed`` (another passphrase) or ``start_failed`` (damaged records).
+    """
+
+    def __init__(self, message: str, *, cause: str = "keys_changed", workspace: str = "") -> None:
+        super().__init__(message, cause=cause, workspace=workspace)
+
+
+class _Why(str):
+    """The text of a refusal and its cause."""
+
+    cause: str
+
+    def __new__(cls, text: str, cause: str) -> _Why:
+        why = super().__new__(cls, text)
+        why.cause = cause
+        return why
 
 
 def value(salt: bytes, mac_key: bytes) -> bytes:
@@ -74,16 +93,17 @@ def write(keys_dir: str, salt: bytes, mac_key: bytes, *, only_new: bool = False)
         _write_key_material(check_path, value(salt, mac_key))
 
 
-def problem(em: Any) -> str | None:
+def problem(em: Any) -> _Why | None:
     """Why the manager *em* may not seal now, or None when it holds the workspace's key."""
     try:
         with open_bytes(os.path.join(em._keys_dir, "salt")) as fh:
             current = fh.read()
     except OSError as exc:
-        return f"the workspace key cannot be read ({type(exc).__name__}); nothing was sealed"
+        return _Why(f"the workspace key cannot be read ({type(exc).__name__}); nothing was sealed", "start_failed")
     if current != em._salt:
-        return (
-            "the passphrase was rotated after this manager was made: open the workspace again with the new passphrase; nothing was sealed"
+        return _Why(
+            "the passphrase was rotated after this manager was made: open the workspace again with the new one; nothing was sealed",
+            "keys_changed",
         )
     try:
         with open_bytes(os.path.join(em._keys_dir, CHECK_NAME)) as fh:
@@ -91,18 +111,28 @@ def problem(em: Any) -> str | None:
     except FileNotFoundError:
         return None  # keys made before the check value existed: refuse() makes it before the seal
     except OSError as exc:
-        return f"the workspace key check cannot be read ({type(exc).__name__}); nothing was sealed"
+        return _Why(f"the workspace key check cannot be read ({type(exc).__name__}); nothing was sealed", "start_failed")
     if len(stored) != len(current) + hashlib.sha256().digest_size:
-        return f"the workspace key check is damaged ({len(stored)} bytes); restore {CHECK_NAME} from a backup; nothing was sealed"
+        return _Why(
+            f"the workspace key check is damaged ({len(stored)} bytes): restore {CHECK_NAME} from a backup; nothing was sealed",
+            "start_failed",
+        )
     if stored[: len(current)] != current:
         if os.path.exists(os.path.join(em._keys_dir, "salt.next")):
-            return (
+            return _Why(
                 "a passphrase rotation stopped just before its last key write: run it again with the same new passphrase, "
-                "then repeat this; nothing was sealed"
+                "then repeat this; nothing was sealed",
+                "keys_changed",
             )
-        return "the workspace key check names another salt and no rotation is pending: restore the key folder; nothing was sealed"
+        return _Why(
+            "the workspace key check names another salt and no rotation is pending: restore the key folder; nothing was sealed",
+            "start_failed",
+        )
     if not hmac.compare_digest(stored, value(current, em._mac_key)):
-        return "this manager's passphrase is not the workspace's passphrase: open the workspace with its passphrase; nothing was sealed"
+        return _Why(
+            "this manager's passphrase is not the workspace's passphrase: open the workspace with its passphrase; nothing was sealed",
+            "decrypt_failed",
+        )
     return None
 
 
@@ -123,7 +153,7 @@ def rotation_lock(keys_dir: str, refusal: str | None = None, *, wait: float = 10
     except LockTimeout as exc:
         if refusal is None:
             raise
-        raise WorkspaceKeyError(refusal) from exc
+        raise WorkspaceKeyError(refusal, workspace=os.path.dirname(os.path.realpath(keys_dir))) from exc
     token = _HELD.set(_HELD.get() | {path})
     try:
         yield
@@ -144,7 +174,8 @@ def _lock_order(keys_dir: str) -> None:
         if os.path.realpath(p).startswith(root + os.sep) and p.endswith((".md", ".jsonl"))
     )
     if first:
-        raise WorkspaceKeyError("the rotation lock must be taken before the lock of a file; held first: " + ", ".join(first))
+        why = "the rotation lock must be taken before the lock of a file; held first: " + ", ".join(first)
+        raise WorkspaceKeyError(why, cause="start_failed")
 
 
 def holds(em: Any) -> bool:
@@ -163,17 +194,19 @@ def refuse(em: Any) -> None:
     A missing check value is made here, before the seal: after *em* opened a sealed file of the workspace, or at
     once when the workspace has none. A sealed file that *em* cannot open refuses, and nothing is written.
     """
-    message = problem(em)
+    message, workspace = problem(em), os.path.dirname(em._keys_dir)
     if message is not None:
-        raise WorkspaceKeyError(message)
+        raise WorkspaceKeyError(message, cause=message.cause, workspace=workspace)
     if not os.path.exists(os.path.join(em._keys_dir, CHECK_NAME)):
-        sample = _a_sealed_file(os.path.dirname(em._keys_dir))
+        sample = _a_sealed_file(workspace)
         if sample is not None:
             try:
                 em.decrypt_file(sample)
             except (OSError, ValueError) as exc:
                 raise WorkspaceKeyError(
-                    f"this manager's passphrase does not open {os.path.basename(sample)!r} of the workspace; nothing was sealed"
+                    f"this manager's passphrase does not open {os.path.basename(sample)!r} of the workspace; nothing was sealed",
+                    cause="decrypt_failed",
+                    workspace=workspace,
                 ) from exc
         write(em._keys_dir, em._salt, em._mac_key, only_new=True)
 

@@ -326,7 +326,8 @@ def rewrite_text(path: str, text: str, key: Any) -> None:
 def _may_seal(key: Any) -> None:
     """Refuse a sealed write outside the rotation lock, and one with a key that is not the workspace's key now."""
     if not key_check.holds(key):
-        raise key_check.WorkspaceKeyError("a sealed write must hold the rotation lock before the file's lock; nothing was written")
+        why = "a sealed write must hold the rotation lock before the file's lock; nothing was written"
+        raise key_check.WorkspaceKeyError(why, cause="start_failed")
     key_check.refuse(key)
 
 
