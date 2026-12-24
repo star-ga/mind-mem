@@ -112,3 +112,20 @@ def test_the_init_makes_no_key_in_a_folder_that_it_cannot_read(ws: Path, monkeyp
     assert not (ws / SALT).exists()
     with pytest.raises(WorkspaceUnreadable):
         EncryptionManager(str(ws), GOOD)
+
+
+def test_a_folder_that_went_away_holds_nothing_sealed(ws: Path, monkeypatch) -> None:
+    """Its parent named it, and it is gone when the look opens it."""
+    from mind_mem import sealed_presence
+
+    gone = ws / "decisions" / "old"
+    gone.mkdir(parents=True)
+    real = os.scandir
+
+    def scandir(path):
+        if str(path) == str(gone):
+            raise FileNotFoundError(str(path))
+        return real(path)
+
+    monkeypatch.setattr(sealed_presence.os, "scandir", scandir)
+    assert sealed_presence.find_sealed(str(ws), str(ws / ".mind-mem-keys")) is None
