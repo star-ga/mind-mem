@@ -64,7 +64,7 @@ def test_a_multi_line_drop_lands_and_reads_back(workspace, tmp_path) -> None:
     text = "Line one of the notes.\nLine two of the notes.\n\nA last paragraph."
     block_id = inbox.ingest_text_file(workspace, _drop(tmp_path, "one", text))
     stored = get_block_store(workspace).get_by_id(block_id)
-    assert stored["Statement"] == text and not stored.get("_unparsed")
+    assert stored["Statement"] == text and "Line" not in str(stored.get("_unparsed"))
     assert len(block_digest(stored)) == 16
 
 

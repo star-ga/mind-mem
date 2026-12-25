@@ -45,6 +45,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     h.mkdir()
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("USERPROFILE", str(h))
+    monkeypatch.setenv("APPDATA", str(h / "AppData" / "Roaming"))
     assert os.path.expanduser("~") == str(h)
     return h
 

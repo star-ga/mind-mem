@@ -16,9 +16,11 @@ checks that reported success over work they never inspected.
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,6 +49,13 @@ import mind_mem as _mind_mem_under_test  # noqa: E402
 _SRC_UNDER_TEST = str(pathlib.Path(_mind_mem_under_test.__file__).resolve().parents[1])
 if _SRC_UNDER_TEST not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
     os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (_SRC_UNDER_TEST, os.environ.get("PYTHONPATH", "")) if p)
+
+# On Windows many clients keep their config below %APPDATA%, which a changed HOME does not move. A test that
+# installs into a client writes there, so no test of this process or of its children sees the real folder.
+if sys.platform == "win32":
+    _APPDATA = tempfile.mkdtemp(prefix="mm-appdata-")
+    os.environ["APPDATA"] = _APPDATA
+    atexit.register(shutil.rmtree, _APPDATA, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
