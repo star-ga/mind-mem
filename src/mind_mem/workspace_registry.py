@@ -16,6 +16,7 @@ import json
 import os
 import sys
 from contextlib import suppress
+from itertools import chain
 from typing import Any
 
 from .block_create import BlockStoreError
@@ -86,26 +87,42 @@ def forget(path: str) -> None:
 
 
 def _holds_block(path: str) -> bool:
-    """True when a line of the Markdown file *path* opens a block, or when it is sealed or not readable."""
-    from .block_parser import BLOCK_HEADER_RE
+    """True when the parser finds a block header in the Markdown file *path*, or when it is sealed or not readable."""
+    from .block_parser import BLOCK_HEADER_RE, without_mark
+    from .file_share import open_text
     from .storage.corpus_files import has_seal
 
     try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            return any(BLOCK_HEADER_RE.match(line) for line in handle) or has_seal(path)
+        with open_text(path, errors="replace") as handle:
+            lines = chain((without_mark(handle.readline()),), handle)
+            return any(BLOCK_HEADER_RE.match(line) for line in lines) or has_seal(path)
     except OSError:
         return True
 
 
-def holds_memory(folder: str) -> bool:
-    """True when a command could serve something of *folder*: its settings, or a block in one of its memory folders.
+def _holds_index(folder: str) -> bool:
+    """True when *folder* holds a search index: a search answers from it, also where no Markdown file is."""
+    if os.path.lexists(os.path.join(folder, ".mind-mem-vectors", "index.json")):
+        return True
+    if not os.path.isfile(os.path.join(folder, ".mind-mem-index", "recall.db")):
+        return False
+    from .sqlite_index import _index_present
 
-    A project with a ``tasks/`` folder of plain notes holds none.
+    return _index_present(folder)  # a file with other tables only is not one: a search makes it in any folder
+
+
+def holds_memory(folder: str) -> bool:
+    """True when a command could serve something of *folder*: its settings, a block in one of its memory folders, or an index.
+
+    A project with a ``tasks/`` folder of plain notes holds none. A name counts in each spelling that a file system can
+    take for ``.md``: the readers open ``decisions/DECISIONS.md`` by its path, and ``DECISIONS.MD`` can be that file.
     """
+    from .archive_members import fold
+
     if any(os.path.lexists(os.path.join(folder, name)) for name in BACKUP_FILES):
         return True
     found = (os.path.join(at, name) for top in BACKUP_DIRS for at, _, names in os.walk(os.path.join(folder, top)) for name in names)
-    return any(_holds_block(path) for path in found if path.endswith(".md"))
+    return any(_holds_block(path) for path in found if fold(path).endswith(".md")) or _holds_index(folder)
 
 
 def require(path: str) -> str:
@@ -177,7 +194,7 @@ def _cmd_trust(args: argparse.Namespace) -> int:
             return 0
     if args.remove:
         forget(folder)
-    elif is_workspace(folder):
+    elif is_workspace(folder) or holds_memory(folder):
         with cli_door(folder):  # a store that cannot start refuses first
             register(folder)
     else:

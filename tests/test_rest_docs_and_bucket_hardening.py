@@ -76,7 +76,7 @@ class TestDocsGating:
         monkeypatch.setenv("MIND_MEM_API_DOCS", "on")
         assert _docs_enabled("0.0.0.0") is True
 
-    def test_app_actually_drops_the_routes_when_gated(self, monkeypatch):
+    def test_app_actually_drops_the_routes_when_gated(self, monkeypatch, tmp_path):
         """The gate must reach the app, not just the helper.
 
         A helper that returns False while FastAPI still mounts /docs is
@@ -88,6 +88,7 @@ class TestDocsGating:
         monkeypatch.delenv("MIND_MEM_API_DOCS", raising=False)
         monkeypatch.setenv("MIND_MEM_TOKEN", "t" * 20)
         monkeypatch.setenv("MIND_MEM_BIND_HOST", "0.0.0.0")
+        monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))
         app = create_app()
         assert app.docs_url is None
         assert app.redoc_url is None
@@ -96,10 +97,11 @@ class TestDocsGating:
         assert "/openapi.json" not in served
         assert "/docs" not in served
 
-    def test_app_keeps_routes_on_loopback(self, monkeypatch):
+    def test_app_keeps_routes_on_loopback(self, monkeypatch, tmp_path):
         from mind_mem.api.rest import create_app
 
         monkeypatch.delenv("MIND_MEM_API_DOCS", raising=False)
         monkeypatch.setenv("MIND_MEM_BIND_HOST", "127.0.0.1")
+        monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))
         app = create_app()
         assert app.openapi_url == "/openapi.json"

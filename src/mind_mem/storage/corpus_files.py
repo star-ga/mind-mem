@@ -235,8 +235,8 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
             path = given() if callable(given) else given
             root = store_root(path) if path else None
             named = named or path
-            if root is not None and path and names_current_folder(path):
-                require(root)
+            if path and names_current_folder(path):
+                require(root or path)  # no root: blocks outside of the folders that make a workspace, or an index alone
             if root is None or root in started:
                 continue
             started.add(root)

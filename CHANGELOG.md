@@ -13,6 +13,12 @@ All notable changes to MIND-Mem are documented in this file.
   the command exits 1. **After an update, run `mm trust <folder>` once for each workspace that you
   use as the current folder**, or set `MIND_MEM_WORKSPACE` to its absolute path
   (`tests/test_workspace_registry.py`).
+- The same rule holds for the default REST application (`mind_mem.api.rest:app`) and for a relative
+  `MIND_MEM_WORKSPACE`. That application is built at its first use, so an import of the module
+  chooses no workspace and changes no variable. A folder counts as one with memory by the header
+  rule of the parser, for a corpus file with a byte order mark and for a name such as
+  `DECISIONS.MD` too, and also when it holds a search index
+  (`tests/test_workspace_registry.py`).
 - `mm install-all` writes the workspace into the Claude Code hook commands
   (`mm status --workspace <path>`) and replaces its older commands. It keeps the other keys and the
   `env` of the OpenClaw entry and sets `MIND_MEM_WORKSPACE` there.

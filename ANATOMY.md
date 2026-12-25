@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2278 | **Est. tokens:** ~6,123,805
-**Generated:** 2026-12-25 18:36 UTC
+**Files:** 2278 | **Est. tokens:** ~6,125,350
+**Generated:** 2026-12-25 20:18 UTC
 
 ## Token Budget Guide
 
@@ -81,8 +81,8 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,572 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 336 | ~1,277,378 |
-| `src/mind_mem/api/` | 5 | ~29,371 |
+| `src/mind_mem/` | 336 | ~1,277,629 |
+| `src/mind_mem/api/` | 5 | ~29,533 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
 | `src/mind_mem/importers/` | 10 | ~34,545 |
@@ -91,12 +91,12 @@
 | `src/mind_mem/mcp/tools/` | 28 | ~112,007 |
 | `src/mind_mem/skill_opt/` | 11 | ~21,068 |
 | `src/mind_mem/spec/` | 4 | ~6,845 |
-| `src/mind_mem/storage/` | 4 | ~15,264 |
+| `src/mind_mem/storage/` | 4 | ~15,281 |
 | `src/mind_mem/templates/` | 19 | ~1,081 |
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
-| `src/mind_mem/v4/` | 24 | ~96,954 |
+| `src/mind_mem/v4/` | 24 | ~96,996 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1185 | ~3,026,323 |
+| `tests/` | 1185 | ~3,027,396 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -809,8 +809,8 @@
 - `api_keys.py` (~2717 tok, huge) — Per-agent API key store for the mind-mem REST API.
 - `auth.py` (~4581 tok, huge) — OIDC/SSO authentication for the mind-mem REST API.
 - `grpc_server.py` (~4256 tok, huge) — gRPC wire protocol for mind-mem (v4.0 prep).
-- `__init__.py` (~20 tok, tiny)
-- `rest.py` (~17797 tok, huge) — REST API layer for mind-mem (v3.2.0, v3.2.1 hardening).
+- `__init__.py` (~101 tok, small) — ``app`` is the default application of :mod:`.rest`, built at its first use."""
+- `rest.py` (~17878 tok, huge) — REST API layer for mind-mem (v3.2.0, v3.2.1 hardening).
 ### `src/mind_mem/`
 
 - `append_only.py` (~3657 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -860,7 +860,7 @@
 - `block_lookup.py` (~961 tok, large) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `block_maturity.py` (~3317 tok, huge) — Block maturity metric — consolidation gate (Group H, v4.0.x).
 - `block_metadata.py` (~5685 tok, huge) — mind-mem A-MEM — auto-evolving block metadata.
-- `block_parser.py` (~8854 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
+- `block_parser.py` (~8872 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
 - `block_provenance.py` (~2729 tok, huge) — Provenance-rich blocks — optional actor/session/tool/source metadata.
 - `block_store_encrypted.py` (~6039 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `block_store_postgres.py` (~22275 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
@@ -1221,7 +1221,7 @@
 - `status_cell.py` (~421 tok, medium) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/storage/`
 
-- `corpus_files.py` (~2935 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `corpus_files.py` (~2952 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~5248 tok, huge) — Storage factory for mind-mem block stores (v3.2.0).
 - `refusal.py` (~926 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sharded_pg.py` (~6155 tok, huge) — Sharded Postgres / Citus routing (v4.0 prep).
@@ -1287,7 +1287,7 @@
 - `circuit_breaker.py` (~4577 tok, huge) — v4 circuit breaker (round 5 audit, Mistral + GLM 9.9→10 gap).
 - `cognitive_kernel.py` (~2851 tok, huge) — v4 Cognitive Mind Kernel — composable retrieval strategies (Group A).
 - `embedding_pipeline.py` (~2377 tok, huge) — v4 embedding auto-derivation pipeline (Group A — closes the
-- `feature_flags.py` (~6383 tok, huge) — v4.0 feature-flag registry.
+- `feature_flags.py` (~6425 tok, huge) — v4.0 feature-flag registry.
 - `federation_client.py` (~5276 tok, huge) — Federation wire-transport client for mind-mem v4.
 - `federation.py` (~7339 tok, huge) — v4 federated cross-agent consistency (Group D).
 - `flag_registry.py` (~8516 tok, huge) — Three-state registry for every declared v4 feature flag.
@@ -1324,7 +1324,7 @@
 - `wal_legacy.py` (~889 tok, large) — # Copyright 2026 STARGA, Inc.
 - `wal_resolve.py` (~3145 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `watcher.py` (~1453 tok, large) — Mind-Mem File Watcher — auto-reindex on workspace changes. Zero external deps.
-- `workspace_registry.py` (~1775 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `workspace_registry.py` (~2008 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_anchors.py` (~2986 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_git_probe.py` (~1661 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `world_staleness_config.py` (~1671 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2324,7 +2324,7 @@
 - `test_rest_api_oidc.py` (~2737 tok, huge) — Tests for OIDC callback + admin API key endpoints (v3.2.0)."""
 - `test_rest_api.py` (~4353 tok, huge) — Tests for the mind-mem REST API layer (v3.2.0).
 - `test_rest_audit_headers.py` (~1517 tok, huge) — Regression tests for the audit-header middleware (roadmap v4.0.0 Group D).
-- `test_rest_docs_and_bucket_hardening.py` (~1129 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_rest_docs_and_bucket_hardening.py` (~1166 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_rest_hardening_batch.py` (~2443 tok, huge) — REST-layer defects found inside files that also carried a HIGH finding.
 - `test_rest_local_anonymous_capability.py` (~834 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_restore44_parked_modules.py` (~6243 tok, huge) — The parked modules from the 5.0.0 restore: still here, still whole, still parked.
@@ -2579,7 +2579,7 @@
 - `test_witness_writer_receipt_truth.py` (~3052 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_contextvar.py` (~1047 tok, large) — v3.2.1 — regression test for per-request workspace ContextVar scoping.
 - `test_workspace_init.py` (~502 tok, large) — Tests for workspace initialization."""
-- `test_workspace_registry.py` (~2518 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_workspace_registry.py` (~3554 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_structure.py` (~550 tok, large) — Tests for workspace directory structure."""
 - `test_world_staleness_config_fallbacks.py` (~1465 tok, large) — A silent fallback is a config the operator thinks is in force and is not.
 - `test_world_staleness.py` (~5183 tok, huge) — # Copyright 2026 STARGA, Inc.
