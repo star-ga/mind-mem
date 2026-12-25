@@ -256,7 +256,12 @@ the file existed before install, uninstall writes back its original bytes
 the same document as the post-removal content, so later edits are never
 lost). When mind-mem created the file, uninstall deletes it. An instruction
 block that was edited after the install stays, and so does one in a file that
-another detected client reads too; the output names both.
+another client with a mind-mem server entry reads too, also when the program of
+that client is not found; the output names both.
+
+`./uninstall.sh` of a checkout does the same when the package is not installed
+any more. A copy of the script alone, with no `mm`, removes only the server
+entries, says so and ends with status 1.
 
 Gemini, Continue and Zed have one setting for the system text. The installer
 adds its note as the last paragraph of your own text and never replaces it.

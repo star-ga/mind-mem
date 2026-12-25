@@ -56,8 +56,9 @@ mm install claude-code          # configure one client
 * Install is a non-destructive merge; `--force` overwrites instead.
 * `mm install-all --no-mcp` writes only the text/hook integration and skips
   native MCP server registration.
-* `mm uninstall-all` removes only the mind-mem MCP entry from each detected
-  (or `--agent`-named) client; `--dry-run` previews.
+* `mm uninstall-all` removes what the install wrote from each detected (or
+  `--agent`-named) client: the MCP entry, the `mm` command hooks, the system
+  note and the instruction block. Everything else stays; `--dry-run` previews.
 * Clients that keep MCP servers in their UI (Trae, Cherry Studio, Raycast, ...)
   get printed manual steps instead of a file write.
 * `mm install-all --agent codex --agent gemini` restricts the run to named
