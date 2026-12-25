@@ -293,7 +293,7 @@ def format_summary_block(
     transcript_hash: str,
 ) -> str:
     """Format a SESS block for summaries/daily/*.md. Each value from the transcript goes through the store's value escape."""
-    from .block_store import _neutralise_value as esc  # a message line never adds a field, a block or an end of block
+    from .block_store import _stored_value as esc  # a message line never adds a field, a block or an end of block
 
     lines = [
         f"[{sess_id}]",

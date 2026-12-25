@@ -53,6 +53,12 @@ commands check more at their entry points: read the entries with **Action** befo
 
 ### Fixed
 
+- A multi-line value comes back whole from the Markdown store. The reader kept only its first line in
+  the field, and the next rewrite of the block (a status change) dropped the later lines from the file.
+  Each later line is now stored after two spaces, a backslash and a bar; a one-line value is stored as
+  before, and a file from an older version reads as before. The later lines of an older block stay raw
+  text of the block, and a rewrite now keeps them
+  ([details](docs/block-format.md#multi-line-values), `tests/test_multiline_value_round_trip.py`).
 - A recall hit shows the text of its block, whatever its type. A signal, a task frame, a dead end, an
   impact and a proposal gave their ID in place of the text, and a database hit named no source
   (`tests/test_recall_hit_text.py`).

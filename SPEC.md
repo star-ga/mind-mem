@@ -24,6 +24,7 @@ Field         ::= Key ":" Space Value
 Key           ::= Letter { Letter | Digit | "_" }
 Value         ::= { AnyChar }                       (* until NewLine *)
 Continuation  ::= Space Space { AnyChar }           (* appends to previous Value with \n *)
+ValueLine     ::= Space Space "\|" { AnyChar }      (* directly under its Value: appends the exact text with \n *)
 
 (* Typed ID examples *)
 (* D-20260213-001   = Decision                     *)

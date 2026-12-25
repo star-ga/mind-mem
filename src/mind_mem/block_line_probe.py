@@ -72,3 +72,24 @@ def escape_line(line: str, list_item: bool = False, open_list: bool = False) -> 
     if not reads_as_structure(" " + line, list_item, open_list):
         return " " + line
     return "\\" + line
+
+
+#: The last field of a block, in each form after which a raw line can stand.
+_RAW_CONTEXTS = (("Probe: x", "x"), ("Probe:", []), ("Probe:\n- x", ["x"]))
+
+
+def _stays_raw(line: str) -> bool:
+    """True when the parser keeps *line* as raw text of the block after a last field of any form."""
+    for head, held in _RAW_CONTEXTS:
+        blocks = parse_blocks(f"[PROBE-0]\n{head}\n{line}\n\n---\n")
+        if len(blocks) != 1 or blocks[0].get("_unparsed") != [line.rstrip()] or blocks[0]["Probe"] != held:
+            return False
+        if {key for key in blocks[0] if not key.startswith("_")} != {"Probe"}:
+            return False
+    return True
+
+
+def raw_lines(kept: object) -> list[str]:
+    """The lines of ``_unparsed`` in a form that is raw text again on the next read, never a field, an item or a block."""
+    parts = [part.rstrip() for line in kept for part in LINE_BREAK_RE.sub("\n", str(line)).split("\n")] if isinstance(kept, list) else []
+    return [next(form for form in (part, " " + part, "\\" + part) if _stays_raw(form)) for part in parts if part]

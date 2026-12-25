@@ -1187,8 +1187,8 @@ Notes:
   pinned off here and is deliberately not configurable: recall is a pure
   function of (corpus, config, scoring instant), and a model call on the scored
   path would break it.
-- **Blank lines are reconstructed.** The block format drops blank lines inside
-  a field, so a statement read back from the corpus has no paragraph gaps left.
+- **Blank lines are reconstructed.** A hand-written continuation drops blank
+  lines inside a field, so such a statement has no paragraph gaps left.
   The gap in front of each markdown header is restored before chunking —
   without it the structure-aware split would never fire at all.
 - **Header-less text is unaffected.** When no structural boundary is found, the
