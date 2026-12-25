@@ -729,6 +729,8 @@ Known limits of release 5.0.5:
 
 A backup that holds a sealed file also holds `.mind-mem-keys/` and a `backup-manifest.json` that says so. The key folder opens nothing without the passphrase. The passphrase is not in the archive, so keep it somewhere else.
 
+A restore writes only what a backup holds: the corpus folders, `memory/`, `summaries/`, `shared/`, `agents/`, `mind-mem.json` and `mind-mem-acl.json`. Any other name in the archive is counted in `blocked`. The config and the access list of a workspace that is there stay as they are, also with `--force`.
+
 A restore opens each sealed file of the archive in memory before it writes anything, so it needs `MIND_MEM_ENCRYPTION_PASSPHRASE` with the passphrase of the time of the backup:
 
 - A sealed file that does not open is a refusal, and nothing is written. With `--force` the files that open are restored, and the others stay in the archive and are named. When none opens, `--force` is refused too.
@@ -781,13 +783,15 @@ Environment variables take precedence over config file values where applicable.
 
 | Variable | Description |
 | --- | --- |
-| `MIND_MEM_WORKSPACE` | Workspace path. Used by the MCP server, hooks, and scripts to locate the workspace. This is the ONLY way to set it in config-space — `workspace_path` was removed in 5.0.2 because nothing read it. Falls back to `"."` (current directory). |
+| `MIND_MEM_WORKSPACE` | Workspace path. Used by the MCP server, hooks, and scripts to locate the workspace. This is the ONLY way to set it in config-space — `workspace_path` was removed in 5.0.2 because nothing read it. Use an absolute path. Falls back to the current directory; a workspace there (or at a relative path) is served only when you took it as yours with `mind-mem-init` or `mm trust` ([details](cli-reference.md)). |
+| `MIND_MEM_WORKSPACE_REGISTRY` | Absolute path of the folder that lists the workspaces you took as yours. Default: `~/.mind-mem/workspaces`. |
 | `MIND_MEM_TOKEN` | Bearer token for HTTP MCP transport authentication. When set, protected HTTP requests must authenticate. Not required for stdio transport. Can also be passed via `--token` CLI flag. HTTP/REST authentication fails closed without configured credentials or an explicit loopback opt-in validated by the official launcher. Other configured credential mechanisms retain their own verification requirements; the opt-in never bypasses them. |
 | `MIND_MEM_ADMIN_TOKEN` | Separate admin bearer token for privileged REST endpoints. Same fail-closed contract as `MIND_MEM_TOKEN`. |
 | `MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST` | Development opt-in (set to `1` / `true` / `yes`), also available as `--allow-unauthenticated-localhost` on `mind-mem-mcp serve` and `mind-mem-rest`. The official launcher must validate a loopback bind (`127.0.0.1` / `::1` / `localhost`), and no authentication mechanism may be configured. REST apps constructed directly with `create_app()` fail closed even when this variable is set; the environment variable and request Host header cannot establish the server's bind address. Never enable anonymous access in production. Under a configured or invalid namespace ACL, anonymous MCP HTTP refuses every tool call and resource read. |
 | `MIND_MEM_LOG_LEVEL` | Logging level for structured JSON logging. Valid values: `DEBUG`, `INFO`, `WARNING`, `ERROR`. Default: `INFO`. |
 | `MIND_MEM_LIB` | Absolute path to the compiled MIND kernel shared library (`libmindmem.so` / `libmindmem.dylib`). Overrides the default search paths. Must point to a file within the `lib/` directory of the MIND-Mem installation for security. |
-| `MIND_MEM_HOME` | Path to the MIND-Mem installation directory. Used by the OpenClaw hook (`handler.js`) to locate scripts when they are not co-located with the workspace. |
+| `MIND_MEM_HOME` | Path to the MIND-Mem installation directory. `install.sh` writes it into the OpenClaw entry; the hook itself runs the installed package and reads no script path. |
+| `MIND_MEM_TRUST_WITHOUT_AUDIT` | `1`: load a local checkpoint folder that the model gate refuses, code files included, and record it in the gate ledger. Without it, and for every hub name, the in-process model backend loads weights and settings only. |
 | `MIND_MEM_VLLM_URL` | Base URL for a local vLLM OpenAI-compatible server. Default: `http://127.0.0.1:8000/v1`. Used only when `extraction.backend` is `"vllm"` or `"auto"`. |
 | `MIND_MEM_LLM_BASE_URL` | Base URL for any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI, etc.). No default. Used only when `extraction.backend` is `"openai-compatible"` or `"auto"`. |
 | `MIND_MEM_LLM_API_KEY` | Optional API key for the `openai-compatible` backend. Sent as `Authorization: Bearer <key>`. Not required for local endpoints. |

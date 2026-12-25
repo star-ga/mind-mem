@@ -2,8 +2,8 @@
 # mind-mem one-command bootstrap installer
 #
 # Usage (local):   bash install-bootstrap.sh
-# Usage (remote):  curl -sSL https://install.mind-mem.sh | bash
-#                  curl -sSL https://install.mind-mem.sh | bash -s -- --venv
+# Usage (remote):  git clone https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh
+#                  git clone https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh --venv
 #
 # Flow:
 #   1. Detect Python 3.11+
@@ -179,7 +179,7 @@ ${VENV_DIR:+Venv:       $VENV_DIR
 Next steps:
   • Verify:   mm status
   • Search:   mm recall "example query"
-  • Docs:     https://mind-mem.readthedocs.io/
+  • Docs:     https://github.com/star-ga/mind-mem/tree/main/docs
   • PyPI:     https://pypi.org/project/mind-mem/
 
 If ${BOLD}mm${NC} is not on your PATH, prepend one of:

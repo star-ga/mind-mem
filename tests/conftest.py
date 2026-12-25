@@ -403,6 +403,14 @@ def _isolate_operator_home_state(tmp_path_factory, monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _isolate_the_list_of_workspaces(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """``init`` puts each workspace that it creates on the list of the user: here a list of this run, not the one in HOME."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIND_MEM_WORKSPACE_REGISTRY", str(tmp_path_factory.mktemp("workspace-list")))
+        yield
+
+
 # Variables AI clients use to relocate their own config files. The installer
 # honours them (``AgentSpec.mcp_env_override``), so a developer shell that
 # sets one would point an installer test at a real config outside the temp

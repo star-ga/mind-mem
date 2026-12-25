@@ -69,7 +69,7 @@ def main() -> None:
         bnb_4bit_use_double_quant=True,
     )
 
-    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL, trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL, trust_remote_code=False)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -77,11 +77,11 @@ def main() -> None:
         BASE_MODEL,
         auto_config=AutoConfig,
         auto_model=AutoModelForCausalLM,
-        config_kwargs={"trust_remote_code": True},
+        config_kwargs={"trust_remote_code": False},
         quantization_config=bnb_config,
         device_map="auto",
         torch_dtype=torch.bfloat16,
-        trust_remote_code=True,
+        trust_remote_code=False,
     )
     # Skip peft.prepare_model_for_kbit_training — the default path casts
     # every frozen parameter to fp32 (~28 GB for a 7B model), which

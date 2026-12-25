@@ -558,30 +558,30 @@ def _load_model(selection=None):
 
     if use_fullft:
         print(f"loading full-FT weights from {fullft_dir}")
-        tokenizer = AutoTokenizer.from_pretrained(str(fullft_dir), trust_remote_code=True)
+        tokenizer = AutoTokenizer.from_pretrained(str(fullft_dir), trust_remote_code=False)
         model = load_causal_lm(
             str(fullft_dir),
             auto_config=AutoConfig,
             auto_model=AutoModelForCausalLM,
-            config_kwargs={"trust_remote_code": True},
+            config_kwargs={"trust_remote_code": False},
             quantization_config=bnb,
             device_map="auto",
             torch_dtype=torch.bfloat16,
-            trust_remote_code=True,
+            trust_remote_code=False,
         )
         model.eval()
         return tokenizer, model, selection
 
-    tokenizer = AutoTokenizer.from_pretrained(str(selection.tokenizer_path), trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(str(selection.tokenizer_path), trust_remote_code=False)
     model = load_causal_lm(
         str(selection.base_path or selection.base_ref),
         auto_config=AutoConfig,
         auto_model=AutoModelForCausalLM,
-        config_kwargs={"trust_remote_code": True},
+        config_kwargs={"trust_remote_code": False},
         quantization_config=bnb,
         device_map="auto",
         torch_dtype=torch.bfloat16,
-        trust_remote_code=True,
+        trust_remote_code=False,
     )
     from peft import PeftModel  # lazy: only the legacy QLoRA path needs peft
     model = PeftModel.from_pretrained(model, str(selection.model_path))

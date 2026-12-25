@@ -520,6 +520,15 @@ def _gate_check_local(model: str, *, label: str = "transformers") -> None:
     )
 
 
+def _runs_model_code(model: str) -> bool:
+    """True when the loader may run code files of *model*: a local folder under the audited override, nothing else.
+
+    A hub name never does: its files can change between two loads, and the gate reads only folders of this disk.
+    ``MIND_MEM_TRUST_WITHOUT_AUDIT`` is a variable of the operator, so no workspace file can switch this on.
+    """
+    return os.environ.get("MIND_MEM_TRUST_WITHOUT_AUDIT") == "1" and os.path.isdir(os.path.expanduser(model))
+
+
 def _transformers_call(prompt: str, model: str) -> _ModelResponse:
     """Load the model in-process and run a single generate call.
 
@@ -529,7 +538,8 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
 
     Local directory checkpoints clear ``mind_mem.model_gate.gate_check``
     before the first load (per cached entry). HF hub IDs and single-file
-    binaries pass through unchanged — see :func:`_gate_check_local`.
+    binaries pass that gate unread (:func:`_gate_check_local`), so they load
+    weights and settings only, never code: see :func:`_runs_model_code`.
 
     Token counts come straight off the tensors, so this backend never needs
     the char estimator.
@@ -545,17 +555,18 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
         _transformers_call._cache = cache  # type: ignore[attr-defined]
     if model not in cache:
         _gate_check_local(model, label="transformers")
-        tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True)  # nosec B615 — model path is from operator-controlled mind-mem.json config, not user input; revision pinning is the operator's responsibility
+        own_code = _runs_model_code(model)
+        tok = AutoTokenizer.from_pretrained(model, trust_remote_code=own_code)  # nosec B615 — weights and settings only: see _runs_model_code; revision pinning is the operator's responsibility
         if tok.pad_token is None:
             tok.pad_token = tok.eos_token
         m = load_causal_lm(  # nosec B615 — same justification as above
             model,
             auto_config=AutoConfig,
             auto_model=AutoModelForCausalLM,
-            config_kwargs={"trust_remote_code": True},
+            config_kwargs={"trust_remote_code": own_code},
             dtype=torch.bfloat16,
             device_map="auto",
-            trust_remote_code=True,
+            trust_remote_code=own_code,
         )
         m.eval()
         cache[model] = (tok, m)

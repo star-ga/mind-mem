@@ -40,6 +40,19 @@ sealed file that does not open.
 - Each stdlib HTTP server waits at most 30 seconds for the next bytes of a client and holds at most
   128 connections. The REST server takes a body of at most 1 MiB (`tests/test_door_limits.py`).
 
+### Changed
+
+- A folder that nobody named is a workspace only when you took it as yours. `mm`, the recall and
+  maintenance modules, the session hooks and the stdio MCP server used the current folder when
+  `MIND_MEM_WORKSPACE` was not set. They still do for a folder that `mind-mem-init` created or that
+  `mm trust` took, and for a folder with no memory in it. Any other one is named, not read, and
+  the command exits 1. **After an update, run `mm trust <folder>` once for each workspace that you
+  use as the current folder**, or set `MIND_MEM_WORKSPACE` to its absolute path
+  (`tests/test_workspace_registry.py`).
+- `mm install-all` writes the workspace into the Claude Code hook commands
+  (`mm status --workspace <path>`) and replaces its older commands. It keeps the other keys and the
+  `env` of the OpenClaw entry and sets `MIND_MEM_WORKSPACE` there.
+
 ### Fixed
 
 - A vector index rebuild keeps the old index until the new one is complete. With the `sqlite_vec`
@@ -59,6 +72,19 @@ sealed file that does not open.
 - `reindex` with vectors covers the same files as `recall_vector --index`, and with the
   `sqlite_vec` provider it rebuilds the index that recall serves from.
 
+- `mind-mem-backup restore` writes only names that a backup holds, and counts any other name in
+  `blocked`. The access list `mind-mem-acl.json` of a workspace stays as it is, like its config,
+  also with `--force` (`tests/test_restore_member_set.py`).
+- The OpenClaw hook starts the capture module of the installed package with an argument list
+  (`python3 -P -m mind_mem.capture <workspace>`), follows `auto_capture`, and does nothing
+  without an absolute workspace path (`tests/test_openclaw_hook.py`).
+- The health line of the session-start hook and of the OpenClaw hook prints a known mode, a date
+  and counts, and `unknown` for any other value (`tests/test_session_start_line.py`).
+- The in-process `transformers` backend loads weights and settings of a model, not its code files.
+  A model that needs its own code loads from a local folder with `MIND_MEM_TRUST_WITHOUT_AUDIT=1`
+  (`tests/test_model_loader_arguments.py`). The training scripts follow the same rule.
+- `install-bootstrap.sh` names the GitHub repository in its usage and documentation lines
+  (`tests/test_public_install_lines.py`).
 - `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
   workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
   passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,
@@ -7963,8 +7989,8 @@ the full narrative.
 - **Dockerfile + docker-compose** — multi-stage
   ``python:3.12-slim`` build (142 MB), compose bringing up
   MIND-Mem + pgvector + Ollama; ``make up`` one-command start.
-- **One-command installer** — ``curl -sSL install.mind-mem.sh |
-  bash`` via ``install-bootstrap.sh``.
+- **One-command installer** — ``git clone
+  https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh``.
 - **OpenTelemetry + Prometheus** at
   ``src/mind_mem/telemetry.py``; OTLP exporter, ``@traced``
   decorator, Prometheus ``/v1/metrics`` endpoint.

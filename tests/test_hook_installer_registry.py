@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 from pathlib import Path
 
 import pytest
@@ -278,8 +279,9 @@ class TestClaudeCodeHookFormat:
         result = install_config("claude-code", str(tmp_path), dry_run=True)
         content = json.loads(result["content"])
         commands = [inner.get("command") for entry in content["hooks"]["SessionStart"] for inner in entry.get("hooks", [])]
-        assert "mm resume-on-start" in commands, commands
-        assert "mm status" in commands, commands
+        workspace = shlex.quote(str(tmp_path))
+        assert f"mm resume-on-start --workspace {workspace}" in commands, commands
+        assert f"mm status --workspace {workspace}" in commands, commands
 
     def test_every_installed_command_is_a_verb_the_cli_accepts(self, tmp_path: Path) -> None:
         """The census that would have caught ``mm capture`` and

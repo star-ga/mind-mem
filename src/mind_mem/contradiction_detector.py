@@ -729,7 +729,7 @@ if __name__ == "__main__":
     from .apply_engine import find_proposal
     from .storage.corpus_files import cli_door
 
-    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
         proposal, source_file = find_proposal(ws, args.proposal_id)
         if not proposal:
             print(f"Proposal {args.proposal_id} not found.")

@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
@@ -208,7 +209,8 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
     v1.9.2 writes the nested shape AND detects the legacy flat
     shape so re-running install does not produce duplicates.
 
-    Commands installed (5.0.2):
+    Each command names *workspace* (``--workspace <path>``): a hook runs in
+    whatever folder the client opens. The commands:
       SessionStart → ``mm status`` — prints workspace status JSON;
           Claude Code picks it up at session start as context.
       SessionStart → ``mm resume-on-start`` — the active task frame's
@@ -240,26 +242,30 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
         ("Stop", "mm status"),
     ]
     changed = False
-    for event, command in wanted:
+    for event, verb in wanted:
+        command = f"{verb} --workspace {shlex.quote(workspace)}"
         entries = hooks.setdefault(event, [])
         if not isinstance(entries, list):
             continue
         # Idempotency: match either the new nested shape OR the legacy
         # bare-command shape (pre-v1.9.2 installs) so re-running does
-        # not duplicate. Also migrate any legacy entries in-place.
+        # not duplicate. Also migrate any legacy entries in-place, and a
+        # command of ours with no workspace or another one.
         already = False
         for i, e in enumerate(entries):
             if not isinstance(e, dict):
                 continue
             # Legacy flat shape — replace in place.
-            if "hooks" not in e and e.get("command") == command:
+            if "hooks" not in e and _runs_verb(e.get("command"), verb):
                 entries[i] = _nested_hook(command)
                 already = True
                 changed = True
                 break
             # New nested shape — check inner commands.
             for inner in e.get("hooks", []):
-                if isinstance(inner, dict) and inner.get("command") == command:
+                if isinstance(inner, dict) and _runs_verb(inner.get("command"), verb):
+                    changed = changed or inner["command"] != command
+                    inner["command"] = command
                     already = True
                     break
             if already:
@@ -268,6 +274,11 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
             entries.append(_nested_hook(command))
             changed = True
     return out, changed
+
+
+def _runs_verb(command: object, verb: str) -> bool:
+    """True for a hook command that this installer wrote for *verb*, with or without its workspace."""
+    return isinstance(command, str) and (command == verb or command.startswith(f"{verb} --workspace "))
 
 
 def _nested_hook(command: str, matcher: str = "") -> dict:
@@ -299,8 +310,14 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
     # workspace resolves from the `MIND_MEM_WORKSPACE` env openclaw
     # exports to hook children (and the entry `workspace` field), so
     # neither flag is needed — `--agent generic` is the correct tag.
+    # The entry of the user keeps its other keys and variables.
+    present = hooks.get("mind-mem")
+    present = present if isinstance(present, dict) else {}
+    env = present.get("env")
     target = {
+        **present,
         "enabled": True,
+        "env": {**(env if isinstance(env, dict) else {}), "MIND_MEM_WORKSPACE": workspace},
         "workspace": workspace,
         "commands": {
             "inject": "mm inject --agent generic",
@@ -308,7 +325,7 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
             "status": "mm status",
         },
     }
-    changed = hooks.get("mind-mem") != target
+    changed = present != target
     if changed:
         hooks["mind-mem"] = target
     return out, changed

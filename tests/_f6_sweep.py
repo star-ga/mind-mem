@@ -28,6 +28,7 @@ from test_encrypted_start_refuses_doors import ADMIN, CAUSES, CODES, GOOD, SHORT
 
 import mind_mem
 from mind_mem.storage.refusal import StoreRefused, refusal_body
+from mind_mem.workspace_registry import register
 
 SRC = os.path.realpath(os.path.dirname(mind_mem.__file__))
 TS = "20261201-000000"
@@ -163,6 +164,7 @@ def copy(template: dict[str, str], state: str, tmp_path, mp, case: str | None) -
     """A copy of the template (``sealed`` or its ``unsealed`` twin) with the case's cause in place; None is the good passphrase."""
     ws = str(tmp_path / "ws")
     shutil.copytree(template["ws" if state == "sealed" else "plain"], ws, symlinks=True)
+    register(ws)  # a workspace of the user, also as the current folder
     for name, value in (("MIND_MEM_SCOPE", "admin"), ("MIND_MEM_ADMIN_TOKEN", ADMIN), ("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)):
         mp.setenv(name, value)
     mp.setenv("MIND_MEM_WORKSPACE", ws)

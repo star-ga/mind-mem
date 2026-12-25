@@ -305,6 +305,7 @@ COUNTS: dict[str, int] = {
     "sub:mm skill test": 1,
     "sub:mm status": 1,
     "sub:mm token rotate": 1,
+    "sub:mm trust": 1,
     "sub:mm tool-recall": 1,
     "sub:mm tool-run": 1,
     "sub:mm trace": 1,

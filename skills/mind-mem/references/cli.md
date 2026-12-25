@@ -12,6 +12,8 @@ Conventions that hold for every command:
 * The workspace is `$MIND_MEM_WORKSPACE`, or the current directory when it is
   unset. Commands that take a `workspace` positional (`anchor`, `chain ...`)
   default to the current directory, so pass `"$MIND_MEM_WORKSPACE"` explicitly.
+* A workspace in the current directory is served only when you took it as yours:
+  `mind-mem-init` does that for the folder it creates, `mm trust` for one that is there.
 * Results go to **stdout** (usually JSON); structured logs go to **stderr**.
   Use `2>/dev/null` when piping stdout into a JSON parser.
 * `mm <command> --help` prints the same information from the installed version.
@@ -25,7 +27,7 @@ Conventions that hold for every command:
 | [`mm context`](#mm-context) | Recall + token-budget pack into a context snippet (JSON). |
 | [`mm inject`](#mm-inject) | Render a context snippet in the format a specific agent expects. |
 | [`mm resume`](#mm-resume) | Print the resume brief for the active task frame, with dead-end warnings. |
-| [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
+| [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0. |
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
 | [`mm record-integrity`](#mm-record-integrity) | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
@@ -34,6 +36,7 @@ Conventions that hold for every command:
 | [`mm wal-resolve`](#mm-wal-resolve) | Settle one refused WAL entry |
 | [`mm apply-undo`](#mm-apply-undo) | Retry the pending undo of a failed apply |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
+| [`mm trust`](#mm-trust) | Take a folder as a workspace of yours, so that mm serves it as the current folder. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
 | [`mm tool-run`](#mm-tool-run) | Run a command; keep its large output out of context, print a summary+handle. |
@@ -195,11 +198,15 @@ mm resume --json
 
 ## mm resume-on-start
 
-Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0.
+Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0.
 
 ```text
-mm resume-on-start
+mm resume-on-start [--workspace WORKSPACE]
 ```
+
+| Argument | Meaning |
+| --- | --- |
+| `--workspace` | Workspace to read (default: $MIND_MEM_WORKSPACE or cwd). |
 
 Example:
 
@@ -352,13 +359,37 @@ mm apply-undo . <snapshot-id>
 Print workspace status as JSON.
 
 ```text
-mm status
+mm status [--workspace WORKSPACE]
 ```
+
+| Argument | Meaning |
+| --- | --- |
+| `--workspace` | Workspace to read (default: $MIND_MEM_WORKSPACE or cwd). |
 
 Example:
 
 ```bash
 mm status
+```
+
+## mm trust
+
+Take a folder as a workspace of yours, so that mm serves it as the current folder.
+
+```text
+mm trust [<workspace>] [--remove] [--check]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | Folder that holds a workspace (default: the current folder). |
+| `--remove` | Take the folder off the list again. |
+| `--check` | Change nothing; exit 1 when the folder holds memory and is not on the list. |
+
+Example:
+
+```bash
+mm trust ./shared-workspace
 ```
 
 ## mm index

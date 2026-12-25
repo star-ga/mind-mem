@@ -32,7 +32,8 @@ from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .proposal_sink import stage_proposal_block
 from .sealed_text import blocks_reader, text_of
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import refusal_line, start_reader
+from .workspace_registry import require_argument
 
 _log = logging.getLogger("mind_mem.intel_scan")
 
@@ -1389,6 +1390,10 @@ def main():
     args = parser.parse_args()
 
     ws = args.workspace
+    try:
+        require_argument(ws)
+    except BlockStoreError as exc:
+        sys.exit(refusal_line(exc, ws))
     report = IntelReport()
 
     report.lines.append("Mind Mem Intelligence Scan Report v2.0")

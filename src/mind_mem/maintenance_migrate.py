@@ -270,7 +270,7 @@ def main() -> int:
         return 1
     from .storage.corpus_files import cli_door
 
-    with cli_door(os.path.abspath(ws)):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
         counts = migrate_maintenance(ws, verbose=True)
         print(
             f"migrated: tracked={counts['tracked']} append-only={counts['append-only']}",

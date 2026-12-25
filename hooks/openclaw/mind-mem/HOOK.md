@@ -12,7 +12,7 @@ Memory + Immune System for OpenClaw agents. Injects health context on agent boot
 ## Events
 
 - **agent:bootstrap**: Reads `intel-state.json` and pushes health summary into bootstrap context
-- **command:new**: Runs `capture.py` to extract decision/task signals from the session
+- **command:new**: Runs the capture module of the installed package (`python3 -P -m mind_mem.capture`) to extract decision/task signals from the session, unless `auto_capture` is `false`
 
 ## Configuration
 
@@ -34,6 +34,8 @@ In `~/.openclaw/openclaw.json`:
   }
 }
 ```
+
+`MIND_MEM_WORKSPACE` is an absolute path. Without one the hook does nothing.
 
 ## Install
 

@@ -831,7 +831,7 @@ PYTHONPATH=.mind-mem/src python3 -m mind_mem.init_workspace .
 # or, after `pip install -e .mind-mem`:  mind-mem-init .
 ```
 
-Creates the directory tree, the template files and the `mind-mem.json` config. **Never overwrites existing files.**
+Creates the directory tree, the template files and the `mind-mem.json` config. **Never overwrites existing files.** It also takes the folder as a workspace of yours, so `mm`, the hooks and the MCP server serve it as the current folder. A workspace that somebody else made is served there only after `mm trust <folder>`, or when `MIND_MEM_WORKSPACE` names it.
 
 **3. Validate**
 

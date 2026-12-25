@@ -67,24 +67,33 @@ def resolve_workspace(cli_arg: str | None) -> str:
     3. Nearest ``mind-mem.json`` walking upward from the current directory.
     4. The current working directory.
 
+    A folder that nobody named (rungs 3 and 4, or a relative variable) is served only by the rule of
+    :mod:`mind_mem.workspace_registry`.
+
     Args:
         cli_arg: The value of ``--workspace`` if the user passed it, else None.
 
     Returns:
         An absolute workspace path.
+
+    Raises:
+        WorkspaceNotRegistered: the folder that nobody named holds a workspace that the user did not take.
     """
+    from .workspace_registry import require, require_argument
+
     if cli_arg is not None:
+        require_argument(cli_arg)
         return os.path.abspath(cli_arg)
 
     env_ws = os.environ.get("MIND_MEM_WORKSPACE", "").strip()
     if env_ws:
+        if not os.path.isabs(env_ws):
+            require(env_ws)
         return os.path.abspath(env_ws)
 
-    discovered = _find_config_upward(os.getcwd())
-    if discovered is not None:
-        return discovered
-
-    return os.path.abspath(os.getcwd())
+    found = _find_config_upward(os.getcwd()) or os.path.abspath(os.getcwd())
+    require(found)
+    return found
 
 
 class WorkspaceHealth:
