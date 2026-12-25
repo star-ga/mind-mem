@@ -206,6 +206,10 @@ class RegexDetector(Detector):
     class attribute. :meth:`validate` is the hook for the matches a
     regex can shape but not decide — a 16-digit run is only a card
     number if it passes Luhn.
+
+    A pattern whose end can be far from its start also matches without
+    that end, with its group ``need`` unset, and that match is no finding:
+    so no later start reads the same characters again and a scan stays linear.
     """
 
     @property
@@ -220,7 +224,7 @@ class RegexDetector(Detector):
     def scan(self, text: str) -> list[Finding]:
         out: list[Finding] = []
         for m in self.pattern.finditer(text):
-            if m.start() == m.end():
+            if m.start() == m.end() or m.groupdict().get("need", "") is None:
                 continue
             if not self.validate(m.group(0)):
                 continue
@@ -239,7 +243,7 @@ class RegexDetector(Detector):
 class EmailDetector(RegexDetector):
     name = "email"
     category = CATEGORY_PII
-    pattern = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
+    pattern = re.compile(r"\b[A-Za-z0-9._%+\-]+(?P<need>@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b)?")
 
 
 class AwsAccessKeyDetector(RegexDetector):
@@ -277,7 +281,7 @@ class SecretKeyPrefixDetector(RegexDetector):
 class PrivateKeyBlockDetector(RegexDetector):
     name = "private_key_block"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+    pattern = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?(?:(?P<need>-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----)|\Z)")
 
 
 class CreditCardDetector(RegexDetector):

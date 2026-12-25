@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2287 | **Est. tokens:** ~6,128,369
-**Generated:** 2026-12-25 18:28 UTC
+**Files:** 2287 | **Est. tokens:** ~6,129,779
+**Generated:** 2026-12-25 20:00 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 41 | ~76,867 |
+| `./` | 41 | ~77,093 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -36,7 +36,7 @@
 | `deploy/docker/` | 1 | ~827 |
 | `deploy/edge/` | 2 | ~1,149 |
 | `deploy/grafana/` | 1 | ~1,145 |
-| `docs/` | 99 | ~253,668 |
+| `docs/` | 99 | ~253,794 |
 | `docs/adr/` | 2 | ~521 |
 | `docs/advisories/` | 1 | ~834 |
 | `docs/audit/` | 1 | ~4,979 |
@@ -79,12 +79,12 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~20,363 |
+| `skills/mind-mem/references/` | 6 | ~20,388 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 340 | ~1,280,886 |
+| `src/mind_mem/` | 340 | ~1,280,971 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
-| `src/mind_mem/compliance/` | 8 | ~17,589 |
+| `src/mind_mem/compliance/` | 8 | ~17,663 |
 | `src/mind_mem/importers/` | 10 | ~34,545 |
 | `src/mind_mem/mcp/` | 3 | ~8,504 |
 | `src/mind_mem/mcp/infra/` | 13 | ~28,142 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1188 | ~3,028,499 |
+| `tests/` | 1188 | ~3,029,373 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -164,7 +164,7 @@
 - `SPEC.md` (~6459 tok, huge) — Mind Mem Formal Specification v1.5.1
 - `train_mind7b_runpod.py` (~1483 tok, large)
 - `.trivyignore` (~137 tok, small) — # Trivy ignore file — intentionally empty.
-- `uninstall.sh` (~2192 tok, huge) — mind-mem uninstaller — removes what the installer wrote to client configs.
+- `uninstall.sh` (~2418 tok, huge) — mind-mem uninstaller — removes what the installer wrote to client configs.
 - `.windsurfrules` (~18 tok, tiny) — # mind-mem
 ### `.agents/skills/mind-mem-development/`
 
@@ -421,13 +421,13 @@
 - `changelog-format.md` (~217 tok, medium) — Changelog Format Guide
 - `ci-workflows.md` (~986 tok, large) — CI Workflows
 - `claude-desktop-setup.md` (~807 tok, large) — Claude Desktop Setup Guide
-- `client-integrations.md` (~15114 tok, huge) — Client Integrations
+- `client-integrations.md` (~15181 tok, huge) — Client Integrations
 - `cli-reference.md` (~9167 tok, huge) — CLI Reference
 - `companion-tools.md` (~1224 tok, large) — Companion Tools
 - `comparison.md` (~596 tok, large) — Comparison with Alternatives
 - `competitive-analysis-persistent-memory-2026.md` (~5464 tok, huge) — Comprehensive Competitive Analysis: Persistent Memory Systems for AI Coding Agents (2025–2026)
 - `computed-abstention.md` (~2322 tok, huge) — Computed abstention
-- `configuration.md` (~20467 tok, huge) — Configuration Reference
+- `configuration.md` (~20526 tok, huge) — Configuration Reference
 - `content-lifecycle.md` (~1035 tok, large) — Content-category lifetimes
 ### `docs/decisions/`
 
@@ -780,7 +780,7 @@
 - `cli.md` (~14420 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
-- `install.md` (~1365 tok, large) — Installing mind-mem
+- `install.md` (~1390 tok, large) — Installing mind-mem
 - `mcp-vs-cli.md` (~765 tok, large) — MCP server or CLI?
 - `troubleshooting.md` (~1554 tok, huge) — Troubleshooting
 ### `skills/mind-mem/`
@@ -904,7 +904,7 @@
 ### `src/mind_mem/compliance/`
 
 - `audit.py` (~1156 tok, large) — # Copyright 2026 STARGA, Inc.
-- `detectors.py` (~4238 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `detectors.py` (~4312 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `export.py` (~3347 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~1055 tok, large) — # Copyright 2026 STARGA, Inc.
 - `prewrite.py` (~1547 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1185,7 +1185,7 @@
 - `sealed_set.py` (~820 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sealed_text.py` (~1658 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `search_exits.py` (~2370 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `secret_text.py` (~773 tok, large) — # Copyright 2026 STARGA, Inc.
+- `secret_text.py` (~858 tok, large) — # Copyright 2026 STARGA, Inc.
 - `self_update.py` (~5247 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `semantic_capability.py` (~219 tok, medium) — Explicit capability boundary for semantic answer verification.
 - `served_ledger.py` (~13343 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1579,7 +1579,7 @@
 - `test_calibration_fd_bound.py` (~908 tok, large) — The calibration connection cache must stay bounded under workspace churn.
 - `test_calibration.py` (~3269 tok, huge) — Tests for calibration feedback loop.
 - `test_calibration_window_determinism.py` (~1159 tok, large) — The calibration window boundary is UTC-anchored and pinnable.
-- `test_captured_text_filter.py` (~1552 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_captured_text_filter.py` (~1870 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_capture_governed_signals.py` (~3277 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_capture.py` (~2193 tok, huge) — Tests for capture.py — zero external deps (stdlib unittest)."""
 - `test_capture_signal_id_store_collision.py` (~1826 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1968,7 +1968,7 @@
 - `test_init_workspace.py` (~4105 tok, huge) — Tests for init_workspace — config validation and workspace scaffolding."""
 - `test_injection_framing_e2e.py` (~4894 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_install_script.py` (~918 tok, large) — # pip --user honours PYTHONUSERBASE on every platform; without it a
-- `test_install_script_writes.py` (~1092 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_install_script_writes.py` (~1648 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_install_unparseable_configs.py` (~2518 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_integration.py` (~1386 tok, large) — Integration test: full mind-mem lifecycle init → capture → scan → recall."""
 - `test_integrity_manifest_refusals.py` (~1688 tok, huge) — An absent, incomplete or substituted manifest cannot satisfy strict mode."""
