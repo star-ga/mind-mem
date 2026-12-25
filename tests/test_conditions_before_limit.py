@@ -250,3 +250,73 @@ def test_the_graph_leg_spends_its_places_on_blocks_that_meet_the_condition(tmp_p
         root = _files(tmp_path, monkeypatch, config, [seed, near, *rest])
         hits = HybridBackend(config).search(QUERY, root, limit=10, **arguments)
     assert _ids(hits) == {"T-20260301-000", "T-20260301-001"}
+
+
+def test_a_text_leg_that_met_its_bound_says_so(tmp_path, monkeypatch) -> None:
+    from mind_mem import recall_conditions
+
+    blocks = _blocks("date")
+    root = _files(tmp_path, monkeypatch, LEGS["sqlite"], blocks)
+    _write(root, [b if b["_id"] in WANTED else {**b, "Status": "quarantined"} for b in blocks])
+    monkeypatch.setattr(recall_conditions, "READ_ON_CAP", 200)
+    monkeypatch.setattr(sqlite_index, "_FILTERED_FETCH_CAP", 200)
+    answer = recall(root, QUERY, limit=10)
+    assert answer == []
+    assert answer.degraded["reason"] == "read_bound"
+    assert answer.degraded["rows_read"] == "200"
+
+
+@pytest.mark.parametrize("cap", (10_000, 250))
+def test_a_remote_vector_index_is_read_in_steps_up_to_the_bound(tmp_path, monkeypatch, cap) -> None:
+    from mind_mem import recall_conditions, recall_vector
+
+    root = _files(tmp_path, monkeypatch, LEGS["local"], _blocks("date"))
+    ranking = VectorBackend(LEGS["local"]).search(root, QUERY, limit=1000)
+    asked: list[int] = []
+
+    def remote(_self: Any, _workspace: str, _query: str, limit: int, _active_only: bool) -> list[dict[str, Any]]:
+        asked.append(limit)
+        return [dict(row) for row in ranking[:limit]]
+
+    monkeypatch.setattr(VectorBackend, "_search_qdrant", remote)
+    monkeypatch.setattr(recall_conditions, "READ_ON_CAP", cap)
+    monkeypatch.setattr(recall_vector, "READ_ON_CAP", cap)
+    conditions = recall_conditions.RecallConditions(**CONDITIONS["date"][0])
+    answer = VectorBackend({**LEGS["local"], "provider": "qdrant"}).search(root, QUERY, limit=10, conditions=conditions)
+    if cap == 250:
+        assert (asked, answer, answer.degraded["reason"]) == ([200, 250], [], "read_bound")
+    else:
+        assert (asked, _ids(answer), answer.degraded) == ([200, 800], WANTED, None)
+
+
+ODD_FIELDS: tuple[dict[str, Any], ...] = (
+    {},
+    {"Date": ""},
+    {"Date": "2026-03-15 10:00"},
+    {"Date": "2026-03-15T10:00:00Z"},
+    {"Date": "on 2026/03/31, late"},
+    {"Date": "2026-04-01"},
+    {"Date": "March 2026"},
+    {"Date": ["2026-03-15"]},
+    {"Date": "2026-03-01", "Lifecycle": " Durable "},
+    {"Date": "2026-03-01", "Lifecycle": "ephemeral", "EventId": " ev-7"},
+    {"Date": "2026-03-01", "Lifecycle": [], "EventId": "EV-70"},
+    {"Date": "2026-03-01", "Status": "draft", "Maturity": "0.9"},
+    {"Date": "2026-03-01", "Status": "draft", "Maturity": "much"},
+)
+
+
+@pytest.mark.parametrize("condition", [c for c in CONDITIONS if c not in ("access", "active_only")])
+def test_the_query_of_the_database_decides_as_the_filters_do(database, condition) -> None:
+    from mind_mem._recall_core import _pg_block_to_hit
+    from mind_mem.recall_conditions import RecallConditions
+
+    _, store = database
+    base = {"_source_file": "decisions/DECISIONS.md", "Status": "active", "Statement": QUERY}
+    _fill(store, [{**base, "_id": f"D-20260301-{i:03d}", **fields} for i, fields in enumerate(ODD_FIELDS)])
+    conditions = RecallConditions(**CONDITIONS[condition][0])
+    everything = [_pg_block_to_hit(block, 1.0) for block in store.hybrid_search(QUERY, limit=100)]
+    assert len(everything) == len(ODD_FIELDS)
+    expected = _ids(conditions.keep_hits(everything))
+    assert 0 < len(expected) < len(ODD_FIELDS)
+    assert _ids(store.hybrid_search(QUERY, limit=100, conditions=conditions)) == expected
