@@ -906,8 +906,17 @@ def _write_row(workspace: str | Path, row: ServedRun | ServedRunV2) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps(row.to_row(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write(line + "\n")
+        handle.write(("" if _ends_with_newline(path) else "\n") + line + "\n")
     _write_head(workspace, row_hash(row))
+
+
+def _ends_with_newline(path: Path) -> bool:
+    """False when a stop lost only the line end of a whole last row: the next row would run into it."""
+    with open(path, "rb") as handle:
+        if handle.seek(0, os.SEEK_END) == 0:
+            return True
+        handle.seek(-1, os.SEEK_END)
+        return handle.read(1) == b"\n"
 
 
 def _write_head(workspace: str | Path, head: str) -> None:

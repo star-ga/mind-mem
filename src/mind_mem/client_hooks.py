@@ -26,7 +26,7 @@ __all__ = ["uninstall_config", "with_note"]
 #: The commands that an install of this or an earlier version put on a client's events, also with the workspace in front.
 _COMMAND = re.compile(
     r"(?:MIND_MEM_WORKSPACE=(?:'[^']*'|\"[^\"]*\"|\S+) )?(?:'[^']*/mm'|\"[^\"]*/mm\"|(?:\S*/)?mm)"
-    r" (?:status|resume-on-start|capture --stdin|inject --workspace .*)"
+    r" (?:(?:status|resume-on-start)(?: --workspace (?:'[^']*'|\"[^\"]*\"|[^\s'\"])+)?|capture --stdin|inject --workspace .*)"
 )
 _NOTE = re.compile(r"(?:\n\n)?mind-mem workspace: [^\n]*`mm inject --agent (?:gemini|continue|zed) [^\n]*")
 

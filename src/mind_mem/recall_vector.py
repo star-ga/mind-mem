@@ -1066,6 +1066,11 @@ class VectorBackend(RecallBackend):
         Raises:
             IndexBuildError: the new index is not built; the live one is unchanged.
         """
+        if self.provider == "postgres":
+            raise IndexBuildError(
+                "the vectors of a PostgreSQL store are in the store, and this command does not make them: set recall.model to the"
+                " model that made them; `mm migrate-store --with-embeddings` makes them for the blocks that it brings over"
+            )
         read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         _log.info("indexing_start", workspace=workspace, provider=self.provider)
 
@@ -1431,14 +1436,16 @@ class VectorBackend(RecallBackend):
                 yield ranked[start : start + width], False
                 start, width = start + width, width * 4
             return
-        read = 0
+        given: set[str] = set()  # by id: a remote ranking can move between two steps
         while True:
             ranked = self._search_provider(workspace, query, width, active_only, scoring_instant, conditions)
             through = len(ranked) < width
-            yield ranked[read:], not through and width >= READ_ON_CAP
+            fresh = [row for row in ranked if row["_id"] not in given]
+            given.update(row["_id"] for row in fresh)
+            yield fresh, not through and width >= READ_ON_CAP
             if through or width >= READ_ON_CAP:
                 return
-            read, width = len(ranked), next_width(width)
+            width = next_width(width)
 
     def _search_conditions(
         self,

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 
 import pytest
@@ -143,3 +144,14 @@ def test_an_entry_of_an_earlier_installer_is_updated_and_removed_but_never_made(
     assert json.loads(former.read_text(encoding="utf-8"))["mcpServers"]["mind-mem"]["env"] == {"MIND_MEM_WORKSPACE": ws}
     uninstall_all(ws, agents=["claude-code"])
     assert json.loads(former.read_text(encoding="utf-8")) == {"mcpServers": {"other": {"command": "x"}}}
+
+
+@pytest.mark.parametrize("folder", ["plain", "with space", "it's"])
+def test_the_commands_that_name_their_workspace_are_removed(tmp_path: Path, folder: str) -> None:
+    from mind_mem.client_hooks import _COMMAND
+
+    ws = shlex.quote(str(tmp_path / folder))
+    for verb in ("status", "resume-on-start"):
+        assert _COMMAND.fullmatch(f"mm {verb} --workspace {ws}") and _COMMAND.fullmatch(f"mm {verb}")
+    assert not _COMMAND.fullmatch(f"mm status --workspace {ws} && other")
+    assert not _COMMAND.fullmatch("mm status; other")

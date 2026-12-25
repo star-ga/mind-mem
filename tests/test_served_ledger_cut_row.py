@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from mind_mem import mm_cli
+from mind_mem import mm_cli, served_ledger
 from mind_mem.recall_digests import query_hash, served_set_digest
 from mind_mem.served_ledger import ServedLedgerCorruptedError, append_served_run, ledger_path, verify_served_chain
 from mind_mem.served_ledger_tail import TailNotRepairable, repair_cut_row, tail_state
@@ -61,7 +61,7 @@ def test_a_cut_row_stops_the_record_and_the_repair_starts_it_again(ws: Path) -> 
     aside = Path(done["moved_to"])
     assert (aside / "cut-row").read_bytes() == cut and (aside / "served.jsonl").read_bytes() == whole + cut
     assert (aside / "served.head").read_text(encoding="utf-8").strip()
-    assert tail_state(ws) == {"recording": True}
+    assert done["later_rows_unproven"] and tail_state(ws) == {"recording": True, "later_rows_unproven": [aside.name]}
     _append(ws, "D-20261224-001")
     assert verify_served_chain(str(ws)).ok
 
@@ -73,7 +73,49 @@ def test_a_cut_row_under_the_seal_of_the_row_before_it_is_repaired(ws: Path) -> 
     _append(ws, "D-20261223-009")
     _cut(ws, keep=0.1)
     seal.write_text(before, encoding="utf-8")
-    assert repair_cut_row(ws)["rows"] == 4
+    done = repair_cut_row(ws)
+    assert done["rows"] == 4 and not done["later_rows_unproven"] and tail_state(ws) == {"recording": True}
+
+
+def test_rows_that_went_after_the_cut_one_are_never_passed_over(ws: Path) -> None:
+    """The seal can be that of a later row. Nothing on disk tells that from a cut last row, so the report keeps it."""
+    path = Path(ledger_path(str(ws)))
+    rows = path.read_bytes().splitlines(keepends=True)
+    path.write_bytes(b"".join(rows[:2]) + rows[2][: int(len(rows[2]) * 0.9)])  # row 3 is gone
+    assert repair_cut_row(ws)["later_rows_unproven"]
+    _append(ws, "D-20261224-001")
+    assert tail_state(ws)["later_rows_unproven"]
+
+
+@pytest.mark.parametrize("step", ["_write_head", "verify_served_chain"])
+def test_a_repair_that_stops_can_be_run_again(ws: Path, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
+    def stop(*_args: Any) -> None:
+        raise OSError("no power")
+
+    _cut(ws)
+    with monkeypatch.context() as patched:
+        patched.setattr(served_ledger, step, stop)
+        with pytest.raises(OSError):
+            repair_cut_row(ws)
+    if tail_state(ws)["recording"] is False:
+        assert repair_cut_row(ws)["chain_ok"]
+    _append(ws, "D-20261224-001")
+    assert verify_served_chain(str(ws)).ok
+
+
+def test_a_stop_between_the_seal_and_the_cut_leaves_a_state_that_is_repaired(ws: Path) -> None:
+    whole, _cut_row = _cut(ws)
+    last = served_ledger.row_hash(served_ledger.decode_row(json.loads(whole.splitlines()[-1])))
+    served_ledger._write_head(ws, last)
+    assert repair_cut_row(ws)["chain_ok"]
+
+
+def test_a_lost_line_end_does_not_join_two_rows(ws: Path) -> None:
+    path = Path(ledger_path(str(ws)))
+    path.write_bytes(path.read_bytes().rstrip(b"\r\n"))
+    _append(ws, "D-20261224-001")
+    verdict = verify_served_chain(str(ws))
+    assert verdict.ok and verdict.rows_checked == 5
 
 
 def _whole(ws: Path) -> None:
@@ -112,7 +154,7 @@ def test_the_doctor_names_the_state_and_repairs_it_only_when_asked(ws: Path, mon
 
     mm_cli.main(["doctor", "--repair-served-ledger"])
     report = json.loads(capsys.readouterr().out)
-    assert report["served_ledger"] == {"recording": True} and report["actions"][0]["repair_served_ledger"]["chain_ok"]
+    assert report["served_ledger"]["recording"] and report["actions"][0]["repair_served_ledger"]["chain_ok"]
 
     assert mm_cli.main(["doctor", "--repair-served-ledger"]) == 1  # nothing to repair is said, never passed over
     assert "repair_served_ledger" in json.loads(capsys.readouterr().out)["failed_checks"]

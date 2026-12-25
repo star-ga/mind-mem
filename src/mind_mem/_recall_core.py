@@ -1791,7 +1791,7 @@ def recall(
             # record the degradation instead of certifying a full request.
             _degraded_marker = {
                 "leg": "vector" if getattr(_cfg_backend, "execution_backend", None) == "vector" else "backend",
-                "reason": "backend_error_fallback_to_scan",
+                "reason": getattr(exc, "leg_reason", "backend_error_fallback_to_scan"),
             }
             _log.warning("recall_backend_error_fallback_to_scan", error=str(exc))
 
@@ -2231,8 +2231,9 @@ def recall(
         _stage_counts["filter_excluded"] = _pre_filter - len(all_blocks)
 
     if not all_blocks:
-        # Empty corpus is not a reason to withhold a constraint.
-        return apply_guardrail_surfacing([], workspace=workspace, context=_guardrail_ctx, policy=_guardrail_policy)
+        # Empty corpus is not a reason to withhold a constraint, or the note that the configured index did not answer.
+        surfaced = apply_guardrail_surfacing([], workspace=workspace, context=_guardrail_ctx, policy=_guardrail_policy)
+        return _project_recall_carrier(surfaced, surfaced, degraded=_degraded_marker) if _degraded_marker else surfaced
 
     _stage_counts["corpus_loaded"] = len(all_blocks)
 

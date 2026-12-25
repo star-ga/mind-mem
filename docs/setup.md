@@ -304,7 +304,8 @@ Coming from 5.0.4 or older, read [To 5.0.5](#to-505) first.
 - **Two-party approval with API keys:** issue the keys of approvers with `python3 -m mind_mem.api.issue_key`.
 - **Web console:** it asks for `MIND_MEM_CONSOLE_TOKEN` on every bind.
 - **An index built by another embedding model** is reported as `index_model_mismatch`, and the vector part of a
-  search rests until the index is built again: `python3 -m mind_mem.recall_vector --index`.
+  search rests until the index is built again: `python3 -m mind_mem.recall_vector --index`. For a PostgreSQL
+  store set `recall.model` to the model that made its vectors.
 
 ### To 5.0.5
 

@@ -28,7 +28,7 @@ TRY_PAUSE_S = 0.5
 TURN_WAIT_MS = 20_000
 
 _CATALOG = (
-    "SELECT '' FROM pg_namespace WHERE nspname = %s"
+    "SELECT ''::text FROM pg_namespace WHERE nspname = %s"
     " UNION ALL SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
     " WHERE n.nspname = %s AND c.relkind IN ('r', 'p', 'i', 'I')"
     " UNION ALL SELECT c.relname || '.' || a.attname FROM pg_attribute a"
@@ -46,11 +46,16 @@ def migration_key(version: int) -> str:
     return f"#{version}"
 
 
+def _text(name: str | bytes) -> str:
+    """A catalog name; a database with the SQL_ASCII encoding gives bytes."""
+    return name.decode("utf-8", "surrogateescape") if isinstance(name, bytes) else str(name)
+
+
 def read_schema_state(conn: Any, schema: str) -> frozenset[str]:
     """What *schema* has: ``""`` (the schema), ``table`` or ``index``, ``table.column``, and ``#version`` of each recorded migration."""
     from psycopg import sql as pgsql
 
-    have = {str(row[0]) for row in conn.execute(_CATALOG, (schema, schema, schema)).fetchall()}
+    have = {_text(row[0]) for row in conn.execute(_CATALOG, (schema, schema, schema)).fetchall()}
     if "schema_migrations" in have:
         versions = conn.execute(pgsql.SQL("SELECT version FROM {s}.schema_migrations").format(s=pgsql.Identifier(schema)))
         have |= {migration_key(int(row[0])) for row in versions.fetchall()}

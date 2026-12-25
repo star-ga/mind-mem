@@ -43,8 +43,8 @@ commands check more at their entry points: read the entries with **Action** befo
 ### Added
 
 - `mm doctor` says whether the served ledger records, and `mm doctor --repair-served-ledger` moves a last
-  row that a power failure cut into a folder beside the ledger, so that recording goes on. Any other
-  damage is refused (`tests/test_served_ledger_cut_row.py`).
+  row that a power failure cut into a folder beside the ledger, so that recording goes on. It says so when
+  later rows may be missing, and any other damage is refused (`tests/test_served_ledger_cut_row.py`).
 - A loopback server without a token (`mind-mem-mcp`, `mm serve`, `mm http-serve`, `mm view`,
   `mm ingest-serve`) serves only requests addressed to its own loopback name and port
   (`tests/test_door_host_rule.py`).
@@ -60,7 +60,7 @@ commands check more at their entry points: read the entries with **Action** befo
   candidates. It acted after the best 100, so matching blocks were lost. The bound to which a leg reads on
   is reported when it is reached (`tests/test_conditions_before_limit.py`).
 - One open read transaction of another client no longer stops every search on the PostgreSQL store. A
-  store with a current schema takes no table lock, a search never runs the schema step, and the step
+  store with a current schema takes no table lock, a search runs the schema step only on a store that has none, and the step
   itself waits a short time only and says why it stopped. **Action:** update every program that uses the
   same database. One program of an earlier version can still stop the searches of all others.
 - `index_stats` answers on an index that an earlier version built. It failed with `no such column:
