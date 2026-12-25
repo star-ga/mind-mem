@@ -68,7 +68,8 @@ authority, so it is a privilege boundary. The rules are:
 
 `npm run dev` and `npm start` bind `127.0.0.1`. When `MIND_MEM_CONSOLE_TOKEN` is not set they make
 one for that run and print it. To listen more widely, set the token yourself, put TLS in front, and
-add `-- --hostname <address>`.
+add `-- --hostname <address>`. A direct `next start` makes no token: without `MIND_MEM_CONSOLE_TOKEN`
+it answers every request to the API with 403, and nobody can sign in.
 
 Do NOT put the API token in a `NEXT_PUBLIC_` variable — that ships it to the browser, which is
 the one thing the proxy exists to prevent.

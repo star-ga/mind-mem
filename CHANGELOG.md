@@ -32,8 +32,17 @@ All notable changes to MIND-Mem are documented in this file.
 - A loopback server without a token (`mind-mem-mcp`, `mm serve`, `mm http-serve`, `mm view`,
   `mm ingest-serve`) serves only requests addressed to its own loopback name and port
   (`tests/test_door_host_rule.py`).
-- Each stdlib HTTP server waits at most 30 seconds for the next bytes of a client and holds at most
-  128 connections. The REST server takes a body of at most 1 MiB (`tests/test_door_limits.py`).
+- Every HTTP server limits the time of a whole request head and of a whole request body to 30 seconds
+  each (120 seconds for the body on MCP HTTP). A few bytes now and then do not start the clock again
+  (`tests/test_door_time_and_places.py`, `tests/test_uvicorn_door_limits.py`).
+- A stdlib HTTP server holds at most 128 connections, REST and MCP HTTP at most 512. On a bind beyond
+  loopback one peer address (for IPv6 its /64 network) gets at most a quarter of them. Behind a
+  reverse proxy on another address all callers share the part of that proxy. REST takes a body of at
+  most 1 MiB, MCP HTTP of at most 20 MiB (`tests/test_door_limits.py`).
+- The TLS handshake of `mm http-serve` runs in the thread of its connection, not in the accept loop.
+- A proposal that an API key staged names the credentials behind that key (`ProposerParty`), so every
+  server of the workspace applies the key rule, also one that does not know the key store
+  (`tests/test_proposal_names_the_party.py`).
 
 ### Fixed
 
