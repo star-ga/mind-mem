@@ -76,8 +76,12 @@ COMMAND_LINE = "read by a command line of the operator only, no tool calls it"
 OWN_WORDS = "the text of UndoWindowBusy is written by record_undo.py from fixed words, a block id and a public cause"
 LOCAL_FILE = "names the config or the binding file and a parser position; the reply holds it below messages, where the edge acts"
 
+ANOTHER_DOOR = "a handler of the HTTP server or its start; reached only by the import of its credential check, no tool calls it"
+DATABASE = "written to the log, or raised as SchemaBusyError with fixed words, the schema name and the limits"
+
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
 KEPT_BELOW: dict[str, tuple[int, str]] = {
+    "_recall_core.py::recall": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_workspace.py::probe_block_count": (3, f"{COMMAND_LINE} (the note of an empty recall on stderr)"),
     "acl_file.py::_entry_signature": (1, "the error number is part of a cache key"),
     "apply_engine.py::_apply_proposal_locked": (1, "ApplyAborted carries the message that the apply itself wrote"),
@@ -91,16 +95,28 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
         1,
         "the message of StoreRefused; a door answers with refusal_body",
     ),
+    "block_store_postgres.py::_apply_schema": (1, DATABASE),
+    "block_store_postgres.py::_try_create_extension_vector": (1, DATABASE),
     "block_store_postgres.py::ping": (4, "the MCP workspace check logs the status text and answers with a fixed one; mm doctor prints it"),
     "compliance/reason_screen.py::screen_reason": (6, f"the result object, and {POLICY}"),
     "cross_ledger.py::_archive_matches": (1, "the name of the error type"),
     "evidence_objects.py::_read_disk_tail_hash": (2, "raised as the frozen-store error, judged where it is caught"),
     "evidence_objects.py::_refresh_from_store": (2, "raised as the frozen-store error, judged where it is caught"),
     "extraction_feedback.py::_load": (2, "the reason of a moved file, written to the log only"),
+    "http_transport.py::_handle_clear": (5, ANOTHER_DOOR),
+    "http_transport.py::_handle_delete_memory": (4, ANOTHER_DOOR),
+    "http_transport.py::_handle_fed_conflicts": (1, ANOTHER_DOOR),
+    "http_transport.py::_handle_fed_resolve": (2, ANOTHER_DOOR),
+    "http_transport.py::_handle_fed_vclock": (1, ANOTHER_DOOR),
+    "http_transport.py::_handle_fed_write": (1, ANOTHER_DOOR),
+    "http_transport.py::_handle_query": (2, ANOTHER_DOOR),
+    "http_transport.py::_wait_until_accepting": (1, ANOTHER_DOOR),
     "hybrid_recall.py::_search": (1, "VectorLegError.reason is a fixed word"),
+    "ingest_webhook.py::do_POST": (1, "the name of the error type, written to the log"),
     "init_workspace.py::_ensure_postgres_schema": (2, COMMAND_LINE),
     "ledger_anchor.py::_scan": (1, "JSONDecodeError.msg, the fixed words of the parser"),
     "rollback_window.py::restore_window": (1, OWN_WORDS),
+    "schema_state_pg.py::run_schema_step": (1, DATABASE),
     "spec_binding.py::verify": (2, LOCAL_FILE),
     "storage/corpus_files.py::corpus_blocks": (1, "handed to the skip function of the caller; each one writes a log line"),
     "telemetry.py::wrapper": (2, "goes to the trace exporter that the operator set up"),

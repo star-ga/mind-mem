@@ -128,6 +128,7 @@ _INDEX_CALLERS = (
     "mic_map.py:validate",
     "mind_ffi.py:top_k_mask_py",
     "recall_vector.py:main",
+    "recall_vector.py:rebuild_index",
     "tenant_kms.py:_from_raw_legacy_colon",
     "v4/flag_registry.py:_derived_probes",
 )
@@ -199,7 +200,7 @@ NO_ENTRY_PATH: dict[str, tuple[tuple[str, ...], str]] = {
     "namespaces.py:get_facts": ((), "no caller by name in the package"),
     "recall_vector.py:index": (
         _INDEX_CALLERS,
-        "python -m mind_mem.recall_vector (each other caller calls another function named index)",
+        "python -m mind_mem.recall_vector, and rebuild_index with sqlite_vec (each other caller calls another function named index)",
     ),
     "recall_vector.py:rebuild_index": (("mcp/tools/memory_ops.py:reindex",), "reindex with include_vectors"),
     "session_summarizer.py:write_summary": (

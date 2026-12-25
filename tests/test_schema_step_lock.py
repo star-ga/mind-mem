@@ -74,7 +74,7 @@ def _store(schema: str):
 def _children(schema: str, act: str, count: int, limit: float) -> list[tuple[int, str]]:
     """Start *count* processes together; ``(exit status, output)`` of each, status -1 for one that did not end in *limit* seconds."""
     argv = [sys.executable, "-c", _CHILD, _DSN, schema, act]
-    procs = [subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(count)]
+    procs = [subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8") for _ in range(count)]
     end, out = time.monotonic() + limit, []
     for proc in procs:
         try:

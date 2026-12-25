@@ -142,10 +142,9 @@ class TestWriteBlockSecurity:
     def test_neutralises_embedded_block_header(self, ws: Path, admitted) -> None:
         """A field value containing a newline + ``[ID]`` must not start a new block.
 
-        The serializer gives a line that starts with ``[`` one leading
-        space, and keeps the bracket: the parser sees a line starting
-        with whitespace rather than a line starting with ``[`` (a new
-        block header), and no byte of the payload is dropped.
+        The serializer stores each later line of a value after two spaces,
+        a backslash and a bar: the parser sees text of the value and no new
+        block header, and no byte of the payload is dropped.
         """
         store = MarkdownBlockStore(str(ws))
         store.write_block(
@@ -158,9 +157,8 @@ class TestWriteBlockSecurity:
         content = (ws / "decisions" / "DECISIONS.md").read_text(encoding="utf-8")
         # Original header form must be absent at column zero.
         assert "\n[D-20260420-999]" not in content
-        # The neutralized form is ``\\n [D-...]``: one space before the
-        # kept ``[``, so operators can still grep for the original payload.
-        assert "\n [D-20260420-999] injected fake header" in content
+        # The payload is kept, so operators can still grep for it.
+        assert "\n  \\|[D-20260420-999] injected fake header" in content
         # Parsing the file back must not produce a second block.
         from mind_mem.block_parser import parse_file
 

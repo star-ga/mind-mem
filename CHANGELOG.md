@@ -8017,8 +8017,8 @@ the full narrative.
 - **Dockerfile + docker-compose** — multi-stage
   ``python:3.12-slim`` build (142 MB), compose bringing up
   MIND-Mem + pgvector + Ollama; ``make up`` one-command start.
-- **One-command installer** — ``curl -sSL install.mind-mem.sh |
-  bash`` via ``install-bootstrap.sh``.
+- **One-command installer** — ``git clone
+  https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh``.
 - **OpenTelemetry + Prometheus** at
   ``src/mind_mem/telemetry.py``; OTLP exporter, ``@traced``
   decorator, Prometheus ``/v1/metrics`` endpoint.

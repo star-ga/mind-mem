@@ -274,6 +274,11 @@
   "count": 1,
   "reason": "compare-and-set against the door read"
  },
+ "src/mind_mem/recall_conditions.py::RecallConditions.filters::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
+ },
  "src/mind_mem/record_undo.py::_execute_md::_atomic_write": {
   "class": "UNDO",
   "count": 1,

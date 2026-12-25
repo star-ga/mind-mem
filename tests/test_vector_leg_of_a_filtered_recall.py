@@ -22,7 +22,7 @@ def test_a_row_that_moves_between_two_steps_comes_once(monkeypatch: pytest.Monke
     moved = [first[-1], *first[:-1], {"_id": "D-last"}]
     answers = [first, moved]
     monkeypatch.setattr(backend, "_search_provider", lambda *_a, **_k: answers.pop(0))
-    ids = [row["_id"] for batch, _ in backend._ranked_batches("ws", "q", 1, False, None, None) for row in batch]  # type: ignore[arg-type]
+    ids = [row["_id"] for batch, _, _ in backend._ranked_batches("ws", "q", 1, False, None, None) for row in batch]  # type: ignore[arg-type]
     assert len(ids) == len(set(ids)) == len(first) + 1
 
 
@@ -66,5 +66,5 @@ def test_two_rows_with_one_id_in_two_files_both_come(monkeypatch: pytest.MonkeyP
     first = [{"_id": f"D-{i}", "file": "a.md"} for i in range(recall_vector.next_width(0))]
     answers = [first, [*first, {"_id": "D-0", "file": "b.md"}]]
     monkeypatch.setattr(backend, "_search_provider", lambda *_a, **_k: answers.pop(0))
-    rows = [row for batch, _ in backend._ranked_batches("ws", "q", 1, False, None, None) for row in batch]  # type: ignore[arg-type]
+    rows = [row for batch, _, _ in backend._ranked_batches("ws", "q", 1, False, None, None) for row in batch]  # type: ignore[arg-type]
     assert rows[-1] == {"_id": "D-0", "file": "b.md"} and len(rows) == len(first) + 1

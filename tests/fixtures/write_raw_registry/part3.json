@@ -24,12 +24,12 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/model_gate.py::_atomic_write_json::replace_file": {
+ "src/mind_mem/model_gate.py::_atomic_write_json::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/model_gate.py::_atomic_write_json::os.unlink": {
+ "src/mind_mem/model_gate.py::_atomic_write_json::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -54,12 +54,12 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/online_trainer.py::_write_cursor::replace_file": {
+ "src/mind_mem/online_trainer.py::_write_cursor::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/online_trainer.py::_write_cursor::os.unlink": {
+ "src/mind_mem/online_trainer.py::_write_cursor::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -189,6 +189,11 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
+ "src/mind_mem/served_ledger_tail.py::repair_cut_row::open": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
  "src/mind_mem/skill_bundle.py::install_skill::.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -294,12 +299,12 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/usage_meter.py::_write_ledger::replace_file": {
+ "src/mind_mem/usage_meter.py::_write_ledger::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/usage_meter.py::_write_ledger::os.unlink": {
+ "src/mind_mem/usage_meter.py::_write_ledger::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"

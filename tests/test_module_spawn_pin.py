@@ -57,6 +57,8 @@ HELPER = "module_spawn.py"
 ALLOWED: dict[tuple[str, str, str], str] = {
     ("self_update.py", "is_pipx_install", "sys.executable"): "reads the interpreter path to detect pipx; no spawn",
     ("client_mcp.py", "mcp_server_spec", "sys.executable"): "MCP client config record; the client runs a script path, not -m",
+    ("vector_guard.py", "guard_rebuild", "command string"): "an error text that names the command for the operator; no spawn",
+    ("vector_provenance.py", "<module>", "command string"): "an error text that names the command for the operator; no spawn",
     ("init_workspace.py", "init", "sys.executable"): "bakes the interpreter path into the validate.sh shim; no spawn",
     ("bench/ab_cli.py", "_add_common", "sys.executable"): "argparse default of --python for sandboxed pytest runs of another tree",
     ("bench/repo_task_cli.py", "_parse_args", "sys.executable"): "argparse default of --python for sandboxed pytest runs of another tree",

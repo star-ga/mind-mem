@@ -25,7 +25,7 @@ import sys
 from importlib.metadata import PackageNotFoundError, distribution
 from typing import Any
 
-from mind_mem.client_config_io import UnsafeConfigError, atomic_write_text, read_json_object, read_text_file, write_config
+from mind_mem.client_config_io import UnsafeConfigError, atomic_write_text, read_json_object, read_text_file, write_result
 from mind_mem.client_paths import expand
 from mind_mem.client_registry import AGENT_REGISTRY, AgentSpec
 from mind_mem.client_restore import is_skeleton, matching_backup_path
@@ -97,16 +97,6 @@ def refused_result(agent: str, path: str, snippet: Any, reason: str) -> dict:
     """Nothing written; ``content`` is the stanza to paste, ``reason`` why."""
     text = json.dumps(snippet, indent=2) if isinstance(snippet, dict) else snippet
     return {"agent": agent, "path": path, "written": False, "content": text, "merged": False, "skipped": True, "reason": reason}
-
-
-def write_result(agent: str, path: str, serialised: str, merged: bool, step: str = "") -> dict:
-    """Back up an existing file, write atomically, and describe the write."""
-    text = serialised if serialised.endswith("\n") else serialised + "\n"
-    backup = write_config(path, text, step)
-    result = {"agent": agent, "path": path, "written": True, "content": serialised, "merged": merged, "skipped": False}
-    if backup is not None:
-        result["backup"] = backup
-    return result
 
 
 def _snippet(spec: AgentSpec, workspace: str, srv: dict[str, Any]) -> str:

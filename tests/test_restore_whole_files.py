@@ -87,11 +87,10 @@ def test_a_backup_inside_the_workspace_holds_neither_itself_nor_the_older_one(ws
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no modes there")
 @pytest.mark.parametrize("sealed", [True, False])
-def test_only_an_archive_with_keys_is_for_its_owner_alone(tmp_path: Path, monkeypatch, sealed: bool) -> None:
+def test_each_archive_is_for_its_owner_alone(tmp_path: Path, monkeypatch, sealed: bool) -> None:
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
-    (tmp_path / "plain").write_bytes(b"")
     archive = backup(make(tmp_path / "ws", "first", sealed=sealed))
-    assert os.stat(archive).st_mode & 0o777 == (0o600 if sealed else os.stat(tmp_path / "plain").st_mode & 0o777)
+    assert os.stat(archive).st_mode & 0o777 == 0o600
 
 
 def test_the_backup_names_the_sealed_files_that_it_does_not_hold(ws: Path, monkeypatch, capsys) -> None:

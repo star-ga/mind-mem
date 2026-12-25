@@ -124,3 +124,13 @@ __all__ = [
     "read_text_file",
     "write_config",
 ]
+
+
+def write_result(agent: str, path: str, serialised: str, merged: bool, step: str = "") -> dict:
+    """Back up an existing file, write atomically, and describe the write."""
+    text = serialised if serialised.endswith("\n") else serialised + "\n"
+    backup = write_config(path, text, step)
+    result = {"agent": agent, "path": path, "written": True, "content": serialised, "merged": merged, "skipped": False}
+    if backup is not None:
+        result["backup"] = backup
+    return result

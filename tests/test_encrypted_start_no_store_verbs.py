@@ -41,6 +41,7 @@ RUNS: dict[str, list[str]] = {
     "mm uninstall-all": ["uninstall-all"],
     "mm install-model": ["install-model", "--dry-run"],
     "mm self-update": ["self-update", "--check"],
+    "mm trust": ["trust"],
 }
 _DEAD_PROXY = "http://127.0.0.1:1"
 

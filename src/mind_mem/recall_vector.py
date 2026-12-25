@@ -1425,15 +1425,15 @@ class VectorBackend(RecallBackend):
         active_only: bool,
         conditions: RecallConditions,
         scoring_instant: date | None,
-    ) -> Iterator[tuple[list[dict], bool]]:
-        """The ranking of the index in steps, each with the note that the upper bound ends it there."""
+    ) -> Iterator[tuple[list[dict], bool, dict | None]]:
+        """The ranking in steps: the rows, whether the upper bound ends it there, and what the index says of itself."""
         width = max(limit, next_width(0))
         if self.provider in ("sqlite_vec", "local", "llama_cpp"):
             # A local index compares each vector for any limit, so one read gives the whole ranking.
             ranked = self._search_provider(workspace, query, sys.maxsize, active_only, scoring_instant)
-            start = 0
-            while start < len(ranked):
-                yield ranked[start : start + width], False
+            start, marker = 0, getattr(ranked, "degraded", None)
+            while start < len(ranked) or start == 0:
+                yield ranked[start : start + width], False, marker
                 start, width = start + width, width * 4
             return
         given: set[tuple[str, str]] = set()  # by id and file: a remote ranking can move between two steps
@@ -1442,7 +1442,7 @@ class VectorBackend(RecallBackend):
             through = len(ranked) < width
             fresh = [row for row in ranked if (row["_id"], str(row.get("file", ""))) not in given]
             given.update((row["_id"], str(row.get("file", ""))) for row in fresh)
-            yield fresh, not through and width >= READ_ON_CAP
+            yield fresh, not through and width >= READ_ON_CAP, getattr(ranked, "degraded", None)
             if through or width >= READ_ON_CAP:
                 return
             width = next_width(width)
@@ -1466,7 +1466,8 @@ class VectorBackend(RecallBackend):
         kept: list[dict] = []
         read = 0
         degraded = None
-        for batch, bounded in self._ranked_batches(workspace, query, limit, active_only, conditions, scoring_instant):
+        for batch, bounded, marker in self._ranked_batches(workspace, query, limit, active_only, conditions, scoring_instant):
+            degraded = marker or degraded
             read += len(batch)
             rows = [{**dict.fromkeys(_FILTER_FIELDS, ""), **row} for row in conditions.may_enter(batch)]
             rows = conditions.keep_hits(current_rows(rows, workspace, allow=conditions.allow))
@@ -1474,7 +1475,7 @@ class VectorBackend(RecallBackend):
             if len(kept) >= limit:
                 break
             if bounded:
-                degraded = read_bound_marker("vector", read, len(kept))
+                degraded = marker or read_bound_marker("vector", read, len(kept))
         answer = RecallResults(kept[:limit])
         answer.degraded = degraded
         return answer

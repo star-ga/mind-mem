@@ -17,8 +17,7 @@ import re
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from mind_mem.client_config_io import BACKUP_INFIX, UnsafeConfigError, atomic_write_text, read_json_object, read_text_file
-from mind_mem.client_mcp import write_result
+from mind_mem.client_config_io import BACKUP_INFIX, UnsafeConfigError, atomic_write_text, read_json_object, read_text_file, write_result
 from mind_mem.client_registry import _MM_MARKER, AGENT_REGISTRY, AgentSpec
 
 __all__ = ["uninstall_config", "with_note"]
