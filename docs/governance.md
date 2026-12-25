@@ -170,8 +170,13 @@ it over REST, with every issuer of that credential, and with the other keys that
 it issued: none of them approves what another proposed. A key from before the
 issuer was recorded counts as issued by the admin token. A key that the operator
 issues in a shell (`python3 -m mind_mem.api.issue_key`) has no issuer and is a
-party of its own. Each server reads this record from `MIND_MEM_API_KEY_DB`, so
-give every server of one workspace the same value. An OIDC principal is the `sub` claim; a token without one is
+party of its own. The staging step writes the credentials behind the key of the
+proposer beside the stamp: `ProposerParty`, `metadata.proposer_party` and
+`proposer_party`. Every server compares the approver with that record, so the
+rule holds on a server that does not set `MIND_MEM_API_KEY_DB`. A server that
+sets it adds the issuers of the approver from the key store. A proposal that a
+key staged before this version has no such record: approve it on the REST server
+that holds the key store, or with `mm review`. An OIDC principal is the `sub` claim; a token without one is
 refused. A record with no stamp (legacy or hand-written) is approved only
 through an operator door that the code grants by name: `mm review`, the apply
 CLI and `mm graph-backfill --approve`, which approve as the local operator. The
@@ -181,7 +186,7 @@ corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (15,554 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (15,581 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

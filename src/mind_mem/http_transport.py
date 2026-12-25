@@ -95,7 +95,7 @@ from typing import Any, Callable
 from . import audit_context as _audit_ctx
 from .admission import admit_read
 from .block_cas import record_digest
-from .door_guard import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_host
+from .door_guard import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_request
 from .mcp.infra.http_auth import static_principal
 from .preimage import checked_join
 from .protection import AUTH_HEADER
@@ -2095,10 +2095,10 @@ def build_handler(
             return True
 
         def _host_ok(self) -> bool:
-            """With no credential to ask for, serve only requests addressed to this loopback door."""
+            """With no credential to ask for, serve only this loopback door's own name and own page."""
             if not loopback_anonymous_opt_in or self._auth_snapshot().auth_configured:
                 return True
-            return is_own_host(self.headers.get("Host"), int(getattr(self.server, "server_port", 0)))
+            return is_own_request(self.headers, int(getattr(self.server, "server_port", 0)))
 
         # -- CORS / CSRF guard (S-7) ------------------------------------
         def _origin_ok(self) -> bool:

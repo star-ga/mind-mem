@@ -61,6 +61,11 @@ def is_own_origin(origin: str | None, port: int | None) -> bool:
     return scheme in _DEFAULT_PORTS and authority in _own_authorities(port, scheme)
 
 
+def is_own_request(headers: Any, port: int | None) -> bool:
+    """The whole rule for the headers of a stdlib door: its own ``Host``, and no page but its own."""
+    return is_own_host(headers.get("Host"), port) and is_own_origin(headers.get("Origin"), port)
+
+
 class BoundedThreadingMixIn(ThreadingMixIn):
     """One thread for each connection, and at most :attr:`max_connections` of them."""
 
@@ -182,4 +187,5 @@ __all__ = [
     "is_loopback_bind",
     "is_own_host",
     "is_own_origin",
+    "is_own_request",
 ]
